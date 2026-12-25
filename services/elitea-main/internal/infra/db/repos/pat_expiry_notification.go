@@ -135,7 +135,7 @@ WHERE token.expires IS NOT NULL
   AND lifecycle.notified_for_expires IS DISTINCT FROM token.expires
   AND (lifecycle.issued_at IS NULL
        OR token.expires - (lifecycle.issued_at AT TIME ZONE 'UTC') > INTERVAL '24 hours')
-ORDER BY token.expires, token.id
+ORDER BY token.expires, token.lookup_no
 LIMIT $3`
 
 // ListPATsNeedingExpiryNotice answers the tokens due a warning at `now`, for a
@@ -205,7 +205,7 @@ func (r *PATExpiryNotificationRepository) NotifyPATExpiring(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var claimedToken int64
+	var claimedToken objectids.TokenID
 	claimErr := tx.QueryRow(ctx, `
 INSERT INTO elitea_identity.token_lifecycle (token_id, notified_for_expires, notified_at)
 VALUES ($1, $2, $3)
@@ -219,7 +219,7 @@ RETURNING token_id`, candidate.TokenID, candidate.Expires, now.UTC()).Scan(&clai
 		return false, nil
 	}
 	if claimErr != nil {
-		return false, fmt.Errorf("mark token %d notified: %w", candidate.TokenID, claimErr)
+		return false, fmt.Errorf("mark token %s notified: %w", candidate.TokenID, claimErr)
 	}
 
 	if _, err := tx.Exec(ctx, `
@@ -227,11 +227,11 @@ INSERT INTO centry.notifications (is_seen, project_id, user_id, meta, event_type
 VALUES (FALSE, NULL, $1, $2::jsonb, $3, now(), now())`,
 		candidate.UserID, meta, string(PATExpiryNotificationEventType),
 	); err != nil {
-		return false, fmt.Errorf("insert token %d expiry notification: %w", candidate.TokenID, err)
+		return false, fmt.Errorf("insert token %s expiry notification: %w", candidate.TokenID, err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("commit token %d expiry notice: %w", candidate.TokenID, err)
+		return false, fmt.Errorf("commit token %s expiry notice: %w", candidate.TokenID, err)
 	}
 	return true, nil
 }

@@ -31,12 +31,12 @@ type fakeGrants struct {
 	lookups int
 }
 
-func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID int64, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
+func (f *fakeGrants) AdmitsSourceTool(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID objectids.TokenID, toolkitID objectids.ToolkitID, provider string, tool string) (bool, error) {
 	f.lookups++
 	if f.err != nil {
 		return false, f.err
 	}
-	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == objectids.UserIDFromTestNumber(11) && tokenID == 900 && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
+	return projectID == objectids.ProjectIDFromTestNumber(42) && userID == objectids.UserIDFromTestNumber(11) && tokenID == objectids.TokenIDFromTestNumber(900) && toolkitID == objectids.ToolkitIDFromTestNumber(101) &&
 		provider == "inventory" && tool == "investigate", nil
 }
 

@@ -37,7 +37,7 @@ func hop(status int, body string) Forwarder {
 func drain(forward Forwarder) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/invocations/7/Wikis/ask/inv-1", nil)
-	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", "7", "3")
+	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", "7", "00000000-0000-0000-0000-000000000003")
 	return recorder
 }
 

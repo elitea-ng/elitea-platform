@@ -48,7 +48,7 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 	if outcome.ExecutionID != "execution-1" || store.admission.Record.Job.CapabilityID != executiondomain.ToolkitExecuteReadCapability ||
 		store.admission.Record.Job.ID != "execution-1" || store.admission.Record.Outbox.ID != "outbox-1" ||
 		store.admission.Binding.RequestEntryID != toolkitReadRequestEntryID ||
-		store.admission.Record.IdempotencyScope != "tenant-1/"+objectids.ProjectIDFromTestNumber(17).String()+"/29" ||
+		store.admission.Record.IdempotencyScope != "tenant-1/"+objectids.ProjectIDFromTestNumber(17).String()+"/"+objectids.UserIDFromTestNumber(29).String() ||
 		store.admission.Record.RequestDigest.IsZero() {
 		t.Fatalf("admission = %#v outcome = %#v", store.admission, outcome)
 	}

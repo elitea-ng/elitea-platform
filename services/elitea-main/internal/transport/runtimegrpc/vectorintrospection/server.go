@@ -68,7 +68,7 @@ type TokenValidator interface {
 // CallbackFacts reads what makes a token a live callback token
 // (*repos.CallbackTokenGrants).
 type CallbackFacts interface {
-	Facts(ctx context.Context, tokenID int64) (repos.CallbackTokenFacts, error)
+	Facts(ctx context.Context, tokenID objectids.TokenID) (repos.CallbackTokenFacts, error)
 }
 
 // ClaimTokenFacts reads a live worker claim token by its hash
@@ -292,8 +292,8 @@ func (s *Server) introspectCallbackToken(ctx context.Context, token string) (*ve
 		user.TokenProjectActive == nil || !*user.TokenProjectActive {
 		return inactive, nil
 	}
-	tokenID, err := strconv.ParseInt(user.TokenID, 10, 64)
-	if err != nil || tokenID <= 0 {
+	tokenID, err := objectids.ParseTokenID(user.TokenID)
+	if err != nil || !tokenID.Valid() {
 		return inactive, nil
 	}
 	userID, err := objectids.ParseUserID(user.UserID)

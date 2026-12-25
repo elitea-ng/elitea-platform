@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -439,8 +439,14 @@ func callerFromContext(ctx context.Context) securitycontext.Caller {
 // (check 6) then denies every governed credential use of the run. An
 // autonomous mandate never serves a run that has a user.
 func bindRunAuthority(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts) error {
-	userID, _ := strconv.ParseInt(facts.actorID, 10, 64)
-	if userID > 0 {
+	var userID objectids.UserID
+	if facts.actorID != "" && !strings.HasPrefix(facts.actorID, "service:") && !strings.HasPrefix(facts.actorID, "system:") {
+		var parseErr error
+		if userID, parseErr = objectids.ParseUserID(facts.actorID); parseErr != nil || !userID.Valid() {
+			// An actor that is neither a person nor a named service: the run is
+			// not known to have no user, so no autonomous mandate serves it.
+			return nil
+		}
 		var id string
 		var epoch int64
 		err := rows(ctx, `
@@ -475,7 +481,7 @@ LEFT JOIN elitea_identity.delegations AS d
   ON d.id = m.delegation_id AND d.tenant_project_id = m.tenant_project_id
 WHERE m.tenant_project_id = $1 AND m.agent_binding_id = $2::uuid AND m.state = 'active'
   AND m.not_before <= $4 AND m.expires_at > $4
-  AND CASE WHEN $3::bigint > 0
+  AND CASE WHEN $3::uuid <> '00000000-0000-0000-0000-000000000000'
            THEN m.kind = 'delegated_background' AND m.subject_user_id = $3
            ELSE m.kind = 'autonomous' END
 ORDER BY m.id

@@ -54,7 +54,7 @@ func (f *fakeStore) NotifyPATExpiring(
 func candidates(n int) []patexpiry.Candidate {
 	rows := make([]patexpiry.Candidate, 0, n)
 	for i := 0; i < n; i++ {
-		rows = append(rows, patexpiry.Candidate{TokenID: int64(i + 1), UserID: objectids.UserIDFromTestNumber(1), Name: "key"})
+		rows = append(rows, patexpiry.Candidate{TokenID: objectids.TokenIDFromTestNumber(uint64(i + 1)), UserID: objectids.UserIDFromTestNumber(1), Name: "key"})
 	}
 	return rows
 }

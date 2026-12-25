@@ -175,7 +175,7 @@ func (g *CallbackTokenGrants) AdmitsSourceTool(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	userID objectids.UserID,
-	tokenID int64,
+	tokenID objectids.TokenID,
 	toolkitID objectids.ToolkitID,
 	provider string,
 	tool string,
@@ -184,8 +184,7 @@ func (g *CallbackTokenGrants) AdmitsSourceTool(
 		return false, nil
 	}
 	user, userOK := userID, userID.Valid()
-	token, tokenOK := narrowPositive(tokenID)
-	if !projectID.Valid() || !userOK || !tokenOK || !toolkitID.Valid() || provider == "" || tool == "" {
+	if !projectID.Valid() || !userOK || !tokenID.Valid() || !toolkitID.Valid() || provider == "" || tool == "" {
 		return false, nil
 	}
 	var ok bool
@@ -204,7 +203,7 @@ SELECT EXISTS (
       AND $6::uuid = ANY (g.source_toolkit_ids)
       AND t.expires IS NOT NULL
       AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')
-)`, token, user, projectID, provider, tool, toolkitID).Scan(&ok); err != nil {
+)`, tokenID, user, projectID, provider, tool, toolkitID).Scan(&ok); err != nil {
 		return false, fmt.Errorf("check callback token grant: %w", err)
 	}
 	return ok, nil
@@ -229,12 +228,11 @@ type CallbackTokenFacts struct {
 // one with a project binding, a grant recorded for that same project, and
 // an expiry in the future. A personal access token with the same name,
 // binding and expiry has no grant, so it answers ErrCallbackTokenFactsNotFound.
-func (g *CallbackTokenGrants) Facts(ctx context.Context, tokenID int64) (CallbackTokenFacts, error) {
+func (g *CallbackTokenGrants) Facts(ctx context.Context, tokenID objectids.TokenID) (CallbackTokenFacts, error) {
 	if g == nil || g.pool == nil {
 		return CallbackTokenFacts{}, fmt.Errorf("%w: no database", ErrCallbackTokenFactsNotFound)
 	}
-	token, ok := narrowPositive(tokenID)
-	if !ok {
+	if !tokenID.Valid() {
 		return CallbackTokenFacts{}, ErrCallbackTokenFactsNotFound
 	}
 	var (
@@ -252,7 +250,7 @@ WHERE t.id = $1
   AND g.project_id = b.project_id
   AND t.user_id IS NOT NULL
   AND t.expires IS NOT NULL
-  AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')`, token).
+  AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')`, tokenID).
 		Scan(&userID, &projectID, &expires, &provider)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CallbackTokenFacts{}, ErrCallbackTokenFactsNotFound
@@ -268,11 +266,4 @@ WHERE t.id = $1
 			expires.Hour(), expires.Minute(), expires.Second(), expires.Nanosecond(), time.UTC),
 		Provider: provider,
 	}, nil
-}
-
-func narrowPositive(value int64) (int32, bool) {
-	if value < 1 || value > 1<<31-1 {
-		return 0, false
-	}
-	return int32(value), true
 }

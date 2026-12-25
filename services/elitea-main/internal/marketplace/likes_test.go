@@ -28,7 +28,7 @@ func TestLikeExpressionsReadTheEntityNameOfTheListingKind(t *testing.T) {
 			t.Errorf("likes expression lacks %q: %s", want, likes)
 		}
 	}
-	if !strings.Contains(liked, "sm.user_id = $1") || len(args.values) != 1 || args.values[0] != int64(7) {
+	if !strings.Contains(liked, "sm.user_id = $1") || len(args.values) != 1 || args.values[0] != objectids.UserIDFromTestNumber(7) {
 		t.Errorf("liked = %s, args = %v: the caller must be a bound parameter", liked, args.values)
 	}
 

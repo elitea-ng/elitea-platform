@@ -25,7 +25,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -452,7 +451,7 @@ func nativeDeviceName(ctx context.Context, tx pgx.Tx, tokenID string, userID obj
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('elitea_auth.native_sessions') IS NOT NULL`).Scan(&present); err != nil || !present {
 		return ""
 	}
-	token, err := strconv.ParseInt(tokenID, 10, 32)
+	token, err := objectids.ParseTokenID(tokenID)
 	if err != nil {
 		return ""
 	}

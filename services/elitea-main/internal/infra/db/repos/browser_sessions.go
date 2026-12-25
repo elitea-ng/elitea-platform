@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -162,7 +161,7 @@ FROM elitea_runtime.browser_sessions WHERE session_id = $1::text`, sessionID).Sc
 		row.LingerUntil = linger.UTC()
 	}
 	row.StartedAt = started.UTC()
-	if _, err := strconv.ParseInt(row.OwnerActorID, 10, 64); err != nil {
+	if owner, err := objectids.ParseUserID(row.OwnerActorID); err != nil || !owner.Valid() {
 		return browsersession.Session{}, false, errors.New("read browser session: the owner is malformed")
 	}
 	return row, true, nil

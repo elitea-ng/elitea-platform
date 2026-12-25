@@ -40,7 +40,7 @@ type Store interface {
 // Candidate is one token due a warning. It mirrors
 // repos.PATExpiryCandidate; the adapter in runtimecomposition converts.
 type Candidate struct {
-	TokenID int64
+	TokenID objectids.TokenID
 	Name    string
 	UserID  objectids.UserID
 	Expires time.Time

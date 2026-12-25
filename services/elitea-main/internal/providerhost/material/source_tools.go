@@ -35,7 +35,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +54,7 @@ type GrantRecorder interface {
 
 // SourceToolGrants reads it back (*repos.CallbackTokenGrants).
 type SourceToolGrants interface {
-	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID int64, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
+	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID objectids.TokenID, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
 }
 
 var (
@@ -406,10 +405,10 @@ func sourceToolAdmitted(
 	if !ok {
 		return false
 	}
-	tokenID, tokenErr := strconv.ParseInt(user.TokenID, 10, 64)
+	tokenID, tokenOK := objectids.Param[objectids.TokenID](user.TokenID)
 	projectID, projectOK := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	toolkitID, toolkitOK := objectids.Param[objectids.ToolkitID](chi.URLParam(r, "toolID"))
-	if tokenErr != nil || !projectOK || !toolkitOK {
+	if !tokenOK || !projectOK || !toolkitOK {
 		return false
 	}
 	if user.TokenProjectID != nil && *user.TokenProjectID != projectID {

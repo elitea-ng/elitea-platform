@@ -120,7 +120,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -1092,7 +1091,8 @@ func sortUserActivity(users []analytics.UserActivity) {
 			}
 			return an < bn
 		}
-		return userIDOrder(a.UserID) < userIDOrder(b.UserID)
+		// The statement's own order stays: a GUID gives no order.
+		return false
 	})
 }
 
@@ -1101,16 +1101,6 @@ func userDisplayName(user analytics.UserActivity) string {
 		return strings.ToLower(user.Name)
 	}
 	return strings.ToLower(user.Email)
-}
-
-// userIDOrder compares ids numerically. The ids are decimal strings of int64
-// values, so a lexical comparison would put "10" before "9".
-func userIDOrder(id string) int64 {
-	value, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
-		return math.MaxInt64
-	}
-	return value
 }
 
 type userIdentity struct {

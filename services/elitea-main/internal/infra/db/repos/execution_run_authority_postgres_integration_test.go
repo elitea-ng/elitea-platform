@@ -91,21 +91,32 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2, $3::uuid, $4, ARRA
 	}
 
 	// No authority at all records none.
-	if got := run(t, "authority-none", "5"); got.MandateID != "" || got.DelegationID != "" {
+	if got := run(t, "authority-none", "00000000-0000-0000-0000-000000000005"); got.MandateID != "" || got.DelegationID != "" {
 		t.Fatalf("no authority: %+v", got)
 	}
 
-	mandate(authorityBackground, "delegated_background", int64(5))
+	mandate(authorityBackground, "delegated_background", objectids.UserIDFromTestNumber(5))
 	mandate(authorityAutonomous, "autonomous", nil)
-	if got := run(t, "authority-background", "5"); got.MandateID != authorityBackground || got.MandateEpoch != 3 || got.DelegationID != "" {
+	if got := run(t, "authority-background", "00000000-0000-0000-0000-000000000005"); got.MandateID != authorityBackground || got.MandateEpoch != 3 || got.DelegationID != "" {
 		t.Fatalf("user run without a delegation: %+v", got)
 	}
 	if got := run(t, "authority-autonomous", ""); got.MandateID != authorityAutonomous {
 		t.Fatalf("run with no user: %+v", got)
 	}
+	if got := run(t, "authority-service", "service:scheduler"); got.MandateID != authorityAutonomous {
+		t.Fatalf("run of a service: %+v", got)
+	}
 	// An autonomous mandate never serves another user's run.
-	if got := run(t, "authority-other-user", "6"); got.MandateID != "" || got.DelegationID != "" {
+	if got := run(t, "authority-other-user", "00000000-0000-0000-0000-000000000006"); got.MandateID != "" || got.DelegationID != "" {
 		t.Fatalf("another user's run: %+v", got)
+	}
+
+	// A run whose actor cannot be read is not a run without a
+	// user: the autonomous mandate does not serve it.
+	for name, actor := range map[string]string{"number": "5", "nil": objectids.UserID{}.String()} {
+		if got := run(t, "authority-unreadable-"+name, actor); got.MandateID != "" || got.DelegationID != "" {
+			t.Fatalf("a run of the actor %q: %+v", actor, got)
+		}
 	}
 
 	// The user's delegation, linked through their sign-in assertion, wins.
@@ -121,7 +132,7 @@ INSERT INTO elitea_identity.delegations
      state, revocation_epoch, browser_session_digest)
 VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'https://login.example', 'tid-1', 'oid-1', $2::uuid, $3, $4, 'active', 2, $5)`,
 		authorityDelegation, authorityBinding, now, now.Add(time.Hour), digest)
-	if got := run(t, "authority-delegation", "5"); got.DelegationID != authorityDelegation || got.DelegationEpoch != 2 || got.MandateID != "" {
+	if got := run(t, "authority-delegation", "00000000-0000-0000-0000-000000000005"); got.DelegationID != authorityDelegation || got.DelegationEpoch != 2 || got.MandateID != "" {
 		t.Fatalf("user run with a delegation: %+v", got)
 	}
 

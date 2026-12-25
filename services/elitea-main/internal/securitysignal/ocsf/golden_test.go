@@ -459,7 +459,7 @@ func TestAdminAccessProducerFillsItsClass(t *testing.T) {
 	}{
 		{"role", "administration:investigators", objectids.ProjectID{}, securityaudit.AccessChange{
 			Kind: securityaudit.AccessRolePermissions, Mode: "administration", Before: []string{"a"}, After: []string{"a", "b"}}, ClassEntityManagement},
-		{"user", "9", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
+		{"user", "00000000-0000-0000-0000-000000000009", objectids.ProjectIDFromTestNumber(42), securityaudit.AccessChange{
 			Kind: securityaudit.AccessProjectMembership, After: []string{"viewer"}, Membership: &securityaudit.MembershipFacts{}}, ClassUserAccessManagement},
 	}
 	s := loadSchema(t)

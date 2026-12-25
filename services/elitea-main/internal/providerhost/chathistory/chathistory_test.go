@@ -301,7 +301,7 @@ func pollThroughFor(
 		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	})
-	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", objectids.ProjectIDFromTestNumber(7).String(), "3")
+	forward(recorder, request, "/tools/Wikis/ask/invocations/inv-1", objectids.ProjectIDFromTestNumber(7).String(), "00000000-0000-0000-0000-000000000003")
 	return recorder
 }
 

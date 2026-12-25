@@ -92,7 +92,7 @@ func TestARelayedStreamIsTheAnswerInOrderThenOneEnd(t *testing.T) {
 		if f.frame["invocation_id"] != "invocation_a" {
 			t.Fatalf("frame %d names %v", i, f.frame["invocation_id"])
 		}
-		if audience, _ := f.frame["audience"].([]any); len(audience) != 1 || audience[0] != float64(11) {
+		if audience, _ := f.frame["audience"].([]any); len(audience) != 1 || audience[0] != "00000000-0000-0000-0000-000000000011" {
 			t.Fatalf("frame %d audience %v, want only the invoking user", i, f.frame["audience"])
 		}
 		if f.frame["seq"] != float64(i) {
@@ -178,8 +178,8 @@ func TestAStreamEndsWithItsContext(t *testing.T) {
 	}
 }
 
-func TestUserIDNamesOnlyAPositiveUser(t *testing.T) {
-	for raw, want := range map[string]bool{"11": true, "0": false, "-3": false, "": false, "t-1": false} {
+func TestUserIDNamesOnlyAUserGUID(t *testing.T) {
+	for raw, want := range map[string]bool{"00000000-0000-0000-0000-000000000011": true, "00000000-0000-0000-0000-000000000000": false, "11": false, "0": false, "-3": false, "": false, "t-1": false} {
 		if _, ok := tokenstream.UserID(raw); ok != want {
 			t.Errorf("UserID(%q) = %v, want %v", raw, ok, want)
 		}

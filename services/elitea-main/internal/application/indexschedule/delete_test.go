@@ -28,12 +28,12 @@ func TestDeleteServicePreservesDefaultTeamAndOtherUserTargets(t *testing.T) {
 		target *string
 		want   string
 	}{
-		{name: "defaults to caller", want: "11"},
+		{name: "defaults to caller", want: "00000000-0000-0000-0000-000000000011"},
 		{name: "team", target: stringPointer("-1"), want: "-1"},
 		{
 			name:   "other editor-owned target",
-			target: stringPointer("17"),
-			want:   "17",
+			target: stringPointer("00000000-0000-0000-0000-000000000017"),
+			want:   "00000000-0000-0000-0000-000000000017",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -31,7 +31,7 @@ func TestRecoverToolRunBeforeExecutionIDReceipt(t *testing.T) {
 	run := validRequest()
 	run.IdempotencyKey = request.RequestKey
 	key, err := service.idempotencyKey(run, testInputs())
-	if err != nil || store.scope != objectids.ProjectIDFromTestNumber(1).String()+"/"+objectids.ProjectIDFromTestNumber(1).String()+"/7" || store.key != key {
+	if err != nil || store.scope != objectids.ProjectIDFromTestNumber(1).String()+"/"+objectids.ProjectIDFromTestNumber(1).String()+"/"+objectids.UserIDFromTestNumber(7).String() || store.key != key {
 		t.Fatalf("admission and lookup identities differ: %v", err)
 	}
 	store.err = ErrToolRunNotFound
