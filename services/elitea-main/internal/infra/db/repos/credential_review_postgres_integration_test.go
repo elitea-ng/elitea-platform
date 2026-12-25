@@ -113,15 +113,15 @@ func TestCredentialLastUse_TwoUsesInAnHourAreOneWrite(t *testing.T) {
 	store := newCredentialReviewTestStore(t, pool, now, platformconfig.DefaultCredentialReviewPolicy())
 	recorder := credentialuse.New(store, nil).WithClock(func() time.Time { return now })
 
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	written, err := recorder.Flush(t.Context())
 	if err != nil || written != 1 {
 		t.Fatalf("first flush wrote %d (err %v), want 1", written, err)
 	}
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	if written, err := recorder.Flush(t.Context()); err != nil || written != 0 {
 		t.Fatalf("a use inside the hour wrote %d (err %v)", written, err)
 	}
@@ -130,13 +130,13 @@ func TestCredentialLastUse_TwoUsesInAnHourAreOneWrite(t *testing.T) {
 	// keeps the stored value.
 	at := now.Add(-40 * time.Minute)
 	if written, err := WriteCredentialLastUse(t.Context(), pool, []credentialuse.Use{
-		{Kind: credentialuse.KindPAT, CredentialID: "501", At: at.Add(30 * time.Minute)},
+		{Kind: credentialuse.KindPAT, CredentialID: "00000000-0000-0000-0000-000000000501", At: at.Add(30 * time.Minute)},
 	}); err != nil || written != 0 {
 		t.Fatalf("a second replica inside the hour wrote %d (err %v)", written, err)
 	}
 	var stored time.Time
 	if err := pool.QueryRow(t.Context(), `
-SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' AND credential_id = '501'`).Scan(&stored); err != nil {
+SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' AND credential_id = '00000000-0000-0000-0000-000000000501'`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if !stored.Equal(at) {
@@ -144,7 +144,7 @@ SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' 
 	}
 	// After the hour, the next use is written.
 	if written, err := WriteCredentialLastUse(t.Context(), pool, []credentialuse.Use{
-		{Kind: credentialuse.KindPAT, CredentialID: "501", At: at.Add(61 * time.Minute)},
+		{Kind: credentialuse.KindPAT, CredentialID: "00000000-0000-0000-0000-000000000501", At: at.Add(61 * time.Minute)},
 	}); err != nil || written != 1 {
 		t.Fatalf("a use after the hour wrote %d (err %v)", written, err)
 	}
@@ -164,7 +164,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if old := findCredential(unseen, credentialuse.KindPAT, "502"); old == nil || old.Stale {
+	if old := findCredential(unseen, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000502"); old == nil || old.Stale {
 		t.Fatalf("pat 502 before any pass = %+v, want listed and not stale", old)
 	}
 	// A pass 100 days ago saw them: PAT 502's clock started then, PAT 501's
@@ -181,11 +181,11 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if total != len(rows) || total < 3 {
 		t.Fatalf("total = %d, rows = %+v", total, rows)
 	}
-	pat := findCredential(rows, credentialuse.KindPAT, "501")
+	pat := findCredential(rows, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000501")
 	if pat == nil || pat.OwnerID == nil || *pat.OwnerID != objectids.UserIDFromTestNumber(11) || pat.Name != "ci-token" || pat.CreatedAt == nil || pat.Stale || !pat.Revocable {
 		t.Fatalf("pat 501 = %+v", pat)
 	}
-	old := findCredential(rows, credentialuse.KindPAT, "502")
+	old := findCredential(rows, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000502")
 	if old == nil || !old.Stale {
 		t.Fatalf("pat 502 unused since a pass saw it 100 days ago is not stale: %+v", old)
 	}
@@ -207,7 +207,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(staleRows) != 1 || staleRows[0].CredentialID != "502" {
+	if len(staleRows) != 1 || staleRows[0].CredentialID != "00000000-0000-0000-0000-000000000502" {
 		t.Fatalf("stale PATs = %+v", staleRows)
 	}
 	project, _, err := store.Inventory(t.Context(), InventoryFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: credentialuse.KindToolkitSecret})

@@ -318,16 +318,16 @@ func TestNestedApplicationChildrenCanonicalProjectIDParity(t *testing.T) {
 	}
 }
 
-// FU353-07: strict actor_id parsing fails closed on malformed non-numeric ids.
+// FU353-07: strict actor_id parsing fails closed on malformed ids.
 func TestParseStrictAgentMemoryActorID(t *testing.T) {
 	t.Parallel()
-	if id, ok, err := parseStrictAgentMemoryActorID("42"); err != nil || !ok || id != objectids.UserIDFromTestNumber(42) {
+	if id, ok, err := parseStrictAgentMemoryActorID("00000000-0000-0000-0000-000000000042"); err != nil || !ok || id != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("valid actor = (%s, %v, %v)", id, ok, err)
 	}
 	if id, ok, err := parseStrictAgentMemoryActorID(""); err != nil || ok || !id.IsZero() {
 		t.Fatalf("empty actor = (%s, %v, %v)", id, ok, err)
 	}
-	for _, bad := range []string{"0", "-1", "01", " 42 ", "svc-bot", "42abc", "99999999999999999999"} {
+	for _, bad := range []string{"0", "42", "-1", " 00000000-0000-0000-0000-000000000042 ", objectids.UserID{}.String(), "svc-bot", "42abc"} {
 		if _, _, err := parseStrictAgentMemoryActorID(bad); err == nil {
 			t.Errorf("malformed actor %q must fail closed", bad)
 		}

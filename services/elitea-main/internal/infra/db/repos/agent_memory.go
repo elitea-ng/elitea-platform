@@ -140,7 +140,7 @@ func (s *AgentMemory) ResolveAgentMemoryRun(ctx context.Context, projectID objec
 	if err != nil {
 		return storage.AgentMemoryRun{}, fmt.Errorf("agent memory: read the run: %w", err)
 	}
-	// FU-353-07: fail closed on malformed non-numeric actor ids so folder
+	// FU-353-07: fail closed on malformed actor ids so folder
 	// visibility checks can never be silently bypassed by actorID == 0.
 	actorID, hasActor, actorErr := parseStrictAgentMemoryActorID(actor)
 	if actorErr != nil {
@@ -553,7 +553,7 @@ func canonicalJSONID[T ~[16]byte](raw any) (T, bool) {
 
 // validateNestedMemoryTargetActor enforces fail-closed preconditions before
 // nested target traversal: explicit self-targeting is refused (FU-353-04) and
-// a positive numeric actor id is required for folder visibility checks
+// the GUID of the actor is required for folder visibility checks
 // (FU-353-07).
 func validateNestedMemoryTargetActor(rootApplicationID objectids.ApplicationID, hasActor bool, target storage.AgentMemoryTarget) error {
 	if !target.ApplicationID.Valid() || !target.VersionID.Valid() {
@@ -569,19 +569,11 @@ func validateNestedMemoryTargetActor(rootApplicationID objectids.ApplicationID, 
 }
 
 // parseStrictAgentMemoryActorID parses j.actor_id strictly: empty string is
-// treated as absent (hasActor=false), while any non-empty malformed or
-// non-positive value fails closed (FU-353-07).
+// treated as absent (hasActor=false), while any value that is not
+// the GUID of a person fails closed (FU-353-07).
 func parseStrictAgentMemoryActorID(raw string) (objectids.UserID, bool, error) {
 	if raw == "" {
 		return objectids.UserID{}, false, nil
-	}
-	if len(raw) > 19 || raw[0] < '1' || raw[0] > '9' {
-		return objectids.UserID{}, false, errors.New("agent memory: malformed actor id")
-	}
-	for i := 1; i < len(raw); i++ {
-		if raw[i] < '0' || raw[i] > '9' {
-			return objectids.UserID{}, false, errors.New("agent memory: malformed actor id")
-		}
 	}
 	parsed, err := objectids.ParseUserID(raw)
 	if err != nil || !parsed.Valid() {

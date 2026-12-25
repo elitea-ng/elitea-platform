@@ -156,7 +156,7 @@ func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ object
 // FU-353 defense-in-depth + FU-353-07: memory toolkits hidden from the acting
 // user and memory toolkits reachable only through folder-hidden intermediate
 // sub-agents are excluded from execution_jobs.memory_toolkit_ids; filter read
-// failures and malformed non-numeric actor IDs fail admission closed.
+// failures and malformed actor IDs fail admission closed.
 func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 	t.Parallel()
 	nested := nestedTools{
@@ -190,11 +190,13 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		t.Fatalf("FU353-07 hidden intermediate sub-agent = %v, %v; want [9]", got, err)
 	}
 
-	// FU353-07: malformed non-numeric ActorID fails admission closed.
-	badActor := request
-	badActor.Identity.ActorID = "svc-non-numeric"
-	if _, _, err := service.runToolkitSet(context.Background(), badActor); !errors.Is(err, ErrInvalidAgentAdmission) {
-		t.Fatalf("FU353-07 malformed actor: want ErrInvalidAgentAdmission, got %v", err)
+	// FU353-07: a malformed ActorID fails admission closed.
+	for _, actor := range []string{"svc-not-a-person", "42", objectids.UserID{}.String()} {
+		badActor := request
+		badActor.Identity.ActorID = actor
+		if _, _, err := service.runToolkitSet(context.Background(), badActor); !errors.Is(err, ErrInvalidAgentAdmission) {
+			t.Fatalf("FU353-07 malformed actor %q: want ErrInvalidAgentAdmission, got %v", actor, err)
+		}
 	}
 
 	// Root-only path also strips hidden toolkits and keeps non-nil empty slice.
