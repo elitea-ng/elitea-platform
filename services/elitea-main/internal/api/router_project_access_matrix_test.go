@@ -239,7 +239,7 @@ func accessMatrixTokens() tokenTable {
 		return auth.User{ID: id, UserID: id, TokenID: "t" + id, AuthType: "token", Email: "u" + id + "@test.local"}
 	}
 	return tokenTable{
-		"pat-1": pat("1"), "pat-2": pat("2"), "pat-3": pat("3"), "pat-4": pat("4"),
+		"pat-1": pat("00000000-0000-0000-0000-000000000001"), "pat-2": pat("00000000-0000-0000-0000-000000000002"), "pat-3": pat("00000000-0000-0000-0000-000000000003"), "pat-4": pat("00000000-0000-0000-0000-000000000004"),
 		// A token that names no owning user.
 		"pat-orphan": {ID: "9", TokenID: "t9", AuthType: "token"},
 	}

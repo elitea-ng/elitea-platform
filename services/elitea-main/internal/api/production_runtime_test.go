@@ -57,7 +57,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handlerCalls++
 		principal, ok := auth.RuntimePrincipalFromContext(request.Context())
-		if !ok || principal.ID != "7" || principal.UserID != "00000000-0000-0000-0000-000000000007" || principal.Email != "active@example.test" {
+		if !ok || principal.ID != "00000000-0000-0000-0000-000000000007" || principal.UserID != "00000000-0000-0000-0000-000000000007" || principal.Email != "active@example.test" {
 			t.Fatalf("runtime principal = %+v, present=%v", principal, ok)
 		}
 		source, ok := auth.AuthenticationSourceFromContext(request.Context())
@@ -68,7 +68,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	})
 	principal := productionRuntimePrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
 		principalCalls++
-		if user.ID != "7" || user.UserID != "00000000-0000-0000-0000-000000000007" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000007" || user.UserID != "00000000-0000-0000-0000-000000000007" || user.AuthType != "session" {
 			t.Fatalf("unverified principal shape = %+v", user)
 		}
 		user.Email = "active@example.test"

@@ -811,7 +811,7 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 		t.Fatalf("unauthenticated must fail: %+v", res)
 	}
 	// Viewer can list/read, cannot put/patch/delete.
-	viewer := newSkillTestRouter(t, repo, store, perms, "42", nil)
+	viewer := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000042", nil)
 	if res := resultOf(t, post(t, viewer, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", listCall)); res["isError"] == true {
 		t.Fatalf("viewer list must succeed: %+v", res)
 	}
@@ -824,17 +824,17 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 		}
 	}
 	// Foreign project actor refused.
-	foreign := newSkillTestRouter(t, repo, store, perms, "77", nil)
+	foreign := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000077", nil)
 	if res := resultOf(t, post(t, foreign, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", listCall)); res["isError"] != true {
 		t.Fatalf("foreign actor must fail: %+v", res)
 	}
 	// Foreign project_id argument refused.
-	owner := newSkillTestRouter(t, repo, store, perms, "41", nil)
+	owner := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000041", nil)
 	if res := resultOf(t, post(t, owner, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", foreignProjCall)); res["isError"] != true {
 		t.Fatalf("mismatched project_id must fail: %+v", res)
 	}
 	// OBO read-only token allowed list/read, refused put/patch/delete.
-	oboRead := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpRead})
+	oboRead := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000041", []string{OBOOpRead})
 	if res := resultOf(t, post(t, oboRead, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", listCall)); res["isError"] == true {
 		t.Fatalf("OBO read list must succeed: %+v", res)
 	}
@@ -847,7 +847,7 @@ func TestInternalSkillFileAuthzAndOBOMatrix(t *testing.T) {
 		}
 	}
 	// OBO build token allowed put/patch, DENIED on delete_elitea_core_skill_file (must use builder_propose + ConfirmChangeset).
-	oboBuild := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpBuild})
+	oboBuild := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000041", []string{OBOOpBuild})
 	for _, mut := range []string{putCall, renameCall} {
 		if res := resultOf(t, post(t, oboBuild, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", mut)); res["isError"] == true {
 			t.Fatalf("OBO build token should allow put/patch: %+v", res)
@@ -1140,7 +1140,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	repo.mu.Unlock()
 
 	// 6c. Builder file authz matrix (viewer, foreign actor, OBO read vs build, RBAC revocation between propose and apply).
-	viewerR := newSkillTestRouter(t, repo, store, perms, "42", nil)
+	viewerR := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000042", nil)
 	if isErr, vRead := decodeBuilderResultText(t, resultOf(t, post(t, viewerR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"skill","entity_id":"00000000-0000-0000-0000-000000000010","file_path":"references/spec-v2.md"}}}`))); isErr || vRead["file"] == nil {
 		t.Fatalf("viewer with skills.details should read skill file via builder_read: isErr=%v %+v", isErr, vRead)
@@ -1149,17 +1149,17 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":{"files":[{"path":"references/no.md","content":"x"}]}}}}`)); res["isError"] != true {
 		t.Fatalf("viewer must not propose skill file changes: %+v", res)
 	}
-	foreignR := newSkillTestRouter(t, repo, store, perms, "77", nil)
+	foreignR := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000077", nil)
 	if res := resultOf(t, post(t, foreignR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_read","arguments":{"entity_type":"skill","entity_id":"00000000-0000-0000-0000-000000000010","file_path":"references/spec-v2.md"}}}`)); res["isError"] != true {
 		t.Fatalf("foreign actor must not builder_read skill file: %+v", res)
 	}
-	oboReadR := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpRead})
+	oboReadR := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000041", []string{OBOOpRead})
 	if res := resultOf(t, post(t, oboReadR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":{"files":[{"path":"references/no.md","content":"x"}]}}}}`)); res["isError"] != true {
 		t.Fatalf("OBO read token must not builder_propose skill files: %+v", res)
 	}
-	oboBuildR := newSkillTestRouter(t, repo, store, perms, "41", []string{OBOOpBuild})
+	oboBuildR := newSkillTestRouter(t, repo, store, perms, "00000000-0000-0000-0000-000000000041", []string{OBOOpBuild})
 	if isErr, obProp := decodeBuilderResultText(t, resultOf(t, post(t, oboBuildR, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"skill","op":"update","entity_id":"00000000-0000-0000-0000-000000000010","changes":{"files":[{"path":"references/obo.md","content":"from obo"}]}}}}`))); isErr {
 		t.Fatalf("OBO build token should propose skill file upsert: %+v", obProp)

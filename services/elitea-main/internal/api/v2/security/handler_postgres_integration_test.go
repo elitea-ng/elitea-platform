@@ -261,7 +261,7 @@ func TestDetailReturnsTheStoredSurrogateAndRole(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if carriesUserID(body, "4242") {
+	if carriesUserID(body, "00000000-0000-0000-0000-000000004242") {
 		t.Fatalf("the detail carries the user id: %s", rec.Body.String())
 	}
 }
@@ -326,7 +326,7 @@ func TestCarriesUserIDIgnoresUUIDs(t *testing.T) {
 		if err := json.Unmarshal([]byte(tc.body), &body); err != nil {
 			t.Fatal(err)
 		}
-		if got := carriesUserID(body, "4242"); got != tc.want {
+		if got := carriesUserID(body, "00000000-0000-0000-0000-000000004242"); got != tc.want {
 			t.Errorf("carriesUserID(%s) = %v, want %v", tc.body, got, tc.want)
 		}
 	}

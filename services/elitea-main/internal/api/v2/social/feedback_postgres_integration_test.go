@@ -393,17 +393,17 @@ func prepareCurrentFeedbackDatabase(t *testing.T, pool *pgxpool.Pool) {
 	seven, eight, nine := socialProject(7), socialProject(8), socialProject(9)
 	suspendProject(t, pool, nine)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 		suspended   bool
 	}{
-		{41, "admin@elitea.example", "Admin", false},
-		{42, "editor@elitea.example", "Editor", false},
-		{43, "viewer@elitea.example", "Viewer", false},
-		{44, "wrong-permission@elitea.example", "Wrong Permission", false},
-		{45, "suspended@elitea.example", "Suspended", true},
-		{48, "tenant-eight@elitea.example", "Tenant Eight", false},
-		{49, "suspended-project@elitea.example", "Suspended Project", false},
+		{objectids.UserIDFromTestNumber(41), "admin@elitea.example", "Admin", false},
+		{objectids.UserIDFromTestNumber(42), "editor@elitea.example", "Editor", false},
+		{objectids.UserIDFromTestNumber(43), "viewer@elitea.example", "Viewer", false},
+		{objectids.UserIDFromTestNumber(44), "wrong-permission@elitea.example", "Wrong Permission", false},
+		{objectids.UserIDFromTestNumber(45), "suspended@elitea.example", "Suspended", true},
+		{objectids.UserIDFromTestNumber(48), "tenant-eight@elitea.example", "Tenant Eight", false},
+		{objectids.UserIDFromTestNumber(49), "suspended-project@elitea.example", "Suspended Project", false},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
 	}
@@ -412,20 +412,20 @@ INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name)
 VALUES ('00000000-0000-0000-0000-000000000091', 'feedback-token-91', NULL, '00000000-0000-0000-0000-000000000041', 'feedback-integration')`); err != nil {
 		t.Fatalf("seed the token: %v", err)
 	}
-	seedProjectRole(t, pool, seven, 101, "admin", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 102, "editor", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 103, "viewer", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 104, "without-feedback-permission", "models.social.authors.get")
-	seedProjectRole(t, pool, seven, 105, "suspended-member", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, eight, 201, "admin", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, nine, 301, "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "editor", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "viewer", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(104), "without-feedback-permission", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(105), "suspended-member", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(201), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, nine, objectids.RoleIDFromTestNumber(301), "admin", "models.social.feedbacks.create")
 	for _, grant := range []struct {
 		project objectids.ProjectID
 		user    objectids.UserID
-		role    int
+		role    objectids.RoleID
 	}{
-		{seven, objectids.UserIDFromTestNumber(41), 101}, {seven, objectids.UserIDFromTestNumber(42), 102}, {seven, objectids.UserIDFromTestNumber(43), 103}, {seven, objectids.UserIDFromTestNumber(44), 104}, {seven, objectids.UserIDFromTestNumber(45), 105},
-		{eight, objectids.UserIDFromTestNumber(48), 201}, {nine, objectids.UserIDFromTestNumber(49), 301},
+		{seven, objectids.UserIDFromTestNumber(41), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(42), objectids.RoleIDFromTestNumber(102)}, {seven, objectids.UserIDFromTestNumber(43), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(44), objectids.RoleIDFromTestNumber(104)}, {seven, objectids.UserIDFromTestNumber(45), objectids.RoleIDFromTestNumber(105)},
+		{eight, objectids.UserIDFromTestNumber(48), objectids.RoleIDFromTestNumber(201)}, {nine, objectids.UserIDFromTestNumber(49), objectids.RoleIDFromTestNumber(301)},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

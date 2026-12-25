@@ -134,7 +134,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 	if settings["trigger"] != "manual" {
 		t.Fatalf("pipeline trigger was lost: %v", settings)
 	}
-	if response["author_id"] != "91" || response["welcome_message"] != "Ready." {
+	if response["author_id"] != "00000000-0000-0000-0000-000000000091" || response["welcome_message"] != "Ready." {
 		t.Fatalf("updated response = %v", response)
 	}
 

@@ -123,7 +123,7 @@ func TestARepointedIssuerCannotSignInToAnAccountLinkedUnderTheOldOne(t *testing.
 	code, _, issued := corporate.signInWithTarget(handler, "root-sub", "root@corp.example", "/")
 	require.Equal(t, http.StatusFound, code)
 	require.True(t, issued)
-	var rootID int
+	var rootID objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT user_id FROM public.auth_core__user_provider WHERE provider_ref = 'oidc:root-sub'`).Scan(&rootID))
 	var boundIssuer string

@@ -146,7 +146,7 @@ func TestProductionProjectInfoHTTPPostgresContractRBACAndTenantIsolation(t *test
 				test.userID,
 			))
 			wantStatus := http.StatusForbidden
-			if test.userID == "14" {
+			if test.userID == "00000000-0000-0000-0000-000000000014" {
 				wantStatus = http.StatusUnauthorized
 			}
 			if response.Code != wantStatus ||

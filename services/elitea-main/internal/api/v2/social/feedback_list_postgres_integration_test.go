@@ -41,10 +41,10 @@ func prepareFeedbackListDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	prepareCurrentFeedbackDatabase(t, pool)
 	seven, eight := socialProject(7), socialProject(8)
-	seedSocialUser(t, pool, 50, "platform-admin@elitea.example", "Platform Admin", false)
-	seedSocialUser(t, pool, 51, "no-project@elitea.example", "No Project", false)
-	seedSocialUser(t, pool, 52, "viewer-two@elitea.example", "Viewer Two", false)
-	seedSocialUser(t, pool, 53, "viewer-eight@elitea.example", "Viewer Eight", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(50), "platform-admin@elitea.example", "Platform Admin", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(51), "no-project@elitea.example", "No Project", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(52), "viewer-two@elitea.example", "Viewer Two", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(53), "viewer-eight@elitea.example", "Viewer Eight", false)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__role (name, mode)
 SELECT 'super_admin', 'administration'
@@ -53,13 +53,13 @@ INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT '00000000-0000-0000-0000-000000000050', id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatalf("prepare feedback list database: %v", err)
 	}
-	seedProjectRole(t, pool, eight, 202, "viewer", "models.social.feedbacks.list", "models.social.feedbacks.create")
-	for _, role := range []int{101, 102, 103} {
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(202), "viewer", "models.social.feedbacks.list", "models.social.feedbacks.create")
+	for _, role := range []objectids.RoleID{objectids.RoleIDFromTestNumber(101), objectids.RoleIDFromTestNumber(102), objectids.RoleIDFromTestNumber(103)} {
 		grantPermission(t, pool, seven, role, "models.social.feedbacks.list")
 	}
-	grantPermission(t, pool, eight, 201, "models.social.feedbacks.list")
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(52), 103)
-	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(53), 202)
+	grantPermission(t, pool, eight, objectids.RoleIDFromTestNumber(201), "models.social.feedbacks.list")
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(52), objectids.RoleIDFromTestNumber(103))
+	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(53), objectids.RoleIDFromTestNumber(202))
 }
 
 type feedbackGrantAll struct{}
@@ -169,7 +169,7 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 	create := httptest.NewRequest(http.MethodPost, "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 		strings.NewReader(`{"description":"round trip","rating":4,"referrer":"https://attacker.invalid"}`))
 	create.Header.Set("Content-Type", "application/json")
-	create.Header.Set("X-Test-Actor", "42")
+	create.Header.Set("X-Test-Actor", "00000000-0000-0000-0000-000000000042")
 	create.Header.Set("Referer", "https://elitea.example/app")
 	create.Header.Set("User-Agent", "EliteaUI/test")
 	recorder := httptest.NewRecorder()
@@ -254,7 +254,7 @@ func TestFeedbackAuthorizationMatrix(t *testing.T) {
 	}
 
 	// The foreign project's row never shows in project 7, whoever asks.
-	for _, actor := range []string{"41", "43"} {
+	for _, actor := range []string{"00000000-0000-0000-0000-000000000041", "00000000-0000-0000-0000-000000000043"} {
 		if body := feedbackList(t, router, actor, "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007"); strings.Contains(feedbackDescriptions(body), "eight-canary") {
 			t.Fatalf("project 8 row listed in project 7 for %s", actor)
 		}

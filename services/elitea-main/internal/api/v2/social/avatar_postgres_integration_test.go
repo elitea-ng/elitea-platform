@@ -164,7 +164,7 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 
 		body, contentType := currentAvatarMultipartBody(t, "second.png", []byte("second-user-bytes"))
 		request := currentAvatarIntegrationRequest(
-			http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007?user_id=11", "14", "10.0.0.8:43120", body)
+			http.MethodPut, "/api/v2/social/avatar/00000000-0000-0000-0000-000000000007?user_id=00000000-0000-0000-0000-000000000011", "14", "10.0.0.8:43120", body)
 		request.Header.Set("Content-Type", contentType)
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
@@ -370,21 +370,21 @@ func prepareCurrentAvatarDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seven := socialProject(7)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 	}{
-		{11, "uploader@elitea.example", "Uploader"},
-		{12, "viewer@elitea.example", "Viewer"},
-		{13, "no-permission@elitea.example", "No Permission"},
-		{14, "second-uploader@elitea.example", "Second Uploader"},
+		{objectids.UserIDFromTestNumber(11), "uploader@elitea.example", "Uploader"},
+		{objectids.UserIDFromTestNumber(12), "viewer@elitea.example", "Viewer"},
+		{objectids.UserIDFromTestNumber(13), "no-permission@elitea.example", "No Permission"},
+		{objectids.UserIDFromTestNumber(14), "second-uploader@elitea.example", "Second Uploader"},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, false)
 	}
-	seedProjectRole(t, pool, seven, 101, "avatar-uploader", "models.social.avatar.get", "models.social.avatar.update")
-	seedProjectRole(t, pool, seven, 102, "avatar-viewer", "models.social.avatar.get")
-	seedProjectRole(t, pool, seven, 103, "no-avatar-permission", "models.social.authors.get")
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(11), 101)
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), 102)
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), 103)
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(14), 101)
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "avatar-uploader", "models.social.avatar.get", "models.social.avatar.update")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "avatar-viewer", "models.social.avatar.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "no-avatar-permission", "models.social.authors.get")
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(101))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), objectids.RoleIDFromTestNumber(102))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), objectids.RoleIDFromTestNumber(103))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(14), objectids.RoleIDFromTestNumber(101))
 }

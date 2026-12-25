@@ -235,7 +235,7 @@ func TestConversationListCarriesTheProjectPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("legacy", legacy.Rows)
-	check("delta", listChanges(t, pool, "", "7", nil).Rows)
+	check("delta", listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", nil).Rows)
 }
 
 func TestConversationDeltaVisibilityParityAndPaging(t *testing.T) {
@@ -292,9 +292,9 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 	hidden := seedChat(t, pool, "to hide", true, objectids.UserIDFromTestNumber(7), 7)
 	leftBy9 := seedChat(t, pool, "nine leaves", true, objectids.UserIDFromTestNumber(8), 8, 9)
 
-	start7 := listChanges(t, pool, "", "7", nil).NextCursor
-	start9 := listChanges(t, pool, "", "9", nil).NextCursor
-	startHiddenOnly := listChanges(t, pool, "", "7", url.Values{"hidden": {"only"}}).NextCursor
+	start7 := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", nil).NextCursor
+	start9 := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000009", nil).NextCursor
+	startHiddenOnly := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", url.Values{"hidden": {"only"}}).NextCursor
 
 	deleteChat(t, pool, public)
 	deleteChat(t, pool, private)
@@ -338,7 +338,7 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 	if ids := rowIDs(onlyHidden); fmt.Sprint(ids) != fmt.Sprint(idTexts(hidden)) {
 		t.Fatalf("hidden=only delta rows = %v, want the newly hidden conversation", ids)
 	}
-	author := listChanges(t, pool, "", "8", nil)
+	author := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000008", nil)
 	found := false
 	for _, id := range rowIDs(author) {
 		found = found || id == turnedPrivate.String()
@@ -351,7 +351,7 @@ func TestConversationDeltaTombstonesArePerCaller(t *testing.T) {
 func TestConversationDeltaRefusesForeignAndExpiredCursors(t *testing.T) {
 	pool := newChangesPool(t)
 	seedChat(t, pool, "mine", true, objectids.UserIDFromTestNumber(7), 7)
-	page := listChanges(t, pool, "", "7", nil)
+	page := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", nil)
 
 	code, body := listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "hidden": {"only"}}, "7")
 	if code != http.StatusBadRequest || !jsonHasError(body, changesync.CodeInvalidCursor) {
@@ -388,7 +388,7 @@ func TestConversationDeltaPrivateThenDeletedWhileOffline(t *testing.T) {
 	withdrawn := seedChat(t, pool, "public, then withdrawn", false, objectids.UserIDFromTestNumber(8), 8)
 	neverPublic := seedChat(t, pool, "always private", true, objectids.UserIDFromTestNumber(8), 8)
 
-	first := listChanges(t, pool, "", "7", nil)
+	first := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", nil)
 	if fmt.Sprint(rowIDs(first)) != fmt.Sprint(idTexts(withdrawn)) {
 		t.Fatalf("member 7 first sync rows = %v, want the public conversation", rowIDs(first))
 	}
@@ -443,7 +443,7 @@ func TestConversationDeltaRoleChangeForcesAResync(t *testing.T) {
 	setProjectAdmin(t, pool, objectids.UserIDFromTestNumber(5), true)
 	private := seedChat(t, pool, "someone else's private", true, objectids.UserIDFromTestNumber(8), 8)
 
-	asAdmin := listChanges(t, pool, "", "5", nil)
+	asAdmin := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000005", nil)
 	if fmt.Sprint(rowIDs(asAdmin)) != fmt.Sprint(idTexts(private)) {
 		t.Fatalf("admin full sync rows = %v, want the private conversation", rowIDs(asAdmin))
 	}
@@ -453,13 +453,13 @@ func TestConversationDeltaRoleChangeForcesAResync(t *testing.T) {
 	if code != http.StatusGone || !jsonHasError(body, changesync.CodeCursorExpired) {
 		t.Fatalf("a cursor issued while admin answered %d %s after demotion, want 410 sync_cursor_expired", code, body)
 	}
-	if again := listChanges(t, pool, "", "5", nil); len(again.Rows) != 0 {
+	if again := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000005", nil); len(again.Rows) != 0 {
 		t.Fatalf("the resync after demotion still lists %v", rowIDs(again))
 	}
 
 	// And the reverse: a cursor from before a promotion cannot hide what the
 	// new admin can now see.
-	asMember := listChanges(t, pool, "", "5", nil).NextCursor
+	asMember := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000005", nil).NextCursor
 	setProjectAdmin(t, pool, objectids.UserIDFromTestNumber(5), true)
 	code, body = listRaw(t, pool, url.Values{"changes_since": {asMember}}, "5")
 	if code != http.StatusGone || !jsonHasError(body, changesync.CodeCursorExpired) {
@@ -476,11 +476,11 @@ func TestConversationDeltaLastParticipantLeavingTellsAdmins(t *testing.T) {
 	setProjectAdmin(t, pool, objectids.UserIDFromTestNumber(5), true)
 	orphaned := seedChat(t, pool, "nine's private", true, objectids.UserIDFromTestNumber(8), 9)
 
-	admin := listChanges(t, pool, "", "5", nil)
+	admin := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000005", nil)
 	if fmt.Sprint(rowIDs(admin)) != fmt.Sprint(idTexts(orphaned)) {
 		t.Fatalf("admin full sync rows = %v, want the private conversation", rowIDs(admin))
 	}
-	member := listChanges(t, pool, "", "7", nil).NextCursor
+	member := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", nil).NextCursor
 
 	if _, err := pool.Exec(context.Background(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id = $1`, orphaned); err != nil {
 		t.Fatal(err)

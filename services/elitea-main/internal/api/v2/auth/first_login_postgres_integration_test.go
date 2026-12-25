@@ -204,7 +204,7 @@ func TestAnAccountThatAlreadyHasAPATIsLeftAlone(t *testing.T) {
 	_, err := pool.Exec(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice')`)
 	require.NoError(t, err)
-	var existingID int
+	var existingID objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT id FROM auth_core__user WHERE email = 'alice@corp.com'`).Scan(&existingID))
 	_, err = pool.Exec(ctx,

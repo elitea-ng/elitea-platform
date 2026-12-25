@@ -31,7 +31,7 @@ func (m *membershipResolver) ResolvePermissions(
 
 func capabilitiesRequest(target string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, target, nil)
-	return request.WithContext(platformauth.ContextWithUser(request.Context(), platformauth.User{ID: "11"}))
+	return request.WithContext(platformauth.ContextWithUser(request.Context(), platformauth.User{ID: "00000000-0000-0000-0000-000000000011"}))
 }
 
 // Issue 4233: the capability answer may speak of a project's own models only

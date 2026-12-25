@@ -140,7 +140,7 @@ func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID objectid
 func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name

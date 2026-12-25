@@ -1183,7 +1183,7 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 	}{
 		{"/elitea_core/project_user_activity/administration?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
 		{"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
-		{"/elitea_core/audit/administration?limit=50&user_id=42", "ix_audit_events_user_ts"},
+		{"/elitea_core/audit/administration?limit=50&user_id=00000000-0000-0000-0000-000000000042", "ix_audit_events_user_ts"},
 	} {
 		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", read.path, recorder.Code)

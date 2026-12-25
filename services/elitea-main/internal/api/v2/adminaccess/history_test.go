@@ -231,7 +231,7 @@ func TestTheAccessHistoryRefusesAQueryItCannotAnswer(t *testing.T) {
 		}
 	}
 	if status, _ := readHistory(t, router, *session(objectids.UserIDFromTestNumber(1)),
-		"limit=200&offset=10000&user_id=3&kind=role_grant&from=2026-11-01T00:00:00Z&to=2026-11-01T00:00:00Z"); status != http.StatusOK {
+		"limit=200&offset=10000&user_id=00000000-0000-0000-0000-000000000003&kind=role_grant&from=2026-11-01T00:00:00Z&to=2026-11-01T00:00:00Z"); status != http.StatusOK {
 		t.Errorf("an accepted query = %d, want 200", status)
 	}
 
@@ -259,7 +259,7 @@ func TestOnlyAStandingReviewerSessionAsksForElevationReasonText(t *testing.T) {
 	sealed := browser
 	sealed.CredentialKind = auth.CredentialKindSealed
 	token := browser
-	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "5"
+	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "00000000-0000-0000-0000-000000000005"
 	holder := func(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 		return userID == objectids.UserIDFromTestNumber(1) && permission == registry.AccessBreakglassReview, nil
 	}

@@ -109,7 +109,7 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 
 func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	store := fixtureStore()
-	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=7", operator)
+	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=00000000-0000-0000-0000-000000000007", operator)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	var body struct {
 		Total int     `json:"total"`

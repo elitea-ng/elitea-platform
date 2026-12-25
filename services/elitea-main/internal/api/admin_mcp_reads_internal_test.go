@@ -55,7 +55,7 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 	getter := routerGetter{root: root, catalogue: catalogue}
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindMCP}
 	reply, err := getter.Get(context.Background(), user, "/api/v2/admin/access/roles/{user_id}/suggestion",
-		map[string]string{"user_id": "12"}, url.Values{"x": {"a b&c=d"}})
+		map[string]string{"user_id": "00000000-0000-0000-0000-000000000012"}, url.Values{"x": {"a b&c=d"}})
 	if err != nil || reply.Status != http.StatusOK || string(reply.Body) != `{}` {
 		t.Fatalf("reply = %+v, err = %v", reply, err)
 	}
@@ -65,7 +65,7 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 		t.Fatalf("request = %+v", request)
 	}
 	person, ok := auth.InProcessPrincipal(request.Context())
-	if !ok || person.ID != "7" || person.CredentialKind != auth.CredentialKindMCP {
+	if !ok || person.ID != "00000000-0000-0000-0000-000000000007" || person.CredentialKind != auth.CredentialKindMCP {
 		t.Fatalf("principal = %+v, %v", person, ok)
 	}
 	// A value that would climb out of its segment stays one segment.

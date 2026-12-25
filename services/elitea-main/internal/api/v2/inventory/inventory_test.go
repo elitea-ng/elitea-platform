@@ -301,7 +301,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil)
 	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	r.Header.Set(llmproxy.HeaderProjectID, "999")
-	r.Header.Set(llmproxy.HeaderUserID, "1")
+	r.Header.Set(llmproxy.HeaderUserID, "00000000-0000-0000-0000-000000000001")
 	r.Header.Set(llmproxy.HeaderSignature, "sha256=deadbeef")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
@@ -313,7 +313,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
-	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
+	if got := arrived.Get(llmproxy.HeaderUserID); got != "00000000-0000-0000-0000-000000000011" {
 		t.Errorf("user id %q — the client's spoofed 1 survived", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderSignature); got == "sha256=deadbeef" || got == "" {

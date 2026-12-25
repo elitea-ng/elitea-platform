@@ -41,7 +41,7 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 		"name":        "owner-id-fixture",
 		"type":        "github",
 		"description": "created by the D1 regression test",
-		"_author_id":  "7",
+		"_author_id":  "00000000-0000-0000-0000-000000000007",
 	})
 	if err != nil {
 		t.Fatalf("CreateToolkit: %v", err)

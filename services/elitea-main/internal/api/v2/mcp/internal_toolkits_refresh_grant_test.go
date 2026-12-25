@@ -48,7 +48,7 @@ func TestTheAdministrationMCPRecordsTheCallerOfAnInventoryToolkitWrite(t *testin
 			executor := newHandlerInternalToolkitExecutor(toolkitsapi.NewHandlerWithRepo(repo,
 				toolkitsapi.WithDynamicTypeSchemas(inventoryTypeSchemas{}), toolkitsapi.WithInventoryRefreshGrants(recorder)))
 			arguments := map[string]any{"name": "kg", "type": "inventory", "settings": settings,
-				"_author_id": "999", "author_id": json.Number("999")}
+				"_author_id": "00000000-0000-0000-0000-000000000999", "author_id": json.Number("999")}
 			if operation == internalUpdateToolkit {
 				arguments["toolkit_id"] = guidText(40)
 			}

@@ -402,7 +402,7 @@ func TestRateLimitAnswers429WithRetryAfter(t *testing.T) {
 		}
 		// Another user is not limited by this one.
 		other := webUser
-		other.ID, other.UserID = "8", "8"
+		other.ID, other.UserID = "00000000-0000-0000-0000-000000000008", "8"
 		if recorder := h.post(&other, mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 			t.Fatalf("another user = %d", recorder.Code)
 		}
@@ -421,8 +421,8 @@ func TestRateLimitAnswers429WithRetryAfter(t *testing.T) {
 			cfg.Addresses = fixedAddress("203.0.113.7")
 		})
 		users := []auth.User{webUser, webUser, webUser}
-		users[1].ID, users[1].UserID = "8", "8"
-		users[2].ID, users[2].UserID = "9", "9"
+		users[1].ID, users[1].UserID = "00000000-0000-0000-0000-000000000008", "8"
+		users[2].ID, users[2].UserID = "00000000-0000-0000-0000-000000000009", "9"
 		for i := range 2 {
 			if recorder := h.post(&users[i], mustJSON(t, baseReport())); recorder.Code != http.StatusAccepted {
 				t.Fatalf("report %d = %d", i+1, recorder.Code)

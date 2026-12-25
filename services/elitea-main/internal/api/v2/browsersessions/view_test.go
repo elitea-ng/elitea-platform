@@ -26,7 +26,7 @@ import (
 const (
 	testExecution    = "0123456789abcdef0123456789abcdef"
 	testConversation = "8f14e45f-ceea-467f-a8ee-2b1c3d4e5f60"
-	ownerID          = "7"
+	ownerID          = "00000000-0000-0000-0000-000000000007"
 	participantID    = "8"
 	readerID         = "9"
 	strangerID       = "10"

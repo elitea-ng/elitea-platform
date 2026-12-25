@@ -24,16 +24,20 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 const (
-	settingsCaller        = 9201
-	settingsOther         = 9202
 	settingsOwnPersonal   = 9301
 	settingsOtherPersonal = 9302
 	settingsSquatted      = 9303
+)
+
+var (
+	settingsCaller = objectids.UserIDFromTestNumber(9201)
+	settingsOther  = objectids.UserIDFromTestNumber(9202)
 )
 
 func seedPersonalSettingsFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -50,9 +54,9 @@ VALUES ($1, 'settings-caller@autotest.local', 'Caller'),
        ($2, 'settings-other@autotest.local', 'Other')
 ON CONFLICT (id) DO NOTHING`, []any{settingsCaller, settingsOther}},
 		{`INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES ($1, 'project_user_' || $4::int::text, $4::uuid, true),
-       ($2, 'project_user_' || $5::int::text, $5::uuid, true),
-       ($3, 'project_user_' || $4::int::text, $5::uuid, true)
+VALUES ($1, 'project_user_' || $4::uuid::text, $4::uuid, true),
+       ($2, 'project_user_' || $5::uuid::text, $5::uuid, true),
+       ($3, 'project_user_' || $4::uuid::text, $5::uuid, true)
 ON CONFLICT (id) DO NOTHING`, []any{projectOf(settingsOwnPersonal), projectOf(settingsOtherPersonal), projectOf(settingsSquatted), settingsCaller, settingsOther}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT project_id, 'editor' FROM unnest($1::uuid[]) AS project_id
@@ -71,7 +75,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, []any{settingsCaller, pr
 }
 
 func newSettingsCallerRouter(pool *pgxpool.Pool) http.Handler {
-	id := fmt.Sprintf("%d", settingsCaller)
+	id := settingsCaller.String()
 	return NewRouter(RouterConfig{
 		Pool:       pool,
 		SkillsRepo: struct{ v2skills.Repository }{},

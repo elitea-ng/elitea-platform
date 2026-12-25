@@ -137,7 +137,7 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 				t.Fatal("the pin did not report success")
 			}
 			pinID := assertPinRow(t, pool, conversation, 1, 7)
-			for _, actor := range []string{"7", "8", "8"} {
+			for _, actor := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000008"} {
 				pinRouteRequest(t, server, http.MethodPost, route, actor, http.StatusOK, &action)
 				if id := assertPinRow(t, pool, conversation, 1, mustPinActor(t, actor)); id != pinID {
 					t.Fatal("a repeat pin changed the canonical row identity")
@@ -202,9 +202,9 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 			}
 			pinRouteRequest(t, server, http.MethodDelete, route, "7", http.StatusOK, nil)
 			assertPinRow(t, pool, conversation, 0, 0)
-			var lastPinner int
-			if err := pool.QueryRow(t.Context(), `SELECT user_id FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedOtherProject).Scan(&lastPinner); err != nil || lastPinner != 9 {
-				t.Fatalf("other project's pin: last pinner=%d error=%v", lastPinner, err)
+			var lastPinner objectids.UserID
+			if err := pool.QueryRow(t.Context(), `SELECT user_id FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedOtherProject).Scan(&lastPinner); err != nil || lastPinner != objectids.UserIDFromTestNumber(9) {
+				t.Fatalf("other project's pin: last pinner=%s error=%v", lastPinner, err)
 			}
 			pinRouteRequest(t, server, http.MethodDelete, other, "9", http.StatusOK, nil)
 		})
@@ -243,9 +243,9 @@ func TestPublicPinRoutesConcurrentUpsertsKeepOneSharedRow(t *testing.T) {
 	defer cancel()
 	results := make(chan error, 8)
 	for i := 0; i < cap(results); i++ {
-		family, actor := "social", "7"
+		family, actor := "social", "00000000-0000-0000-0000-000000000007"
 		if i%2 == 1 {
-			family, actor = "elitea_core", "8"
+			family, actor = "elitea_core", "00000000-0000-0000-0000-000000000008"
 		}
 		go func() {
 			route := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedProject, conversation)
@@ -272,13 +272,14 @@ func TestPublicPinRoutesConcurrentUpsertsKeepOneSharedRow(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	var count, lastPinner int
+	var count int
+	var lastPinner objectids.UserID
 	if err := pool.QueryRow(t.Context(), `SELECT count(*), min(user_id) FROM centry.social_pins
 WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedProject).Scan(&count, &lastPinner); err != nil {
 		t.Fatal(err)
 	}
-	if count != 1 || (lastPinner != 7 && lastPinner != 8) {
-		t.Fatalf("concurrent pin rows=%d last pinner=%d", count, lastPinner)
+	if count != 1 || (lastPinner != objectids.UserIDFromTestNumber(7) && lastPinner != objectids.UserIDFromTestNumber(8)) {
+		t.Fatalf("concurrent pin rows=%d last pinner=%s", count, lastPinner)
 	}
 	assertHTTPPinned(t, server, "7", conversation)
 	assertHTTPPinned(t, server, "8", conversation)
@@ -307,7 +308,7 @@ func TestPublicPinRoutesConcurrentFirstPinsDoNotDeadlock(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				request.Header.Set("X-Test-Actor", "7")
+				request.Header.Set("X-Test-Actor", "00000000-0000-0000-0000-000000000007")
 				response, err := server.Client().Do(request)
 				if err != nil {
 					t.Error(err)

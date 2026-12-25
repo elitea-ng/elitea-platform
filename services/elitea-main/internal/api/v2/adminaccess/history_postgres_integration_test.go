@@ -224,7 +224,7 @@ INSERT INTO public.auth_core__role_permission (role_id, permission) SELECT id, '
 	query := url.Values{"kind": {console.HistoryKindElevation}}
 
 	token := sessionOf(h.auditor, h.auditorRef)
-	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "31"
+	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "00000000-0000-0000-0000-000000000031"
 	for name, test := range map[string]struct {
 		caller     auth.User
 		withReason bool

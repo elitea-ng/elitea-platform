@@ -36,7 +36,7 @@ func TestUserDetailOmitsAnUnrecordedDimension(t *testing.T) {
 		EntityName: "Ada Lovelace",
 		Daily:      []domain.UserDailyPoint{{Date: "2026-08-19", LLM: 12}},
 	}}
-	rec, body := do(t, repo, "/users?user_id=41")
+	rec, body := do(t, repo, "/users?user_id=00000000-0000-0000-0000-000000000041")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %v", rec.Code, body)
 	}
@@ -81,7 +81,7 @@ func TestUserDetailKeepsARecordedEmptyList(t *testing.T) {
 			{ApplicationID: "5", Name: "Research", RunCount: 3},
 		}},
 	}}
-	rec, body := do(t, repo, "/users?user_id=7")
+	rec, body := do(t, repo, "/users?user_id=00000000-0000-0000-0000-000000000007")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %v", rec.Code, body)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -34,10 +35,10 @@ func captureWarnings(t *testing.T) *bytes.Buffer {
 
 // existingSuperAdmin creates an account that holds super_admin, suspended or
 // not, and returns its id.
-func existingSuperAdmin(t *testing.T, pool *pgxpool.Pool, suspended bool) int {
+func existingSuperAdmin(t *testing.T, pool *pgxpool.Pool, suspended bool) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name, suspended) VALUES ('root@corp.com', 'Root', $1)
 RETURNING id`, suspended).Scan(&id))

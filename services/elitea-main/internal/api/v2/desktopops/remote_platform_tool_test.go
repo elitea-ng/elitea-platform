@@ -148,7 +148,7 @@ func TestRemoteToolkitCallPlatformMCP(t *testing.T) {
 				call := platform.calls[0]
 				if call.ProjectID != objectids.ProjectIDFromTestNumber(3) || call.ToolkitType != "mcp_elitea_internal_applications" ||
 					call.ToolName != "get_elitea_core_applications" || string(call.Arguments) != `{"limit":5}` ||
-					platform.users[0] != "7" {
+					platform.users[0] != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf("platform call = %+v as %v", call, platform.users)
 				}
 			}

@@ -85,7 +85,7 @@ func TestRepinPinsTheComputedDigest(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("repin = %d %s", rec.Code, rec.Body)
 	}
-	if service.lastID != bindingID || service.lastActor != "42" || view.DefinitionDigest != want ||
+	if service.lastID != bindingID || service.lastActor != "00000000-0000-0000-0000-000000000042" || view.DefinitionDigest != want ||
 		view.ComputedDefinitionDigest == nil || *view.ComputedDefinitionDigest != want ||
 		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "42" || view.ApprovedBy != nil {
 		t.Fatalf("repinned %+v (service %+v)", view, service)

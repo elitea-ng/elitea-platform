@@ -165,11 +165,11 @@ func plantMembershipWithEmails(
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)
 ON CONFLICT (id) DO NOTHING`,
-			userID, email, fmt.Sprintf("User %d", userID)); err != nil {
+			objectids.UserIDFromTestNumber(uint64(userID)), email, fmt.Sprintf("User %d", userID)); err != nil {
 			t.Fatalf("plant user: %v", err)
 		}
 		for _, role := range roles {
-			var roleID int
+			var roleID objectids.RoleID
 			if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, $2)
 ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
@@ -179,7 +179,7 @@ ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
 			if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3)`,
-				projectID, userID, roleID); err != nil {
+				projectID, objectids.UserIDFromTestNumber(uint64(userID)), roleID); err != nil {
 				t.Fatalf("plant grant: %v", err)
 			}
 		}
@@ -612,7 +612,7 @@ func TestUserDetailCountsThePersonsCallsPerDay(t *testing.T) {
 	plantRequest(t, pool, usageOtherID, objectids.UserIDFromTestNumber(7), today, "gpt-4o", "openai", 10, 5)
 	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), usageNow.Add(-30*24*time.Hour), "gpt-4o", "openai", 10, 5)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000007", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -696,7 +696,7 @@ func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
 	plantToolCall(t, pool, usageProjectID, nil, "search", "41:run-a", today)
 	plantToolCall(t, pool, usageOtherID, 7, "list_issues", "run-4", today)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000007", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -738,7 +738,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 	// The stranger is active, but in ANOTHER project.
 	plantRequest(t, pool, usageOtherID, objectids.UserIDFromTestNumber(9), usageNow.Add(-time.Hour), "gpt-4o", "openai", 1, 1)
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=9", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000009", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}
@@ -746,7 +746,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 		t.Fatalf("entity_name = %v for an account this project does not know", body["entity_name"])
 	}
 
-	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
+	_, member := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000007", usageProjectID))
 	if member["entity_name"] != "User 7" {
 		t.Fatalf("entity_name = %v for a member with no activity, want User 7", member["entity_name"])
 	}
@@ -790,7 +790,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', $2, '/llm/v1/chat/completion
 		t.Fatalf("plant attributed call: %v", err)
 	}
 
-	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=7", usageProjectID))
+	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000007", usageProjectID))
 	if status != http.StatusOK {
 		t.Fatalf("status %d: %v", status, body)
 	}

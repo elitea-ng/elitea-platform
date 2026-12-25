@@ -144,7 +144,7 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
 	req.Header.Set("X-Auth-Type", "user")
 	req.Header.Set("X-Auth-ID", "1")
-	req.Header.Set("X-Auth-User-ID", "1")
+	req.Header.Set("X-Auth-User-ID", "00000000-0000-0000-0000-000000000001")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 

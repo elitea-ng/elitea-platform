@@ -171,7 +171,7 @@ func projectRoutes(t *testing.T, router chi.Router) []walkedRoute {
 func walkConcretePath(pattern string) string {
 	path := projectParam.ReplaceAllString(pattern, walkForeignProject)
 	path = strings.ReplaceAll(path, "{mode}", "default")
-	path = otherParam.ReplaceAllString(path, "1")
+	path = otherParam.ReplaceAllString(path, "00000000-0000-0000-0000-000000000001")
 	return strings.ReplaceAll(path, "*", "x")
 }
 

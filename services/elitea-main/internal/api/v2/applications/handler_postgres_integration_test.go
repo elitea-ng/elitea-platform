@@ -104,7 +104,7 @@ func newHandlerTestServer(t *testing.T, pool *pgxpool.Pool, user auth.User) *chi
 	return r
 }
 
-func seedHandlerUser(t *testing.T, pool *pgxpool.Pool, id int64, email string) {
+func seedHandlerUser(t *testing.T, pool *pgxpool.Pool, id objectids.UserID, email string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -163,7 +163,7 @@ func j14CreateBody(name string) map[string]any {
 // it must not fall back to the hardcoded user 1.
 func TestHandlerPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 42, "fortytwo@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(42), "fortytwo@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", Email: "fortytwo@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("owned"))
@@ -222,7 +222,7 @@ func TestHandlerPostgres_CreateWithoutAPrincipalIsRefused(t *testing.T) {
 // its versions and version_details back.
 func TestHandlerPostgres_CreateThenReadBackIsWhatJourney14Asserts(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("autotest-e2e-agent"))
@@ -279,7 +279,7 @@ func TestHandlerPostgres_CreateThenReadBackIsWhatJourney14Asserts(t *testing.T) 
 // application_versions does not have — so every version save returned a 500.
 func TestHandlerPostgres_UpdateVersionPersists(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("editable"))
@@ -319,7 +319,7 @@ func TestHandlerPostgres_UpdateVersionPersists(t *testing.T) {
 // repeats the stored values, as the editor sends, goes through.
 func TestHandlerPostgres_InstalledAgentDefinitionIsReadOnly(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("installed-agent"))
@@ -358,7 +358,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET instructions 
 // deleting an agent that was not hired changes nothing.
 func TestHandlerPostgres_DeletingAHiredAgentRecordsTheDismissal(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -414,7 +414,7 @@ WHERE project_id = $2 AND entity_id = $1::uuid`, applicationID, dbtest.DefaultPr
 // a 201 is exactly what passed while the field was being dropped.
 func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("variable-editor"))
@@ -481,7 +481,7 @@ func TestHandlerPostgres_UpdateVersionPersistsVariables(t *testing.T) {
 // `application_variables` rows the GET reads from.
 func TestHandlerPostgres_CreatePersistsVariables(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	body := j14CreateBody("created-with-variables")
@@ -515,7 +515,7 @@ func TestHandlerPostgres_CreatePersistsVariables(t *testing.T) {
 // version through the same versionFromBody and had the same gap.
 func TestHandlerPostgres_CreateVersionPersistsVariables(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("version-source"))
@@ -612,8 +612,8 @@ func assertVariablesInResponse(t *testing.T, response map[string]any, want map[s
 // editor — user 12 — would fail here, which is the defect this test exists for.
 func TestHandlerPostgres_UpdateReportsTheRowOwner(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 11, "eleven@elitea.ai")
-	seedHandlerUser(t, pool, 12, "twelve@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(11), "eleven@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(12), "twelve@elitea.ai")
 
 	owner := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", Email: "eleven@elitea.ai"})
 	_, created := do(t, owner, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("owned-by-eleven"))
@@ -645,7 +645,7 @@ func TestHandlerPostgres_UpdateReportsTheRowOwner(t *testing.T) {
 
 func TestHandlerPostgres_SetAndGetDefaultVersion(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("defaults"))
@@ -682,7 +682,7 @@ func TestHandlerPostgres_SetAndGetDefaultVersion(t *testing.T) {
 
 func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -760,7 +760,7 @@ func TestHandlerPostgres_NonNumericProjectIDIsRejectedWithoutReachingSQL(t *test
 // handler and no SET clause in the repository.
 func TestHandlerPostgres_UpdateVersionPersistsPipelineSettings(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("graph-owner"))
@@ -828,7 +828,7 @@ func TestHandlerPostgres_UpdateVersionPersistsPipelineSettings(t *testing.T) {
 
 func TestHandlerPostgres_CreatePathsPersistPipelineSettingsAndTags(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 15, "fifteen@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(15), "fifteen@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000015", UserID: "00000000-0000-0000-0000-000000000015", Email: "fifteen@elitea.ai"})
 
 	createBody := j14CreateBody("created-pipeline")
@@ -956,7 +956,7 @@ func sameNames(got, want []string) bool {
 // about the list the user had just sent.
 func TestHandlerPostgres_UpdateVersionPersistsTags(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 7, "seven@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(7), "seven@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "seven@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("tagged"))
@@ -1058,7 +1058,7 @@ func TestHandlerPostgres_UpdateVersionPersistsTags(t *testing.T) {
 // PATCH read the SDK uses (#336). It hardcoded the same empty list.
 func TestHandlerPostgres_ExpandedVersionDetailCarriesTheStoredTags(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 8, "eight@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(8), "eight@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008", Email: "eight@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("expanded-tags"))

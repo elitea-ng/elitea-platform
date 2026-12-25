@@ -72,7 +72,7 @@ func infoResponse(t *testing.T, handler *SessionHandler, token string) *httptest
 
 func TestSessionInfoSeparatesAStoreOutageFromNoSession(t *testing.T) {
 	const secret = "session-secret"
-	token := makeSessionToken(secret, "7", "owner@example.test")
+	token := makeSessionToken(secret, "00000000-0000-0000-0000-000000000007", "owner@example.test")
 
 	for _, test := range []struct {
 		name          string
@@ -161,7 +161,7 @@ func TestSessionInfoReportsAMisWiredHandler(t *testing.T) {
 	const secret = "session-secret"
 	handler := NewSessionHandler(nil, secret)
 
-	recorder := infoResponse(t, handler, makeSessionToken(secret, "7", "owner@example.test"))
+	recorder := infoResponse(t, handler, makeSessionToken(secret, "00000000-0000-0000-0000-000000000007", "owner@example.test"))
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -190,7 +190,7 @@ func TestSessionInfoSeparatesNoCookieFromAnUnusableOne(t *testing.T) {
 		{name: "no cookie", token: "", wantStatus: http.StatusOK},
 		{
 			name:       "bad signature",
-			token:      makeSessionToken("other-secret", "7", "owner@example.test"),
+			token:      makeSessionToken("other-secret", "00000000-0000-0000-0000-000000000007", "owner@example.test"),
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
@@ -200,7 +200,7 @@ func TestSessionInfoSeparatesNoCookieFromAnUnusableOne(t *testing.T) {
 		},
 		{
 			name:       "an expired signed cookie",
-			token:      expiredSessionToken(secret, "7", "owner@example.test"),
+			token:      expiredSessionToken(secret, "00000000-0000-0000-0000-000000000007", "owner@example.test"),
 			wantStatus: http.StatusUnauthorized,
 		},
 	} {

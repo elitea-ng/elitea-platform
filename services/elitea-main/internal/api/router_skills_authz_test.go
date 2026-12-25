@@ -170,10 +170,10 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 		SkillsRepo:    authzSkillStubRepo{},
 		AuthValidator: skillsAuthzTokenValidator{
 			tokens: map[string]auth.User{
-				"owner-token":   {ID: "101", UserID: "00000000-0000-0000-0000-000000000101", Email: "owner@example.test", AuthType: "token"},
-				"viewer-token":  {ID: "102", UserID: "00000000-0000-0000-0000-000000000102", Email: "viewer@example.test", AuthType: "token"},
-				"foreign-token": {ID: "103", UserID: "00000000-0000-0000-0000-000000000103", Email: "foreign@example.test", AuthType: "token"},
-				"outsider-tok":  {ID: "104", UserID: "00000000-0000-0000-0000-000000000104", Email: "outsider@example.test", AuthType: "token"},
+				"owner-token":   {ID: "00000000-0000-0000-0000-000000000101", UserID: "00000000-0000-0000-0000-000000000101", Email: "owner@example.test", AuthType: "token"},
+				"viewer-token":  {ID: "00000000-0000-0000-0000-000000000102", UserID: "00000000-0000-0000-0000-000000000102", Email: "viewer@example.test", AuthType: "token"},
+				"foreign-token": {ID: "00000000-0000-0000-0000-000000000103", UserID: "00000000-0000-0000-0000-000000000103", Email: "foreign@example.test", AuthType: "token"},
+				"outsider-tok":  {ID: "00000000-0000-0000-0000-000000000104", UserID: "00000000-0000-0000-0000-000000000104", Email: "outsider@example.test", AuthType: "token"},
 			},
 		},
 		PrincipalValidator: activeRoutePrincipals{},
@@ -277,7 +277,7 @@ func TestSkillsPackageRoutes_AuthorizationMatrix(t *testing.T) {
 			req.AddCookie(&http.Cookie{Name: browsersession.CookieName, Value: cookieVal})
 		}
 		if forgedHeaders {
-			req.Header.Set("X-Auth-User-Id", "101")
+			req.Header.Set("X-Auth-User-Id", "00000000-0000-0000-0000-000000000101")
 			req.Header.Set("X-Auth-Email", "owner@example.test")
 		}
 		return req

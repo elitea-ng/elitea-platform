@@ -474,7 +474,7 @@ func TestApprovalIsRecordedAndTellsTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &meta); err != nil {
@@ -483,8 +483,8 @@ SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DES
 	if eventType != "moderation_approved" {
 		t.Errorf("event_type = %q, want moderation_approved", eventType)
 	}
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the REQUESTER 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the REQUESTER 4001", notifiedUser)
 	}
 	// The renderers in both frontends have no branch for this event type, so the
 	// sentence has to travel with the row.
@@ -1078,7 +1078,7 @@ func TestApprovingAModelConnectionRequestNotifiesTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	var notifiedProject objectids.ProjectID
 	var isSeen bool
 	if err := pool.QueryRow(context.Background(), `
@@ -1092,8 +1092,8 @@ FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 	}
 	// Ada filed it, Grace decided it. The notification is delivered to the
 	// AUTHOR, never to the person who answered.
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the requester 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the requester 4001", notifiedUser)
 	}
 	if notifiedProject != objectids.ProjectIDFromTestNumber(1) {
 		t.Errorf("notification project_id = %s, want 1", notifiedProject)

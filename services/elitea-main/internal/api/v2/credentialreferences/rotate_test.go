@@ -147,7 +147,7 @@ func TestRotatePGVaultWritesANewName(t *testing.T) {
 	store := newRotationStore(secretstore.BackendPGVault, "governed_old")
 	backend, ledger := &rotationBackend{}, &passLedger{}
 	rec, err := newRotator(t, store, backend, ledger).Rotate(context.Background(), RotateRequest{
-		ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "new-token", "username": "svc@example.com"},
+		ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "new-token", "username": "svc@example.com"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestRotateVaultWritesANewVersion(t *testing.T) {
 	store := newRotationStore(secretstore.BackendVault, vaultLocator)
 	backend, ledger := &rotationBackend{current: 3}, &passLedger{}
 	if _, err := newRotator(t, store, backend, ledger).Rotate(context.Background(), RotateRequest{
-		ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "pat"},
+		ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "pat"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ func TestRotateRefusesWhileARotationIsPending(t *testing.T) {
 	backend, ledger := &rotationBackend{current: 3}, &passLedger{}
 	rotator := newRotator(t, store, backend, ledger)
 	store.rec.Rotation = &repos.PendingRotation{Locator: vaultLocator, Generation: 4, StagedBy: "101"}
-	_, err := rotator.Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "a"}})
+	_, err := rotator.Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "a"}})
 	if !errors.Is(err, repos.ErrCredentialReferenceRotationPending) || len(backend.writes) != 0 || len(store.stages) != 0 {
 		t.Fatalf("err %v, writes %+v, stages %+v", err, backend.writes, store.stages)
 	}
@@ -210,7 +210,7 @@ func TestRotateRefusesWhileARotationIsPending(t *testing.T) {
 	// The race: the read saw no rotation, the stage under the row lock does.
 	store.rec.Rotation = nil
 	store.pending = &repos.PendingRotation{Locator: vaultLocator, Generation: 4, StagedBy: "101"}
-	_, err = rotator.Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "b"}})
+	_, err = rotator.Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "b"}})
 	if !errors.Is(err, repos.ErrCredentialReferenceRotationPending) || len(backend.retired) != 1 || backend.retired[0].Path != vaultLocator+"@4" {
 		t.Fatalf("err %v, retired %+v", err, backend.retired)
 	}
@@ -282,7 +282,7 @@ func TestRotateRefusesBeforeWriting(t *testing.T) {
 	} {
 		store := newRotationStore(secretstore.BackendPGVault, "governed_old")
 		backend := &rotationBackend{}
-		_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "100", Material: material})
+		_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: material})
 		if !errors.Is(err, ErrRotationMaterial) || len(backend.writes) != 0 {
 			t.Fatalf("%s: err %v, writes %d", name, err, len(backend.writes))
 		}
@@ -296,14 +296,14 @@ func TestRotateRefusesBeforeWriting(t *testing.T) {
 		store := newRotationStore(secretstore.BackendPGVault, "governed_old")
 		mutate(&store.rec)
 		backend := &rotationBackend{}
-		_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "t"}})
+		_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "t"}})
 		if err == nil || len(backend.writes) != 0 {
 			t.Fatalf("%s: err %v, writes %d", name, err, len(backend.writes))
 		}
 	}
 	store := newRotationStore(secretstore.BackendPGVault, "governed_old")
 	backend := &rotationBackend{writeErr: secretstore.Errorf(secretstore.ErrDenied, secretstore.OpWrite, "no")}
-	_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "100", Material: map[string]string{"token": "t"}})
+	_, err := newRotator(t, store, backend, &passLedger{}).Rotate(context.Background(), RotateRequest{ReferenceID: refID, Actor: "00000000-0000-0000-0000-000000000100", Material: map[string]string{"token": "t"}})
 	if !errors.Is(err, ErrRotationWrite) || len(store.stages) != 0 {
 		t.Fatalf("err %v, stages %d", err, len(store.stages))
 	}
@@ -353,7 +353,7 @@ func TestRotateRouteShowsThePendingRotation(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("rotate = %d %s", rec.Code, rec.Body)
 	}
-	if rotator.got.ReferenceID != refID || rotator.got.Actor != "100" {
+	if rotator.got.ReferenceID != refID || rotator.got.Actor != "00000000-0000-0000-0000-000000000100" {
 		t.Fatalf("request %+v", rotator.got)
 	}
 	var got referenceView

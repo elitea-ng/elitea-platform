@@ -100,11 +100,11 @@ VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false), ('
 	if err != nil {
 		t.Fatal(err)
 	}
-	if forwarded.ID != "7" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != created.ID.String() || forwarded.Email != "owner@example.test" {
+	if forwarded.ID != "00000000-0000-0000-0000-000000000007" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != created.ID.String() || forwarded.Email != "owner@example.test" {
 		t.Fatalf("forwarded principal = %+v", forwarded)
 	}
 	session, err := principalValidator.ValidatePrincipal(ctx, identity.User{
-		ID:       "42",
+		ID:       "00000000-0000-0000-0000-000000000042",
 		UserID:   "00000000-0000-0000-0000-000000000007",
 		Email:    "untrusted@example.test",
 		AuthType: "session",
@@ -112,7 +112,7 @@ VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false), ('
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.ID != "7" || session.UserID != objectids.UserIDFromTestNumber(7).String() || session.Email != "owner@example.test" {
+	if session.ID != "00000000-0000-0000-0000-000000000007" || session.UserID != objectids.UserIDFromTestNumber(7).String() || session.Email != "owner@example.test" {
 		t.Fatalf("session principal = %+v", session)
 	}
 

@@ -67,7 +67,7 @@ func newTokenRuleRouter(t *testing.T, kind auth.CredentialKind, access string, g
 	user := authenticatedTestUser()
 	user.CredentialKind = kind
 	if kind == auth.CredentialKindToken || kind == auth.CredentialKindSystem {
-		user.TokenID = "5"
+		user.TokenID = "00000000-0000-0000-0000-000000000005"
 	}
 	return NewRouter(RouterConfig{
 		SkillsRepo:         struct{ v2skills.Repository }{},
@@ -227,7 +227,7 @@ func TestTheClassifiedRoutesAreDecidedInTheirHandlers(t *testing.T) {
 	gate := &tokenCriticalActions{resolver: tokenRuleResolver{granted: tokenRuleSuperAdmin,
 		access: adminaccess.TokenAccessScoped}}
 	user := authenticatedTestUser()
-	user.CredentialKind, user.TokenID = auth.CredentialKindToken, "5"
+	user.CredentialKind, user.TokenID = auth.CredentialKindToken, "00000000-0000-0000-0000-000000000005"
 	gate.mark(NewRouter(RouterConfig{
 		SkillsRepo:         struct{ v2skills.Repository }{},
 		AuthValidator:      testTokenValidator{user: user},

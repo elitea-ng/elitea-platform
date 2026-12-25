@@ -154,8 +154,8 @@ func TestAnUnwiredBindingSurfaceRefusesRatherThanReportingNoBindings(t *testing.
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodGet, "/bindings", ""},
 		{http.MethodPost, "/bindings", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
-		{http.MethodPut, "/bindings/7", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
-		{http.MethodDelete, "/bindings/7", ""},
+		{http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"editor"}`},
+		{http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", ""},
 	} {
 		recorder := serveBinding(t, handler, call.method, call.target, call.body)
 		require.Equal(t, http.StatusServiceUnavailable, recorder.Code, "%s %s", call.method, call.target)
@@ -234,7 +234,7 @@ func TestDeletingABindingReachesTheStoreAndAnswersNoContent(t *testing.T) {
 	store := &stubBindingStore{}
 	handler := NewHandler(nil, WithSCIMGroupBindings(store))
 
-	recorder := serveBinding(t, handler, http.MethodDelete, "/bindings/7", "")
+	recorder := serveBinding(t, handler, http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusNoContent, recorder.Code)
 	require.Equal(t, []int64{7}, store.deleted)
 }

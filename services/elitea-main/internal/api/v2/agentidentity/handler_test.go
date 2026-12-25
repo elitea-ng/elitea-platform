@@ -175,7 +175,7 @@ func TestColonVerbRoutesReachTheirOwnAction(t *testing.T) {
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s %s = %d: %s", family, verb, response.Code, response.Body.String())
 			}
-			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "42" {
+			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 				t.Errorf("%s %s reached id=%q action=%q actor=%q", family, verb, service.lastID, service.lastAction, service.lastActor)
 			}
 		}
@@ -232,7 +232,7 @@ func TestCreateBindingDecodesStrictly(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	ok := serve(router, http.MethodPost, "/api/v2/admin/agent_identities",
 		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
-	if ok.Code != http.StatusCreated || service.lastActor != "42" {
+	if ok.Code != http.StatusCreated || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("create = %d actor %q: %s", ok.Code, service.lastActor, ok.Body.String())
 	}
 	var view map[string]any

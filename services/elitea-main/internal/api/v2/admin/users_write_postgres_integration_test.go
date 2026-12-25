@@ -659,7 +659,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 		t.Fatalf("suspend = %d %s", recorder.Code, recorder.Body.String())
 	}
 	var reason *string
-	var revokedBy *int64
+	var revokedBy *objectids.UserID
 	var browserRevoked bool
 	if err := pool.QueryRow(ctx, `SELECT revoke_reason, revoked_by FROM elitea_auth.native_sessions WHERE id = $1`,
 		device).Scan(&reason, &revokedBy); err != nil {
@@ -669,7 +669,7 @@ func TestUserSuspendRevokesDevicesAndBrowserSessions(t *testing.T) {
 		browser).Scan(&browserRevoked); err != nil {
 		t.Fatal(err)
 	}
-	if reason == nil || *reason != "user_deactivated" || revokedBy == nil || *revokedBy != 1 || !browserRevoked {
+	if reason == nil || *reason != "user_deactivated" || revokedBy == nil || *revokedBy != objectids.UserIDFromTestNumber(1) || !browserRevoked {
 		t.Fatalf("after suspend: reason=%v revoked_by=%v browser revoked=%v", reason, revokedBy, browserRevoked)
 	}
 

@@ -114,7 +114,7 @@ func serveEntitlementsAs(source EntitlementSource, principal scimclient.Principa
 // provisioning credential and the entitlement tree.
 func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 	paths := []string{
-		"/entitlements/Users", "/entitlements/Users/101", "/entitlements/Groups",
+		"/entitlements/Users", "/entitlements/Users/00000000-0000-0000-0000-000000000101", "/entitlements/Groups",
 		"/entitlements/Groups/project-role-15", "/entitlements/ServiceProviderConfig",
 		"/entitlements/ResourceTypes", "/entitlements/Schemas",
 	}
@@ -208,8 +208,8 @@ func TestEntitlementGroupAndLookups(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	group := decodeBody(t, recorder)
 	require.Equal(t, "Alpha / admin", group["displayName"])
-	require.Equal(t, []any{map[string]any{"value": "101", "display": "alice@example.com", "type": "User",
-		"$ref": "/api/v2/scim/v2/entitlements/Users/101"}}, group["members"])
+	require.Equal(t, []any{map[string]any{"value": "00000000-0000-0000-0000-000000000101", "display": "alice@example.com", "type": "User",
+		"$ref": "/api/v2/scim/v2/entitlements/Users/00000000-0000-0000-0000-000000000101"}}, group["members"])
 	extension := group[schemaEntitlementGroup].(map[string]any)
 	require.Equal(t, []any{"publish_agents"}, extension["capabilities"])
 	require.Equal(t, testProject.String(), extension["projectId"])
@@ -222,14 +222,14 @@ func TestEntitlementGroupAndLookups(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-99").Code)
 	require.Equal(t, http.StatusNotFound, serveEntitlements(source, http.MethodGet, "/entitlements/Users/abc").Code)
-	require.Equal(t, http.StatusOK, serveEntitlements(source, http.MethodGet, "/entitlements/Users/101").Code)
+	require.Equal(t, http.StatusOK, serveEntitlements(source, http.MethodGet, "/entitlements/Users/00000000-0000-0000-0000-000000000101").Code)
 }
 
 func TestEntitlementTreeIsReadOnlyFilteredAndAudited(t *testing.T) {
 	source := entitlementFixture()
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		require.Equal(t, http.StatusMethodNotAllowed,
-			serveEntitlements(source, method, "/entitlements/Users/101").Code, method)
+			serveEntitlements(source, method, "/entitlements/Users/00000000-0000-0000-0000-000000000101").Code, method)
 	}
 	require.Equal(t, http.StatusMethodNotAllowed, serveEntitlements(source, http.MethodPost, "/entitlements/Groups").Code)
 

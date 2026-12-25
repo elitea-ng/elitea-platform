@@ -73,7 +73,7 @@ func TestPersonalProjectIDAsksForAPersonalProjectTheCallerDoesNotHave(t *testing
 	ensurer := &recordingEnsurer{}
 	resolver := newResolver(noPersonalProject(t)).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestPersonalProjectIDAsksForNothingWhenTheProjectResolves(t *testing.T) {
 		return nil
 	}).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
 	if err != nil || id != pid(77) {
 		t.Fatalf("got (%s,%v), want (77,nil)", id, err)
 	}
@@ -125,7 +125,7 @@ func TestPersonalProjectIDAsksForNothingForASystemUser(t *testing.T) {
 		return nil
 	}).WithPersonalProjectEnsurer(ensurer)
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
 	if err != nil || id != pid(9) {
 		t.Fatalf("got (%s,%v), want (9,nil)", id, err)
 	}
@@ -167,7 +167,7 @@ func TestPersonalProjectIDAsksForNothingWhenThePrincipalIsNotAnOwningUser(t *tes
 func TestPersonalProjectIDWithoutAnEnsurerStillResolves(t *testing.T) {
 	resolver := newResolver(noPersonalProject(t))
 
-	id, err := resolver.PersonalProjectID(callerContext("5"), "5")
+	id, err := resolver.PersonalProjectID(callerContext("00000000-0000-0000-0000-000000000005"), "00000000-0000-0000-0000-000000000005")
 	if err != nil || id.Valid() {
 		t.Fatalf("got (%s,%v), want (0,nil)", id, err)
 	}

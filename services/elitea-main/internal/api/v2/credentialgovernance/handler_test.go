@@ -115,7 +115,7 @@ func TestTheProposerIsTheSignedInUserNotTheBody(t *testing.T) {
 	if recorder.Code != http.StatusCreated && recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder.Code == http.StatusCreated && service.actor != "42" {
+	if recorder.Code == http.StatusCreated && service.actor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("the proposer is %q, want the signed-in user 42", service.actor)
 	}
 }

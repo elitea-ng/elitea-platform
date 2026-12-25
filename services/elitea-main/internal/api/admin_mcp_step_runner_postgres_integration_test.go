@@ -27,7 +27,7 @@ import (
 // grant gives the person a new administration role that holds permissions.
 func (f *adminMCPFixture) grant(person objectids.UserID, role string, permissions ...string) {
 	f.t.Helper()
-	var id int64
+	var id objectids.RoleID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ($1, 'administration') RETURNING id`, role).Scan(&id); err != nil {
 		f.t.Fatalf("seed a role: %v", err)

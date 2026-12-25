@@ -311,7 +311,7 @@ func TestSSEFlush_ProbeAuthenticatesAsAnEdgeCaller(t *testing.T) {
 	defer srv.Close()
 
 	client := &http.Client{Timeout: 5 * time.Second}
-	auth := func(req *http.Request) { edgeAuth(req, "pat-123", "4321") }
+	auth := func(req *http.Request) { edgeAuth(req, "pat-123", "00000000-0000-0000-0000-000000004321") }
 	if _, err := probeStream(client, srv.URL+"/", openAIProbe, time.Millisecond, auth); err != nil {
 		t.Fatalf("probeStream: %v", err)
 	}

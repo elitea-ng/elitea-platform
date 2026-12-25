@@ -109,7 +109,7 @@ func TestClearNeedsDeleteOrOwnership(t *testing.T) {
 	if got := serve(t, store, map[string]bool{UpdatePermission: true}, "4", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusForbidden || store.cleared {
 		t.Fatalf("clear by an editor: %d", got.Code)
 	}
-	if got := serve(t, &fakeStore{owner: true}, nil, "4", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusOK {
+	if got := serve(t, &fakeStore{owner: true}, nil, "00000000-0000-0000-0000-000000000004", http.MethodDelete, "/agent_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", ""); got.Code != http.StatusOK {
 		t.Fatalf("clear by the owner: %d", got.Code)
 	}
 }

@@ -160,7 +160,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 	handler.chat = store
 
 	for range 3 {
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err != nil {
+		if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err != nil {
 			t.Fatalf("attach: %v", err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestTheAuthorParticipantIsAttachedOnce(t *testing.T) {
 // routes answer 503 before reaching here; this is the second line.
 func TestParticipantWritesRefuseWithoutAChatStore(t *testing.T) {
 	handler := NewHandler(nil)
-	if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); !errors.Is(err, errChatStoreUnavailable) {
+	if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); !errors.Is(err, errChatStoreUnavailable) {
 		t.Fatalf("err = %v, want errChatStoreUnavailable", err)
 	}
 	_, err := handler.resolveAnsweringVersion(context.Background(),

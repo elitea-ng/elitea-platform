@@ -36,7 +36,7 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 	}
 	useCase := &startUseCaseStub{outcome: indexingapp.StartOutcome{TaskID: "task-secure"}}
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("untrusted principal shape: %+v", user)
 		}
 		return user, nil

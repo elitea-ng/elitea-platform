@@ -26,12 +26,13 @@ func TestInternalSkillVersionSelectionAndAtomicUpdatesPostgres(t *testing.T) {
 	decodeInternalSkillResult(t, created, &body)
 	skillID := scalarArgument(body["id"])
 	baseID := scalarArgument(body["version_id"])
-	var skillAuthor, versionAuthor int64
+	var skillAuthor objectids.UserID
+	var versionAuthor objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT sk.author_id,sv.author_id FROM p_00000000000000000000000000000001.skills sk JOIN p_00000000000000000000000000000001.skill_versions sv ON sv.skill_id=sk.id WHERE sk.id=$1 AND sv.id=$2`, skillID, baseID).Scan(&skillAuthor, &versionAuthor); err != nil {
 		t.Fatal(err)
 	}
-	if skillAuthor != 73 || versionAuthor != 73 {
-		t.Fatalf("authors=%d/%d", skillAuthor, versionAuthor)
+	if skillAuthor != objectids.UserIDFromTestNumber(73) || versionAuthor != objectids.UserIDFromTestNumber(73) {
+		t.Fatalf("authors=%s/%s", skillAuthor, versionAuthor)
 	}
 	named, err := repo.CreateVersion(ctx, homeProjectText, skillID, skillsapi.VersionCreateInput{AuthorID: objectids.UserIDFromTestNumber(73), Name: "reviewed", Instructions: "Reviewed rules", Tags: []string{"reviewed"}})
 	if err != nil {
@@ -199,7 +200,7 @@ func TestInternalSkillListFiltersBeforePaginationAndHidesFolderContentPostgres(t
 		ids     []string
 	}{
 		{"tags across versions", map[string]any{"tags": fmt.Sprintf("%d,%d,%d", alpha, beta, alpha)}, 1, []string{seeded[0].id}},
-		{"version author and status", map[string]any{"author_id": "73", "statuses": "published,unknown"}, 2, []string{seeded[0].id, seeded[1].id}},
+		{"version author and status", map[string]any{"author_id": "00000000-0000-0000-0000-000000000073", "statuses": "published,unknown"}, 2, []string{seeded[0].id, seeded[1].id}},
 		{"unknown status ignored", map[string]any{"statuses": "unknown"}, 2, []string{seeded[0].id, seeded[1].id}},
 		{"ids expand limit", map[string]any{"ids": seeded[0].id + "," + seeded[1].id, "limit": 1}, 2, []string{seeded[0].id, seeded[1].id}},
 		{"offset after visibility", map[string]any{"limit": 1, "offset": 1}, 2, []string{seeded[1].id}},

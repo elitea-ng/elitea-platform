@@ -192,7 +192,7 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if !s.defaultProject.IsZero() {
 		defaultProject = s.defaultProject.String()
 	}
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES (NULL, NULL, $1, 'native:test') RETURNING id`,
 		s.person).Scan(&anchor); err != nil {

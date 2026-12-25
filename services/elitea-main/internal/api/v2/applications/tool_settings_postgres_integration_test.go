@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -20,7 +21,7 @@ import (
 // migrated tenant keeps in application_tools (`settings`).
 func TestHandlerPostgres_VersionReadFollowsTheSettingsSchema(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 7, "reader@example.test")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(7), "reader@example.test")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000007", Email: "reader@example.test"})
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("settings read"))
 	if recorder.Code != http.StatusCreated {

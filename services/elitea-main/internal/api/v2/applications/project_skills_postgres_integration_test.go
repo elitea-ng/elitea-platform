@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
@@ -22,7 +23,7 @@ import (
 
 func TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	sink := &auditSink{}
 	h := handler.NewHandler(repos.NewApplicationsRepo(pool), pool).WithAuditRecorder(sink)
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"}

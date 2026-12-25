@@ -11,11 +11,12 @@ package applications_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -66,7 +67,7 @@ type limitsFixture struct {
 func newLimitsFixture(t *testing.T) limitsFixture {
 	t.Helper()
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	return limitsFixture{pool, newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})}
 }
 

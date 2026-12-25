@@ -15,7 +15,7 @@ import (
 
 func TestSessionTokenRequiresExpirationAndPositiveUserID(t *testing.T) {
 	const secret = "session-secret"
-	valid := makeSessionToken(secret, "7", "owner@example.test")
+	valid := makeSessionToken(secret, "00000000-0000-0000-0000-000000000007", "owner@example.test")
 	claims, err := verifySessionToken(secret, valid)
 	if err != nil {
 		t.Fatal(err)

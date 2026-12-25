@@ -111,7 +111,7 @@ func call(router http.Handler, method, path, role string, source auth.Authentica
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: role, AuthType: "session"}
 	if source == auth.AuthenticationSourceToken {
-		user.AuthType, user.TokenID = "token", "99"
+		user.AuthType, user.TokenID = "token", "00000000-0000-0000-0000-000000000099"
 	}
 	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), user, source))
 	rec := httptest.NewRecorder()

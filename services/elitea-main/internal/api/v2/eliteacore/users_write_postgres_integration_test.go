@@ -806,12 +806,12 @@ func newUsersWritePostgresPool(t *testing.T) *pgxpool.Pool {
 // seedBoundPAT creates one access token for the named member and binds it to
 // projectID, the way internal/api/v2/auth/tokens.go does after its membership
 // check. It returns the token id.
-func seedBoundPAT(t *testing.T, pool *pgxpool.Pool, label, email string, projectID objectids.ProjectID) int {
+func seedBoundPAT(t *testing.T, pool *pgxpool.Pool, label, email string, projectID objectids.ProjectID) objectids.TokenID {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var tokenID int
+	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
 SELECT $1, owner.id, $2
@@ -830,7 +830,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 
 // boundProjectID answers what the /llm edge would resolve for this token: the
 // bound project, or nothing when the binding is gone.
-func boundProjectID(t *testing.T, pool *pgxpool.Pool, tokenID int) (objectids.ProjectID, bool) {
+func boundProjectID(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID) (objectids.ProjectID, bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

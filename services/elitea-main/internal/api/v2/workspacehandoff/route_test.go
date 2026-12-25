@@ -165,8 +165,8 @@ func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	body := `{"device_id":"d1","history_mode":"none","stats":{"files":42,"bytes":1234567,"unpacked_bytes":5555555,"excluded":["./.env"],"scan_findings":0},"has_upstream":true,"note":"n"}`
 	for name, user := range map[string]*auth.User{
-		"a browser session": {ID: "7", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"},
-		"a PAT":             {ID: "7", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"},
+		"a browser session": {ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"},
+		"a PAT":             {ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"},
 	} {
 		response := serve(t, h.begin, user, []string{SendPermission}, http.MethodPost, HandoffPath, handoffURL, body)
 		if response.Code != http.StatusForbidden || decode(t, response)["error"] != "handoff_requires_token" {

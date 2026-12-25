@@ -30,7 +30,7 @@ func TestTheSuggestionNeedsTheAccessReadAndTheAuditTrail(t *testing.T) {
 		t.Fatal(err)
 	}
 	route := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin" + v2adminconsole.SuggestionPath}
-	variant := adminsurface.Variant{Params: map[string]string{"user_id": "7"}, OtherModes: []string{}}
+	variant := adminsurface.Variant{Params: map[string]string{"user_id": "00000000-0000-0000-0000-000000000007"}, OtherModes: []string{}}
 	send := func(permissions []string) int {
 		t.Helper()
 		return adminsurface.Send(composed.Handler, route, variant, opts, permissions).Status

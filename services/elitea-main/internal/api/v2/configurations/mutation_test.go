@@ -485,7 +485,7 @@ func newCurrentConfigurationMutationRoute(
 ) *handler.CurrentConfigurationMutationRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil

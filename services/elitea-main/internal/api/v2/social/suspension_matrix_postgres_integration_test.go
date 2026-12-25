@@ -24,13 +24,13 @@ import (
 )
 
 const (
-	suspensionOwner         = "61"
-	suspensionMember        = "62"
-	suspensionSuspendedUser = "63"
-	suspensionForeign       = "64"
-	suspensionNoProject     = "65"
-	suspensionAdmin         = "66"
-	suspensionNullFlag      = "67"
+	suspensionOwner         = "00000000-0000-0000-0000-000000000061"
+	suspensionMember        = "00000000-0000-0000-0000-000000000062"
+	suspensionSuspendedUser = "00000000-0000-0000-0000-000000000063"
+	suspensionForeign       = "00000000-0000-0000-0000-000000000064"
+	suspensionNoProject     = "00000000-0000-0000-0000-000000000065"
+	suspensionAdmin         = "00000000-0000-0000-0000-000000000066"
+	suspensionNullFlag      = "00000000-0000-0000-0000-000000000067"
 )
 
 // Users sit on top of prepareCurrentFeedbackDatabase (projects 7 and 8 active,
@@ -43,17 +43,17 @@ func prepareSuspensionMatrixDatabase(t *testing.T, pool *pgxpool.Pool) {
 	prepareCurrentFeedbackDatabase(t, pool)
 	seven, eight := socialProject(7), socialProject(8)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 		suspended   bool
 	}{
-		{61, "owner@seven.example", "Owner", false},
-		{62, "member@seven.example", "Member", false},
-		{63, "suspended-member@seven.example", "Suspended Member", true},
-		{64, "foreign@eight.example", "Foreign", false},
-		{65, "loner@nowhere.example", "Loner", false},
-		{66, "platform-admin@elitea.example", "Platform Admin", false},
-		{67, "null-flag@seven.example", "Null Flag", false},
+		{objectids.UserIDFromTestNumber(61), "owner@seven.example", "Owner", false},
+		{objectids.UserIDFromTestNumber(62), "member@seven.example", "Member", false},
+		{objectids.UserIDFromTestNumber(63), "suspended-member@seven.example", "Suspended Member", true},
+		{objectids.UserIDFromTestNumber(64), "foreign@eight.example", "Foreign", false},
+		{objectids.UserIDFromTestNumber(65), "loner@nowhere.example", "Loner", false},
+		{objectids.UserIDFromTestNumber(66), "platform-admin@elitea.example", "Platform Admin", false},
+		{objectids.UserIDFromTestNumber(67), "null-flag@seven.example", "Null Flag", false},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
 	}
@@ -68,9 +68,9 @@ SELECT '00000000-0000-0000-0000-000000000066', id FROM public.auth_core__role WH
 	for _, grant := range []struct {
 		project objectids.ProjectID
 		user    objectids.UserID
-		role    int
+		role    objectids.RoleID
 	}{
-		{seven, objectids.UserIDFromTestNumber(61), 101}, {seven, objectids.UserIDFromTestNumber(62), 103}, {seven, objectids.UserIDFromTestNumber(63), 103}, {seven, objectids.UserIDFromTestNumber(67), 103}, {eight, objectids.UserIDFromTestNumber(64), 201},
+		{seven, objectids.UserIDFromTestNumber(61), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(62), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(63), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(67), objectids.RoleIDFromTestNumber(103)}, {eight, objectids.UserIDFromTestNumber(64), objectids.RoleIDFromTestNumber(201)},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

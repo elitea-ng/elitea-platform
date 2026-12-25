@@ -141,7 +141,7 @@ func TestInternalToolkitCreateUsesActorAndDropsControlArguments(t *testing.T) {
 		"type":       "openapi",
 		"name":       "orders",
 		"settings":   map[string]any{"spec": "openapi: 3.1.0"},
-		"_author_id": "999",
+		"_author_id": "00000000-0000-0000-0000-000000000999",
 		"unexpected": "must-not-cross",
 	})
 	if err != nil {
@@ -151,7 +151,7 @@ func TestInternalToolkitCreateUsesActorAndDropsControlArguments(t *testing.T) {
 		t.Fatalf("status=%d calls=%d project=%q body=%s",
 			result.status, repo.createCalls, repo.projectID, result.body)
 	}
-	if repo.createBody["_author_id"] != "41" || repo.createBody["type"] != "openapi" ||
+	if repo.createBody["_author_id"] != "00000000-0000-0000-0000-000000000041" || repo.createBody["type"] != "openapi" ||
 		repo.createBody["name"] != "orders" {
 		t.Fatalf("created body = %#v", repo.createBody)
 	}

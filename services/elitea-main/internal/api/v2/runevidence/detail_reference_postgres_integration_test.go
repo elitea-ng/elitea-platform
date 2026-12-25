@@ -31,7 +31,7 @@ import (
 // security.signals.view and nothing else.
 func seedViewOnlyPerson(t *testing.T, w *referenceWorld) objectids.UserID {
 	t.Helper()
-	var role int64
+	var role objectids.RoleID
 	if err := w.pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__role (name, mode) VALUES ('signals_view_only_it', 'administration') RETURNING id`).Scan(&role); err != nil {
 		t.Fatalf("seed a role: %v", err)

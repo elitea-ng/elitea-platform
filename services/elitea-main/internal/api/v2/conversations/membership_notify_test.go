@@ -71,7 +71,7 @@ func TestAddParticipantTellsTheNewUsersOnly(t *testing.T) {
 	body := `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000002"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},` +
 		`{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000001"}},` +
 		`{"entity_name":"llm","entity_meta":{"model_name":"m"}}]`
-	if code := addParticipantsAs(t, h, "1", body); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, "00000000-0000-0000-0000-000000000001", body); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
 	if len(notifier.chat) != 1 {
@@ -93,7 +93,7 @@ func TestAddParticipantWithoutAUserTellsNobody(t *testing.T) {
 		return nil, nil
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"dummy","entity_meta":{}}]`); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, "00000000-0000-0000-0000-000000000001", `[{"entity_name":"dummy","entity_meta":{}}]`); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
 	if len(notifier.chat) != 0 {
@@ -108,7 +108,7 @@ func TestAddParticipantFailedAddTellsNobody(t *testing.T) {
 		return nil, errors.New("refused")
 	}
 	h := conversations.NewHandler(repo).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`); code == http.StatusOK {
+	if code := addParticipantsAs(t, h, "00000000-0000-0000-0000-000000000001", `[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000003"}}]`); code == http.StatusOK {
 		t.Fatalf("status = %d, want a failure", code)
 	}
 	if len(notifier.chat) != 0 {
@@ -120,7 +120,7 @@ func TestAddParticipantFailedAddTellsNobody(t *testing.T) {
 func TestAddParticipantSucceedsWhenTheNotificationFails(t *testing.T) {
 	notifier := &recordingNotifier{err: errors.New("database down")}
 	h := conversations.NewHandler(participantRepo()).WithMembershipNotifier(notifier)
-	if code := addParticipantsAs(t, h, "1", `[{"entity_name":"user","entity_meta":{"id":"3"}}]`); code != http.StatusOK {
+	if code := addParticipantsAs(t, h, "00000000-0000-0000-0000-000000000001", `[{"entity_name":"user","entity_meta":{"id":"3"}}]`); code != http.StatusOK {
 		t.Fatalf("status = %d", code)
 	}
 	if len(notifier.chat) != 1 || notifier.chat[0].RecipientUserID != objectids.UserIDFromTestNumber(3) {

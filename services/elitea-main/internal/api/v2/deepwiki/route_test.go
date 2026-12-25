@@ -311,7 +311,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	// A caller trying to be someone else, in every field of the scheme.
 	request.Header.Set(llmproxy.HeaderProjectID, "999")
-	request.Header.Set(llmproxy.HeaderUserID, "1")
+	request.Header.Set(llmproxy.HeaderUserID, "00000000-0000-0000-0000-000000000001")
 	request.Header.Set(llmproxy.HeaderTenantID, "other-tenant")
 	request.Header.Set(llmproxy.HeaderSignature, "sha256=deadbeef")
 	response := httptest.NewRecorder()
@@ -325,7 +325,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
-	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
+	if got := arrived.Get(llmproxy.HeaderUserID); got != "00000000-0000-0000-0000-000000000011" {
 		t.Fatalf("user id %q — the client's spoofed 1 survived", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderTenantID); got != "" {

@@ -256,13 +256,13 @@ func TestEstimateBreaksDownByUserAndByDay(t *testing.T) {
 		t.Fatalf("by_user = %v, want two callers", byUser)
 	}
 	// Ordered by calls, so user 7 (two calls) leads.
-	wantCostNumber(t, byUser[0], "user_id", "7")
+	wantCostNumber(t, byUser[0], "user_id", "00000000-0000-0000-0000-000000000007")
 	wantCostNumber(t, byUser[0], "total_tokens", "3000")
 	if byUser[0]["email"] != "user7@example.com" {
 		t.Errorf("by_user[0].email = %v, want the resolved address", byUser[0]["email"])
 	}
 	// A caller with no identity row keeps its figures and loses only its name.
-	wantCostNumber(t, byUser[1], "user_id", "8")
+	wantCostNumber(t, byUser[1], "user_id", "00000000-0000-0000-0000-000000000008")
 	if byUser[1]["email"] != "" {
 		t.Errorf("by_user[1].email = %v, want empty", byUser[1]["email"])
 	}

@@ -23,11 +23,11 @@ import (
 )
 
 const (
-	authorA   = "10" // the author: member of projects 1, 7 and 8
-	callerB   = "11" // shares project 7 with the author
-	callerC   = "12" // member of project 9 only: shares nothing
-	callerD   = "13" // member of nothing
-	callerE   = "14" // member of the public project (1) only
+	authorA   = "00000000-0000-0000-0000-000000000010" // the author: member of projects 1, 7 and 8
+	callerB   = "00000000-0000-0000-0000-000000000011" // shares project 7 with the author
+	callerC   = "00000000-0000-0000-0000-000000000012" // member of project 9 only: shares nothing
+	callerD   = "00000000-0000-0000-0000-000000000013" // member of nothing
+	callerE   = "00000000-0000-0000-0000-000000000014" // member of the public project (1) only
 	authorMax = 100  // eliteacore.authorCountedProjectsMax
 )
 
@@ -65,7 +65,7 @@ CREATE TABLE %[1]s.elitea_tools (id serial PRIMARY KEY, author_id integer NOT NU
 		authorExec(t, pool, fmt.Sprintf(`
 WITH a AS (INSERT INTO %[1]s.applications DEFAULT VALUES RETURNING id)
 INSERT INTO %[1]s.application_versions (application_id, author_id, agent_type)
-SELECT id, $1, $2 FROM a`, schema), 10, agentType)
+SELECT id, $1, $2 FROM a`, schema), objectids.UserIDFromTestNumber(10), agentType)
 	}
 	for i := 0; i < toolkits; i++ {
 		authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.elitea_tools (author_id) VALUES ('00000000-0000-0000-0000-000000000010')`, schema))

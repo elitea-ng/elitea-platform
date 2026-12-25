@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -79,7 +80,7 @@ func contains(ids []string, want string) bool {
 // assertion.
 func TestHandlerPostgres_DeleteVersionRemovesItFromTheApplication(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-version"))
@@ -113,7 +114,7 @@ func TestHandlerPostgres_DeleteVersionRemovesItFromTheApplication(t *testing.T) 
 // happened twice.
 func TestHandlerPostgres_DeleteVersionAnswersNotFoundTwice(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-twice"))
@@ -141,7 +142,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAPublishedVersion(t *testing.T) {
 	for _, status := range []string{"published", "embedded"} {
 		t.Run(status, func(t *testing.T) {
 			pool := newHandlerTestPool(t)
-			seedHandlerUser(t, pool, 1, "one@elitea.ai")
+			seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 			router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 			_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
@@ -179,7 +180,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAPublishedVersion(t *testing.T) {
 // above: a guard that refused every delete would pass the refusal test.
 func TestHandlerPostgres_DeleteVersionAllowsADraftVersion(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("delete-draft"))

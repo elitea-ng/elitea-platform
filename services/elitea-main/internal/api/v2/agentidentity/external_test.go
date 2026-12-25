@@ -108,7 +108,7 @@ func TestActivationNeedsBothManageAndBindingApproval(t *testing.T) {
 	}
 	service := &fakeExternal{}
 	got := serve(newExternalRouter(t, service, PermissionExternalManage, PermissionBindingsApprove), http.MethodPost, path, "")
-	if got.Code != http.StatusOK || service.lastID != bindingID || service.lastVerb != "activate" || service.lastActor != "42" {
+	if got.Code != http.StatusOK || service.lastID != bindingID || service.lastVerb != "activate" || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("activate = %d %s; service saw %+v", got.Code, got.Body, service)
 	}
 }
@@ -142,7 +142,7 @@ func TestCreateExternalIdentityRefusesUnknownFieldsAndRecordsTheCaller(t *testin
 	}
 	got := serve(router, http.MethodPost, "/api/v2/admin/external_agent_identities",
 		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000011","mode":"dedicated_agent","provider":"entra","provider_tenant":"t1"}`)
-	if got.Code != http.StatusCreated || service.lastActor != "42" {
+	if got.Code != http.StatusCreated || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("create = %d %s", got.Code, got.Body)
 	}
 	var view map[string]any

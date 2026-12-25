@@ -111,7 +111,7 @@ func TestMemoriesHandlerListAnswersOwnEntriesAndSearch(t *testing.T) {
 	}}
 	router := mountMemories(repo)
 
-	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/memories/prompt_lib/1?q=dark", nil), "7")
+	req := withUser(httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/memories/prompt_lib/1?q=dark", nil), "00000000-0000-0000-0000-000000000007")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -148,7 +148,7 @@ func TestMemoriesHandlerCreateValidatesContent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &mockMemoriesRepo{}
 			router := mountMemories(repo)
-			req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(tc.body)), "7")
+			req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(tc.body)), "00000000-0000-0000-0000-000000000007")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if rec.Code != tc.want {
@@ -161,7 +161,7 @@ func TestMemoriesHandlerCreateValidatesContent(t *testing.T) {
 func TestMemoriesHandlerCreateDefaultsEnabledTrue(t *testing.T) {
 	repo := &mockMemoriesRepo{}
 	router := mountMemories(repo)
-	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(`{"content": "remember this"}`)), "7")
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(`{"content": "remember this"}`)), "00000000-0000-0000-0000-000000000007")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -178,7 +178,7 @@ func TestMemoriesHandlerCreateDefaultsEnabledTrue(t *testing.T) {
 func TestMemoriesHandlerCreateHonoursExplicitDisabled(t *testing.T) {
 	repo := &mockMemoriesRepo{}
 	router := mountMemories(repo)
-	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(`{"content": "remember this", "enabled": false}`)), "7")
+	req := withUser(httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/memories/prompt_lib/1", bytes.NewBufferString(`{"content": "remember this", "enabled": false}`)), "00000000-0000-0000-0000-000000000007")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
@@ -192,7 +192,7 @@ func TestMemoriesHandlerCreateHonoursExplicitDisabled(t *testing.T) {
 func TestMemoriesHandlerUpdateRequiresFullRecord(t *testing.T) {
 	repo := &mockMemoriesRepo{}
 	router := mountMemories(repo)
-	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v2/elitea_core/memory/prompt_lib/1/9", bytes.NewBufferString(`{"content": ""}`)), "7")
+	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v2/elitea_core/memory/prompt_lib/1/9", bytes.NewBufferString(`{"content": ""}`)), "00000000-0000-0000-0000-000000000007")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
@@ -203,7 +203,7 @@ func TestMemoriesHandlerUpdateRequiresFullRecord(t *testing.T) {
 func TestMemoriesHandlerNotFoundOnAnotherOwnersEntry(t *testing.T) {
 	repo := &mockMemoriesRepo{err: apierr.NotFound("memory not found")}
 	router := mountMemories(repo)
-	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v2/elitea_core/memory/prompt_lib/1/9", bytes.NewBufferString(`{"content": "hijack"}`)), "7")
+	req := withUser(httptest.NewRequest(http.MethodPut, "/api/v2/elitea_core/memory/prompt_lib/1/9", bytes.NewBufferString(`{"content": "hijack"}`)), "00000000-0000-0000-0000-000000000007")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusNotFound {
@@ -215,14 +215,14 @@ func TestMemoriesHandlerDeleteAndClearAll(t *testing.T) {
 	repo := &mockMemoriesRepo{cleared: 4}
 	router := mountMemories(repo)
 
-	delReq := withUser(httptest.NewRequest(http.MethodDelete, "/api/v2/elitea_core/memory/prompt_lib/1/9", nil), "7")
+	delReq := withUser(httptest.NewRequest(http.MethodDelete, "/api/v2/elitea_core/memory/prompt_lib/1/9", nil), "00000000-0000-0000-0000-000000000007")
 	delRec := httptest.NewRecorder()
 	router.ServeHTTP(delRec, delReq)
 	if delRec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d, want 204: %s", delRec.Code, delRec.Body.String())
 	}
 
-	clearReq := withUser(httptest.NewRequest(http.MethodDelete, "/api/v2/elitea_core/memories/prompt_lib/1", nil), "7")
+	clearReq := withUser(httptest.NewRequest(http.MethodDelete, "/api/v2/elitea_core/memories/prompt_lib/1", nil), "00000000-0000-0000-0000-000000000007")
 	clearRec := httptest.NewRecorder()
 	router.ServeHTTP(clearRec, clearReq)
 	if clearRec.Code != http.StatusOK {

@@ -196,7 +196,7 @@ func TestRunHistoryFiltersRefuseValuesThatAreNoFilter(t *testing.T) {
 func TestRunHistoryFiltersAreOnTheDeltaListIdentity(t *testing.T) {
 	pool := newChangesPool(t)
 	seedRunHistory(t, pool)
-	page := listChanges(t, pool, "", "7", url.Values{"trigger": {"schedule"}})
+	page := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", url.Values{"trigger": {"schedule"}})
 	if len(page.Rows) != 2 {
 		t.Fatalf("the full sync of trigger=schedule has %d rows, want 2", len(page.Rows))
 	}

@@ -595,7 +595,7 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 		"Authorization": "Bearer " + hook.secret,
 		"X-Project-Id":  "2", "X-User-Id": "1", "X-Elitea-Project": "2",
 	}
-	response := h.do(t, http.MethodPost, hookTarget(hook.id)+"?project_id=2&user_id=1",
+	response := h.do(t, http.MethodPost, hookTarget(hook.id)+"?project_id=2&user_id=00000000-0000-0000-0000-000000000001",
 		`{"input":"x","project_id":2,"user_id":"00000000-0000-0000-0000-000000000001","version_id":999,"created_by":"00000000-0000-0000-0000-000000000001"}`, headers)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())

@@ -42,15 +42,15 @@ func TestInternalConfigurationLifecyclePersistsWithActorAndPartialUpdate(t *test
 		t.Fatalf("created configuration identity = %#v", createdBody)
 	}
 
-	var storedAuthor int64
+	var storedAuthor objectids.UserID
 	var storedSection string
 	if err := pool.QueryRow(ctx, `
 		SELECT author_id, section FROM p_00000000000000000000000000000001.configuration WHERE id = $1`, configurationID).
 		Scan(&storedAuthor, &storedSection); err != nil {
 		t.Fatalf("read created configuration: %v", err)
 	}
-	if storedAuthor != 73 || storedSection != "service_prompts" {
-		t.Fatalf("stored actor/section = %d/%q, want 73/service_prompts", storedAuthor, storedSection)
+	if storedAuthor != objectids.UserIDFromTestNumber(73) || storedSection != "service_prompts" {
+		t.Fatalf("stored actor/section = %s/%q, want 73/service_prompts", storedAuthor, storedSection)
 	}
 
 	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateConfiguration, map[string]any{

@@ -288,7 +288,7 @@ func newCurrentNotificationAPITestRoute(
 		store,
 		apimw.AuthConfig{
 			PrincipalValidator: currentNotificationPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-				if user.ID != "42" {
+				if user.ID != "00000000-0000-0000-0000-000000000042" {
 					return auth.User{}, errors.New("unexpected user")
 				}
 				return user, nil

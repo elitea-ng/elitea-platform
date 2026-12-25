@@ -28,7 +28,7 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants parity"})
+	created, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Participants parity"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,18 +54,18 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 		return fmt.Sprint(participant.EntityMeta["id"])
 	}
 
-	first := decode(callChatAuthority(t, router, "7", http.MethodPost, path,
+	first := decode(callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodPost, path,
 		`[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`, http.StatusOK).Body.Bytes())
-	if len(first) != 1 || first[0].EntityName != "user" || userID(first[0]) != "8" {
+	if len(first) != 1 || first[0].EntityName != "user" || userID(first[0]) != "00000000-0000-0000-0000-000000000008" {
 		t.Fatalf("first add answered %+v, want only user 8", first)
 	}
 
 	// An already-present entity answers with its existing row; a new one is
 	// created; the order follows the request; the author is not repeated.
-	second := decode(callChatAuthority(t, router, "7", http.MethodPost, path,
+	second := decode(callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodPost, path,
 		`[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`,
 		http.StatusOK).Body.Bytes())
-	if len(second) != 2 || userID(second[0]) != "9" || userID(second[1]) != "8" {
+	if len(second) != 2 || userID(second[0]) != "00000000-0000-0000-0000-000000000009" || userID(second[1]) != "00000000-0000-0000-0000-000000000008" {
 		t.Fatalf("second add answered %+v, want users 9 then 8", second)
 	}
 	if second[1].ID != first[0].ID {
@@ -91,11 +91,11 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 		t.Fatal(err)
 	}
 	repo := repos.NewConversationsRepo(pool)
-	keep, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Keep"})
+	keep, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Keep"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	doomed, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Doomed"})
+	doomed, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Doomed"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,11 +165,11 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	ctx := context.Background()
 	repo := repos.NewConversationsRepo(pool)
-	first, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "First"})
+	first, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "First"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Second"})
+	second, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Second"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,11 +246,11 @@ func TestSidebarSelectionPrefersTheNewestDuplicateRow(t *testing.T) {
 	ctx := context.Background()
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	older, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Older"})
+	older, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Older"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Newer"})
+	newer, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Newer"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestSidebarSelectionPrefersTheNewestDuplicateRow(t *testing.T) {
 		}
 	}
 	var sidebar map[string]any
-	if err := json.Unmarshal(callChatAuthority(t, router, "7", http.MethodGet, "/00000000-0000-0000-0000-000000000001/folders?grouped=true", "", http.StatusOK).Body.Bytes(), &sidebar); err != nil {
+	if err := json.Unmarshal(callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodGet, "/00000000-0000-0000-0000-000000000001/folders?grouped=true", "", http.StatusOK).Body.Bytes(), &sidebar); err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(sidebar["selected_conversation_id"]); got != newer.ID {
@@ -278,7 +278,7 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 	pool := newChatAuthorityPool(t)
 	router := chatAuthorityRouter(pool)
 	repo := repos.NewConversationsRepo(pool)
-	created, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants retry"})
+	created, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Participants retry"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,8 +293,8 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 		}
 		return participants
 	}
-	first := decode(callChatAuthority(t, router, "7", http.MethodPost, path, body, http.StatusOK).Body.Bytes())
-	retry := decode(callChatAuthority(t, router, "7", http.MethodPost, path, body, http.StatusOK).Body.Bytes())
+	first := decode(callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodPost, path, body, http.StatusOK).Body.Bytes())
+	retry := decode(callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodPost, path, body, http.StatusOK).Body.Bytes())
 	if len(first) != 1 || len(retry) != 1 {
 		t.Fatalf("a single-object body answered %d then %d rows, want one each", len(first), len(retry))
 	}
@@ -319,6 +319,6 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 	}
 
 	remove := fmt.Sprintf("%s/%d", path, first[0].ID)
-	callChatAuthority(t, router, "7", http.MethodDelete, remove, "", http.StatusNoContent)
-	callChatAuthority(t, router, "7", http.MethodDelete, remove, "", http.StatusNotFound)
+	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodDelete, remove, "", http.StatusNoContent)
+	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodDelete, remove, "", http.StatusNotFound)
 }

@@ -93,7 +93,7 @@ func TestLegacyApplicationToolsFailedReadIsAnError(t *testing.T) {
 func TestLegacyApplicationToolsReadsAndStampsTheRows(t *testing.T) {
 	table := `"p_00000000000000000000000000000001".application_tools`
 	reader := &fakeLegacyReader{table: &table, rows: [][]any{{3, "child", "application", `{"application_id": 9}`}}}
-	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", map[string]any{"author_id": "5", "project_id": 1})
+	tools, err := legacyApplicationTools(context.Background(), reader, `"p_00000000000000000000000000000001"`, "7", map[string]any{"author_id": "00000000-0000-0000-0000-000000000005", "project_id": 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestLegacyApplicationToolsReadsAndStampsTheRows(t *testing.T) {
 	}
 	tool := tools[0]
 	settings, _ := tool["settings"].(map[string]any)
-	if tool["id"] != 3 || tool["name"] != "child" || tool["type"] != "application" || tool["author_id"] != "5" || tool["project_id"] != 1 || settings["application_id"] != float64(9) {
+	if tool["id"] != 3 || tool["name"] != "child" || tool["type"] != "application" || tool["author_id"] != "00000000-0000-0000-0000-000000000005" || tool["project_id"] != 1 || settings["application_id"] != float64(9) {
 		t.Fatalf("tool = %#v", tool)
 	}
 }

@@ -295,7 +295,7 @@ func (f *piNativeFixture) issue(t *testing.T, userID objectids.UserID, lifetime 
 		t.Fatal(err)
 	}
 	token := nativeauth.PrefixAccessToken + opaque
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(t.Context(),
 		`INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'device') RETURNING id`, userID).Scan(&anchor); err != nil {
 		t.Fatalf("insert the token anchor: %v", err)

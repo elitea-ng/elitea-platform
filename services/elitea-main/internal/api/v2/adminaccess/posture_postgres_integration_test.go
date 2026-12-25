@@ -96,7 +96,7 @@ SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 func customRole(t *testing.T, pool *pgxpool.Pool, name string, permissions ...string) {
 	t.Helper()
-	var id int
+	var id objectids.RoleID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__role (name, mode) VALUES ($1, 'administration') RETURNING id`, name).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, $2, $3)`,
 	exec(t, pool, `
 INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES ($1, $2, $3, 'inventory callback (project 7)')`,
 		uuid.NewString(), postureClock.Add(time.Hour), owner)
-	var system int64
+	var system objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ('system_user_7@centry.user', 'system') RETURNING id`).Scan(&system); err != nil {
 		t.Fatal(err)
@@ -422,7 +422,7 @@ func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 			return err
 		}
 		for _, role := range fixture.GlobalRoles {
-			var id int
+			var id objectids.RoleID
 			if err := tx.QueryRow(ctx, `INSERT INTO public.auth_core__role (name, mode) VALUES ($1, $2) RETURNING id`,
 				role.Name, role.Mode).Scan(&id); err != nil {
 				return err

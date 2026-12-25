@@ -38,7 +38,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the participants read fails", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{listErr: errors.New("read failed")}
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err == nil {
+		if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err == nil {
 			t.Fatal("a failed read reported success")
 		}
 	})

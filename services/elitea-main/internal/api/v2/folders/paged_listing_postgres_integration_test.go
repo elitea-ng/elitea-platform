@@ -405,7 +405,7 @@ func TestGroupedListingNamesEachFoldersOwner(t *testing.T) {
 	if err := json.Unmarshal(callFolders(t, pool, folders, "?grouped=true"), &listing); err != nil {
 		t.Fatal(err)
 	}
-	if len(listing.Folders) != 1 || listing.Folders[0].OwnerID != "7" {
+	if len(listing.Folders) != 1 || listing.Folders[0].OwnerID != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("folders=%+v, want autotest_owned_folder owned by 7", listing.Folders)
 	}
 }

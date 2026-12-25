@@ -89,7 +89,7 @@ func newFeedbackFixture(t *testing.T) *feedbackFixture {
 	}
 	for id, name := range map[int]string{11: "Reviewer Eleven", 12: "Reviewer Twelve", 13: "Reader Thirteen", 7: "Publisher Seven"} {
 		if _, err := h.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, id, fmt.Sprintf("u%d@example.test", id), name); err != nil {
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, objectids.UserIDFromTestNumber(uint64(id)), fmt.Sprintf("u%d@example.test", id), name); err != nil {
 			t.Fatalf("seed user %d: %v", id, err)
 		}
 	}

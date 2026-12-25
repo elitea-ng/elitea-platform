@@ -642,7 +642,7 @@ func TestStream_WorkspaceHandoffReachesOnlyItsAudience(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"another viewer":    {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
+		"another viewer":    {ID: "00000000-0000-0000-0000-000000000013", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {
@@ -777,7 +777,7 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"a project viewer outside the conversation": {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
+		"a project viewer outside the conversation": {ID: "00000000-0000-0000-0000-000000000013", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {
@@ -836,7 +836,7 @@ func TestStream_ProviderTokensReachOnlyTheInvokingUser(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"another viewer":    {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
+		"another viewer":    {ID: "00000000-0000-0000-0000-000000000013", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {

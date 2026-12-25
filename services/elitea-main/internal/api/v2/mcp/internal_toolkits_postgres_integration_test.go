@@ -36,13 +36,13 @@ func TestInternalToolkitLifecyclePersistsAndChangesAgentAttachment(t *testing.T)
 	if toolkitID == "" {
 		t.Fatalf("created toolkit identity = %v", createdBody)
 	}
-	var storedAuthor int64
+	var storedAuthor objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT author_id FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolkitID).
 		Scan(&storedAuthor); err != nil {
 		t.Fatalf("read toolkit author: %v", err)
 	}
-	if storedAuthor != 73 {
-		t.Fatalf("stored author = %d, want 73", storedAuthor)
+	if storedAuthor != objectids.UserIDFromTestNumber(73) {
+		t.Fatalf("stored author = %s, want 73", storedAuthor)
 	}
 
 	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateToolkit, map[string]any{

@@ -294,7 +294,7 @@ func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID objectids.User
 	}
 	// The membership row needs a role of this project. The resolver only asks
 	// whether the user holds ANY role there, so one editor role is enough.
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name

@@ -36,7 +36,7 @@ func seedContextForSocial() (context.Context, context.CancelFunc) {
 
 // seedSocialUser adds a user with the id the test names. A nil email or name
 // is a column left empty.
-func seedSocialUser(t *testing.T, pool *pgxpool.Pool, id int64, email, name any, suspended bool) {
+func seedSocialUser(t *testing.T, pool *pgxpool.Pool, id objectids.UserID, email, name any, suspended bool) {
 	t.Helper()
 	ctx, cancel := seedContextForSocial()
 	defer cancel()
@@ -44,12 +44,12 @@ func seedSocialUser(t *testing.T, pool *pgxpool.Pool, id int64, email, name any,
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ($1, $2, $3, $4)
 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, suspended = EXCLUDED.suspended`,
 		id, email, name, suspended); err != nil {
-		t.Fatalf("seed user %d: %v", id, err)
+		t.Fatalf("seed user %s: %v", id, err)
 	}
 }
 
 // seedProjectRole adds a role of a project with the permissions named.
-func seedProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, roleID int, name string, permissions ...string) {
+func seedProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, roleID objectids.RoleID, name string, permissions ...string) {
 	t.Helper()
 	ctx, cancel := seedContextForSocial()
 	defer cancel()
@@ -67,7 +67,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 }
 
 // grantProjectRole makes a user a member of a project through a role.
-func grantProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, userID objectids.UserID, roleID int) {
+func grantProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, userID objectids.UserID, roleID objectids.RoleID) {
 	t.Helper()
 	ctx, cancel := seedContextForSocial()
 	defer cancel()
@@ -89,7 +89,7 @@ func suspendProject(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectI
 }
 
 // grantPermission adds one permission to a role that exists.
-func grantPermission(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, roleID int, permission string) {
+func grantPermission(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, roleID objectids.RoleID, permission string) {
 	t.Helper()
 	ctx, cancel := seedContextForSocial()
 	defer cancel()

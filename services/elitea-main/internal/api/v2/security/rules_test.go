@@ -155,10 +155,10 @@ func TestRulesAPIGates(t *testing.T) {
 		{ruleCall{method: http.MethodGet, path: AdminRulesPath}, http.StatusForbidden},
 		{ruleCall{method: http.MethodGet, path: AdminRulesPath, permissions: []string{PermissionManage}}, http.StatusForbidden},
 		{ruleCall{method: http.MethodGet, path: AdminRulesPath, permissions: []string{PermissionView}}, http.StatusOK},
-		{ruleCall{method: http.MethodPut, path: spreadPath, body: `{"enabled":true}`, permissions: []string{PermissionView}, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPut, path: spreadPath, body: `{"enabled":true}`, permissions: []string{PermissionManage}, user: "7"}, http.StatusOK},
-		{ruleCall{method: http.MethodPost, path: spreadPath + "/reset", permissions: []string{PermissionView}, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPost, path: spreadPath + "/reset", permissions: []string{PermissionManage}, user: "7"}, http.StatusOK},
+		{ruleCall{method: http.MethodPut, path: spreadPath, body: `{"enabled":true}`, permissions: []string{PermissionView}, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPut, path: spreadPath, body: `{"enabled":true}`, permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"}, http.StatusOK},
+		{ruleCall{method: http.MethodPost, path: spreadPath + "/reset", permissions: []string{PermissionView}, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPost, path: spreadPath + "/reset", permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"}, http.StatusOK},
 	} {
 		rec, _ := serveRule(t, h, tc.call)
 		if rec.Code != tc.want {
@@ -190,7 +190,7 @@ func TestRulesAPIHasNoDeleteRoute(t *testing.T) {
 	h := rulesRouter(newFakeRules())
 	all := []string{PermissionView, PermissionManage}
 	for _, path := range []string{spreadPath, spreadPath + "/reset", AdminRulesPath} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: all, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: all, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
 			t.Errorf("DELETE %s = %d, want no route", path, rec.Code)
 		}
@@ -224,13 +224,13 @@ func TestRulesAPIRefusesOutOfBoundsValues(t *testing.T) {
 		`{"enabled":true,"min_confidence":"certain"}`,
 		`{"enabled":true,"params":{"multiple":3}}`,
 	} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: spreadPath, body: body, permissions: manage, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: spreadPath, body: body, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("PUT %s = %d, want 400 (%s)", body, rec.Code, rec.Body)
 		}
 	}
 	for _, body := range []string{`{}`, `{"enabled":"yes"}`, `{"enabled":true,"unknown":1}`, `not json`} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: spreadPath, body: body, permissions: manage, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: spreadPath, body: body, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("PUT %s = %d, want 400", body, rec.Code)
 		}
@@ -239,7 +239,7 @@ func TestRulesAPIRefusesOutOfBoundsValues(t *testing.T) {
 		t.Fatalf("a refused body reached the service: %+v", service.updates)
 	}
 	rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: "/security_signal_rules/derived.not_registered",
-		body: `{"enabled":true}`, permissions: manage, user: "7"})
+		body: `{"enabled":true}`, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown rule = %d, want 404", rec.Code)
 	}
@@ -256,7 +256,7 @@ func TestARuleChangeIsAudited(t *testing.T) {
 	service := newFakeRules()
 	h := rulesRouter(service)
 	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPut, path: spreadPath,
-		body: `{"enabled":true,"threshold":10,"window_seconds":3600}`, permissions: []string{PermissionManage}, user: "7"})
+		body: `{"enabled":true,"threshold":10,"window_seconds":3600}`, permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT = %d (%s)", rec.Code, rec.Body)
 	}
@@ -276,7 +276,7 @@ func TestARuleChangeIsAudited(t *testing.T) {
 	}
 
 	_, annotation = serveRule(t, h, ruleCall{method: http.MethodPost, path: spreadPath + "/reset",
-		permissions: []string{PermissionManage}, user: "7"})
+		permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"})
 	if len(service.resets) != 1 || annotation.Action != "security_signal_rule.reset" {
 		t.Fatalf("resets %v annotation %+v", service.resets, annotation)
 	}

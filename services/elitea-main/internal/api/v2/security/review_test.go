@@ -25,7 +25,7 @@ import (
 
 const (
 	reviewedEventID = "5b7c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4"
-	reviewerUser    = "42"
+	reviewerUser    = "00000000-0000-0000-0000-000000000042"
 )
 
 // fakeReviews holds one signal and the rows appended to it.

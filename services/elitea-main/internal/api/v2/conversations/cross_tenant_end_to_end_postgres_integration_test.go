@@ -40,15 +40,14 @@ var (
 	e2eProjectB = objectids.ProjectIDFromTestNumber(2) // another project: only the record of its runs is read
 )
 
-const (
-	e2eBMember = 9102 // a member of project B
-)
+const ()
 
 // newCorpusPool is a converted database: project A is the default project, with
 // its tenant history.
 // The two callers of project A.
 var (
 	e2eProber  = objectids.UserIDFromTestNumber(9101)
+	e2eBMember = objectids.UserIDFromTestNumber(9102) // a member of project B
 	e2eFetcher = objectids.UserIDFromTestNumber(9103)
 )
 

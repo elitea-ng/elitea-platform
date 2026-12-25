@@ -177,7 +177,7 @@ func TestEnsurePersonalProjectAsksOnlyForARealAccount(t *testing.T) {
 // TestANilEnsurerIsAWorkingNoValue. A composition with no project provisioner
 // must need no branch at the call site.
 func TestANilEnsurerIsAWorkingNoValue(t *testing.T) {
-	ensurePersonalProject(nil, "42", time.Millisecond)
+	ensurePersonalProject(nil, "00000000-0000-0000-0000-000000000042", time.Millisecond)
 }
 
 // TestASignInCreatesASessionRowPerProvider. The row records WHICH plane signed

@@ -93,7 +93,7 @@ func TestUsageSurfacesRepositoryFailure(t *testing.T) {
 		"/tools",                   // before consulting the repository at all
 		"/tools?toolkit_id=3",
 		"/users",
-		"/users?user_id=9",
+		"/users?user_id=00000000-0000-0000-0000-000000000009",
 	}
 
 	for _, route := range routes {
@@ -341,7 +341,7 @@ func TestEmptyCollectionsAreArraysNotNull(t *testing.T) {
 func TestDetailBranchesCarryNoZeroKpiBlock(t *testing.T) {
 	t.Parallel()
 
-	for _, route := range []string{"/agents?application_id=7", "/tools?toolkit_id=3", "/users?user_id=9"} {
+	for _, route := range []string{"/agents?application_id=7", "/tools?toolkit_id=3", "/users?user_id=00000000-0000-0000-0000-000000000009"} {
 		t.Run(route, func(t *testing.T) {
 			t.Parallel()
 			rec, body := do(t, stubRepo{}, route)

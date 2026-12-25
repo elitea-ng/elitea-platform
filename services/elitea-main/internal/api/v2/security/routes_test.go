@@ -139,10 +139,10 @@ func TestRoutesAPIGates(t *testing.T) {
 		{ruleCall{method: http.MethodGet, path: AdminRoutesPath}, http.StatusForbidden},
 		{ruleCall{method: http.MethodGet, path: AdminRoutesPath, permissions: view}, http.StatusOK},
 		{ruleCall{method: http.MethodGet, path: AdminRoutesPath + "/1", permissions: view}, http.StatusOK},
-		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(func(map[string]any) {}), permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "7"}, http.StatusCreated},
+		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(func(map[string]any) {}), permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"}, http.StatusCreated},
 	} {
 		rec, _ := serveRule(t, h, tc.call)
 		if rec.Code != tc.want {
@@ -156,7 +156,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	h := routesRouter(service)
 	manage, view := []string{PermissionManage}, []string{PermissionView}
 
-	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "7"})
+	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d (%s)", rec.Code, rec.Body)
 	}
@@ -182,7 +182,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	}
 
 	updated := strings.Replace(teamRoute, `"rate_cap_per_hour":5`, `"rate_cap_per_hour":50`, 1)
-	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodPut, path: path, body: updated, permissions: manage, user: "7"})
+	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodPut, path: path, body: updated, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"rate_cap_per_hour":50`) ||
 		annotation.Action != "security_signal_route.updated" {
 		t.Fatalf("update = %d (%s) %+v", rec.Code, rec.Body, annotation)
@@ -197,7 +197,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 		t.Fatalf("list %+v", list)
 	}
 
-	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: manage, user: "7"})
+	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusNoContent || annotation.Action != "security_signal_route.deleted" {
 		t.Fatalf("delete = %d (%s) %+v", rec.Code, rec.Body, annotation)
 	}
@@ -211,7 +211,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 	service := newFakeRoutes()
 	h := routesRouter(service)
 	manage := []string{PermissionManage}
-	rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: manage, user: "7"})
+	rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("deleting the default route = %d, want 409 (%s)", rec.Code, rec.Body)
 	}
@@ -225,7 +225,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 		},
 	} {
 		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(change),
-			permissions: manage, user: "7"})
+			permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s: = %d, want 409 (%s)", name, rec.Code, rec.Body)
 		}
@@ -234,7 +234,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 		t.Fatalf("a refused change reached the store: %v", service.authors)
 	}
 	// Widening: a lower threshold, another channel, a higher cap.
-	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", permissions: manage, user: "7",
+	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", permissions: manage, user: "00000000-0000-0000-0000-000000000007",
 		body: defaultRouteBody(func(b map[string]any) {
 			b["min_severity"] = "medium"
 			b["channels"] = []string{"bell", "email", "web_push"}
@@ -256,7 +256,7 @@ func TestRoutesAPIRefusesABadBody(t *testing.T) {
 		strings.Replace(teamRoute, `"rate_cap_per_hour":5`, `"rate_cap_per_hour":0`, 1),
 		strings.Replace(teamRoute, `"name":"Security team"`, `"name":"Security team","is_default":true`, 1),
 	} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: body, permissions: manage, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: body, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("create %s = %d, want 400 (%s)", body, rec.Code, rec.Body)
 		}
@@ -265,7 +265,7 @@ func TestRoutesAPIRefusesABadBody(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a change with no user = %d, want 401", rec.Code)
 	}
-	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/99", body: teamRoute, permissions: manage, user: "7"})
+	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/99", body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown route = %d, want 404", rec.Code)
 	}
@@ -297,7 +297,7 @@ func holdsTestPermission(permission string) HoldsCentral {
 func TestARouteReaderSeesHowManyNamedRecipientsButNotWho(t *testing.T) {
 	h := routesRouter(newFakeRoutes())
 	rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute,
-		permissions: []string{PermissionManage}, user: "7"})
+		permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d (%s)", rec.Code, rec.Body)
 	}

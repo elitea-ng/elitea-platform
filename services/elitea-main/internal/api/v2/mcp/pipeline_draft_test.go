@@ -443,7 +443,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 					ctx := auth.ContextWithUser(r.Context(), auth.User{ID: userID, UserID: userID})
 					if len(oboOps) > 0 {
 						uid := objectids.UserIDFromTestNumber(41)
-						if userID == "42" {
+						if userID == "00000000-0000-0000-0000-000000000042" {
 							uid = objectids.UserIDFromTestNumber(42)
 						}
 						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
@@ -1054,7 +1054,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		if withRelPerm {
 			actorPerms = append(actorPerms, "models.applications.application_relation.patch")
 		}
-		perms := &rolePermissionResolver{permsByUser: map[string][]string{"41": actorPerms}}
+		perms := &rolePermissionResolver{permsByUser: map[string][]string{"00000000-0000-0000-0000-000000000041": actorPerms}}
 		h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
 			WithPipelineDraftStore(draftStore),
 			WithBuilderChangesetStore(csStore),

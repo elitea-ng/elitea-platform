@@ -46,7 +46,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 		return r
 	}
 
-	r := makeRouter("41", []string{OBOOpRead})
+	r := makeRouter("00000000-0000-0000-0000-000000000041", []string{OBOOpRead})
 
 	// 1. overview covers all 16 admitted types, marks printer deprecated, lists refused types, and stays concise.
 	ovRes := resultOf(t, post(t, r, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
@@ -171,7 +171,7 @@ func TestGetPipelineDocsAndBuilderRefRegistration(t *testing.T) {
 	if unauth["isError"] != true {
 		t.Fatalf("expected unauthenticated get_pipeline_docs refused")
 	}
-	foreign := resultOf(t, post(t, makeRouter("77", nil), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	foreign := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000077", nil), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pipeline_docs","arguments":{"topic":"overview"}}}`))
 	if foreign["isError"] != true {
 		t.Fatalf("expected foreign-project get_pipeline_docs refused")

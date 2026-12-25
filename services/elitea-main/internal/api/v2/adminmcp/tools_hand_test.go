@@ -136,7 +136,7 @@ func handCall(name, arguments string) (string, map[string]string) {
 func TestCapabilitiesEqualsTheConsoleDocumentOfTheSameCaller(t *testing.T) {
 	r := newHandRig()
 	user := person(adminaccess.AgentScopeName(adminaccess.Areas()[0], adminaccess.ScopeRead))
-	user.UserID, user.ID = "7", "7"
+	user.UserID, user.ID = "00000000-0000-0000-0000-000000000007", "7"
 
 	got, err := r.tool(t, ToolCapabilities).Run(context.Background(), user, nil)
 	if err != nil {

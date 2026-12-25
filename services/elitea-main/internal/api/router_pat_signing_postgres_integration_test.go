@@ -127,7 +127,7 @@ type listedPAT struct {
 func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret string) map[string]listedPAT {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/token/", nil)
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -160,7 +160,7 @@ func createPATThroughRouter(t *testing.T, router http.Handler, sessionSecret, na
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/auth/token/", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
-	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "1")})
+	request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(sessionSecret, "00000000-0000-0000-0000-000000000001")})
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

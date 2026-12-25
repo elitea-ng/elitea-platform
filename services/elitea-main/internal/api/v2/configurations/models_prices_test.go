@@ -51,8 +51,8 @@ func (fake *fakeModelPriceReader) ModelPrices(_ context.Context, projectID objec
 }
 
 const (
-	adminCaller  = "11"
-	memberCaller = "12"
+	adminCaller  = "00000000-0000-0000-0000-000000000011"
+	memberCaller = "00000000-0000-0000-0000-000000000012"
 )
 
 func pricedCatalogRoute(t *testing.T, prices handler.ModelPriceReader) *handler.CurrentModelCatalogRoute {

@@ -28,23 +28,23 @@ func prepareProjectScopeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	seven, eight := socialProject(7), socialProject(8)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 	}{
-		{1, "owner@seven.example", "Owner"},
-		{2, "member@seven.example", "Member"},
-		{3, "foreign-canary@eight.example", "Foreign"},
-		{4, "loner-canary@nowhere.example", "Loner"},
-		{5, "system_user_" + socialProject(7).String() + "@centry.user", "Project system"},
+		{objectids.UserIDFromTestNumber(1), "owner@seven.example", "Owner"},
+		{objectids.UserIDFromTestNumber(2), "member@seven.example", "Member"},
+		{objectids.UserIDFromTestNumber(3), "foreign-canary@eight.example", "Foreign"},
+		{objectids.UserIDFromTestNumber(4), "loner-canary@nowhere.example", "Loner"},
+		{objectids.UserIDFromTestNumber(5), "system_user_" + socialProject(7).String() + "@centry.user", "Project system"},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, false)
 	}
-	seedProjectRole(t, pool, seven, 701, "member")
-	seedProjectRole(t, pool, eight, 801, "member")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(701), "member")
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(801), "member")
 	for _, user := range []objectids.UserID{objectids.UserIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.UserIDFromTestNumber(5)} {
-		grantProjectRole(t, pool, seven, user, 701)
+		grantProjectRole(t, pool, seven, user, objectids.RoleIDFromTestNumber(701))
 	}
-	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(3), 801)
+	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(3), objectids.RoleIDFromTestNumber(801))
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_users (user_id, avatar) VALUES ('00000000-0000-0000-0000-000000000001', 'a1'), ('00000000-0000-0000-0000-000000000002', 'a2'), ('00000000-0000-0000-0000-000000000003', 'a3'), ('00000000-0000-0000-0000-000000000004', 'a4'), ('00000000-0000-0000-0000-000000000005', 'a5')
@@ -89,7 +89,7 @@ func TestSocialAuthorListingIsLimitedToTheProjectsMembers(t *testing.T) {
 	prepareProjectScopeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "1", "/api/v2/social/authors/00000000-0000-0000-0000-000000000007")
+	recorder := projectScopeGet(router, "00000000-0000-0000-0000-000000000001", "/api/v2/social/authors/00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -112,14 +112,14 @@ func TestSocialAuthorListingIsLimitedToTheProjectsMembers(t *testing.T) {
 
 	// A member of another project, and a user with no project, are refused
 	// before any row is read.
-	for _, actor := range []string{"3", "4"} {
+	for _, actor := range []string{"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000004"} {
 		refused := projectScopeGet(router, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007")
 		if refused.Code != http.StatusForbidden || strings.Contains(refused.Body.String(), "@") {
 			t.Fatalf("actor %s: status %d body %s, want a bare 403", actor, refused.Code, refused.Body)
 		}
 	}
 	// Project 8's own member sees only project 8's people.
-	own := projectScopeGet(router, "3", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
+	own := projectScopeGet(router, "00000000-0000-0000-0000-000000000003", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
 	if own.Code != http.StatusOK || !strings.Contains(own.Body.String(), "foreign-canary@eight.example") ||
 		strings.Contains(own.Body.String(), "@seven.example") {
 		t.Fatalf("project 8 listing: status %d body %s", own.Code, own.Body)
@@ -131,7 +131,7 @@ func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
 	prepareProjectScopeDatabase(t, pool)
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "1", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007")
+	recorder := projectScopeGet(router, "00000000-0000-0000-0000-000000000001", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -144,7 +144,7 @@ func TestSocialTrendingAuthorsRankOnlyTheProjectsMembers(t *testing.T) {
 	if !strings.Contains(body, "owner@seven.example") || !strings.Contains(body, "member@seven.example") {
 		t.Fatalf("the ranking lost the project's own members: %s", body)
 	}
-	if refused := projectScopeGet(router, "3", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007"); refused.Code != http.StatusForbidden {
+	if refused := projectScopeGet(router, "00000000-0000-0000-0000-000000000003", "/api/v2/social/trending_authors/prompt_lib/00000000-0000-0000-0000-000000000007"); refused.Code != http.StatusForbidden {
 		t.Fatalf("a member of another project got %d", refused.Code)
 	}
 }
@@ -169,7 +169,7 @@ func TestSocialGetAuthorIsAlwaysTheCallersOwnProfile(t *testing.T) {
 			t.Fatalf("actor %s: status %d, email %v; want their own %s", actor, recorder.Code, body["email"], email)
 		}
 		for _, other := range []string{"member@seven.example", "loner-canary@nowhere.example"} {
-			if actor != "2" && strings.Contains(recorder.Body.String(), other) && other != email {
+			if actor != "00000000-0000-0000-0000-000000000002" && strings.Contains(recorder.Body.String(), other) && other != email {
 				t.Fatalf("actor %s read somebody else's e-mail %s", actor, other)
 			}
 		}
@@ -190,7 +190,7 @@ func TestSocialAuthorListingOfThePublicProjectShowsOnlyTheCallersEmail(t *testin
 	}
 	router := projectScopeRouter(pool)
 
-	recorder := projectScopeGet(router, "3", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
+	recorder := projectScopeGet(router, "00000000-0000-0000-0000-000000000003", "/api/v2/social/authors/00000000-0000-0000-0000-000000000008")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}

@@ -66,7 +66,7 @@ FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolID).Sca
 // A version another agent references cannot be deleted silently.
 func TestHandlerPostgres_DeleteVersionRefusesAnInUseVersionWithoutAReplacement(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("inuse-child"))
@@ -98,7 +98,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAnInUseVersionWithoutAReplacement(t
 // The replacement moves the reference and the delete goes through.
 func TestHandlerPostgres_DeleteVersionWithAReplacementRepointsTheReference(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("replace-child"))
@@ -130,7 +130,7 @@ func TestHandlerPostgres_DeleteVersionWithAReplacementRepointsTheReference(t *te
 // A replacement belonging to a DIFFERENT agent is refused, and nothing moves.
 func TestHandlerPostgres_DeleteVersionRefusesAReplacementFromAnotherApplication(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("foreign-child"))
@@ -160,7 +160,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAReplacementFromAnotherApplication(
 // ordinary case must not have acquired a new requirement.
 func TestHandlerPostgres_DeleteVersionStillNeedsNoReplacementWhenNothingReferencesIt(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("free-delete"))
@@ -185,7 +185,7 @@ func TestHandlerPostgres_DeleteVersionStillNeedsNoReplacementWhenNothingReferenc
 // the delete is refused with the composition refusal and nothing moves.
 func TestHandlerPostgres_DeleteVersionRefusesAReplacementThatClosesACycle(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("cycle-child"))
@@ -223,7 +223,7 @@ func TestHandlerPostgres_DeleteVersionRefusesAReplacementThatClosesACycle(t *tes
 // when only its own reference is swapped.
 func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	create := func(name string) (string, string) {
 		_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody(name))
@@ -268,7 +268,7 @@ func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *t
 // cycle and is refused.
 func TestHandlerPostgres_DeleteVersionWaitsForAConcurrentAttachAndWalksIt(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	create := func(name string) (string, string) {
 		_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody(name))

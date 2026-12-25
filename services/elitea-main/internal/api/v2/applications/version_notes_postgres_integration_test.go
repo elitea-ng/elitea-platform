@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -37,7 +38,7 @@ func metaNotesOf(t *testing.T, body map[string]any) string {
 // The write path a legacy-shaped client uses: `notes` at the top level.
 func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-toplevel"))
@@ -72,7 +73,7 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing
 // The write path the agent editor uses: the value inside the `meta` patch.
 func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-meta"))
@@ -108,7 +109,7 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 // A save that names no `notes` key at all leaves the stored value alone.
 func TestHandlerPostgres_VersionNotesSurviveASaveThatDoesNotNameThem(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-untouched"))
@@ -137,7 +138,7 @@ func TestHandlerPostgres_VersionNotesSurviveASaveThatDoesNotNameThem(t *testing.
 // API caller cannot store what the editor can never show back.
 func TestHandlerPostgres_VersionNotesRefuseMoreThanAThousandCharacters(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
 	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-ceiling"))

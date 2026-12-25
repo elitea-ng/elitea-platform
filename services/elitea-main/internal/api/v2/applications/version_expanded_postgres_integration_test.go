@@ -81,7 +81,7 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant migrations to p_00000000000000000000000000000001: %v", err)
 	}
-	seedHandlerUser(t, pool, 7, "expanded@example.com")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(7), "expanded@example.com")
 
 	// `applications.owner_id` is the owning PROJECT and this row lives in p_00000000000000000000000000000001,
 	// so it holds 1 (#533). User 7 is the version AUTHOR, below. The seed used

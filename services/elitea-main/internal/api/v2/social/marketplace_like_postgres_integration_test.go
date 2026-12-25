@@ -34,14 +34,14 @@ func prepareMarketplaceLikeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	public, seven := socialProject(1), socialProject(7)
-	seedSocialUser(t, pool, 11, "member@public.example", "Member", false)
-	seedSocialUser(t, pool, 12, "stranger@seven.example", "Stranger", false)
-	seedSocialUser(t, pool, 13, "suspended@seven.example", "Suspended", true)
-	seedProjectRole(t, pool, public, 101, "member")
-	seedProjectRole(t, pool, seven, 701, "member")
-	grantProjectRole(t, pool, public, objectids.UserIDFromTestNumber(11), 101)
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), 701)
-	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), 701)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(11), "member@public.example", "Member", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(12), "stranger@seven.example", "Stranger", false)
+	seedSocialUser(t, pool, objectids.UserIDFromTestNumber(13), "suspended@seven.example", "Suspended", true)
+	seedProjectRole(t, pool, public, objectids.RoleIDFromTestNumber(101), "member")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(701), "member")
+	grantProjectRole(t, pool, public, objectids.UserIDFromTestNumber(11), objectids.RoleIDFromTestNumber(101))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(12), objectids.RoleIDFromTestNumber(701))
+	grantProjectRole(t, pool, seven, objectids.UserIDFromTestNumber(13), objectids.RoleIDFromTestNumber(701))
 	for _, listing := range []struct {
 		kind, state string
 		twin, home  objectids.ObjectID

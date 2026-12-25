@@ -103,7 +103,7 @@ func TestABareProviderRefAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice') RETURNING id`,
 	).Scan(&existing))
@@ -125,7 +125,7 @@ func TestAnInvitedAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('bob@corp.com', 'Bob') RETURNING id`,
 	).Scan(&existing))
@@ -252,10 +252,10 @@ func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 
 // seedSCIMAccount is an account a SCIM client provisioned: an address, a SCIM
 // record, and no federated link.
-func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
+func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ($1, 'Provisioned') RETURNING id`, email,
 	).Scan(&id))
