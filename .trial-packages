@@ -1,0 +1,12 @@
+./internal/api/v2/conversations
+./internal/api/v2/folders
+./internal/api/v2/social
+./internal/api/v2/supportassistant
+./internal/api/v2/toolkits
+./internal/api/v2/applications
+./internal/api/v2/skills
+./internal/api/v2/skillpublish
+./internal/api/v2/pipelinetriggers
+./internal/api/v2/moderation
+./internal/api/v2/notifications
+./internal/api/v2/memories
