@@ -1,0 +1,12 @@
+./internal/application/configurations
+./internal/application/connectorapproval
+./internal/application/conversationactivity
+./internal/application/dbaction
+./internal/application/delegationdrift
+./internal/application/delegationgrants
+./internal/application/delegationnotice
+./internal/application/edgeauth
+./internal/application/entitydiscovery
+./internal/application/handoffcontinue
+./internal/application/heartbeat
+./internal/application/httpaction
