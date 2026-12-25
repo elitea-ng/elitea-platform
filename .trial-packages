@@ -1,0 +1,10 @@
+./internal/api
+./internal/api/middleware
+./internal/api/v2/agentexecution
+./internal/api/v2/supportassistant
+./internal/api/v2/notifications
+./internal/application/agentexecution
+./internal/agentmonitoring
+./internal/agenticadmin
+./internal/legalhold
+./internal/infra/db/repos
