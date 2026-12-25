@@ -1109,3 +1109,187 @@ async fn list_skills_query_matches_whole_words_only() {
         .unwrap();
     assert_eq!(answer["count"], 0, "{answer}");
 }
+
+fn searched_entry(
+    number: u128,
+    name: &str,
+    description: &str,
+) -> elitea_platform_rpc::pb::SkillSearchEntryV1 {
+    elitea_platform_rpc::pb::SkillSearchEntryV1 {
+        skill_id: SkillId::from_test_number(number).to_string(),
+        skill_version_id: SkillVersionId::from_test_number(number + 1000).to_string(),
+        name: name.to_owned(),
+        description: description.to_owned(),
+        argument_hint: String::new(),
+    }
+}
+
+/// A list context whose reader asks `fake` for the search past the loaded skills.
+fn searching_context(
+    skills: Vec<ResolvedSkillSnapshot>,
+    fake: FakeInternalTools,
+) -> SkillRuntimeContext {
+    let client =
+        elitea_platform_rpc::internal_tools::InternalToolClient::new(serve(None, Some(fake)));
+    let mut context = list_context(skills);
+    context.reader = Arc::new(RpcSkillFileReader::new(client, Bearer::new("pat").unwrap()));
+    context
+}
+
+/// #3656: a project with more skills than the catalogue loads. A skill past
+/// the 64 is found by query, with the loaded ones first, and is marked as not
+/// loaded; a complete answer carries no partial marker.
+#[tokio::test]
+async fn list_skills_query_finds_a_skill_past_the_loaded_ones() {
+    let loaded: Vec<_> = (0..64).map(|i| catalogue_skill(i, "short")).collect();
+    let fake = FakeInternalTools::new("pat").with_skill_search(
+        elitea_platform_rpc::pb::SearchSkillsResponseV1 {
+            skills: vec![searched_entry(
+                3100,
+                "Quarterly Report",
+                "Builds the quarterly finance report",
+            )],
+            total_matching: 1,
+            capped: false,
+        },
+    );
+    let tool = ListSkillsTool::new(searching_context(loaded, fake.clone()));
+    let answer = tool
+        .execute(tool_ctx("c-list-past"), json!({"query": "finance report"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 1, "{answer}");
+    let found = &answer["skills"][0];
+    assert_eq!(found["name"], "Quarterly Report");
+    assert_eq!(found["loaded"], false);
+    assert_eq!(found["trust"], "trusted");
+    assert!(answer.get("partial").is_none(), "{answer}");
+    assert!(answer.get("searched").is_none(), "{answer}");
+    assert!(
+        answer["hint"]
+            .as_str()
+            .is_some_and(|hint| hint.contains("loaded false")),
+        "{answer}"
+    );
+    let requests = fake.skill_search_requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].query, "finance report");
+    assert_eq!(
+        requests[0].project_id,
+        ProjectId::from_test_number(10).to_string()
+    );
+}
+
+/// #3656: a cut answer says it is partial: how many it holds, how many match,
+/// and that more exist, whether Main's bound or the answer's own bound cut it.
+#[tokio::test]
+async fn a_cut_list_says_it_is_partial() {
+    let searched: Vec<_> = (0..200)
+        .map(|i| searched_entry(5000 + i, &format!("Remote{i:03}"), "short"))
+        .collect();
+    let fake = FakeInternalTools::new("pat").with_skill_search(
+        elitea_platform_rpc::pb::SearchSkillsResponseV1 {
+            skills: searched,
+            total_matching: 260,
+            capped: false,
+        },
+    );
+    let loaded: Vec<_> = (0..64).map(|i| catalogue_skill(i, "short")).collect();
+    let tool = ListSkillsTool::new(searching_context(loaded, fake));
+    let answer = tool
+        .execute(tool_ctx("c-list-partial"), json!({}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 50, "{answer}");
+    assert_eq!(answer["partial"], true);
+    assert_eq!(answer["truncated"], true);
+    // 64 loaded, and 200 of Main's 260 answered, the others not: 324 in all.
+    assert_eq!(answer["total_matching"], 324, "{answer}");
+    assert_eq!(answer["at_least"], false);
+    let hint = answer["hint"].as_str().unwrap();
+    assert!(hint.contains("holds 50 of 324"), "{hint}");
+    assert!(hint.contains("More exist"), "{hint}");
+}
+
+/// #3656: Main stopped reading early, so the count is "at least".
+#[tokio::test]
+async fn a_search_that_stopped_early_counts_at_least() {
+    let fake = FakeInternalTools::new("pat").with_skill_search(
+        elitea_platform_rpc::pb::SearchSkillsResponseV1 {
+            skills: vec![searched_entry(5000, "Remote", "short")],
+            total_matching: 1000,
+            capped: true,
+        },
+    );
+    let tool = ListSkillsTool::new(searching_context(Vec::new(), fake));
+    let answer = tool
+        .execute(tool_ctx("c-list-capped"), json!({"limit": 10}))
+        .await
+        .unwrap();
+    assert_eq!(answer["partial"], true, "{answer}");
+    assert_eq!(answer["at_least"], true);
+    assert!(
+        answer["hint"]
+            .as_str()
+            .unwrap()
+            .contains("of at least 1000")
+    );
+}
+
+/// #3656: a skill the turn already holds is listed once, as loaded, and a
+/// skill the model may not load never comes from the loaded side either.
+#[tokio::test]
+async fn the_search_does_not_repeat_a_loaded_skill() {
+    let mut held = catalogue_skill(1, "Checks a deploy");
+    held.skill_id = Some(SkillId::from_test_number(5000));
+    let mut hidden = catalogue_skill(2, "Checks a deploy too");
+    hidden.disable_model_invocation = true;
+    let fake = FakeInternalTools::new("pat").with_skill_search(
+        elitea_platform_rpc::pb::SearchSkillsResponseV1 {
+            skills: vec![
+                searched_entry(5000, "Skill001", "Checks a deploy"),
+                searched_entry(5001, "Other", "Checks a deploy"),
+            ],
+            total_matching: 2,
+            capped: false,
+        },
+    );
+    let tool = ListSkillsTool::new(searching_context(vec![held, hidden], fake));
+    let answer = tool
+        .execute(tool_ctx("c-list-dedupe"), json!({"query": "deploy"}))
+        .await
+        .unwrap();
+    let names: Vec<_> = answer["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Skill001", "Other"], "{answer}");
+    assert!(answer["skills"][0].get("loaded").is_none());
+    assert_eq!(answer["skills"][1]["loaded"], false);
+}
+
+/// #3656: a Main without the search answers `Unimplemented`; the tool still
+/// answers from the loaded skills and says it searched only those.
+#[tokio::test]
+async fn an_older_main_leaves_the_search_to_the_loaded_skills() {
+    let fake = FakeInternalTools::new("pat");
+    let tool = ListSkillsTool::new(searching_context(
+        vec![catalogue_skill(1, "Checks a deploy")],
+        fake,
+    ));
+    let answer = tool
+        .execute(tool_ctx("c-list-old-main"), json!({"query": "deploy"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 1, "{answer}");
+    assert_eq!(answer["searched"], "loaded_only");
+    assert!(
+        answer["hint"]
+            .as_str()
+            .unwrap()
+            .contains("loaded for this turn")
+    );
+    assert!(answer.get("partial").is_none());
+}
