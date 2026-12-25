@@ -260,7 +260,7 @@ func grantMessage(grant dg.Grant) *runtimev1.WorkerDelegationGrantV1 {
 		CallerApplicationId: grant.Edge.CallerEntityID.String(),
 		CalleeApplicationId: grant.Edge.CalleeEntityID.String(),
 		EdgeKind:            string(grant.Edge.Kind),
-		GrantId:             uint64(grant.ID), //nolint:gosec // a positive row id
+		GrantId:             grant.ID.String(),
 		Digest:              grant.Digest,
 		GrantSet:            string(grant.GrantSet.Canonical()),
 	}

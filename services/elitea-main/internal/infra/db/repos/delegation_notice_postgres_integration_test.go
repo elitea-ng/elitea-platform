@@ -59,7 +59,7 @@ INSERT INTO p_00000000000000000000000000000001.applications (id, name, descripti
 	refused := `{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","secret":"hunter2",
 "edge":{"caller_id":"00000000-0000-0000-0000-000000000002","caller_name":"elitea-agent","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},
 "missing":[{"kind":"toolkit","name":"Git"}]}`
-	narrowed := `{"id":"call-2","kind":"narrowed","reason":"stale","grant_id":5,"missing_total":1,
+	narrowed := `{"id":"call-2","kind":"narrowed","reason":"stale","grant_id":"00000000-0000-0000-0000-000000000005","missing_total":1,
 "edge":{"caller_id":"00000000-0000-0000-0000-000000000002","callee_id":"00000000-0000-0000-0000-000000000003","callee_name":"Agent3","kind":"pipeline_child"},
 "missing":[{"kind":"toolkit","name":"Database"}]}`
 	for _, step := range []struct{ frameType, notice string }{

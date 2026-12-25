@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use adk_rust::graph::interrupt::{GraphInterruptPayload, INTERRUPT_METADATA_KEY};
 use adk_rust::{Content, Event, FinishReason, Part, ToolConfirmationDecision};
 use chrono::{TimeZone, Utc};
-use elitea_object_ids::ApplicationId;
+use elitea_object_ids::{ApplicationId, DelegationGrantId};
 use serde_json::{Value, json};
 
 use super::events::{AgentEventProjectionContext, AgentEventProjector};
@@ -410,7 +410,7 @@ fn capture() -> BTreeMap<&'static str, Value> {
             refusal: None,
             enforced: false,
             grant: Some(GrantEvidence {
-                grant_id: 5,
+                grant_id: DelegationGrantId::from_test_number(5),
                 grant_digest: "1".repeat(64),
                 narrowed: vec![Narrowed {
                     kind: GrantKind::Toolkit,

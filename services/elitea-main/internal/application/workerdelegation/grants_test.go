@@ -27,8 +27,8 @@ func (s *grantSourceStub) ConsumableFromCallers(_ context.Context, _ objectids.P
 
 // approved is an approved grant of the edge between two saved agents, which
 // the fixtures name by number.
-func approved(id int64, caller, callee uint64, set dg.GrantSet) dg.Grant {
-	return dg.Grant{ID: id, Edge: dg.Edge{CallerEntityID: aid(caller), CalleeEntityID: aid(callee), Kind: dg.EdgeAgentTool},
+func approved(id, caller, callee uint64, set dg.GrantSet) dg.Grant {
+	return dg.Grant{ID: gid(id), Edge: dg.Edge{CallerEntityID: aid(caller), CalleeEntityID: aid(callee), Kind: dg.EdgeAgentTool},
 		State: dg.StateApproved, GrantSet: set, Digest: set.Digest()}
 }
 
@@ -68,14 +68,14 @@ func TestTheClosureOfTheRootIsSent(t *testing.T) {
 	if !policy.GetGrantsEnforced() || policy.GetRootApplicationId() != aid(5).String() {
 		t.Fatalf("switch/root: %+v", policy)
 	}
-	var ids []uint64
+	var ids []string
 	for _, grant := range policy.GetGrants() {
 		ids = append(ids, grant.GetGrantId())
 		if grant.GetDigest() != git().Digest() || grant.GetGrantSet() != string(git().Canonical()) || grant.GetEdgeKind() != "agent_tool" {
 			t.Fatalf("grant message: %+v", grant)
 		}
 	}
-	if len(ids) != 3 || ids[0] != 1 || ids[1] != 2 || ids[2] != 3 {
+	if len(ids) != 3 || ids[0] != gid(1).String() || ids[1] != gid(2).String() || ids[2] != gid(3).String() {
 		t.Fatalf("grant ids = %v, want the edges below 5 and 6 (1, 2, 3), none below 9", ids)
 	}
 }

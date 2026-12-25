@@ -2,7 +2,7 @@
 //! (epic #4459, ADR-0068): [`ProjectId`], [`ConversationId`] (a chat),
 //! [`ApplicationId`] (an agent or a pipeline), [`ApplicationVersionId`],
 //! [`ToolkitId`], [`SkillId`], [`SkillVersionId`] and [`AgentTeamId`]. The
-//! objects of epic #4672 follow: [`UserId`], [`RoleId`], [`MessageId`], [`ParticipantId`], [`ConfigurationId`], [`ReleaseId`], [`ListingId`], [`BucketId`], [`NotificationId`], [`FolderId`], [`MemoryId`]. This is
+//! objects of epic #4672 follow: [`UserId`], [`RoleId`], [`MessageId`], [`ParticipantId`], [`ConfigurationId`], [`ReleaseId`], [`ListingId`], [`BucketId`], [`NotificationId`], [`FolderId`], [`MemoryId`], [`DelegationGrantId`]. This is
 //! the Rust half of `libs/go/objectids`, which holds the rules in its package
 //! comment; the two follow one design.
 //!
@@ -323,6 +323,11 @@ object_id!(
     /// The id of a saved memory of a person. The nil GUID is no memory.
     MemoryId,
     "no memory"
+);
+object_id!(
+    /// The id of a delegation grant. The nil GUID is no grant.
+    DelegationGrantId,
+    "no grant"
 );
 
 #[cfg(test)]

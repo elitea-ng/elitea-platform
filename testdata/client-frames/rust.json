@@ -17,7 +17,7 @@
           "caller_name": "root-agent",
           "kind": "agent_tool"
         },
-        "grant_id": 5,
+        "grant_id": "00000000-0000-0000-0000-000000000005",
         "id": "call-1",
         "kind": "narrowed",
         "missing": [

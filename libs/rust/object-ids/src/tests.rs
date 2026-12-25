@@ -6,8 +6,9 @@ use serde_json::json;
 
 use crate::{
     AgentTeamId, ApplicationId, ApplicationVersionId, BucketId, ConfigurationId, ConversationId,
-    FolderId, IdError, ListingId, MemoryId, MessageId, NotificationId, ParticipantId, ProjectId,
-    ReleaseId, RoleId, SkillId, SkillVersionId, ToolkitId, UserId, lenient,
+    DelegationGrantId, FolderId, IdError, ListingId, MemoryId, MessageId, NotificationId,
+    ParticipantId, ProjectId, ReleaseId, RoleId, SkillId, SkillVersionId, ToolkitId, UserId,
+    lenient,
 };
 
 const A: &str = "254d24d7-d582-43db-8eba-218657890e39";
@@ -44,6 +45,7 @@ fn every_type_reads_the_same_text() {
     assert_eq!(A.parse::<NotificationId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<FolderId>().unwrap().to_string(), A);
     assert_eq!(A.parse::<MemoryId>().unwrap().to_string(), A);
+    assert_eq!(A.parse::<DelegationGrantId>().unwrap().to_string(), A);
 }
 
 #[test]

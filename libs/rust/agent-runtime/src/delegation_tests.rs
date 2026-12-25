@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use elitea_object_ids::DelegationGrantId;
 use serde_json::{Value, json};
 
 use super::*;
@@ -699,9 +700,12 @@ fn grant_policy(mode: NarrowingMode, grants: &[(u128, u128, &[Value])]) -> Deleg
         .enumerate()
         .map(|(index, (from_id, to_id, tools))| {
             let set = GrantSet::from_callee(tools, &BTreeSet::new());
-            let grant =
-                DelegationGrant::new(u64::try_from(index).expect("index") + 1, set.digest(), set)
-                    .expect("grant");
+            let grant = DelegationGrant::new(
+                DelegationGrantId::from_test_number(index as u128 + 1),
+                set.digest(),
+                set,
+            )
+            .expect("grant");
             (
                 EdgeKey {
                     caller: app(*from_id),
@@ -745,7 +749,7 @@ fn a_grant_lets_a_specialist_use_what_its_caller_does_not_hold() {
         .expect("the grant lets it run");
     assert_eq!(names(&callee), ["Git"]);
     let grant = delegation.evidence.grant.as_ref().expect("grant evidence");
-    assert_eq!(grant.grant_id, 1);
+    assert_eq!(grant.grant_id, DelegationGrantId::from_test_number(1));
     assert_eq!(
         grant.grant_digest,
         GrantSet::from_callee(&git, &BTreeSet::new()).digest()
@@ -755,7 +759,8 @@ fn a_grant_lets_a_specialist_use_what_its_caller_does_not_hold() {
     assert!(
         summary
             .iter()
-            .any(|(key, value)| *key == "delegation_grant_id" && value == 1)
+            .any(|(key, value)| *key == "delegation_grant_id"
+                && value == "00000000-0000-0000-0000-000000000001")
     );
     assert!(
         summary
@@ -1015,7 +1020,8 @@ fn data_classes_follow_the_caller_and_the_grant() {
             },
             {
                 let set = GrantSet::from_callee(&git, &classes(&["pii"]));
-                DelegationGrant::new(1, set.digest(), set).expect("grant")
+                DelegationGrant::new(DelegationGrantId::from_test_number(1), set.digest(), set)
+                    .expect("grant")
             },
         )],
     )
@@ -1090,11 +1096,15 @@ fn a_scope_cache_key_tells_two_callers_apart() {
 fn a_policy_refuses_a_grant_that_does_not_match_its_digest() {
     let set = GrantSet::from_callee(&[toolkit(7, "Git", &json!({}))], &BTreeSet::new());
     assert_eq!(
-        DelegationGrant::new(1, "0".repeat(64), set.clone()),
+        DelegationGrant::new(
+            DelegationGrantId::from_test_number(1),
+            "0".repeat(64),
+            set.clone()
+        ),
         Err(DelegationPolicyError::MalformedGrant)
     );
     assert_eq!(
-        DelegationGrant::new(0, set.digest(), set),
+        DelegationGrant::new(DelegationGrantId::default(), set.digest(), set),
         Err(DelegationPolicyError::MalformedGrant)
     );
     assert_eq!(EdgeKind::parse("agent_tool"), Some(EdgeKind::AgentTool));
@@ -1280,7 +1290,10 @@ fn drift_is_a_narrowed_notice_and_an_unchanged_callee_is_none() {
     assert_eq!(notice.event, NARROWED_EVENT);
     assert_eq!(notice.value["kind"], "narrowed");
     assert_eq!(notice.value["reason"], "stale");
-    assert_eq!(notice.value["grant_id"], 1);
+    assert_eq!(
+        notice.value["grant_id"],
+        "00000000-0000-0000-0000-000000000001"
+    );
     assert_eq!(
         notice.value["missing"],
         json!([{"kind": "toolkit", "name": "Database"}])
