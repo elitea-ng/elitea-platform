@@ -86,7 +86,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Identity Dies With The Row")
 	email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
 		t.Fatalf("premise: no system user: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	// removal of both is observable.
 	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
-VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, objectids.UserIDFromTestNumber(uint64(userID))).Scan(&tokenID); err != nil {
+VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
 		t.Fatalf("seed the earlier release's system PAT: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, tokenID, projectID); err != nil {
@@ -123,8 +123,8 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, objectids.UserI
 	}
 	counts := func() (tokens, users, memberships, roles, bindings, vault int) {
 		for dest, query := range map[*int]string{
-			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = %d`, userID),
-			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = %d`, userID),
+			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = '%s'`, userID),
+			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = '%s'`, userID),
 			&memberships: fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = '%s'`, projectID),
 			&roles:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = '%s'`, projectID),
 			&bindings:    fmt.Sprintf(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE project_id = '%s'`, projectID),
