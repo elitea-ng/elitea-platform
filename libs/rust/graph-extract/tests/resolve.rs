@@ -133,7 +133,7 @@ fn the_sources_of_a_merged_entity_are_the_union_of_its_parts() {
     let mut spellings = merged.aliases.clone();
     spellings.push(merged.name.clone());
     spellings.sort();
-    assert_eq!(spellings, vec!["Postgres", "PostgreSQL", "postgres"]);
+    assert_eq!(spellings, vec!["PostgreSQL", "Postgres", "postgres"]);
 }
 
 #[test]
