@@ -1173,7 +1173,7 @@ fn foreign_reference(identity: Saved, kind: &str, alias: &str) -> Value {
         "settings":{"application_id":application_guid(identity.0),
             "application_version_id":version_guid(identity.1),
             "variables":[],"selected_tools":[]},
-        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":kind})
+        "project_id": "00000000-0000-0000-0000-000000000099","participant_id":"00000000-0000-0000-0000-000000000007","agent_type":kind})
 }
 
 #[tokio::test(flavor = "current_thread")]

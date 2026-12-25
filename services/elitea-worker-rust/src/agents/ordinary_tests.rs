@@ -918,7 +918,7 @@ fn adhoc_application_reference(
         "created_at": "2026-08-19T10:00:00Z",
         "toolkit_name": "cross-project-agent",
         "agent_type": "agent",
-        "participant_id": 71,
+        "participant_id": "00000000-0000-0000-0000-000000000071",
         "project_id": ProjectId::from_test_number(project_number)
     })
 }
