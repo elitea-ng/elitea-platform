@@ -7,11 +7,14 @@ import type { Project } from '@/entities/project';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 import { installWebStorageShim } from '@/test/webstorage';
 
 import { useSidebarCollapsedStore } from '../model/sidebarCollapsed.store';
 import { Sidebar } from '../ui/Sidebar';
+import { SidebarNavItem } from '../ui/SidebarNavItem';
 import { renderAtPath } from './testRouter';
 
 installWebStorageShim();
@@ -190,5 +193,22 @@ describe('Sidebar', () => {
   it('R3: shows "Skills" when the selected project is not the public project', async () => {
     await renderSidebar();
     expect(screen.getByText('Skills')).toBeInTheDocument();
+  });
+
+  it('collapsed: spaces the icons on the spacing scale and paints the current place in the text role', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const current = container.querySelector('a[href="/agents"]') as HTMLElement;
+    expect(rulesOf(current)).toContain(`padding: ${spacingStep(1)};`);
+    expect(rulesOf(current)).toMatch(/ span \{[^}]*color: var\(--el-palette-role-text\)/);
+
+    const column = current.parentElement as HTMLElement;
+    expect(getComputedStyle(column).gap).toBe(spacingStep(1));
+    expect(rulesOf(column)).toContain(`padding-block: ${spacingStep(1)}; padding-inline: ${spacingStep(2)};`);
+  });
+
+  it('a place with its label keeps one step between the icon and the word', async () => {
+    await renderAtPath('/agents', <SidebarNavItem label="Agents" icon={<svg data-testid="glyph" />} to="/agents" selected showLabel />);
+    expect(getComputedStyle(screen.getByTestId('glyph').parentElement as HTMLElement).marginRight).toBe(spacingStep(1));
   });
 });

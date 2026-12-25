@@ -9,7 +9,8 @@ import type { Project } from '@/entities/project';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, buildEliteaTheme } from '@/shared/brand';
-import { remToPx, renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { remToPx, renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { ProjectSwitcher } from '../ui/ProjectSwitcher';
@@ -612,5 +613,34 @@ describe('ProjectSwitcher — request a project', () => {
     fireEvent.scroll(await screen.findByTestId('project-switcher-list'));
     expect(screen.queryByTestId('project-switcher-fade-top')).not.toBeInTheDocument();
     expect(screen.queryByTestId('project-switcher-fade-bottom')).not.toBeInTheDocument();
+  });
+});
+
+describe('ProjectSwitcher — spacing steps and colour roles', () => {
+  async function openSwitcher() {
+    renderWithTheme(<ProjectSwitcher projects={projects} selectedProjectId={'00000002-0000-4000-8001-000000000000'} onSelect={vi.fn()} />);
+    const trigger = screen.getByRole('button');
+    await userEvent.setup().click(trigger);
+    const listbox = screen.getByRole('listbox');
+    return { trigger, listbox, rule: listbox.querySelector('hr') as HTMLElement, request: screen.getByTestId('project-switcher-request-project') };
+  }
+
+  it('spaces the control and its panel on the spacing scale', async () => {
+    const { trigger, listbox, rule, request } = await openSwitcher();
+    const control = getComputedStyle(trigger);
+    expect(control.gap).toBe(spacingStep(1));
+    expect([control.paddingTop, control.paddingRight, control.paddingBottom, control.paddingLeft]).toEqual([spacingStep(1), spacingStep(2), spacingStep(1), spacingStep(2)]);
+
+    expect(rulesOf(listbox)).toContain(`padding: ${spacingStep(1)} 0px`);
+    expect(rulesOf(rule)).toContain(`margin: ${spacingStep(0.5)} 0px`);
+    expect(getComputedStyle(request).gap).toBe(spacingStep(1));
+    expect(getComputedStyle(screen.getByRole('option', { name: /Acme/ })).gap).toBe(spacingStep(1));
+  });
+
+  it('paints the panel, its rule and the request row in the colour roles', async () => {
+    const { listbox, rule, request } = await openSwitcher();
+    expect(rulesOf(listbox)).toContain('border: 0.0625rem solid var(--el-palette-role-border)');
+    expect(rulesOf(rule)).toContain('border-top: 0.0625rem solid var(--el-palette-role-border)');
+    expect(rulesOf(request)).toContain('color: var(--el-palette-role-signal)');
   });
 });

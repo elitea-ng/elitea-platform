@@ -102,10 +102,7 @@ export function NotificationPopoverContent({ projectId, onClose }: NotificationP
           borderBottom: `0.0625rem solid ${theme.vars.palette.border.notificationItem}`,
         })}
       >
-        <Typography
-          variant="labelMedium"
-          color="text.secondary"
-        >
+        <Typography variant="labelMedium">
           {t('widgets.sidebar.notification.title', 'Notifications')}
         </Typography>
         <IconButton
@@ -133,10 +130,7 @@ export function NotificationPopoverContent({ projectId, onClose }: NotificationP
         ))}
         {rows.length === 0 && (
           <Box sx={{ padding: '0.75rem 1.25rem' }}>
-            <Typography
-              variant="bodySmall"
-              color="text.secondary"
-            >
+            <Typography variant="bodySmall">
               {isFetching
                 ? t('widgets.sidebar.notification.loading', 'Loading…')
                 : t('widgets.sidebar.notification.empty', 'No new notifications right now')}
@@ -145,10 +139,7 @@ export function NotificationPopoverContent({ projectId, onClose }: NotificationP
         )}
         {rows.length > 0 && isFetchingNextPage && (
           <Box sx={{ padding: '0.5rem 1.25rem', textAlign: 'center' }}>
-            <Typography
-              variant="bodySmall"
-              color="text.secondary"
-            >
+            <Typography variant="bodySmall">
               {t('widgets.sidebar.notification.loading', 'Loading…')}
             </Typography>
           </Box>

@@ -74,11 +74,11 @@ export function ProjectSwitcherList({ projects, selectedProjectId, noneLabel, op
             sx={(theme: Theme) => ({
               display: 'flex',
               alignItems: 'center',
-              // 0.5rem, matching the trigger above. The row used 0.75rem,
+              // One step, matching the trigger above. The row used 0.75rem,
               // so the avatar column stepped sideways between the closed
               // control and the open list — most visible now that the
               // panel is the same width as the rail.
-              gap: '0.5rem',
+              gap: 1,
               padding: theme.spacing(1, 2),
               cursor: 'pointer',
               '&:hover': { backgroundColor: theme.vars.palette.action.hover },

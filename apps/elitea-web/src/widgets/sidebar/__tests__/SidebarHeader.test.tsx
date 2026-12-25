@@ -16,6 +16,8 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 
 import { buildEliteaTheme, DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME } from '@/shared/brand';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { SidebarHeader } from '../ui/SidebarHeader';
 
@@ -74,5 +76,21 @@ describe('SidebarHeader — the notification bell sits in the header row', () =>
     const toggle = screen.getByTestId('sidebar-collapse-toggle');
     expect(toggle).toHaveAccessibleName('Collapse sidebar');
     expect(screen.getByTestId('sidebar-toggle').parentElement?.contains(toggle)).toBe(true);
+  });
+
+  it('spaces the open row on the spacing scale, and keeps the logo on its start edge', async () => {
+    await renderHeader(false);
+    const logo = screen.getByTestId('sidebar-toggle');
+    const row = getComputedStyle(logo.parentElement as HTMLElement);
+    expect([row.paddingTop, row.paddingRight, row.paddingBottom, row.paddingLeft]).toEqual(['0px', spacingStep(1), '0px', spacingStep(2)]);
+    // The space inside the button is a fixed size, so it does not follow the density.
+    expect(rulesOf(logo)).toContain('margin: 0px 0px 0px calc(-0.5rem)');
+  });
+
+  it('spaces the collapsed row on the spacing scale', async () => {
+    await renderHeader(true);
+    const logo = screen.getByTestId('sidebar-toggle');
+    expect(rulesOf(logo.parentElement as HTMLElement)).toContain(`padding: ${spacingStep(1)} 0px`);
+    expect(getComputedStyle(logo).marginLeft).toBe('0px');
   });
 });

@@ -44,7 +44,9 @@ export function SidebarHeader({ collapsed, onToggleCollapsed }: SidebarHeaderPro
         flexDirection: collapsed ? 'column' : 'row',
         alignItems: 'center',
         gap: collapsed ? 0 : 0.5,
-        padding: collapsed ? '0.5rem 0' : '0 0.5rem 0 1rem',
+        py: collapsed ? 1 : 0,
+        pl: collapsed ? 0 : 2,
+        pr: collapsed ? 0 : 1,
         width: '100%',
         boxSizing: 'border-box',
         minHeight: '3.75rem',
@@ -56,7 +58,9 @@ export function SidebarHeader({ collapsed, onToggleCollapsed }: SidebarHeaderPro
         color="inherit"
         aria-label={t('widgets.sidebar.toggle', 'Toggle sidebar')}
         onClick={onToggleCollapsed}
-        sx={{ position: 'relative', width: '2.75rem', height: '2.75rem', paddingInline: 0, marginLeft: collapsed ? 0 : '-0.5rem' }}
+        // The margin takes back the space between the button's edge and the logo. The logo then starts on one line with
+        // the project avatar below it, in each density.
+        sx={{ position: 'relative', width: '2.75rem', height: '2.75rem', paddingInline: 0, marginLeft: collapsed ? 0 : 'calc((1.75rem - 2.75rem) / 2)' }}
       >
         <BrandLogoMark style={{ width: '1.75rem', height: '1.75rem' }} />
         <SidebarConnectionDot />
