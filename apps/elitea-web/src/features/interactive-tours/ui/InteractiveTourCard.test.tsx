@@ -45,5 +45,7 @@ describe('InteractiveTourCard', () => {
     expect(screen.getByText('2 / 2')).toBeVisible();
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('dialog', { name: 'What is Chat?' })).toBeVisible();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('dialog', { name: 'Message input' })).toBeVisible();
   });
 });

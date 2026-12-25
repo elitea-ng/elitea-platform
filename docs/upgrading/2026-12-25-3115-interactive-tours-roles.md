@@ -10,6 +10,7 @@ The default pack colour stays the same in both schemes.
 | `role.text` | `text.secondary` | the «Keep exploring» label on the card at the end of a tour |
 
 The previous ids still paint the screens that read them. On these cards the titles take `text.secondary` through their text style, and the step counter, the divider and the backdrop keep their `background.interactiveTourPrompt` ids. No screen of the app mounts these cards yet.
+In compact density the spacing of the cards is a quarter smaller than before; in comfortable density it is the same.
 
 **Who is affected.** If a deployment states one of these roles with a different colour from the previous id, the label
 above follows the role when a screen shows the card. A deployment that tunes only the previous id sees no change: when the role is not stated, it
