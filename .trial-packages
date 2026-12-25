@@ -1,0 +1,12 @@
+./internal/api/v2/configurations
+./internal/api/v2/dbactions
+./internal/api/v2/httpactions
+./internal/api/v2/pipelinetriggers
+./internal/api/v2/mcp
+./internal/domain/agentmemory
+./internal/domain/applications
+./internal/domain/analytics
+./internal/application/configurations
+./internal/application/dbaction
+./internal/infra/vectorguids
+./internal/transport/credentialgrpc
