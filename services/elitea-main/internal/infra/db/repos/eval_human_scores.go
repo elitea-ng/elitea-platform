@@ -54,7 +54,7 @@ func (r *EvalRunsRepo) ListHumanScores(ctx context.Context, projectID, runID str
 		SELECT `+humanScoreColumns+`
 		FROM %s.eval_human_scores
 		WHERE run_id = $1
-		ORDER BY dataset_case_id, dimension_id, id`, schema), id)
+		ORDER BY seq`, schema), id)
 	if err != nil {
 		return nil, fmt.Errorf("eval human scores: list: %w", err)
 	}

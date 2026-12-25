@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -146,8 +145,8 @@ func normalizedTarget(dimension v2evaluation.Dimension, target float64) float64 
 // turn is usable: a higher-is-better dimension of the AI engine on a numeric
 // scale.
 func monitoringDimension(dimension v2evaluation.Dimension, target float64) (agentmonitoring.RunDimension, bool) {
-	id, err := strconv.ParseInt(dimension.ID, 10, 64)
-	if err != nil || id <= 0 || dimension.Polarity != v2evaluation.PolarityHigherBetter || dimension.ScaleMax <= dimension.ScaleMin {
+	id, ok := objectids.Param[objectids.ObjectID](dimension.ID)
+	if !ok || dimension.Polarity != v2evaluation.PolarityHigherBetter || dimension.ScaleMax <= dimension.ScaleMin {
 		return agentmonitoring.RunDimension{}, false
 	}
 	ai := false

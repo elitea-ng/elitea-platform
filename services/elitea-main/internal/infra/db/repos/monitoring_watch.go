@@ -612,11 +612,11 @@ func (m *MonitoringWatch) RecentRuns(ctx context.Context, tenantProjectID object
 	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
 SELECT application_id, id, mode, trigger, status, outcome, headline_score, judged_count, sampled_count,
        fallback, reason, error_code, finished_at, created_at
-FROM (SELECT r.*, row_number() OVER (PARTITION BY r.application_id ORDER BY r.id DESC) AS rn
+FROM (SELECT r.*, row_number() OVER (PARTITION BY r.application_id ORDER BY r.seq DESC) AS rn
       FROM %s.monitoring_runs AS r
       WHERE r.application_id = ANY($1)) AS ranked
 WHERE rn <= $2
-ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
+ORDER BY application_id, seq DESC`, schema), applicationIDs, limit)
 	if err != nil {
 		if undefinedTable(err) {
 			return out, nil
@@ -642,7 +642,7 @@ ORDER BY application_id, id DESC`, schema), applicationIDs, limit)
 // RunDetail reads one run of an agent with the figures of its turns. It never
 // selects the rationale: the text has its own read (TurnText). A run of another
 // agent, or of another project, is not found.
-func (m *MonitoringWatch) RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error) {
+func (m *MonitoringWatch) RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID objectids.ObjectID) (agentmonitoring.RunDetail, error) {
 	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.RunDetail{}, err
@@ -665,7 +665,7 @@ FROM %s.monitoring_runs WHERE id = $1 AND application_id = $2`, schema), runID, 
 	detail.Run.Reason, detail.Run.ErrorCode = derefString(reason), derefString(errorCode)
 	rows, err := m.pool.Query(ctx, fmt.Sprintf(`
 SELECT id, label, status, reason, score, dimension_scores::text, rationale IS NOT NULL
-FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY id`, schema), runID)
+FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY seq`, schema), runID)
 	if err != nil {
 		return agentmonitoring.RunDetail{}, err
 	}
@@ -692,7 +692,7 @@ FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY id`, schema), runID)
 // agreed anew. Nothing is returned for a turn whose text is erased, or for a conversation under a legal
 // hold's erase (the hold keeps it, the read still stops with consent: the
 // handler checks that).
-func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error) {
+func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, consentID int64) (agentmonitoring.TurnText, error) {
 	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.TurnText{}, err

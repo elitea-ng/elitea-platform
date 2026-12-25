@@ -78,10 +78,6 @@ func (h *RunHandler) List(w http.ResponseWriter, r *http.Request) {
 		filter.DatasetID = &raw
 	}
 	if raw := r.URL.Query().Get("before_run_id"); raw != "" {
-		if _, err := strconv.Atoi(raw); err != nil {
-			apierr.Write(w, apierr.BadRequest("before_run_id must be an integer"))
-			return
-		}
 		filter.BeforeID = &raw
 	}
 	filter.ScoredOnly = r.URL.Query().Get("scored_only") == "true"

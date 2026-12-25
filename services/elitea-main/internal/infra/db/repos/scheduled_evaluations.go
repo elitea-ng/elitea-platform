@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -161,7 +160,7 @@ func (s *ScheduledEvaluations) DefaultVersions(ctx context.Context, tenantProjec
 			FROM %[1]s.application_versions AS cv
 			WHERE cv.application_id = a.id
 			ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC,
-			         (cv.name = '`+defaultVersionName+`') DESC, cv.id
+			         (cv.name = '`+defaultVersionName+`') DESC, cv.created_at, cv.id
 			LIMIT 1
 		) AS v
 		WHERE a.id = ANY($1)
@@ -260,7 +259,7 @@ func (s *ScheduledEvaluations) RecordRun(ctx context.Context, agent scheduledeva
 	digest := run.Version.Digest()
 	return s.update(ctx, "record run", `
 		UPDATE elitea_lifecycle.scheduled_evaluations
-		SET run_ids = CASE WHEN $4::bigint = ANY(run_ids) THEN run_ids ELSE run_ids || $4::bigint END,
+		SET run_ids = CASE WHEN $4::uuid = ANY(run_ids) THEN run_ids ELSE run_ids || $4::uuid END,
 		    attempt_ended_at = NULL,
 		    scored_version_id = $5, scored_digest = $6,
 		    suite_scores = CASE WHEN scored_version_id = $5 AND scored_digest = $6
@@ -268,7 +267,7 @@ func (s *ScheduledEvaluations) RecordRun(ctx context.Context, agent scheduledeva
 		                   || jsonb_build_object($7::text, $8::timestamptz)
 		WHERE tenant_project_id = $1 AND application_id = $2 AND attempt = $3`,
 		agent.TenantProjectID, agent.ApplicationID, attempt, run.ID, run.Version.ID, digest[:],
-		strconv.FormatInt(run.DatasetID, 10), now)
+		run.DatasetID.String(), now)
 }
 
 // End ends the attempt.
@@ -314,20 +313,20 @@ func (s *ScheduledEvaluations) OpenAttempts(ctx context.Context) ([]scheduledeva
 	return open, nil
 }
 
-// AttemptRuns finds the runs of an attempt by their uuids.
+// AttemptRuns finds the runs of an attempt by their ids.
 func (s *ScheduledEvaluations) AttemptRuns(ctx context.Context, tenantProjectID objectids.ProjectID, uuids []string) ([]scheduledeval.Run, error) {
 	schema, err := tenantSchema(tenantProjectID.String())
 	if err != nil {
 		return nil, err
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id::bigint, dataset_id::bigint, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid),
+		SELECT id, dataset_id, COALESCE(application_version_id, '00000000-0000-0000-0000-000000000000'::uuid),
 		       COALESCE(snapshot -> 'agent' ->> 'instructions', ''),
 		       COALESCE(snapshot -> 'agent' ->> 'model_name', ''),
 		       status IN ('created', 'running')
 		FROM %s.eval_runs
-		WHERE uuid = ANY($1::text[]::uuid[])
-		ORDER BY id`, schema), uuids)
+		WHERE id = ANY($1::text[]::uuid[])
+		ORDER BY seq`, schema), uuids)
 	var runs []scheduledeval.Run
 	if err == nil {
 		runs, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (scheduledeval.Run, error) {

@@ -72,8 +72,8 @@ type Store interface {
 	SaveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string, by objectids.UserID, limit int) (agentmonitoring.Watched, bool, error)
 	RemoveAgent(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, by objectids.UserID) (bool, error)
 	AppendConsent(ctx context.Context, tenantProjectID objectids.ProjectID, state string, decidedBy objectids.UserID, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error)
-	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error)
-	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID, consentID int64) (agentmonitoring.TurnText, error)
+	RunDetail(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID objectids.ObjectID) (agentmonitoring.RunDetail, error)
+	TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, consentID int64) (agentmonitoring.TurnText, error)
 	// RunNowRefusal is nil, or ErrRunInProgress or ErrRunTooSoon.
 	RunNowRefusal(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) error
 }
@@ -163,10 +163,10 @@ type Consent struct {
 
 // TrendPoint is one finished run's score.
 type TrendPoint struct {
-	RunID      int64     `json:"run_id"`
-	Mode       string    `json:"mode"`
-	Score      float64   `json:"score"`
-	FinishedAt time.Time `json:"finished_at"`
+	RunID      objectids.ObjectID `json:"run_id"`
+	Mode       string             `json:"mode"`
+	Score      float64            `json:"score"`
+	FinishedAt time.Time          `json:"finished_at"`
 }
 
 // Agent is one watched agent in the list.
@@ -180,13 +180,13 @@ type Agent struct {
 	// Hybrid run took the Live path; empty otherwise.
 	Reason string `json:"reason,omitempty"`
 	// Fallback is live when the last scored Hybrid run took the Live path.
-	Fallback      string       `json:"fallback,omitempty"`
-	Score         *float64     `json:"score"`
-	Trend         []TrendPoint `json:"trend"`
-	LastRunID     *int64       `json:"last_run_id"`
-	LastRunStatus string       `json:"last_run_status,omitempty"`
-	LastRunMode   string       `json:"last_run_mode,omitempty"`
-	LastRunAt     *time.Time   `json:"last_run_at"`
+	Fallback      string              `json:"fallback,omitempty"`
+	Score         *float64            `json:"score"`
+	Trend         []TrendPoint        `json:"trend"`
+	LastRunID     *objectids.ObjectID `json:"last_run_id"`
+	LastRunStatus string              `json:"last_run_status,omitempty"`
+	LastRunMode   string              `json:"last_run_mode,omitempty"`
+	LastRunAt     *time.Time          `json:"last_run_at"`
 	// JudgedTurns is how many turns the last run judged: "History, 3 turns".
 	JudgedTurns int       `json:"judged_turns"`
 	UpdatedAt   time.Time `json:"updated_at"`

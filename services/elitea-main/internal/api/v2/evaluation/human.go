@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -163,7 +162,7 @@ func (h *HumanScoreHandler) Create(w http.ResponseWriter, r *http.Request) {
 // computes its normalisation and target decision. The snapshot, not the live
 // library row, decides: a dimension edited after the run must not re-scale it.
 func PrepareHumanScore(run Run, input HumanScoreInput) (HumanScoreWrite, error) {
-	if _, err := strconv.Atoi(input.DatasetCaseID); err != nil || input.DatasetCaseID == "" {
+	if !isObjectID(input.DatasetCaseID) {
 		return HumanScoreWrite{}, apierr.BadRequest("dataset_case_id must be a case id of this run")
 	}
 	var binding *SnapshotBinding
