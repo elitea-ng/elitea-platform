@@ -80,7 +80,7 @@ impl ContextRoutes for FrozenVersions {
 }
 fn reference(identity: Identity, kind: &str, alias: &str) -> Value {
     json!({"id":ToolkitId::from_test_number(u128::from(identity.0)),"type":"application","name":alias,"toolkit_name":alias,
-        "agent_type":kind,"author_id":11,"settings":{
+        "agent_type":kind,"author_id":"00000000-0000-0000-0000-000000000011","settings":{
             "application_id":ApplicationId::from_test_number(u128::from(identity.0)),
             "application_version_id":ApplicationVersionId::from_test_number(u128::from(identity.1))},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})

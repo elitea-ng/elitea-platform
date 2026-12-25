@@ -27,7 +27,7 @@ use elitea_model_client::chat::ChatClient;
 use elitea_model_client::embeddings::{EmbeddingClient, EmbeddingOptions};
 use elitea_model_client::settings::ModelSettings;
 use elitea_model_client::transport::{Transport, TransportSettings};
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ProjectId, UserId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{InternalToolClient, InvokeToolkit, ToolCallError};
 use serde_json::{Map, Value, json};
@@ -159,8 +159,6 @@ fn text_param<'a>(params: &'a Map<String, Value>, keys: &[&str]) -> Option<&'a s
         .filter(|text| !text.is_empty())
 }
 
-/// The caller the host verified (`caller_user_id`, ADR-0028 D3). Absent
-/// on an unsigned hop: such a caller sees project-wide documents only.
 /// Whether this engine may clone `source`'s host (its git-host allowlist,
 /// the check a clone makes first). A source whose clone target cannot be
 /// derived is left to the clone, which names the problem.
@@ -181,15 +179,29 @@ fn clone_host_allowed(
         .map_err(|error| error.message)
 }
 
-fn caller_of(arguments: &Map<String, Value>) -> elitea_content_source::Caller {
-    elitea_content_source::Caller {
-        user_id: arguments.get("caller_user_id").and_then(|id| match id {
-            Value::String(text) if !text.is_empty() => Some(text.clone()),
-            Value::Number(number) => Some(number.to_string()),
-            _ => None,
-        }),
+/// The caller the host verified (`caller_user_id`, ADR-0028 D3): the GUID of a
+/// user. Absent on an unsigned hop: such a caller sees project-wide documents
+/// only.
+///
+/// # Errors
+///
+/// A value that is not the canonical GUID of a user: the call is refused, and
+/// not answered as if it named nobody.
+fn caller_of(arguments: &Map<String, Value>) -> Result<elitea_content_source::Caller, EngineError> {
+    let user_id = match arguments.get("caller_user_id") {
+        None | Some(Value::Null) => None,
+        Some(id) => Some(
+            id.as_str()
+                .and_then(|text| text.parse::<UserId>().ok())
+                .filter(|id| id.is_valid())
+                .ok_or_else(|| invalid("caller_user_id must be the canonical GUID of a user"))?
+                .to_string(),
+        ),
+    };
+    Ok(elitea_content_source::Caller {
+        user_id,
         ..elitea_content_source::Caller::default()
-    }
+    })
 }
 
 fn json_format(params: &Map<String, Value>) -> bool {
@@ -308,11 +320,11 @@ impl NativeRunner {
             "get_ingestion_status" => self.ingestion_status(key, params).await,
             "get_index_status" => self.index_status(key, params).await,
             "investigate" => {
-                self.investigate(key, params, &caller_of(arguments), context)
+                self.investigate(key, params, &caller_of(arguments)?, context)
                     .await
             }
             _ if tools::reads_source_files(family, tool) => {
-                self.read_source_files(tool, key, params, &caller_of(arguments), context)
+                self.read_source_files(tool, key, params, &caller_of(arguments)?, context)
                     .await
             }
             "remove_source_entities" => self.remove_source(key, params).await,
@@ -320,7 +332,7 @@ impl NativeRunner {
             "import_graph" => self.import_graph(key, params, context).await,
             "export_graph" => self.export_graph(key, params, context).await,
             other => {
-                self.read(other, family, key, params, &caller_of(arguments))
+                self.read(other, family, key, params, &caller_of(arguments)?)
                     .await
             }
         }
@@ -1778,6 +1790,33 @@ fn status_text(summary: &Value) -> String {
 mod tests {
     use super::*;
     use elitea_object_ids::ToolkitId;
+
+    /// The caller is the GUID of a user or nobody; anything else is refused (#4677).
+    #[test]
+    fn the_caller_is_a_user_guid_and_an_unreadable_one_is_refused() {
+        let caller = |arguments: Value| caller_of(arguments.as_object().expect("object"));
+        assert_eq!(caller(json!({})).expect("nobody").user_id, None);
+        let id = "00000000-0000-0000-0000-000000000042";
+        assert_eq!(
+            caller(json!({"caller_user_id": id}))
+                .expect("a user")
+                .user_id
+                .as_deref(),
+            Some(id)
+        );
+        for bad in [
+            json!(42),
+            json!("42"),
+            json!(""),
+            json!("0B6A3C9E-7F1D-4C52-9A8E-2D4F6B1C3E57"),
+            json!("00000000-0000-0000-0000-000000000000"),
+        ] {
+            assert!(
+                caller(json!({"caller_user_id": bad.clone()})).is_err(),
+                "{bad}"
+            );
+        }
+    }
 
     /// #3970: the model an `investigate` answers with is the merged
     /// parameters' `llm_model` (a non-empty tool argument overrides the

@@ -456,7 +456,7 @@ mod tests {
             "type": "mcp",
             "name": "documentation-mcp",
             "description": "Saved external MCP server",
-            "author_id": 11,
+            "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {
                 "url": "https://mcp.example.invalid/events",
                 "selected_tools": ["search_docs"]

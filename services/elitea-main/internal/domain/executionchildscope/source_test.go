@@ -3,6 +3,7 @@ package executionchildscope
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"testing"
@@ -135,14 +136,15 @@ func TestSourceWireWritesGUIDsAndOmitsAnAbsentObject(t *testing.T) {
 // the rows it computes again, and the Rust side never recomputes it, so this
 // test is the one pin of the layout.
 func TestFrozenDefinitionDigestFrame(t *testing.T) {
-	definition := []byte(`{"agent_type":"agent","instructions":"Return fixture","tools":[]}`)
+	// The author of the version and of its toolkit is the GUID of a user.
+	definition := []byte(`{"agent_type":"agent","author_id":"00000000-0000-0000-0000-000000000011","instructions":"Return fixture","tools":[{"author_id":"00000000-0000-0000-0000-000000000011","id":"00000000-0000-0000-0000-000000000052","name":"fixture-toolkit","settings":{},"toolkit_name":"fixture-toolkit","type":"github"}]}`)
 	p, a, v := proj(17), app(31), ver(41)
 	hash := sha256.New()
 	hash.Write([]byte("elitea.runtime.application-definition.v2\x00"))
 	hash.Write(p[:])
 	hash.Write(a[:])
 	hash.Write(v[:])
-	hash.Write([]byte{0, 0, 0, 0, 0, 0, 0, byte(len(definition))})
+	hash.Write(binary.BigEndian.AppendUint64(nil, uint64(len(definition))))
 	hash.Write(definition)
 	want := hex.EncodeToString(hash.Sum(nil))
 	if got := FrozenDefinitionDigest(p, a, v, definition); got != want {
@@ -150,7 +152,7 @@ func TestFrozenDefinitionDigestFrame(t *testing.T) {
 	}
 	// The public vector (libs/proto/elitea/runtime/v1 and the worker fixture
 	// saved-agent-fingerprint-v1.json) holds the same value.
-	if want != "f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510" {
+	if want != "78f8b12710e9d94cbdbe5283eb6dc23992b1e077314c4791b3a7475864af9f8d" {
 		t.Fatalf("the vector digest is %s", want)
 	}
 }
