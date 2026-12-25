@@ -1,0 +1,2 @@
+./internal/upgrade
+./cmd/elitea-migrate
