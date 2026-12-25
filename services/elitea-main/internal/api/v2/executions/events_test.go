@@ -1017,8 +1017,8 @@ func TestNewEventHandlerWithStreamLimitsBoundsGlobalStreams(t *testing.T) {
 		project   string
 		execution string
 	}{
-		{"1", "project-1", "execution-1"},
-		{"2", "project-2", "execution-2"},
+		{"00000000-0000-0000-0000-000000000001", "project-1", "execution-1"},
+		{"00000000-0000-0000-0000-000000000002", "project-2", "execution-2"},
 	}
 	dones := make([]chan struct{}, 2)
 	for index := range streams {

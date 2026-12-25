@@ -10,11 +10,12 @@ package gateway
 import (
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // scanning returns a scan func that copies the given values into the targets,
@@ -32,6 +33,8 @@ func scanning(values ...any) func(...any) error {
 				*destination = values[index].(int64)
 			case *objectids.ProjectID:
 				*destination = values[index].(objectids.ProjectID)
+			case *objectids.UserID:
+				*destination = values[index].(objectids.UserID)
 			case *float64:
 				*destination = values[index].(float64)
 			default:
@@ -81,12 +84,12 @@ func TestAProjectWithNoNameRendersAsItsID(t *testing.T) {
 // where neither resolved.
 func TestAMemberWithNoNameRendersAsItsID(t *testing.T) {
 	slice, err := scanUsageMember(scanning(
-		int64(7), "", int64(1), int64(2), int64(3), int64(5), 0.5, int64(0),
+		objectids.UserIDFromTestNumber(7), "", int64(1), int64(2), int64(3), int64(5), 0.5, int64(0),
 	))
 	if err != nil {
 		t.Fatalf("scan: %v", err)
 	}
-	if slice.Label != "User 7" || slice.Detail != "7" {
+	if slice.Label != "User 00000000-0000-0000-0000-000000000007" || slice.Detail != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("slice = %+v, want the id as the label and the detail", slice)
 	}
 }
@@ -147,7 +150,7 @@ func TestUsageSlicesCarryReasoningTokensApart(t *testing.T) {
 		t.Fatalf("scan project: %v", err)
 	}
 	member, err := scanUsageMember(scanning(
-		int64(7), "Ann", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
+		objectids.UserIDFromTestNumber(7), "Ann", int64(2), int64(100), int64(80), int64(180), 1.5, int64(60),
 	))
 	if err != nil {
 		t.Fatalf("scan member: %v", err)

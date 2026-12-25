@@ -35,7 +35,7 @@ import (
 )
 
 // reidentifyResolver is the caller of every request.
-const reidentifyResolver = "5"
+const reidentifyResolver = "00000000-0000-0000-0000-000000000005"
 
 func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
@@ -51,7 +51,7 @@ func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) ob
 	t.Helper()
 	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by)
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by)
 VALUES ('user', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, userID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 	r := reidentifyRouter(t, pool, nil)
 
 	ok := reidentify(t, r, reidentifyCase{signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: hold})
-	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":`+held.String()) {
+	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":"`+held.String()+`"`) {
 		t.Fatalf("the active hold: %d %s", ok.Code, ok.Body.String())
 	}
 	var refusals []string

@@ -211,7 +211,7 @@ func TestTheIDIsAString(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := decodeBody(t, recorder)
-	require.Equal(t, "42", body["id"], "a SCIM id is a string; a number round-trips through a float")
+	require.Equal(t, "00000000-0000-0000-0000-000000000042", body["id"], "a SCIM id is a string; a number round-trips through a float")
 	require.Equal(t, contentType, recorder.Header().Get("Content-Type"))
 }
 
@@ -712,7 +712,7 @@ func TestAProtectedAccountIsRefusedWithMutabilityAndTheReason(t *testing.T) {
 		require.True(t, present, request.method)
 		require.Equal(t, request.detail, annotation.Action)
 		require.Equal(t, "user", annotation.EntityType)
-		require.Equal(t, int64(42), *annotation.EntityID)
+		require.Equal(t, objectids.UserIDFromTestNumber(42).String(), annotation.EntityGUID.String())
 	}
 	require.Equal(t, "alice@corp.com", directory.users[objectids.UserIDFromTestNumber(42)].UserName)
 }

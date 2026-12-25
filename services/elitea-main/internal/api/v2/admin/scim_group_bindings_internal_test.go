@@ -223,7 +223,7 @@ func TestAListingReportsWhoTheGroupGrantedAndWhoItMerelyFound(t *testing.T) {
 	binding := bindings[0].(map[string]any)
 	// The id is a STRING, as it is on the SCIM resource, so the screen and the
 	// identity provider address the same binding the same way.
-	require.Equal(t, "7", binding["id"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", binding["id"])
 	members := binding["members"].([]any)
 	require.Equal(t, true, members[0].(map[string]any)["granted"])
 	require.Equal(t, false, members[1].(map[string]any)["granted"],
@@ -236,7 +236,7 @@ func TestDeletingABindingReachesTheStoreAndAnswersNoContent(t *testing.T) {
 
 	recorder := serveBinding(t, handler, http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusNoContent, recorder.Code)
-	require.Equal(t, []int64{7}, store.deleted)
+	require.Equal(t, []objectids.ScimGroupID{objectids.ScimGroupIDFromTestNumber(7)}, store.deleted)
 }
 
 /* ── the listing is paged, not capped ──────────────────────────────────── */

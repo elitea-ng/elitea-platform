@@ -402,8 +402,8 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 			oidcBody("New", "https://idp.example.com"), admin.CodeIdentityTrustSuperAdminRequired},
 		{http.MethodPost, "/identity_providers/administration/corporate/rebind",
 			`{"from_issuer":"https://old.example.com"}`, admin.CodeIdentityRebindSuperAdminRequired},
-		{http.MethodPost, "/scim_clients/administration/1/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
-		{http.MethodDelete, "/scim_clients/administration/1", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "", admin.CodeSCIMClientSuperAdminRequired},
 	} {
 		recorder := splitDo(router, call.method, call.target, call.body)
 		if got := refusal(t, recorder); got != call.code {
@@ -421,7 +421,7 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 	if missing := splitDo(router, http.MethodDelete, "/identity_providers/administration/typo", ""); missing.Code != http.StatusNotFound {
 		t.Errorf("delete of a missing key = %d %s, want 404", missing.Code, missing.Body)
 	}
-	if revoked := splitDo(router, http.MethodPost, "/scim_clients/administration/1/revoke", ""); revoked.Code != http.StatusOK {
+	if revoked := splitDo(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""); revoked.Code != http.StatusOK {
 		t.Errorf("SCIM client revoke = %d %s, want 200", revoked.Code, revoked.Body)
 	}
 }
@@ -496,9 +496,9 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 		{http.MethodDelete, "/identity_providers/administration/corporate", ""},
 		{http.MethodPost, "/identity_providers/administration/corporate/rebind", `{"from_issuer":"https://old.example.com"}`},
 		{http.MethodPost, "/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
-		{http.MethodPost, "/scim_clients/administration/1/rotate", ""},
-		{http.MethodPost, "/scim_clients/administration/1/revoke", ""},
-		{http.MethodDelete, "/scim_clients/administration/1", ""},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", ""},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""},
+		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", ""},
 		{http.MethodPost, "/scim_group_bindings/administration", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
 		{http.MethodPut, "/scim_group_bindings/administration/1", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
 		{http.MethodDelete, "/scim_group_bindings/administration/1", ""},

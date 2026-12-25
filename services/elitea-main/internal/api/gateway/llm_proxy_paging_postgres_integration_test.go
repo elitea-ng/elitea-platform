@@ -175,7 +175,7 @@ func TestUsageBreakdownsPageIndependently(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_usage_events (event_id, project_id, user_id, provider, model, cost_usd, period_start, period_end, occurred_at, api_requests)
 VALUES (gen_random_uuid(), $1, $2, 'p', $3, 1, date_trunc('month', $4::timestamptz), date_trunc('month', $4::timestamptz) + interval '1 month', $4, 1)`,
-			objectids.ProjectIDFromTestNumber(uint64(i%40+1)), int64(i%30+1), fmt.Sprintf("model-%02d", i), now); err != nil {
+			objectids.ProjectIDFromTestNumber(uint64(i%40+1)), objectids.UserIDFromTestNumber(uint64(i%30+1)), fmt.Sprintf("model-%02d", i), now); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}

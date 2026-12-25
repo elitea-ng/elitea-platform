@@ -450,6 +450,13 @@ func TestAdoptionIgnoresACollidingCentralRoleGrant(t *testing.T) {
 VALUES ('00000000-0000-0000-0000-000000000090', 'user90@example.com', 'User 90') ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("plant the non-member: %v", err)
 	}
+	// A central role that has the id of a project role.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__role (id, name, mode)
+SELECT id, 'colliding-role', 'default' FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`,
+		usageProjectID); err != nil {
+		t.Fatalf("plant the central role: %v", err)
+	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
 SELECT '00000000-0000-0000-0000-000000000090', id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`,
@@ -542,7 +549,7 @@ func TestUserActivityRanksByCallsAndResolvesIdentity(t *testing.T) {
 		t.Fatalf("items = %#v, want 2 users", body["items"])
 	}
 	top, _ := items[0].(map[string]any)
-	if top["user_id"] != "7" {
+	if top["user_id"] != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("leaderboard is not ordered by calls: %v", items)
 	}
 	wantNumber(t, top, "run_count", "2")
@@ -690,11 +697,11 @@ func TestUserDetailListsThePersonsToolCalls(t *testing.T) {
 	today := usageNow.Add(-2 * time.Hour)
 	yesterday := usageNow.Add(-26 * time.Hour)
 	plantRequest(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), today, "gpt-4o", "openai", 1, 1)
-	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-1", today)
-	plantToolCall(t, pool, usageProjectID, 7, "list_issues", "run-2", yesterday)
-	plantToolCall(t, pool, usageProjectID, 8, "create_issue", "run-3", today)
+	plantToolCall(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), "list_issues", "run-1", today)
+	plantToolCall(t, pool, usageProjectID, objectids.UserIDFromTestNumber(7), "list_issues", "run-2", yesterday)
+	plantToolCall(t, pool, usageProjectID, objectids.UserIDFromTestNumber(8), "create_issue", "run-3", today)
 	plantToolCall(t, pool, usageProjectID, nil, "search", "41:run-a", today)
-	plantToolCall(t, pool, usageOtherID, 7, "list_issues", "run-4", today)
+	plantToolCall(t, pool, usageOtherID, objectids.UserIDFromTestNumber(7), "list_issues", "run-4", today)
 
 	status, body := usageGet(t, router, fmt.Sprintf("/analytics_users/prompt_lib/%s?user_id=00000000-0000-0000-0000-000000000007", usageProjectID))
 	if status != http.StatusOK {

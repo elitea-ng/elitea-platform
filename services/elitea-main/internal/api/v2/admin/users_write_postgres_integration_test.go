@@ -913,7 +913,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ('a14-editor@autotest.lo
 	other := objectids.UserIDFromTestNumber(100000)
 	for i, actor := range []objectids.UserID{id, id, other} {
 		if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
+INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_guid, audit_event_id)
 VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_random_uuid())`, "i-"+strconv.Itoa(i), actor, projectOf(3)); err != nil {
 			t.Fatalf("seed ledger row: %v", err)
 		}
@@ -932,7 +932,7 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if got := count(`actor_user_id = $1`, id); got != 2 {
+	if got := count(`actor_user_guid = $1`, id); got != 2 {
 		t.Fatalf("a rolled-back delete erased ledger rows: %d left, want 2", got)
 	}
 
@@ -940,13 +940,13 @@ VALUES ($3, 'exec-erase', $1, 'root', 'decision', 'rejected', 'user', $2, gen_ra
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if got := count(`actor_user_id = $1`, id); got != 0 {
+	if got := count(`actor_user_guid = $1`, id); got != 0 {
 		t.Fatalf("%d ledger row(s) still hold the deleted user's id", got)
 	}
-	if got := count(`actor_kind = 'erased' AND actor_user_id IS NULL AND outcome = 'rejected'`); got != 2 {
+	if got := count(`actor_kind = 'erased' AND actor_user_id IS NULL AND actor_user_guid IS NULL AND outcome = 'rejected'`); got != 2 {
 		t.Fatalf("erased rows = %d, want the 2 the person decided, kept", got)
 	}
-	if got := count(`actor_kind = 'user' AND actor_user_id = $1`, other); got != 1 {
+	if got := count(`actor_kind = 'user' AND actor_user_guid = $1`, other); got != 1 {
 		t.Fatalf("another person's ledger row changed")
 	}
 }

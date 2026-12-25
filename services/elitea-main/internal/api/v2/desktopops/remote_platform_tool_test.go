@@ -220,7 +220,7 @@ func TestRemoteToolkitPlatformMCPKeepsEveryGate(t *testing.T) {
 		platform := &fakePlatform{result: PlatformToolResult{Text: `{}`}}
 		h, _, _, _ := platformHandler(platform)
 		for i := 0; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		response := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, remoteBody(`"tool_name":"x"`), desktopToken(), h.serve)
 		if response.Code != http.StatusTooManyRequests || len(platform.calls) != 0 {
@@ -286,7 +286,7 @@ func TestRemoteToolkitPlatformMCPRateLimitsRetriesToo(t *testing.T) {
 			t.Fatalf("first = %d %s", first.Code, first.Body)
 		}
 		for i := 1; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		retry := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, body, desktopToken(), h.serve)
 		if retry.Code != http.StatusTooManyRequests || retry.Header().Get("Retry-After") == "" || len(platform.calls) != 1 {
@@ -300,7 +300,7 @@ func TestRemoteToolkitPlatformMCPRateLimitsRetriesToo(t *testing.T) {
 		h.replays = held
 		h.replayWait = time.Minute
 		for i := 0; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		started := time.Now()
 		retry := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, remoteBody(`"tool_name":"x"`), desktopToken(), h.serve)

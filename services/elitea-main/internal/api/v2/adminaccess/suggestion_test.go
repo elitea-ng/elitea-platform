@@ -92,7 +92,7 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 			{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 5000},
 		},
 	}}
-	recorder := serveSuggestion(t, reader, "7")
+	recorder := serveSuggestion(t, reader, "00000000-0000-0000-0000-000000000007")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body)
 	}
@@ -130,13 +130,13 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 
 func TestTheSuggestionOfAMissingUserIs404(t *testing.T) {
 	t.Parallel()
-	for _, id := range []string{"0", "x", "9"} {
+	for _, id := range []string{"0", "x", "9", "00000000-0000-0000-0000-000000000009"} {
 		recorder := serveSuggestion(t, &fakeSuggestions{}, id)
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("user %s: %d, want 404", id, recorder.Code)
 		}
 	}
-	if recorder := serveSuggestion(t, nil, "9"); recorder.Code != http.StatusServiceUnavailable {
+	if recorder := serveSuggestion(t, nil, "00000000-0000-0000-0000-000000000009"); recorder.Code != http.StatusServiceUnavailable {
 		t.Errorf("no reader: %d, want 503", recorder.Code)
 	}
 }

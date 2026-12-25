@@ -291,8 +291,8 @@ func TestAnAdminCannotMintRotateOrDeleteASCIMClient(t *testing.T) {
 	router := scimClientRouter(NewHandler(nil, WithSCIMClients(store), plainAdmin))
 	for _, call := range []struct{ method, target, body string }{
 		{http.MethodPost, "/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
-		{http.MethodPost, "/scim_clients/administration/1/rotate", ""},
-		{http.MethodDelete, "/scim_clients/administration/1", ""},
+		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", ""},
+		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", ""},
 	} {
 		request := httptest.NewRequest(call.method, call.target, strings.NewReader(call.body))
 		ctx, slot := audit.ContextWithAnnotationSlot(request.Context())

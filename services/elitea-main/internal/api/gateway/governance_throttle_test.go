@@ -64,7 +64,7 @@ func throttleBody(t *testing.T, typ string, scope map[string]any) string {
 func TestThrottleScopeShapeIsValidated(t *testing.T) {
 	ids := make([]any, maxThrottleScopeIDs+1)
 	for i := range ids {
-		ids[i] = i + 1
+		ids[i] = objectids.UserIDFromTestNumber(uint64(i + 1)).String()
 	}
 	cases := []struct {
 		name  string
@@ -81,11 +81,11 @@ func TestThrottleScopeShapeIsValidated(t *testing.T) {
 		{"a project by number", "rate_limit", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
 		{"a project by number on a budget", "budget", map[string]any{"project_ids": []any{7}}, "is not the GUID of a project"},
 		{"one bad project among good ones", "rate_limit", map[string]any{"project_ids": []any{govProject7.String(), "x"}}, "is not the GUID of a project"},
-		{"a fractional id", "rate_limit", map[string]any{"user_ids": []any{1.5}}, "positive whole-number"},
-		{"a negative id", "rate_limit", map[string]any{"user_ids": []any{-1}}, "positive whole-number"},
+		{"a fractional id", "rate_limit", map[string]any{"user_ids": []any{1.5}}, "is not the GUID of a person"},
+		{"a negative id", "rate_limit", map[string]any{"user_ids": []any{-1}}, "is not the GUID of a person"},
 		{"not a list", "rate_limit", map[string]any{"user_ids": 4}, "must be a list"},
 		{"too many ids", "rate_limit", map[string]any{"user_ids": ids}, "the limit is 100"},
-		{"on a budget", "budget", map[string]any{"user_ids": []any{4}}, "rate_limit entries only"},
+		{"on a budget", "budget", map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004"}}, "rate_limit entries only"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestThrottleIDsMustExist(t *testing.T) {
 	t.Run("an unknown user", func(t *testing.T) {
 		q := &throttleQuerier{users: 1}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			throttleBody(t, "rate_limit", map[string]any{"user_ids": []any{4, 5}}))
+			throttleBody(t, "rate_limit", map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005"}}))
 		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "user that does not exist") {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -138,7 +138,7 @@ func TestThrottleIDsMustExist(t *testing.T) {
 		q := &throttleQuerier{users: 2, agents: 1}
 		q.rowResult = saved
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}, "user_ids": []any{4, 5, 4}}))
+			throttleBody(t, "rate_limit", map[string]any{"project_ids": []any{govProject7.String()}, "agent_ids": []any{govAgent3.String()}, "user_ids": []any{"00000000-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000005", "00000000-0000-0000-0000-000000000004"}}))
 		if rr.Code != http.StatusOK {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -149,7 +149,7 @@ func TestThrottleIDsMustExist(t *testing.T) {
 	t.Run("an update is checked too", func(t *testing.T) {
 		q := &throttleQuerier{users: 0}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPut, "/governance/1",
-			throttleBody(t, "rate_limit", map[string]any{"user_ids": []any{4}}))
+			throttleBody(t, "rate_limit", map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004"}}))
 		if rr.Code != http.StatusBadRequest {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -181,9 +181,9 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 		{"top-level agent ids beside an empty scope", "rate_limit",
 			map[string]any{"scope": map[string]any{}, "agent_ids": []any{govAgent3.String()}}, "exactly one entry"},
 		{"a top-level fractional user id", "rate_limit",
-			map[string]any{"user_ids": []any{1.5}}, "positive whole-number"},
+			map[string]any{"user_ids": []any{1.5}}, "is not the GUID of a person"},
 		{"top-level user ids on a budget", "budget",
-			map[string]any{"user_ids": []any{4}}, "rate_limit entries only"},
+			map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004"}}, "rate_limit entries only"},
 		{"top-level team ids", "rate_limit",
 			map[string]any{"team_ids": []any{1}}, "team_ids is not supported"},
 	}
@@ -200,7 +200,7 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 	t.Run("a top-level unknown user", func(t *testing.T) {
 		q := &throttleQuerier{users: 0}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
-			flatThrottleBody(t, "rate_limit", map[string]any{"user_ids": []any{4}}))
+			flatThrottleBody(t, "rate_limit", map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004"}}))
 		if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "user that does not exist") {
 			t.Fatalf("status %d body %s", rr.Code, rr.Body.String())
 		}
@@ -222,7 +222,7 @@ func TestTopLevelThrottleKeysAreValidated(t *testing.T) {
 		q := &throttleQuerier{users: 1}
 		rr := doJSON(NewGovernanceHandler(q), http.MethodPost, "/governance",
 			flatThrottleBody(t, "rate_limit", map[string]any{
-				"scope":     map[string]any{"user_ids": []any{4}},
+				"scope":     map[string]any{"user_ids": []any{"00000000-0000-0000-0000-000000000004"}},
 				"agent_ids": []any{govAgent3.String()},
 			}))
 		if rr.Code == http.StatusBadRequest && strings.Contains(rr.Body.String(), "agent_ids") {

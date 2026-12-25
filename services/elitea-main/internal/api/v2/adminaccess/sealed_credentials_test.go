@@ -98,7 +98,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 			ID, Label, Level, State string
 			Split, Unbound          bool
 			BoundUser               struct {
-				ID    int64
+				ID    objectids.UserID
 				Email string
 			} `json:"bound_user"`
 			UsedAt *time.Time `json:"used_at"`
@@ -112,7 +112,7 @@ func TestTheSealedCredentialListAnswersAHolderAndRefusesEveryoneElse(t *testing.
 	}
 	row := body.Rows[0]
 	if row.ID != id.String() || row.Level != registry.ElevationLevelSuperAdmin || row.State != registry.SealedStateActive ||
-		!row.Split || !row.Unbound || row.BoundUser.ID != 9 || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
+		!row.Split || !row.Unbound || row.BoundUser.ID != objectids.UserIDFromTestNumber(9) || row.BoundUser.Email != registry.ReservedBreakGlassEmail ||
 		row.UsedAt != nil {
 		t.Fatalf("row = %+v", row)
 	}

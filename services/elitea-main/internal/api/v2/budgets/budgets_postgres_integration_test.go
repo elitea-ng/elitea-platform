@@ -219,7 +219,7 @@ func newBudgetsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 			('%s', 'cy@example.com', 'Cy'),
 			('00000000-0000-0000-0000-000000009001', 'system_user_1@centry.user', 'service account')`,
 			budgetAdminUser, budgetMemberUser, budgetOutsider),
-		fmt.Sprintf(`UPDATE centry.project SET name = 'alpha-team', owner_id = %s WHERE id = '%s'`,
+		fmt.Sprintf(`UPDATE centry.project SET name = 'alpha-team', owner_id = '%s' WHERE id = '%s'`,
 			budgetAdminUser, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
 			VALUES ('%s', 'project_user_%s', '%s', '{}', true)`,

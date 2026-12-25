@@ -136,7 +136,7 @@ func TestSCIMClientSecretIsReturnedOnceAndNeverListed(t *testing.T) {
 	require.Equal(t, "/api/v2/scim/oauth/token", created.TokenEndpointPath)
 	require.Equal(t, "active", created.Client["status"])
 	require.NotContains(t, created.Client, "secret")
-	require.Equal(t, 42, *store.createdBy, "the creator is the signed-in administrator")
+	require.Equal(t, objectids.UserIDFromTestNumber(42), *store.createdBy, "the creator is the signed-in administrator")
 
 	list := callSCIMClients(router, http.MethodGet, "/scim_clients/administration", "")
 	require.Equal(t, http.StatusOK, list.Code)
@@ -163,7 +163,7 @@ func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &first))
 
-	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/1/rotate", "")
+	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "")
 	require.Equal(t, http.StatusOK, rotated.Code)
 	require.Equal(t, "no-store", rotated.Header().Get("Cache-Control"))
 	var second struct {
@@ -173,13 +173,13 @@ func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	require.NotEmpty(t, second.Secret)
 	require.NotEqual(t, first.Secret, second.Secret)
 
-	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/1/revoke", "")
+	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", "")
 	require.Equal(t, http.StatusOK, revoked.Code)
 	require.Contains(t, revoked.Body.String(), `"status":"revoked"`)
 	require.NotContains(t, revoked.Body.String(), `"secret":`)
 
-	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/1", "").Code)
-	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/1", "").Code)
+	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
+	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
 	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodPost, "/scim_clients/administration/x/rotate", "").Code)
 }
 

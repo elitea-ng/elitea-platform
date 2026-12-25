@@ -96,7 +96,7 @@ func TestOnlyAGlobalAdministratorBindsAGroupToLLMManager(t *testing.T) {
 	require.Equal(t, scimdirectory.BindingModeAdministration, store.specs[0].Mode)
 	require.Equal(t, "llm_manager", store.specs[0].RoleName)
 	require.Zero(t, store.specs[0].ProjectID)
-	require.EqualValues(t, 5, store.specs[0].ActorUserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(5), store.specs[0].ActorUserID)
 	require.Equal(t, scimdirectory.BindingModeAdministration, decoded["binding"].(map[string]any)["mode"])
 }
 
@@ -144,7 +144,7 @@ func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *tes
 	recorder, _ = adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
 		http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusNoContent, recorder.Code)
-	require.Equal(t, []int64{7}, store.deleted)
+	require.Equal(t, []objectids.ScimGroupID{objectids.ScimGroupIDFromTestNumber(7)}, store.deleted)
 }
 
 // The store refuses a role without a built-in seed row (a custom role named

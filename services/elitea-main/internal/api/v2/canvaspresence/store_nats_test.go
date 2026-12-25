@@ -139,7 +139,7 @@ func TestNATSStoreIsSharedAcrossReplicas(t *testing.T) {
 	})
 
 	// A leave on B reaches A's mirror too.
-	if err := replicaB.Remove(ctx, key, "1"); err != nil {
+	if err := replicaB.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	eventuallyRoster(t, replicaA, key, func(r []v2canvaspresence.Editor) bool { return len(r) == 0 })
@@ -159,7 +159,7 @@ func TestNATSStoreReadsItsOwnWrites(t *testing.T) {
 		if roster, _ := store.List(ctx, key); len(roster) != 1 {
 			t.Fatalf("iteration %d: roster right after Touch = %#v, want the writer's own entry", i, roster)
 		}
-		if err := store.Remove(ctx, key, "1"); err != nil {
+		if err := store.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 			t.Fatalf("remove: %v", err)
 		}
 		if roster, _ := store.List(ctx, key); len(roster) != 0 {
@@ -262,7 +262,7 @@ func TestNATSStoreRemovesOneEditorOfSeveral(t *testing.T) {
 
 	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL)
 	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL)
-	if err := store.Remove(ctx, key, "1"); err != nil {
+	if err := store.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 
@@ -405,8 +405,8 @@ func TestNATSBackendSharesTheRosterAndPublishes(t *testing.T) {
 	replicaB := route(v2canvaspresence.NewHandler(resolver, v2canvaspresence.WithBackend(backend)))
 
 	path := "/canvas/prompt_lib/" + projectID + "/1/presence"
-	post(t, replicaA, path, `{"state":"editing"}`, "1", "ada@example.com")
-	second := post(t, replicaB, path, `{"state":"editing"}`, "2", "grace@example.com")
+	post(t, replicaA, path, `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	second := post(t, replicaB, path, `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 	if roster := decodeResponse(t, second).Editors; len(roster) != 2 {
 		t.Fatalf("roster = %#v, want both editors out of the shared NATS roster", roster)
 	}
@@ -600,5 +600,5 @@ func TestNATSStoreFollowsABucketTheBootstrapRecreated(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	eventuallyRoster(t, store, key, func(r []v2canvaspresence.Editor) bool { return containsUser(r, "2") })
+	eventuallyRoster(t, store, key, func(r []v2canvaspresence.Editor) bool { return containsUser(r, "00000000-0000-0000-0000-000000000002") })
 }

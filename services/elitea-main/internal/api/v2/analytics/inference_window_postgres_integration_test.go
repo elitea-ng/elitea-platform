@@ -98,7 +98,7 @@ func TestUserListCountsOnlyInferenceRoutes(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %#v, want only the user with an embedding call", body["items"])
 	}
-	if row, _ := items[0].(map[string]any); row["user_id"] != "7" {
+	if row, _ := items[0].(map[string]any); row["user_id"] != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("user = %v, want 7", items[0])
 	}
 }
@@ -125,7 +125,7 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 	plantMembership(t, pool, usageProjectID, map[int][]string{20: {"viewer"}, 30: {"viewer"}, 40: {"viewer"}})
 	for id, name := range map[int]string{20: "Bob", 30: "Alice", 40: "Carol"} {
 		if _, err := pool.Exec(context.Background(),
-			`UPDATE public.auth_core__user SET name = $2 WHERE id = $1`, id, name); err != nil {
+			`UPDATE public.auth_core__user SET name = $2 WHERE id = $1`, objectids.UserIDFromTestNumber(uint64(id)), name); err != nil {
 			t.Fatalf("name user %d: %v", id, err)
 		}
 	}
@@ -140,7 +140,7 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 	if len(items) != 3 {
 		t.Fatalf("items = %#v, want 3 users", body["items"])
 	}
-	want := []string{"40", "30", "20"} // Carol (tokens), Alice, Bob (name)
+	want := []string{"00000000-0000-0000-0000-000000000040", "00000000-0000-0000-0000-000000000030", "00000000-0000-0000-0000-000000000020"} // Carol (tokens), Alice, Bob (name)
 	for index, id := range want {
 		row, _ := items[index].(map[string]any)
 		if row["user_id"] != id {

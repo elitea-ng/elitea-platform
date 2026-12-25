@@ -181,10 +181,11 @@ func TestRevokeDeletesTheRow(t *testing.T) {
 	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
-	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), "u-1"); err != nil {
+	tokenID := objectids.TokenIDFromTestNumber(5).String()
+	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), tokenID); err != nil {
 		t.Fatal(err)
 	}
-	if len(repository.deleted) != 1 || repository.deleted[0] != "u-1" {
+	if len(repository.deleted) != 1 || repository.deleted[0] != tokenID {
 		t.Fatalf("deleted %v", repository.deleted)
 	}
 	// A revoke with nothing to revoke must not reach the database.

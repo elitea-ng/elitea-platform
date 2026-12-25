@@ -337,7 +337,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	// compared to a recorded constant, so a change to the scheme on either
 	// side shows up as a mismatch.
 	mac := hmac.New(sha256.New, []byte(identitySecret))
-	mac.Write([]byte("v1\n" + objectids.ProjectIDFromTestNumber(7).String() + "\n11\n"))
+	mac.Write([]byte("v1\n" + objectids.ProjectIDFromTestNumber(7).String() + "\n00000000-0000-0000-0000-000000000011\n"))
 	want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	if got := arrived.Get(llmproxy.HeaderSignature); got != want {
 		t.Fatalf("signature %q, want %q", got, want)

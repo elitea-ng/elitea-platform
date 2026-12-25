@@ -243,7 +243,7 @@ func (d *recordingDirectory) ResolveMember(_ context.Context, value string) (obj
 func TestAPushOfAnUnboundGroupIsRefusedAndProvisionsNothing(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Finance","members":[{"value":"42"}]}`)
+		`{"displayName":"Finance","members":[{"value":"00000000-0000-0000-0000-000000000042"}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	body := decodeBody(t, recorder)
@@ -262,10 +262,10 @@ func TestAPushOfAnUnboundGroupIsRefusedAndProvisionsNothing(t *testing.T) {
 func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"42"},{"value":"43"}]}`)
+		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"00000000-0000-0000-0000-000000000043"}]}`)
 
 	require.Equal(t, http.StatusCreated, recorder.Code)
-	require.Equal(t, "/api/v2/scim/v2/Groups/7", recorder.Header().Get("Location"))
+	require.Equal(t, "/api/v2/scim/v2/Groups/00000000-0000-0000-0000-000000000007", recorder.Header().Get("Location"))
 	require.Equal(t, []string{"grp-1"}, directory.groups.adopted)
 	// A create states the whole membership, so it replaces rather than adds.
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
@@ -283,7 +283,7 @@ func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 func TestAnUnresolvableMemberRefusesTheWholePushRatherThanDroppingThem(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","members":[{"value":"42"},{"value":"nobody@corp.com"}]}`)
+		`{"displayName":"Platform Team","members":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"nobody@corp.com"}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Contains(t, decodeBody(t, recorder)["detail"], `"nobody@corp.com"`)
@@ -328,13 +328,13 @@ func TestAMemberAddAndAMemberReplaceReachTheirOwnOperations(t *testing.T) {
 	directory := newRecordingDirectory()
 
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"add","path":"members","value":[{"value":"42"}]}]}`)
+		`{"Operations":[{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.added)
 	require.Empty(t, directory.groups.replaced, "an add must not replace the membership")
 
 	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"replace","path":"members","value":[{"value":"43"}]}]}`)
+		`{"Operations":[{"op":"replace","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 }
@@ -416,7 +416,7 @@ func TestAPutReplacesTheMembershipAndKeepsTheBinding(t *testing.T) {
 	body := decodeBody(t, recorder)
 	members, ok := body["members"].([]any)
 	require.True(t, ok)
-	require.Equal(t, "42", members[0].(map[string]any)["value"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000042", members[0].(map[string]any)["value"])
 }
 
 // A PUT renames and replaces the members in ONE store call, so a refused
@@ -540,7 +540,7 @@ func TestARemoveWithNoMemberValueStillEmptiesTheGroup(t *testing.T) {
 func TestARemovalOfADeletedAccountIsSkippedRatherThanRefused(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
-		{"op":"add","path":"members","value":[{"value":"42"}]},
+		{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]},
 		{"op":"remove","path":"members[value eq \"nobody@corp.com\"]"}
 	]}`)
 
@@ -556,7 +556,7 @@ func TestARemovalOfADeletedAccountIsSkippedRatherThanRefused(t *testing.T) {
 func TestAnUnresolvableMemberInAnAddStillRefusesTheWholeRequest(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"add","path":"members","value":[{"value":"42"},{"value":"nobody@corp.com"}]}]}`)
+		`{"Operations":[{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"nobody@corp.com"}]}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Empty(t, directory.groups.added)
@@ -585,7 +585,7 @@ func TestOnePatchIsAppliedAsOneCallSoItCannotLandByHalves(t *testing.T) {
 	directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(43)}
 
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
-		{"op":"add","path":"members","value":[{"value":"42"}]},
+		{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]},
 		{"op":"remove","path":"members[value eq \"43\"]"}
 	]}`)
 
@@ -605,7 +605,7 @@ func TestOnePatchIsAppliedAsOneCallSoItCannotLandByHalves(t *testing.T) {
 func TestACreateAppliesTheMembershipBeforeItStampsTheIdentifier(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"42"}]}`)
+		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"00000000-0000-0000-0000-000000000042"}]}`)
 
 	require.Equal(t, http.StatusCreated, recorder.Code)
 	require.Equal(t, []string{"members", "adopt"}, directory.groups.order)
@@ -628,13 +628,13 @@ func TestGroupExternalIDReplaceIsApplied(t *testing.T) {
 func TestPathlessMembersAddAndReplaceAreReadWithTheirVerb(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"Add","value":{"members":[{"value":"42"}],"externalId":"grp-3"}}]}`)
+		`{"Operations":[{"op":"Add","value":{"members":[{"value":"00000000-0000-0000-0000-000000000042"}],"externalId":"grp-3"}}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.added)
 	require.Equal(t, []string{"grp-3"}, directory.groups.externalIDs)
 
 	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
-		`{"Operations":[{"op":"Replace","value":{"members":[{"value":"43"}]}}]}`)
+		`{"Operations":[{"op":"Replace","value":{"members":[{"value":"00000000-0000-0000-0000-000000000043"}]}}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 }
@@ -660,7 +660,7 @@ func TestAGroupCannotGrantToAPlatformPrincipalButMayRemoveIt(t *testing.T) {
 func TestPathlessGroupRemoveIsRefusedAndAppliesNothing(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
-		{"op":"Add","path":"members","value":[{"value":"43"}]},
+		{"op":"Add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]},
 		{"op":"Remove","value":{"externalId":"grp-9","displayName":"Renamed"}}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -672,7 +672,7 @@ func TestPathlessGroupRemoveIsRefusedAndAppliesNothing(t *testing.T) {
 func TestEntraMemberAddThenBracketedRemoveInOneRequest(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
-		{"op":"Add","path":"members","value":[{"value":"43"}]},
+		{"op":"Add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]},
 		{"op":"Remove","path":"members[value eq \"42\"]"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)

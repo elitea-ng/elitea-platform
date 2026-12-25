@@ -101,9 +101,9 @@ func TestHandlerPassesTheActor(t *testing.T) {
 		user *auth.User
 		want int
 	}{
-		"anonymous":       {nil, http.StatusUnauthorized},
-		"token":           {&auth.User{ID: "t", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"}, http.StatusForbidden},
-		"id out of int32": {&auth.User{ID: "00000000-0000-0000-0000-004294967296", UserID: "00000000-0000-0000-0000-004294967296"}, http.StatusForbidden},
+		"anonymous":     {nil, http.StatusUnauthorized},
+		"token":         {&auth.User{ID: "t", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"}, http.StatusForbidden},
+		"an old number": {&auth.User{ID: "41", UserID: "41"}, http.StatusForbidden},
 	} {
 		fake := &fakeStore{}
 		if got := serveAs(NewHandler(fake), tc.user, http.MethodPut, p7.String(), `{"excerpt_enabled": true}`); got.Code != tc.want || fake.set {

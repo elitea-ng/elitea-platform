@@ -121,7 +121,7 @@ func defaultRouteBody(change func(map[string]any)) string {
 	body := map[string]any{
 		"name": "Default security route", "enabled": true, "min_severity": "high", "min_confidence": "medium",
 		"categories": []string{}, "project_ids": []string{}, "include_floor_types": true, "include_derived": true,
-		"recipients": map[string]any{"kind": "permission", "permission": "security.signals.view", "roles": []string{}, "user_ids": []int64{}},
+		"recipients": map[string]any{"kind": "permission", "permission": "security.signals.view", "roles": []string{}, "user_ids": []string{}},
 		"channels":   []string{"bell", "email"}, "rate_cap_per_hour": 20, "digest_hour_utc": 8,
 	}
 	change(body)
@@ -221,7 +221,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 		"one project":     func(b map[string]any) { b["project_ids"] = []string{"00000000-0000-0000-0000-000000000012"} },
 		"one category":    func(b map[string]any) { b["categories"] = []string{"access"} },
 		"other holders": func(b map[string]any) {
-			b["recipients"] = map[string]any{"kind": "users", "permission": nil, "roles": []string{}, "user_ids": []int64{31}}
+			b["recipients"] = map[string]any{"kind": "users", "permission": nil, "roles": []string{}, "user_ids": []string{"00000000-0000-0000-0000-000000000031"}}
 		},
 	} {
 		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(change),

@@ -78,9 +78,9 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	seen := seedNotification(t, pool, projectOf(3), victim, true, `{"message": "seen"}`)
 	unseen := seedNotification(t, pool, nil, victim, false, `{"message": "unseen"}`)
 	mention := seedNotification(t, pool, projectOf(3), other, false,
-		`{"sender_user_id": `+victim.String()+`, "sender": {"id": `+victim.String()+`, "name": "Victim"}, "conversation_id": "c-1"}`)
+		`{"sender_user_id": "`+victim.String()+`", "sender": {"id": "`+victim.String()+`", "name": "Victim"}, "conversation_id": "c-1"}`)
 	unrelated := seedNotification(t, pool, projectOf(3), other, false,
-		`{"sender_user_id": `+third.String()+`, "sender": {"id": `+third.String()+`, "name": "Third"}}`)
+		`{"sender_user_id": "`+third.String()+`", "sender": {"id": "`+third.String()+`", "name": "Third"}}`)
 
 	mentionSyncedAt := notificationSyncAt(t, pool, mention)
 
@@ -130,7 +130,7 @@ func TestAuthUsersDeleteKeepsHeldNotifications(t *testing.T) {
 	other := createPerson(t, pool, "notify-other2@autotest.local")
 
 	seedNotification(t, pool, projectOf(5), held, true, `{}`)
-	seedNotification(t, pool, projectOf(3), other, false, `{"sender_user_id": `+held.String()+`, "sender": {"id": `+held.String()+`}}`)
+	seedNotification(t, pool, projectOf(3), other, false, `{"sender_user_id": "`+held.String()+`", "sender": {"id": "`+held.String()+`"}}`)
 	inHeldProject := seedNotification(t, pool, projectOf(7), projectHeld, true, `{}`)
 	elsewhere := seedNotification(t, pool, projectOf(8), projectHeld, true, `{}`)
 	// One statement per Exec: pgx prepares a statement that carries arguments.

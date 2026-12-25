@@ -61,7 +61,7 @@ func TestTokenListShowsAV2TokenWithoutItsSecret(t *testing.T) {
 		tokens: tokenRepositoryStub{
 			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID, Hashed: true},
+					{ID: objectids.TokenIDFromTestNumber(11), LookupNo: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID, Hashed: true},
 					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress("9ce4be49-0d10-4f05-a63f-d6d46f99a3f0"), UserID: ownerID},
 				}, nil
 			},

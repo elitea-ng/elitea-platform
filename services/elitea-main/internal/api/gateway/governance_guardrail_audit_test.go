@@ -146,7 +146,7 @@ func TestGovernancePrincipal(t *testing.T) {
 		want string
 	}{
 		{&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}, "user:00000000-0000-0000-0000-000000000007"},
-		{&auth.User{ID: "x", UserID: "", TokenID: "00000000-0000-0000-0000-000000000041"}, "token:41"},
+		{&auth.User{ID: "x", UserID: "", TokenID: "00000000-0000-0000-0000-000000000041"}, "token:00000000-0000-0000-0000-000000000041"},
 		{&auth.User{ID: "svc"}, "unknown"},
 		{nil, "unknown"},
 	}

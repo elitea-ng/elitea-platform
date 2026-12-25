@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -359,7 +361,7 @@ func (p postureResponse) state(t *testing.T, id string) string {
 }
 
 // legacyPostureDatabase is 001_initial.sql with the central roles of the
-// legacy matrix fixture, then the shared corpus.
+// legacy matrix fixture, then the shared corpus and the conversion to GUIDs.
 func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	databaseURL := postureDatabaseURL(t)
@@ -422,7 +424,7 @@ func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 			return err
 		}
 		for _, role := range fixture.GlobalRoles {
-			var id objectids.RoleID
+			var id int64 // the database is converted below
 			if err := tx.QueryRow(ctx, `INSERT INTO public.auth_core__role (name, mode) VALUES ($1, $2) RETURNING id`,
 				role.Name, role.Mode).Scan(&id); err != nil {
 				return err
@@ -438,6 +440,9 @@ SELECT $1, unnest($2::text[])`, id, role.Permissions); err != nil {
 	}
 	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply the shared corpus: %v", err)
+	}
+	if err := freshdb.Convert(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("convert the database to GUIDs: %v", err)
 	}
 	return pool
 }
