@@ -1,0 +1,11 @@
+./internal/api/v2/localturns
+./internal/api/v2/conversations
+./internal/api/v2/mandateattachments
+./internal/api/v2/conversationskills
+./internal/api/v2/drafts
+./internal/api/v2/predict
+./internal/application/runmandate
+./internal/application/handoffcontinue
+./internal/application/workerruncaps
+./internal/runtimecontracts
+./internal/infra/db/migrate
