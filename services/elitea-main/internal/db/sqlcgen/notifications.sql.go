@@ -15,12 +15,12 @@ import (
 const bulkDeleteCurrentNotifications = `-- name: BulkDeleteCurrentNotifications :execrows
 DELETE FROM centry.notifications
 WHERE user_id = $1
-  AND id = ANY($2::integer[])
+  AND id = ANY($2::uuid[])
 `
 
 type BulkDeleteCurrentNotificationsParams struct {
 	UserID          objectids.UserID `db:"user_id" json:"user_id"`
-	NotificationIds []int32          `db:"notification_ids" json:"notification_ids"`
+	NotificationIds []pgtype.UUID    `db:"notification_ids" json:"notification_ids"`
 }
 
 func (q *Queries) BulkDeleteCurrentNotifications(ctx context.Context, arg BulkDeleteCurrentNotificationsParams) (int64, error) {
@@ -39,7 +39,7 @@ WHERE user_id = $2
   AND is_seen <> $1
   AND (
       $3::boolean
-      OR id = ANY($4::integer[])
+      OR id = ANY($4::uuid[])
   )
 `
 
@@ -47,7 +47,7 @@ type BulkSetCurrentNotificationsSeenParams struct {
 	IsSeen           bool             `db:"is_seen" json:"is_seen"`
 	UserID           objectids.UserID `db:"user_id" json:"user_id"`
 	AllNotifications bool             `db:"all_notifications" json:"all_notifications"`
-	NotificationIds  []int32          `db:"notification_ids" json:"notification_ids"`
+	NotificationIds  []pgtype.UUID    `db:"notification_ids" json:"notification_ids"`
 }
 
 func (q *Queries) BulkSetCurrentNotificationsSeen(ctx context.Context, arg BulkSetCurrentNotificationsSeenParams) (int64, error) {
@@ -117,8 +117,8 @@ WHERE id = $1
 `
 
 type DeleteCurrentNotificationParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	UserID         objectids.UserID         `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) DeleteCurrentNotification(ctx context.Context, arg DeleteCurrentNotificationParams) (int64, error) {
@@ -131,7 +131,6 @@ func (q *Queries) DeleteCurrentNotification(ctx context.Context, arg DeleteCurre
 
 const getCurrentNotification = `-- name: GetCurrentNotification :one
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -145,20 +144,19 @@ WHERE id = $1
 `
 
 type GetCurrentNotificationParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	UserID         objectids.UserID         `db:"user_id" json:"user_id"`
 }
 
 type GetCurrentNotificationRow struct {
-	ID        int32                `db:"id" json:"id"`
-	Uuid      string               `db:"uuid" json:"uuid"`
-	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
-	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
-	Meta      []byte               `db:"meta" json:"meta"`
-	EventType string               `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
+	ID        objectids.NotificationID `db:"id" json:"id"`
+	IsSeen    bool                     `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID    objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta      []byte                   `db:"meta" json:"meta"`
+	EventType string                   `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz       `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz       `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) GetCurrentNotification(ctx context.Context, arg GetCurrentNotificationParams) (GetCurrentNotificationRow, error) {
@@ -166,7 +164,6 @@ func (q *Queries) GetCurrentNotification(ctx context.Context, arg GetCurrentNoti
 	var i GetCurrentNotificationRow
 	err := row.Scan(
 		&i.ID,
-		&i.Uuid,
 		&i.IsSeen,
 		&i.ProjectID,
 		&i.UserID,
@@ -180,7 +177,6 @@ func (q *Queries) GetCurrentNotification(ctx context.Context, arg GetCurrentNoti
 
 const listCurrentNotificationChanges = `-- name: ListCurrentNotificationChanges :many
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -188,32 +184,33 @@ SELECT id,
        event_type,
        created_at,
        updated_at,
-       sync_at
+       sync_at,
+       seq
 FROM centry.notifications
 WHERE user_id = $1
-  AND (sync_at, id) > ($2::timestamptz, $3::bigint)
-ORDER BY sync_at, id
+  AND (sync_at, seq) > ($2::timestamptz, $3::bigint)
+ORDER BY sync_at, seq
 LIMIT $4
 `
 
 type ListCurrentNotificationChangesParams struct {
 	UserID    objectids.UserID   `db:"user_id" json:"user_id"`
 	AfterAt   pgtype.Timestamptz `db:"after_at" json:"after_at"`
-	AfterID   int64              `db:"after_id" json:"after_id"`
+	AfterSeq  int64              `db:"after_seq" json:"after_seq"`
 	PageLimit int32              `db:"page_limit" json:"page_limit"`
 }
 
 type ListCurrentNotificationChangesRow struct {
-	ID        int32                `db:"id" json:"id"`
-	Uuid      string               `db:"uuid" json:"uuid"`
-	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
-	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
-	Meta      []byte               `db:"meta" json:"meta"`
-	EventType string               `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
-	SyncAt    pgtype.Timestamptz   `db:"sync_at" json:"sync_at"`
+	ID        objectids.NotificationID `db:"id" json:"id"`
+	IsSeen    bool                     `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID    objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta      []byte                   `db:"meta" json:"meta"`
+	EventType string                   `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz       `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz       `db:"updated_at" json:"updated_at"`
+	SyncAt    pgtype.Timestamptz       `db:"sync_at" json:"sync_at"`
+	Seq       int64                    `db:"seq" json:"seq"`
 }
 
 // The caller's notifications whose sync_at stamp (shared 0144) is after the
@@ -222,7 +219,7 @@ func (q *Queries) ListCurrentNotificationChanges(ctx context.Context, arg ListCu
 	rows, err := q.db.Query(ctx, listCurrentNotificationChanges,
 		arg.UserID,
 		arg.AfterAt,
-		arg.AfterID,
+		arg.AfterSeq,
 		arg.PageLimit,
 	)
 	if err != nil {
@@ -234,7 +231,6 @@ func (q *Queries) ListCurrentNotificationChanges(ctx context.Context, arg ListCu
 		var i ListCurrentNotificationChangesRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Uuid,
 			&i.IsSeen,
 			&i.ProjectID,
 			&i.UserID,
@@ -243,6 +239,7 @@ func (q *Queries) ListCurrentNotificationChanges(ctx context.Context, arg ListCu
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SyncAt,
+			&i.Seq,
 		); err != nil {
 			return nil, err
 		}
@@ -257,7 +254,6 @@ func (q *Queries) ListCurrentNotificationChanges(ctx context.Context, arg ListCu
 const listCurrentNotificationTombstones = `-- name: ListCurrentNotificationTombstones :many
 SELECT id,
        notification_id,
-       COALESCE(notification_uuid::text, ''::text)::text AS notification_uuid,
        deleted_at
 FROM centry.notification_tombstones
 WHERE user_id = $1
@@ -274,10 +270,9 @@ type ListCurrentNotificationTombstonesParams struct {
 }
 
 type ListCurrentNotificationTombstonesRow struct {
-	ID               int64              `db:"id" json:"id"`
-	NotificationID   int32              `db:"notification_id" json:"notification_id"`
-	NotificationUuid string             `db:"notification_uuid" json:"notification_uuid"`
-	DeletedAt        pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	ID             int64                    `db:"id" json:"id"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	DeletedAt      pgtype.Timestamptz       `db:"deleted_at" json:"deleted_at"`
 }
 
 // The caller's notification deletions after the cursor position.
@@ -295,12 +290,7 @@ func (q *Queries) ListCurrentNotificationTombstones(ctx context.Context, arg Lis
 	items := []ListCurrentNotificationTombstonesRow{}
 	for rows.Next() {
 		var i ListCurrentNotificationTombstonesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.NotificationID,
-			&i.NotificationUuid,
-			&i.DeletedAt,
-		); err != nil {
+		if err := rows.Scan(&i.ID, &i.NotificationID, &i.DeletedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -313,7 +303,6 @@ func (q *Queries) ListCurrentNotificationTombstones(ctx context.Context, arg Lis
 
 const listCurrentNotifications = `-- name: ListCurrentNotifications :many
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -332,10 +321,10 @@ WHERE user_id = $1
             NOT ILIKE ('%' || search_word.value || '%') ESCAPE '\'
   )
 ORDER BY
-  CASE WHEN $5::text = 'id' AND $6::text = 'asc' THEN id END ASC,
-  CASE WHEN $5::text = 'id' AND $6::text = 'desc' THEN id END DESC,
-  CASE WHEN $5::text = 'uuid' AND $6::text = 'asc' THEN uuid END ASC,
-  CASE WHEN $5::text = 'uuid' AND $6::text = 'desc' THEN uuid END DESC,
+  CASE WHEN $5::text = 'id' AND $6::text = 'asc' THEN seq END ASC,
+  CASE WHEN $5::text = 'id' AND $6::text = 'desc' THEN seq END DESC,
+  CASE WHEN $5::text = 'uuid' AND $6::text = 'asc' THEN id END ASC,
+  CASE WHEN $5::text = 'uuid' AND $6::text = 'desc' THEN id END DESC,
   CASE WHEN $5::text = 'is_seen' AND $6::text = 'asc' THEN is_seen END ASC,
   CASE WHEN $5::text = 'is_seen' AND $6::text = 'desc' THEN is_seen END DESC,
   CASE WHEN $5::text = 'project_id' AND $6::text = 'asc' THEN project_id END ASC,
@@ -350,7 +339,7 @@ ORDER BY
   CASE WHEN $5::text = 'created_at' AND $6::text = 'desc' THEN created_at END DESC,
   CASE WHEN $5::text = 'updated_at' AND $6::text = 'asc' THEN updated_at END ASC,
   CASE WHEN $5::text = 'updated_at' AND $6::text = 'desc' THEN updated_at END DESC,
-  id DESC
+  seq DESC
 LIMIT $8
 OFFSET $7
 `
@@ -367,17 +356,17 @@ type ListCurrentNotificationsParams struct {
 }
 
 type ListCurrentNotificationsRow struct {
-	ID        int32                `db:"id" json:"id"`
-	Uuid      string               `db:"uuid" json:"uuid"`
-	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
-	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
-	Meta      []byte               `db:"meta" json:"meta"`
-	EventType string               `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
+	ID        objectids.NotificationID `db:"id" json:"id"`
+	IsSeen    bool                     `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID    objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta      []byte                   `db:"meta" json:"meta"`
+	EventType string                   `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz       `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz       `db:"updated_at" json:"updated_at"`
 }
 
+// A sort by id is a sort by the order in which the rows were written (seq).
 func (q *Queries) ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error) {
 	rows, err := q.db.Query(ctx, listCurrentNotifications,
 		arg.UserID,
@@ -398,7 +387,6 @@ func (q *Queries) ListCurrentNotifications(ctx context.Context, arg ListCurrentN
 		var i ListCurrentNotificationsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Uuid,
 			&i.IsSeen,
 			&i.ProjectID,
 			&i.UserID,
@@ -426,7 +414,6 @@ WITH changed AS (
       AND notification.user_id = $2
       AND NOT notification.is_seen
     RETURNING notification.id,
-              notification.uuid::text AS uuid,
               notification.is_seen,
               notification.project_id,
               notification.user_id,
@@ -435,10 +422,9 @@ WITH changed AS (
               notification.created_at,
               notification.updated_at
 )
-SELECT id, uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at FROM changed
+SELECT id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at FROM changed
 UNION ALL
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -454,13 +440,12 @@ LIMIT 1
 `
 
 type MarkCurrentNotificationSeenParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	UserID         objectids.UserID         `db:"user_id" json:"user_id"`
 }
 
 type MarkCurrentNotificationSeenRow struct {
-	ID        int32              `db:"id" json:"id"`
-	Uuid      string             `db:"uuid" json:"uuid"`
+	ID        pgtype.UUID        `db:"id" json:"id"`
 	IsSeen    bool               `db:"is_seen" json:"is_seen"`
 	ProjectID pgtype.UUID        `db:"project_id" json:"project_id"`
 	UserID    pgtype.UUID        `db:"user_id" json:"user_id"`
@@ -475,7 +460,6 @@ func (q *Queries) MarkCurrentNotificationSeen(ctx context.Context, arg MarkCurre
 	var i MarkCurrentNotificationSeenRow
 	err := row.Scan(
 		&i.ID,
-		&i.Uuid,
 		&i.IsSeen,
 		&i.ProjectID,
 		&i.UserID,

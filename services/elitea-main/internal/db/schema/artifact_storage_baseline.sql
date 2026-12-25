@@ -9,7 +9,7 @@
 CREATE SCHEMA elitea_storage;
 
 CREATE TABLE elitea_storage.buckets (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid      NOT NULL,
     name            TEXT        NOT NULL,
     display_name    TEXT        NOT NULL DEFAULT '',
@@ -29,8 +29,8 @@ CREATE UNIQUE INDEX buckets_project_name_uniq
     ON elitea_storage.buckets (project_id, name) WHERE deleted_at IS NULL;
 
 CREATE TABLE elitea_storage.objects (
-    id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    bucket_id      BIGINT      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    bucket_id uuid      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
     key            TEXT        NOT NULL,
     byte_length    BIGINT      NOT NULL,
     media_type     TEXT        NOT NULL DEFAULT 'application/octet-stream',
@@ -63,7 +63,7 @@ CREATE TABLE elitea_storage.project_storage_policy (
 CREATE TABLE elitea_storage.transfer_grants (
     id           UUID        PRIMARY KEY,
     project_id uuid      NOT NULL,
-    bucket_id    BIGINT      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
+    bucket_id uuid      NOT NULL REFERENCES elitea_storage.buckets(id) ON DELETE CASCADE,
     key          TEXT        NOT NULL,
     method       TEXT        NOT NULL,
     content_type TEXT        NOT NULL DEFAULT '',

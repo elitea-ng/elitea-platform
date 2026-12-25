@@ -91,6 +91,13 @@ func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, erro
 		}
 		detail[name] = tag.RowsAffected()
 	}
+	deleted, err := mapDeletedNotifications(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if deleted > 0 {
+		detail["deleted notifications"] = deleted
+	}
 	// The project of the rows that have no project column, read now, while no
 	// column is converted.
 	for _, via := range distinctVias(plan) {

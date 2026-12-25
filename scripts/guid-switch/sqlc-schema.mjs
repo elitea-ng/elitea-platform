@@ -54,6 +54,7 @@ const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 const OBJECT_TABLES = new Set([
   'chat_conversations', 'applications', 'application_versions', 'elitea_tools', 'skills', 'skill_versions',
   'centry.project', 'elitea_chat.agent_teams',
+  'centry.project_quota', 'centry.statistic', 'centry.notifications', 'elitea_storage.buckets', 'elitea_storage.objects',
 ]);
 
 const moves = new Map();

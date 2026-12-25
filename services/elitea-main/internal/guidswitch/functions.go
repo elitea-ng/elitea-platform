@@ -49,7 +49,9 @@ const guidSchemaPattern = `'^p_[0-9a-f]{32}$'`
 // functionRewrites are the definitions that are known to expect digits. The key
 // is "<schema>.<name>"; "p_*" is every project schema.
 var functionRewrites = map[string][]rewrite{
-	"elitea_runtime.grant_gateway_role":   {{`'^p_[0-9]+$'`, guidSchemaPattern}},
+	"elitea_runtime.grant_gateway_role": {{`'^p_[0-9]+$'`, guidSchemaPattern}},
+	// The own uuid column of a notification goes: the id is that uuid.
+	"centry.notification_sync_deleted":    {{`OLD.uuid`, `OLD.id`}},
 	"elitea_runtime.grant_gateway_tenant": {{`'^p_[0-9]+$'`, guidSchemaPattern}},
 	"p_*.agent_memory_vector_journal": {
 		{`'^p_[1-9][0-9]{0,8}$'`, guidSchemaPattern},

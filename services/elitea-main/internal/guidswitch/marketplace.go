@@ -280,3 +280,23 @@ ON CONFLICT DO NOTHING`, table), KindChat, project)
 	}
 	return tag.RowsAffected(), nil
 }
+
+// mapDeletedNotifications gives the GUID of a notification that is gone but has a
+// tombstone, which keeps the uuid that the notification had. A client that was away
+// learns from the tombstone what was deleted.
+func mapDeletedNotifications(ctx context.Context, tx pgx.Tx) (int64, error) {
+	const table = "centry.notification_tombstones"
+	if exists, err := tableExists(ctx, tx, table); err != nil || !exists {
+		return 0, err
+	}
+	tag, err := tx.Exec(ctx, `
+INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid)
+SELECT DISTINCT ON (notification_id) $1, 0, notification_id, notification_uuid FROM `+table+`
+ WHERE notification_uuid IS NOT NULL
+ ORDER BY notification_id, id DESC
+ON CONFLICT DO NOTHING`, KindNotification)
+	if err != nil {
+		return 0, fmt.Errorf("map the deleted notifications: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}

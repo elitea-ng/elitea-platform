@@ -43,6 +43,31 @@ const (
 	KindDelegationGrant   = "delegation_grant"
 )
 
+// The kinds of story #4683: storage, MCP servers, notifications, signals.
+const (
+	KindConnectorRequest  = "connector_request"
+	KindModerationState   = "moderation_state"
+	KindNotification      = "notification"
+	KindProjectQuota      = "project_quota"
+	KindSchedule          = "schedule"
+	KindStatistic         = "statistic"
+	KindMCPPrebuiltServer = "mcp_prebuilt_server"
+	KindMCPServer         = "mcp_server"
+	KindMCPTool           = "mcp_tool"
+	KindSuspension        = "suspension"
+	KindRetentionPolicy   = "retention_policy"
+	KindSignalDigest      = "security_signal_digest"
+	KindSignalRoute       = "security_signal_route"
+	KindSignalResponse    = "security_signal_response"
+	KindSignalReview      = "security_signal_review"
+	KindSignalWindow      = "security_signal_window"
+	KindBucket            = "bucket"
+	KindStoredObject      = "stored_object"
+)
+
+// notificationsTable holds the rows of the bell.
+const notificationsTable = "centry.notifications"
+
 // KindSpec says what the engine needs to know about one kind of object. The
 // table kindTable is the only place that lists kinds: the plan, the map, the
 // conversion, the check and the stable GUIDs all read it.
@@ -155,6 +180,29 @@ var kindTable = []KindSpec{
 	{Name: KindListingFeedback, Global: true, Table: "elitea_marketplace.listing_feedback", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindAgentHeartbeat, Global: true, Table: "elitea_runtime.agent_heartbeats", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindDelegationGrant, Table: "delegation_grants", InMap: true, KeepSeq: true, Optional: true},
+
+	// Story #4683. The numbers stay in seq where the code reads an order: the newest
+	// review of a signal, the oldest active suspension, the bell. A security signal
+	// and a run step are rows of a sealed journal: they keep their row number, and
+	// outside a signal is its event_id and a step is its step_id.
+	{Name: KindConnectorRequest, Global: true, Table: "centry.connector_requests", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindModerationState, Global: true, Table: "centry.moderation_state", Shared: true, InMap: true, Optional: true},
+	{Name: KindNotification, Global: true, Table: notificationsTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectQuota, Global: true, Table: "centry.project_quota", Shared: true, InMap: true, Optional: true},
+	{Name: KindSchedule, Global: true, Table: "centry.schedule", Shared: true, InMap: true, Optional: true},
+	{Name: KindStatistic, Global: true, Table: "centry.statistic", Shared: true, InMap: true, Optional: true},
+	{Name: KindMCPPrebuiltServer, Global: true, Table: "elitea_mcp.prebuilt_servers", Shared: true, InMap: true, Optional: true},
+	{Name: KindMCPServer, Global: true, Table: "elitea_mcp.registered_servers", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMCPTool, Global: true, Table: "elitea_mcp.registered_tools", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSuspension, Global: true, Table: "elitea_runtime.execution_suspensions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindRetentionPolicy, Global: true, Table: "elitea_runtime.retention_policy", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalDigest, Global: true, Table: "elitea_runtime.security_signal_notification_digests", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalRoute, Global: true, Table: "elitea_runtime.security_signal_notification_routes", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalResponse, Global: true, Table: "elitea_runtime.security_signal_responses", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSignalReview, Global: true, Table: "elitea_runtime.security_signal_reviews", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSignalWindow, Global: true, Table: "elitea_runtime.security_signal_windows", Shared: true, InMap: true, Optional: true},
+	{Name: KindBucket, Global: true, Table: "elitea_storage.buckets", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindStoredObject, Global: true, Table: "elitea_storage.objects", Shared: true, InMap: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

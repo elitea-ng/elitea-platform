@@ -18,7 +18,7 @@ CREATE TABLE centry.project (
 );
 
 CREATE TABLE centry.project_group (
-    id uuid PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(256) NOT NULL UNIQUE
 );
 
@@ -39,7 +39,7 @@ CREATE TABLE centry.project_group_association (
 -- migrations/shared/0062_budgets_quota_statistics.sql, which adds it going
 -- forward.
 CREATE TABLE centry.project_quota (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid NOT NULL,
     data_retention_limit integer,
     test_duration_limit integer DEFAULT -1,
@@ -57,7 +57,7 @@ CREATE TABLE centry.project_quota (
 );
 
 CREATE TABLE centry.statistic (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid NOT NULL,
     start_time timestamp DEFAULT (now() AT TIME ZONE 'utc'),
     vuh_used integer DEFAULT 0,

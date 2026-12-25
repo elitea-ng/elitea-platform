@@ -19,6 +19,10 @@
 --                     calls it again on its next pass.
 --   elitea_runtime.audit_events_erase_rows_of(uuid[], bigint[], text[])
 --                     the update that both erasures share.
+--   uuid of centry.project_quota, centry.schedule, centry.statistic and of the
+--   windows and digests of the security signals
+--                     the column that shared 0435 gave the other tables; it is
+--                     their id after the switch (issue 4683).
 --
 -- IDEMPOTENT. No BEGIN/COMMIT: the ledgered runner wraps the file.
 
@@ -60,6 +64,30 @@ IF to_regclass('elitea_runtime.run_steps') IS NOT NULL THEN
     END
     $fn$;
 END IF;
+END
+$$;
+
+-- ── the GUID of the rows that shared 0435 did not cover (issue 4683) ───────
+DO $$
+DECLARE
+    v_table text;
+    v_rel   regclass;
+BEGIN
+    FOREACH v_table IN ARRAY ARRAY[
+        'centry.project_quota', 'centry.schedule', 'centry.statistic',
+        'elitea_runtime.security_signal_windows', 'elitea_runtime.security_signal_notification_digests'
+    ] LOOP
+        v_rel := to_regclass(v_table);
+        CONTINUE WHEN v_rel IS NULL;
+        -- Only a number id: after the switch the id is the GUID.
+        CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_attribute
+                                   WHERE attrelid = v_rel AND attname = 'id' AND attnum > 0 AND NOT attisdropped
+                                     AND atttypid IN ('smallint'::regtype, 'integer'::regtype, 'bigint'::regtype));
+        CONTINUE WHEN EXISTS (SELECT 1 FROM pg_attribute
+                               WHERE attrelid = v_rel AND attname = 'uuid' AND attnum > 0 AND NOT attisdropped);
+        EXECUTE format('ALTER TABLE %s ADD COLUMN uuid uuid NOT NULL DEFAULT gen_random_uuid()', v_rel);
+        EXECUTE format('CREATE UNIQUE INDEX IF NOT EXISTS %I ON %s (uuid)', split_part(v_table, '.', 2) || '_uuid_key', v_rel);
+    END LOOP;
 END
 $$;
 
