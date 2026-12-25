@@ -24,10 +24,6 @@ type limitChanges struct {
 	InFlight, PerWindow, WaitingApproval limitChange
 }
 
-func (c limitChanges) any() bool {
-	return c.InFlight.Named || c.PerWindow.Named || c.WaitingApproval.Named
-}
-
 // parseLimitChanges reads the limits of a body. A value that is not a whole
 // number from 1 up is refused, and so is a value above the ceiling of the
 // platform. A caller who may not raise a limit (the owner) may not pass the
