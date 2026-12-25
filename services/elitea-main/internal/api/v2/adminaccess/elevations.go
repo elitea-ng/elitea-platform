@@ -198,7 +198,7 @@ func (p *PostgresElevations) People(ctx context.Context, ids []objectids.UserID)
 	}
 	rows, err := p.pool.Query(ctx, `
 SELECT id, COALESCE(name, ''), COALESCE(email, '')
-FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the people of the elevations: %w", err)
 	}

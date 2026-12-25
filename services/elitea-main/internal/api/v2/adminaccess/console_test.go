@@ -52,7 +52,7 @@ func (d *directory) role(name string) console.Role {
 	return console.Role{Name: name, BuiltIn: ok, Marker: marker}
 }
 
-func (d *directory) HeldRoles(_ context.Context, userID int64) ([]console.Role, error) {
+func (d *directory) HeldRoles(_ context.Context, userID objectids.UserID) ([]console.Role, error) {
 	if d.err != nil {
 		return nil, d.err
 	}

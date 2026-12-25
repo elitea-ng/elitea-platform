@@ -64,7 +64,7 @@ const maxRollbackBody = 8 << 10
 type Store interface {
 	ListReleases(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentrelease.Release, error)
 	GetRelease(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error)
-	Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (repos.RollbackOutcome, error)
+	Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error)
 	ListRevisions(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]agentrelease.Revision, error)
 }
 
@@ -128,10 +128,10 @@ type ReleaseSummary struct {
 	DefinitionDigest     string                          `json:"definition_digest"`
 	State                string                          `json:"state"`
 	IsPublishedRelease   bool                            `json:"is_published_release"`
-	PublishedBy          *int64                          `json:"published_by"`
+	PublishedBy          *objectids.UserID               `json:"published_by"`
 	CreatedAt            time.Time                       `json:"created_at"`
 	WithdrawnAt          *time.Time                      `json:"withdrawn_at"`
-	WithdrawnBy          *int64                          `json:"withdrawn_by"`
+	WithdrawnBy          *objectids.UserID               `json:"withdrawn_by"`
 }
 
 // ReleaseDetail is one release with its definition, pins and diff.
@@ -145,16 +145,24 @@ type ReleaseDetail struct {
 
 // Revision is one draft revision in a response.
 type Revision struct {
-	ID        int64           `json:"id"`
-	Revision  int             `json:"revision"`
-	Kind      string          `json:"kind"`
-	ActorID   *int64          `json:"actor_id"`
-	CreatedAt time.Time       `json:"created_at"`
-	Snapshot  json.RawMessage `json:"snapshot"`
-	Diff      json.RawMessage `json:"diff"`
+	ID        int64             `json:"id"`
+	Revision  int               `json:"revision"`
+	Kind      string            `json:"kind"`
+	ActorID   *objectids.UserID `json:"actor_id"`
+	CreatedAt time.Time         `json:"created_at"`
+	Snapshot  json.RawMessage   `json:"snapshot"`
+	Diff      json.RawMessage   `json:"diff"`
 }
 
 func positiveVersion(value objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
+	if !value.Valid() {
+		return nil
+	}
+	return &value
+}
+
+// person is the person of a record, or nil when it names nobody.
+func person(value objectids.UserID) *objectids.UserID {
 	if !value.Valid() {
 		return nil
 	}
@@ -173,8 +181,8 @@ func summary(release agentrelease.Release) ReleaseSummary {
 		ID: release.ID, ApplicationID: release.ApplicationID, ApplicationVersionID: release.ApplicationVersionID,
 		SourceVersionID: positiveVersion(release.SourceVersionID), Name: release.Name,
 		DefinitionDigest: release.DigestHex(), State: release.State, IsPublishedRelease: release.IsHead,
-		PublishedBy: positive(release.PublishedBy), CreatedAt: release.CreatedAt,
-		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: positive(release.WithdrawnBy),
+		PublishedBy: person(release.PublishedBy), CreatedAt: release.CreatedAt,
+		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: person(release.WithdrawnBy),
 	}
 }
 
@@ -237,7 +245,7 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	actorID, signedIn := principal.OwningUserID()
-	if !signedIn || actorID <= 0 {
+	if !signedIn {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the rollback needs a signed-in user")
 		return
 	}
@@ -341,7 +349,7 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range revisions {
 		rows = append(rows, Revision{
 			ID: revision.ID, Revision: revision.Revision, Kind: revision.Kind,
-			ActorID: positive(revision.ActorID), CreatedAt: revision.CreatedAt,
+			ActorID: person(revision.ActorID), CreatedAt: revision.CreatedAt,
 			Snapshot: revision.Snapshot, Diff: revision.Diff,
 		})
 	}

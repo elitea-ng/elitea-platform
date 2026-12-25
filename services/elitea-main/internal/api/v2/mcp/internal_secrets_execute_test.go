@@ -211,7 +211,7 @@ func TestInternalSecretExecutorRejectsInvalidRequestsBeforeInvocation(t *testing
 		name      string
 		ctx       context.Context
 		projectID int64
-		actorID   int64
+		actorID   objectids.UserID
 		operation internalSecretOperation
 	}{
 		{name: "nil context", projectID: 7, actorID: 41, operation: internalListSecrets},

@@ -357,7 +357,7 @@ func historyRowID(ctx context.Context, q pgx.Tx, userID objectids.UserID, role, 
 	err := q.QueryRow(ctx, `
 SELECT id FROM elitea_auth.admin_role_grants
 WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4 AND source = $5
-ORDER BY id DESC LIMIT 1`,
+ORDER BY seq DESC LIMIT 1`,
 		userID, adminaccess.ModeAdministration, role, action, rolegrants.SourceOperator).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("read the history row: %w", err)
@@ -519,7 +519,7 @@ SELECT COALESCE(MAX(version), 0) FROM elitea_runtime.schema_migrations WHERE tar
 }
 
 func adminRoleResetTx(ctx context.Context, tx pgx.Tx, req adminRoleRequest) ([]string, error) {
-	var roleID int
+	var roleID objectids.RoleID
 	err := tx.QueryRow(ctx, `SELECT id FROM public.auth_core__role WHERE mode = $1 AND name = $2`,
 		adminaccess.ModeAdministration, req.role).Scan(&roleID)
 	if errors.Is(err, pgx.ErrNoRows) {

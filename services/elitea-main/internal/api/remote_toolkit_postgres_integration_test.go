@@ -189,7 +189,7 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 	permissions := legacyrbac.NewPostgresResolver(pool)
 	bridge := desktopopsapi.NewPlatformToolBridge()
 	bridge.Bind(platformToolAdapter{handler: v2mcp.NewHandler(pool, nil, nil, permissions)})
-	serve := func(userID int, tool, arguments string) map[string]any {
+	serve := func(userID objectids.UserID, tool, arguments string) map[string]any {
 		t.Helper()
 		route, err := desktopopsapi.NewRemoteToolkitRoute(desktopopsapi.RemoteToolkitDependencies{
 			Worker: "rust", Authorizer: remoteGatePlatformAuthorizer{}, Turns: remoteGateTurns{}, Audit: remoteGateAudit{},
@@ -239,7 +239,7 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 	}
 }
 
-type platformTokenValidator struct{ userID int }
+type platformTokenValidator struct{ userID objectids.UserID }
 
 func (v platformTokenValidator) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	if token != testAuthToken {

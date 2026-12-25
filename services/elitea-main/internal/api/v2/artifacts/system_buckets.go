@@ -61,7 +61,7 @@ type RuntimeClaim struct {
 // RuntimeClaimScope is what a verified claim allows into system buckets.
 type RuntimeClaimScope struct {
 	ProjectID      objectids.ProjectID
-	ActorID        int64
+	ActorID        objectids.UserID
 	ConversationID string
 }
 

@@ -48,7 +48,7 @@ func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
 	return id
 }
 
-func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var id int64
 	if err := pool.QueryRow(context.Background(), `

@@ -58,7 +58,7 @@ type ComputerUse interface {
 	// by credential. Otherwise localturn.ErrNotFound (another caller's turn,
 	// or another credential's), localturn.ErrAlreadyCommitted or
 	// localturn.ErrExpired.
-	ScreenshotTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, executionID string, credential localturn.Credential) (string, error)
+	ScreenshotTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, executionID string, credential localturn.Credential) (string, error)
 	// StoreScreenshot stores content as an attachment of the conversation and
 	// answers its filepath (`/{bucket}/{key}`). Errors are apierr errors.
 	StoreScreenshot(ctx context.Context, projectID objectids.ProjectID, conversationUUID, name, mediaType string, content []byte) (string, error)

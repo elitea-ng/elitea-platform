@@ -16,7 +16,7 @@ import (
 
 type recordingInternalNotificationExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalNotificationOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalNotificationExecutor struct {
 func (executor *recordingInternalNotificationExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalNotificationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {

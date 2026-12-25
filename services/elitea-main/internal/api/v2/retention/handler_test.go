@@ -23,7 +23,7 @@ type fakeStore struct {
 	platform    retention.Policy
 	hasPlatform bool
 	override    *retention.Policy
-	actor       int64
+	actor       objectids.UserID
 	hold        retention.Hold
 	policies    []retention.Policy
 }
@@ -38,7 +38,7 @@ func (f *fakeStore) ListPolicies(context.Context) ([]retention.Policy, error) {
 // The three writes call the check as the PostgreSQL store does, with the
 // same moves (retention.PlatformChange, OverrideChange, OverrideDelete).
 func (f *fakeStore) SetPlatformPolicy(
-	_ context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	_ context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := retention.ValidatePlatform(p); err != nil {
 		return retention.Policy{}, apierr.BadRequest(err.Error())
@@ -86,7 +86,7 @@ func (f *fakeStore) CreateHold(_ context.Context, h retention.Hold) (retention.H
 	return h, nil
 }
 
-func (f *fakeStore) ReleaseHold(_ context.Context, id, actor int64, _ string) (retention.Hold, error) {
+func (f *fakeStore) ReleaseHold(_ context.Context, id int64, actor objectids.UserID, _ string) (retention.Hold, error) {
 	return retention.Hold{ID: id, Scope: retention.HoldUser, CreatedBy: actor}, nil
 }
 

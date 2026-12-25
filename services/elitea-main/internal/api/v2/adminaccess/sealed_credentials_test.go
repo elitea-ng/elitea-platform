@@ -36,11 +36,11 @@ var sealedListClock = time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
 type fakeSealedLister struct {
 	rows  []console.ListedSealedCredential
 	err   error
-	actor int64
+	actor objectids.UserID
 	calls int
 }
 
-func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor int64) ([]console.ListedSealedCredential, error) {
+func (f *fakeSealedLister) ListSealedCredentials(_ context.Context, actor objectids.UserID) ([]console.ListedSealedCredential, error) {
 	f.calls++
 	f.actor = actor
 	return f.rows, f.err
@@ -167,7 +167,7 @@ func TestTheSealedCredentialListOnPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var person int64
+	var person objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('custodian@autotest.local', 'Custodian') RETURNING id`).Scan(&person); err != nil {
 		t.Fatal(err)

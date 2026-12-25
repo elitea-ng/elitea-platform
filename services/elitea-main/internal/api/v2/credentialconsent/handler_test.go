@@ -111,7 +111,7 @@ type fakeReferences struct {
 	openedProject objectids.ProjectID
 }
 
-func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
+func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID objectids.UserID) (provideroauth.AuthorizationRequirement, error) {
 	f.openedProject = tenantProjectID
 	f.opened = append(f.opened, userID)
 	if tenantProjectID != f.requirement.Key.TenantProjectID || userID != f.requirement.Key.SubjectUserID {

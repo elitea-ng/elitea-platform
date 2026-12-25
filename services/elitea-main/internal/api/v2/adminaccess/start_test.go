@@ -266,7 +266,7 @@ func TestTheEndShowsTheReasonByTheHistoryRule(t *testing.T) {
 	active.StartedAt, active.ExpiresAt = requestClock.Add(-time.Minute), requestClock.Add(time.Hour)
 	for _, c := range []struct {
 		name      string
-		caller    int64
+		caller    objectids.UserID
 		reviewers map[int64]bool
 		want      bool
 	}{

@@ -25,7 +25,7 @@ import (
 // plantRoute writes one request-log row on a chosen gateway route.
 func plantRoute(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, route, model string, promptTokens, completionTokens int64,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, route, model string, promptTokens, completionTokens int64,
 ) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `
@@ -153,7 +153,7 @@ func TestUserListBreaksTiesByTokensThenName(t *testing.T) {
 // status. The row carries no tokens, as the gateway writes a refusal.
 func plantRouteStatus(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, route string, status int, errorCode string,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, route string, status int, errorCode string,
 ) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(), `

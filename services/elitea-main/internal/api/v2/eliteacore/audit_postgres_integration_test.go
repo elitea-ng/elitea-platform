@@ -46,6 +46,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -53,18 +54,18 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type auditSpanRow struct {
-	ID         int64    `json:"id"`
-	Timestamp  *string  `json:"timestamp"`
-	UserID     *int64   `json:"user_id"`
-	UserEmail  *string  `json:"user_email"`
-	ProjectID  *string  `json:"project_id"`
-	EventType  string   `json:"event_type"`
-	Action     string   `json:"action"`
-	StatusCode *int32   `json:"status_code"`
-	DurationMS *float64 `json:"duration_ms"`
-	IsError    bool     `json:"is_error"`
-	TraceID    *string  `json:"trace_id"`
-	ToolName   *string  `json:"tool_name"`
+	ID         int64             `json:"id"`
+	Timestamp  *string           `json:"timestamp"`
+	UserID     *objectids.UserID `json:"user_id"`
+	UserEmail  *string           `json:"user_email"`
+	ProjectID  *string           `json:"project_id"`
+	EventType  string            `json:"event_type"`
+	Action     string            `json:"action"`
+	StatusCode *int32            `json:"status_code"`
+	DurationMS *float64          `json:"duration_ms"`
+	IsError    bool              `json:"is_error"`
+	TraceID    *string           `json:"trace_id"`
+	ToolName   *string           `json:"tool_name"`
 }
 
 type auditSpanListing struct {
@@ -75,17 +76,17 @@ type auditSpanListing struct {
 }
 
 type auditTraceRow struct {
-	TraceID       string   `json:"trace_id"`
-	StartTime     *string  `json:"start_time"`
-	DurationMS    *float64 `json:"duration_ms"`
-	SpanCount     int64    `json:"span_count"`
-	ErrorCount    int64    `json:"error_count"`
-	HasError      bool     `json:"has_error"`
-	UserID        *int64   `json:"user_id"`
-	UserEmail     *string  `json:"user_email"`
-	EventTypes    []string `json:"event_types"`
-	RootAction    *string  `json:"root_action"`
-	RootEventType *string  `json:"root_event_type"`
+	TraceID       string            `json:"trace_id"`
+	StartTime     *string           `json:"start_time"`
+	DurationMS    *float64          `json:"duration_ms"`
+	SpanCount     int64             `json:"span_count"`
+	ErrorCount    int64             `json:"error_count"`
+	HasError      bool              `json:"has_error"`
+	UserID        *objectids.UserID `json:"user_id"`
+	UserEmail     *string           `json:"user_email"`
+	EventTypes    []string          `json:"event_types"`
+	RootAction    *string           `json:"root_action"`
+	RootEventType *string           `json:"root_event_type"`
 }
 
 type auditTraceListing struct {
@@ -1219,7 +1220,7 @@ func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 	keeper := seedAccount(t, pool, "keeper@autotest.local")
 	now := time.Now().UTC()
 	for i, row := range []struct {
-		userID     int64
+		userID     objectids.UserID
 		userEmail  string
 		entityType string
 		entityID   any

@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -33,7 +34,7 @@ const elevatedSessionRef int64 = 920001
 // bound to sessionRef, approved by approverID. A test writes the row directly:
 // the ledger function also checks the browser session row, which this
 // fixture's schema does not have.
-func seedActiveElevation(t *testing.T, pool *pgxpool.Pool, userID, approverID int, sessionRef int64, level string) {
+func seedActiveElevation(t *testing.T, pool *pgxpool.Pool, userID, approverID objectids.UserID, sessionRef int64, level string) {
 	t.Helper()
 	ctx := context.Background()
 	applyAccessTables(t, pool)

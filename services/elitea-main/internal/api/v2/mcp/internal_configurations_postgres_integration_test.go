@@ -174,7 +174,7 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 
 func assignConfigurationRole(t *testing.T, pool interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}, userID int64, role string) {
+}, userID objectids.UserID, role string) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `

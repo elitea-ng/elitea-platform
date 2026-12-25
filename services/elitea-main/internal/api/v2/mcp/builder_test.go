@@ -91,7 +91,7 @@ func (r *rolePermissionResolver) ResolvePermissions(_ context.Context, user auth
 	if projectID != guidText(7) && user.ID != "77" {
 		return auth.PermissionResolution{UserID: 99, Permissions: nil}, nil
 	}
-	var uid int64 = 41
+	var uid objectids.UserID = 41
 	switch user.ID {
 	case "42":
 		uid = 42

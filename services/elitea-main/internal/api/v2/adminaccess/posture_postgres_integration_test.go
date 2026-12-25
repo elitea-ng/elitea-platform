@@ -454,7 +454,7 @@ func TestThePostureCountsOnlySuperAdminSealedCredentialsOfActiveAccounts(t *test
 	active := seedPostureUser(t, pool, "repairer", registry.RoleSuperAdmin)
 	suspended := seedPostureUser(t, pool, "suspended-repairer", registry.RoleSuperAdmin)
 	exec(t, pool, `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended)
-	credential := func(userID int64, level string) {
+	credential := func(userID objectids.UserID, level string) {
 		t.Helper()
 		exec(t, pool, `
 INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)

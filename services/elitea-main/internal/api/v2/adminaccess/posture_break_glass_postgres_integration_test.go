@@ -72,7 +72,7 @@ func (p postureResponse) facts(t *testing.T, id string) (credentials []string, e
 
 // issueSealed writes an unused, unrevoked credential row for user. The
 // digest has the stored shape; no test here signs in with it.
-func issueSealed(t *testing.T, pool *pgxpool.Pool, user int64, level, label string, issued, expires time.Time) string {
+func issueSealed(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, level, label string, issued, expires time.Time) string {
 	t.Helper()
 	var id uuid.UUID
 	selector := strings.ReplaceAll(uuid.NewString(), "-", "")[:24]

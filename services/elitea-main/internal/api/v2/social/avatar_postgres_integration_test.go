@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	platformapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -345,7 +346,7 @@ func (f *fakeAvatarObjectStore) AbortMultipart(context.Context, storage.ObjectRe
 }
 func (f *fakeAvatarObjectStore) Capabilities() storage.Capabilities { return storage.Capabilities{} }
 
-func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID int) string {
+func readStoredAvatar(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

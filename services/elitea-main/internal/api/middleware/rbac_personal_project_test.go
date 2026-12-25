@@ -35,7 +35,7 @@ type personalFor struct {
 	err   error
 }
 
-func (p *personalFor) check(_ context.Context, projectID string, userID int64) (bool, error) {
+func (p *personalFor) check(_ context.Context, projectID string, userID objectids.UserID) (bool, error) {
 	p.calls++
 	if p.err != nil {
 		return false, p.err

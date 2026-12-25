@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -324,7 +325,7 @@ func createPostureUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	return id
 }
 
-func assignPostureRole(t *testing.T, pool *pgxpool.Pool, user int64, role string) {
+func assignPostureRole(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, role string) {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)

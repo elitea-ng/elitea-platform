@@ -29,7 +29,7 @@ type fakeModelPriceReader struct {
 	names   []string
 }
 
-func (fake *fakeModelPriceReader) ModelPrices(_ context.Context, projectID objectids.ProjectID, userID int64, names []string) (map[string]configurationapp.ModelPrice, error) {
+func (fake *fakeModelPriceReader) ModelPrices(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, names []string) (map[string]configurationapp.ModelPrice, error) {
 	fake.calls++
 	fake.names = append([]string(nil), names...)
 	if projectID != objectids.ProjectIDFromTestNumber(7) {

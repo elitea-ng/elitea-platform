@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
@@ -49,21 +50,21 @@ const auditEmitterDeadline = 60 * time.Second
 // apps/elitea-web/src/pages/admin/api/adminAuditApi.ts field for field, so a
 // decode that loses a field here is a field the page would render as undefined.
 type emittedSpan struct {
-	ID         int64    `json:"id"`
-	Timestamp  *string  `json:"timestamp"`
-	UserID     *int64   `json:"user_id"`
-	UserEmail  *string  `json:"user_email"`
-	ProjectID  *string  `json:"project_id"`
-	EventType  string   `json:"event_type"`
-	Action     string   `json:"action"`
-	HTTPMethod *string  `json:"http_method"`
-	HTTPRoute  *string  `json:"http_route"`
-	StatusCode *int32   `json:"status_code"`
-	DurationMS *float64 `json:"duration_ms"`
-	IsError    bool     `json:"is_error"`
-	EntityName *string  `json:"entity_name"`
-	TraceID    *string  `json:"trace_id"`
-	SpanID     *string  `json:"span_id"`
+	ID         int64             `json:"id"`
+	Timestamp  *string           `json:"timestamp"`
+	UserID     *objectids.UserID `json:"user_id"`
+	UserEmail  *string           `json:"user_email"`
+	ProjectID  *string           `json:"project_id"`
+	EventType  string            `json:"event_type"`
+	Action     string            `json:"action"`
+	HTTPMethod *string           `json:"http_method"`
+	HTTPRoute  *string           `json:"http_route"`
+	StatusCode *int32            `json:"status_code"`
+	DurationMS *float64          `json:"duration_ms"`
+	IsError    bool              `json:"is_error"`
+	EntityName *string           `json:"entity_name"`
+	TraceID    *string           `json:"trace_id"`
+	SpanID     *string           `json:"span_id"`
 }
 
 type emittedListing struct {

@@ -112,7 +112,7 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, id, fmt.Sprintf("u%d@examp
 }
 
 // router mounts the feedback routes as the user.
-func (f *feedbackFixture) router(userID int) chi.Router {
+func (f *feedbackFixture) router(userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -394,7 +394,7 @@ func TestWorkforceReportAuthorPaths(t *testing.T) {
 	plain := f.workforceManager(3, "Plain helper", false)
 	// A report publishes only from the proposal the agent drafted (ADR-0051
 	// decision 6, #1632): the request names the proposal, never the agent.
-	report := func(user int, proposal int64) (int, map[string]any) {
+	report := func(user objectids.UserID, proposal int64) (int, map[string]any) {
 		return f.post(user, 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(proposal, 10)})
 	}
 
@@ -404,7 +404,7 @@ func TestWorkforceReportAuthorPaths(t *testing.T) {
 		t.Fatalf("agent report = %d %v", status, body)
 	}
 	var kind, label string
-	var author int64
+	var author objectids.UserID
 	var agentID objectids.ApplicationID
 	var version objectids.ObjectID
 	if err := f.pool.QueryRow(ctx, `SELECT author_kind, author_label, author_user_id, author_agent_id, version_id
@@ -560,7 +560,7 @@ func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 	if status, body = action(moderatorUser, 4, "hide", map[string]any{"reason": "personal abuse"}); status != http.StatusOK {
 		t.Fatalf("hide = %d %v", status, body)
 	}
-	var actor int64
+	var actor objectids.UserID
 	var reason string
 	if err := f.pool.QueryRow(context.Background(), `SELECT actor_user_id, reason FROM elitea_marketplace.listing_feedback_events
 WHERE action = 'hide' AND feedback_id = $1`, id).Scan(&actor, &reason); err != nil || actor != moderatorUser || reason != "personal abuse" {

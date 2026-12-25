@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -119,7 +120,7 @@ func decodeView(t *testing.T, body []byte) routeView {
 	return view
 }
 
-func storedRow(t *testing.T, pool *pgxpool.Pool, id string) (path, decision, level string, approver int64) {
+func storedRow(t *testing.T, pool *pgxpool.Pool, id string) (path, decision, level string, approver objectids.UserID) {
 	t.Helper()
 	if err := pool.QueryRow(t.Context(), `
 SELECT path, COALESCE(decision, ''), COALESCE(level, ''), COALESCE(approver_user_id, 0)

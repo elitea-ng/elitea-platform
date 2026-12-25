@@ -115,7 +115,7 @@ func provisionAnswer(err error) func(context.Context, string, string) (string, e
 }
 
 // requireOneFailure asserts exactly one access.authn_failed with reason.
-func requireOneFailure(t *testing.T, got []accesssignal.Refusal, plane browserapp.SignInPlane, reason browserapp.SignInFailureReason, userID int64) {
+func requireOneFailure(t *testing.T, got []accesssignal.Refusal, plane browserapp.SignInPlane, reason browserapp.SignInFailureReason, userID objectids.UserID) {
 	t.Helper()
 	if len(got) != 1 {
 		t.Fatalf("signals = %+v, want exactly one %q", got, reason)

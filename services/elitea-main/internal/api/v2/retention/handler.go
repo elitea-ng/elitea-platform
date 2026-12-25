@@ -49,12 +49,12 @@ type Store interface {
 	ListPolicies(ctx context.Context) ([]retention.Policy, error)
 	// The three policy writes call check with the bounds they move from and
 	// to, read under their own locks, before they write (retention.WriteCheck).
-	SetPlatformPolicy(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
-	SetProjectOverride(ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck) (retention.Policy, error)
+	SetPlatformPolicy(ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck) (retention.Policy, error)
+	SetProjectOverride(ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck) (retention.Policy, error)
 	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID objectids.ProjectID, check retention.WriteCheck) error
 	ListHolds(ctx context.Context, activeOnly bool) ([]retention.Hold, error)
 	CreateHold(ctx context.Context, h retention.Hold) (retention.Hold, error)
-	ReleaseHold(ctx context.Context, id, actor int64, reason string) (retention.Hold, error)
+	ReleaseHold(ctx context.Context, id int64, actor objectids.UserID, reason string) (retention.Hold, error)
 }
 
 // Handler serves the routes. A zero Handler answers 503.
@@ -101,7 +101,7 @@ type policyView struct {
 	OverridesSupported   bool                 `json:"overrides_supported"`
 	FloorDays            int                  `json:"floor_days"`
 	EnforcedBy           string               `json:"enforced_by"`
-	UpdatedBy            *int64               `json:"updated_by"`
+	UpdatedBy            *objectids.UserID    `json:"updated_by"`
 	UpdatedAt            string               `json:"updated_at"`
 }
 
@@ -119,12 +119,12 @@ type holdView struct {
 	Scope         string                   `json:"scope"`
 	ProjectID     *objectids.ProjectID     `json:"project_id"`
 	AgentID       *objectids.ApplicationID `json:"agent_id"`
-	UserID        *int64                   `json:"user_id"`
+	UserID        *objectids.UserID        `json:"user_id"`
 	Reason        string                   `json:"reason"`
 	Active        bool                     `json:"active"`
-	CreatedBy     int64                    `json:"created_by"`
+	CreatedBy     objectids.UserID         `json:"created_by"`
 	CreatedAt     string                   `json:"created_at"`
-	ReleasedBy    *int64                   `json:"released_by"`
+	ReleasedBy    *objectids.UserID        `json:"released_by"`
 	ReleasedAt    *string                  `json:"released_at"`
 	ReleaseReason *string                  `json:"release_reason"`
 }
@@ -411,7 +411,7 @@ type holdCreate struct {
 	Scope     string                   `json:"scope"`
 	ProjectID *objectids.ProjectID     `json:"project_id"`
 	AgentID   *objectids.ApplicationID `json:"agent_id"`
-	UserID    *int64                   `json:"user_id"`
+	UserID    *objectids.UserID        `json:"user_id"`
 	Reason    string                   `json:"reason"`
 }
 
@@ -496,7 +496,7 @@ func holdSubject(h retention.Hold) string {
 		}
 	case retention.HoldUser:
 		if h.UserID != nil {
-			return "user " + strconv.FormatInt(*h.UserID, 10)
+			return "user " + h.UserID.String()
 		}
 	}
 	return string(h.Scope)
@@ -510,16 +510,16 @@ func describeMax(maxDays *int) string {
 }
 
 // actor is the caller's auth_core user id.
-func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func actor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.Write(w, apierr.Unauthorized("authentication required"))
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	id, err := strconv.ParseInt(strings.TrimSpace(user.UserID), 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.UserID](user.UserID)
+	if !ok {
 		apierr.Write(w, apierr.Forbidden("the caller has no resolved user id"))
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }

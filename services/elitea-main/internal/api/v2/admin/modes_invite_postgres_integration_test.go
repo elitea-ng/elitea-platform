@@ -38,12 +38,12 @@ func decodeJSONBody(t *testing.T, payload []byte, target any) {
 }
 
 type modeAssignmentRow struct {
-	ID        string `json:"id"`
-	UserID    int    `json:"user_id"`
-	UserEmail string `json:"user_email"`
-	UserName  string `json:"user_name"`
-	Mode      string `json:"mode"`
-	Role      string `json:"role"`
+	ID        string           `json:"id"`
+	UserID    objectids.UserID `json:"user_id"`
+	UserEmail string           `json:"user_email"`
+	UserName  string           `json:"user_name"`
+	Mode      string           `json:"mode"`
+	Role      string           `json:"role"`
 }
 
 type modeListing struct {
@@ -51,7 +51,7 @@ type modeListing struct {
 	Rows  []modeAssignmentRow `json:"rows"`
 }
 
-func (l modeListing) rolesFor(userID int, mode string) []string {
+func (l modeListing) rolesFor(userID objectids.UserID, mode string) []string {
 	roles := []string{}
 	for _, row := range l.Rows {
 		if row.UserID == userID && row.Mode == mode {
@@ -97,7 +97,7 @@ func readModes(t *testing.T, router chi.Router) modeListing {
 
 // storedModeRoles reads the assignment table directly. The GET is the product's
 // own view; this is the check that the view is not the only thing that moved.
-func storedModeRoles(t *testing.T, pool *pgxpool.Pool, userID int, mode string) []string {
+func storedModeRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, mode string) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT role.name

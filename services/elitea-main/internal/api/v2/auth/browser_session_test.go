@@ -82,7 +82,7 @@ func (s *memorySessions) Revoke(_ context.Context, id string, revokedAt time.Tim
 }
 
 func (s *memorySessions) RevokeAllForUser(
-	_ context.Context, userID int64, revokedAt time.Time,
+	_ context.Context, userID objectids.UserID, revokedAt time.Time,
 ) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -128,7 +128,7 @@ type recordingEnsurer struct {
 	ids []int64
 }
 
-func (e *recordingEnsurer) EnsureAsync(userID int64) {
+func (e *recordingEnsurer) EnsureAsync(userID objectids.UserID) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.ids = append(e.ids, userID)

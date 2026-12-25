@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -140,7 +141,7 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 		Action:       ActionReidentifyResolve,
 		Effect:       effect,
 		Reasons:      reasons,
-		PrincipalRef: "user:" + strconv.FormatInt(rec.ResolverID, 10),
+		PrincipalRef: userref.Ref(rec.ResolverID),
 		ResourceType: "security_signal",
 		ResourceID:   resource,
 	}.InProject(uuid.UUID(rec.Signal.ProjectID))

@@ -47,7 +47,7 @@ func (h historyHarness) router(t *testing.T) http.Handler {
 	r := chi.NewRouter()
 	console.NewHistoryHandler(
 		console.NewPostgresHistorySources(h.pool, settings),
-		func(ctx context.Context, userID int64, permission string) (bool, error) {
+		func(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 			return registry.HoldsStandingPermission(ctx, h.pool, userID, permission)
 		},
 	).Register(r, pass)
@@ -58,10 +58,10 @@ type historyEntryView struct {
 	Kind           string               `json:"kind"`
 	ID             json.RawMessage      `json:"id"`
 	OccurredAt     time.Time            `json:"occurred_at"`
-	UserID         *int64               `json:"user_id"`
+	UserID         *objectids.UserID    `json:"user_id"`
 	RoleName       string               `json:"role_name"`
 	Action         string               `json:"action"`
-	ActorUserID    *int64               `json:"actor_user_id"`
+	ActorUserID    *objectids.UserID    `json:"actor_user_id"`
 	ActorEmail     *string              `json:"actor_email"`
 	Source         *string              `json:"source"`
 	CredentialKind *string              `json:"credential_kind"`
@@ -96,7 +96,7 @@ func (h historyHarness) read(t *testing.T, router http.Handler, user auth.User, 
 }
 
 // grantAt writes one history row with its time, as the writer's columns do.
-func (h historyHarness) grantAt(t *testing.T, user int64, role string, at time.Time) int64 {
+func (h historyHarness) grantAt(t *testing.T, user objectids.UserID, role string, at time.Time) int64 {
 	t.Helper()
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
@@ -182,7 +182,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 		t.Fatalf("history = %v total %d cursor %v, want %v", got, page.Total, page.NextCursor, want)
 	}
 	for i, expect := range []struct {
-		actor  int64
+		actor  objectids.UserID
 		source string
 	}{
 		{h.admin, rolegrants.SourceAPI}, {h.admin, rolegrants.SourceConsole}, {h.approver, rolegrants.SourceConsole},

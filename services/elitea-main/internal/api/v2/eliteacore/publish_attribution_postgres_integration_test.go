@@ -42,6 +42,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -188,7 +189,7 @@ func TestPublishWithoutAPrincipalAttributesTheDraftAuthor(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT author_id FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, fixture.versionID).Scan(&authorID); err != nil {
 		t.Fatalf("read the seeded author: %v", err)
@@ -229,7 +230,7 @@ func publishAttributionRouter(handler *eliteacore.Handler) chi.Router {
 // publishAttributionPublish issues a publish AS a user, the way the
 // authentication middleware presents one to a handler.
 func publishAttributionPublish(
-	t *testing.T, router chi.Router, fixture catalogMirrorFixture, userID int, body any,
+	t *testing.T, router chi.Router, fixture catalogMirrorFixture, userID objectids.UserID, body any,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	encoded, err := json.Marshal(body)

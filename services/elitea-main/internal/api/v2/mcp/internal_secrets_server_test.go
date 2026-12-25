@@ -16,7 +16,7 @@ import (
 
 type recordingInternalSecretExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalSecretOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalSecretExecutor struct {
 func (executor *recordingInternalSecretExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSecretOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {

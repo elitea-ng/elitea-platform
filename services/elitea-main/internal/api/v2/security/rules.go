@@ -23,12 +23,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -50,8 +50,8 @@ const PermissionManage = adminaccess.SecuritySignalsManage
 // RuleService is what the rules API needs (rules.Manager).
 type RuleService interface {
 	List(ctx context.Context) ([]rules.RuleState, error)
-	Update(ctx context.Context, ruleID string, in rules.OverrideInput, authorID int64) (rules.RuleState, error)
-	Reset(ctx context.Context, ruleID string, authorID int64) (rules.RuleState, error)
+	Update(ctx context.Context, ruleID string, in rules.OverrideInput, authorID objectids.UserID) (rules.RuleState, error)
+	Reset(ctx context.Context, ruleID string, authorID objectids.UserID) (rules.RuleState, error)
 	// DryRun replays a draft over the stored signals and writes nothing
 	// (E5.15, issue 2417).
 	DryRun(ctx context.Context, ruleID string, in rules.DryRunInput) (rules.DryRunResult, error)
@@ -286,12 +286,12 @@ func (h *RulesHandler) ready(w http.ResponseWriter) bool {
 }
 
 // ruleAuthor is the signed-in person who makes the change.
-func ruleAuthor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func ruleAuthor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }

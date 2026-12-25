@@ -16,7 +16,7 @@ import (
 
 type recordingInternalConfigurationExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalConfigurationOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalConfigurationExecutor struct {
 func (executor *recordingInternalConfigurationExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalConfigurationOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {

@@ -89,7 +89,7 @@ func bearerOf(accessToken string) requestOption {
 }
 
 // desktop signs a user in on a macOS device.
-func (s *stack) desktop(userID int64, email string) tokenResponse {
+func (s *stack) desktop(userID objectids.UserID, email string) tokenResponse {
 	s.t.Helper()
 	return s.exchange(s.signInWith(userID, email, map[string]string{"platform": "macos"}))
 }

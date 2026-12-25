@@ -34,13 +34,14 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
 type projectActivityRow struct {
-	UserID     int64   `json:"user_id"`
-	UserEmail  *string `json:"user_email"`
-	EventCount int64   `json:"event_count"`
+	UserID     objectids.UserID `json:"user_id"`
+	UserEmail  *string          `json:"user_email"`
+	EventCount int64            `json:"event_count"`
 }
 
 type projectActivityBody struct {
@@ -67,7 +68,7 @@ func readProjectActivity(t *testing.T, router chi.Router, query string) projectA
 	return body
 }
 
-func activityFor(body projectActivityBody, userID int64) (projectActivityRow, bool) {
+func activityFor(body projectActivityBody, userID objectids.UserID) (projectActivityRow, bool) {
 	for _, row := range body.Rows {
 		if row.UserID == userID {
 			return row, true

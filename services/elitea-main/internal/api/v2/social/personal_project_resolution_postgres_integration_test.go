@@ -104,7 +104,7 @@ func TestASystemUserStillResolvesThroughItsEmail(t *testing.T) {
 
 // readPersonalProjectID drives the endpoint rather than the unexported
 // resolver, because the field the SPA routes on is what this is about.
-func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID int64, email string) string {
+func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, email string) string {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
@@ -124,7 +124,7 @@ func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID int64, email
 }
 
 // seedProject inserts one project row owned by the named account.
-func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) objectids.ProjectID {
+func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	var projectID objectids.ProjectID
 	if err := pool.QueryRow(context.Background(), `
@@ -138,7 +138,7 @@ func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) o
 
 // seedProjectMembership gives the user a role in the project. Both halves are
 // needed: the resolver reads the assignment, not the project row.
-func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
+func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
 	var roleID int64

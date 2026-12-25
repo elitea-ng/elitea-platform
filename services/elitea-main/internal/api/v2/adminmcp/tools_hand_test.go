@@ -50,7 +50,7 @@ type handSource struct {
 	requested []string
 }
 
-func (s *handSource) Refusal(_ context.Context, requestID string, person int64, ownerOnly bool) (RefusalRow, bool, error) {
+func (s *handSource) Refusal(_ context.Context, requestID string, person objectids.UserID, ownerOnly bool) (RefusalRow, bool, error) {
 	s.requested = append(s.requested, requestID)
 	s.asked = append(s.asked, ownerOnly)
 	s.askedFor = append(s.askedFor, person)

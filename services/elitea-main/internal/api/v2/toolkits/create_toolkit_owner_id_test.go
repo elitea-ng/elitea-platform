@@ -52,7 +52,7 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	}
 
 	var ownerID objectids.ProjectID
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`SELECT owner_id, author_id FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::uuid`, id,
 	).Scan(&ownerID, &authorID); err != nil {

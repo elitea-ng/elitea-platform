@@ -127,7 +127,7 @@ func descriptorReason(t *testing.T, recorder *httptest.ResponseRecorder) string 
 // grantDescriptorPermissions gives user 1 the administration-mode `admin` role
 // that 001_initial.sql seeds with both permissions. The migration is the source
 // of truth for the grant; this only attaches the caller to it.
-func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func grantDescriptorPermissions(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
         INSERT INTO auth_core__user (id, email, name) VALUES ($1, 'descriptor-operator@autotest.local', 'Operator')

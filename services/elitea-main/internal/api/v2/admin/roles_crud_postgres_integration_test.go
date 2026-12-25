@@ -121,7 +121,7 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []objectids
 func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) int {
 	t.Helper()
 	ctx := context.Background()
-	var userID int
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&userID); err != nil {

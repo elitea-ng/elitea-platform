@@ -90,7 +90,7 @@ SELECT id, $2 FROM %s.application_versions WHERE application_id = $1`, schema, s
 	}
 }
 
-func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID int) {
+func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID objectids.UserID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

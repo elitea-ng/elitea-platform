@@ -21,7 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-func seedNotification(t *testing.T, pool *pgxpool.Pool, project any, user int, seen bool, meta string) int {
+func seedNotification(t *testing.T, pool *pgxpool.Pool, project any, user objectids.UserID, seen bool, meta string) int {
 	t.Helper()
 	var id int
 	if err := pool.QueryRow(context.Background(), `

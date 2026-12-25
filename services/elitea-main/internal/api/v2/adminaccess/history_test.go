@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -259,7 +260,7 @@ func TestOnlyAStandingReviewerSessionAsksForElevationReasonText(t *testing.T) {
 	sealed.CredentialKind = auth.CredentialKindSealed
 	token := browser
 	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "5"
-	holder := func(_ context.Context, userID int64, permission string) (bool, error) {
+	holder := func(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 		return userID == 1 && permission == registry.AccessBreakglassReview, nil
 	}
 	nobody := func(context.Context, int64, string) (bool, error) { return false, nil }

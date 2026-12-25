@@ -26,7 +26,7 @@ import (
 )
 
 // withMember attaches an authenticated principal owned by userID.
-func withMember(req *http.Request, userID int64) *http.Request {
+func withMember(req *http.Request, userID objectids.UserID) *http.Request {
 	user := platformauth.User{ID: strconv.FormatInt(userID, 10), UserID: strconv.FormatInt(userID, 10)}
 	return req.WithContext(platformauth.ContextWithUser(req.Context(), user))
 }
@@ -106,7 +106,7 @@ func TestSetBucketPermissions_StoresAndListsTheException(t *testing.T) {
 	var body struct {
 		Total int `json:"total"`
 		Rows  []struct {
-			UserID            int64               `json:"user_id"`
+			UserID            objectids.UserID    `json:"user_id"`
 			BucketPermissions map[string][]string `json:"bucket_permissions"`
 		} `json:"rows"`
 	}
@@ -248,7 +248,7 @@ func objectVerbs() []objectVerb {
 
 // serveObjectVerb runs one verb through the real object router and answers the
 // status code.
-func serveObjectVerb(t *testing.T, h *artifacts.Handler, verb objectVerb, userID int64) int {
+func serveObjectVerb(t *testing.T, h *artifacts.Handler, verb objectVerb, userID objectids.UserID) int {
 	t.Helper()
 	rr := httptest.NewRecorder()
 	newObjectTestRouter(h).ServeHTTP(rr, withMember(verb.request(t), userID))
@@ -393,7 +393,7 @@ func TestDeleteBucket_ReadOnlyMemberIsRefused(t *testing.T) {
 
 /* ── the bucket listing filter ────────────────────────────────────────── */
 
-func listedBucketNames(t *testing.T, h *artifacts.Handler, userID int64) []string {
+func listedBucketNames(t *testing.T, h *artifacts.Handler, userID objectids.UserID) []string {
 	t.Helper()
 	rr := httptest.NewRecorder()
 	newTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodGet, "/buckets/00000000-0000-0000-0000-000000000001", nil), userID))
@@ -537,7 +537,7 @@ func listACLUsers(t *testing.T, router chi.Router, req *http.Request) []int64 {
 	var body struct {
 		Total int `json:"total"`
 		Rows  []struct {
-			UserID int64 `json:"user_id"`
+			UserID objectids.UserID `json:"user_id"`
 		} `json:"rows"`
 	}
 	decodeJSON(t, rr.Body, &body)

@@ -93,7 +93,7 @@ func newThreadHarness(t *testing.T) (*harness, *fakeThreadRuns) {
 
 // seedThread writes a conversation the user participant `user` belongs to,
 // and answers its uuid.
-func seedThread(t *testing.T, h *harness, user int64) string {
+func seedThread(t *testing.T, h *harness, user objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	var conversationID objectids.ConversationID
@@ -599,7 +599,7 @@ func TestAGovernedThreadTargetNeedsTheVersionsAgent(t *testing.T) {
 }
 
 // removeFromThread drops the user's participant mapping from the thread.
-func removeFromThread(t *testing.T, h *harness, thread string, user int64) {
+func removeFromThread(t *testing.T, h *harness, thread string, user objectids.UserID) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 DELETE FROM %[1]s.chat_participant_mapping AS mapping

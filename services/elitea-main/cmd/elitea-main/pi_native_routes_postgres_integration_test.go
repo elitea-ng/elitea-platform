@@ -39,6 +39,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	deepwikiapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
@@ -287,7 +288,7 @@ func (f *piNativeFixture) exec(t *testing.T, statement string, args ...any) {
 }
 
 // issue registers a device of userID and returns its access token.
-func (f *piNativeFixture) issue(t *testing.T, userID int, lifetime time.Duration, revoked bool) string {
+func (f *piNativeFixture) issue(t *testing.T, userID objectids.UserID, lifetime time.Duration, revoked bool) string {
 	t.Helper()
 	opaque, err := nativeauth.NewOpaque()
 	if err != nil {

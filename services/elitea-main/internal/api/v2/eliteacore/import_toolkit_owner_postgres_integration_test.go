@@ -80,7 +80,7 @@ func TestToolkitImportStoresTheProjectAsOwnerAndTheCallerAsAuthor(t *testing.T) 
 	toolkitID := onlyImportedToolkitID(t, body)
 
 	var ownerID objectids.ProjectID
-	var authorID int
+	var authorID objectids.UserID
 	var name, toolkitType string
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id, name, type FROM %s.elitea_tools WHERE id = $1`,
@@ -145,7 +145,7 @@ func TestToolkitImportIgnoresAUserThisDeploymentDoesNotHold(t *testing.T) {
 	toolkitID := onlyImportedToolkitID(t, body)
 
 	var ownerID objectids.ProjectID
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id FROM %s.elitea_tools WHERE id = $1`,
 		tenantSchema(importProjectID)), toolkitID,
@@ -249,7 +249,7 @@ func TestImportPathWritesEveryTableItNames(t *testing.T) {
 	// And the toolkit the agent links to is owned by the destination project,
 	// not by the caller, even on the mixed agent-and-toolkit payload.
 	var ownerID objectids.ProjectID
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT owner_id, author_id FROM %s.elitea_tools WHERE name = 'corpus-toolkit'`, schema),
 	).Scan(&ownerID, &authorID); err != nil {

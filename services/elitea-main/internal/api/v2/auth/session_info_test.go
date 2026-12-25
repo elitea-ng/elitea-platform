@@ -31,12 +31,14 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // stubRow returns one prepared error or user id for Scan.
 type stubRow struct {
 	err    error
-	userID int64
+	userID objectids.UserID
 }
 
 func (r stubRow) Scan(dest ...any) error {

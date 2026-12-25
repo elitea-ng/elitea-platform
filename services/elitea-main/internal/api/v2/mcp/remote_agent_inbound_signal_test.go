@@ -42,7 +42,7 @@ func newSignalledInbound(t *testing.T, verifier AssertionVerifier, audit *remote
 	return inbound, signals
 }
 
-func requireOneRefusal(t *testing.T, signals *refusalSignalsStub, audit *remoteAuditStub, code, operation string, userID int64) RemoteAgentRefusal {
+func requireOneRefusal(t *testing.T, signals *refusalSignalsStub, audit *remoteAuditStub, code, operation string, userID objectids.UserID) RemoteAgentRefusal {
 	t.Helper()
 	if len(signals.got) != 1 || len(audit.events) != 1 {
 		t.Fatalf("signals %+v, audit events %d: want one of each", signals.got, len(audit.events))

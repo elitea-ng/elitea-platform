@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 )
 
@@ -30,7 +31,7 @@ func (f *fakeResponses) List(_ context.Context, activeOnly bool) ([]response.Vie
 	return f.views, nil
 }
 
-func (f *fakeResponses) End(_ context.Context, id, operatorID int64) (response.Response, error) {
+func (f *fakeResponses) End(_ context.Context, id int64, operatorID objectids.UserID) (response.Response, error) {
 	if f.endErr != nil {
 		return response.Response{}, f.endErr
 	}

@@ -70,7 +70,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 	codec, _ := NewResumeCursorCodec(vaultsealtest.Ring(bytes.Repeat([]byte{42}, 32)))
 	for _, test := range []struct {
 		name         string
-		actor        int64
+		actor        objectids.UserID
 		path, accept string
 		removed      bool
 		want         int

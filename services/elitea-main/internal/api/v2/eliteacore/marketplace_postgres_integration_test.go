@@ -60,7 +60,7 @@ func newMarketplaceHarness(t *testing.T) *marketplaceHarness {
 }
 
 // newRouter mounts the Marketplace and publish routes as the caller.
-func (h *marketplaceHarness) newRouter(userID int) chi.Router {
+func (h *marketplaceHarness) newRouter(userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -888,7 +888,7 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name'
 // like of the skill names.
 func skillTwin(n int) objectids.SkillID { return objectids.SkillIDFromTestNumber(uint64(n)) }
 
-func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID int) {
+func (h *marketplaceHarness) like(entityName string, entityID fmt.Stringer, userID objectids.UserID) {
 	h.t.Helper()
 	if _, err := h.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.social_likes (entity_name, entity_id, user_id, created_at) VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC')`,

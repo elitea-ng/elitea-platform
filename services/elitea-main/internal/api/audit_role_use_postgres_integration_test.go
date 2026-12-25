@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -43,7 +44,7 @@ type roleUseRow struct {
 	ActingRoles    []string
 	CredentialKind *string
 	ElevationID    *string
-	UserID         *int64
+	UserID         *objectids.UserID
 	StatusCode     *int32
 }
 

@@ -37,7 +37,7 @@ type suggestionView struct {
 
 // seedAuditRow writes one administration-mode audit row of user, ageDays
 // before now.
-func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user int64, method, route string, status int, ageDays int, administration bool) {
+func seedAuditRow(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, method, route string, status int, ageDays int, administration bool) {
 	t.Helper()
 	var acting any
 	if administration {

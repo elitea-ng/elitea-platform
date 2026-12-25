@@ -77,7 +77,7 @@ type webhookRow struct {
 	VersionID     objectids.ApplicationVersionID
 	TargetKind    string
 	Target        threadTarget
-	OwnerID       int64
+	OwnerID       objectids.UserID
 	State         string
 	AuthMode      string
 	Provider      string
@@ -91,7 +91,7 @@ type webhookRow struct {
 	AllowVariableOverrides bool
 	MandateID              *string
 	OnApprovalRequired     *string
-	CreatedBy              int64
+	CreatedBy              objectids.UserID
 	CreatedAt              time.Time
 	RotatedAt              *time.Time
 	RevokedAt              *time.Time
@@ -227,8 +227,8 @@ type webhookInput struct {
 	TargetKind    string
 	Target        threadTarget
 	// OwnerID is the member whose authority a run uses; CreatedBy made the row.
-	OwnerID   int64
-	CreatedBy int64
+	OwnerID   objectids.UserID
+	CreatedBy objectids.UserID
 	Mode      triggerAuthMode
 	// Secret is the secret the sender made. Empty means the platform makes one.
 	Secret string

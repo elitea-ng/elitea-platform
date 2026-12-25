@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -217,7 +218,7 @@ func (s *stack) seedUser(email string) int64 {
 
 // sessionCookie mints the legacy signed `elitea_session` cookie the real Auth
 // middleware verifies with SessionSecret.
-func sessionCookie(userID int64, email string) *http.Cookie {
+func sessionCookie(userID objectids.UserID, email string) *http.Cookie {
 	payload, _ := json.Marshal(map[string]any{
 		"uid": strconv.FormatInt(userID, 10), "email": email, "exp": time.Now().Add(time.Hour).Unix(),
 	})
@@ -293,14 +294,14 @@ var (
 
 // signIn runs authorize -> continue (signed in) -> consent -> allow and
 // returns the code from the app redirect.
-func (s *stack) signIn(userID int64, email string) string {
+func (s *stack) signIn(userID objectids.UserID, email string) string {
 	s.t.Helper()
 	return s.signInWith(userID, email, nil)
 }
 
 // signInWith is signIn with authorize parameters overridden (another
 // client_id and redirect_uri, a client_version).
-func (s *stack) signInWith(userID int64, email string, overrides map[string]string) string {
+func (s *stack) signInWith(userID objectids.UserID, email string, overrides map[string]string) string {
 	s.t.Helper()
 	start := s.do(http.MethodGet, authorizeQuery(overrides), nil)
 	if start.Code != http.StatusFound {

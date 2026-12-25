@@ -18,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
@@ -37,7 +38,7 @@ func summaryExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 }
 
 // plantSummaryCall writes one request-log row as the gateway does.
-func plantSummaryCall(t *testing.T, pool *pgxpool.Pool, project int, user int64, route string, status int, at time.Time, execution any) {
+func plantSummaryCall(t *testing.T, pool *pgxpool.Pool, project int, user objectids.UserID, route string, status int, at time.Time, execution any) {
 	t.Helper()
 	summaryExec(t, pool, `
 INSERT INTO gateway.llm_request_logs
@@ -49,7 +50,7 @@ VALUES ($1, $2, $3, $4, 'POST', $5::smallint, 200, 'openai', 'gpt-4o', 10, 10, $
 }
 
 // seedScheduleRun records an unattended run of actor in project 1.
-func seedScheduleRun(t *testing.T, pool *pgxpool.Pool, executionID string, actor int64, admitted time.Time) {
+func seedScheduleRun(t *testing.T, pool *pgxpool.Pool, executionID string, actor objectids.UserID, admitted time.Time) {
 	t.Helper()
 	summaryExec(t, pool, `
 INSERT INTO elitea_runtime.input_bundles
@@ -77,7 +78,7 @@ type summaryDay struct {
 	RunsWithModelCalls int64  `json:"runs_with_model_calls"`
 }
 
-func readSummary(t *testing.T, pool *pgxpool.Pool, user int64, from, to time.Time) (int, []summaryDay, map[string]any) {
+func readSummary(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, from, to time.Time) (int, []summaryDay, map[string]any) {
 	t.Helper()
 	router := userActivitySummaryRouter(eliteacore.NewHandler(pool))
 	target := fmt.Sprintf("%s?user_id=%d&date_from=%s&date_to=%s", userActivitySummaryPath, user,

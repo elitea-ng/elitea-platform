@@ -108,7 +108,7 @@ func TestInternalProjectContextExecutorRejectsInvalidRequestsBeforeInvocation(t 
 		name      string
 		ctx       context.Context
 		projectID int64
-		actorID   int64
+		actorID   objectids.UserID
 		operation internalProjectContextOperation
 	}{
 		{name: "nil context", projectID: 7, actorID: 41, operation: internalGetProjectContext},

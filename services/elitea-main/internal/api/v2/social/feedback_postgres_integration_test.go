@@ -308,7 +308,7 @@ ORDER BY id`)
 	defer rows.Close()
 
 	type feedbackRow struct {
-		userID      int64
+		userID      objectids.UserID
 		referrer    *string
 		description string
 		rating      int
@@ -420,7 +420,7 @@ VALUES (91, 'feedback-token-91', NULL, 41, 'feedback-integration')`); err != nil
 	seedProjectRole(t, pool, nine, 301, "admin", "models.social.feedbacks.create")
 	for _, grant := range []struct {
 		project objectids.ProjectID
-		user    int64
+		user    objectids.UserID
 		role    int
 	}{
 		{seven, 41, 101}, {seven, 42, 102}, {seven, 43, 103}, {seven, 44, 104}, {seven, 45, 105},

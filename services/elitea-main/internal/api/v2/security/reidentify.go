@@ -44,7 +44,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -145,9 +144,9 @@ func (s SignalSubjects) surrogate(role string) string {
 // account no longer exists (an erasure-pending person: the account was
 // deleted and the mapping kept for a hold).
 type Person struct {
-	UserID      int64   `json:"user_id"`
-	DisplayName *string `json:"display_name"`
-	Email       *string `json:"email"`
+	UserID      objectids.UserID `json:"user_id"`
+	DisplayName *string          `json:"display_name"`
+	Email       *string          `json:"email"`
 }
 
 // Resolution is what the store found for a surrogate.
@@ -160,7 +159,7 @@ type Resolution struct {
 
 // Reidentification is the audit record of one attempt: never the person.
 type Reidentification struct {
-	ResolverID int64
+	ResolverID objectids.UserID
 	Signal     SignalSubjects
 	Role       string
 	ReasonCode string
@@ -225,7 +224,7 @@ func (h *ReidentifyHandler) Reidentify(w http.ResponseWriter, r *http.Request) {
 	// guard refuses a principal that names no owning user (a service token).
 	principal, _ := auth.UserFromContext(r.Context())
 	resolver, ok := principal.OwningUserID()
-	if !ok || resolver <= 0 || resolver > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "re-identification needs a signed-in user")
 		return
 	}

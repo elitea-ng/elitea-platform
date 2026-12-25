@@ -32,7 +32,7 @@ type entraStore struct {
 	revoked   []string
 }
 
-func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
+func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user objectids.UserID) (delegationstore.Requirement, error) {
 	s.reads++
 	if reference != entraRef || project != objectids.ProjectIDFromTestNumber(7) || user != 11 {
 		return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound

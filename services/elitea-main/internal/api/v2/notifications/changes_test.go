@@ -22,7 +22,7 @@ type changesStoreStub struct {
 	cerr  error
 }
 
-func (stub *changesStoreStub) ListChanges(_ context.Context, userID int64, raw string, limit int) (notificationapp.Changes, error) {
+func (stub *changesStoreStub) ListChanges(_ context.Context, userID objectids.UserID, raw string, limit int) (notificationapp.Changes, error) {
 	stub.userID, stub.raw, stub.limit = userID, raw, limit
 	return stub.page, stub.cerr
 }

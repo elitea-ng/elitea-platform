@@ -205,8 +205,8 @@ type auditSinkView struct {
 	LagSeconds     *int64             `json:"lag_seconds"`
 	BacklogStreams []auditSinkBacklog `json:"backlog_streams"`
 	Version        int64              `json:"version"`
-	CreatedBy      *int64             `json:"created_by"`
-	UpdatedBy      *int64             `json:"updated_by"`
+	CreatedBy      *objectids.UserID  `json:"created_by"`
+	UpdatedBy      *objectids.UserID  `json:"updated_by"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 }

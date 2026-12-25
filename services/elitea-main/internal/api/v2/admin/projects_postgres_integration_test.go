@@ -59,7 +59,7 @@ type adminProjectRow struct {
 	ID            objectids.ProjectID `json:"id"`
 	Name          string              `json:"name"`
 	ProjectName   string              `json:"project_name"`
-	OwnerID       int                 `json:"owner_id"`
+	OwnerID       objectids.UserID    `json:"owner_id"`
 	OwnerName     string              `json:"owner_name"`
 	AdminName     string              `json:"admin_name"`
 	AdminNames    []string            `json:"admin_names"`

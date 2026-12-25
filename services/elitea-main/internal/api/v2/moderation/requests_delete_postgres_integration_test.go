@@ -77,7 +77,7 @@ func gatedDeleteRouter(
 // the RESOLVED identity. A resolver that answered a different id would leave
 // the withdraw looking for rows nobody filed, and the test would read as a
 // broken delete rather than as a harness that renamed the caller.
-func grantingResolverForUser(userID int64, permissions ...string) permissionResolverFunc {
+func grantingResolverForUser(userID objectids.UserID, permissions ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{UserID: userID, Permissions: permissions}, nil
 	}
@@ -231,7 +231,7 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 	if rows := countEntityRows(t, pool, "wikis_Wikis"); rows != 1 {
 		t.Fatalf("%d wikis_Wikis rows left, want 1 — grace's project-2 row must survive", rows)
 	}
-	var owner int64
+	var owner objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT user_id FROM centry.moderation_state WHERE entity_id = 'wikis_Wikis'`).
 		Scan(&owner); err != nil {

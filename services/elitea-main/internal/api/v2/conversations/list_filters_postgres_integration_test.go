@@ -43,7 +43,7 @@ func toolkitText(n uint64) string { return objectids.ToolkitIDFromTestNumber(n).
 
 // seedConversation inserts one row with the meta document the wiki chat store
 // writes, so the filters are exercised against the shape they will meet.
-func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, author int, meta map[string]any) {
+func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, author objectids.UserID, meta map[string]any) {
 	t.Helper()
 	encoded, err := json.Marshal(meta)
 	if err != nil {

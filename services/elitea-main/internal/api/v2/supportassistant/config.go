@@ -44,9 +44,9 @@ type ConfigResponse struct {
 
 // ConfigUser is the caller's identity as the widget renders it.
 type ConfigUser struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Avatar string `json:"avatar"`
+	ID     objectids.UserID `json:"id"`
+	Name   string           `json:"name"`
+	Avatar string           `json:"avatar"`
 }
 
 // disabledConfig is the answer for every deployment that cannot serve the
@@ -111,7 +111,7 @@ func (h *Handler) Config(w http.ResponseWriter, r *http.Request) {
 // A missing row, a NULL and a failed query are all the empty string: an avatar
 // is decoration, and no failure to find one should cost the caller their support
 // widget. The reference makes the same judgement.
-func (s *store) avatar(ctx context.Context, userID int64) string {
+func (s *store) avatar(ctx context.Context, userID objectids.UserID) string {
 	if s.pool == nil {
 		return ""
 	}

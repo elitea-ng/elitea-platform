@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -29,7 +30,7 @@ func decodeUsersWrite(t *testing.T, payload []byte, target any) {
 	}
 }
 
-func provisionalMemberships(t *testing.T, pool *pgxpool.Pool, userID int) int {
+func provisionalMemberships(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(), `
@@ -43,7 +44,7 @@ WHERE kind = 'membership' AND user_id = $1 AND project_id = $2`, userID, usersWr
 // provisionalEvents are the `after` sets, comma-joined, of the
 // admin.access.changed events of kind with the source `provisional` whose
 // subject is userID.
-func provisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID int) []string {
+func provisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT COALESCE(string_agg(name, ',' ORDER BY ordinality), '')
@@ -65,7 +66,7 @@ GROUP BY outbox.seq ORDER BY outbox.seq`, kind, strconv.Itoa(userID))
 	return events
 }
 
-func expectProvisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID int, want ...string) {
+func expectProvisionalEvents(t *testing.T, pool *pgxpool.Pool, kind string, userID objectids.UserID, want ...string) {
 	t.Helper()
 	if got := provisionalEvents(t, pool, kind, userID); !slices.Equal(got, want) {
 		t.Fatalf("the provisional %s events of %d = %q, want %q", kind, userID, got, want)

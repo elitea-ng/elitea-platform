@@ -17,10 +17,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
-func userSuspend(userID int) string {
+func userSuspend(userID objectids.UserID) string {
 	return fmt.Sprintf("/u/admin/user_suspend/administration/%d", userID)
 }
 

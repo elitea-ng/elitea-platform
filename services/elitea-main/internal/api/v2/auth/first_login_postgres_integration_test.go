@@ -33,6 +33,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
@@ -279,7 +280,7 @@ func atoiUserID(t *testing.T, id string) int {
 }
 
 // administrationRoles is what the administration mode says this account is.
-func administrationRoles(t *testing.T, pool *pgxpool.Pool, userID int) []string {
+func administrationRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT role.name
@@ -307,7 +308,7 @@ type ownedToken struct {
 	expires bool
 }
 
-func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID int) []ownedToken {
+func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []ownedToken {
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL

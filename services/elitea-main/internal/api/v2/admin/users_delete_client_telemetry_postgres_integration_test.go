@@ -33,7 +33,7 @@ func seedClientReports(t *testing.T, window *repos.ClientTelemetryRecent, userID
 	}
 }
 
-func clientReportsOf(t *testing.T, pool *pgxpool.Pool, userID int) int {
+func clientReportsOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),

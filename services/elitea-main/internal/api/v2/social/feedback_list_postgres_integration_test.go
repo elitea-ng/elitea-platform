@@ -111,7 +111,7 @@ type feedbackListBody struct {
 	Total int64 `json:"total"`
 	Rows  []struct {
 		ID          int64                `json:"id"`
-		UserID      int64                `json:"user_id"`
+		UserID      objectids.UserID     `json:"user_id"`
 		ProjectID   *objectids.ProjectID `json:"project_id"`
 		Referrer    *string              `json:"referrer"`
 		Description string               `json:"description"`
@@ -142,7 +142,7 @@ func feedbackDescriptions(body feedbackListBody) string {
 	return strings.Join(descriptions, ",")
 }
 
-func seedFeedbackRow(t *testing.T, pool *pgxpool.Pool, userID int, projectID any, description string, createdAt string) {
+func seedFeedbackRow(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, projectID any, description string, createdAt string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.social_feedbacks (user_id, project_id, description, rating, created_at)

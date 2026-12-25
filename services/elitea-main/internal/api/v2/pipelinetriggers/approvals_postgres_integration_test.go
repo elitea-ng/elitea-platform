@@ -110,7 +110,7 @@ func TestTriggerRunSnapshotsItsOnApprovalRequired(t *testing.T) {
 	}
 	var origin, action string
 	var version objectids.ApplicationVersionID
-	var owner int64
+	var owner objectids.UserID
 	if err := h.pool.QueryRow(context.Background(), `
 SELECT trigger_origin, version_id, owner_user_id, on_approval_required
 FROM elitea_runtime.unattended_run_policies WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid`,

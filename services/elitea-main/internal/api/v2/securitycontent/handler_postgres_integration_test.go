@@ -243,7 +243,7 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 		t.Fatalf("the audit event: %+v", events[0])
 	}
 	var stored bool
-	var author int64
+	var author objectids.UserID
 	if err := pool.QueryRow(context.Background(), `SELECT excerpt_enabled, updated_by FROM elitea_runtime.security_signal_project_content WHERE project_id = $1`, p7).Scan(&stored, &author); err != nil || !stored || author != 41 {
 		t.Fatalf("the row: %v %d %v", stored, author, err)
 	}

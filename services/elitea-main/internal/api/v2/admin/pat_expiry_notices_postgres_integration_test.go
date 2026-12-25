@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -46,7 +47,7 @@ type patExpiryRunResult struct {
 }
 
 type patExpiryNotificationRow struct {
-	UserID    int64
+	UserID    objectids.UserID
 	EventType string
 	Meta      map[string]any
 }

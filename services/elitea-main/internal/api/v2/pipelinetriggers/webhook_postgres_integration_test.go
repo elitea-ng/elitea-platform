@@ -65,7 +65,7 @@ var (
 // webhookSeed is one webhook on a fresh pipeline version.
 type webhookSeed struct {
 	name               string
-	owner              int64
+	owner              objectids.UserID
 	authMode           string
 	kind               string
 	onApprovalRequired string
@@ -642,7 +642,7 @@ func notices(t *testing.T, h *harness) map[int64]int {
 	defer rows.Close()
 	got := map[int64]int{}
 	for rows.Next() {
-		var user int64
+		var user objectids.UserID
 		if err := rows.Scan(&user); err != nil {
 			t.Fatal(err)
 		}

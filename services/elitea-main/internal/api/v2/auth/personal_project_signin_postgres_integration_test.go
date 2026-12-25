@@ -111,7 +111,7 @@ func TestEightConcurrentFirstSignInsGetEightPersonalProjects(t *testing.T) {
 		var owned int
 		for rows.Next() {
 			var projectID objectids.ProjectID
-			var ownerID int64
+			var ownerID objectids.UserID
 			var created bool
 			require.NoError(t, rows.Scan(&projectID, &ownerID, &created))
 			require.Equal(t, userID, ownerID, "%s is owned by user %d, not by %s", name, ownerID, email)
@@ -188,7 +188,7 @@ type neverFinishingEnsurer struct {
 	calls int
 }
 
-func (e *neverFinishingEnsurer) EnsureAsync(userID int64) { _ = e.EnsureStarted(userID) }
+func (e *neverFinishingEnsurer) EnsureAsync(userID objectids.UserID) { _ = e.EnsureStarted(userID) }
 
 func (e *neverFinishingEnsurer) EnsureStarted(int64) <-chan struct{} {
 	e.mu.Lock()
@@ -393,7 +393,7 @@ func signedInAccounts(t *testing.T, pool *pgxpool.Pool, want int) map[string]int
 	require.NoError(t, err)
 	accounts := map[string]int64{}
 	for rows.Next() {
-		var userID int64
+		var userID objectids.UserID
 		var email string
 		require.NoError(t, rows.Scan(&userID, &email))
 		accounts[email] = userID

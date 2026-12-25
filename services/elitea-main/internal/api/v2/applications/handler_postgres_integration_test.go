@@ -181,7 +181,7 @@ func TestHandlerPostgres_CreateStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var ownerID objectids.ProjectID
-	var authorID int64
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 		SELECT a.owner_id, v.author_id
 		FROM p_00000000000000000000000000000001.applications a JOIN p_00000000000000000000000000000001.application_versions v ON v.application_id = a.id
@@ -397,7 +397,7 @@ VALUES ($3, 'agent', $1::uuid, $2, $4, decode(repeat('ab', 32), 'hex'), 'install
 		t.Fatalf("delete = %d %s, want 204", recorder.Code, recorder.Body.String())
 	}
 	var dismissed bool
-	var by *int64
+	var by *objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT dismissed_at IS NOT NULL, dismissed_by FROM elitea_marketplace.installs
 WHERE project_id = $2 AND entity_id = $1::uuid`, applicationID, dbtest.DefaultProject).Scan(&dismissed, &by); err != nil {
 		t.Fatal(err)

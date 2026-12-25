@@ -315,7 +315,7 @@ type fakeSuspender struct {
 	calls []string
 }
 
-func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
+func (f *fakeSuspender) SuspendAgent(_ context.Context, actor objectids.UserID, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, project.String()+"/"+app.String()+"/"+reason)

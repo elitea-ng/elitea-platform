@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -53,7 +54,7 @@ func adminRoleAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	return id
 }
 
-func heldAdministrationRoles(t *testing.T, pool *pgxpool.Pool, userID int64) []string {
+func heldAdministrationRoles(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	roles, err := adminaccess.UserCentralRoles(t.Context(), pool, int(userID), adminaccess.ModeAdministration)
 	if err != nil {
@@ -62,7 +63,7 @@ func heldAdministrationRoles(t *testing.T, pool *pgxpool.Pool, userID int64) []s
 	return roles
 }
 
-func operatorHistory(t *testing.T, pool *pgxpool.Pool, userID int64) []string {
+func operatorHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
 SELECT action || ':' || role_name FROM elitea_auth.admin_role_grants

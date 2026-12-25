@@ -44,6 +44,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -122,7 +123,7 @@ SELECT EXISTS (
 	}
 }
 
-func newMemberWriteRouter(pool *pgxpool.Pool, userID int) http.Handler {
+func newMemberWriteRouter(pool *pgxpool.Pool, userID objectids.UserID) http.Handler {
 	id := fmt.Sprintf("%d", userID)
 	user := auth.User{ID: id, UserID: id, Email: "f1-" + id + "@autotest.local"}
 	// The admin panel's caller is a browser session, and since ADR-0059 R1.2a

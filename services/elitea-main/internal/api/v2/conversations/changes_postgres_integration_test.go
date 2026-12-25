@@ -40,7 +40,7 @@ var seedCounter atomic.Uint64
 
 // seedChat creates a conversation authored by `author` with each of `users` as
 // a user participant, and returns its id.
-func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, author int, users ...int) objectids.ConversationID {
+func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, author objectids.UserID, users ...int) objectids.ConversationID {
 	t.Helper()
 	ctx := context.Background()
 	id := objectids.ConversationIDFromTestNumber(1000 + seedCounter.Add(1))
@@ -408,7 +408,7 @@ func TestConversationDeltaPrivateThenDeletedWhileOffline(t *testing.T) {
 
 // grantProjectAdmin installs the minimal role projection chatauthority reads
 // and makes user an admin of project 1 (or withdraws it).
-func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
+func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, admin bool) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `

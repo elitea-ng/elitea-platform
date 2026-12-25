@@ -56,9 +56,9 @@ type Repository interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleRecord, error)
 	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error)
 	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.DBActionRuleName, error)
-	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID int64, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
-	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
-	Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	LookupConfigurationTarget(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, configurationID int32, dialect string) (repos.DBActionConfigurationTarget, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule dbaction.Rule, expectedRevision int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -190,22 +190,22 @@ type writeRequest struct {
 // rule existence for updates, and egress-checks the referenced SQL configuration's
 // host/port. Returns the validated target so Create/Update can verify inside the
 // FOR SHARE lock that no drift occurred.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID int64) (dbaction.Rule, *int64, int64, repos.DBActionConfigurationTarget, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID int64) (dbaction.Rule, *int64, objectids.UserID, repos.DBActionConfigurationTarget, bool) {
 	var zeroTarget repos.DBActionConfigurationTarget
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
 	if !ok {
 		apierr.Write(w, apierr.Forbidden("a DB action rule write needs a user principal"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if h.guard == nil {
 		apierr.Write(w, apierr.BadRequest("this deployment cannot validate DB action rule destinations; contact an administrator"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	body, err := decode(w, r)
 	if err != nil {
 		apierr.Write(w, err)
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	for _, required := range []struct {
 		field   string
@@ -216,7 +216,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	} {
 		if required.missing {
 			apierr.Write(w, apierr.BadRequest("DB action rule "+required.field+" is required"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
 	markerTable := ""
@@ -236,26 +236,26 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 	}
 	if rule.Mode == dbaction.ModeWrite && explicitEmptyMarker {
 		apierr.Write(w, apierr.BadRequest("DB action rule marker_table is required when mode is write"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	rule.Normalize()
 	if err := rule.Validate(); err != nil {
 		apierr.Write(w, ruleRefusal(err))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if updateRuleID > 0 && (body.Revision == nil || *body.Revision <= 0) {
 		apierr.Write(w, apierr.BadRequest("DB action rule revision is required: send the revision you read"))
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if rule.ConfigurationID > 0 {
 		if h.resolver == nil {
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 		resolution, err := h.resolver.ResolvePermissions(r.Context(), user, auth.PermissionModeDefault, projectID.String())
 		if err != nil || !slices.Contains(resolution.Permissions, permissionConfigurationDetails) {
 			apierr.Write(w, apierr.Forbidden("a DB action rule referencing a configuration requires configuration access"))
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
 	if updateRuleID > 0 {
@@ -264,13 +264,13 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		// answer the same 404 without probing external destinations.
 		if _, err := h.repo.Get(r.Context(), projectID, updateRuleID); err != nil {
 			h.fail(w, r, "update", err)
-			return dbaction.Rule{}, nil, 0, zeroTarget, false
+			return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 		}
 	}
 	target, err := h.repo.LookupConfigurationTarget(r.Context(), projectID, actorID, rule.ConfigurationID, rule.Dialect)
 	if err != nil {
 		h.fail(w, r, "lookup configuration", err)
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	if err := h.guard.ValidateHostPort(r.Context(), target.Host, target.Port); err != nil {
 		// Never echo the resolved host or IP: prevents turning rule writes into
@@ -280,7 +280,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		} else {
 			h.fail(w, r, "check destination", err)
 		}
-		return dbaction.Rule{}, nil, 0, zeroTarget, false
+		return dbaction.Rule{}, nil, objectids.UserID{}, zeroTarget, false
 	}
 	return rule, body.Revision, actorID, target, true
 }

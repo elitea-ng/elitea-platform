@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type userDetailRepo struct {
@@ -19,7 +21,7 @@ type userDetailRepo struct {
 	asked  *int64
 }
 
-func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, userID int64) (domain.UserDetail, error) {
+func (r userDetailRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, userID objectids.UserID) (domain.UserDetail, error) {
 	if r.asked != nil {
 		*r.asked = userID
 	}

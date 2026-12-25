@@ -93,7 +93,7 @@ func (j *workforceJourney) wizardHire(version string, mode string, proposal int6
 	return j.wizardHireAs(11, version, mode, proposal)
 }
 
-func (j *workforceJourney) wizardHireAs(user int, version string, mode string, proposal int64) (int, map[string]any) {
+func (j *workforceJourney) wizardHireAs(user objectids.UserID, version string, mode string, proposal int64) (int, map[string]any) {
 	j.t.Helper()
 	body := map[string]any{"listing_id": j.listing, "version_id": version, "mode": mode}
 	if proposal > 0 {
@@ -140,7 +140,7 @@ func (j *workforceJourney) setPolicy(actor repos.WorkforceActor, mutate func(*ag
 	}
 }
 
-func (j *workforceJourney) proposalRow(id int64) (kind, status string, decidedBy *int64, applied map[string]any) {
+func (j *workforceJourney) proposalRow(id int64) (kind, status string, decidedBy *objectids.UserID, applied map[string]any) {
 	j.t.Helper()
 	var raw []byte
 	if err := j.pool.QueryRow(context.Background(), `
@@ -588,7 +588,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	}
 
 	// A report that did not originate from the agent's own proposal is refused.
-	url := func(user int, listing int64, body any) (int, map[string]any) {
+	url := func(user objectids.UserID, listing int64, body any) (int, map[string]any) {
 		return j.do(j.router(user), http.MethodPost, fmt.Sprintf("/elitea_core/marketplace_feedback_report/prompt_lib/00000000-0000-0000-0000-000000000003/%d", listing), body)
 	}
 	if status, body := url(11, j.listingN, map[string]any{"hired_agent_id": app, "agent_id": j.mgr, "outcome": "dismissed", "stage": "retire", "text": "Forged."}); status != http.StatusBadRequest || body["code"] != "proposal_required" {
@@ -618,7 +618,7 @@ FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1`, report).Scan(&ki
 	}
 	var (
 		authorKind, label, text, outcome, reportStage string
-		approver                                      int64
+		approver                                      objectids.UserID
 		agentID, entity                               objectids.ApplicationID
 		project                                       objectids.ProjectID
 	)
@@ -711,7 +711,7 @@ func TestAutoFeedbackPublishesWhenTheStageIsApplied(t *testing.T) {
 	}
 	var (
 		authorKind, label string
-		approver          int64
+		approver          objectids.UserID
 		agentID           objectids.ApplicationID
 	)
 	if err := j.pool.QueryRow(ctx, `

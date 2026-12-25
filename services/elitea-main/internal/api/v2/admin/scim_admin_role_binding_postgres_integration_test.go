@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -33,7 +34,7 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('r44-member@corp.example', 'Member') RETURNING id`).Scan(&member))
 	for _, pair := range []struct {
-		user int
+		user objectids.UserID
 		role string
 	}{{root, "super_admin"}, {member, "project_administrator"}} {
 		_, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user_role (user_id, role_id)
@@ -103,7 +104,7 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 
 	// A caller the role rules refuse gets that refusal, not the bindings
 	// (review finding 8).
-	var operator int
+	var operator objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ('r44-operator@corp.example', 'Operator') RETURNING id`).Scan(&operator))
 	for _, statement := range []string{

@@ -151,7 +151,7 @@ func enableConfiguredAssistant(t *testing.T, pool *pgxpool.Pool) {
 // grantingResolver admits the caller. The permission model is not what these
 // tests are about — reusing `models.chat.*` is settled and covered by the unit
 // tests — so the gate is satisfied rather than re-proved here.
-type grantingResolver struct{ userID int64 }
+type grantingResolver struct{ userID objectids.UserID }
 
 func (g grantingResolver) ResolvePermissions(
 	_ context.Context, _ auth.User, _ string, _ string,
@@ -499,7 +499,7 @@ var _ storage.ObjectStore = (*fakeObjectStore)(nil)
 
 // call drives one request through the whole route chain, as the browser does.
 func (h *supportHarness) call(
-	t *testing.T, userID int64, method, path, body string,
+	t *testing.T, userID objectids.UserID, method, path, body string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
@@ -518,7 +518,7 @@ func (h *supportHarness) call(
 
 // createConversation opens one support conversation through the route and
 // returns its UUID.
-func (h *supportHarness) createConversation(t *testing.T, userID int64) string {
+func (h *supportHarness) createConversation(t *testing.T, userID objectids.UserID) string {
 	t.Helper()
 	recorder := h.call(t, userID, http.MethodPost, "/conversations/", `{}`)
 	if recorder.Code != http.StatusCreated {
@@ -538,7 +538,7 @@ func (h *supportHarness) createConversation(t *testing.T, userID int64) string {
 // non-chunked branch: no file_id/chunk_index/total_chunks fields), returning
 // the filepath the SAME way the composer's own upload response does.
 func (h *supportHarness) uploadAttachment(
-	t *testing.T, userID int64, conversationUUID, filename, content string,
+	t *testing.T, userID objectids.UserID, conversationUUID, filename, content string,
 ) (filepath string, fileSize int64) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -581,7 +581,7 @@ func (h *supportHarness) uploadAttachment(
 // attachmentDownload.helpers.ts's parseAttachmentFilepath does, and the
 // route pattern (`/attachments/{bucket}/*`) makes that split unnecessary
 // here: the trimmed filepath IS the URL tail.
-func (h *supportHarness) downloadAttachment(t *testing.T, userID int64, filepath string) *httptest.ResponseRecorder {
+func (h *supportHarness) downloadAttachment(t *testing.T, userID objectids.UserID, filepath string) *httptest.ResponseRecorder {
 	t.Helper()
 	return h.downloadAttachmentVia(t, h.routes, userID, filepath)
 }
@@ -591,7 +591,7 @@ func (h *supportHarness) downloadAttachment(t *testing.T, userID int64, filepath
 // rewrites identity from the resolution, so a stranger needs its own
 // Handler; see routesAs's own doc comment).
 func (h *supportHarness) downloadAttachmentVia(
-	t *testing.T, routes http.Handler, userID int64, filepath string,
+	t *testing.T, routes http.Handler, userID objectids.UserID, filepath string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/attachments/"+strings.TrimPrefix(filepath, "/"), nil)
@@ -1201,7 +1201,7 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 		t.Fatalf("the project was provisioned %d times, want 1", provisioner.calls)
 	}
 	// The system user is created by the bootstrap, and is the project's owner.
-	var owner int64
+	var owner objectids.UserID
 	if err := harness.pool.QueryRow(context.Background(),
 		`SELECT id FROM auth_core__user WHERE email = $1`, SystemUserEmail).Scan(&owner); err != nil {
 		t.Fatalf("the system user was not created: %v", err)
@@ -1252,7 +1252,7 @@ func mustConversationsRepo(t *testing.T, pool *pgxpool.Pool) *repos.Conversation
 // rewrites the request's identity from the resolution (see
 // TestSupportHistoryIsScopedToItsAuthor's own comment): one harness can only
 // ever "be" the one user its resolver names.
-func (h *supportHarness) routesAs(t *testing.T, userID int64) http.Handler {
+func (h *supportHarness) routesAs(t *testing.T, userID objectids.UserID) http.Handler {
 	t.Helper()
 	return NewHandler(h.pool,
 		WithChatStore(mustConversationsRepo(t, h.pool)),
@@ -1277,13 +1277,13 @@ func (h *supportHarness) participants(t *testing.T, conversationUUID string) []c
 // seedBrokenConversation writes the exact rows the shipped code left behind:
 // a support conversation, an application participant, an EMPTY entity_settings
 // mapping, and no author participant.
-func (h *supportHarness) seedBrokenConversation(t *testing.T, userID int64) string {
+func (h *supportHarness) seedBrokenConversation(t *testing.T, userID objectids.UserID) string {
 	t.Helper()
 	return h.seedBrokenConversationWithSettings(t, userID, `{}`)
 }
 
 func (h *supportHarness) seedBrokenConversationWithSettings(
-	t *testing.T, userID int64, entitySettings string,
+	t *testing.T, userID objectids.UserID, entitySettings string,
 ) string {
 	t.Helper()
 	var conversationUUID string
@@ -1311,7 +1311,7 @@ SELECT conversation.id::text FROM conversation, mapping LIMIT 1`,
 	return conversationUUID
 }
 
-func hasUserParticipant(participants []conversations.Participant, userID int64) bool {
+func hasUserParticipant(participants []conversations.Participant, userID objectids.UserID) bool {
 	for _, participant := range participants {
 		if participant.EntityName == userEntityName && metaInt(participant.EntityMeta, "id") == userID {
 			return true
@@ -1341,7 +1341,7 @@ type countingProvisioner struct {
 	pool      *pgxpool.Pool
 	projectID objectids.ProjectID
 	calls     int
-	ownerID   int64
+	ownerID   objectids.UserID
 }
 
 func (p *countingProvisioner) Provision(

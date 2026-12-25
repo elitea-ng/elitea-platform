@@ -13,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // TestPrincipalNameIsNotDerivedFromTokenName is a source-level gate, not a
@@ -496,7 +498,7 @@ FROM public.auth_core__token AS token;
 
 type GetActivePATPrincipalByUUIDRow struct {
 	TokenID   int32
-	UserID    int32
+	UserID    objectids.UserID
 	Email     string
 	ProjectID *int32
 }
@@ -506,7 +508,7 @@ type GetActivePATPrincipalByUUIDRow struct {
 type GetActivePATPrincipalByUUIDRow struct {
 	TokenID   int32
 	Name      string
-	UserID    int32
+	UserID    objectids.UserID
 }
 `
 	cleanValidator = `package authsvc

@@ -60,7 +60,7 @@ const (
 // Store is *repos.ChatTemplates.
 type Store interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]chattemplates.Stored, error)
-	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, template chattemplates.Template) (chattemplates.Stored, error)
 	Update(ctx context.Context, projectID objectids.ProjectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error)
 	Delete(ctx context.Context, projectID objectids.ProjectID, templateID int64) error
 }
@@ -257,12 +257,12 @@ func (h *Handler) readBody(w http.ResponseWriter, r *http.Request, projectID obj
 	return template, true
 }
 
-func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func actor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }

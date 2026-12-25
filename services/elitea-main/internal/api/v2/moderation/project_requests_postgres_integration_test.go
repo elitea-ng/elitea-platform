@@ -214,7 +214,7 @@ func projectRow(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) (name 
 	return name, true
 }
 
-func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) bool {
+func isProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) bool {
 	t.Helper()
 	var exists bool
 	err := pool.QueryRow(context.Background(), `
@@ -244,7 +244,7 @@ func countProjectsNamed(t *testing.T, pool *pgxpool.Pool, name string) int {
 func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID int64 = 90001
+	const userID objectids.UserID = 90001
 	seedUser(t, pool, userID, "requester-scope@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID), Email: "requester-scope@example.com"}
 	router := projectRequestRouter(handler, principal)
@@ -306,7 +306,7 @@ func TestProjectRequestIsScopedToTheRequestersPersonalProject(t *testing.T) {
 func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const userID int64 = 90002
+	const userID objectids.UserID = 90002
 	seedUser(t, pool, userID, "requester-empty@example.com")
 	principal := auth.User{ID: fmt.Sprint(userID), UserID: fmt.Sprint(userID)}
 	router := projectRequestRouter(handler, principal)
@@ -326,8 +326,8 @@ func TestProjectRequestRefusesAnEmptyNameOrDescription(t *testing.T) {
 func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90011
-	const operatorID int64 = 90012
+	const requesterID objectids.UserID = 90011
+	const operatorID objectids.UserID = 90012
 	seedUser(t, pool, requesterID, "requester-reserved@example.com")
 	seedUser(t, pool, operatorID, "operator-reserved@example.com")
 	requester := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)})
@@ -374,8 +374,8 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90101
-	const operatorID int64 = 90102
+	const requesterID objectids.UserID = 90101
+	const operatorID objectids.UserID = 90102
 	seedUser(t, pool, requesterID, "requester-approve@example.com")
 	seedUser(t, pool, operatorID, "operator-approve@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -444,8 +444,8 @@ func TestApprovingAProjectRequestProvisionsTheProjectWithTheRequesterAsAdmin(t *
 func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90401
-	const operatorID int64 = 90402
+	const requesterID objectids.UserID = 90401
+	const operatorID objectids.UserID = 90402
 	seedUser(t, pool, requesterID, "requester-queue@example.com")
 	seedUser(t, pool, operatorID, "operator-queue@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -507,8 +507,8 @@ func TestAdminQueueSurfacesTheCreatedProjectID(t *testing.T) {
 func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90201
-	const operatorID int64 = 90202
+	const requesterID objectids.UserID = 90201
+	const operatorID objectids.UserID = 90202
 	seedUser(t, pool, requesterID, "requester-reject@example.com")
 	seedUser(t, pool, operatorID, "operator-reject@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}
@@ -560,8 +560,8 @@ func TestRejectingAProjectRequestProvisionsNothing(t *testing.T) {
 func TestApprovingAProjectRequestTwiceProvisionsOnlyOnce(t *testing.T) {
 	pool := newProjectRequestPool(t)
 	handler := newProjectRequestHandler(t, pool)
-	const requesterID int64 = 90301
-	const operatorID int64 = 90302
+	const requesterID objectids.UserID = 90301
+	const operatorID objectids.UserID = 90302
 	seedUser(t, pool, requesterID, "requester-twice@example.com")
 	seedUser(t, pool, operatorID, "operator-twice@example.com")
 	requester := auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)}

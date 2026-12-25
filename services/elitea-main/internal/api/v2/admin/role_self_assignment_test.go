@@ -24,6 +24,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -32,7 +33,7 @@ const (
 	modesAssign = "/o/admin/modes/administration"
 )
 
-func modesRemove(userID int, role string) string {
+func modesRemove(userID objectids.UserID, role string) string {
 	return fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:%s", userID, role)
 }
 

@@ -35,7 +35,7 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type bulkInviteResultBody struct {
-	UserID      int64               `json:"user_id"`
+	UserID      objectids.UserID    `json:"user_id"`
 	UserEmail   string              `json:"user_email"`
 	ProjectID   objectids.ProjectID `json:"project_id"`
 	ProjectName string              `json:"project_name"`
@@ -54,7 +54,7 @@ type bulkInviteSummaryBody struct {
 	Results   []bulkInviteResultBody `json:"results"`
 }
 
-func (b bulkInviteSummaryBody) outcomeFor(t *testing.T, userID int64, projectID objectids.ProjectID) bulkInviteResultBody {
+func (b bulkInviteSummaryBody) outcomeFor(t *testing.T, userID objectids.UserID, projectID objectids.ProjectID) bulkInviteResultBody {
 	t.Helper()
 	for _, result := range b.Results {
 		if result.UserID == userID && result.ProjectID == projectID {
@@ -110,7 +110,7 @@ func newBulkInviteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, int64, i
 
 // storedRoleNames reads the membership table directly. This is the assertion a
 // route that answers 200 and writes nothing cannot pass.
-func storedRoleNames(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) []string {
+func storedRoleNames(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT role.name
@@ -230,7 +230,7 @@ func TestBulkInviteReportsEveryOutcomeOfAMixedBatch(t *testing.T) {
 	}
 
 	for _, expected := range []struct {
-		userID    int64
+		userID    objectids.UserID
 		projectID objectids.ProjectID
 		outcome   string
 	}{
@@ -256,7 +256,7 @@ func TestBulkInviteReportsEveryOutcomeOfAMixedBatch(t *testing.T) {
 	}
 	for _, refused := range []struct {
 		projectID objectids.ProjectID
-		userID    int64
+		userID    objectids.UserID
 	}{
 		{projectOf(3), first}, {projectOf(5), first}, {projectOf(1), service},
 	} {

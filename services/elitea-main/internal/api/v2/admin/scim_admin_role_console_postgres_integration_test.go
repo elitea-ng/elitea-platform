@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -141,7 +142,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	// direct member only.
 	status, body = h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
-	roleOf := func(user int, name string) map[string]any {
+	roleOf := func(user objectids.UserID, name string) map[string]any {
 		for _, row := range body["rows"].([]any) {
 			holder := row.(map[string]any)
 			if int(holder["user_id"].(float64)) != user {
@@ -231,7 +232,7 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 // elevatedAs answers the elevated resolution for one seeded account.
 type elevatedAs struct {
 	elevatedResolver
-	userID int
+	userID objectids.UserID
 }
 
 func (e elevatedAs) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {

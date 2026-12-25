@@ -485,7 +485,7 @@ func scanUsageProject(scan func(...any) error) (UsageSlice, error) {
 }
 
 func scanUsageMember(scan func(...any) error) (UsageSlice, error) {
-	var userID int64
+	var userID objectids.UserID
 	var name string
 	var slice UsageSlice
 	if err := scan(&userID, &name, &slice.Requests, &slice.PromptTokens,
@@ -493,7 +493,7 @@ func scanUsageMember(scan func(...any) error) (UsageSlice, error) {
 		&slice.ReasoningTokens); err != nil {
 		return UsageSlice{}, err
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	slice.Key = "member:" + id
 	slice.Label = name
 	if slice.Label == "" {

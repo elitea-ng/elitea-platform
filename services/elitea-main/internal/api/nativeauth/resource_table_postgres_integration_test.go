@@ -57,7 +57,7 @@ func (s *stack) project(id int64) {
 }
 
 // role gives the person the role (by name) in the project, as its only one.
-func (s *stack) role(projectID, userID int64, name string) {
+func (s *stack) role(projectID int64, userID objectids.UserID, name string) {
 	s.t.Helper()
 	ctx := context.Background()
 	if _, err := s.pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = $2`,
@@ -92,7 +92,7 @@ func (s *stack) validatorOf(uri string) *domain.ResourceValidator {
 }
 
 // signInFor approves and exchanges a sign-in for a resource.
-func (s *stack) signInFor(userID int64, resource string) agentTokens {
+func (s *stack) signInFor(userID objectids.UserID, resource string) agentTokens {
 	s.t.Helper()
 	status, grant := s.agentToken(map[string]string{"grant_type": "authorization_code",
 		"code": s.approve(userID, agentClientID, agentRedirect, resource, agentScope), "resource": resource})

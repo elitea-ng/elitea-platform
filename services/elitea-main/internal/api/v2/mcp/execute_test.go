@@ -86,7 +86,7 @@ func (s *recordingStart) StartCurrentApplication(
 // fakePermissions answers with a fixed permission set, or with an error.
 type fakePermissions struct {
 	granted []string
-	userID  int64
+	userID  objectids.UserID
 	err     error
 	calls   int
 }

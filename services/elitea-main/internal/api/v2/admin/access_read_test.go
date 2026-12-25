@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -94,8 +95,8 @@ func newAccessEnvironment(t *testing.T) escalationEnvironment {
 }
 
 type accessHolder struct {
-	UserID int    `json:"user_id"`
-	Email  string `json:"email"`
+	UserID objectids.UserID `json:"user_id"`
+	Email  string           `json:"email"`
 	Roles  []struct {
 		Name    string  `json:"name"`
 		BuiltIn bool    `json:"built_in"`
@@ -104,15 +105,15 @@ type accessHolder struct {
 }
 
 type accessGrant struct {
-	UserID      int       `json:"user_id"`
-	UserEmail   *string   `json:"user_email"`
-	RoleName    string    `json:"role_name"`
-	RoleMode    string    `json:"role_mode"`
-	Action      string    `json:"action"`
-	ActorUserID *int      `json:"actor_user_id"`
-	ActorEmail  *string   `json:"actor_email"`
-	OccurredAt  time.Time `json:"occurred_at"`
-	Source      string    `json:"source"`
+	UserID      objectids.UserID  `json:"user_id"`
+	UserEmail   *string           `json:"user_email"`
+	RoleName    string            `json:"role_name"`
+	RoleMode    string            `json:"role_mode"`
+	Action      string            `json:"action"`
+	ActorUserID *objectids.UserID `json:"actor_user_id"`
+	ActorEmail  *string           `json:"actor_email"`
+	OccurredAt  time.Time         `json:"occurred_at"`
+	Source      string            `json:"source"`
 }
 
 func decodeRows[T any](t *testing.T, body []byte) (int, []T) {

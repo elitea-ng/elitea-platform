@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -23,7 +24,7 @@ import (
 
 type dbActionPrincipal struct {
 	name    string
-	userID  int
+	userID  objectids.UserID
 	project int
 	role    string
 }

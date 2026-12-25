@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -74,7 +75,7 @@ func TestBreakGlassEndStopsTheElevatedSession(t *testing.T) {
 func TestBreakGlassEndAllSignsOutASealedSession(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	ctx := t.Context()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Sealed') RETURNING id`,
 		"sealed-"+uuid.NewString()+"@autotest.local").Scan(&userID); err != nil {
 		t.Fatal(err)

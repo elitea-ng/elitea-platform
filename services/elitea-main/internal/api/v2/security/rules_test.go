@@ -21,6 +21,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -52,7 +53,7 @@ func (f *fakeRules) List(context.Context) ([]rules.RuleState, error) {
 	return []rules.RuleState{f.state()}, nil
 }
 
-func (f *fakeRules) Update(_ context.Context, id string, in rules.OverrideInput, author int64) (rules.RuleState, error) {
+func (f *fakeRules) Update(_ context.Context, id string, in rules.OverrideInput, author objectids.UserID) (rules.RuleState, error) {
 	if id != f.rule.ID {
 		return rules.RuleState{}, rules.ErrUnknownRule
 	}
@@ -70,7 +71,7 @@ func (f *fakeRules) Update(_ context.Context, id string, in rules.OverrideInput,
 	return st, nil
 }
 
-func (f *fakeRules) Reset(_ context.Context, id string, author int64) (rules.RuleState, error) {
+func (f *fakeRules) Reset(_ context.Context, id string, author objectids.UserID) (rules.RuleState, error) {
 	if id != f.rule.ID {
 		return rules.RuleState{}, rules.ErrUnknownRule
 	}

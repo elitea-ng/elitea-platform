@@ -21,7 +21,7 @@ import (
 // (project, user) pairs it was asked about.
 type tracingAsk struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 }
 
 type tracingAccessStub struct {
@@ -30,7 +30,7 @@ type tracingAccessStub struct {
 	asked   []tracingAsk
 }
 
-func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (stub *tracingAccessStub) CanManageTracing(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	stub.asked = append(stub.asked, tracingAsk{projectID, userID})
 	return stub.allowed, stub.err
 }

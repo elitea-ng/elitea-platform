@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -58,7 +59,7 @@ func signalEventID(t *testing.T, w *referenceWorld, id int64) string {
 
 // detailAs reads the central detail of eventID as userID and answers its
 // evidence reference.
-func detailAs(t *testing.T, h *security.Handler, userID int64, eventID string) string {
+func detailAs(t *testing.T, h *security.Handler, userID objectids.UserID, eventID string) string {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/admin"+security.AdminDetailPath, h.AdminDetail)

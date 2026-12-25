@@ -10,18 +10,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 type listedAccessToken struct {
-	ID          int64    `json:"id"`
-	Name        *string  `json:"name"`
-	AdminAccess string   `json:"admin_access"`
-	AdminScopes []string `json:"admin_scopes"`
-	OwnerID     int      `json:"owner_id"`
-	OwnerEmail  string   `json:"owner_email"`
-	LastUsedAt  *string  `json:"last_used_at"`
+	ID          int64            `json:"id"`
+	Name        *string          `json:"name"`
+	AdminAccess string           `json:"admin_access"`
+	AdminScopes []string         `json:"admin_scopes"`
+	OwnerID     objectids.UserID `json:"owner_id"`
+	OwnerEmail  string           `json:"owner_email"`
+	LastUsedAt  *string          `json:"last_used_at"`
 }
 
 // applyCredentialLastUse creates the credential inventory's last-use table

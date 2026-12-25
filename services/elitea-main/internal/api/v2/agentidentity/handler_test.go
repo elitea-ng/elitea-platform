@@ -20,7 +20,7 @@ import (
 )
 
 type grants struct {
-	userID      int64
+	userID      objectids.UserID
 	permissions []string
 }
 

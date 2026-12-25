@@ -23,7 +23,7 @@ type fakeStore struct {
 	err     error
 	set     bool
 	enabled bool
-	actor   int64
+	actor   objectids.UserID
 	project objectids.ProjectID
 }
 
@@ -32,7 +32,7 @@ func (f *fakeStore) Read(_ context.Context, id objectids.ProjectID) (signalconfi
 	return signalconfig.ProjectContent{ExcerptEnabled: true, ExcerptAvailable: false}, f.err
 }
 
-func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor int64, enabled bool) (signalconfig.ProjectContent, error) {
+func (f *fakeStore) Set(_ context.Context, id objectids.ProjectID, actor objectids.UserID, enabled bool) (signalconfig.ProjectContent, error) {
 	f.project, f.actor, f.enabled, f.set = id, actor, enabled, true
 	return signalconfig.ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: true}, f.err
 }

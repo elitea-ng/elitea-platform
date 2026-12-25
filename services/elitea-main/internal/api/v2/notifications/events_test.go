@@ -24,7 +24,7 @@ type currentNotificationReaderStub struct {
 	cancel         context.CancelFunc
 }
 
-func (stub *currentNotificationReaderStub) HighWater(_ context.Context, userID int64) (int64, error) {
+func (stub *currentNotificationReaderStub) HighWater(_ context.Context, userID objectids.UserID) (int64, error) {
 	stub.highWaterCalls++
 	stub.users = append(stub.users, userID)
 	return 4, nil
@@ -45,7 +45,7 @@ func (stub *currentNotificationReaderStub) ListAfter(
 }
 
 type currentNotificationPermissionResolver struct {
-	userID      int64
+	userID      objectids.UserID
 	permissions []string
 	err         error
 }

@@ -269,22 +269,22 @@ func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 			continue
 		}
 		project := &projects[len(projects)-1]
-		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == int(*row.GroupID) {
+		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == *row.GroupID {
 			continue
 		}
-		project.Groups = append(project.Groups, Group{ID: int(*row.GroupID), Name: *row.GroupName})
+		project.Groups = append(project.Groups, Group{ID: *row.GroupID, Name: *row.GroupName})
 	}
 	return projects
 }
 
 type Group struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.GroupID `json:"id"`
+	Name string            `json:"name"`
 }
 
 func (h *Handler) GroupList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY id`)
+	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY name, id`)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "total": 0})
 		return

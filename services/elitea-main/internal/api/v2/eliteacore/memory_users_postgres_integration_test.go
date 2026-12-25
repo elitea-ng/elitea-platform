@@ -24,7 +24,7 @@ import (
 
 type probeJournal struct{ fail bool }
 
-func (p probeJournal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
+func (p probeJournal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...objectids.UserID) (string, error) {
 	if p.fail {
 		return "", errors.New("journal refused")
 	}

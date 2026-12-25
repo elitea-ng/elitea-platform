@@ -63,7 +63,7 @@ func (f *fakeRoutes) Get(_ context.Context, id int64) (notify.Route, error) {
 	return f.routes[i], nil
 }
 
-func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author int64) (notify.Route, error) {
+func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author objectids.UserID) (notify.Route, error) {
 	if err := notify.CheckFloorRoute(nil, &r); err != nil {
 		return notify.Route{}, err
 	}
@@ -75,7 +75,7 @@ func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author int64) (no
 	return r, nil
 }
 
-func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author int64) (notify.Route, error) {
+func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author objectids.UserID) (notify.Route, error) {
 	i, ok := f.find(r.ID)
 	if !ok {
 		return notify.Route{}, notify.ErrRouteNotFound
@@ -91,7 +91,7 @@ func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author int64) (no
 	return r, nil
 }
 
-func (f *fakeRoutes) Delete(_ context.Context, id, author int64) error {
+func (f *fakeRoutes) Delete(_ context.Context, id int64, author objectids.UserID) error {
 	i, ok := f.find(id)
 	if !ok {
 		return notify.ErrRouteNotFound

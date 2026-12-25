@@ -33,6 +33,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -97,7 +98,7 @@ func seedPlatformAdministrator(t *testing.T, pool *pgxpool.Pool) int {
 	t.Helper()
 	ctx := context.Background()
 
-	var userID int
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('platform-admin@autotest.local', 'Admin') RETURNING id`,
 	).Scan(&userID); err != nil {

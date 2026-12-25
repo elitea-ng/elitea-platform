@@ -36,7 +36,7 @@ func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objec
 	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
 }
 
-func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID int64, reason string) (repos.RollbackOutcome, error) {
+func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error) {
 	f.rollbackReason, f.rollbackActor = reason, actorID
 	if f.rollbackErr != nil {
 		return repos.RollbackOutcome{}, f.rollbackErr

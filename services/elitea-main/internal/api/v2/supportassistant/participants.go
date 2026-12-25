@@ -82,7 +82,7 @@ var errAgentProjectNotSupportProject = errors.New(
 func (h *Handler) ensureTurnParticipants(
 	ctx context.Context,
 	settings platformconfig.SupportAssistant,
-	conversationID objectids.ConversationID, userID int64,
+	conversationID objectids.ConversationID, userID objectids.UserID,
 ) (int64, error) {
 	projectKey := settings.ProjectID.String()
 	conversationKey := conversationID.String()
@@ -120,7 +120,7 @@ func (h *Handler) resolveAnsweringVersion(
 // (conversations/handler.go's defaultEntityProjectID). One shape means one
 // participant row per user, whichever surface created it.
 func (h *Handler) ensureUserParticipant(
-	ctx context.Context, projectKey, conversationKey string, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, projectKey, conversationKey string, projectID objectids.ProjectID, userID objectids.UserID,
 ) error {
 	if h.chat == nil {
 		return errChatStoreUnavailable
@@ -130,7 +130,7 @@ func (h *Handler) ensureUserParticipant(
 		return err
 	}
 	for _, participant := range participants {
-		if participant.EntityName == userEntityName && metaInt(participant.EntityMeta, "id") == userID {
+		if participant.EntityName == userEntityName && metaText(participant.EntityMeta, "id") == userID.String() {
 			return nil
 		}
 	}
@@ -327,6 +327,18 @@ func metaObjectID[T ~[16]byte](meta map[string]any, key string) (T, bool) {
 		return T{}, false
 	}
 	return objectids.Param[T](text)
+}
+
+// metaText reads a GUID of a participant's meta: canonical text, or "" for
+// anything else, which is nobody.
+func metaText(meta map[string]any, key string) string {
+	switch typed := meta[key].(type) {
+	case string:
+		return typed
+	case objectids.UserID:
+		return typed.String()
+	}
+	return ""
 }
 
 func metaInt(meta map[string]any, key string) int64 {

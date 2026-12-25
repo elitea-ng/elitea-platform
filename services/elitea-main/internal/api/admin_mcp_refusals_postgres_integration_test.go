@@ -108,7 +108,7 @@ type adminMCPFixture struct {
 	router  http.Handler
 	audit   *adminMCPAudit
 	signals *adminMCPSignals
-	person  int64
+	person  objectids.UserID
 }
 
 func (f *adminMCPFixture) exec(sql string, args ...any) {
@@ -154,7 +154,7 @@ type adminMCPSession struct {
 	client        string
 	resource      any // nil: no audience
 	scopes        []string
-	person        int64
+	person        objectids.UserID
 	accessExpires time.Duration
 	sessionEnds   time.Duration
 	// defaultProject is the project a model endpoint sign-in bills. Consent
@@ -490,7 +490,7 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 	}
 	for _, tc := range []struct {
 		name, code, reason string
-		person             int64
+		person             objectids.UserID
 	}{
 		{"an active elevation", "admin_mcp.elevation_active", "elevation_active", elevated},
 		{"the reserved break-glass account", "admin_mcp.reserved_account", "reserved_account", reserved},

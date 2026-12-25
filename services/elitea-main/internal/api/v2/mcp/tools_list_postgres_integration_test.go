@@ -279,7 +279,7 @@ func TestToolsListDoesNotServeAnotherProjectsServers(t *testing.T) {
 // seedPersonalProject creates `project_user_<id>` and makes the user a member,
 // which is what the resolver requires (it mirrors the legacy
 // `projects_get_personal_project_id`).
-func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID int64) objectids.ProjectID {
+func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	ctx := context.Background()
 	seedUser(t, pool, userID)

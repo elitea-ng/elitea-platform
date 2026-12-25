@@ -84,14 +84,14 @@ type failingReleaseRecorder struct {
 	failRecord, failWithdraw bool
 }
 
-func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error) {
+func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (int64, error) {
 	if f.failRecord {
 		return 0, errors.New("injected: record the release")
 	}
 	return f.AgentReleases.RecordPublishedTx(ctx, tx, projectID, applicationID, versionID, sourceVersionID, name, actorID)
 }
 
-func (f *failingReleaseRecorder) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (f *failingReleaseRecorder) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if f.failWithdraw {
 		return errors.New("injected: withdraw the releases")
 	}

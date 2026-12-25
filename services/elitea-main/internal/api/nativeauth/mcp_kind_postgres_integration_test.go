@@ -59,7 +59,7 @@ func agentStack(t *testing.T, admit *error) *stack {
 }
 
 // approve stores an approved authorization of a client and returns its code.
-func (s *stack) approve(userID int64, clientID, redirect, resource string, scopes ...string) string {
+func (s *stack) approve(userID objectids.UserID, clientID, redirect, resource string, scopes ...string) string {
 	s.t.Helper()
 	ctx := context.Background()
 	handle, _, err := s.store.CreateAuthorizationBounded(ctx, domain.AuthorizationRequest{
@@ -530,7 +530,7 @@ func TestAgentSecretsAreStoredAsHashes(t *testing.T) {
 
 // modelProject is a project the person belongs to, made when a test first needs
 // one for a sign-in to the model endpoint.
-func (s *stack) modelProject(userID int64) int64 {
+func (s *stack) modelProject(userID objectids.UserID) int64 {
 	s.t.Helper()
 	id := 2000 + userID
 	if _, err := s.pool.Exec(context.Background(), `

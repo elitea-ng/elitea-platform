@@ -50,7 +50,7 @@ type fakeStore struct {
 	err      error
 }
 
-func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
+func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, viewer objectids.UserID) ([]agentmonitoring.Watched, error) {
 	f.mu.Lock()
 	f.viewers = append(f.viewers, viewer)
 	f.mu.Unlock()

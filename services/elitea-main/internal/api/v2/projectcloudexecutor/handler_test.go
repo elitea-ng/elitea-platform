@@ -19,14 +19,14 @@ type fakeSwitch struct {
 	err   error
 	got   *bool
 	set   bool
-	actor int64
+	actor objectids.UserID
 }
 
 func (f *fakeSwitch) State(_ context.Context, id objectids.ProjectID) (handoffapp.ProjectSwitchState, error) {
 	return handoffapp.ProjectSwitchState{ProjectID: id, Source: handoffapp.ProjectSwitchDefault}, f.err
 }
 
-func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error) {
+func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID objectids.UserID, enabled *bool) (handoffapp.ProjectSwitchState, error) {
 	f.got, f.set, f.actor = enabled, true, actorID
 	return handoffapp.ProjectSwitchState{ProjectID: id, Explicit: enabled}, f.err
 }

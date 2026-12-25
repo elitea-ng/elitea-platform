@@ -186,7 +186,7 @@ func (h *Handler) guardAdditionalPublish(ctx context.Context, w http.ResponseWri
 // publishedMeta is the lineage every published version carries. Unpublish reads
 // it back to find the source version to revert, so these keys are load-bearing
 // and not decoration.
-func publishedMeta(sourceProjectID objectids.ProjectID, row skillVersionRow, publishedBy int) map[string]any {
+func publishedMeta(sourceProjectID objectids.ProjectID, row skillVersionRow, publishedBy objectids.UserID) map[string]any {
 	return map[string]any{
 		"source_project_id": sourceProjectID,
 		"source_skill_id":   row.SkillID,
@@ -197,7 +197,7 @@ func publishedMeta(sourceProjectID objectids.ProjectID, row skillVersionRow, pub
 }
 
 // insertVersion writes one skill_versions row and its tags.
-func insertVersion(ctx context.Context, tx queryExecer, schema string, skillID objectids.SkillID, name, instructions string, authorID int, status string, meta map[string]any, tags []string) (objectids.SkillVersionID, error) {
+func insertVersion(ctx context.Context, tx queryExecer, schema string, skillID objectids.SkillID, name, instructions string, authorID objectids.UserID, status string, meta map[string]any, tags []string) (objectids.SkillVersionID, error) {
 	encodedMeta, err := json.Marshal(meta)
 	if err != nil {
 		return objectids.SkillVersionID{}, err
@@ -234,7 +234,7 @@ func setDefaultVersionIfUnset(ctx context.Context, tx queryExecer, schema string
 }
 
 // adminPublish publishes in place, inside the public project.
-func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schema string, row skillVersionRow, body publishRequest, activeCategories []string, userID int) {
+func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schema string, row skillVersionRow, body publishRequest, activeCategories []string, userID objectids.UserID) {
 	if !h.guardAdditionalPublish(ctx, w, schema, row.SkillID, body.VersionName) {
 		return
 	}
@@ -268,7 +268,7 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 	if err := recordSkillListing(ctx, tx, listingWrite{
 		schema: schema, sourceProject: publicProject, sourceSkill: row.SkillID,
 		twinSkill: row.SkillID, publicVersion: publishedID, versionName: body.VersionName,
-		releaseNotes: body.ReleaseNotes, publisher: int64(userID), activeCategories: activeCategories, category: body.Category,
+		releaseNotes: body.ReleaseNotes, publisher: userID, activeCategories: activeCategories, category: body.Category,
 	}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to record the marketplace listing"})
 		return
@@ -289,7 +289,7 @@ func (h *Handler) adminPublish(ctx context.Context, w http.ResponseWriter, schem
 
 // userPublish snapshots the source version and copies it into the public
 // project's schema.
-func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projectID, schema, publicID string, row skillVersionRow, body publishRequest, activeCategories []string, userID int) {
+func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projectID, schema, publicID string, row skillVersionRow, body publishRequest, activeCategories []string, userID objectids.UserID) {
 	publicQuoted := publicSchema()
 	sourceProject, _ := objectids.Param[objectids.ProjectID](projectID)
 	publicProject, _ := publicProjectTyped()
@@ -379,7 +379,7 @@ func (h *Handler) userPublish(ctx context.Context, w http.ResponseWriter, projec
 	if err := recordSkillListing(ctx, tx, listingWrite{
 		schema: publicQuoted, sourceProject: sourceProject, sourceSkill: row.SkillID,
 		twinSkill: twinID, publicVersion: publicVersionID, versionName: body.VersionName,
-		releaseNotes: body.ReleaseNotes, publisher: int64(userID), activeCategories: activeCategories, category: body.Category,
+		releaseNotes: body.ReleaseNotes, publisher: userID, activeCategories: activeCategories, category: body.Category,
 	}); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal_error", "msg": "failed to record the marketplace listing"})
 		return

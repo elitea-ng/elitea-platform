@@ -94,7 +94,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 	// scope reports the whole project's calls, the user scope reports the
 	// caller's own. The member filter uses the CALLER's id, not a path
 	// parameter, so this endpoint cannot be pointed at a colleague.
-	var memberFilter *int64
+	var memberFilter *objectids.UserID
 	if scope == usageScopeUser {
 		memberFilter = &caller
 	}
@@ -127,7 +127,7 @@ func (h *Handler) GetUsage(w http.ResponseWriter, r *http.Request) {
 // straight off /project_budget/prompt_lib/{id}/budget and the control was
 // decorative. The rule itself is repos.AmountVisibility, which the model
 // catalogue's prices ask too, for the same reason.
-func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (h *Handler) canSeeAmounts(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	visible, err := repos.NewAmountVisibility(h.pool).CanSeeAmounts(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)
@@ -151,7 +151,7 @@ func applyAmountVisibility(payload map[string]any, visible bool) {
 // It answers the request itself on failure and returns the error so the caller
 // stops; every response this package writes is written exactly once.
 func (h *Handler) usagePayload(
-	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID int64, scope string,
+	w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID objectids.UserID, scope string,
 ) (map[string]any, error) {
 	ctx := r.Context()
 	if scope == usageScopeUser {

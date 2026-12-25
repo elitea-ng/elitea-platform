@@ -86,7 +86,7 @@ SELECT assignment.user_id,
 FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id
 JOIN public.auth_core__user account ON account.id = assignment.user_id
-ORDER BY assignment.user_id, role.mode, role.name`)
+ORDER BY account.seq, role.mode, role.name`)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError,
 			map[string]any{"error": "failed to list mode role assignments"})

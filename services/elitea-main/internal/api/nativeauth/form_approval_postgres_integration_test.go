@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -23,7 +24,7 @@ func withFormApprovalRefused(refused *bool) stackOption {
 // signedInAs authenticates every request as the person, with the credential
 // kind given: the Form session reader and the single sign-on session differ
 // only in it here. Both are read per request.
-func signedInAs(userID *int64, kind *auth.CredentialKind) stackOption {
+func signedInAs(userID *objectids.UserID, kind *auth.CredentialKind) stackOption {
 	return withAuthenticate(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			id := strconv.FormatInt(*userID, 10)

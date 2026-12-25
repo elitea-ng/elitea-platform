@@ -14,18 +14,19 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 type grantRow struct {
-	user, actor        int
+	user, actor        objectids.UserID
 	role, mode, action string
 	source             string
 }
 
-func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int) []grantRow {
+func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []grantRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, COALESCE(actor_user_id, 0), role_name, role_mode, action, source
@@ -52,7 +53,7 @@ ORDER BY id`, userID)
 
 // assignmentIdentity is the row's id and xmin: a row that was deleted and
 // re-inserted, or updated, has a new one.
-func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID int, role string) string {
+func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) string {
 	t.Helper()
 	var identity string
 	if err := pool.QueryRow(context.Background(), `

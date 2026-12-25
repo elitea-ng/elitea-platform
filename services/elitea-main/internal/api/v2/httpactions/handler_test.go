@@ -24,7 +24,7 @@ import (
 type fakeRepo struct {
 	created  []httpaction.Rule
 	updated  []httpaction.Rule
-	actor    int64
+	actor    objectids.UserID
 	expected int64
 	err      error
 }
@@ -41,7 +41,7 @@ func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID 
 func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.HTTPActionRuleName, error) {
 	return []repos.HTTPActionRuleName{}, f.err
 }
-func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -49,7 +49,7 @@ func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, acto
 	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
 	return repos.HTTPActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID int64, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}

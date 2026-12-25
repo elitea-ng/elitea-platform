@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -82,7 +83,7 @@ func (s *routeTestSessions) Revoke(_ context.Context, id string, revokedAt time.
 }
 
 func (s *routeTestSessions) RevokeAllForUser(
-	_ context.Context, userID int64, revokedAt time.Time,
+	_ context.Context, userID objectids.UserID, revokedAt time.Time,
 ) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

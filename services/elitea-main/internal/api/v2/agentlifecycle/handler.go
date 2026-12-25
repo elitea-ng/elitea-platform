@@ -65,20 +65,20 @@ const (
 type Store interface {
 	Registry(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (agentlifecycle.Registry, error)
 	UpdateRegistry(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.RegistryActor, update agentlifecycle.RegistryUpdate) (agentlifecycle.Registry, error)
-	MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64, reason string) (agentlifecycle.Registry, error)
+	MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID, reason string) (agentlifecycle.Registry, error)
 	ListRegistry(ctx context.Context, filter agentlifecycle.RegistryFilter) ([]agentlifecycle.Registry, int, error)
 	CreateChangeRequest(ctx context.Context, request agentlifecycle.NewChangeRequest) (agentlifecycle.ChangeRequest, error)
 	GetChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64) (agentlifecycle.ChangeRequest, error)
 	ListChangeRequests(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentlifecycle.ChangeRequest, error)
-	SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64) (agentlifecycle.ChangeRequest, error)
+	SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID) (agentlifecycle.ChangeRequest, error)
 	ApproveChangeRequest(ctx context.Context, approval repos.Approval) (repos.ApprovalOutcome, error)
-	RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string) (agentlifecycle.ChangeRequest, error)
-	WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
-	OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, reason string) (agentlifecycle.ChangeRequest, error)
+	WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
+	OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error)
 	GateResult(ctx context.Context, projectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error)
 	RecordAttestation(ctx context.Context, attestation agentlifecycle.Attestation) (agentlifecycle.Attestation, error)
 	ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error)
-	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID, actorID int64, reason string) (agentlifecycle.Attestation, error)
+	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID int64, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error)
 }
 
 var _ Store = (*repos.AgentLifecycle)(nil)
@@ -110,8 +110,8 @@ type RegistryRecord struct {
 	ProjectID          objectids.ProjectID     `json:"project_id"`
 	ApplicationID      objectids.ApplicationID `json:"application_id"`
 	ApplicationName    string                  `json:"application_name"`
-	BusinessOwnerID    *int64                  `json:"business_owner_id"`
-	TechnicalOwnerID   *int64                  `json:"technical_owner_id"`
+	BusinessOwnerID    *objectids.UserID       `json:"business_owner_id"`
+	TechnicalOwnerID   *objectids.UserID       `json:"technical_owner_id"`
 	RiskTier           string                  `json:"risk_tier"`
 	IntendedUse        string                  `json:"intended_use"`
 	OutOfScopeUse      string                  `json:"out_of_scope_use"`
@@ -131,10 +131,10 @@ type RegistryRecord struct {
 
 // Approval is one recorded approval in a response.
 type Approval struct {
-	ApproverID          int64     `json:"approver_id"`
-	HoldsGovernanceRole bool      `json:"holds_governance_role"`
-	Note                string    `json:"note"`
-	CreatedAt           time.Time `json:"created_at"`
+	ApproverID          objectids.UserID `json:"approver_id"`
+	HoldsGovernanceRole bool             `json:"holds_governance_role"`
+	Note                string           `json:"note"`
+	CreatedAt           time.Time        `json:"created_at"`
 }
 
 // Gate is the release gate of a change request in a response.
@@ -157,18 +157,18 @@ type ChangeRequest struct {
 	VersionName                 string                          `json:"version_name"`
 	Category                    string                          `json:"category"`
 	Summary                     string                          `json:"summary"`
-	ProposedBy                  *int64                          `json:"proposed_by"`
+	ProposedBy                  *objectids.UserID               `json:"proposed_by"`
 	SelfApproved                bool                            `json:"self_approved"`
 	RequiredApprovals           int                             `json:"required_approvals"`
 	RequiredGovernanceApprovals int                             `json:"required_governance_approvals"`
 	GateID                      *int64                          `json:"gate_id"`
 	Gate                        *Gate                           `json:"gate,omitempty"`
 	OverrideReason              string                          `json:"override_reason"`
-	OverriddenBy                *int64                          `json:"overridden_by"`
+	OverriddenBy                *objectids.UserID               `json:"overridden_by"`
 	OverriddenAt                *time.Time                      `json:"overridden_at"`
 	CurrentReleaseID            *int64                          `json:"current_release_id"`
 	ReleaseID                   *int64                          `json:"release_id"`
-	DecidedBy                   *int64                          `json:"decided_by"`
+	DecidedBy                   *objectids.UserID               `json:"decided_by"`
 	DecidedAt                   *time.Time                      `json:"decided_at"`
 	DecisionReason              string                          `json:"decision_reason"`
 	CreatedAt                   time.Time                       `json:"created_at"`
@@ -179,25 +179,33 @@ type ChangeRequest struct {
 
 // Attestation is one attestation in a response.
 type Attestation struct {
-	ID             int64      `json:"id"`
-	Kind           string     `json:"kind"`
-	CustomKind     string     `json:"custom_kind"`
-	SubjectType    string     `json:"subject_type"`
-	SubjectID      string     `json:"subject_id"`
-	Attester       string     `json:"attester"`
-	AttesterUserID *int64     `json:"attester_user_id"`
-	ValidUntil     *time.Time `json:"valid_until"`
-	EvidenceURL    string     `json:"evidence_url"`
-	Note           string     `json:"note"`
-	RecordedBy     int64      `json:"recorded_by"`
-	CreatedAt      time.Time  `json:"created_at"`
-	RevokedAt      *time.Time `json:"revoked_at"`
-	RevokedBy      *int64     `json:"revoked_by"`
-	RevokeReason   string     `json:"revoke_reason"`
-	Valid          bool       `json:"valid"`
+	ID             int64             `json:"id"`
+	Kind           string            `json:"kind"`
+	CustomKind     string            `json:"custom_kind"`
+	SubjectType    string            `json:"subject_type"`
+	SubjectID      string            `json:"subject_id"`
+	Attester       string            `json:"attester"`
+	AttesterUserID *objectids.UserID `json:"attester_user_id"`
+	ValidUntil     *time.Time        `json:"valid_until"`
+	EvidenceURL    string            `json:"evidence_url"`
+	Note           string            `json:"note"`
+	RecordedBy     objectids.UserID  `json:"recorded_by"`
+	CreatedAt      time.Time         `json:"created_at"`
+	RevokedAt      *time.Time        `json:"revoked_at"`
+	RevokedBy      *objectids.UserID `json:"revoked_by"`
+	RevokeReason   string            `json:"revoke_reason"`
+	Valid          bool              `json:"valid"`
 }
 
 func positiveVersion(value objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
+	if !value.Valid() {
+		return nil
+	}
+	return &value
+}
+
+// person is the person of a record, or nil when it names nobody.
+func person(value objectids.UserID) *objectids.UserID {
 	if !value.Valid() {
 		return nil
 	}
@@ -211,6 +219,20 @@ func positive(value int64) *int64 {
 	return &value
 }
 
+// ownerChange reads an owner of a registry edit: an absent field keeps the
+// owner (nil), null clears it (the zero id), and a GUID sets it.
+type ownerChange struct{ change *objectids.UserID }
+
+// UnmarshalJSON runs for null too, and does not run for an absent field.
+func (o *ownerChange) UnmarshalJSON(data []byte) error {
+	var id objectids.UserID
+	if err := json.Unmarshal(data, &id); err != nil {
+		return err
+	}
+	o.change = &id
+	return nil
+}
+
 func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 	classes := r.DataClasses
 	if classes == nil {
@@ -218,7 +240,7 @@ func registryRecord(r agentlifecycle.Registry) RegistryRecord {
 	}
 	return RegistryRecord{
 		ProjectID: r.ProjectID, ApplicationID: r.ApplicationID, ApplicationName: r.ApplicationName,
-		BusinessOwnerID: positive(r.BusinessOwnerID), TechnicalOwnerID: positive(r.TechnicalOwnerID),
+		BusinessOwnerID: person(r.BusinessOwnerID), TechnicalOwnerID: person(r.TechnicalOwnerID),
 		RiskTier: string(r.Tier), IntendedUse: r.IntendedUse, OutOfScopeUse: r.OutOfScopeUse, DataClasses: classes,
 		CertificationState: string(r.State), CertifiedReleaseID: positive(r.CertifiedReleaseID),
 		CertifiedAt: r.CertifiedAt, RecertifyBy: r.RecertifyBy, StateReason: r.StateReason,
@@ -243,12 +265,12 @@ func changeRequest(c agentlifecycle.ChangeRequest) ChangeRequest {
 	return ChangeRequest{
 		ID: c.ID, ApplicationID: c.ApplicationID, Kind: string(c.Kind), State: string(c.State), RiskTier: string(c.Tier),
 		CandidateVersionID: positiveVersion(c.CandidateVersionID), CandidateRevisionID: positive(c.CandidateRevisionID),
-		VersionName: c.VersionName, Category: c.Category, Summary: c.Summary, ProposedBy: positive(c.ProposedBy),
+		VersionName: c.VersionName, Category: c.Category, Summary: c.Summary, ProposedBy: person(c.ProposedBy),
 		SelfApproved: c.SelfApproved, RequiredApprovals: c.RequiredApprovals,
 		RequiredGovernanceApprovals: c.RequiredGovernanceApprovals, GateID: positive(c.GateID),
-		OverrideReason: c.OverrideReason, OverriddenBy: positive(c.OverriddenBy), OverriddenAt: c.OverriddenAt,
+		OverrideReason: c.OverrideReason, OverriddenBy: person(c.OverriddenBy), OverriddenAt: c.OverriddenAt,
 		CurrentReleaseID: positive(c.CurrentReleaseID), ReleaseID: positive(c.ReleaseID),
-		DecidedBy: positive(c.DecidedBy), DecidedAt: c.DecidedAt, DecisionReason: c.DecisionReason,
+		DecidedBy: person(c.DecidedBy), DecidedAt: c.DecidedAt, DecisionReason: c.DecisionReason,
 		CreatedAt: c.CreatedAt, SubmittedAt: c.SubmittedAt, PublishedAt: c.PublishedAt, Approvals: approvals,
 	}
 }
@@ -256,9 +278,9 @@ func changeRequest(c agentlifecycle.ChangeRequest) ChangeRequest {
 func attestation(a agentlifecycle.Attestation) Attestation {
 	return Attestation{
 		ID: a.ID, Kind: string(a.Kind), CustomKind: a.CustomKind, SubjectType: string(a.SubjectType),
-		SubjectID: a.SubjectID, Attester: a.Attester, AttesterUserID: positive(a.AttesterUserID),
+		SubjectID: a.SubjectID, Attester: a.Attester, AttesterUserID: person(a.AttesterUserID),
 		ValidUntil: a.ValidUntil, EvidenceURL: a.EvidenceURL, Note: a.Note, RecordedBy: a.RecordedBy,
-		CreatedAt: a.CreatedAt, RevokedAt: a.RevokedAt, RevokedBy: positive(a.RevokedBy),
+		CreatedAt: a.CreatedAt, RevokedAt: a.RevokedAt, RevokedBy: person(a.RevokedBy),
 		RevokeReason: a.RevokeReason, Valid: a.Valid(time.Now()),
 	}
 }
@@ -291,12 +313,12 @@ func (h *Handler) UpdateRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		BusinessOwnerID  *int64    `json:"business_owner_id"`
-		TechnicalOwnerID *int64    `json:"technical_owner_id"`
-		RiskTier         *string   `json:"risk_tier"`
-		IntendedUse      *string   `json:"intended_use"`
-		OutOfScopeUse    *string   `json:"out_of_scope_use"`
-		DataClasses      *[]string `json:"data_classes"`
+		BusinessOwnerID  ownerChange `json:"business_owner_id"`
+		TechnicalOwnerID ownerChange `json:"technical_owner_id"`
+		RiskTier         *string     `json:"risk_tier"`
+		IntendedUse      *string     `json:"intended_use"`
+		OutOfScopeUse    *string     `json:"out_of_scope_use"`
+		DataClasses      *[]string   `json:"data_classes"`
 		// CircuitBreaker replaces the agent's breaker override; {} or null
 		// clears it. A looser override than the tier default is refused
 		// with 422 circuit_breaker_override_loosens.
@@ -306,7 +328,7 @@ func (h *Handler) UpdateRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	update := agentlifecycle.RegistryUpdate{
-		BusinessOwnerID: body.BusinessOwnerID, TechnicalOwnerID: body.TechnicalOwnerID,
+		BusinessOwnerID: body.BusinessOwnerID.change, TechnicalOwnerID: body.TechnicalOwnerID.change,
 		IntendedUse: body.IntendedUse, OutOfScopeUse: body.OutOfScopeUse, DataClasses: body.DataClasses,
 	}
 	if len(body.CircuitBreaker) > 0 {
@@ -383,9 +405,9 @@ func (h *Handler) AdminRegistry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if raw := query.Get("owner_id"); raw != "" {
-		value, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || value <= 0 {
-			writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "owner_id is a positive id."))
+		value, ok := objectids.Param[objectids.UserID](raw)
+		if !ok {
+			writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "owner_id is the GUID of a person."))
 			return
 		}
 		filter.OwnerID = value
@@ -456,6 +478,12 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 		}
 		return strconv.FormatInt(value, 10)
 	}
+	owner := func(value objectids.UserID) string {
+		if !value.Valid() {
+			return ""
+		}
+		return value.String()
+	}
 	stamp := func(value *time.Time) string {
 		if value == nil {
 			return ""
@@ -464,7 +492,7 @@ func writeRegistryCSV(w http.ResponseWriter, rows []agentlifecycle.Registry) {
 	}
 	for _, row := range rows {
 		_ = out.Write([]string{row.ProjectID.String(), row.ApplicationID.String(), csvSafe(row.ApplicationName),
-			id(row.BusinessOwnerID), id(row.TechnicalOwnerID), string(row.Tier), string(row.State),
+			owner(row.BusinessOwnerID), owner(row.TechnicalOwnerID), string(row.Tier), string(row.State),
 			id(row.CertifiedReleaseID), stamp(row.CertifiedAt), stamp(row.RecertifyBy), csvSafe(row.StateReason),
 			strings.Join(row.DataClasses, ";"), csvSafe(row.IntendedUse), csvSafe(row.OutOfScopeUse), id(row.SuspensionID)})
 	}
@@ -731,15 +759,15 @@ func (h *Handler) RecordAttestation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Kind           string     `json:"kind"`
-		CustomKind     string     `json:"custom_kind"`
-		SubjectType    string     `json:"subject_type"`
-		SubjectID      string     `json:"subject_id"`
-		Attester       string     `json:"attester"`
-		AttesterUserID int64      `json:"attester_user_id"`
-		ValidUntil     *time.Time `json:"valid_until"`
-		EvidenceURL    string     `json:"evidence_url"`
-		Note           string     `json:"note"`
+		Kind           string           `json:"kind"`
+		CustomKind     string           `json:"custom_kind"`
+		SubjectType    string           `json:"subject_type"`
+		SubjectID      string           `json:"subject_id"`
+		Attester       string           `json:"attester"`
+		AttesterUserID objectids.UserID `json:"attester_user_id"`
+		ValidUntil     *time.Time       `json:"valid_until"`
+		EvidenceURL    string           `json:"evidence_url"`
+		Note           string           `json:"note"`
 	}
 	if !decode(w, r, &body, false) {
 		return
@@ -857,12 +885,12 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	return value, true
 }
 
-func signedIn(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func signedIn(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }

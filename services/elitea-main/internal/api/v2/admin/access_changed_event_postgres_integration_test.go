@@ -23,6 +23,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -192,7 +193,7 @@ func TestARoleAssignmentNamesTheLockedRolesItTouched(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	seedBuiltIn(t, env.pool, "admin")
 	plain, other := env.ids[escalationPlainTarget], env.ids[escalationMatrix]
-	setRole := func(userID int, role string) {
+	setRole := func(userID objectids.UserID, role string) {
 		t.Helper()
 		expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
 			map[string]any{"action": "set_admin_role", "user_id": userID, "role_name": role}), http.StatusOK)

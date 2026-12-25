@@ -20,12 +20,12 @@ import (
 type fakeResolver struct {
 	err           error
 	project       objectids.ProjectID
-	actor         int64
+	actor         objectids.UserID
 	application   objectids.ApplicationID
 	versionCalled objectids.ApplicationVersionID
 }
 
-func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
+func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor objectids.UserID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
 	f.project, f.actor, f.application, f.versionCalled = project, actor, application, version
 	if f.err != nil {
 		return storage.ClientApplicationVersion{}, f.err

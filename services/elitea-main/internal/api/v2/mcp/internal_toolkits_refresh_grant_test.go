@@ -13,13 +13,13 @@ import (
 type refreshRecord struct {
 	project  objectids.ProjectID
 	toolkit  objectids.ToolkitID
-	actor    int64
+	actor    objectids.UserID
 	settings map[string]any
 }
 
 type recordingRefresh struct{ calls []refreshRecord }
 
-func (r *recordingRefresh) Record(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actor int64, settings map[string]any) error {
+func (r *recordingRefresh) Record(_ context.Context, project objectids.ProjectID, toolkit objectids.ToolkitID, actor objectids.UserID, settings map[string]any) error {
 	r.calls = append(r.calls, refreshRecord{project, toolkit, actor, settings})
 	return nil
 }

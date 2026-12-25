@@ -43,7 +43,7 @@ var (
 	refusalEnd  = time.Date(2026, 12, 2, 9, 1, 0, 0, time.UTC)
 )
 
-func refusal(n int, userID int64) securitysignal.Input {
+func refusal(n int, userID objectids.UserID) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: refusalTime, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
 		Actor: securitysignal.InputActor{Type: "user", UserID: userID, Role: "affected"},
@@ -71,7 +71,7 @@ func serve(t *testing.T, r http.Handler, path string) *httptest.ResponseRecorder
 func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	pool := newCorpusPool(t)
 	ctx := context.Background()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('ref-person@autotest.local', 'ref') RETURNING id`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}

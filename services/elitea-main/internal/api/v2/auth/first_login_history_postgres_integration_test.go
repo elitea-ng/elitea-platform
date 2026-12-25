@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 )
 
@@ -27,7 +28,7 @@ func TestAnInitialAdminFirstSignInWritesOneBootstrapHistoryRow(t *testing.T) {
 
 	type row struct {
 		role, mode, action, source string
-		actor                      *int
+		actor                      *objectids.UserID
 	}
 	rows, err := pool.Query(context.Background(), `
 SELECT role_name, role_mode, action, source, actor_user_id

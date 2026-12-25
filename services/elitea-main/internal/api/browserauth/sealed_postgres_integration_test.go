@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -131,7 +132,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 }
 
 // issue issues a credential bound to userID and answers it with its candidate.
-func (db sealedDB) issue(t *testing.T, userID int64, level string) (adminaccess.IssuedSealedCredential, adminaccess.SealedCandidate) {
+func (db sealedDB) issue(t *testing.T, userID objectids.UserID, level string) (adminaccess.IssuedSealedCredential, adminaccess.SealedCandidate) {
 	t.Helper()
 	ctx := context.Background()
 	var issued adminaccess.IssuedSealedCredential

@@ -155,7 +155,7 @@ func TestAMalformedAgentIdAnswersLikeAnUnknownOne(t *testing.T) {
 // readStore answers an agent owned by person ownerID and one proposal for it.
 type readStore struct {
 	fakeStore
-	ownerID int64
+	ownerID objectids.UserID
 	read    []string
 	// gone: no agent exists; Agent answers the refusal of the repository.
 	gone bool

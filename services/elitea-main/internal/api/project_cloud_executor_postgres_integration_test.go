@@ -20,6 +20,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -54,7 +55,7 @@ SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AN
 	}
 }
 
-func newCloudSwitchRouter(pool *pgxpool.Pool, userID int, projectPermissions ...string) http.Handler {
+func newCloudSwitchRouter(pool *pgxpool.Pool, userID objectids.UserID, projectPermissions ...string) http.Handler {
 	id := fmt.Sprintf("%d", userID)
 	user := auth.User{ID: id, UserID: id, Email: "ce-" + id + "@autotest.local"}
 	// A browser session: only it carries the administration set (ADR-0059 R1.2a).
@@ -110,7 +111,7 @@ func cloudSwitchRow(t *testing.T, pool *pgxpool.Pool) map[string]any {
 // outbox event.
 func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) int64 {
 	t.Helper()
-	var actor int64
+	var actor objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT outbox.actor_id FROM elitea_runtime.configuration_lifecycle_outbox AS outbox
 JOIN p_00000000000000000000000000000002.configuration AS row ON row.uuid = outbox.configuration_uuid

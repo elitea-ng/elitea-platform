@@ -27,14 +27,14 @@ type delegatedAuthSettingsStub struct {
 	err       error
 	calls     int
 	projectID objectids.ProjectID
-	actorID   int32
+	actorID   objectids.UserID
 	toolkitID objectids.ToolkitID
 	// withoutProvenance leaves ProjectOwnedSettings nil, as a resolver
 	// composed without the provenance twin would.
 	withoutProvenance bool
 }
 
-func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID int32, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (stub *delegatedAuthSettingsStub) ResolveDelegatedAuthToolkitSettings(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, toolkitID objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	stub.calls++
 	stub.projectID = projectID
 	stub.actorID = actorID

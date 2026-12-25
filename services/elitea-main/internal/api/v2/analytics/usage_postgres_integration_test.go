@@ -66,7 +66,7 @@ func usageRouter(pool *pgxpool.Pool) chi.Router {
 // member" and "member 0" are different claims.
 func plantRequest(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, model, provider string,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, model, provider string,
 	promptTokens, completionTokens int64,
 ) {
 	t.Helper()
@@ -94,7 +94,7 @@ VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 200, 120, $4, $5, false,
 // request, so nothing there records a refusal or an upstream failure.
 func plantFailure(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, model, provider string,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, model, provider string,
 	status int, errorCode string, durationMS int, streaming bool,
 ) {
 	t.Helper()

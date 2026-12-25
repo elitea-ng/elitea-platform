@@ -152,7 +152,7 @@ func TestGetAuthorProvisionsTheMissingPersonalProject(t *testing.T) {
 	// membership-checked precisely because this value is used as an
 	// authorization scope (issue #166/#167).
 	var name string
-	var ownerID int64
+	var ownerID objectids.UserID
 	var created bool
 	projectID, idOK := objectids.Param[objectids.ProjectID](resolved)
 	if !idOK {
@@ -295,7 +295,7 @@ func newAuthorEnsurer(t *testing.T, pool *pgxpool.Pool) *personalproject.Ensurer
 
 func seedAuthorUser(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
 	t.Helper()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`,
 		email, name,

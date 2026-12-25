@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
@@ -51,7 +52,7 @@ func countAdministrators(t *testing.T, pool *pgxpool.Pool) adminaccess.Administr
 
 // corpusUsersRouter mounts the Users routes for a caller who is a global
 // administrator by its resolved set; the rule binds that caller too.
-func corpusUsersRouter(pool *pgxpool.Pool, callerID int) chi.Router {
+func corpusUsersRouter(pool *pgxpool.Pool, callerID objectids.UserID) chi.Router {
 	id := strconv.Itoa(callerID)
 	principal := &auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	router := chi.NewRouter()
@@ -146,7 +147,7 @@ func TestConcurrentDemotionsOfTheLastTwoHoldersLeaveOne(t *testing.T) {
 	ctx := t.Context()
 	origin := rolegrants.Origin{Source: rolegrants.SourceConsole, ActorUserID: int64(first)}
 
-	demote := func(tx pgx.Tx, userID int) (*adminaccess.Refusal, error) {
+	demote := func(tx pgx.Tx, userID objectids.UserID) (*adminaccess.Refusal, error) {
 		guard, err := adminaccess.BeginLastAdministratorGuard(ctx, tx)
 		if err != nil {
 			return nil, err

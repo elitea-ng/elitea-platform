@@ -21,6 +21,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -265,7 +266,7 @@ func TestTheProjectAdministratorChangesAGuardedSettingOfAnyProject(t *testing.T)
 	if !enabled {
 		t.Fatal("the update did not land")
 	}
-	var author *int64
+	var author *objectids.UserID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT author_id FROM %s.configuration WHERE id = $1`, schemaOf(globalScopeProject)), id).Scan(&author); err != nil {
 		t.Fatal(err)

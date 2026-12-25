@@ -79,7 +79,7 @@ func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
 // stands in for apimw.Auth: the routes under test read the authenticated
 // principal from the context, and the middleware that puts it there has its own
 // tests.
-func newRouter(handler *mcp.Handler, userID int64) chi.Router {
+func newRouter(handler *mcp.Handler, userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +256,7 @@ func seedMCPToolkitWithURL(t *testing.T, pool *pgxpool.Pool, schema, toolkitType
 	}
 }
 
-func seedUser(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func seedUser(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Seeded')
@@ -265,7 +265,7 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, userID int64) {
 	}
 }
 
-func seedToken(t *testing.T, pool *pgxpool.Pool, userID int64, expires *time.Time) {
+func seedToken(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, expires *time.Time) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__token (uuid, expires, user_id, name)

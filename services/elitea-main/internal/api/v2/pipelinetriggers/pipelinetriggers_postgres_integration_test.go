@@ -147,7 +147,7 @@ func (v *memoryVault) size() int {
 
 // fixedPermissions grants one permission to one user in one project.
 type fixedPermissions struct {
-	userID      int64
+	userID      objectids.UserID
 	projectID   string
 	permissions []string
 }
@@ -309,7 +309,7 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 
 // mintTrigger creates a pipeline version and its trigger, and returns the
 // version id and the secret the caller was shown once.
-func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (objectids.ApplicationVersionID, string, string) {
+func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner objectids.UserID) (objectids.ApplicationVersionID, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
@@ -1164,7 +1164,7 @@ func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
 // seedPipeline writes one application and one PIPELINE version, and returns the
 // version id. The `agent_type` matters: both entry points refuse a version that
 // is not a pipeline.
-func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
+func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner objectids.UserID) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
 	var applicationID objectids.ApplicationID
@@ -1218,7 +1218,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, value); err !=
 // returns the version id, the token id, the secret shown once, and the url the
 // settings route handed out — which is the ONE url a sender is given.
 func (h *harness) mintSignedTrigger(
-	t *testing.T, project, schema, name string, owner int64, body string,
+	t *testing.T, project, schema, name string, owner objectids.UserID, body string,
 ) (objectids.ApplicationVersionID, string, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)

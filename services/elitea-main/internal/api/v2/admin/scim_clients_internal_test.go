@@ -22,7 +22,7 @@ import (
 // real one: a secret is minted on create and on rotate, and is never kept.
 type stubSCIMClientStore struct {
 	clients   []scimclient.Client
-	createdBy *int
+	createdBy *objectids.UserID
 	expiresAt *time.Time
 	err       error
 	minted    int
@@ -37,7 +37,7 @@ func (s *stubSCIMClientStore) mint(prefix string) string {
 	return prefix + strings.Repeat("x", 40) + string(rune('A'+s.minted))
 }
 
-func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, expiresAt *time.Time, createdBy *int) (scimclient.Issued, error) {
+func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, expiresAt *time.Time, createdBy *objectids.UserID) (scimclient.Issued, error) {
 	if s.err != nil {
 		return scimclient.Issued{}, s.err
 	}

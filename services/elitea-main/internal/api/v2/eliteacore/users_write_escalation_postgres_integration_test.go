@@ -71,7 +71,7 @@ func escalationRouter(t *testing.T, pool *pgxpool.Pool, email string) (chi.Route
 	return usersWriteRouterAs(handler, auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id)}), id
 }
 
-func projectRolesOf(t *testing.T, pool *pgxpool.Pool, userID int) []string {
+func projectRolesOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []string {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT role.name FROM public.auth_core__project_user_role assignment

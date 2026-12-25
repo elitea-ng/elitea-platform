@@ -686,7 +686,7 @@ ORDER BY project.id`)
 
 func onboardingSeedUser(ctx context.Context, t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	t.Helper()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email,
 	).Scan(&userID); err != nil {
@@ -713,7 +713,7 @@ ORDER BY assignment.user_id, role.name`, projectID)
 	members := make(map[int64][]string)
 	for rows.Next() {
 		var (
-			userID int64
+			userID objectids.UserID
 			role   string
 		)
 		if err := rows.Scan(&userID, &role); err != nil {

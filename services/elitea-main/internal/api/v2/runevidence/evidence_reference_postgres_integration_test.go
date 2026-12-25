@@ -167,7 +167,7 @@ func (w *referenceWorld) mint(t *testing.T, signal int64, run string, step uuid.
 }
 
 // resolveAs serves one central resolve as userID with a browser session.
-func resolveAs(t *testing.T, h *ReferenceHandler, userID int64, body string) *httptest.ResponseRecorder {
+func resolveAs(t *testing.T, h *ReferenceHandler, userID objectids.UserID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Post(CentralReferencePath, h.ResolveCentral)
@@ -246,7 +246,7 @@ func TestCentralRouteRefusesWhatNoSignalCarries(t *testing.T) {
 	changed[len(changed)/2] ^= 1
 	cases := []struct {
 		name  string
-		user  int64
+		user  objectids.UserID
 		token string
 	}{
 		{"step B of the same run", w.auditor, w.mint(t, w.signalA, "exec-ref", w.stepB, securitysignal.SideInputs, time.Now())},

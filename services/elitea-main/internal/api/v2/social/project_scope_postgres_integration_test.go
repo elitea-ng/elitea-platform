@@ -54,7 +54,7 @@ ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 	// The foreign user out-likes everybody; an unscoped ranking puts them first.
 	for _, like := range []struct {
 		entity uint64
-		user   int64
+		user   objectids.UserID
 	}{{1, 3}, {2, 3}, {3, 3}, {1, 4}, {1, 1}, {2, 2}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO `+tenantOf(seven)+`.social_likes (entity_name, entity_id, user_id, created_at) VALUES ('application', $1, $2, now() AT TIME ZONE 'utc')`,
 			objectids.ApplicationIDFromTestNumber(like.entity), like.user); err != nil {

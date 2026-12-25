@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -289,7 +290,7 @@ WHERE event -> 'data' ->> 'action' = $1 AND event -> 'data' -> 'elevation' ->> '
 func TestTheReviewQueueIsTheRecordedReviewersOfPendingReviews(t *testing.T) {
 	h := newReviewHarness(t)
 	elevation := h.ended(t, registry.ElevationPathApproved)
-	queue := func(reviewer int64) []uuid.UUID {
+	queue := func(reviewer objectids.UserID) []uuid.UUID {
 		t.Helper()
 		rows, total, err := registry.ElevationsAwaitingReview(t.Context(), h.pool, reviewer, 50, 0)
 		if err != nil {

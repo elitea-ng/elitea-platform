@@ -247,7 +247,7 @@ type recordingEraser struct {
 	fail        error
 }
 
-func (e *recordingEraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (securitysignal.Erasure, error) {
+func (e *recordingEraser) EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (securitysignal.Erasure, error) {
 	e.calls++
 	e.ids = append(e.ids, userIDs...)
 	var left int
@@ -1115,7 +1115,7 @@ func applyCorpusFile(t *testing.T, pool *pgxpool.Pool, file string) {
 func seedAuditFormsRows(t *testing.T, pool *pgxpool.Pool, person, other int, email, otherEmail string) {
 	t.Helper()
 	ctx := context.Background()
-	insert := func(action string, userID int, userEmail, entityType string, entityID int, entityName string) {
+	insert := func(action string, userID objectids.UserID, userEmail, entityType string, entityID int, entityName string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events (timestamp, event_type, action, is_error, user_id, user_email,

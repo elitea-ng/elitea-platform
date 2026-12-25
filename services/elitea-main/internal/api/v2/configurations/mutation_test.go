@@ -503,7 +503,7 @@ func newCurrentConfigurationMutationRoute(
 	return route
 }
 
-func allowCurrentMutationPermission(permission string, userID int64) auth.PermissionResolver {
+func allowCurrentMutationPermission(permission string, userID objectids.UserID) auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			return auth.PermissionResolution{}, errors.New("unexpected permission scope")

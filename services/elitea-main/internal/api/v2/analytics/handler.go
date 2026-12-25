@@ -7,11 +7,11 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -25,7 +25,7 @@ type Repository interface {
 	GetUserActivity(ctx context.Context, params analytics.QueryParams) ([]analytics.UserActivity, bool, error)
 	// GetUserDetail is one person's activity in the project: the Users tab's
 	// detail (issue 2478). userID is already checked to be positive.
-	GetUserDetail(ctx context.Context, params analytics.QueryParams, userID int64) (analytics.UserDetail, error)
+	GetUserDetail(ctx context.Context, params analytics.QueryParams, userID objectids.UserID) (analytics.UserDetail, error)
 	// GetExecutionAnalytics is one runtime execution's totals, and
 	// GetEvaluationRunAnalytics one evaluation run's. They read by id, with
 	// no date window: a run is a fixed set of calls.
@@ -479,10 +479,10 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 // and tools branches already use. Present and empty means the producer was
 // recording and the person had none.
 func (h *Handler) usersDetail(w http.ResponseWriter, r *http.Request, params analytics.QueryParams, raw string) {
-	userID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || userID < 1 {
+	userID, ok := objectids.Param[objectids.UserID](raw)
+	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
-			"error": "user id must be a positive integer",
+			"error": "user id must be a GUID",
 			"code":  "bad_user_id",
 		})
 		return

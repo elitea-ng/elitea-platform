@@ -53,7 +53,7 @@ import (
 
 type requestRow struct {
 	ID               int64                `json:"id"`
-	UserID           int64                `json:"user_id"`
+	UserID           objectids.UserID     `json:"user_id"`
 	UserEmail        string               `json:"user_email"`
 	ProjectID        objectids.ProjectID  `json:"project_id"`
 	IssueType        string               `json:"issue_type"`

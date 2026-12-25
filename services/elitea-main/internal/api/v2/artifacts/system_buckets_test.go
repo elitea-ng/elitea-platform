@@ -345,7 +345,7 @@ func TestAnExecutionTagAloneIsNotAClaim(t *testing.T) {
 	}
 }
 
-func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key string, actor int64, claimID string) int {
+func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key string, actor objectids.UserID, claimID string) int {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -426,7 +426,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		projectID string
 		bucket    string
 		key       string
-		actor     int64
+		actor     objectids.UserID
 		claimID   string
 		wantCode  int
 	}{

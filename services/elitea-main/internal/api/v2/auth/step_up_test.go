@@ -56,7 +56,7 @@ func newSteppingSessions(t *testing.T) (*browsersession.Manager, *steppingSessio
 	return manager, store
 }
 
-func signedInCookie(t *testing.T, manager *browsersession.Manager, userID int64) (*http.Cookie, browsersession.Session) {
+func signedInCookie(t *testing.T, manager *browsersession.Manager, userID objectids.UserID) (*http.Cookie, browsersession.Session) {
 	t.Helper()
 	value, err := manager.Create(t.Context(), browsersession.NewSession{
 		UserID: userID, Email: "person@example.test", Provider: browsersession.ProviderOIDC,
@@ -122,7 +122,7 @@ func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
 }
 
 func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
-	fresh := func(userID int64) browsersession.NewSession {
+	fresh := func(userID objectids.UserID) browsersession.NewSession {
 		return browsersession.NewSession{UserID: userID, Email: "person@example.test",
 			Provider: browsersession.ProviderOIDC, AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}
 	}

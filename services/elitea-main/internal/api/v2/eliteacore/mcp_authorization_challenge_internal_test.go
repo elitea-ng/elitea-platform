@@ -27,14 +27,14 @@ import (
 type challengeResolver struct {
 	mu       sync.Mutex
 	project  objectids.ProjectID
-	actor    int32
+	actor    objectids.UserID
 	toolkit  objectids.ToolkitID
 	toolType string
 	settings map[string]any
 	calls    int
 }
 
-func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor objectids.UserID, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++

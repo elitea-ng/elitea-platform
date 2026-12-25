@@ -264,7 +264,7 @@ func newAccessMatrixRouter(t *testing.T, members *projectMembers) (chi.Router, *
 // browser session cookie.
 type credential struct {
 	kind string
-	user int
+	user objectids.UserID
 }
 
 func (c credential) apply(r *http.Request) {
@@ -310,7 +310,7 @@ func TestProjectScopedReadsAndPinsAreRefusedToNonMembersAndAdmitMembers(t *testi
 		for _, actor := range []struct {
 			name   string
 			member bool
-			user   int
+			user   objectids.UserID
 		}{
 			{"project owner", true, 1},
 			{"project member", true, 2},

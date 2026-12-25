@@ -23,7 +23,7 @@ import (
 type fakeRepo struct {
 	created        []dbaction.Rule
 	updated        []dbaction.Rule
-	actor          int64
+	actor          objectids.UserID
 	expected       int64
 	expectedTarget repos.DBActionConfigurationTarget
 	target         repos.DBActionConfigurationTarget
@@ -65,7 +65,7 @@ func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectI
 	}
 	return repos.DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}, nil
 }
-func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.DBActionRuleRecord{}, f.err
 	}
@@ -73,7 +73,7 @@ func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, acto
 	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
 	return repos.DBActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID int64, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.DBActionRuleRecord{}, f.err
 	}

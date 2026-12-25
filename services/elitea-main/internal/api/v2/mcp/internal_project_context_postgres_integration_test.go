@@ -49,7 +49,7 @@ func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing
 		storedShared   bool
 		storedStatusOK bool
 		storedSource   string
-		storedAuthorID *int64
+		storedAuthorID *objectids.UserID
 	)
 	if err := pool.QueryRow(ctx, `
 		SELECT label, elitea_title, type, section, data, shared, status_ok, source, author_id

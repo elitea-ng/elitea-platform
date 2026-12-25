@@ -174,7 +174,7 @@ func sourceCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 
 // reviewRouter mounts the route behind its production gate for one caller,
 // with the audit slot the audit middleware would give the request.
-func reviewRouter(pool *pgxpool.Pool, userID int) chi.Router {
+func reviewRouter(pool *pgxpool.Pool, userID objectids.UserID) chi.Router {
 	id := fmt.Sprint(userID)
 	principal := auth.User{ID: id, UserID: id, Email: "auditor@example.com", CredentialKind: auth.CredentialKindSession}
 	router := chi.NewRouter()
@@ -292,7 +292,7 @@ ORDER BY id DESC LIMIT 5`)
 	defer rows.Close()
 	var audits int
 	for rows.Next() {
-		var userID int
+		var userID objectids.UserID
 		var entity, action string
 		var roles []string
 		var kind *string
@@ -326,7 +326,7 @@ func TestACallerWithoutTheAccessReadsIsRefusedTheAccessReview(t *testing.T) {
 	}
 }
 
-func findHolder(holders []domain.RoleHolder, userID int64, role string) *domain.RoleHolder {
+func findHolder(holders []domain.RoleHolder, userID objectids.UserID, role string) *domain.RoleHolder {
 	for i := range holders {
 		if holders[i].UserID == userID && holders[i].RoleName == role {
 			return &holders[i]

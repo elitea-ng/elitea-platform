@@ -75,7 +75,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	done := seedPinnedListingConversation(t, pool, "autotest_done", true)
 	for _, statement := range []struct {
 		conversation objectids.ConversationID
-		author       int
+		author       objectids.UserID
 		streaming    bool
 		meta         string
 	}{

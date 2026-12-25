@@ -67,7 +67,7 @@ SELECT 66, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 
 	}
 	for _, grant := range []struct {
 		project objectids.ProjectID
-		user    int64
+		user    objectids.UserID
 		role    int
 	}{
 		{seven, 61, 101}, {seven, 62, 103}, {seven, 63, 103}, {seven, 67, 103}, {eight, 64, 201},

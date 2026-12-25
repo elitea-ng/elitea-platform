@@ -32,7 +32,7 @@ var (
 // memberKey names a member row of a project.
 type memberKey struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 }
 
 // fakeBudgets is the stored budget rows of two scopes, and a record of what was
@@ -66,7 +66,7 @@ func (f *fakeBudgets) AuthoredProject(_ context.Context, id objectids.ProjectID)
 	return row, nil
 }
 
-func (f *fakeBudgets) AuthoredMember(_ context.Context, project objectids.ProjectID, user int64) (budgets.Authored, error) {
+func (f *fakeBudgets) AuthoredMember(_ context.Context, project objectids.ProjectID, user objectids.UserID) (budgets.Authored, error) {
 	f.reads++
 	row, ok := f.members[memberKey{project, user}]
 	if !ok {
@@ -90,7 +90,7 @@ func (f *fakeBudgets) SaveProjectIf(_ context.Context, id objectids.ProjectID, _
 	return nil
 }
 
-func (f *fakeBudgets) SaveMemberIf(_ context.Context, project objectids.ProjectID, user int64, _ budgets.Write, same func(budgets.Authored) bool) error {
+func (f *fakeBudgets) SaveMemberIf(_ context.Context, project objectids.ProjectID, user objectids.UserID, _ budgets.Write, same func(budgets.Authored) bool) error {
 	row, ok := f.members[memberKey{project, user}]
 	if !ok {
 		row = budgets.Authored{Enabled: true}

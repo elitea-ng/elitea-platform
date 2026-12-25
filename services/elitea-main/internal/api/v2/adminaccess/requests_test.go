@@ -32,11 +32,11 @@ var requestClock = time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC)
 // (admin), 3 holds super_admin, 4 is a security auditor (review and
 // roles.view, no approve), 5 holds llm_manager (none of them).
 const (
-	requester  int64 = 1
-	approver   int64 = 2
-	superAdmin int64 = 3
-	auditor    int64 = 4
-	bystander  int64 = 5
+	requester  objectids.UserID = 1
+	approver   objectids.UserID = 2
+	superAdmin int64            = 3
+	auditor    int64            = 4
+	bystander  int64            = 5
 )
 
 func requestDirectory() *directory {
@@ -105,7 +105,7 @@ func (f *fakeElevations) History(_ context.Context, limit, offset int) ([]regist
 	return f.history, len(f.history), nil
 }
 
-func (f *fakeElevations) AwaitingReview(_ context.Context, reviewer int64, _, _ int) ([]registry.ElevationRecord, int, error) {
+func (f *fakeElevations) AwaitingReview(_ context.Context, reviewer objectids.UserID, _, _ int) ([]registry.ElevationRecord, int, error) {
 	f.awaitingAsked = append(f.awaitingAsked, reviewer)
 	return f.awaiting[reviewer], len(f.awaiting[reviewer]), nil
 }
@@ -118,7 +118,7 @@ func (f *fakeElevations) People(_ context.Context, ids []int64) (map[int64]conso
 	return people, nil
 }
 
-func (f *fakeElevations) HoldsStanding(_ context.Context, userID int64, permission string) (bool, error) {
+func (f *fakeElevations) HoldsStanding(_ context.Context, userID objectids.UserID, permission string) (bool, error) {
 	if permission == registry.SuperAdminPermission {
 		return f.superAdmins[userID], nil
 	}
@@ -508,7 +508,7 @@ func TestTheHistoryHidesTheReasonText(t *testing.T) {
 		RequestedAt: requestClock.Add(-time.Hour), DecidedAt: requestClock.Add(-50 * time.Minute)}
 	d := requestDirectory()
 	d.roles["viewer_role"] = []string{registry.AccessRolesView}
-	const viewer int64 = 6
+	const viewer objectids.UserID = 6
 	d.users[viewer] = []string{"viewer_role"}
 	store := &fakeElevations{history: []registry.ElevationRecord{row}, reviewers: map[int64]bool{auditor: true}}
 	h := requestRouter(store, d, requestClock)
@@ -543,7 +543,7 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 		EndedAt: requestClock.Add(-120 * time.Minute), ReviewState: registry.ElevationReviewPending}
 	d := requestDirectory()
 	d.roles["viewer_role"] = []string{registry.AccessRolesView}
-	const viewer int64 = 6
+	const viewer objectids.UserID = 6
 	d.users[viewer] = []string{"viewer_role"}
 	// The viewer was recorded as a reviewer and later lost the standing
 	// review permission: the queue is the record, and so is the reason.
@@ -593,7 +593,7 @@ func TestTheHistoryAnswersTheCallersReviewQueue(t *testing.T) {
 // permissions.
 func TestAReviewerWithoutAListPermissionReadsTheirReviewQueue(t *testing.T) {
 	t.Parallel()
-	const reviewer int64 = 7
+	const reviewer objectids.UserID = 7
 	row := registry.ElevationRecord{ID: uuid.New(), UserID: requester, RequesterUserID: requester, ApproverUserID: approver,
 		Path: registry.ElevationPathApproved, ReasonCode: registry.ElevationReasonIncident, Reason: "reviewer queue reason",
 		Decision: registry.ElevationDecisionApproved, Level: registry.ElevationLevelAdmin,

@@ -824,7 +824,7 @@ type failingTargetCASStore struct {
 
 func (f *failingTargetCASStore) CompareAndSwapWithTarget(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -1143,7 +1143,7 @@ type stringIDPipelineAppExecutor struct {
 	*stubPipelineAppExecutor
 }
 
-func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	if operation == internalCreateApplication {
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{

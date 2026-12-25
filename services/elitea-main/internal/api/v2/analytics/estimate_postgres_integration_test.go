@@ -34,7 +34,7 @@ var estimateNow = costNow
 // carries after a real call.
 func plantCall(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, provider, model string,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, provider, model string,
 	promptTokens, completionTokens int64,
 ) {
 	t.Helper()

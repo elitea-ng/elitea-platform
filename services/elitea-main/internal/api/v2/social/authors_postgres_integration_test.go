@@ -246,7 +246,7 @@ func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 	seedProjectRole(t, pool, nine, 301, "admin", "models.social.authors.get")
 	for _, grant := range []struct {
 		project objectids.ProjectID
-		user    int64
+		user    objectids.UserID
 		role    int
 	}{
 		{seven, 11, 101}, {seven, 11, 102}, {seven, 12, 102}, {seven, 13, 103}, {seven, 14, 104},

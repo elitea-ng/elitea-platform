@@ -21,7 +21,7 @@ type currentFeedbackCreatorStub struct {
 	calls  int
 }
 
-func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Context, userID int64, projectID objectids.ProjectID, description string, rating int, referrer *string, userAgent string) (int64, error) {
+func (stub *currentFeedbackCreatorStub) CreateCurrentFeedback(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, description string, rating int, referrer *string, userAgent string) (int64, error) {
 	stub.calls++
 	if stub.create == nil {
 		return 0, nil
@@ -66,7 +66,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 	creator := &currentFeedbackCreatorStub{
 		create: func(
 			_ context.Context,
-			userID int64,
+			userID objectids.UserID,
 			projectID objectids.ProjectID,
 			description string,
 			rating int,
@@ -130,7 +130,7 @@ func TestCurrentFeedbackCreateRouteSupportsCurrentProjectScopedAliases(t *testin
 			creator := &currentFeedbackCreatorStub{
 				create: func(
 					_ context.Context,
-					userID int64,
+					userID objectids.UserID,
 					projectID objectids.ProjectID,
 					description string,
 					rating int,

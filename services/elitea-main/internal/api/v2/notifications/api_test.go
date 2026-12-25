@@ -21,7 +21,7 @@ import (
 )
 
 type currentNotificationStoreStub struct {
-	userID         int64
+	userID         objectids.UserID
 	notificationID int64
 	filter         notificationapp.ListFilter
 	ids            []int64
@@ -37,7 +37,7 @@ type currentNotificationStoreStub struct {
 
 func (stub *currentNotificationStoreStub) Count(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) (int64, error) {
 	stub.operation = "count"
@@ -47,7 +47,7 @@ func (stub *currentNotificationStoreStub) Count(
 
 func (stub *currentNotificationStoreStub) List(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) ([]notificationapp.Notification, error) {
 	stub.operation = "list"
@@ -87,7 +87,7 @@ func (stub *currentNotificationStoreStub) Delete(
 
 func (stub *currentNotificationStoreStub) BulkSetSeen(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 	all,
 	isSeen bool,
@@ -99,7 +99,7 @@ func (stub *currentNotificationStoreStub) BulkSetSeen(
 
 func (stub *currentNotificationStoreStub) BulkDelete(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 ) (int64, error) {
 	stub.operation = "bulk-delete"

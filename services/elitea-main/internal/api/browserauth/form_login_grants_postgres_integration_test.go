@@ -267,7 +267,7 @@ func newFormLoginHandlerWith(
 /* ── reading the rows back ─────────────────────────────────────────────── */
 
 func administrationRoleNames(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID,
 ) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
@@ -301,7 +301,7 @@ type ownedTokenRow struct {
 }
 
 func ownedTokenRows(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID,
 ) []ownedTokenRow {
 	t.Helper()
 	rows, err := pool.Query(ctx, `

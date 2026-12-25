@@ -82,12 +82,12 @@ func budgetsRouter(h *handler.Handler) chi.Router {
 
 // asUser attaches an authenticated identity, which the project-scoped reads
 // need in order to answer "is this you, and are you an admin here?".
-func asUser(request *http.Request, userID int) *http.Request {
+func asUser(request *http.Request, userID objectids.UserID) *http.Request {
 	user := auth.User{UserID: fmt.Sprint(userID)}
 	return request.WithContext(auth.ContextWithUser(request.Context(), user))
 }
 
-func budgetsDo(t *testing.T, router chi.Router, method, target string, userID int, body any) *httptest.ResponseRecorder {
+func budgetsDo(t *testing.T, router chi.Router, method, target string, userID objectids.UserID, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
 	if body == nil {
@@ -1177,8 +1177,8 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 
 	var listing struct {
 		Rows []struct {
-			UserID        int64 `json:"user_id"`
-			WarningActive bool  `json:"warning_active"`
+			UserID        objectids.UserID `json:"user_id"`
+			WarningActive bool             `json:"warning_active"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &listing); err != nil {

@@ -46,7 +46,7 @@ func (s *fakeStore) GetTeam(_ context.Context, _ objectids.ProjectID, teamID obj
 	return team, nil
 }
 
-func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
+func (s *fakeStore) CreateTeam(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, team agentteams.Team) (agentteams.Stored, error) {
 	s.created = &team
 	return agentteams.Stored{Team: team, ID: objectids.AgentTeamIDFromTestNumber(9), ProjectID: projectID, CreatedBy: actorID}, nil
 }

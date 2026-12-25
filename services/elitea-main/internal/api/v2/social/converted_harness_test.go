@@ -67,7 +67,7 @@ INSERT INTO public.auth_core__project_role_permission (project_id, role_id, perm
 }
 
 // grantProjectRole makes a user a member of a project through a role.
-func grantProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, userID int64, roleID int) {
+func grantProjectRole(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, userID objectids.UserID, roleID int) {
 	t.Helper()
 	ctx, cancel := seedContextForSocial()
 	defer cancel()

@@ -31,7 +31,7 @@ const audioTestSessionSecret = "audio-test-session-secret"
 
 // audioSessionCookie mints an elitea_session cookie the Auth middleware's
 // legacy HMAC reader accepts (middleware/auth.go verifySessionCookie).
-func audioSessionCookie(t *testing.T, uid int) *http.Cookie {
+func audioSessionCookie(t *testing.T, uid objectids.UserID) *http.Cookie {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{"uid": uid, "exp": time.Now().Add(time.Hour).Unix()})
 	if err != nil {

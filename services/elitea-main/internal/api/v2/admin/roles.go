@@ -463,7 +463,7 @@ func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, erro
 
 func (h *Handler) projectRoles(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY id`, projectID)
+		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("read project roles: %w", err)
 	}

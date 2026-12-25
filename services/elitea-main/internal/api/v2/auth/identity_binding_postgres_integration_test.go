@@ -31,6 +31,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -180,7 +181,7 @@ func TestARepointedIssuerCannotSignInToAnAccountLinkedUnderTheOldOne(t *testing.
 func TestAnUnboundLinkSignsInOnlyThroughTheEnvironmentProvider(t *testing.T) {
 	pool := newSignInProvisioningPool(t)
 	ctx := context.Background()
-	var userID int
+	var userID objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('legacy@corp.example', 'Legacy') RETURNING id`,
 	).Scan(&userID))
@@ -229,7 +230,7 @@ FROM elitea_runtime.schema_migrations AS ledger WHERE ledger.target_kind = 'shar
 	require.EqualValues(t, 1, tag.RowsAffected(), "the corpus must ledger 0258")
 	unboundLink := func(subject string) {
 		t.Helper()
-		var userID int
+		var userID objectids.UserID
 		require.NoError(t, pool.QueryRow(ctx,
 			`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Window') RETURNING id`,
 			subject+"@corp.example").Scan(&userID))

@@ -21,11 +21,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-func authorName(t *testing.T, routes http.Handler, userID int64, email string) string {
+func authorName(t *testing.T, routes http.Handler, userID objectids.UserID, email string) string {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{

@@ -32,11 +32,11 @@ func (s tokenRepositoryStub) SetAdminAccess(ctx context.Context, update tokenAdm
 	return s.setFunc(ctx, update)
 }
 
-func (s tokenRepositoryStub) List(ctx context.Context, userID int64) ([]tokenRecord, error) {
+func (s tokenRepositoryStub) List(ctx context.Context, userID objectids.UserID) ([]tokenRecord, error) {
 	return s.listFunc(ctx, userID)
 }
 
-func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID int64, tokenUUID string) (tokenRecord, error) {
+func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID objectids.UserID, tokenUUID string) (tokenRecord, error) {
 	return s.getFunc(ctx, userID, tokenUUID)
 }
 
@@ -52,7 +52,7 @@ func (s tokenRepositoryStub) Create(ctx context.Context, input tokenCreateInput)
 	return record, err
 }
 
-func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID int64, tokenUUID string) error {
+func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenUUID string) error {
 	return s.deleteFunc(ctx, userID, tokenUUID)
 }
 
@@ -62,7 +62,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var gotOwnerID int64
+	var gotOwnerID objectids.UserID
 	var gotName *string
 	var gotExpires *time.Time
 	var gotProjectID *objectids.ProjectID
@@ -370,13 +370,13 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	bound := objectids.ProjectIDFromTestNumber(42)
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				return []tokenRecord{
 					{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
 					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
-			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
+			getFunc: func(_ context.Context, ownerID objectids.UserID, _ string) (tokenRecord, error) {
 				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
@@ -430,10 +430,10 @@ func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 
 func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	var gotOwnerID int64
+	var gotOwnerID objectids.UserID
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				gotOwnerID = ownerID
 				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, Name: stringAddress("ci-token")}}, nil
 			},
@@ -462,7 +462,7 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 func TestTokenListPreservesNullableCurrentBaselineMetadata(t *testing.T) {
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UserID: ownerID}}, nil
 			},
 		},
@@ -497,7 +497,7 @@ func TestTokenDeletePreservesNotFoundAndOwnershipFailures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &Handler{
 				tokens: tokenRepositoryStub{
-					deleteFunc: func(_ context.Context, ownerID int64, gotUUID string) error {
+					deleteFunc: func(_ context.Context, ownerID objectids.UserID, gotUUID string) error {
 						if ownerID != 7 || gotUUID != tokenUUID {
 							t.Fatalf("delete owner=%d uuid=%q", ownerID, gotUUID)
 						}

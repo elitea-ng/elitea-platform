@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -24,7 +25,7 @@ import (
 )
 
 // grant gives the person a new administration role that holds permissions.
-func (f *adminMCPFixture) grant(person int64, role string, permissions ...string) {
+func (f *adminMCPFixture) grant(person objectids.UserID, role string, permissions ...string) {
 	f.t.Helper()
 	var id int64
 	if err := f.pool.QueryRow(context.Background(),
@@ -40,7 +41,7 @@ func (f *adminMCPFixture) grant(person int64, role string, permissions ...string
 // elevationSessions gives each elevation a browser session of its own.
 var elevationSessions int64 = 100
 
-func (f *adminMCPFixture) elevate(person int64, expires time.Duration) {
+func (f *adminMCPFixture) elevate(person objectids.UserID, expires time.Duration) {
 	f.t.Helper()
 	elevationSessions++
 	approver := f.user("approver-" + time.Now().Format("150405.000000000") + "@autotest.local")
@@ -85,7 +86,7 @@ type auditRow struct {
 	IsError                                                                             bool
 	ActingRoles                                                                         []string
 	TraceID                                                                             string
-	UserID                                                                              *int64
+	UserID                                                                              *objectids.UserID
 }
 
 // toolRows flushes the recorder and reads the rows of tool calls back.
