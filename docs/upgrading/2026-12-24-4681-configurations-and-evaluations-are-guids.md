@@ -15,4 +15,7 @@ after the upgrade, because they use the time or the internal order of the rows a
   The record of an HTTP effect whose rule was deleted before the upgrade is removed.
 - **Evaluations.** A case, a dimension or a run that was deleted before the upgrade gets one GUID in the mapping table, so old scores still
   belong together. The usage records of evaluation calls name the new run. The calls of a deleted run keep their old text.
+- **People who were deleted before the upgrade.** A record that must name who did something, for example who made an action rule, keeps a GUID
+  that belongs to nobody. The mapping table has it under the kind `deleted_user` with the old number.
+- **Clean-up.** The old vectors of agent memory are removed after `upgrade.keepDays` like the other old points.
 - **Variables of an agent version** have no id in the answer. Use the name.
