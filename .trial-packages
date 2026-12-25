@@ -1,0 +1,12 @@
+./internal/api/v2/mcp
+./internal/api/v2/configurations
+./internal/api/v2/agentexecution
+./internal/api/v2/agentheartbeat
+./internal/api/v2/agentidentity
+./internal/api/v2/agentlifecycle
+./internal/api/v2/agentmediaapi
+./internal/api/v2/agentmemory
+./internal/api/v2/agentmonitoring
+./internal/api/v2/agentproposals
+./internal/api/v2/agentreleases
+./internal/api/v2/agentteams
