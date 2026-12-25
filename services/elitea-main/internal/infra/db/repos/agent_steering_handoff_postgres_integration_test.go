@@ -22,7 +22,7 @@ WHERE execution_id = $1`, executionID, ago.Seconds()); err != nil {
 		t.Fatal(err)
 	}
 	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, response)
+		_, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, response)
 		return err
 	})
 	if err != nil {
@@ -617,7 +617,7 @@ func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
 	// Seed a running child lane on the old turn and queue both root and child steering.
 	err := repository.projects.WithinProjectTx(t.Context(), objectids.ProjectIDFromTestNumber(1), steeringWriteTx, func(tx sqlExecutor) error {
 		var groupID objectids.MessageID
-		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, old).Scan(&groupID); err != nil {
+		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid`, old).Scan(&groupID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), `

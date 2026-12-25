@@ -77,7 +77,7 @@ func TestComposedLocalWorkFenceOpensForCloudIdleOnlyWithTheExecutorSeam(t *testi
 	conversation := chat.String()
 	var dummy objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+database.Schema(project)+`.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO `+database.Schema(project)+`.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`).Scan(&dummy); err != nil {
 		t.Fatal(err)
 	}

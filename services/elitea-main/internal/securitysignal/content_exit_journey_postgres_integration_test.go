@@ -217,7 +217,7 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 		participant[user] = id
 	}
 	for _, record := range []string{journeyRecord, journeyMessageRecord} {
-		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (uuid, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (id, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
 			record, participant[journeyUploader]); err != nil {
 			t.Fatalf("seed user A's message group %s: %v", record, err)
 		}

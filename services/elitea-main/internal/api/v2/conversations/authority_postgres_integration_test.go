@@ -341,10 +341,10 @@ func TestChatAuthorityMessageCanvasAndTokenOwner(t *testing.T) {
 		t.Fatalf("token row became author: %s", conversation.CreatedBy)
 	}
 	var messageID, messageUUID, canvasID, canvasUUID string
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group(conversation_id, created_at) VALUES ($1, now() AT TIME ZONE 'UTC') RETURNING id::text,uuid::text`, conversation.ID).Scan(&messageID, &messageUUID); err != nil {
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_group(conversation_id, created_at) VALUES ($1, now() AT TIME ZONE 'UTC') RETURNING id::text,id::text`, conversation.ID).Scan(&messageID, &messageUUID); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,uuid::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
+	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,id::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id, name, canvas_type) VALUES ($1, 'Canvas', 'code')`, canvasID); err != nil {
@@ -386,7 +386,7 @@ func TestChatAuthorityCanvasWritesRequireParticipant(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group(conversation_id, created_at) VALUES ($1, now() AT TIME ZONE 'UTC') RETURNING id::text`, conversation.ID).Scan(&messageID); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,uuid::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_items(message_group_id,item_type,order_index,created_at) VALUES ($1,'canvas_message',0,now() AT TIME ZONE 'UTC') RETURNING id::text,id::text`, messageID).Scan(&canvasID, &canvasUUID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas(id, name, canvas_type) VALUES ($1, 'Canvas', 'code')`, canvasID); err != nil {

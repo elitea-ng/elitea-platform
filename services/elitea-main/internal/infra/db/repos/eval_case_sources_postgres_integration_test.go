@@ -172,8 +172,8 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	expectCases(2)
 
 	for _, statement := range []string{
-		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)`,
-		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid)`,
+		`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`,
 	} {
 		if _, err := pool.Exec(context.Background(), statement, message); err != nil {
 			t.Fatal(err)

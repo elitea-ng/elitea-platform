@@ -346,7 +346,7 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 	// this fixture; make it an agent answer so the source is unread.
 	if _, err := f.pool.Exec(ctx, `WITH agent AS (SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 		WHERE m.conversation_id = $1::uuid AND p.entity_name = 'application')
-		UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (SELECT id FROM agent) WHERE uuid = $2::uuid`, f.sourceID, f.groups[3]); err != nil {
+		UPDATE p_00000000000000000000000000000001.chat_message_group SET author_participant_id = (SELECT id FROM agent) WHERE id = $2::uuid`, f.sourceID, f.groups[3]); err != nil {
 		t.Fatal(err)
 	}
 	source, err := objectids.ParseConversationID(f.sourceID)
@@ -437,7 +437,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	}
 
 	var answerUUID string
-	if err := pool.QueryRow(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1 RETURNING uuid::text`, answer).Scan(&answerUUID); err != nil {
+	if err := pool.QueryRow(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1 RETURNING id::text`, answer).Scan(&answerUUID); err != nil {
 		t.Fatal(err)
 	}
 	notifier.MessageChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), answerUUID)

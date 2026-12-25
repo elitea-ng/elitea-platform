@@ -310,7 +310,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	w := newWakeHarness(t)
 	parked := w.newResponse()
 	w.queueWake(parked)
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("the fixture response is not parked")
 	}
 	newTurn := w.newResponse()
@@ -321,7 +321,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid
 AND NOT meta ? 'fanout_parked_v1' AND meta ? 'thread_id'`, parked); n != 1 {
 		t.Fatal("the superseded response still carries its park, or lost its other meta")
 	}
@@ -349,7 +349,7 @@ WHERE root_response_id = $1::uuid`, parked, strings.Repeat("d7", 16))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("closing the cards dropped the park of an admitted wake")
 	}
 }

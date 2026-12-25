@@ -122,7 +122,7 @@ func TestReadChildTurnFindsTheStampedResponseGroup(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at, task_id, is_streaming)
 SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC', 'child-exec-1', TRUE
   FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid
-RETURNING uuid::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {
+RETURNING id::text`, conversation.ConversationUUID, conversation.ParticipantID).Scan(&responseUUID); err != nil {
 		t.Fatalf("seed response group: %v", err)
 	}
 	if err := repo.RecordChildStart(ctx, objectids.ProjectIDFromTestNumber(1), conversation.ConversationUUID, "child-exec-1", responseUUID); err != nil {

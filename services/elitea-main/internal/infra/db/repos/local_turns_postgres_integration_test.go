@@ -338,10 +338,10 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 
 	var questionMeta, responseMeta []byte
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
 		t.Fatal(err)
 	}
 	var response map[string]any

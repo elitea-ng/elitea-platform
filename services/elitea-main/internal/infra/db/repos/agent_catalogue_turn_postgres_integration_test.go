@@ -254,17 +254,17 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (25, 'a0000000-0000-4000-8000-000000000041', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
-    (26, 'a0000000-0000-4000-8000-000000000042', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
-    (27, 'a0000000-0000-4000-8000-000000000043', 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text)),
-    (28, 'a0000000-0000-4000-8000-000000000044', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta) VALUES
+    ('00000000-0000-0000-0000-000000000025', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    ('00000000-0000-0000-0000-000000000026', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text)),
+    ('00000000-0000-0000-0000-000000000027', 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text)),
+    ('00000000-0000-0000-0000-000000000028', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{catalogueTurnAgent.String(), catalogueTurnCatalogueProject.String(), catalogueTurnStrangerAgent.String(), catalogueTurnStrangerProject.String()}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 25, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 26, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 27, jsonb_build_object('version_id', $4::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
-    ($1, 28, jsonb_build_object('version_id', $5::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000025', jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000026', jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000027', jsonb_build_object('version_id', $4::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000028', jsonb_build_object('version_id', $5::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationConversationID, catalogueTurnPublishedVersion.String(), catalogueTurnDraftVersion.String(),
 				catalogueTurnStrangerVersion.String(), catalogueTurnToolingVersion.String()}},
 	} {

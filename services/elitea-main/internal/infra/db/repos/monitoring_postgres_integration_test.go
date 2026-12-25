@@ -383,7 +383,7 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	f := newTurnFixture(t)
 	answering := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
 	}
 
@@ -400,7 +400,7 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	}
 
 	// A regeneration records the version that gives the new answer.
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	if err := f.regenerate(); err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +429,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 	}
 	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
 	}
 	f.answeredLater()
@@ -449,7 +449,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		t.Fatalf("release turn: version %v, release %v", version, release)
 	}
 
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
 		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},

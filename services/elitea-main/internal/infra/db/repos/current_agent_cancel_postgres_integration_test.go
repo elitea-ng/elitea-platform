@@ -47,7 +47,7 @@ SET is_streaming = FALSE,
         'hitl_interrupt', ($2::jsonb -> 0),
         'hitl_interrupts', $2::jsonb
     )
-WHERE uuid = $1`,
+WHERE id = $1`,
 			metaArg: `[{"interrupt_id":"interrupt-stop-hitl-1","available_actions":["approve","reject"]}]`,
 		},
 		{
@@ -65,7 +65,7 @@ SET is_streaming = FALSE,
         'thread_id', 'thread-stop-paused-auth',
         'authorization_requests', $2::jsonb
     )
-WHERE uuid = $1`,
+WHERE id = $1`,
 			metaArg: `[{"tool_run_id":"tool-run-sharepoint-1","toolkit_name":"SharePoint"}]`,
 		},
 		{
@@ -79,7 +79,7 @@ WHERE uuid = $1`,
 			metaSQL: `
 UPDATE chat_message_group
 SET meta = meta || jsonb_build_object('is_error', true, 'error', $2::text)
-WHERE uuid = $1`,
+WHERE id = $1`,
 			metaArg: `dependency unavailable`,
 		},
 	} {
@@ -156,7 +156,7 @@ WHERE execution_id = $1
 			if err := pool.QueryRow(t.Context(), `
 SELECT count(*)
 FROM p_00000000000000000000000000000001.chat_message_group
-WHERE uuid = $1`, responseMessageID).Scan(&remainingResponses); err != nil {
+WHERE id = $1`, responseMessageID).Scan(&remainingResponses); err != nil {
 				t.Fatal(err)
 			}
 			if remainingResponses != 0 {
@@ -209,7 +209,7 @@ func TestPostgresCurrentAgentCancelRejectsSettledExecutionWithoutPauseProjection
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group
 SET is_streaming = FALSE
-WHERE uuid = $1`, responseMessageID); err != nil {
+WHERE id = $1`, responseMessageID); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
@@ -792,7 +792,7 @@ INSERT INTO chat_messages_text (id, content) SELECT id, 'Once upon a' FROM item`
 		var isError *string
 		if err := pool.QueryRow(t.Context(), `
 SELECT is_streaming, meta ->> 'is_error'
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&isStreaming, &isError); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, responseMessageID).Scan(&isStreaming, &isError); err != nil {
 			t.Fatal(err)
 		}
 		if isStreaming || isError == nil || *isError != "false" {
@@ -822,7 +822,7 @@ FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, res
 	// older stop left it (no is_error), so a terminal that missed the row
 	// could not pass by leaving the Stop projection's value in place.
 	if _, err := pool.Exec(t.Context(), `
-UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta - 'is_error' WHERE uuid = $1`, responseMessageID); err != nil {
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta - 'is_error' WHERE id = $1`, responseMessageID); err != nil {
 		t.Fatal(err)
 	}
 	// The terminal matches its response through the binding's client_stream_id,
@@ -917,10 +917,10 @@ func TestPostgresCurrentAgentStopOfARegenerationBeforeOutputKeepsTheTurn(t *test
 		var isStreaming bool
 		var isError *string
 		if err := pool.QueryRow(t.Context(), `
-SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid),
-       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2),
-       COALESCE((SELECT is_streaming FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2), TRUE),
-       (SELECT meta ->> 'is_error' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2)`,
+SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid),
+       (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2),
+       COALESCE((SELECT is_streaming FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2), TRUE),
+       (SELECT meta ->> 'is_error' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2)`,
 			questionID, responseMessageID).Scan(&questions, &responses, &isStreaming, &isError); err != nil {
 			t.Fatal(err)
 		}

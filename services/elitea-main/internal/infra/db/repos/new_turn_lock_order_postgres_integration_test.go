@@ -67,7 +67,7 @@ func (f *turnFixture) scan(into any, query string, args ...any) {
 // takes a new question only when its last answer does not stream.
 func (f *turnFixture) answeredLater() {
 	f.t.Helper()
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.newResponse())
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.newResponse())
 }
 
 func (f *turnFixture) uuid() (id string) {
@@ -278,7 +278,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 		"regenerate": {func(f *turnFixture) { f.parkClaimed(f.response) }, (*turnFixture).regenerate},
 		"continue": {func(f *turnFixture) {
 			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = meta ||
-'{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE uuid = $1::uuid`, f.response)
+'{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE id = $1::uuid`, f.response)
 		}, (*turnFixture).continueCutAnswer},
 		"wake": {func(f *turnFixture) {
 			f.parkClaimed(f.response)
@@ -329,7 +329,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 func TestARegenerateAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 	f := newTurnFixture(t)
 	key, expire := f.expiredApproval()
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	timeoutErr, regenerateErr := f.overlapResults("elitea_runtime.unattended_approval_actions", expire, f.regenerate)
 	if timeoutErr != nil || regenerateErr != nil {
 		t.Fatalf("timeout = %v, regenerate = %v", timeoutErr, regenerateErr)
@@ -357,10 +357,10 @@ func TestTwoNewTurnsInOneConversationAreAdmittedOneAtATime(t *testing.T) {
 				t.Fatalf("first = %v, second = %v", firstErr, secondErr)
 			}
 			f.turnsInOrder(first)
-			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid IN ($1::uuid, $2::uuid)`,
+			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id IN ($1::uuid, $2::uuid)`,
 				second.question, second.response)
 			// The refused person sends again when the first answer is done.
-			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, first.response)
+			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, first.response)
 			if _, err := f.askModel(second); err != nil {
 				t.Fatal(err)
 			}
@@ -404,7 +404,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 			return err
 		}
 		defer func() { _ = holder.Rollback(context.Background()) }()
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, f.response); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE id = $1::uuid FOR UPDATE`, f.conversation); err != nil {
@@ -423,7 +423,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 		t.Fatalf("late card = %s", state)
 	}
 	// The next turn closes it.
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, next)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, next)
 	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func TestARegenerateAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
 			f.inbox(1)
 			f.settle(settlement, frame.settlement)
 			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
-WHERE uuid = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
+WHERE id = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
 			if state := f.cardState(f.response, f.key); state != "SUPERSEDED" && (frame.parked || state != "CANCELLED") {
 				t.Fatalf("card = %s", state)
 			}

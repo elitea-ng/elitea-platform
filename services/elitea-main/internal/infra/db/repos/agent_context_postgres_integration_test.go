@@ -70,7 +70,7 @@ func TestPostgresCurrentAgentContextSurvivesRefreshAndSettlesWithResponse(t *tes
 	requestStarted := func() string {
 		var started *string
 		if err := pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'runtime_request_started_at'
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`), responseID).Scan(&started); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id::text = $1`), responseID).Scan(&started); err != nil {
 			t.Fatal(err)
 		}
 		if started == nil {
@@ -136,7 +136,7 @@ FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1
 	}
 	// Regeneration changes the immutable client generation: the old meter must
 	// disappear until the new run has measured its own prepared request.
-	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', '"replacement"') WHERE uuid::text=$1`), responseID)
+	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', '"replacement"') WHERE id::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,14 +145,14 @@ FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1
 	}
 	// The newest unmeasured response must not fall back to the previous turn.
 	_, err = pool.Exec(t.Context(), tq(`
-UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', to_jsonb($2::text)) WHERE uuid::text=$1`), responseID, clientGeneration)
+UPDATE p_00000000000000000000000000000001.chat_message_group SET meta=jsonb_set(meta, '{execution_generation}', to_jsonb($2::text)) WHERE id::text=$1`), responseID, clientGeneration)
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = pool.Exec(t.Context(), tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id,author_participant_id,conversation_id,meta,is_streaming,task_id,created_at)
 SELECT gen_random_uuid(),author_participant_id,conversation_id,'{}'::jsonb,FALSE,'new-unmeasured-run',(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')+interval '1 minute'
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text=$1`), responseID)
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text=$1`)
 		t.Fatal("new response borrowed previous occupancy")
 	}
 	// When that older response is the active one, it owns the displayed meter.
-	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming=TRUE WHERE uuid::text=$1`), responseID)
+	_, err = pool.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming=TRUE WHERE id::text=$1`), responseID)
 	if err != nil {
 		t.Fatal(err)
 	}

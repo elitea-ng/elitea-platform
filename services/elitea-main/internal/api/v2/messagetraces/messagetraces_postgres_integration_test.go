@@ -185,8 +185,8 @@ CREATE TABLE %[1]s.chat_message_trace_step (
     tool_output TEXT, finish_reason TEXT, step_type TEXT, text TEXT, thinking TEXT,
     model_name TEXT, attrs JSONB
 );
-INSERT INTO %[1]s.chat_participants (id, uuid, entity_name)
-VALUES (1, '30000000-0000-4000-8000-000000000001', 'agent');
+INSERT INTO %[1]s.chat_participants (id, entity_name)
+VALUES ('00000000-0000-0000-0000-000000000001', 'agent');
 INSERT INTO %[1]s.chat_conversations (id, author_id, created_at)
 VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC'),
        ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC');

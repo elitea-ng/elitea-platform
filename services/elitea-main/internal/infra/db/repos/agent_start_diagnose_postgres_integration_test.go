@@ -41,12 +41,12 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		{name: "participant is not an agent", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: objectids.ParticipantIDFromTestNumber(20), want: "is not an agent"},
 		{
 			name:         "agent of another project",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 21`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000021'`),
 			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: objectids.ParticipantIDFromTestNumber(21), want: "belongs to another project",
 		},
 		{
 			name:         "saved version gone",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE participant_id = 21`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE participant_id = '00000000-0000-0000-0000-000000000021'`),
 			conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: objectids.ParticipantIDFromTestNumber(21), want: "no longer exists",
 		},
 		{
@@ -74,7 +74,7 @@ func TestPostgresDiagnoseCurrentApplicationTurnNamesTheFailedCondition(t *testin
 		},
 		{
 			name:         "toolkit participant of another project",
-			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`),
+			mutate:       tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`),
 			conversation: toolkitConversation, actor: objectids.UserIDFromTestNumber(11), target: objectids.ParticipantIDFromTestNumber(30), want: "is not a toolkit of this project",
 		},
 		{name: "nothing failing", conversation: healthyConversation, actor: objectids.UserIDFromTestNumber(11), target: objectids.ParticipantIDFromTestNumber(21), want: "could not be matched"},
@@ -219,7 +219,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatalf("support_assistant_context should be exempted, got %v", refusal)
 		}
 
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_messages_context SET context_type = 'other_context' WHERE id = 601`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_messages_context SET context_type = 'other_context' WHERE id = '00000000-0000-0000-0000-000000000601'`)); err != nil {
 			t.Fatal(err)
 		}
 		nonExemptRefusal := diagnoseAdhocNoRow(
@@ -248,14 +248,14 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
-			INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta)
-			VALUES (90, gen_random_uuid(), 'llm', '{"model_name":"gpt-main"}'::jsonb)
+			INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+			VALUES ('00000000-0000-0000-0000-000000000090', 'llm', '{"model_name":"gpt-main"}'::jsonb)
 		`)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-			VALUES ('10000000-0000-4000-8000-000000000032', 90, '{"model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, now() AT TIME ZONE 'UTC')
+			VALUES ('10000000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-000000000090', '{"model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, now() AT TIME ZONE 'UTC')
 		`)); err != nil {
 			t.Fatal(err)
 		}
@@ -338,10 +338,10 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		`)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = 700 WHERE id = 701`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = '00000000-0000-0000-0000-000000000700' WHERE id = '00000000-0000-0000-0000-000000000701'`)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"not-a-guid"}'::jsonb WHERE id = 21`)); err != nil {
+		if _, err := tx.Exec(t.Context(), tq(`UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000031","project_id":"not-a-guid"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000021'`)); err != nil {
 			t.Fatal(err)
 		}
 		foreignRefusal := diagnoseRegenerationNoRow(

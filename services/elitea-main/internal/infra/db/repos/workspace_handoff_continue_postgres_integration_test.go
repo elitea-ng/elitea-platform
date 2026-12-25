@@ -205,9 +205,9 @@ func TestPostgresHandoffContinueCommitsTheSendAndTheTurnTogether(t *testing.T) {
 	var executedBy, epoch string
 	if err := pool.QueryRow(ctx, `
 SELECT (SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND meta ->> 'workspace_event' = 'handoff.complete')
-     < (SELECT created_at FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2::uuid),
-       (SELECT meta ->> 'executed_by' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $3::uuid),
-       (SELECT meta ->> 'workspace_epoch' FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $3::uuid)`,
+     < (SELECT created_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2::uuid),
+       (SELECT meta ->> 'executed_by' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $3::uuid),
+       (SELECT meta ->> 'workspace_epoch' FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $3::uuid)`,
 		f.thread.conversationID, question, response).Scan(&eventFirst, &executedBy, &epoch); err != nil {
 		t.Fatal(err)
 	}
@@ -261,14 +261,14 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 		t.Fatalf("last cloud run = %+v, %v", run, err)
 	}
 	// FU-284: an answer parked on fan-out cards is waiting, not completed.
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"fanout_parked_v1": {"open": 1}}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"fanout_parked_v1": {"open": 1}}' WHERE id = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}
 	if run, err := repo.LastCloudRun(ctx, got); err != nil || run == nil || run.Outcome != workspacehandoff.CloudRunWaiting {
 		t.Fatalf("last cloud run of a parked answer = %+v, %v", run, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = (meta - 'fanout_parked_v1') || '{"is_error": true}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = (meta - 'fanout_parked_v1') || '{"is_error": true}' WHERE id = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ UPDATE elitea_runtime.execution_jobs SET state = 'SUCCEEDED', settled_at = $2 WH
 		t.Fatalf("last cloud run of an error answer = %+v, %v", run, err)
 	}
 	// A new message stopped the run: cancelled, not failed.
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"error_code": "CANCELLED"}' WHERE uuid = $1::uuid`,
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = meta || '{"error_code": "CANCELLED"}' WHERE id = $1::uuid`,
 		response); err != nil {
 		t.Fatal(err)
 	}

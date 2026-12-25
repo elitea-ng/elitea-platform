@@ -40,7 +40,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			if _, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
+			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE id=$1`, responseID, metadata); err != nil {
 				t.Fatal(err)
 			}
 			var responseGroup objectids.MessageID
@@ -166,7 +166,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if _, err := setup.Exec(ctx, `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := setup.Exec(ctx, `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
+			if _, err := setup.Exec(ctx, `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE id=$1`, responseID, metadata); err != nil {
 				t.Fatal(err)
 			}
 			if err := setup.Commit(ctx); err != nil {

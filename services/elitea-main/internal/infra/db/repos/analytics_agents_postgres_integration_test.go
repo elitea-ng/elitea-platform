@@ -75,8 +75,8 @@ ON CONFLICT (id) DO NOTHING`, conversation)
 	require.NoError(t, err, "seed conversation")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta)
-VALUES ($1, gen_random_uuid(), 'application',
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+VALUES ($1, 'application',
         jsonb_build_object('id', $2::text, 'project_id', $3::text))
 ON CONFLICT (id) DO NOTHING`, applicationID, application.String(), agentAnalyticsProject.String())
 	require.NoError(t, err, "seed participant")

@@ -412,7 +412,7 @@ func TestListMessagesKeepsEachGroupsAttachmentOnItsOwnRow(t *testing.T) {
 	seedAttachmentPayloadItem(t, repo, firstGroup, 1, conversationUUID+"/first.txt", "chat-attachments", "document", "")
 
 	// A second group in the SAME conversation, carrying no file at all.
-	var secondGroup int
+	var secondGroup objectids.MessageID
 	if err := repo.pool.QueryRow(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), mg.author_participant_id, mg.conversation_id, now() AT TIME ZONE 'UTC'

@@ -497,7 +497,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				// The read projection uses the metadata key; it does not authorize this fixture receipt.
 				tag, err := pool.Exec(t.Context(), `UPDATE `+editorSchema+`.chat_message_group SET is_streaming=$2,task_id=$3,
 meta=meta || jsonb_build_object('execution_generation',$4::text,'node_recovery_required_v1',jsonb_build_object('fixture','code-recovery-pause'))
-WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID, test.generation)
+WHERE id=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID, test.generation)
 				if err != nil || tag.RowsAffected() != 1 {
 					t.Fatalf("set exact response fixture: rows=%d err=%v", tag.RowsAffected(), err)
 				}
@@ -514,7 +514,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID,
 		t.Run("parked_fanout", func(t *testing.T) {
 			tag, err := pool.Exec(t.Context(), `UPDATE `+editorSchema+`.chat_message_group SET is_streaming=FALSE,task_id=$2,
 meta=(meta - 'node_recovery_required_v1') || jsonb_build_object('execution_generation',$3::text,'fanout_parked_v1',jsonb_build_object('open',1))
-WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.CurrentTurn.QuestionID)
+WHERE id=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.CurrentTurn.QuestionID)
 			if err != nil || tag.RowsAffected() != 1 {
 				t.Fatalf("set parked response fixture: rows=%d err=%v", tag.RowsAffected(), err)
 			}

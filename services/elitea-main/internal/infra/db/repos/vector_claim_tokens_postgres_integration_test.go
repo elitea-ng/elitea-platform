@@ -605,7 +605,7 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 
 	t.Run("a conversation made public mid-run withdraws it", func(t *testing.T) {
 		m.turn(t, m.conversationUUID(1), "manual", 1)
-		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
+		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = '00000000-0000-0000-0000-000000000002'`))
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed again")
 		}
@@ -677,7 +677,7 @@ func TestPostgresVectorClaimTokenSharedWritesAreRefusedInATaintedConversation(t 
 	if refused("bearer", MemoryIntentProjectWrite) {
 		t.Fatal("a refused personal read tainted the conversation")
 	}
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = '00000000-0000-0000-0000-000000000002'`))
 
 	// Turn 1 reads personal memory: the conversation is tainted.
 	if !m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {

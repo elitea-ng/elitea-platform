@@ -183,7 +183,7 @@ SELECT gen_random_uuid(), m.participant_id, c.id, '{}'::jsonb, now() AT TIME ZON
 FROM p_00000000000000000000000000000001.chat_conversations AS c
 JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.id = $1::uuid LIMIT 1
-RETURNING uuid::text`), conversation).Scan(&response); err != nil {
+RETURNING id::text`), conversation).Scan(&response); err != nil {
 		t.Fatal(err)
 	}
 	root := strings.Repeat("e", 32)
@@ -209,7 +209,7 @@ RETURNING uuid::text`), conversation).Scan(&response); err != nil {
 		t.Helper()
 		var value string
 		if err := pool.QueryRow(ctx, tq(`
-SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
+SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`),
 			response).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
@@ -256,10 +256,10 @@ INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_pa
 SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations AS c JOIN p_00000000000000000000000000000001.chat_participant_mapping AS m ON m.conversation_id = c.id
 WHERE c.id = $1::uuid LIMIT 1
-RETURNING id, uuid::text`), conversation, reply).Scan(&id, &uuid); err != nil {
+RETURNING id, id::text`), conversation, reply).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
-		var item int
+		var item objectids.ObjectID
 		if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`), id).

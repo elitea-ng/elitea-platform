@@ -216,7 +216,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 		t.Fatal(err)
 	}
 	// The resume consumes the pause: the response now names the continuation.
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		continuingWriterFixture, response); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 	// rewrites the stored writer.
 	const later = "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
 	settlePausedFixture(t, tx, later, 1, "SUCCEEDED")
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		later, response); err != nil {
 		t.Fatal(err)
 	}

@@ -30,12 +30,12 @@ func TestPostgresChatHistoryLabelsPeersAndKeepsOnlyTheReadersAnswersAsAssistant(
 	queries := sqlcgen.New(tx)
 
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001603', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
-    (27, '90000000-0000-4000-8000-000000001603', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000026', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
+    ('00000000-0000-0000-0000-000000000027', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000026', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000027', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// The asker's question, a peer's answer to it, another person's message
@@ -103,7 +103,7 @@ func insertPostgresHistoryGroup(
 func postgresGroupUUID(t *testing.T, tx pgx.Tx, id int) string {
 	t.Helper()
 	var uuid string
-	if err := tx.QueryRow(t.Context(), `SELECT uuid::text FROM chat_message_group WHERE id = $1`, id).Scan(&uuid); err != nil {
+	if err := tx.QueryRow(t.Context(), `SELECT id::text FROM chat_message_group WHERE id = $1`, id).Scan(&uuid); err != nil {
 		t.Fatal(err)
 	}
 	return uuid
@@ -123,7 +123,7 @@ func insertPostgresHistoryGroupIn(
 	if _, err := tx.Exec(t.Context(), `
 WITH message_group AS (
     INSERT INTO chat_message_group (
-        id, uuid, author_participant_id, conversation_id, reply_to_id, meta,
+        id, id, author_participant_id, conversation_id, reply_to_id, meta,
         is_streaming, created_at
     ) VALUES (
         $1, gen_random_uuid(), $2, $6, NULLIF($3, 0), '{}'::jsonb, FALSE,
@@ -196,12 +196,12 @@ func TestPostgresChatHistoryRefsNameEveryEntryAndMarkTheReadersOwn(t *testing.T)
 	tx := beginCurrentAgentAttachmentTx(t, pool)
 	queries := sqlcgen.New(tx)
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001604', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
-    (27, '90000000-0000-4000-8000-000000001604', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000026', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
+    ('00000000-0000-0000-0000-000000000027', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000026', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000027', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// A question to the reader (21), its answer, and a question to the peer
@@ -216,7 +216,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	insertPostgresHistoryGroup(t, tx, 1603026, 21, fromSam, "Also fixed.", 0)
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group SET sent_to_id = CASE id WHEN 1603023 THEN 26 ELSE 21 END
-WHERE id IN (1603021, 1603023, 1603025)`); err != nil {
+WHERE id IN ('00000000-0000-0000-0000-000001603021', '00000000-0000-0000-0000-000001603023', '00000000-0000-0000-0000-000001603025')`); err != nil {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{
@@ -234,7 +234,7 @@ WHERE id IN (1603021, 1603023, 1603025)`); err != nil {
 	}
 	var uuids []string
 	if err := tx.QueryRow(t.Context(), `
-SELECT array_agg(uuid::text ORDER BY id) FROM chat_message_group
+SELECT array_agg(id::text ORDER BY id) FROM chat_message_group
 WHERE id BETWEEN 1603021 AND 1603026`).Scan(&uuids); err != nil {
 		t.Fatal(err)
 	}
@@ -262,16 +262,16 @@ func TestPostgresChatHistoryRefsCarryTheReadersViewFacts(t *testing.T) {
 	tx := beginCurrentAgentAttachmentTx(t, pool)
 	queries := sqlcgen.New(tx)
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (26, 'a0000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Planner"}'::json),
-    (28, 'a1000000-0000-4000-8000-000000001609', 'application', '{"id":"00000000-0000-0000-0000-000000000033","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Coder"}'::json);
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000026', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Planner"}'::json),
+    ('00000000-0000-0000-0000-000000000028', 'application', '{"id":"00000000-0000-0000-0000-000000000033","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"Coder"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('10000000-0000-4000-8000-000000000031', 28, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000026', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000028', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 UPDATE chat_participant_mapping
 SET created_at = (statement_timestamp() AT TIME ZONE 'UTC') - interval '330 seconds',
     entity_settings = entity_settings || '{"context_history":"since_joined"}'::jsonb
-WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 21;`); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = '00000000-0000-0000-0000-000000000021';`); err != nil {
 		t.Fatal(err)
 	}
 	question := insertPostgresHistoryGroup(t, tx, 1609001, 20, 0, "plan the release", 6)
@@ -281,11 +281,11 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_i
 	party := insertPostgresHistoryGroup(t, tx, 1609005, 28, 0, "is step 2 tests?", 2)
 	insertPostgresHistoryGroup(t, tx, 1609006, 21, party, "Yes.", 1)
 	if _, err := tx.Exec(t.Context(), `
-UPDATE chat_message_group SET sent_to_id = 21, addressed_to = '{21}' WHERE id = 1609001;
-UPDATE chat_message_group SET visibility = 'side', addressed_to = '{28}' WHERE id = 1609003;
-UPDATE chat_message_group SET visibility = 'side', addressed_to = '{26}' WHERE id = 1609004;
-UPDATE chat_message_group SET visibility = 'side', addressed_to = '{21}' WHERE id = 1609005;
-UPDATE chat_message_group SET visibility = 'side', addressed_to = '{28}' WHERE id = 1609006;`); err != nil {
+UPDATE chat_message_group SET sent_to_id = '00000000-0000-0000-0000-000000000021', addressed_to = '{00000000-0000-0000-0000-000000000021}' WHERE id = '00000000-0000-0000-0000-000001609001';
+UPDATE chat_message_group SET visibility = 'side', addressed_to = '{00000000-0000-0000-0000-000000000028}' WHERE id = '00000000-0000-0000-0000-000001609003';
+UPDATE chat_message_group SET visibility = 'side', addressed_to = '{00000000-0000-0000-0000-000000000026}' WHERE id = '00000000-0000-0000-0000-000001609004';
+UPDATE chat_message_group SET visibility = 'side', addressed_to = '{00000000-0000-0000-0000-000000000021}' WHERE id = '00000000-0000-0000-0000-000001609005';
+UPDATE chat_message_group SET visibility = 'side', addressed_to = '{00000000-0000-0000-0000-000000000028}' WHERE id = '00000000-0000-0000-0000-000001609006';`); err != nil {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentApplicationTurn(t.Context(), sqlcgen.ResolveCurrentApplicationTurnParams{

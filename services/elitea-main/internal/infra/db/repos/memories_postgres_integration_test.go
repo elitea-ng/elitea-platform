@@ -308,7 +308,7 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 
 	var meta []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&meta); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), responseUUID).Scan(&meta); err != nil {
 		t.Fatalf("read back meta: %v", err)
 	}
 	metaText := string(meta)
@@ -325,7 +325,7 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 		t.Fatalf("record memory usage (zero): %v", err)
 	}
 	var metaAfterZero []byte
-	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
+	if err := pool.QueryRow(ctx, tq(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), responseUUID).Scan(&metaAfterZero); err != nil {
 		t.Fatalf("read back meta after zero: %v", err)
 	}
 	if string(metaAfterZero) != metaText {

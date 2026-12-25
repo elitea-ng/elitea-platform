@@ -94,7 +94,7 @@ func TestChatSyncTriggersStampAndBumpWithThrottle(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertGroup := func() int64 {
-		var id int64
+		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -254,7 +254,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
+		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING id::text`
 
 	// A stamps first and commits last.
 	txA, err := pool.Begin(ctx)
@@ -455,7 +455,7 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 	}
 	insertGroup := func() int64 {
 		t.Helper()
-		var id int64
+		var id objectids.MessageID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, older).Scan(&id); err != nil {
 			t.Fatal(err)

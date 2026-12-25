@@ -33,7 +33,7 @@ func newRunCapsRepo(t *testing.T, h *interruptHarness) *RunCapsRepository {
 func (h *interruptHarness) capResponse(responseID, cap string) {
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = false,
 meta = coalesce(meta, '{}'::jsonb) || jsonb_build_object('error_code', 'CAP_REACHED', 'cap', $2::text),
-task_id = $3 WHERE uuid = $1::uuid`), responseID, cap, h.executions[responseID])
+task_id = $3 WHERE id = $1::uuid`), responseID, cap, h.executions[responseID])
 }
 
 // bindToConversation makes the response's run a run of the harness
@@ -327,7 +327,7 @@ func TestRunCaps_StoppedResponseNamesItsCap(t *testing.T) {
 	h.bindToConversation(response)
 	executionID := h.executions[response]
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = $2,
-meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE uuid = $1::uuid`), response, executionID)
+meta = coalesce(meta, '{}'::jsonb) || '{"execution_generation": "1"}'::jsonb WHERE id = $1::uuid`), response, executionID)
 
 	ctx := t.Context()
 	if cap, err := capInTx(t, h, func(tx sqlExecutor) (string, error) {

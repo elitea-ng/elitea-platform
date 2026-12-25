@@ -498,7 +498,7 @@ func (h *interruptHarness) pauseRootResponse(responseID string) rootPauseOutcome
 		h.t.Fatalf("project root pause: %v", err)
 	}
 	var groupID objectids.MessageID
-	if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, responseID).
+	if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid`, responseID).
 		Scan(&groupID); err != nil {
 		h.t.Fatal(err)
 	}
@@ -521,7 +521,7 @@ WHERE id = $1`, groupID, executionID, rootLedgerPauses); err != nil {
 func (h *interruptHarness) responseMeta(responseID string) map[string]any {
 	h.t.Helper()
 	var raw []byte
-	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`),
+	if err := h.pool.QueryRow(h.t.Context(), h.sql(`SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`),
 		responseID).Scan(&raw); err != nil {
 		h.t.Fatal(err)
 	}
@@ -684,7 +684,7 @@ func TestApprovalLedgerRootResumeRecordsDecisionsAndRacesHaveOneWinner(t *testin
 UPDATE chat_message_group SET is_streaming = FALSE,
     meta = meta || jsonb_build_object('thread_id', 'thread-ledger-1', 'execution_generation', $2::text,
         'hitl_interrupt', ($3::jsonb -> 0), 'hitl_interrupts', $3::jsonb)
-WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
+WHERE id = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

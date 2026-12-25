@@ -140,7 +140,7 @@ SET state = EXCLUDED.state, running_execution_id = EXCLUDED.running_execution_id
 	}
 
 	// The regenerate check: a desktop answer, then a cloud answer (newest).
-	var dummy int64
+	var dummy objectids.ParticipantID
 	if err := tx.QueryRow(ctx, `
 SELECT p.id FROM chat_participants p JOIN chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, local.conversationID).Scan(&dummy); err != nil {

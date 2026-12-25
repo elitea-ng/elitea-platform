@@ -27,7 +27,7 @@ func groupUUIDOf(t *testing.T, pool *pgxpool.Pool, projectID, groupID int64) str
 	t.Helper()
 	schema := dbtest.On(pool).Schema(testProjectOf(projectID))
 	var u string
-	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE id = $1`, schema), groupID).Scan(&u); err != nil {
+	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`SELECT id::text FROM %s.chat_message_group WHERE id = $1`, schema), groupID).Scan(&u); err != nil {
 		t.Fatalf("group uuid: %v", err)
 	}
 	return u

@@ -582,8 +582,8 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 		question, response := f.turn(monitoringTurn{conversation: conversation, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		var cUUID, qUUID, rUUID string
 		f.scan(&cUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, conversation)
-		f.scan(&qUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, question)
-		f.scan(&rUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, response)
+		f.scan(&qUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, question)
+		f.scan(&rUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, response)
 		score := 80.0
 		results = append(results, agentmonitoring.TurnResult{
 			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,

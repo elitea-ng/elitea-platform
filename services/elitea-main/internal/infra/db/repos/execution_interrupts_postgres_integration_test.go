@@ -172,7 +172,7 @@ WITH asker AS (
 )
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), agent.id, $1, question.id, true, now() AT TIME ZONE 'UTC' FROM agent, question
-RETURNING uuid::text`), h.conversationID).Scan(&responseID); err != nil {
+RETURNING id::text`), h.conversationID).Scan(&responseID); err != nil {
 		h.t.Fatal(err)
 	}
 	h.responses = append(h.responses, responseID)
@@ -1253,7 +1253,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	}
 	defer func() { _ = winner.Rollback(context.Background()) }()
 	for _, statement := range []string{
-		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`,
 		`UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = $3,
  decision_json = $4, decided_by = '00000000-0000-0000-0000-000000000007', decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
 		`UPDATE elitea_runtime.execution_interrupt_responses SET decision_revision = decision_revision + 1 WHERE root_response_id = $1::uuid`,
@@ -1308,7 +1308,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -1502,7 +1502,7 @@ func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

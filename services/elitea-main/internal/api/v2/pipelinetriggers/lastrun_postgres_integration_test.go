@@ -234,7 +234,7 @@ SELECT $1::uuid, response.conversation_id, response.author_participant_id, TRUE,
 	setContinuation := func(streaming bool, meta string) {
 		t.Helper()
 		if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
-			`UPDATE %s.chat_message_group SET is_streaming = $2, meta = $3::jsonb WHERE uuid = $1::uuid`, homeSchema),
+			`UPDATE %s.chat_message_group SET is_streaming = $2, meta = $3::jsonb WHERE id = $1::uuid`, homeSchema),
 			continuation, streaming, meta); err != nil {
 			t.Fatalf("settle the continuation: %v", err)
 		}

@@ -36,7 +36,7 @@ func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID, or
 WITH item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'canvas_message', $1, $2, now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid::text
+    RETURNING id, id::text
 ), canvas AS (
     INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas (id, name, canvas_type)
     SELECT item.id, $3, $4 FROM item
@@ -44,7 +44,7 @@ WITH item AS (
 )
 INSERT INTO p_00000000000000000000000000000001.chat_canvas_versions (canvas_content, code_language, canvas_item_id, created_at)
 SELECT $5, $6, canvas.id, now() AT TIME ZONE 'UTC' FROM canvas
-RETURNING (SELECT id FROM item), (SELECT uuid FROM item)`,
+RETURNING (SELECT id FROM item), (SELECT id FROM item)`,
 		orderIndex, groupID, name, canvasType, content, language).Scan(&itemID, &itemUUID); err != nil {
 		t.Fatalf("seed canvas item: %v", err)
 	}

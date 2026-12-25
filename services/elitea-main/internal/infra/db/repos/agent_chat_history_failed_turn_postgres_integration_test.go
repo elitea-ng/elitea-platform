@@ -98,7 +98,7 @@ SET meta = meta || jsonb_build_object(
         'is_error', true,
         'error', 'The runtime operation failed.'
     )
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -67,7 +67,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 UPDATE chat_message_group SET is_streaming = FALSE,
     meta = meta || jsonb_build_object('thread_id', 'thread-view-1', 'execution_generation', $2::text,
         'hitl_interrupt', ($3::jsonb -> 0), 'hitl_interrupts', $3::jsonb)
-WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
+WHERE id = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

@@ -119,12 +119,12 @@ func TestPostgresCurrentApplicationTurnRefusesAnInvalidToolkitParticipant(t *tes
 		name   string
 		mutate string
 	}{
-		{name: "toolkit without an id", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb WHERE id = 24`},
+		{name: "toolkit without an id", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`},
 		// The two conditions together: a deleted toolkit of another project is
 		// still a toolkit of another project.
-		{name: "deleted toolkit of another project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000999","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`},
-		{name: "toolkit without a project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE id = 24`},
-		{name: "toolkit of another project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`},
+		{name: "deleted toolkit of another project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000999","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`},
+		{name: "toolkit without a project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000999"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`},
+		{name: "toolkit of another project", mutate: `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestPostgresCurrentApplicationTurnRefusesAnInvalidToolkitParticipant(t *tes
 			if _, err := pool.Exec(t.Context(), tc.mutate); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_participants SET meta = '{"name":"Product catalogue"}'::jsonb WHERE id = 24`); err != nil {
+			if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_participants SET meta = '{"name":"Product catalogue"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`); err != nil {
 				t.Fatal(err)
 			}
 			_, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
@@ -174,7 +174,7 @@ func TestPostgresCurrentAdhocTurnSkipsOnlyADeletedToolkitParticipant(t *testing.
 		t.Fatalf("a deleted toolkit stopped the model turn: %v", err)
 	}
 
-	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = 24`); err != nil {
+	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000024'`); err != nil {
 		t.Fatal(err)
 	}
 	_, err := toolkitTurnResolver(t, pool).ResolveCurrentAdhoc(t.Context(), request)

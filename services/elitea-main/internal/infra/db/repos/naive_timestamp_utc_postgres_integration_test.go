@@ -280,7 +280,7 @@ func TestPostgresRuntimeOutputWritersStoreTheUTCWallClock(t *testing.T) {
 			// Back-date the seeded stamp so a writer that left it alone fails too.
 			if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group SET updated_at = (now() AT TIME ZONE 'UTC') - interval '2 days'
-WHERE uuid::text = $1`, execution.responseID); err != nil {
+WHERE id::text = $1`, execution.responseID); err != nil {
 				t.Fatal(err)
 			}
 
@@ -288,7 +288,7 @@ WHERE uuid::text = $1`, execution.responseID); err != nil {
 			testCase.write(t, ctx, pool, execution)
 			after := time.Now().UTC()
 			var stored *time.Time
-			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid::text = $1`,
+			if err := pool.QueryRow(ctx, `SELECT updated_at FROM p_00000000000000000000000000000001.chat_message_group WHERE id::text = $1`,
 				execution.responseID).Scan(&stored); err != nil {
 				t.Fatalf("read back: %v", err)
 			}

@@ -23,8 +23,8 @@ VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
-SELECT (SELECT max(id) FROM p_00000000000000000000000000000001.monitoring_runs), (SELECT id FROM p_00000000000000000000000000000001.chat_conversations LIMIT 1), gen_random_uuid(), gen_random_uuid(), r.uuid, decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000041'::uuid, 'User 1', 'ok', r.score, r.text
-FROM (VALUES ($1::uuid, 80.0, 'about the old answer'), (gen_random_uuid(), 70.0, 'about another turn')) AS r(uuid, score, text)`, regenCanvasResponse); err != nil {
+SELECT (SELECT max(id) FROM p_00000000000000000000000000000001.monitoring_runs), (SELECT id FROM p_00000000000000000000000000000001.chat_conversations LIMIT 1), gen_random_uuid(), gen_random_uuid(), r.id, decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000041'::uuid, 'User 1', 'ok', r.score, r.text
+FROM (VALUES ($1::uuid, 80.0, 'about the old answer'), (gen_random_uuid(), 70.0, 'about another turn')) AS r(id, score, text)`, regenCanvasResponse); err != nil {
 		t.Fatal(err)
 	}
 	startRepo, err := NewCurrentAgentStartRepository(pool, objectids.ProjectIDFromTestNumber(1))

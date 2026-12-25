@@ -138,14 +138,14 @@ UPDATE p_00000000000000000000000000000001.chat_message_group
 SET task_id = 'run-2',
     meta = meta || jsonb_build_object('execution_generation', '2',
         'runtime_context', jsonb_build_object('execution_id', $2::text, 'execution_generation', '2', 'measurement', $3::jsonb))
-WHERE uuid = $1::uuid`), answer, "run-2", measurement); err != nil {
+WHERE id = $1::uuid`), answer, "run-2", measurement); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction == nil ||
 		view.Compaction.Phase != "compacted" || view.Compaction.EstimatedInputTokens != 90000 {
 		t.Fatalf("current run's measurement: %+v %v", view.Compaction, err)
 	}
-	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = 'run-3' WHERE uuid = $1::uuid`), answer); err != nil {
+	if _, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = 'run-3' WHERE id = $1::uuid`), answer); err != nil {
 		t.Fatal(err)
 	}
 	if view, err = store.MessageContextView(ctx, "00000000-0000-0000-0000-000000000001", answer); err != nil || view.Compaction != nil {

@@ -224,7 +224,7 @@ func executorPublish(claim *runtimev1.WorkspaceClaimV1, content []byte, old *str
 func answerMeta(t *testing.T, pool *pgxpool.Pool, response string) map[string]any {
 	t.Helper()
 	var meta map[string]any
-	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response).Scan(&meta); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	return meta

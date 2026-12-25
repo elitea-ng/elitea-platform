@@ -63,7 +63,7 @@ func TestPostgresCurrentAgentTraceUsesExistingTenantAccumulatorAndStableRows(t *
 	)
 	projectCurrentAgentFrame(t, store, projector, start)
 
-	var firstID int64
+	var firstID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), tq(`
 SELECT trace.id
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace

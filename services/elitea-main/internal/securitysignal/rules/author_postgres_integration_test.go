@@ -51,7 +51,7 @@ func authorTenant(t *testing.T, pool *pgxpool.Pool, people ...objectids.UserID) 
 	}
 	return func(userID objectids.UserID) string {
 		var u string
-		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING uuid::text`, schema),
+		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (author_participant_id, created_at) VALUES ($1, (now() AT TIME ZONE 'UTC')) RETURNING id::text`, schema),
 			participants[userID]).Scan(&u); err != nil {
 			t.Fatalf("seed message group: %v", err)
 		}

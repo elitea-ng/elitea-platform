@@ -166,7 +166,7 @@ FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE r
 
 	// A message deleted since: the views that held it keep it, authorless.
 	gone := transcript[4]
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), gone); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), gone); err != nil {
 		t.Fatal(err)
 	}
 	deleted[gone] = true
@@ -182,7 +182,7 @@ FROM p_00000000000000000000000000000001.chat_message_context_view_frames WHERE r
 	// A deleted base answer: its view row goes with it, its frame stays as
 	// the base of the frames built on it.
 	base := answers[len(answers)-3]
-	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), base); err != nil {
+	if _, err := pool.Exec(ctx, tq(`DELETE FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), base); err != nil {
 		t.Fatal(err)
 	}
 	deleted[base] = true

@@ -102,7 +102,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stored int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = (SELECT id FROM elitea_chat.chat_templates WHERE uuid = $1)`, created.ID).Scan(&stored); err != nil || stored != 4 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = (SELECT id FROM elitea_chat.chat_templates WHERE id = $1)`, created.ID).Scan(&stored); err != nil || stored != 4 {
 		t.Fatalf("stored participants = %d, err = %v", stored, err)
 	}
 }

@@ -171,7 +171,7 @@ func TestAFailedWakeClosesTheCardsAndEndsTheResponseReadably(t *testing.T) {
 	decided := h.raise(response, "fanout-interrupt-card-v1.json")
 	pending := h.raise(response, "fanout-interrupt-card-v1.map-ask-user.json")
 	h.exec(tq(`UPDATE p_00000000000040008000000000000001.chat_message_group SET meta = COALESCE(meta, '{}'::jsonb) || '{"fanout_parked_v1":{"x":1}}'::jsonb
-WHERE uuid = $1::uuid`), response)
+WHERE id = $1::uuid`), response)
 	if _, err := h.park(response, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ WHERE uuid = $1::uuid`), response)
 	var parkedLeft bool
 	var code, message string
 	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta ? 'fanout_parked_v1', meta ->> 'error_code', meta ->> 'error'
-FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&parkedLeft, &code, &message); err != nil {
+FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`), response).Scan(&parkedLeft, &code, &message); err != nil {
 		t.Fatal(err)
 	}
 	if parkedLeft || code != "graph.fanout.wake_failed.actor_not_allowed" ||
@@ -373,7 +373,7 @@ func TestAWakeRefusedForGovernedCredentialsEndsReadably(t *testing.T) {
 		t.Fatalf("card = %s", state)
 	}
 	var code string
-	if err := w.pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'error_code' FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&code); err != nil {
+	if err := w.pool.QueryRow(t.Context(), tq(`SELECT meta ->> 'error_code' FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`), response).Scan(&code); err != nil {
 		t.Fatal(err)
 	}
 	if code != "graph.fanout.wake_failed.governed_credential_refused" {

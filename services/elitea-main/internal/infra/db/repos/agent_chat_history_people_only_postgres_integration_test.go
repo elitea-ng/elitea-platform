@@ -24,10 +24,10 @@ func TestPostgresChatHistoryCarriesAPeopleOnlyPostAndNotAFailedQuestion(t *testi
 	queries := sqlcgen.New(tx)
 
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (27, '90000000-0000-4000-8000-000000001970', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000027', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+    ('10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000027', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	// Turn one, a failed question of the asker (no completed reply), a
@@ -39,7 +39,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	insertPostgresHistoryGroup(t, tx, 1970005, 20, 0, "@Sam yes, looking", 5)
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group SET meta = '{"people_only":true,"mentioned_user_ids":["00000000-0000-0000-0000-000000000007"]}'::jsonb
-WHERE id IN (1970004, 1970005)`); err != nil {
+WHERE id IN ('00000000-0000-0000-0000-000001970004', '00000000-0000-0000-0000-000001970005')`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -98,7 +98,7 @@ func TestPostgresAdhocChatHistoryCarriesAPeopleOnlyPost(t *testing.T) {
 	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970012, 23, first, "It is green.", 3)
 	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970013, 20, 0, "unanswered", 2)
 	insertPostgresHistoryGroupIn(t, tx, continuationAdhocChatID, 1970014, 20, 0, "@Sam lunch?", 1)
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET meta = '{"people_only":true}'::jsonb WHERE id = 1970014`); err != nil {
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET meta = '{"people_only":true}'::jsonb WHERE id = '00000000-0000-0000-0000-000001970014'`); err != nil {
 		t.Fatal(err)
 	}
 	target, err := queries.ResolveCurrentAdhocTurn(t.Context(), sqlcgen.ResolveCurrentAdhocTurnParams{

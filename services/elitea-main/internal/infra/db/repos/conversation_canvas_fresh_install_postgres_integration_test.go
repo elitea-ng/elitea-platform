@@ -186,7 +186,7 @@ func canvasGroupUUID(t *testing.T, pool *pgxpool.Pool, groupID objectids.Message
 	defer cancel()
 	var groupUUID string
 	if err := pool.QueryRow(ctx,
-		`SELECT uuid::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&groupUUID); err != nil {
+		`SELECT id::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&groupUUID); err != nil {
 		t.Fatalf("read the group uuid: %v", err)
 	}
 	return groupUUID

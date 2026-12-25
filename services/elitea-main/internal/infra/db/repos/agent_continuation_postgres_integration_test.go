@@ -172,7 +172,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	var contents []string
 	if err := tx.QueryRow(t.Context(), `
 SELECT count(*),
-       count(*) FILTER (WHERE sent_to_id = 21),
+       count(*) FILTER (WHERE sent_to_id = '00000000-0000-0000-0000-000000000021'),
        count(*) FILTER (WHERE reply_to_id IS NOT NULL),
        array_agg(text.content ORDER BY message_group.seq)
            FILTER (WHERE text.content IS NOT NULL)
@@ -224,9 +224,9 @@ LEFT JOIN chat_messages_text AS text
 
 // conversationToolkitRestore removes the toolkit participant 25 a case added.
 const conversationToolkitRestore = `WITH removed AS (
-    DELETE FROM chat_participant_mapping WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 25
+    DELETE FROM chat_participant_mapping WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = '00000000-0000-0000-0000-000000000025'
 )
-DELETE FROM chat_participants WHERE id = 25`
+DELETE FROM chat_participants WHERE id = '00000000-0000-0000-0000-000000000025'`
 
 func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsupportedOnes(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -323,9 +323,9 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `WITH toolkit AS (
-    INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
+    INSERT INTO chat_participants (id, entity_name, entity_meta)
     VALUES (
-        25, '70000000-0000-4000-8000-000000000039', 'toolkit',
+        '00000000-0000-0000-0000-000000000025', 'toolkit',
         '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb
     )
     RETURNING id
@@ -390,9 +390,9 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
 			// refuses (toolkit_invalid).
 			name: "conversation toolkit of another project",
 			apply: `WITH toolkit AS (
-    INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
+    INSERT INTO chat_participants (id, entity_name, entity_meta)
     VALUES (
-        25, '70000000-0000-4000-8000-000000000039', 'toolkit',
+        '00000000-0000-0000-0000-000000000025', 'toolkit',
         '{"id":"00000000-0000-0000-0000-000000000999","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb
     )
     RETURNING id
@@ -438,14 +438,14 @@ FROM message_item`,
     DELETE FROM chat_messages_context
     WHERE id = (
         SELECT id FROM chat_message_items
-        WHERE uuid = '90000000-0000-4000-8000-000000000039'
+        WHERE id = '90000000-0000-4000-8000-000000000039'
     )
 ), removed_item AS (
     DELETE FROM chat_message_items
-    WHERE uuid = '90000000-0000-4000-8000-000000000039'
+    WHERE id = '90000000-0000-4000-8000-000000000039'
 )
 DELETE FROM chat_message_group
-WHERE uuid = '80000000-0000-4000-8000-000000000039'`,
+WHERE id = '80000000-0000-4000-8000-000000000039'`,
 		},
 	}
 
@@ -490,7 +490,7 @@ SET agent_type = 'pipeline',
 WHERE id = '00000000-0000-0000-0000-000000000041';
 UPDATE chat_participants
 SET meta = jsonb_set(meta::jsonb, '{agent_type}', '"pipeline"'::jsonb)::json
-WHERE id = 30`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000030'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -607,10 +607,10 @@ INSERT INTO entity_tool_mapping (
 UPDATE chat_participants
 SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000034","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
     meta = '{"name":"attached-orchestrator","description":"Nested child","agent_type":"agent"}'::json
-WHERE id = 30;
+WHERE id = '00000000-0000-0000-0000-000000000030';
 UPDATE chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000044","variables":[],"agent_type":"agent"}'::jsonb
-WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_id = 30;`); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_id = '00000000-0000-0000-0000-000000000030';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -828,13 +828,13 @@ INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, autho
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
     '00000000-0000-0000-0000-000000000011', '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta)
 VALUES (
-    25, 'd0000000-0000-4000-8000-000000000032', 'toolkit',
+    '00000000-0000-0000-0000-000000000025', 'toolkit',
     '{"id":"00000000-0000-0000-0000-000000000052","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
 );
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+VALUES ('10000000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-000000000025', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -877,7 +877,7 @@ VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME Z
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
-WHERE id = 25`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000025'`); err != nil {
 		t.Fatal(err)
 	}
 	_, err = queries.ResolveCurrentAdhocTurn(
@@ -894,7 +894,7 @@ WHERE id = 25`); err != nil {
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
-WHERE id = 25`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000025'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1013,10 +1013,10 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 			name: "cross project child",
 			apply: `UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
-WHERE id = 30`,
+WHERE id = '00000000-0000-0000-0000-000000000030'`,
 			restore: `UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
-WHERE id = 30`,
+WHERE id = '00000000-0000-0000-0000-000000000030'`,
 		},
 		{
 			name: "child internal tools",
@@ -1145,7 +1145,7 @@ SET meta = jsonb_set(
     '[{"skill_id": "00000000-0000-0000-0000-000000000091", "name": "Discarded skill", "icon_meta": null}]'::jsonb,
     TRUE
 )
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 	// A desktop local turn's answer (ADR-0029 decision 5c) carries markers a
@@ -1155,7 +1155,7 @@ UPDATE chat_message_group
 SET meta = meta || '{"executed_by": "desktop", "local_execution_id": "abc",
     "local_work": {"commands": []}, "hitl_exchanges": [{"interrupt_id": "x"}],
     "memories_used": 3, "is_error": false, "workspace_epoch": 2, "workspace_commit": "abc"}'::jsonb
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
@@ -1164,7 +1164,7 @@ INSERT INTO chat_message_trace_step (
 )
 SELECT 1, id, 'tool_call', 'discarded-run', FALSE, TRUE
 FROM chat_message_group
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1205,7 +1205,7 @@ FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, l
 	// record beats the heuristic in both directions.
 	var recorded *bool
 	if err := tx.QueryRow(t.Context(),
-		`SELECT (meta ->> 'question_own')::boolean FROM chat_message_group WHERE uuid = $1`,
+		`SELECT (meta ->> 'question_own')::boolean FROM chat_message_group WHERE id = $1`,
 		response).Scan(&recorded); err != nil || recorded == nil || !*recorded {
 		t.Fatalf("the start did not record question_own=true: %v %v", recorded, err)
 	}
@@ -1214,7 +1214,7 @@ FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, l
 		own    bool
 	}{{laterAnswer, true}, {response, false}} {
 		if _, err := tx.Exec(t.Context(),
-			`UPDATE chat_message_group SET meta = meta || jsonb_build_object('question_own', $2::boolean) WHERE uuid = $1`,
+			`UPDATE chat_message_group SET meta = meta || jsonb_build_object('question_own', $2::boolean) WHERE id = $1`,
 			tc.answer, tc.own); err != nil {
 			t.Fatal(err)
 		}
@@ -1226,10 +1226,10 @@ FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, l
 		}
 	}
 	if _, err := tx.Exec(t.Context(),
-		`UPDATE chat_message_group SET meta = meta || '{"question_own": true}'::jsonb WHERE uuid = $1`, response); err != nil {
+		`UPDATE chat_message_group SET meta = meta || '{"question_own": true}'::jsonb WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(t.Context(), `DELETE FROM chat_message_group WHERE uuid = $1`, laterAnswer); err != nil {
+	if _, err := tx.Exec(t.Context(), `DELETE FROM chat_message_group WHERE id = $1`, laterAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := queries.ResolveCurrentRegeneration(
@@ -1307,7 +1307,7 @@ WITH response_group AS (
     UPDATE chat_message_group
     SET is_streaming = FALSE,
         created_at = statement_timestamp() AT TIME ZONE 'UTC'
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
     INSERT INTO chat_message_items (
@@ -1334,7 +1334,7 @@ func markPostgresResponseAsSupersededOrphan(
 UPDATE chat_message_group
 SET is_streaming = TRUE,
     created_at = created_at - INTERVAL '1 hour'
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1370,7 +1370,7 @@ WITH response AS (
         'output_limit_reached', TRUE,
         'output_limit_sequence', 1
     )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), item AS (
     INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
@@ -1433,7 +1433,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	if err := tx.QueryRow(t.Context(), `
 SELECT is_streaming, task_id, meta ? 'output_limit_reached'
 FROM chat_message_group
-WHERE uuid = $1`, responseID).Scan(&isStreaming, &taskID, &hasOutputLimit); err != nil {
+WHERE id = $1`, responseID).Scan(&isStreaming, &taskID, &hasOutputLimit); err != nil {
 		t.Fatal(err)
 	}
 	if !isStreaming || taskID != "execution-output-continued" || hasOutputLimit {
@@ -1485,7 +1485,7 @@ WITH paused AS (
                 )
             )
         )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 )
 INSERT INTO chat_message_trace_step (
@@ -1623,7 +1623,7 @@ SET is_streaming = FALSE,
         'hitl_interrupt', ($3::jsonb -> 0),
         'hitl_interrupts', $3::jsonb
     )
-WHERE uuid = $1`, responseID, questionID, pending); err != nil {
+WHERE id = $1`, responseID, questionID, pending); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1677,7 +1677,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group
 SET meta = jsonb_set(meta, '{hitl_interrupts}', jsonb_build_array($2::jsonb, $2::jsonb))
-WHERE uuid = $1`, responseID, `{
+WHERE id = $1`, responseID, `{
 		"interrupt_id":"interrupt-parallel-1",
 		"available_actions":["approve","reject","edit","block_with_comment"]
 	}`); err != nil {
@@ -1693,7 +1693,7 @@ WHERE uuid = $1`, responseID, `{
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group
 SET meta = jsonb_set(meta, '{hitl_interrupts}', $2::jsonb)
-WHERE uuid = $1`, responseID, pending); err != nil {
+WHERE id = $1`, responseID, pending); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1779,7 +1779,7 @@ SET is_streaming = FALSE,
             )
         )
     )
-WHERE uuid = $1`, responseID, questionID); err != nil {
+WHERE id = $1`, responseID, questionID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1928,7 +1928,7 @@ SET is_streaming = FALSE,
         'execution_generation', $2::text,
         'authorization_requests', $3::jsonb
     )
-WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
+WHERE id = $1`, responseID, questionID, shape.value); err != nil {
 				t.Fatal(err)
 			}
 
@@ -1989,7 +1989,7 @@ SET is_streaming = FALSE,
             )
         )
     )
-WHERE uuid = $1`, responseID, questionID); err != nil {
+WHERE id = $1`, responseID, questionID); err != nil {
 		t.Fatal(err)
 	}
 	resolved, err := queries.ResolveCurrentAuthorizationContinuation(
@@ -2193,28 +2193,28 @@ func seedCurrentAgentContinuationSchemaIn(t *testing.T, pool *pgxpool.Pool, proj
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":"00000000-0000-0000-0000-000000000011"}'::jsonb),
-    (21, 'a0000000-0000-4000-8000-000000000031', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta) VALUES
+    ('00000000-0000-0000-0000-000000000020', 'user', '{"id":"00000000-0000-0000-0000-000000000011"}'::jsonb),
+    ('00000000-0000-0000-0000-000000000021', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{agent, projectText}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 21, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000020', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000021', jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationConversationID, version}},
 		{`INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
     VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`,
 			[]any{continuationVersionID, continuationSkillID, continuationSkillVersionID}},
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (23, 'a0000000-0000-4000-8000-000000000032', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'),
-    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', jsonb_build_object('id', $1::text, 'project_id', $2::text), '{"name":"product"}'),
-    (30, 'c0000000-0000-4000-8000-000000000032', 'application', jsonb_build_object('id', $3::text, 'project_id', $2::text),
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000023', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'),
+    ('00000000-0000-0000-0000-000000000024', 'toolkit', jsonb_build_object('id', $1::text, 'project_id', $2::text), '{"name":"product"}'),
+    ('00000000-0000-0000-0000-000000000030', 'application', jsonb_build_object('id', $3::text, 'project_id', $2::text),
      '{"name":"leaf-agent","description":"Read-only child agent","agent_type":"agent"}')`,
 			[]any{continuationToolkitID.String(), projectText, agent}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 23, jsonb_build_object('llm_settings', jsonb_build_object('model_name', 'saved', 'model_project_id', $2::text, 'max_tokens', 1024)), now() AT TIME ZONE 'UTC'),
-    ($1, 24, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 30, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb, 'agent_type', 'agent'), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000020', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000023', jsonb_build_object('llm_settings', jsonb_build_object('model_name', 'saved', 'model_project_id', $2::text, 'max_tokens', 1024)), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000024', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000030', jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb, 'agent_type', 'agent'), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationAdhocChatID, projectText, version}},
 	} {
 		if _, err := pool.Exec(t.Context(), fmt.Sprintf(statement.sql, schema), statement.args...); err != nil {

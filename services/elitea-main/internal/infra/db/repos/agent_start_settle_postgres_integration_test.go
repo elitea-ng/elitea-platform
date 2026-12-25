@@ -208,7 +208,7 @@ WITH response_group AS (
                 'invoked_skills', '[]'::jsonb,
                 'resolved_hitl_interrupt_ids', jsonb_build_array('hitl_e1:answered')
             )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
@@ -253,7 +253,7 @@ WITH response_group AS (
                 'is_error', FALSE,
                 'resolved_hitl_interrupt_ids', jsonb_build_array('hitl_e1:answered')
             )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
@@ -362,7 +362,7 @@ func settlePostgresCurrentResponse(t *testing.T, pool *pgxpool.Pool, responseID 
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = FALSE,
     updated_at = clock_timestamp() AT TIME ZONE 'UTC'
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }

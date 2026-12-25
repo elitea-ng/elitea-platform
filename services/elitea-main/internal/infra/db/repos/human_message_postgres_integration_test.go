@@ -28,7 +28,7 @@ VALUES (gen_random_uuid(), 'people', '00000000-0000-0000-0000-000000000042', 'ag
 RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	var sender int
+	var sender objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
@@ -86,7 +86,7 @@ WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addre
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
 	var groups objectids.MessageID
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(1) {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != objectids.MessageIDFromTestNumber(1) {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
 
@@ -146,7 +146,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	// The group is stamped as a human message to nobody in particular.
 	var cause, visibility string
 	var addressed int
-	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
+	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`,
 		message.QuestionID).Scan(&cause, &visibility, &addressed); err != nil {
 		t.Fatal(err)
 	}

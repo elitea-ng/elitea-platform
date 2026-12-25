@@ -35,7 +35,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
  (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid, text_digest,
   answering_version_id, label, status, score, rationale)
 VALUES ($1, $2, $2::uuid,
-        (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
+        (SELECT id FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT id FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
         decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
 	return id
 }
@@ -75,7 +75,7 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	// One message: erased, score kept.
 	c1, _, r1, res1 := mk(7)
 	_, _, _, other := mk(8)
-	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
+	f.scan(&responseUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
 	if _, err := conversations.DeleteMessage(t.Context(), projectOneV4Text, responseUUID, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
@@ -348,8 +348,8 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 		q, r := f.turn(monitoringTurn{conversation: c, user: 7 + i%3, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		s := source{conversation: c}
 		f.scan(&s.conversationUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, c)
-		f.scan(&s.q, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
-		f.scan(&s.resp, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
+		f.scan(&s.q, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
+		f.scan(&s.resp, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
 		s.digest = digestsNow(t, f.pool, "p_00000000000040008000000000000001", s.q, s.resp)
 		sources = append(sources, s)
 	}

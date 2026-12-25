@@ -617,7 +617,7 @@ func TestPostgresDeviceSignalFailureKeepsTheCommit(t *testing.T) {
 			_, committed := h.commitTurn(contractAt(1), steps, nil)
 			var messages, records int
 			if err := h.pool.QueryRow(context.Background(), `
-SELECT count(*) FROM `+dbtest.On(h.pool).Schema(deviceProject)+`.chat_message_group WHERE uuid = $1::uuid`, committed.ResponseMessageID).Scan(&messages); err != nil {
+SELECT count(*) FROM `+dbtest.On(h.pool).Schema(deviceProject)+`.chat_message_group WHERE id = $1::uuid`, committed.ResponseMessageID).Scan(&messages); err != nil {
 				t.Fatal(err)
 			}
 			if err := h.pool.QueryRow(context.Background(), `

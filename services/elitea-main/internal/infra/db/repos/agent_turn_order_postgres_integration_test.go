@@ -45,7 +45,7 @@ WITH response_group AS (
     UPDATE p_00000000000000000000000000000001.chat_message_group
     SET is_streaming = FALSE,
         meta = meta || jsonb_build_object('is_error', FALSE, 'error', '')
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)

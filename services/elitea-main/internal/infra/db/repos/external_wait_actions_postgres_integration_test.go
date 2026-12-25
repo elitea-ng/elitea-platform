@@ -309,7 +309,7 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:0000000
 		t.Fatal(err)
 	}
 	var meta string
-	if err := h.pool.QueryRow(ctx, h.sql(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&meta); err != nil {
+	if err := h.pool.QueryRow(ctx, h.sql(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), response).Scan(&meta); err != nil {
 		t.Fatal(err)
 	}
 	var line struct {

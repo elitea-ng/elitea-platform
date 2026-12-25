@@ -332,7 +332,7 @@ func TestMeasureOneThousandProjects(t *testing.T) {
 	}
 	exec(t, pool, `INSERT INTO p_1.applications (name, owner_id, uuid) SELECT 'n' || i, 1, CASE WHEN i % 10 <> 0 THEN gen_random_uuid() END FROM generate_series(1, 100) AS i`)
 	for id := 2; id <= projects; id++ {
-		exec(t, pool, fmt.Sprintf(`INSERT INTO p_%[1]d.applications (id, name, owner_id, uuid)
+		exec(t, pool, fmt.Sprintf(`INSERT INTO p_%[1]d.applications (id, name, owner_id, id)
 SELECT 1000000 + i, 'n' || i, 1, CASE WHEN i %% 10 <> 0 THEN gen_random_uuid() END FROM generate_series(1, 200) AS i;
 INSERT INTO p_%[1]d.chat_conversations (id, name, author_id) SELECT 1000000 + i, 'c', 1 FROM generate_series(1, 500) AS i`, id))
 	}
