@@ -1,0 +1,9 @@
+./internal/api/v2/notifications
+./internal/api/v2/artifacts
+./internal/api/v2/security
+./internal/api/v2/connectorrequests
+./internal/api/v2/moderation
+./internal/api/v2/projects
+./internal/api/v2/retention
+./internal/api/v2/adminmcp
+./internal/infra/storage
