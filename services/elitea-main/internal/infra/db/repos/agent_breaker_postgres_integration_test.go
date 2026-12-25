@@ -644,7 +644,7 @@ func TestAgentBreaker_PlatformRefusalsAreNotTheAgentsFailuresAndAnOldTripIsLifte
 		t.Fatalf("pass over the old trip = %s, %v", summary.String(), err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.execution_suspensions
-WHERE id = $1 AND resumed_at IS NOT NULL AND resumed_by = 0 AND resume_reason = $2`, suspension.ID, breaker.RecoveryReason); n != 1 {
+WHERE id = $1 AND resumed_at IS NOT NULL AND resumed_by = '00000000-0000-0000-0000-000000000000' AND resume_reason = $2`, suspension.ID, breaker.RecoveryReason); n != 1 {
 		t.Fatalf("the suspension was not resumed by the system")
 	}
 

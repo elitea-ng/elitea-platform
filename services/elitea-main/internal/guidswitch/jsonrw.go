@@ -92,6 +92,25 @@ func (w *rewriter) walk(node any, segs []Seg) (any, error) {
 		return kept, nil
 	case seg.Deep:
 		return w.deep(node, seg.Name, rest)
+	case seg.Any:
+		object, ok := node.(map[string]any)
+		if !ok {
+			return node, nil
+		}
+		for key, value := range object {
+			next, err := w.walk(value, rest)
+			if err != nil {
+				return nil, err
+			}
+			if next == removed {
+				delete(object, key)
+			} else {
+				object[key] = next
+			}
+		}
+		return object, nil
+	case seg.Keys:
+		return w.keys(node)
 	default:
 		object, ok := node.(map[string]any)
 		if !ok {
@@ -112,6 +131,37 @@ func (w *rewriter) walk(node any, segs []Seg) (any, error) {
 		}
 		return object, nil
 	}
+}
+
+// keys rewrites the keys of an object that are numbers. A key without an object
+// can only go with its value: a key cannot be empty.
+func (w *rewriter) keys(node any) (any, error) {
+	object, ok := node.(map[string]any)
+	if !ok {
+		return node, nil
+	}
+	out := make(map[string]any, len(object))
+	for key, value := range object {
+		if digitsText.MatchString(key) {
+			next, err := w.leaf(key)
+			if err != nil {
+				return nil, err
+			}
+			if next == removed {
+				continue
+			}
+			text, isText := next.(string)
+			if !isText {
+				return nil, fmt.Errorf("%s: %w: the key %s cannot be empty", w.where, ErrShape, key)
+			}
+			key = text
+		}
+		if _, twice := out[key]; twice {
+			return nil, fmt.Errorf("%s: %w: two keys become %s", w.where, ErrShape, key)
+		}
+		out[key] = value
+	}
+	return out, nil
 }
 
 // deep applies the rest of the path to the value of every key called name, at

@@ -78,12 +78,8 @@ SELECT author.entity_meta ->> 'id'
        ON author.id = message.author_participant_id AND author.entity_name = 'user'
  WHERE message.uuid = $1::uuid`
 
-// The author of a skill is the author of the skill version the run read.
-const skillAuthorSQL = `
-SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::bigint::text`
-
-// The same by the version's GUID: after the switch a skill version has no
-// number, and the gateway names it by its GUID.
+// The author of a skill is the author of the skill version the run read. A
+// skill version is named by its GUID only: there is no query for a number.
 const skillAuthorByUUIDSQL = `
 SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::text`
 
@@ -101,7 +97,7 @@ SELECT author.entity_meta ->> 'id'
 func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	return map[string]AuthorResolver{
 		"attachment":          tenantAuthorResolver{byID: attachmentAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
-		"skill":               tenantAuthorResolver{byID: skillAuthorSQL, byUUID: skillAuthorByUUIDSQL},
+		"skill":               tenantAuthorResolver{byUUID: skillAuthorByUUIDSQL},
 		"participant_message": tenantAuthorResolver{byID: participantMessageAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
 	}
 }
