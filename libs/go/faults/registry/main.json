@@ -2456,6 +2456,54 @@
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_forbidden",
+      "sentence": "This platform does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the platform to allow it, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_project_off",
+      "sentence": "This project does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the project to turn it on, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_exists",
+      "sentence": "This webhook already has a grant to run tools without asking.",
+      "action": "Withdraw the grant first, then make a new one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_not_found",
+      "sentence": "This webhook has no grant to run tools without asking.",
+      "action": "Read the webhook to see its state.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_refused",
+      "sentence": "The grant cannot be made for this webhook or these tools.",
+      "action": "Read the reason in the answer, and change the webhook or the list of tools.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_invalid",
+      "sentence": "The grant is outside the allowed limits.",
+      "action": "Use a shorter end date or lower limits.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
     }
   ]
 }

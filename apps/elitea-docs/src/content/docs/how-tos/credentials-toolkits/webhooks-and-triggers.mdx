@@ -296,6 +296,21 @@ A grant names at most 16 tools. It has an end date (30 days by default, 90 at mo
 
 The server checks the grant again at every delivery. A grant that is not active, is past its end, or whose switch is off is not used, even if it has not been marked as ended yet.
 
+**Make a grant.** Only the owner of an agent webhook makes a grant, with `POST /projects/{project_id}/inbound_webhooks/{webhook_id}/grant`. The owner names the tools, confirms that the data the agent can read may leave through them, and may set an end date. The platform refuses the grant, with a reason, when:
+
+- the webhook is not active, is not an agent webhook, or does not sign each request (a secret sent only as a bearer token is not enough);
+- the version is the draft. A grant is made for a released version;
+- a tool is not one the version can call, or it is a delete, a payment or a code run. Only a tool that writes or sends can be named;
+- the agent is at the critical tier, the approval policy requires a person at its tier for that kind of tool, or an administrator withholds the category;
+- the tool asks only after the agent has read content from outside. A grant cannot cover it;
+- a toolkit has a list of allowed targets and the owner did not confirm exactly that list, or the toolkit has no list and the owner did not confirm that it may reach every target its credential reaches. Under credential governance a toolkit with no list is refused.
+
+Making a grant replaces the secret of the webhook at once and keeps no overlap. A request that was signed under the old secret cannot be sent again. The new secret is in the answer, and it is shown once. The webhook then keeps its delivery keys for as long as the secret lasts, so a copy of a signed delivery is refused after any time.
+
+**Withdraw and renew.** The owner, or a project administrator, withdraws the grant with `DELETE` on the same path. A run that started under the grant is stopped. A project administrator can also withdraw every grant of the project at once, and turn the grants of the project on or off. The owner renews a grant to move its end date. A renewal widens nothing, and it is refused if anything the grant was made for has changed.
+
+**What the server checks at every run.** Before a run starts, the server reads the grant again and compares it with what the webhook is now: the switches, the owner, the version, the tools and credentials of the version (by a digest), how the webhook is signed, the secret, the risk tier and the rules of the approval policy. If one is different, the grant ends, the audit log gets a row, the owner gets a notice, and the run still starts, as a run that asks. The start of the run checks the same rules again against the toolkits of that run. A failed check is the same as a difference: the run asks.
+
 ### Before a webhook is made
 
 The platform checks every connection of the version for the owner. A webhook run has nobody to sign in, so a toolkit that needs a person to sign in, or a credential that does not resolve for the owner, is refused with a list of those connections. Nothing is created.

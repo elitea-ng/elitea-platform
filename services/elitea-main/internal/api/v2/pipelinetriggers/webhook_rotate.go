@@ -35,6 +35,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -227,6 +228,8 @@ func (h *Handler) replaceSecret(
 		return
 	}
 	h.deleteWebhookSecrets(r.Context(), stale)
+	// A new secret is not the secret the owner accepted a grant for.
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseSecretChanged)
 	action := webhookActionRotate
 	switch {
 	case change.Resume:

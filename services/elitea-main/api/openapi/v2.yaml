@@ -32907,6 +32907,110 @@ components:
         on_approval_required_after:
           type: string
           description: What a step that needs an approval does after the change. Always `notify_and_wait`.
+    CreateInboundWebhookGrantRequest:
+      type: object
+      description: ADR-0069 decision 14. What the owner of a webhook accepts.
+      required: [tools, confirm_private_data_can_leave]
+      additionalProperties: false
+      properties:
+        tools:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: { $ref: '#/components/schemas/InboundWebhookGrantToolRequest' }
+        expires_at: { type: string, format: date-time, description: The end of the grant. The platform default when absent. }
+        confirm_private_data_can_leave: { type: boolean, description: The owner confirms that the data the agent can read may leave through these tools. Must be true. }
+        confirm_any_target: { type: boolean, description: "Required when a tool belongs to a toolkit with no list of allowed targets: the owner confirms that it may reach every target its credential reaches." }
+        max_runs_per_hour: { type: integer, minimum: 1, description: The platform maximum when absent. }
+        max_uses_per_day: { type: integer, minimum: 1, description: The platform maximum when absent. }
+        secret: { type: string, description: "The new signing token, for a webhook the platform cannot make a secret for." }
+    InboundWebhookGrantToolRequest:
+      type: object
+      required: [toolkit_name, tool_name]
+      additionalProperties: false
+      properties:
+        toolkit_name: { type: string, description: The toolkit as the agent names it. }
+        tool_name: { type: string }
+        targets:
+          type: array
+          description: For a toolkit with a list of allowed targets, exactly that list. The owner confirms it.
+          items: { type: string }
+    RenewInboundWebhookGrantRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expires_at: { type: string, format: date-time, description: The new end. The platform default from now when absent. }
+    InboundWebhookGrantTool:
+      type: object
+      required: [toolkit_name, tool_name, category, targets]
+      properties:
+        toolkit_name: { type: string }
+        tool_name: { type: string }
+        category: { type: string, enum: [write, external_send] }
+        targets: { type: array, items: { type: string } }
+    InboundWebhookGrant:
+      type: object
+      description: >
+        ADR-0069 decision 14. The grant of a webhook. `state` is `active`,
+        `lapsed` (something it depends on changed; `lapse_reason` says what) or
+        `withdrawn`.
+      required: [id, webhook_id, version_id, owner_id, tools, state, expires_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day, confirmations, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        webhook_id: { type: string, format: uuid }
+        version_id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        tools: { type: array, items: { $ref: '#/components/schemas/InboundWebhookGrantTool' } }
+        state: { type: string, enum: [active, lapsed, withdrawn] }
+        lapse_reason:
+          type: string
+          enum: [owner_change, owner_lost_access, version_moved, tools_changed, webhook_suspended, webhook_revoked, secret_changed, auth_mode_changed, expired, platform_switch_off, project_switch_off, agent_suspended, mandate_ended, policy_changed]
+        expires_at: { type: string, format: date-time }
+        max_runs_per_hour: { type: integer }
+        max_uses_per_day: { type: integer }
+        max_spend_per_day: { type: number, description: US dollars; 0 is no limit. }
+        confirmations:
+          type: object
+          description: What the owner confirmed when the grant was made.
+          properties:
+            private_data_can_leave: { type: boolean }
+            any_target: { type: boolean, description: Present when a tool has no list of allowed targets and the owner confirmed it may reach every target its credential reaches. }
+            confirmed_by: { type: string, format: uuid }
+            confirmed_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        renewed_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+    InboundWebhookGrantCreated:
+      type: object
+      required: [grant, webhook]
+      properties:
+        grant: { $ref: '#/components/schemas/InboundWebhookGrant' }
+        webhook: { $ref: '#/components/schemas/InboundWebhook' }
+    InboundWebhookGrantRefusal:
+      type: object
+      description: >
+        A refused grant. `code` is `webhook_grant_refused`; `reason` is one of
+        `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`,
+        `tool_not_resolved`, `category_not_allowed`, `category_withheld`,
+        `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`,
+        `target_list_required`, `targets_differ`, `any_target_not_confirmed`,
+        `any_target_not_allowed_governed`, `private_data_not_confirmed` or
+        `no_longer_holds`. `tool` names the tool the reason is about.
+      required: [error, code, reason]
+      properties:
+        error: { type: string }
+        code: { type: string }
+        reason: { type: string }
+        tool: { type: string }
+    InboundWebhookGrantSettings:
+      type: object
+      required: [platform_allowed, project_enabled, max_days, max_runs_per_hour, max_uses_per_day]
+      properties:
+        platform_allowed: { type: boolean }
+        project_enabled: { type: boolean }
+        max_days: { type: integer }
+        max_runs_per_hour: { type: integer }
+        max_uses_per_day: { type: integer }
     InboundWebhookSampleRequest:
       type: object
       description: >
@@ -71825,6 +71929,263 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The webhook has no request to change its owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/grant:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    post:
+      operationId: createInboundWebhookGrant
+      summary: Let the runs of a webhook use named tools without asking
+      description: |
+        ADR-0069 decision 14. The owner of an agent webhook names from 1 to 16
+        tools (write or send tools only) and an end date, and confirms that the
+        data the agent can read may leave through them. The runs of the webhook
+        then use those tools without a person to approve each call, for as long
+        as the grant holds. The server checks, at this call and again before
+        every run: the platform switch `approvals.webhook_grants` and the switch
+        of the project, a webhook that signs each request, a released version
+        (not the draft), the risk tier of the agent, the approval policy, the
+        categories an administrator withholds, and that every tool of a toolkit
+        with a list of allowed targets runs against exactly that list. A tool
+        that asks only after the agent read content from outside cannot be
+        granted. The grant ends (and the webhook asks again) when the version,
+        the tools, the owner, the secret or the way the webhook is signed
+        changes, or when a switch is turned off.
+
+        Making a grant replaces the secret of the webhook at once, with no
+        overlap, so a request signed under the old secret cannot be sent again.
+        The new secret is in the answer, shown once. The delivery keys of the
+        webhook are then kept for as long as the secret lasts. Owner only.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInboundWebhookGrantRequest' }
+            example:
+              tools:
+                - { toolkit_name: github, tool_name: create_issue_comment, targets: [acme/service] }
+              confirm_private_data_can_leave: true
+      responses:
+        '201':
+          description: The grant, and the webhook WITH its new secret
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantCreated' }
+        '400':
+          description: The grant is outside the limits, or a secret that must come from the sender is missing
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or is not the owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The platform or the project does not allow grants, the webhook has a grant, or a rotation is running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The grant is refused. `reason` says what to change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantRefusal' }
+    get:
+      operationId: getInboundWebhookGrant
+      summary: Read the newest grant of a webhook
+      description: |
+        ADR-0069 decision 14. The newest grant in any state, so a screen can say
+        how the last one ended (`state` and `lapse_reason`). The owner and a
+        holder of `models.applications.webhooks.manage`.
+      tags: [applications]
+      responses:
+        '200':
+          description: The grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrant' }
+        '401': { $ref: '#/components/responses/401' }
+        '404':
+          description: No such webhook for this caller, or it never had a grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: withdrawInboundWebhookGrant
+      summary: Withdraw the grant of a webhook
+      description: |
+        ADR-0069 decision 14. Ends the grant at once. The runs of the webhook
+        ask for approval from the next call, and a run that started under the
+        grant is stopped. The owner, or a holder of
+        `models.applications.webhooks.manage`.
+      tags: [applications]
+      responses:
+        '200':
+          description: The grant, now `withdrawn`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrant' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller is neither the owner nor an administrator
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller, or no active grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/grant:renew:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    post:
+      operationId: renewInboundWebhookGrant
+      summary: Move the end of the grant of a webhook
+      description: |
+        ADR-0069 decision 14. Moves the end date. It widens nothing: the tools,
+        the version and the limits stay as they were made. The server checks
+        that everything the grant was made for still holds; if it does not, the
+        grant ends and the call is refused (422 `no_longer_holds`). Owner only.
+      tags: [applications]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RenewInboundWebhookGrantRequest' }
+            example: { expires_at: "2027-01-31T00:00:00Z" }
+      responses:
+        '200':
+          description: The grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrant' }
+        '400':
+          description: The end date is outside the limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks a permission, or is not the owner
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook, or no active grant
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: The grant no longer holds and has ended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantRefusal' }
+
+  /projects/{project_id}/webhook_grants:withdraw_all:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: withdrawAllInboundWebhookGrants
+      summary: Withdraw every webhook grant of the project
+      description: |
+        ADR-0069 decision 14. Ends every active grant of the project at once
+        and stops the runs that started under them. Holders of
+        `models.applications.webhooks.manage` only.
+      tags: [applications]
+      responses:
+        '200':
+          description: How many grants ended
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [withdrawn]
+                properties:
+                  withdrawn: { type: integer, minimum: 0 }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller holds no manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/webhook_grant_settings:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getInboundWebhookGrantSettings
+      summary: Read the switches of the webhook grants
+      description: |
+        ADR-0069 decision 14. The platform switch, the switch of this project
+        and the largest limits a grant may have. Holders of
+        `models.applications.webhooks.manage` only.
+      tags: [applications]
+      responses:
+        '200':
+          description: The switches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantSettings' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller holds no manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    put:
+      operationId: putInboundWebhookGrantSettings
+      summary: Turn the webhook grants of the project on or off
+      description: |
+        ADR-0069 decision 14. Turning the switch off ends every active grant of
+        the project at once and stops the runs that started under them. Turning
+        it on needs the platform switch to allow it (409 `webhook_grant_forbidden`
+        otherwise). Holders of `models.applications.webhooks.manage` only.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project_enabled]
+              additionalProperties: false
+              properties:
+                project_enabled: { type: boolean }
+            example: { project_enabled: true }
+      responses:
+        '200':
+          description: The switches after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantSettings' }
+        '400':
+          description: The body has no `project_enabled`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller holds no manage permission
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The platform does not allow grants
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

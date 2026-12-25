@@ -25,6 +25,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -392,7 +393,9 @@ RETURNING name`, schema), id.String(), webhookSuspendedOwnerAccess).Scan(&name)
 	})
 	if err != nil {
 		h.log().Error("pipelinetriggers: could not suspend a webhook whose owner lost access", "err", err)
+		return
 	}
+	h.voidGrant(ctx, projectID, id, repos.WebhookGrantLapseOwnerAccess)
 }
 
 // notifyWebhookSuspended writes one notice for each administrator of the

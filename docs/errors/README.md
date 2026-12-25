@@ -633,6 +633,12 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `webhook.connections_refused` | The owner's connections for this version are not ready for a run without a person. | Fix the connections named in the answer, then try again. | user | no | elitea-main |
+| `webhook.grant_exists` | This webhook already has a grant to run tools without asking. | Withdraw the grant first, then make a new one. | user | no | elitea-main |
+| `webhook.grant_forbidden` | This platform does not allow a webhook to run tools without asking. | Ask an administrator of the platform to allow it, or let the runs of this webhook ask for approval. | user | no | elitea-main |
+| `webhook.grant_invalid` | The grant is outside the allowed limits. | Use a shorter end date or lower limits. | user | no | elitea-main |
+| `webhook.grant_not_found` | This webhook has no grant to run tools without asking. | Read the webhook to see its state. | user | no | elitea-main |
+| `webhook.grant_project_off` | This project does not allow a webhook to run tools without asking. | Ask an administrator of the project to turn it on, or let the runs of this webhook ask for approval. | user | no | elitea-main |
+| `webhook.grant_refused` | The grant cannot be made for this webhook or these tools. | Read the reason in the answer, and change the webhook or the list of tools. | user | no | elitea-main |
 | `webhook.kind_differs` | The chosen version is not the same kind as the webhook was made for. | Choose a version of the same kind, or make a new webhook. | user | no | elitea-main |
 | `webhook.legacy_create_refused` | A new webhook cannot be made with the old trigger route. | Make the webhook with the webhook routes of the agent or pipeline version instead. | user | no | elitea-main |
 | `webhook.manage_required` | Only a project administrator may do this to a webhook. | Ask a project administrator. | user | no | elitea-main |

@@ -67,7 +67,7 @@ func (f grantFixture) request() NewWebhookGrant {
 		Tools: []WebhookGrantTool{
 			{ToolkitName: "github", ToolName: "create_issue", Category: "write"},
 		},
-		ToolSetDigest: "sha256:digest", ExpiresAt: time.Now().Add(24 * time.Hour),
+		ToolSetDigest: "sha256:digest", ExpiresAt: time.Now().Add(24 * time.Hour), SecretRotatedAt: time.Now(),
 	}
 }
 
