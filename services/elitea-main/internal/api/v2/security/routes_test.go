@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -30,7 +29,7 @@ import (
 // fakeRoutes is an in-memory route store with the manager's refusals.
 type fakeRoutes struct {
 	routes  []notify.Route
-	next    int64
+	next    uint64
 	authors []objectids.UserID
 }
 
@@ -71,7 +70,7 @@ func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author objectids.
 	if err := r.Validate(); err != nil {
 		return notify.Route{}, err
 	}
-	r.ID, f.next = f.next, f.next+1
+	r.ID, f.next = objectids.V4FromTestNumber[objectids.ObjectID](f.next), f.next+1
 	f.routes, f.authors = append(f.routes, r), append(f.authors, author)
 	return r, nil
 }
@@ -170,12 +169,12 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 		strings.Join(created.Categories, ",") != "access" || len(created.ProjectIDs) != 1 || !created.IncludePlatform || created.IncludeFloorTypes {
 		t.Fatalf("created %+v", created)
 	}
-	if annotation.Action != "security_signal_route.created" || annotation.EntityID == nil || *annotation.EntityID != 2 ||
+	if annotation.Action != "security_signal_route.created" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != created.ID.String() ||
 		strings.Contains(annotation.EntityName, "31") || service.authors[0] != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("annotation %+v authors %v", annotation, service.authors)
 	}
 
-	path := AdminRoutesPath + "/" + strconv.FormatInt(created.ID, 10)
+	path := AdminRoutesPath + "/" + created.ID.String()
 	rec, _ = serveRule(t, h, ruleCall{method: http.MethodGet, path: path, permissions: view})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Security team"`) {
 		t.Fatalf("get = %d (%s)", rec.Code, rec.Body)

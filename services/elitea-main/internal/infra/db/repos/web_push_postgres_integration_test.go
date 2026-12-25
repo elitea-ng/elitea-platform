@@ -171,7 +171,7 @@ SELECT NOT EXISTS (SELECT 1 FROM centry.push_subscriptions WHERE id = $1::uuid)`
 }
 
 // webPushQueue reads the outbox's notification ids.
-func webPushQueue(t *testing.T, pool *pgxpool.Pool) []int64 {
+func webPushQueue(t *testing.T, pool *pgxpool.Pool) []objectids.NotificationID {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `SELECT notification_id FROM elitea_runtime.web_push_queue ORDER BY 1`)
 	if err != nil {
@@ -212,7 +212,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = late.Rollback(ctx) }()
-	var lateID int64
+	var lateID objectids.NotificationID
 	if err := late.QueryRow(ctx, `
 INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
@@ -221,10 +221,10 @@ RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(
 	}
 	finished := seedPushNotification(t, pool, user, webpush.EventRunFinished, meta)
 	if queued := webPushQueue(t, pool); len(queued) != 1 || queued[0] != finished {
-		t.Fatalf("queue = %v, want only %d", queued, finished)
+		t.Fatalf("queue = %v, want only %s", queued, finished)
 	}
 	expires := time.Now().Add(webpush.TTL)
-	var planned []int64
+	var planned []objectids.NotificationID
 	plan := func(row webpush.Notification) ([]byte, string, bool) {
 		planned = append(planned, row.ID)
 		return webpush.BuildPayload(row)
@@ -239,7 +239,7 @@ RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(
 		t.Fatalf("fan out of the late row = %d, %v", taken, err)
 	}
 	if len(planned) != 2 || planned[0] != finished || planned[1] != lateID {
-		t.Fatalf("planned = %v, want %d then %d", planned, finished, lateID)
+		t.Fatalf("planned = %v, want %s then %s", planned, finished, lateID)
 	}
 	if taken, err := repo.FanOut(ctx, 10, plan, expires); err != nil || taken != 0 {
 		t.Fatalf("an empty outbox = %d, %v", taken, err)

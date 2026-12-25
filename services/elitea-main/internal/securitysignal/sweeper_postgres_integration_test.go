@@ -395,7 +395,7 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	pool := newLedgerPool(t, 8)
 	clock := newTestClock(floodStart)
 	ing := coalescingIngester(t, clock, nil)
-	var windows []int64
+	var windows []objectids.ObjectID
 	for w := range 2 {
 		for k := range 2 {
 			in := equalInput(w*10 + k)

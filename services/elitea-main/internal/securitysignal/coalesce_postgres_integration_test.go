@@ -494,9 +494,9 @@ func TestCoalesceRedelivery(t *testing.T) {
 	}
 }
 
-func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
+func countWindowID(t *testing.T, pool *pgxpool.Pool) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `SELECT id FROM elitea_runtime.security_signal_windows`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -801,7 +801,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ObjectID])
 	if err != nil {
 		t.Fatal(err)
 	}

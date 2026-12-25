@@ -50,7 +50,7 @@ func (v *memoryVault) EnsureAdminHiddenSecret(_ context.Context, name string, ge
 // memoryStore is the outbox in memory.
 type memoryStore struct {
 	mu            sync.Mutex
-	queue         []int64
+	queue         []objectids.NotificationID
 	notifications map[objectids.NotificationID]Notification
 	subscriptions map[string]memorySubscription
 	deliveries    map[string]*memoryDelivery
@@ -92,7 +92,7 @@ func (s *memoryStore) notify(rows ...Notification) {
 }
 
 func deliveryKey(subscriptionID string, notificationID objectids.NotificationID) string {
-	return subscriptionID + "/" + string(rune(notificationID))
+	return subscriptionID + "/" + notificationID.String()
 }
 
 func (s *memoryStore) FanOut(_ context.Context, limit int, plan Plan, expires time.Time) (int, error) {
@@ -511,7 +511,7 @@ func TestDispatcherRejectedTokenDropsAndThenDeletes(t *testing.T) {
 		f.subscribe("refused", objectids.UserIDFromTestNumber(7), "/refused")
 		f.push.status["/refused"] = status
 		for id := range uint64(MaxRejectedSends) {
-			f.store.notify(runFinishedRow(id+1, objectids.UserIDFromTestNumber(7), "failed"))
+			f.store.notify(runFinishedRow(objectids.V4FromTestNumber[objectids.NotificationID](id+1), objectids.UserIDFromTestNumber(7), "failed"))
 			if err := f.d.Dispatch(context.Background()); err != nil {
 				t.Fatal(err)
 			}
@@ -531,7 +531,7 @@ func TestDispatcherRejectedTokenDropsAndThenDeletes(t *testing.T) {
 		if id%2 == 1 {
 			f.push.status["/flip"] = http.StatusCreated
 		}
-		f.store.notify(runFinishedRow(id+1, objectids.UserIDFromTestNumber(7), "failed"))
+		f.store.notify(runFinishedRow(objectids.V4FromTestNumber[objectids.NotificationID](id+1), objectids.UserIDFromTestNumber(7), "failed"))
 		if err := f.d.Dispatch(context.Background()); err != nil {
 			t.Fatal(err)
 		}

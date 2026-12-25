@@ -221,9 +221,9 @@ type fakeStore struct {
 	observed     []AgentKey
 	trips        []Trip
 	notified     int
-	nextID       int64
+	nextID       uint64
 	held         []HeldAgent
-	resumed      []int64
+	resumed      []objectids.ObjectID
 }
 
 func (f *fakeStore) IngestRuns(context.Context, time.Duration) ([]AgentKey, error) {
@@ -247,7 +247,7 @@ func (f *fakeStore) Observe(_ context.Context, key AgentKey, _ int) (Observation
 func (f *fakeStore) Trip(_ context.Context, trip Trip) (safety.Suspension, error) {
 	f.trips = append(f.trips, trip)
 	f.nextID++
-	return safety.Suspension{ID: f.nextID, Source: safety.SourceBreaker}, nil
+	return safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](f.nextID), Source: safety.SourceBreaker}, nil
 }
 func (f *fakeStore) NotifyTrip(context.Context, Trip, safety.Suspension) (int, error) {
 	f.notified++
@@ -440,7 +440,7 @@ func TestPassResumesAnAgentWhoseWindowNoLongerTrips(t *testing.T) {
 	if err != nil || summary.Recovered != 1 {
 		t.Fatalf("summary = %s, %v", summary.String(), err)
 	}
-	if len(store.resumed) != 1 || store.resumed[0] != 7 || len(notified) != 1 || notified[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) {
+	if len(store.resumed) != 1 || store.resumed[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) || len(notified) != 1 || notified[0] != objectids.V4FromTestNumber[objectids.ObjectID](7) {
 		t.Fatalf("resumed = %v, notified = %v, want only suspension 7", store.resumed, notified)
 	}
 }

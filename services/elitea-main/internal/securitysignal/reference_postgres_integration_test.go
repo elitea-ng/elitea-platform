@@ -134,7 +134,7 @@ func TestIngestMintsTheReferenceOfANoticeTypeOnly(t *testing.T) {
 	if got, ok, err := ReferenceOfSignal(ctx, pool, 1<<40); err != nil || ok || got != "" {
 		t.Errorf("unknown signal: %q, %v, %v", got, ok, err)
 	}
-	if got, ok, err := ReferenceOfWindow(ctx, pool, 1<<40); err != nil || ok || got != "" {
+	if got, ok, err := ReferenceOfWindow(ctx, pool, objectids.V4FromTestNumber[objectids.ObjectID](1<<40)); err != nil || ok || got != "" {
 		t.Errorf("unknown window: %q, %v, %v", got, ok, err)
 	}
 }

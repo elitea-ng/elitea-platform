@@ -145,7 +145,7 @@ func TestEarlyEndHappensOnce(t *testing.T) {
 	if _, err := f.engine.End(context.Background(), views[0].ID, operator); !errors.Is(err, response.ErrEnded) {
 		t.Fatalf("second end: %v, want ErrEnded", err)
 	}
-	if _, err := f.engine.End(context.Background(), views[0].ID+1000, operator); !errors.Is(err, response.ErrNotFound) {
+	if _, err := f.engine.End(context.Background(), objectids.V4FromTestNumber[objectids.ObjectID](1000), operator); !errors.Is(err, response.ErrNotFound) {
 		t.Fatalf("unknown end: %v, want ErrNotFound", err)
 	}
 	if f.governanceRows(user) != 0 || f.restrictionSignals("observed") != 1 || f.restrictionAudits(response.AuditActionEnded) != 1 {

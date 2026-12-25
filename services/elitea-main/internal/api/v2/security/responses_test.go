@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +35,7 @@ func (f *fakeResponses) End(_ context.Context, id objectids.ObjectID, operatorID
 	if f.endErr != nil {
 		return response.Response{}, f.endErr
 	}
-	f.ended = append(f.ended, strconv.FormatInt(id, 10), operatorID.String())
+	f.ended = append(f.ended, id.String(), operatorID.String())
 	at := time.Date(2026, 12, 10, 9, 45, 0, 0, time.UTC)
 	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: objectids.UserIDFromTestNumber(9),
 		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e"}, nil
