@@ -1,0 +1,4 @@
+./internal/guidswitch
+./migrations
+./internal/infra/db/migrate
+./internal/api/v2/admin
