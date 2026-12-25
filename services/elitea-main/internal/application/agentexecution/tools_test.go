@@ -453,8 +453,70 @@ func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings
 		"meta": map[string]any{}, "variables": []any{}, "is_pinned": false,
 		"author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 	}
-	if frozen, ok := freezeCurrentStoredApplicationReference(tool); ok || frozen != nil {
+	if frozen, ok := freezeCurrentStoredApplicationReference(tool, objectids.ProjectIDFromTestNumber(5)); ok || frozen != nil {
 		t.Fatalf("frozen=%#v ok=%v", frozen, ok)
+	}
+}
+
+// storedLinkWithSettings is a saved child link as the freeze reads it, with
+// the given settings.
+func storedLinkWithSettings(settings map[string]any) map[string]any {
+	return map[string]any{
+		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "toolkit_name": "nested-agent",
+		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
+		"settings": settings,
+		"meta":     map[string]any{}, "variables": []any{}, "is_pinned": false,
+		"author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
+	}
+}
+
+// #4690: a new link names the project of the linked agent. The frozen copy
+// that goes to the worker leaves the key out when it is the run's own project
+// (a worker built before the key refuses a third settings key, and a missing
+// key means the same), keeps it when it names another project, and refuses a
+// key that is not a project GUID.
+func TestFreezeCurrentStoredApplicationReferenceHandlesTheLinkedProject(t *testing.T) {
+	run := objectids.ProjectIDFromTestNumber(5)
+	pair := func(extra map[string]any) map[string]any {
+		settings := map[string]any{
+			"application_id":         objectids.ApplicationIDFromTestNumber(3).String(),
+			"application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
+		}
+		for key, value := range extra {
+			settings[key] = value
+		}
+		return settings
+	}
+	same := pair(map[string]any{"application_project_id": run.String()})
+	frozen, ok := freezeCurrentStoredApplicationReference(storedLinkWithSettings(same), run)
+	if !ok {
+		t.Fatal("a link with the run's project was refused")
+	}
+	if got := frozen["settings"].(map[string]any); len(got) != 2 || got["application_project_id"] != nil {
+		t.Fatalf("settings of a same-project link = %#v, want the id pair alone", got)
+	}
+	legacy, ok := freezeCurrentStoredApplicationReference(storedLinkWithSettings(pair(nil)), run)
+	if !ok || len(legacy["settings"].(map[string]any)) != 2 {
+		t.Fatalf("a link without the key = %#v, ok=%v", legacy, ok)
+	}
+
+	foreignID := objectids.ProjectIDFromTestNumber(6)
+	frozen, ok = freezeCurrentStoredApplicationReference(
+		storedLinkWithSettings(pair(map[string]any{"application_project_id": foreignID.String()})), run)
+	if !ok || frozen["settings"].(map[string]any)["application_project_id"] != foreignID.String() {
+		t.Fatalf("a link to another project = %#v, ok=%v", frozen, ok)
+	}
+
+	for name, extra := range map[string]map[string]any{
+		"not a project":  {"application_project_id": "7"},
+		"null":           {"application_project_id": nil},
+		"a user id text": {"application_project_id": 42},
+		"a third key":    {"application_project_id": run.String(), "credential": "x"},
+	} {
+		if rejected, valid := freezeCurrentStoredApplicationReference(storedLinkWithSettings(pair(extra)), run); valid || rejected != nil {
+			t.Fatalf("%s was accepted: %#v", name, rejected)
+		}
 	}
 }
 
@@ -477,7 +539,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 			}},
 		}},
 	}
-	frozen, ok := freezeCurrentStoredApplicationReference(tool)
+	frozen, ok := freezeCurrentStoredApplicationReference(tool, objectids.ProjectIDFromTestNumber(5))
 	if !ok {
 		t.Fatal("compact nested skill registry was rejected")
 	}
@@ -492,7 +554,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 
 	registry := tool[currentNestedSkillRegistryField].([]any)
 	registry[0].(map[string]any)["skills"].([]any)[0].(map[string]any)["skill_id"] = nil
-	if rejected, valid := freezeCurrentStoredApplicationReference(tool); valid || rejected != nil {
+	if rejected, valid := freezeCurrentStoredApplicationReference(tool, objectids.ProjectIDFromTestNumber(5)); valid || rejected != nil {
 		t.Fatalf("invalid registry was accepted: %#v", rejected)
 	}
 }
