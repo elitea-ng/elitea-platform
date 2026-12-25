@@ -5,6 +5,9 @@ the GUID in a column beside the old number (`user_guid`, `actor_user_guid`). The
 on a person, the retention of notifications and plan records, budgets per person and the outgoing security events name the person by GUID too.
 `principal_ref` is `user:<GUID>`, and a personal project has the name `project_user_<GUID>`.
 
+Legal holds and attestations have GUID ids too. The upgrade also converts the schedules of an index, the publisher of a version and the
+sender of a mention. A schedule of a person whose account is gone is removed.
+
 **Who is affected.** Operators who read these tables with their own SQL, and receivers of audit exports and security events: a person is a
 string, not a number. In an export that is made after the upgrade, a row from before the upgrade shows its person as unknown.
 
