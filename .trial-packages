@@ -1,0 +1,8 @@
+./internal/application/projectprovisioning
+./internal/guidswitch
+./internal/api
+./internal/api/v2/eliteacore
+./internal/api/v2/dbactions
+./internal/api/v2/httpactions
+./internal/api/v2/social
+./internal/api/v2/mcp
