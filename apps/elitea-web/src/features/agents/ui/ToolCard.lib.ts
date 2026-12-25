@@ -202,7 +202,7 @@ export function buildOpenInNewTabUrl(params: {
   readonly applicationId: AgentId | undefined;
   readonly applicationVersionId: VersionId | undefined;
   readonly agentType: string | undefined;
-  /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`), not the attachment row's own `id` (issue 3390). */
+  /** The toolkit INSTANCE id (`elitea_tools.id`, `resolveToolkitId`; issue 3390). */
   readonly toolId: ToolkitId | undefined;
   readonly projectId: ProjectId | undefined;
   readonly viewMode: string;

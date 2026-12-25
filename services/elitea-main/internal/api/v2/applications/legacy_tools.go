@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -39,7 +41,7 @@ func legacyApplicationTools(ctx context.Context, q legacyToolsReader, schema, ve
 		return nil, nil
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`
-		SELECT id, COALESCE(name, ''), COALESCE(type, ''), COALESCE(settings::text, 'null')
+		SELECT COALESCE(name, ''), COALESCE(type, ''), COALESCE(settings::text, 'null')
 		FROM %s.application_tools
 		WHERE application_version_id::text = $1`, schema), versionID)
 	if err != nil {
@@ -48,14 +50,21 @@ func legacyApplicationTools(ctx context.Context, q legacyToolsReader, schema, ve
 	defer rows.Close()
 	var tools []map[string]any
 	for rows.Next() {
-		var id int
 		var name, toolType, settingsText string
-		if err := rows.Scan(&id, &name, &toolType, &settingsText); err != nil {
+		if err := rows.Scan(&name, &toolType, &settingsText); err != nil {
 			return nil, fmt.Errorf("scan legacy application_tools: %w", err)
 		}
 		var settings any
 		if err := json.Unmarshal([]byte(settingsText), &settings); err != nil {
-			return nil, fmt.Errorf("legacy application_tools %d: settings: %w", id, err)
+			return nil, fmt.Errorf("legacy application_tools: settings: %w", err)
+		}
+		// The row is known by the agent it names. The number of the row itself
+		// is not an id of an object.
+		document, _ := settings.(map[string]any)
+		id, _ := document["application_id"].(string)
+		if _, ok := objectids.Param[objectids.ApplicationID](id); !ok {
+			slog.WarnContext(ctx, "a legacy sub-agent row names no agent and is not shown", "schema", schema, "version_id", versionID)
+			continue
 		}
 		tool := map[string]any{"id": id, "name": name, "type": toolType, "settings": settings}
 		for key, value := range extra {

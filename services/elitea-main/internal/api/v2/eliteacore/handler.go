@@ -2633,7 +2633,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	// Fetch tools
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2642,12 +2642,11 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
-			if toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
+			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
 				continue
 			}
 			var selectedTools any
@@ -2657,7 +2656,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				_ = json.Unmarshal(tSettings, &settings) // DB jsonb column
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,

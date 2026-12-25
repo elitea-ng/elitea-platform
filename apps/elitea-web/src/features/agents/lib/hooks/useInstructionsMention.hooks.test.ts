@@ -26,9 +26,9 @@ function makeRef(initial = ''): RefObject<FileReaderInputHandle | null> {
 }
 
 const TOOLS: readonly MentionableTool[] = [
-  { id: 1, tool_id: '00000005-0000-4000-8001-000000000000', name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
-  { id: 2, name: 'SubAgent', type: 'application', agent_type: 'chat' },
-  { id: 3, name: 'MyPipeline', type: 'application', agent_type: 'pipeline' },
+  { id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'SubAgent', type: 'application', agent_type: 'chat' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'MyPipeline', type: 'application', agent_type: 'pipeline' },
 ];
 
 describe('useInstructionsMention', () => {
@@ -72,7 +72,7 @@ describe('useInstructionsMention', () => {
   });
 
   it('excludes a not-logged-in pre-built MCP tool when isToolLoggedIn says so', () => {
-    const mcpTool: MentionableTool = { id: 9, name: 'GithubMcp', type: 'mcp_github' };
+    const mcpTool: MentionableTool = { id: '00000009-0000-4000-8001-000000000000', name: 'GithubMcp', type: 'mcp_github' };
     const { result } = renderHook(() =>
       useInstructionsMention({
         fileReaderRef: makeRef(),
@@ -89,7 +89,7 @@ describe('useInstructionsMention', () => {
   });
 
   it('includes a pre-built MCP tool when isToolLoggedIn is omitted (default: no additional filtering)', () => {
-    const mcpTool: MentionableTool = { id: 9, name: 'GithubMcp', type: 'mcp_github' };
+    const mcpTool: MentionableTool = { id: '00000009-0000-4000-8001-000000000000', name: 'GithubMcp', type: 'mcp_github' };
     const { result } = renderHook(() =>
       useInstructionsMention({
         fileReaderRef: makeRef(),

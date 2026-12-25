@@ -50,7 +50,8 @@ export interface VersionTag {
  * id/name/type/settings(+authorId+projectId). Only `id` is common to both.
  */
 export interface VersionToolRef {
-  readonly id: number;
+  /** The toolkit (the same id as `toolId`), or the agent for a sub-agent row of an old tenant. */
+  readonly id: string;
   readonly toolId?: ToolkitId;
   readonly entityType?: string;
   /** Opaque; shape varies by toolkit type. */
