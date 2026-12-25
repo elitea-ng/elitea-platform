@@ -2,6 +2,7 @@ package toolkits
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -63,6 +64,26 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	}
 	if authorID != objectids.UserIDFromTestNumber(7) {
 		t.Errorf("author_id = %s, want 7 — the authenticated principal", authorID)
+	}
+
+	// What each route sends is the GUID as a text: a uuid that is read into an
+	// untyped value is sent as a list of 16 numbers.
+	read, err := repo.GetToolkit(ctx, testProject, id)
+	if err != nil {
+		t.Fatalf("GetToolkit: %v", err)
+	}
+	updated, err := repo.UpdateToolkit(ctx, testProject, id, map[string]any{"description": "changed"})
+	if err != nil {
+		t.Fatalf("UpdateToolkit: %v", err)
+	}
+	for name, body := range map[string]map[string]any{"create": created, "read": read, "update": updated} {
+		sent, err := json.Marshal(body["author_id"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(sent) != `"00000000-0000-0000-0000-000000000007"` {
+			t.Errorf("%s sends author_id %s, want the GUID of the author", name, sent)
+		}
 	}
 }
 

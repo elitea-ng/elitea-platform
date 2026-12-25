@@ -2134,7 +2134,8 @@ func (r *pgRepo) ListToolkitInstances(ctx context.Context, projectID string, fil
 	for rows.Next() {
 		var id, typ, name, desc string
 		var settingsRaw, metaRaw []byte
-		var createdAt, authorID any
+		var createdAt any
+		var authorID *objectids.UserID // typed: a uuid read into any is sent as 16 numbers
 		if err := rows.Scan(&id, &typ, &name, &desc, &settingsRaw, &metaRaw, &createdAt, &authorID); err != nil {
 			continue
 		}
@@ -2334,7 +2335,8 @@ func (r *pgRepo) createToolkit(
 	q := createToolkitInsertSQL(s)
 	var id, retType, retName, retDesc string
 	var settingsRaw, metaRaw []byte
-	var createdAt, authorID any
+	var createdAt any
+	var authorID *objectids.UserID // typed: a uuid read into any is sent as 16 numbers
 	row := queryer.QueryRow(ctx, q, name, typ, desc, string(settingsJSON), string(metaJSON), ownerID, author)
 	err = row.Scan(
 		&id, &retType, &retName, &retDesc, &settingsRaw, &metaRaw,
@@ -2373,7 +2375,8 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 		WHERE t.id = $1`, s)
 	var id, typ, name, desc string
 	var settingsRaw, metaRaw []byte
-	var createdAt, authorID any
+	var createdAt any
+	var authorID *objectids.UserID // typed: a uuid read into any is sent as 16 numbers
 	var uID objectids.UserID
 	var uEmail, uName string
 	if err := r.pool.QueryRow(ctx, q, toolkitID).Scan(
@@ -2490,7 +2493,8 @@ func (r *pgRepo) updateToolkit(
 		s, strings.Join(setClauses, ", "), argIdx)
 	var id, typ, name, desc string
 	var settingsRaw, metaRaw []byte
-	var createdAt, authorID any
+	var createdAt any
+	var authorID *objectids.UserID // typed: a uuid read into any is sent as 16 numbers
 	if err := queryer.QueryRow(ctx, q, args...).Scan(
 		&id, &typ, &name, &desc, &settingsRaw, &metaRaw,
 		&createdAt, &authorID); err != nil {
