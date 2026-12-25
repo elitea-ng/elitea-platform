@@ -100,9 +100,9 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 
 	// The columns that name them.
 	require.Equal(t, releases[11], guid(`SELECT release_id::text FROM elitea_lifecycle.application_release_heads`))
-	require.Equal(t, gate+" "+releases[10], guid(`SELECT id::text || ' ' || current_release_id::text FROM elitea_lifecycle.release_gates`))
+	require.Equal(t, gate+" "+releases[10], guid(`SELECT id::text || ' ' || coalesce(current_release_id::text, 'NULL') FROM elitea_lifecycle.release_gates`))
 	require.Equal(t, change+" "+releases[11]+" "+gate+" "+releases[10],
-		guid(`SELECT id::text || ' ' || release_id::text || ' ' || gate_id::text || ' ' || current_release_id::text FROM elitea_lifecycle.change_requests`))
+		guid(`SELECT id::text || ' ' || coalesce(release_id::text, 'NULL') || ' ' || coalesce(gate_id::text, 'NULL') || ' ' || coalesce(current_release_id::text, 'NULL') FROM elitea_lifecycle.change_requests`))
 	require.Equal(t, heartbeat+" "+releases[11], guid(`SELECT id::text || ' ' || release_id::text FROM elitea_runtime.agent_heartbeats`))
 	p1 := schemaOf(t, project1)
 	require.Equal(t, grants, column(t, pool, `SELECT id::text FROM `+p1+`.delegation_grants ORDER BY seq`))
