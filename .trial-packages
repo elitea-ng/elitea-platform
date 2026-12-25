@@ -1,0 +1,5 @@
+./internal/api/v2/pipelinetriggers
+./internal/platformconfig
+./internal/api/v2/admin
+./internal/infra/db/repos
+./internal/infra/db/migrate
