@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -14,7 +15,7 @@ import (
 // administration bindings that give it to the user, by binding id. A role no
 // binding manages is absent. Only the administration mode has managed roles;
 // a database without the binding tables has none.
-func managedRoles(ctx context.Context, q adminaccess.Querier, userID int64, mode string, roles []string) (map[string][]adminaccess.ManagedBinding, error) {
+func managedRoles(ctx context.Context, q adminaccess.Querier, userID objectids.UserID, mode string, roles []string) (map[string][]adminaccess.ManagedBinding, error) {
 	if mode != adminaccess.ModeAdministration || len(roles) == 0 {
 		return nil, nil
 	}
@@ -35,7 +36,7 @@ WHERE binding.mode = 'administration'
   AND role.mode = 'administration'
   AND member.user_id = $1
   AND role.name = ANY($2::text[])
-ORDER BY role.name, binding.id`, userID, roles)
+ORDER BY role.name, binding.seq`, userID, roles)
 	if err != nil {
 		return nil, fmt.Errorf("read managed roles: %w", err)
 	}

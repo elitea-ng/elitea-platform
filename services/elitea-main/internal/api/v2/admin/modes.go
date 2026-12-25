@@ -48,6 +48,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -56,12 +57,12 @@ import (
 
 // modeAssignment is one row of the listing.
 type modeAssignment struct {
-	ID        string `json:"id"`
-	UserID    int    `json:"user_id"`
-	UserEmail string `json:"user_email"`
-	UserName  string `json:"user_name"`
-	Mode      string `json:"mode"`
-	Role      string `json:"role"`
+	ID        string           `json:"id"`
+	UserID    objectids.UserID `json:"user_id"`
+	UserEmail string           `json:"user_email"`
+	UserName  string           `json:"user_name"`
+	Mode      string           `json:"mode"`
+	Role      string           `json:"role"`
 }
 
 /* ── read ──────────────────────────────────────────────────────────────── */
@@ -116,8 +117,8 @@ ORDER BY assignment.user_id, role.mode, role.name`)
 	})
 }
 
-func assignmentID(userID int, mode, role string) string {
-	return fmt.Sprintf("%d:%s:%s", userID, mode, role)
+func assignmentID(userID objectids.UserID, mode, role string) string {
+	return fmt.Sprintf("%s:%s:%s", userID, mode, role)
 }
 
 /* ── write: POST ───────────────────────────────────────────────────────── */
@@ -230,7 +231,7 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 	// an elevation: that grant would be provisional.
 	confirm := false
 	if alreadyHeld && !caller.Elevated {
-		managed, err := managedRoles(ctx, transaction, int64(userID), mode, []string{role})
+		managed, err := managedRoles(ctx, transaction, userID, mode, []string{role})
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to read current role"})
 			return
@@ -330,8 +331,8 @@ func (h *Handler) ModesRemove(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"error": `id must be "<user_id>:<mode>:<role>"`})
 		return
 	}
-	userID, err := strconv.Atoi(parts[0])
-	if err != nil || userID <= 0 {
+	userID, parsed := objectids.Param[objectids.UserID](parts[0])
+	if !parsed {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid user id"})
 		return
 	}
@@ -399,7 +400,7 @@ func (h *Handler) ModesRemove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	origin := grantOrigin(r, caller)
-	removed, err := rolegrants.Revoke(ctx, transaction, int64(userID), mode, role, origin)
+	removed, err := rolegrants.Revoke(ctx, transaction, userID, mode, role, origin)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to remove role"})
 		return
@@ -456,55 +457,47 @@ func writeModeUserError(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to resolve user"})
 }
 
-// resolveModeUser accepts the two spellings the legacy runtime accepts in
-// `user_id`: an integer id, or an email address to look one up by.
-func (h *Handler) resolveModeUser(ctx context.Context, raw json.RawMessage) (int, error) {
+// resolveModeUser accepts the two spellings `user_id` takes: the GUID of a
+// user, or an email address to look one up by. A number is neither, and is
+// refused like any text that is not an address.
+func (h *Handler) resolveModeUser(ctx context.Context, raw json.RawMessage) (objectids.UserID, error) {
 	if len(raw) == 0 {
-		return 0, modeUserError{status: http.StatusBadRequest, message: "user_id is required"}
-	}
-
-	var numeric int
-	if err := json.Unmarshal(raw, &numeric); err == nil {
-		if numeric <= 0 {
-			return 0, modeUserError{status: http.StatusBadRequest, message: "invalid user id"}
-		}
-		var exists bool
-		if err := h.pool.QueryRow(ctx,
-			`SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`,
-			numeric).Scan(&exists); err != nil {
-			return 0, err
-		}
-		if !exists {
-			return 0, modeUserError{status: http.StatusNotFound, message: "user not found"}
-		}
-		return numeric, nil
+		return objectids.UserID{}, modeUserError{status: http.StatusBadRequest, message: "user_id is required"}
 	}
 
 	var text string
 	if err := json.Unmarshal(raw, &text); err != nil {
-		return 0, modeUserError{
+		return objectids.UserID{}, modeUserError{
 			status:  http.StatusBadRequest,
 			message: "user_id must be a user id or an email address",
 		}
 	}
-	// A numeric STRING is an id, not an address — the admin client sends form
-	// values, and the legacy `int(data["user_id"])` accepts "3".
-	if numeric, err := strconv.Atoi(strings.TrimSpace(text)); err == nil {
-		return h.resolveModeUser(ctx, json.RawMessage(strconv.Itoa(numeric)))
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return objectids.UserID{}, modeUserError{status: http.StatusBadRequest, message: "user_id is required"}
+	}
+	if id, parsed := objectids.Param[objectids.UserID](text); parsed {
+		var exists bool
+		if err := h.pool.QueryRow(ctx,
+			`SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`,
+			id).Scan(&exists); err != nil {
+			return objectids.UserID{}, err
+		}
+		if !exists {
+			return objectids.UserID{}, modeUserError{status: http.StatusNotFound, message: "user not found"}
+		}
+		return id, nil
 	}
 
-	email := strings.ToLower(strings.TrimSpace(text))
-	if email == "" {
-		return 0, modeUserError{status: http.StatusBadRequest, message: "user_id is required"}
-	}
-	var userID int
+	email := strings.ToLower(text)
+	var userID objectids.UserID
 	err := h.pool.QueryRow(ctx,
 		`SELECT id FROM public.auth_core__user WHERE lower(email) = $1`, email).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, modeUserError{status: http.StatusNotFound, message: "user not found"}
+		return objectids.UserID{}, modeUserError{status: http.StatusNotFound, message: "user not found"}
 	}
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, nil
 }

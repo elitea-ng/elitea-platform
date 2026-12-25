@@ -35,6 +35,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -235,7 +236,7 @@ func (h *Handler) applyIdentityRebind(
 			"to_provider:" + request.Target.Key,
 			"rebound:" + strconv.FormatInt(rebound, 10),
 		},
-		PrincipalRef: "user:" + strconv.FormatInt(operator, 10),
+		PrincipalRef: userref.Ref(operator),
 		ResourceType: "identity_provider",
 		ResourceID:   request.Target.Key,
 	}); err != nil {
