@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const ForkConversationRequest = zod
   .object({
     message_id: zod
-      .string()
+      .uuid()
       .optional()
       .describe(
-        "The fork point: the numeric id or the UUID of a message group of the source conversation, a user message or an assistant message. Absent: the whole conversation.\n",
+        "The fork point: the id of a message group of the source conversation, a user message or an assistant message. Absent: the whole conversation.\n",
       ),
     name: zod
       .string()

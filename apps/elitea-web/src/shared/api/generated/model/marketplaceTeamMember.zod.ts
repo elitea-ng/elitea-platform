@@ -52,7 +52,7 @@ export const MarketplaceTeamMember = zod
       .min(1)
       .max(marketplaceTeamMemberPositionMax)
       .describe("The member's place in the roster."),
-    listing_id: zod.string().describe("The member's agent listing."),
+    listing_id: zod.uuid().describe("The member's agent listing."),
     version_id: zod
       .uuid()
       .describe("The member listing version the team pins."),

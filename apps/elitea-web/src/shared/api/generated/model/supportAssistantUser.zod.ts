@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const SupportAssistantUser = zod
   .object({
-    id: zod.int().optional(),
+    id: zod.uuid().optional(),
     name: zod.string().optional(),
     avatar: zod
       .string()

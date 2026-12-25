@@ -49,12 +49,12 @@ export const agentMemoryEntryContentMax = 2048;
 
 export const AgentMemoryEntry = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     application_id: zod.uuid(),
     kind: AgentMemoryKind,
     content: zod.string().max(agentMemoryEntryContentMax),
     subject_user_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The person the entry is about. Visible only to that person and the agent's managers.",
@@ -63,10 +63,10 @@ export const AgentMemoryEntry = zod
     status: AgentMemoryStatus,
     version: zod.int(),
     conversation_uuid: zod.string().nullable(),
-    message_id: zod.string().nullable(),
+    message_id: zod.uuid().nullable(),
     execution_id: zod.string().nullable(),
     written_by_kind: zod.enum(["agent", "person"]),
-    written_by_user_id: zod.int().nullable(),
+    written_by_user_id: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
     history: zod

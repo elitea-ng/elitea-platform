@@ -46,7 +46,7 @@ import { BudgetState } from "./budgetState.zod";
 export const MemberBudget = zod
   .object({
     project_id: zod.uuid(),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     enforced: zod
       .boolean()
       .describe(

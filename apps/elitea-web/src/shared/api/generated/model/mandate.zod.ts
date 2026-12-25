@@ -49,7 +49,7 @@ export const Mandate = zod
     kind: zod.string().describe("One of autonomous, delegated_background."),
     agent_binding_id: zod.uuid(),
     subject_user_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe(
         "The user a delegated_background mandate acts for; null for autonomous.",

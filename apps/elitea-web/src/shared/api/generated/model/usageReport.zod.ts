@@ -47,7 +47,7 @@ import { UsageDimensions } from "./usageDimensions.zod";
 export const UsageReport = zod
   .object({
     project_id: zod.uuid(),
-    user_id: zod.int().nullable().describe("Null for scope=project."),
+    user_id: zod.uuid().nullable().describe("Null for scope=project."),
     scope: zod.enum(["project", "user"]),
     enforced: zod
       .boolean()

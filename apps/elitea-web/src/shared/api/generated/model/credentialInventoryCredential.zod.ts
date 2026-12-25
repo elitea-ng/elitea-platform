@@ -53,7 +53,7 @@ export const CredentialInventoryCredential = zod
         "The key of the credential within its kind (a token id, project:secret name, a reference or grant id).",
       ),
     name: zod.string(),
-    owner_id: zod.int().nullish(),
+    owner_id: zod.uuid().nullish(),
     project_id: zod.uuid().nullish(),
     scope: zod.string(),
     state: zod.string(),

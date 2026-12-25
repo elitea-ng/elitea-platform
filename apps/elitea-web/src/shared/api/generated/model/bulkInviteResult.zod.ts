@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const BulkInviteResult = zod
   .object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     user_email: zod
       .string()
       .describe("Empty when the id resolved to no account."),

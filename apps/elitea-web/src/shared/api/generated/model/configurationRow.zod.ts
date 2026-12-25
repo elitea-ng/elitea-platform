@@ -45,20 +45,18 @@ import * as zod from "zod";
 export const ConfigurationRow = zod
   .object({
     id: zod
-      .int()
+      .uuid()
       .optional()
-      .describe("The `configuration` row id. BOTH handlers emit it."),
+      .describe(
+        "The configuration's id, the same GUID as `uuid`. BOTH handlers emit it.",
+      ),
     uuid: zod
       .string()
       .optional()
       .describe(
         "BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead.\n",
       ),
-    project_id: zod
-      .uuid()
-      .describe(
-        "BOTH, and a NUMBER on both. It was a string on `compat` until the two were aligned, and a client comparing the two routes with `===` broke on exactly one deployment.\n",
-      ),
+    project_id: zod.uuid().describe("BOTH.\n"),
     elitea_title: zod
       .string()
       .optional()
@@ -100,7 +98,7 @@ export const ConfigurationRow = zod
       .nullish()
       .describe("BOTH. Why `status_ok` is what it is."),
     source: zod.string().describe("BOTH. Which writer created the row."),
-    author_id: zod.int().nullish().describe("BOTH."),
+    author_id: zod.uuid().nullish().describe("BOTH."),
     created_at: zod.string().describe("BOTH."),
     updated_at: zod.string().nullish().describe("BOTH."),
     is_pinned: zod.boolean().optional().describe("`reviewed` only."),

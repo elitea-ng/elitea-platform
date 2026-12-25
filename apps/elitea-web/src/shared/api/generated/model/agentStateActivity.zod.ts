@@ -80,13 +80,13 @@ export const AgentStateActivity = zod
         "With `waiting`: `person` (an approval, a question, an authorization) or `agent` (a sub-agent or a consulted agent runs).",
       ),
     peer_participant_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "The participant waited on, consulted or handed to, when it is one of the thread's.",
       ),
     handoff_to: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .optional()
       .describe(
         "On the frame that ends a turn with a hand-off: the participants the agent handed the floor to.",

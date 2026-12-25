@@ -270,7 +270,7 @@ export const getListConnectorRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -307,8 +307,8 @@ export const getListConnectorRequestsResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -317,9 +317,9 @@ export const getListConnectorRequestsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -340,7 +340,7 @@ export const getListConnectorRequestsResponseMock = (
 export const getCreateConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -377,8 +377,8 @@ export const getCreateConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -387,9 +387,9 @@ export const getCreateConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -406,7 +406,7 @@ export const getCreateConnectorRequestResponseMock = (
 export const getGetConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -443,8 +443,8 @@ export const getGetConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -453,9 +453,9 @@ export const getGetConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -472,7 +472,7 @@ export const getGetConnectorRequestResponseMock = (
 export const getSubmitConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -509,8 +509,8 @@ export const getSubmitConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -519,9 +519,9 @@ export const getSubmitConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -538,7 +538,7 @@ export const getSubmitConnectorRequestResponseMock = (
 export const getWithdrawConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -575,8 +575,8 @@ export const getWithdrawConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -585,9 +585,9 @@ export const getWithdrawConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -1007,7 +1007,7 @@ export const getGetToolkitResponseMock = (
   settings: {},
   meta: {},
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  author_id: faker.number.int(),
+  author_id: faker.string.uuid(),
   ...overrideResponse,
 });
 
@@ -1021,7 +1021,7 @@ export const getUpdateToolkitResponseMock = (
   settings: {},
   meta: {},
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  author_id: faker.number.int(),
+  author_id: faker.string.uuid(),
   ...overrideResponse,
 });
 
@@ -1080,7 +1080,7 @@ export const getListToolkitInstancesResponseMock = (
     settings: {},
     meta: {},
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-    author_id: faker.number.int(),
+    author_id: faker.string.uuid(),
   })),
   total: faker.number.int(),
   ...overrideResponse,
@@ -1096,7 +1096,7 @@ export const getCreateToolkitResponseMock = (
   settings: {},
   meta: {},
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  author_id: faker.number.int(),
+  author_id: faker.string.uuid(),
   ...overrideResponse,
 });
 

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const ParticipantCandidate = zod
   .object({
     user_id: zod
-      .int()
+      .uuid()
       .describe(
         "The USER id — `entity_meta.id` of a user participant and a `user_ids` mention entry.",
       ),

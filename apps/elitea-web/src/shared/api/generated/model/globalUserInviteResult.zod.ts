@@ -46,7 +46,7 @@ export const GlobalUserInviteResult = zod
   .object({
     ok: zod.boolean(),
     id: zod
-      .int()
+      .uuid()
       .describe(
         "The platform user id, whether it was created now or already existed.",
       ),

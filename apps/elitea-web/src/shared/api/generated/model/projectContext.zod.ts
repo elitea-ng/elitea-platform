@@ -48,7 +48,7 @@ export const projectContextActivationDescriptionMax = 300;
 
 export const ProjectContext = zod
   .object({
-    id: zod.int().nullable(),
+    id: zod.uuid().nullable(),
     content: zod.string().max(projectContextContentMax),
     enabled: zod.boolean(),
     activation_description: zod
