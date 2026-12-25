@@ -84,8 +84,8 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Elitea-Project-Id", "00000000-0000-0000-0000-000000000042")
-		req.Header.Set("X-Elitea-User-Id", "7")
-		llmproxy.SignIdentityHeaders(req.Header, labelledTestSecret, "00000000-0000-0000-0000-000000000042", "7", "", "")
+		req.Header.Set("X-Elitea-User-Id", "00000000-0000-0000-0000-000000000007")
+		llmproxy.SignIdentityHeaders(req.Header, labelledTestSecret, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "", "")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -153,7 +153,7 @@ func TestProviderMetricsAreServedByTheGatewayComposition(t *testing.T) {
 			t.Errorf("the scrape lacks %q", "# TYPE "+f)
 		}
 	}
-	for _, leak := range []string{`"42"`, `"7"`, "user_id", "project_id"} {
+	for _, leak := range []string{`"42"`, `"7"`, "00000000-0000-0000-0000-000000000007", "user_id", "project_id"} {
 		if strings.Contains(after, leak) {
 			t.Errorf("the scrape carries %q", leak)
 		}

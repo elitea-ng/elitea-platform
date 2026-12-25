@@ -28,6 +28,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // erasurePassPresentSQL: the subjects table, the ledger and the holds table
@@ -37,7 +39,7 @@ const erasurePassPresentSQL = `SELECT to_regclass('elitea_runtime.security_signa
 	AND to_regclass('elitea_runtime.legal_holds') IS NOT NULL`
 
 // releasedPendingSQL lists erasure-pending users no active `user` hold
-// names, above the user id $1 (a keyset page).
+// names, above the user id $1 (a keyset page, in the order of the GUID).
 const releasedPendingSQL = `
 SELECT ss.user_id FROM elitea_runtime.security_signal_subjects AS ss
  WHERE ss.erasure_pending AND ss.user_id > $1
@@ -48,7 +50,7 @@ SELECT ss.user_id FROM elitea_runtime.security_signal_subjects AS ss
 
 // subjectLockSQL is elitea-main's lockSubjectUserSQL (subjects.go).
 const subjectLockSQL = `
-SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::bigint::text, 0))`
+SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::uuid::text, 0))`
 
 // lockPendingSQL locks the mapping row, read again in this transaction:
 // still pending and still not held. A `user` hold placed after this
@@ -126,7 +128,7 @@ func (s *Sweeper) SweepErasurePending(ctx context.Context) (ErasureStats, error)
 	// One person whose erasure fails never holds back the others: the
 	// error is kept and the pass goes on.
 	var failures []error
-	var after int64
+	var after objectids.UserID // the nil GUID sorts before every user
 	for {
 		users, err := s.releasedPending(ctx, after)
 		if err != nil {
@@ -155,15 +157,15 @@ func (s *Sweeper) SweepErasurePending(ctx context.Context) (ErasureStats, error)
 	}
 }
 
-func (s *Sweeper) releasedPending(ctx context.Context, after int64) ([]int64, error) {
+func (s *Sweeper) releasedPending(ctx context.Context, after objectids.UserID) ([]objectids.UserID, error) {
 	rows, err := s.store.Query(ctx, releasedPendingSQL, after, candidatesPerScan)
 	if err != nil {
 		return nil, fmt.Errorf("list released erasure-pending subjects: %w", err)
 	}
 	defer rows.Close()
-	var out []int64
+	var out []objectids.UserID
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("list released erasure-pending subjects: %w", err)
 		}
@@ -185,7 +187,7 @@ type erasureDone struct {
 // their signals' reviews (when the reviews table exists) and deletes the
 // mapping row, in one transaction. erased false: the row is no longer
 // pending, or a hold names the person again.
-func (s *Sweeper) erasePending(ctx context.Context, userID int64, reviews bool) (erasureDone, error) {
+func (s *Sweeper) erasePending(ctx context.Context, userID objectids.UserID, reviews bool) (erasureDone, error) {
 	var done erasureDone
 	tx, err := s.store.Begin(ctx)
 	if err != nil {

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, ToolkitId, UserId};
 use qdrant_client::Payload;
 use qdrant_client::qdrant::point_id::PointIdOptions;
 use qdrant_client::qdrant::value::Kind;
@@ -1126,10 +1126,15 @@ impl pb::vector_service_server::VectorService for VectorService {
         let caller = self.auth.authenticate(&request).await?;
         let identity = caller.require_admin()?.to_owned();
         let request = request.into_inner();
-        if request.user_id <= 0 {
-            return Err(Status::invalid_argument("user_id must be positive"));
-        }
-        let owner = crate::auth::user_owner(request.user_id);
+        let user = request
+            .user_id
+            .parse::<UserId>()
+            .ok()
+            .filter(|id| id.is_valid())
+            .ok_or_else(|| {
+                Status::invalid_argument("user_id must be a canonical lower-case GUID")
+            })?;
+        let owner = crate::auth::user_owner(user);
         // No project is every project: a deleted user's personal memories go
         // wherever they were written, with no membership lookup.
         let scope = if request.project_id.is_empty() {
@@ -1142,7 +1147,7 @@ impl pb::vector_service_server::VectorService for VectorService {
             .await?;
         tracing::info!(
             project_id = request.project_id,
-            user_id = request.user_id,
+            user_id = %user,
             identity,
             "a user's personal memories deleted"
         );

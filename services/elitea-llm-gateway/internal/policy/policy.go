@@ -124,9 +124,10 @@ type Subject struct {
 	// request will actually dispatch to and the name that provider accepts.
 	Provider string
 	Model    string
-	// UserID is the numeric caller from the signed X-Elitea-User-Id header. It
-	// is 0 when the request carries no user, or a user id that is not a number.
-	UserID int64
+	// UserID is the caller from the signed X-Elitea-User-Id header. It is the
+	// zero value when the request carries no user. A request whose user id is
+	// not a GUID never gets here: the identity check refuses it first.
+	UserID objectids.UserID
 	// Agent is the agent the request was made from, resolved from the signed
 	// X-Elitea-Execution-Id through elitea_runtime.agent_execution_jobs. It is
 	// the zero value when the request was not made from an agent run, or when
@@ -161,7 +162,7 @@ type Scope struct {
 	ProjectIDs []objectids.ProjectID
 	TeamIDs    []objectids.AgentTeamID
 	AgentIDs   []objectids.ApplicationID
-	UserIDs    []int64
+	UserIDs    []objectids.UserID
 }
 
 // throttles reports whether the scope selects by agent or by user.
@@ -228,7 +229,7 @@ func (s Scope) selects(sub Subject) bool {
 	} else if !s.selectsProject(sub) {
 		return false
 	}
-	if len(s.UserIDs) > 0 && (sub.UserID <= 0 || !containsID(s.UserIDs, sub.UserID)) {
+	if len(s.UserIDs) > 0 && (!sub.UserID.Valid() || !containsID(s.UserIDs, sub.UserID)) {
 		return false
 	}
 	if len(s.Providers) > 0 && !containsFold(s.Providers, sub.Provider) {

@@ -62,7 +62,7 @@ func TestBFF9E_BudgetHardBlockAndSoftAlert(t *testing.T) {
 	secret := []byte("bff9e-budget-secret")
 
 	const (
-		userID   = "user-bff9e"
+		userID   = "00000000-0000-0000-0000-000000000007"
 		tenantID = "tenant-bff9e"
 	)
 

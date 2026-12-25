@@ -7,10 +7,10 @@ package gatewaygrant
 // #3558): a component that strips the token must not widen the call to the
 // project scope.
 //
-// FORMAT, version 2 (ADR-0068). version (1), project GUID (16 raw bytes), call
+// FORMAT, version 3 (ADR-0068). version (1), project GUID (16 raw bytes), call
 // id (16), scope (1), model length (1), model, then HMAC-SHA256 under the
-// grant key over scopeDomain and the payload. Version 1 held the project as a
-// number and is refused. The domain label keeps a scope token from ever
+// grant key over scopeDomain and the payload. It is version 3 to go with the
+// version 3 grant it names. Versions 1 and 2 are refused. The domain label keeps a scope token from ever
 // verifying as a grant, and a grant from ever verifying as a scope token.
 
 import (
@@ -35,7 +35,7 @@ const (
 	// longest one encodes to 430 bytes.
 	MaxScopeEncodedBytes = 512
 
-	scopeVersion  = 2
+	scopeVersion  = 3
 	scopeDomain   = "elitea/gateway-credential-scope/v1\x00"
 	scopeFixedLen = 1 + projectLen + callIDLen + 1 + 1
 )
@@ -124,7 +124,7 @@ func (m *Minter) MintScope(grant string, binding Binding) (string, error) {
 	}
 	ref, ok := grantRef(grant)
 	if !ok {
-		return "", errors.New("credential grant: the scope token needs a version 2 grant")
+		return "", errors.New("credential grant: the scope token needs a version 3 grant")
 	}
 	if !binding.valid() {
 		return "", errors.New("credential grant: the binding is not valid")
@@ -178,7 +178,7 @@ func (v *Verifier) ApplyScope(claims Claims, grant, encoded string) (Claims, err
 	return claims, nil
 }
 
-// grantRef returns the project and call id bytes of an encoded version 2
+// grantRef returns the project and call id bytes of an encoded version 3
 // grant: what a scope token copies to name its grant. It does not verify the
 // grant; Verify does.
 func grantRef(encoded string) ([]byte, bool) {

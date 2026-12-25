@@ -31,8 +31,6 @@ package run
 // allowlist does not decide (artifactsource.go).
 
 import (
-	"strconv"
-
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib/refusalsignal"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/securitysignalclient"
@@ -62,21 +60,22 @@ func cloneRefusalSignal(host string, identity spi.Identity) securitysignalclient
 	return securitysignalclient.Signal{
 		Type: cloneRefusalType, Disposition: cloneRefusalDisposition,
 		ProjectID:   signalProject(identity.ProjectID),
-		ActorUserID: positiveID(identity.UserID),
+		ActorUserID: signalUser(identity.UserID),
 		Labels: refusalsignal.CloneRefusalLabels(refusalsignal.CloneRefusal{
 			Engine: EngineLabel, Host: host, ExecutionID: identity.ExecutionID,
 		}),
 	}
 }
 
-// positiveID is id as a positive number, else 0. It is for the user id only,
-// which stays a number.
-func positiveID(id string) int64 {
-	n, err := strconv.ParseInt(id, 10, 64)
-	if err != nil || n <= 0 {
-		return 0
+// signalUser is the person a report names: the GUID text of the user, the
+// zero value for none. A report only describes a refusal and decides nothing,
+// so text that is not a GUID names no person.
+func signalUser(id string) objectids.UserID {
+	user, err := objectids.ParseUserID(id)
+	if err != nil {
+		return objectids.UserID{}
 	}
-	return n
+	return user
 }
 
 // signalProject is the project of a signal: the identity's GUID, or the zero

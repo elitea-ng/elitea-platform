@@ -33,7 +33,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -103,7 +102,7 @@ type GatewayClientConfig struct {
 // scope token (gatewaygrant.Minter). Mint returns the encoded grant and its
 // call id.
 type CredentialGrantMinter interface {
-	Mint(projectID objectids.ProjectID, userID int64, deadline time.Time) (grant, callID string, err error)
+	Mint(projectID objectids.ProjectID, userID objectids.UserID, deadline time.Time) (grant, callID string, err error)
 	MintScope(grant string, binding gatewaygrant.Binding) (string, error)
 }
 
@@ -410,10 +409,12 @@ func (c *GatewayClient) credentialGrant(ctx context.Context, id Identity, bindin
 	if !ok {
 		return noGrant("bad_project")
 	}
-	var userID int64
-	var err error
+	// No user text is a call with no user. Text that is not the GUID of a user
+	// mints no grant: the call is never turned into one that has no user.
+	var userID objectids.UserID
 	if id.UserID != "" {
-		if userID, err = strconv.ParseInt(id.UserID, 10, 64); err != nil || userID < 0 {
+		var ok bool
+		if userID, ok = objectids.Param[objectids.UserID](id.UserID); !ok {
 			return noGrant("bad_user")
 		}
 	}

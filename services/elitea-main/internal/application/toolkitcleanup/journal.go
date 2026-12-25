@@ -107,7 +107,7 @@ type MemoryRemover interface {
 	DeleteMemoryToolkit(ctx context.Context, projectID objectids.ProjectID, toolkitID objectids.ToolkitID) error
 	// DeleteMemoryUser removes every PERSONAL memory point of one user in one
 	// project, or (the zero project id) in every project.
-	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error
+	DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error
 }
 
 // The outcomes a closed row records (migration shared/0163).

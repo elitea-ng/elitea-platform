@@ -105,20 +105,20 @@ func TestAgentThrottleRefusesTheAgentButNotAnotherAgent(t *testing.T) {
 
 func TestUserThrottleRefusesTheUserButNotAnotherUser(t *testing.T) {
 	h := throttledHandler(t, newStubCounter(), nil, govRow(policy.TypeRateLimit, "user-cap", map[string]any{
-		"scope":      map[string]any{"user_ids": []any{7.0}},
+		"scope":      map[string]any{"user_ids": []any{uid(7)}},
 		"rate_limit": map[string]any{"requests_per_min": 1.0},
 	}))
 
-	if rec := chatStatus(h, throttledReq(t, "7", "")); rec.Code != http.StatusOK {
+	if rec := chatStatus(h, throttledReq(t, uid(7), "")); rec.Code != http.StatusOK {
 		t.Fatalf("the user's first call was refused: %d", rec.Code)
 	}
-	rec := chatStatus(h, throttledReq(t, "7", ""))
+	rec := chatStatus(h, throttledReq(t, uid(7), ""))
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("the user's second call = %d (Retry-After %q), want 429 with Retry-After",
 			rec.Code, rec.Header().Get("Retry-After"))
 	}
 	for i := 0; i < 3; i++ {
-		if rec := chatStatus(h, throttledReq(t, "8", "")); rec.Code != http.StatusOK {
+		if rec := chatStatus(h, throttledReq(t, uid(8), "")); rec.Code != http.StatusOK {
 			t.Fatalf("another user's call %d was refused by the throttle: %d", i+1, rec.Code)
 		}
 	}
@@ -128,7 +128,7 @@ func TestThrottleFailsOpenWhenTheCounterIsBroken(t *testing.T) {
 	agents := mapAgentLookup{"run-a": {ProjectID: objectids.ProjectIDFromTestNumber(42), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}}
 	h := throttledHandler(t, failingCounter{}, agents,
 		govRow(policy.TypeRateLimit, "user-cap", map[string]any{
-			"scope":      map[string]any{"user_ids": []any{7.0}},
+			"scope":      map[string]any{"user_ids": []any{uid(7)}},
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}),
 		govRow(policy.TypeRateLimit, "agent-cap", map[string]any{
@@ -136,7 +136,7 @@ func TestThrottleFailsOpenWhenTheCounterIsBroken(t *testing.T) {
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}))
 	for i := 0; i < 3; i++ {
-		if rec := chatStatus(h, throttledReq(t, "7", "run-a")); rec.Code != http.StatusOK {
+		if rec := chatStatus(h, throttledReq(t, uid(7), "run-a")); rec.Code != http.StatusOK {
 			t.Fatalf("call %d was refused while the counter was broken: %d; throttles fail open", i+1, rec.Code)
 		}
 	}

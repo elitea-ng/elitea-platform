@@ -46,6 +46,8 @@ message WorkerCommandV1 {
   string tenant_id = 11;
   string resource_project_id = 12;
   string projection_project_id = 13;
+  // The user the run is for: the user's GUID in canonical lower-case text;
+  // empty when the run names no user.
   string principal_ref = 14;
   ExecutionInputBundleReferenceV1 input_bundle_ref = 16;
   string capability_id = 17;

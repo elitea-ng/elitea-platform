@@ -3,7 +3,6 @@ package policy
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -353,6 +352,12 @@ func parseRateLimit(name string, scope Scope, data map[string]any) (RateLimitDef
 	return def, nil
 }
 
+// RejectUserIDUnreadable is the reason a row names a user whose id is not the
+// canonical GUID of a user (an old number, upper case, the nil GUID, a list
+// that is not a list of ids). The row is rejected and listed with this word at
+// the start of its reason.
+const RejectUserIDUnreadable = "user_id_unreadable"
+
 // MaxThrottleScopeIDs bounds scope.agent_ids and scope.user_ids. elitea-main
 // refuses a longer list on write; the gateway refuses one that reached the
 // table another way. A throttle that names more than this many principals is
@@ -384,9 +389,11 @@ func parseScope(data map[string]any) (Scope, error) {
 	if err != nil {
 		return Scope{}, err
 	}
-	users, err := idList(s, "user_ids")
+	users, err := guidList(s, "user_ids", objectids.ParseUserID)
 	if err != nil {
-		return Scope{}, err
+		// A rule that names a person it cannot read is refused whole. It is
+		// not enforced against no one and it is not widened to everyone.
+		return Scope{}, fmt.Errorf("%s: %w", RejectUserIDUnreadable, err)
 	}
 	return Scope{
 		Providers:  stringSlice(s, "providers"),
@@ -396,34 +403,6 @@ func parseScope(data map[string]any) (Scope, error) {
 		AgentIDs:   agents,
 		UserIDs:    users,
 	}, nil
-}
-
-// idList reads a list of positive whole-number ids, at most
-// MaxThrottleScopeIDs long. Absent and empty are both nil.
-func idList(data map[string]any, key string) ([]int64, error) {
-	rawValue, present := data[key]
-	if !present || rawValue == nil {
-		return nil, nil
-	}
-	raw, ok := rawValue.([]any)
-	if !ok {
-		return nil, fmt.Errorf("scope.%s must be a list of ids", key)
-	}
-	if len(raw) > MaxThrottleScopeIDs {
-		return nil, fmt.Errorf("scope.%s names %d ids; the limit is %d", key, len(raw), MaxThrottleScopeIDs)
-	}
-	out := make([]int64, 0, len(raw))
-	for _, v := range raw {
-		f, ok := floatField(map[string]any{"v": v}, "v")
-		if !ok || f != math.Trunc(f) || f < 1 || f > math.MaxInt64/2 {
-			return nil, fmt.Errorf("scope.%s entry %v is not a positive whole-number id", key, v)
-		}
-		out = append(out, int64(f))
-	}
-	if len(out) == 0 {
-		return nil, nil
-	}
-	return out, nil
 }
 
 func subMap(data map[string]any, key string) map[string]any {

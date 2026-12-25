@@ -61,7 +61,7 @@ func gitlabParams(url string) map[string]any {
 
 func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 	reporter := &cloneReporter{}
-	identity := spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000041", UserID: "9", ExecutionID: "exec-77"}
+	identity := spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000009", ExecutionID: "exec-77"}
 	_, err := run.CheckEgressReporting(spi.ParseEgressPolicy("github.com"), gitlabParams("https://gitlab.example.com"), reporter, identity)
 	if spi.Classify(err) != spi.CategoryInvalidInput {
 		t.Fatalf("err = %v, want the invalid_input refusal", err)
@@ -71,7 +71,7 @@ func TestARefusedCloneIsReportedWithTheHostEngineAndProject(t *testing.T) {
 		t.Fatalf("reported %d signals, want 1", len(got))
 	}
 	s := got[0]
-	if s.Type != "egress.host_refused" || s.Disposition != "blocked" || s.ProjectID != objectids.ProjectIDFromTestNumber(41) || s.ActorUserID != 9 || s.ClientKey != "" {
+	if s.Type != "egress.host_refused" || s.Disposition != "blocked" || s.ProjectID != objectids.ProjectIDFromTestNumber(41) || s.ActorUserID != objectids.UserIDFromTestNumber(9) || s.ClientKey != "" {
 		t.Fatalf("signal %+v", s)
 	}
 	want := []string{"reason:host-not-allowed", "engine:DeepWiki", "host:gitlab.example.com", "execution:exec-77"}
@@ -208,10 +208,10 @@ func TestTheRunnerReportsThroughTheServersReporter(t *testing.T) {
 	if len(got) != 1 || !got[0].ProjectID.IsZero() || !slices.Contains(got[0].Labels, "host:gitlab.example.com") {
 		t.Fatalf("reported %+v, want the platform partition for an unverified project", got)
 	}
-	if _, err := run.CheckEgressReporting(runner.Egress, run.MergeParameters(request), reporter, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000052", UserID: "9"}); err == nil {
+	if _, err := run.CheckEgressReporting(runner.Egress, run.MergeParameters(request), reporter, spi.Identity{ProjectID: "00000000-0000-0000-0000-000000000052", UserID: "00000000-0000-0000-0000-000000000009"}); err == nil {
 		t.Fatal("the clone was not refused")
 	}
-	if got := reporter.all(); len(got) != 2 || got[1].ProjectID != objectids.ProjectIDFromTestNumber(52) || got[1].ActorUserID != 9 {
+	if got := reporter.all(); len(got) != 2 || got[1].ProjectID != objectids.ProjectIDFromTestNumber(52) || got[1].ActorUserID != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("reported %+v, want the verified project", got)
 	}
 }
