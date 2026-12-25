@@ -8,6 +8,7 @@ package auditexport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -96,7 +97,7 @@ func (t *fakeIdentityTx) Rollback(context.Context) error {
 func (t *fakeIdentityTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
 	switch {
 	case strings.Contains(sql, "FROM elitea_runtime.audit_export_sinks"):
-		if args[0] != t.pending.ID {
+		if fmt.Sprint(args[0]) != t.pending.ID {
 			return fakeRow{err: pgx.ErrNoRows}
 		}
 		r := t.pending

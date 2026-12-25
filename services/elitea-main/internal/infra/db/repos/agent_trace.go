@@ -481,11 +481,10 @@ func lockCurrentAgentMessageGroup(
 	binding currentAgentTraceBinding,
 ) (objectids.MessageID, error) {
 	var messageGroupID objectids.MessageID
-	messageID, messageOK := objectids.Param[objectids.MessageID](binding.messageID)
-	streamID, streamOK := objectids.Param[objectids.ConversationID](binding.streamID)
-	if !messageOK || !streamOK {
-		return objectids.MessageID{}, errors.New("current agent response message group is unavailable")
-	}
+	// An id that is no canonical GUID becomes the nil GUID, which no row has: the
+	// read finds nothing and the group is unavailable, as it was for any text.
+	messageID, _ := objectids.Param[objectids.MessageID](binding.messageID)
+	streamID, _ := objectids.Param[objectids.ConversationID](binding.streamID)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT message_group.id
 FROM %s AS message_group

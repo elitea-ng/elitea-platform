@@ -211,15 +211,10 @@ func refuseTokenForType(w http.ResponseWriter, r *http.Request, pattern, rowType
 // permission.
 func (h *GovernanceHandler) refuseMissedWrite(ctx context.Context, w http.ResponseWriter, r *http.Request, id string) {
 	var stored string
-	// The id is compared as a uuid, the same as the write and the classifying
-	// read of change compare it, so a spelling the write matched is found here
-	// too. An id that is no uuid names no row.
-	parsed, err := uuid.Parse(id)
-	if err == nil {
-		err = h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1`, parsed).Scan(&stored)
-	} else {
-		err = pgx.ErrNoRows
-	}
+	// The id is compared as a uuid, the same as the write compares it, so a
+	// spelling the write matched is found here too. A malformed id never gets
+	// here: the write stopped on it.
+	err := h.db.QueryRow(ctx, `SELECT type FROM gateway.governance_config WHERE id = $1::uuid`, id).Scan(&stored)
 	writer := h.writer(r)
 	switch {
 	case err == nil && stored == guardrailType && writer.tokenNoGuardrail:
