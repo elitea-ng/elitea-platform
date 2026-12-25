@@ -1,0 +1,12 @@
+./internal/infra/db/repos
+./internal/marketplace
+./internal/releasegate
+./internal/agentmonitoring
+./internal/auditexport
+./internal/infra/storage
+./internal/scimdirectory
+./internal/domain/agentlifecycle
+./internal/domain/entitlements
+./internal/api/clientcontract
+./internal/application/heartbeat
+./internal/application/runevidence
