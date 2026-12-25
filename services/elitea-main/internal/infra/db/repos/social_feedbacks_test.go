@@ -48,7 +48,7 @@ func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing
 		t.Fatalf("unexpected feedback SQL: %s", normalizedSQL)
 	}
 	if len(call.args) != 6 || call.args[5] != objectids.ProjectIDFromTestNumber(7) ||
-		call.args[0] != int64(41) ||
+		call.args[0] != objectids.UserIDFromTestNumber(41) ||
 		call.args[1] != &referrer ||
 		call.args[2] != "current feedback" ||
 		call.args[3] != 5 ||
@@ -190,7 +190,7 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 			!strings.Contains(normalized, "project_id = $1 AND user_id = $2") {
 			t.Fatalf("unexpected list SQL: %s", normalized)
 		}
-		if len(call.args) != 5 || call.args[0] != objectids.ProjectIDFromTestNumber(7) || call.args[1] != int64(41) ||
+		if len(call.args) != 5 || call.args[0] != objectids.ProjectIDFromTestNumber(7) || call.args[1] != objectids.UserIDFromTestNumber(41) ||
 			call.args[2] != true || call.args[3] != 10 || call.args[4] != 0 {
 			t.Fatalf("list args=%#v", call.args)
 		}

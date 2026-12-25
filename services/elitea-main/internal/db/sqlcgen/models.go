@@ -886,10 +886,10 @@ type EntityToolMapping struct {
 }
 
 type FolderAccessOverride struct {
-	ID          int32  `db:"id" json:"id"`
-	FolderID    int32  `db:"folder_id" json:"folder_id"`
-	UserID      int32  `db:"user_id" json:"user_id"`
-	AccessLevel string `db:"access_level" json:"access_level"`
+	ID          int32       `db:"id" json:"id"`
+	FolderID    int32       `db:"folder_id" json:"folder_id"`
+	UserID      pgtype.UUID `db:"user_id" json:"user_id"`
+	AccessLevel string      `db:"access_level" json:"access_level"`
 }
 
 type Skill struct {

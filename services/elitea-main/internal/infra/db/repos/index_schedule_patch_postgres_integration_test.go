@@ -108,7 +108,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 		t.Fatalf("project-two unrelated metadata=%#v", projectTwo)
 	}
 	projectTwoIndexes := projectTwo["indexes_meta"].(map[string]any)
-	assertCurrentSchedulePersisted(t, projectTwoIndexes, "docs", "12", "0 5 * * *")
+	assertCurrentSchedulePersisted(t, projectTwoIndexes, "docs", "00000000-0000-0000-0000-000000000012", "0 5 * * *")
 	if _, leaked := projectTwoIndexes["wiki"]; leaked {
 		t.Fatalf("project-one metadata leaked into project two: %#v", projectTwoIndexes)
 	}

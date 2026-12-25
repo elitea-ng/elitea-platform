@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -26,8 +25,8 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := func(tenant, project uint64, actor int) string {
-		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + strconv.Itoa(actor)
+	scope := func(tenant, project uint64, actor uint64) string {
+		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + objectids.UserIDFromTestNumber(actor).String()
 	}
 	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
 	recovered, err := repo.FindToolkitCallToolExecution(ctx, scope(1, 1, 7), input.IdempotencyKey)

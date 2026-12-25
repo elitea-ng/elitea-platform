@@ -59,7 +59,7 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
@@ -284,7 +284,7 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		if _, err := repo.pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)

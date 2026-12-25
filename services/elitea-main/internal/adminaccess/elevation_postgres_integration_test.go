@@ -36,11 +36,11 @@ func TestElevationLedgerIsAppendOnlyExceptTheEndAndTheReview(t *testing.T) {
 		"browser_session_ref": `browser_session_ref = browser_session_ref + 1`,
 		"expires_at":          `expires_at = expires_at + interval '1 minute'`,
 		"started_at":          `started_at = started_at - interval '1 minute'`,
-		"user_id":             `user_id = 99`,
+		"user_id":             `user_id = '00000000-0000-0000-0000-000000000099'`,
 		"path":                `path = 'sealed', approver_user_id = NULL`,
 		"ticket":              `ticket = 'INC-2'`,
-		"requester_user_id":   `requester_user_id = 98`,
-		"approver_user_id":    `approver_user_id = 97`,
+		"requester_user_id":   `requester_user_id = '00000000-0000-0000-0000-000000000098'`,
+		"approver_user_id":    `approver_user_id = '00000000-0000-0000-0000-000000000097'`,
 		"decision":            `decision = 'denied', level = NULL`,
 		"requested_at":        `requested_at = requested_at - interval '1 minute'`,
 		"id":                  `id = gen_random_uuid()`,
@@ -132,7 +132,7 @@ WHERE id = $1`, id); err != nil {
 	}
 	for name, assignment := range map[string]string{
 		"approve after a denial": `decision = 'approved', level = 'admin'`,
-		"another denier":         `approver_user_id = 9`,
+		"another denier":         `approver_user_id = '00000000-0000-0000-0000-000000000009'`,
 		"start a denied request": `started_at = decided_at, expires_at = decided_at + interval '1 hour'`,
 	} {
 		if _, err := pool.Exec(ctx, `UPDATE elitea_auth.admin_elevations SET `+assignment+` WHERE id = $1`, id); err == nil {

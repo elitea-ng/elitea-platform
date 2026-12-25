@@ -43,21 +43,21 @@ func seedAuthCoreTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
 CREATE TABLE IF NOT EXISTS public.auth_core__user (
-    id SERIAL PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE,
     name TEXT,
     last_login TIMESTAMP,
     suspended BOOLEAN NOT NULL DEFAULT false
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
-    id SERIAL PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 )`); err != nil {
 		t.Fatalf("create the bootstrap auth tables: %v", err)
 	}

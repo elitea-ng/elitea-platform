@@ -18,7 +18,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -250,7 +250,7 @@ func TestSinkPayloadReferenceResolvesThroughTheCentralRoute(t *testing.T) {
 		t.Fatal("the webhook body carries no signal.evidence.ref")
 	}
 
-	var auditor int64
+	var auditor objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Payload auditor') RETURNING id`,
 		"payload-"+uuid.NewString()+"@autotest.local").Scan(&auditor); err != nil {
 		t.Fatalf("seed the auditor: %v", err)
@@ -277,7 +277,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 			t.Fatal(err)
 		}
 		request := httptest.NewRequest(http.MethodPost, runevidence.CentralReferencePath, strings.NewReader(string(raw)))
-		id := strconv.FormatInt(auditor, 10)
+		id := auditor.String()
 		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)

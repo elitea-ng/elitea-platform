@@ -204,9 +204,9 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	}
 	if _, err = pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.entity_folders(id integer PRIMARY KEY);
  CREATE TABLE p_00000000000000000000000000000001.social_folder_items(folder_id integer,entity text,entity_id uuid);
- CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id integer,access_level text);
+ CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides(folder_id integer,user_id uuid,access_level text);
  INSERT INTO p_00000000000000000000000000000001.entity_folders VALUES(1);
- INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,1,'no_access');`); err != nil {
+ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides VALUES(1,'00000000-0000-0000-0000-000000000001','no_access');`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'agent',$1),(1,'pipeline',$2)`, beta.ID, gamma.ID); err != nil {

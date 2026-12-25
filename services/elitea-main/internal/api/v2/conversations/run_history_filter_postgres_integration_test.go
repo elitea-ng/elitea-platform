@@ -74,7 +74,7 @@ func seedRunHistory(t *testing.T, pool *pgxpool.Pool) {
 	editorTest := singleParticipant(pipeline(5), runVersion(11))
 	editorTest["is_hidden"] = true
 	editorTest["editor_test"] = map[string]any{
-		"application_id": pipeline(5).String(), "application_version_id": runVersion(11).String(), "project_id": testProject, "actor_id": "7",
+		"application_id": pipeline(5).String(), "application_version_id": runVersion(11).String(), "project_id": testProject, "actor_id": objectids.UserIDFromTestNumber(7).String(),
 	}
 	seedRunConversation(t, pool, "test v11", "editor_test", editorTest)
 	seedRunConversation(t, pool, "chat v12", "elitea", singleParticipant(pipeline(5), runVersion(12)))

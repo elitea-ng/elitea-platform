@@ -115,7 +115,7 @@ func preparePATRuntimeFixtures(t *testing.T, pool *pgxpool.Pool) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 -- The membership query validation admission asks reads the project owner.
-ALTER TABLE centry.project ADD COLUMN owner_id BIGINT;
+ALTER TABLE centry.project ADD COLUMN owner_id UUID;
 
 -- PATs for the project admin (3) and the non-member (10).
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES

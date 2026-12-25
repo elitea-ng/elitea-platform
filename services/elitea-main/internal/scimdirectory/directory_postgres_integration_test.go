@@ -274,28 +274,28 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 	// in this file rather than pass quietly.
 	_, err = pool.Exec(ctx, `
 		CREATE TABLE auth_core__user (
-			id SERIAL PRIMARY KEY,
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 			email TEXT UNIQUE,
 			name TEXT,
 			last_login TIMESTAMP,
 			suspended BOOLEAN NOT NULL DEFAULT false
 		);
 		CREATE TABLE auth_core__role (
-			id SERIAL PRIMARY KEY,
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 			name VARCHAR(64) NOT NULL,
 			mode VARCHAR(64) NOT NULL,
 			UNIQUE (name, mode)
 		);
 		CREATE TABLE auth_core__user_role (
 			id SERIAL PRIMARY KEY,
-			user_id INTEGER NOT NULL REFERENCES auth_core__user(id) ON DELETE CASCADE,
-			role_id INTEGER NOT NULL REFERENCES auth_core__role(id) ON DELETE CASCADE,
+			user_id UUID NOT NULL REFERENCES auth_core__user(id) ON DELETE CASCADE,
+			role_id UUID NOT NULL REFERENCES auth_core__role(id) ON DELETE CASCADE,
 			UNIQUE (user_id, role_id)
 		);
 		-- The last-administrator rule (issue 2500) counts the holders of a
 		-- permission, and a refused deprovisioning deletes the tokens.
 		CREATE TABLE auth_core__role_permission (
-			role_id INTEGER NOT NULL REFERENCES auth_core__role(id) ON DELETE CASCADE,
+			role_id UUID NOT NULL REFERENCES auth_core__role(id) ON DELETE CASCADE,
 			permission TEXT,
 			UNIQUE (role_id, permission)
 		);
@@ -303,17 +303,17 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		-- holders are not counted.
 		CREATE SCHEMA IF NOT EXISTS elitea_auth;
 		CREATE TABLE elitea_auth.admin_role_seeds (
-			role_id INTEGER PRIMARY KEY REFERENCES auth_core__role(id) ON DELETE CASCADE,
+			role_id UUID PRIMARY KEY REFERENCES auth_core__role(id) ON DELETE CASCADE,
 			name VARCHAR(64) NOT NULL,
 			mode VARCHAR(64) NOT NULL,
 			marker TEXT NOT NULL,
 			seeded_by TEXT NOT NULL DEFAULT 'test'
 		);
 		CREATE TABLE auth_core__token (
-			id SERIAL PRIMARY KEY,
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 			uuid VARCHAR(36),
 			expires TIMESTAMP,
-			user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
+			user_id UUID REFERENCES auth_core__user(id) ON DELETE CASCADE,
 			name TEXT
 		);
 		INSERT INTO auth_core__role (name, mode) VALUES

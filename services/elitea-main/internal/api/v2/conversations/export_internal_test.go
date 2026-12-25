@@ -142,7 +142,7 @@ func TestParticipantNamesPrefersTheResolvedUserName(t *testing.T) {
 	names := participantNames([]Participant{
 		// A user participant: the resolved display name lives on `meta`,
 		// which is where the transcript's own author captions read it.
-		{ID: 1, EntityName: "user", Meta: map[string]any{"user_name": "Ada"}, EntityMeta: map[string]any{"id": 42}},
+		{ID: 1, EntityName: "user", Meta: map[string]any{"user_name": "Ada"}, EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000042"}},
 		// An agent participant names itself through `entity_meta`.
 		{ID: 2, EntityName: "application", EntityMeta: map[string]any{"name": "Reviewer"}},
 		// Neither: the message falls back to its role label.

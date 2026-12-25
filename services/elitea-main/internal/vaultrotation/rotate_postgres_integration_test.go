@@ -201,7 +201,7 @@ VALUES ('rotation_siem', 'webhook', 'administrator', 'https://siem.example/in') 
 	planID := "pl_" + strings.Repeat("a", 32)
 	exec(`INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, credential_kind, tool, fingerprint, state, level,
  steps, standing_hash, grant_hash, expires_at)
-VALUES ($1, '00000000-0000-0000-0000-000000000002', 'client', '1', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000002', 'client', '00000000-0000-0000-0000-000000000001', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
 		planID, fingerprint)
 	exec(`INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps) VALUES ($1, '[{}]'::jsonb)`, planID)
 	exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, sealed, fingerprint)

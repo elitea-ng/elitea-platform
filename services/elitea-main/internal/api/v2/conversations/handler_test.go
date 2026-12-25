@@ -848,7 +848,7 @@ func TestAddParticipant_Success(t *testing.T) {
 	router := newRouter(h)
 
 	// Handler expects a JSON array of participant objects.
-	body, _ := json.Marshal([]map[string]any{{"entity_name": "user", "entity_meta": map[string]any{"id": 1}}})
+	body, _ := json.Marshal([]map[string]any{{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000001"}}})
 	req := httptest.NewRequest(http.MethodPost, "/projects/proj-1/conversations/conv-1/participants", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -2046,9 +2046,9 @@ func TestAddParticipant_AnswersOnlyTheAddedRowsInRequestOrder(t *testing.T) {
 		},
 		listParticipantsFn: func(_ context.Context, _, _ string) ([]conversations.Participant, error) {
 			return []conversations.Participant{
-				{ID: 10, EntityName: "user", EntityMeta: map[string]any{"id": 1}},
-				{ID: 20, EntityName: "user", EntityMeta: map[string]any{"id": 2}},
-				{ID: 30, EntityName: "user", EntityMeta: map[string]any{"id": 3}},
+				{ID: 10, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000001"}},
+				{ID: 20, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000002"}},
+				{ID: 30, EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000003"}},
 			}, nil
 		},
 	}

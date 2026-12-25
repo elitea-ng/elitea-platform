@@ -655,7 +655,7 @@ func forkMessages(ctx context.Context, tx pgx.Tx, s string, tables map[string][]
 			extra:     []any{sourceUUID, newUUID}},
 		{table: "chat_messages_canvas", mapColumn: "id", old: oldItems, new: newItems},
 		{table: "chat_canvas_versions", mapColumn: "canvas_item_id", order: "src.created_at, src.id", exclude: []string{"id"}, old: oldItems, new: newItems},
-		{table: "chat_message_trace_step", mapColumn: "message_group_id", order: "src.id", exclude: []string{"id"}, old: oldGroups, new: newGroups},
+		{table: "chat_message_trace_step", mapColumn: "message_group_id", order: "src.id", exclude: []string{"id", "uuid"}, old: oldGroups, new: newGroups},
 	}
 	for _, l := range leaves {
 		columns, present := tables[l.table]

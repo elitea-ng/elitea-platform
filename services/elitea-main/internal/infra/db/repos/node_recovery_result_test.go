@@ -46,7 +46,7 @@ func TestNodeRecoveryResultReadUsesExactAuthorizedOwnerProof(t *testing.T) {
 			}
 			actor := tc.actor
 			if actor == "" {
-				actor = "11"
+				actor = "00000000-0000-0000-0000-000000000011"
 			}
 			status := tc.status
 			if status == "" {

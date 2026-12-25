@@ -62,7 +62,7 @@ func TestCurrentSocialAuthorsPostgresCompatibility(t *testing.T) {
 	if _, err := tx.Exec(ctx, `
 CREATE SCHEMA IF NOT EXISTS centry;
 CREATE TABLE public.auth_core__user (
-    id integer PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email text,
     name text,
     last_login timestamp without time zone,
@@ -71,15 +71,15 @@ CREATE TABLE public.auth_core__user (
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
     project_id uuid NOT NULL,
-    user_id integer,
-    role_id integer,
+    user_id uuid,
+    role_id uuid,
     UNIQUE (project_id, user_id, role_id)
 );
 CREATE INDEX ix_social_authors_assignment_project_id
     ON public.auth_core__project_user_role (project_id);
 CREATE TABLE centry.social_users (
     id integer PRIMARY KEY,
-    user_id integer NOT NULL UNIQUE,
+    user_id uuid NOT NULL UNIQUE,
     avatar varchar
 );
 

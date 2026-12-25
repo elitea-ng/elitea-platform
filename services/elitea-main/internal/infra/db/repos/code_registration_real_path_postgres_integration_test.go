@@ -73,9 +73,9 @@ func newRealPathWorldWithVersion(t *testing.T, execution, claimID string, fence 
 	project := w.project()
 	// RBAC: the actor holds the permission the visit and intent check.
 	seedAuthCoreTables(t, w.pool)
-	w.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__role (id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
-CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE, permission varchar(64), UNIQUE (role_id, permission));
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id integer NOT NULL, role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
+	w.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__role (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
+CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY KEY, role_id uuid NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE, permission varchar(64), UNIQUE (role_id, permission));
+CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id uuid NOT NULL, role_id uuid REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ($1, 'runner@example.com', 'Runner', false) ON CONFLICT (id) DO NOTHING`, realPathActor)
 	w.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009201', $1, 'code_runner')`, project)
 	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, '00000000-0000-0000-0000-000000009201', 'models.chat.messages.create')`, project)

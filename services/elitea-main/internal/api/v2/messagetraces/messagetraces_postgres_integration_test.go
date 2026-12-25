@@ -160,7 +160,7 @@ func seedTenantSchema(t *testing.T, pool *pgxpool.Pool) {
 CREATE SCHEMA %[1]s;
 CREATE TABLE %[1]s.chat_conversations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR,
-    is_private BOOLEAN NOT NULL DEFAULT TRUE, author_id INTEGER NOT NULL,
+    is_private BOOLEAN NOT NULL DEFAULT TRUE, author_id UUID NOT NULL,
     meta JSONB NOT NULL DEFAULT '{}'::jsonb, source VARCHAR NOT NULL DEFAULT 'elitea',
     created_at TIMESTAMP NOT NULL DEFAULT now(), updated_at TIMESTAMP
 );
@@ -188,8 +188,8 @@ CREATE TABLE %[1]s.chat_message_trace_step (
 INSERT INTO %[1]s.chat_participants (id, uuid, entity_name)
 VALUES (1, '30000000-0000-4000-8000-000000000001', 'agent');
 INSERT INTO %[1]s.chat_conversations (id, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-0000-0000-000000000002', 7, now() AT TIME ZONE 'UTC');
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.chat_message_group (id, uuid, author_participant_id, conversation_id, created_at)
 VALUES (11, '20000000-0000-4000-8000-000000000011', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),
        (12, '20000000-0000-4000-8000-000000000012', 1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'),

@@ -86,7 +86,7 @@ func seedTurn(t *testing.T, pool *pgxpool.Pool, name string, turn seededTurn) st
 		}
 		return id
 	}
-	user, agent := participant("user", `{"id": 42}`), participant("application", turn.agentMeta)
+	user, agent := participant("user", `{"id": "00000000-0000-0000-0000-000000000042"}`), participant("application", turn.agentMeta)
 	message := func(author int, replyTo *int, meta string, streaming bool, text string) int {
 		group := one(`INSERT INTO p_00000000000000000000000000000001.chat_message_group
 				(uuid, author_participant_id, conversation_id, reply_to_id, meta, is_streaming, created_at)

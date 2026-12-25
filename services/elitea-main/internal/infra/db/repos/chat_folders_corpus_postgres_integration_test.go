@@ -192,7 +192,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 			t.Fatalf("create conversation: %v", err)
 		}
 
-		const userID = "4242"
+		const userID = "00000000-0000-0000-0000-000000004242"
 		if err := conversationsRepo.SelectConversation(ctx, chatFoldersCorpusProject, first.ID, userID); err != nil {
 			t.Fatalf("select conversation on a corpus-only database: %v", err)
 		}

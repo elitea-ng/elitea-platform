@@ -167,7 +167,7 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 			pgconn.NewCommandTag("INSERT 0 10"),
 		},
 		// The person who started the turn (#3312): the job's actor id.
-		rowResults: []scriptedRow{{values: []any{"42"}}},
+		rowResults: []scriptedRow{{values: []any{"00000000-0000-0000-0000-000000000042"}}},
 	}
 	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), execBatch, `"p_1"`, 9, existing, withNew)
 	if err != nil {
@@ -252,7 +252,7 @@ func TestAgentTurnActor(t *testing.T) {
 		row  scriptedRow
 		want objectids.UserID
 	}{
-		"a person":        {scriptedRow{values: []any{"42"}}, objectids.UserIDFromTestNumber(42)},
+		"a person":        {scriptedRow{values: []any{"00000000-0000-0000-0000-000000000042"}}, objectids.UserIDFromTestNumber(42)},
 		"not a user id":   {scriptedRow{values: []any{"system"}}, objectids.UserID{}},
 		"zero":            {scriptedRow{values: []any{"0"}}, objectids.UserID{}},
 		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, objectids.UserID{}},

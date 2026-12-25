@@ -318,13 +318,13 @@ func TestDBActionCredentialsPostgres_FreezeAndMaterialize(t *testing.T) {
 	seedAuthCoreTables(t, pool)
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS public.auth_core__role (
-    id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
 CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (
-    id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
+    id serial PRIMARY KEY, role_id uuid NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
     permission varchar(64), UNIQUE (role_id, permission));
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
-    id serial PRIMARY KEY, project_id integer NOT NULL,
-    role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    id serial PRIMARY KEY, project_id uuid NOT NULL,
+    role_id uuid REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL, UNIQUE (project_id, role_id, permission));
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
  ('00000000-0000-0000-0000-000000000007', 'db-admin@test.local', 'db-admin', false),

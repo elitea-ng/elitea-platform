@@ -167,7 +167,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := clientTelemetryCount(t, pool, "user_id IN (1, 3)"); got != 0 {
+	if got := clientTelemetryCount(t, pool, "user_id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003')"); got != 0 {
 		t.Fatalf("%d entries of the cleared users remain", got)
 	}
 	if got := clientTelemetryCount(t, pool, "user_id = 2"); got != 2 {

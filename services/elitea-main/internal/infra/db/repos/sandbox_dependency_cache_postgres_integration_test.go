@@ -35,11 +35,11 @@ func newDepCachePGWorld(t *testing.T, cfg SandboxDependencyCacheConfig) (*depCac
 	w := &depCacheWorld{t: t, pool: db.Pool, db: db}
 	// The tables of the project roles belong to the identity plug-in and are not
 	// in the migrations; a converted database holds the project as a uuid.
-	w.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__role (id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
-CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE, permission varchar(64), UNIQUE (role_id, permission));
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id uuid NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL);
-CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id uuid NOT NULL, role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
+	w.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__role (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
+CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY KEY, role_id uuid NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE, permission varchar(64), UNIQUE (role_id, permission));
+CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id uuid NOT NULL, name text NOT NULL);
+CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL);
+CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id uuid NOT NULL, role_id uuid REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ('00000000-0000-0000-0000-000000000011', 'depcache@example.com', 'Runner', false) ON CONFLICT (id) DO NOTHING`)
 	repo, err := NewSandboxDependencyCacheRepository(w.pool, cfg)
 	require.NoError(t, err)

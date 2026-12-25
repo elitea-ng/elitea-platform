@@ -82,14 +82,14 @@ CREATE TABLE p_00000000000000000000000000000001.social_folder_items (
 CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
     access_level VARCHAR(16) NOT NULL
 );
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (3, 'toolkit');
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id)
 VALUES (5, 3, 'toolkit', '00000000-0000-0000-0000-000000000001');
 INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level)
-VALUES (7, 3, 11, 'no_access');`); err != nil {
+VALUES (7, 3, '00000000-0000-0000-0000-000000000011', 'no_access');`); err != nil {
 		t.Fatalf("prepare folder access projection: %v", err)
 	}
 	if _, err := repository.GetMCPVisible(ctx, g7Project(1), objectids.UserIDFromTestNumber(11), g7Toolkit(1)); !errors.Is(err, ErrCurrentToolkitNotFound) {

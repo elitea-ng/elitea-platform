@@ -56,6 +56,13 @@ func run(ctx context.Context) error {
 		if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET uuid = $1 WHERE id = 1`, objectids.UserIDFromTestNumber(1)); err != nil {
 			return fmt.Errorf("give the seed account its test GUID: %w", err)
 		}
+		// The seed roles keep their number as a test GUID (role 1 is GUID 1),
+		// so a test can name one by a constant.
+		for _, table := range []string{"public.auth_core__role", "public.auth_core__project_role"} {
+			if _, err := pool.Exec(ctx, `UPDATE `+table+` SET uuid = ('00000000-0000-0000-0000-' || lpad(id::text, 12, '0'))::uuid`); err != nil {
+				return fmt.Errorf("give the seed roles of %s their test GUIDs: %w", table, err)
+			}
+		}
 		return nil
 	})
 }

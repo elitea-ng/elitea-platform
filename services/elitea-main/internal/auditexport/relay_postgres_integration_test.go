@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -105,6 +106,7 @@ func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
 		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
 		{"run_step_heads", "project_id", "bigint", "uuid"},
 		{"security_signal_windows", "project_id", "bigint", "uuid"},
+		{"security_signal_subjects", "user_id", "bigint", "uuid"},
 	} {
 		if c.table == "security_signal_windows" {
 			// The checks of the number go with it.
@@ -120,6 +122,12 @@ END $$`); err != nil {
 			// The platform window of a new row has no project: NULL.
 			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id DROP NOT NULL`); err != nil {
 				t.Fatalf("let the window project be empty: %v", err)
+			}
+		}
+		if c.table == "security_signal_subjects" {
+			// The check on the number goes, and no person has a surrogate yet.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_subjects DROP CONSTRAINT IF EXISTS security_signal_subjects_user_id_check`); err != nil {
+				t.Fatalf("drop the number check of the subjects: %v", err)
 			}
 		}
 		if c.table == "run_step_heads" {
@@ -501,9 +509,9 @@ VALUES (clock_timestamp(), 'api', 'POST /b', false, '{}', 'system', false) RETUR
 func TestAuditEventsRelayExportsTheCurrentEmailOfTheActor(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	account := func(email string) int64 {
+	account := func(email string) objectids.UserID {
 		t.Helper()
-		var id int64
+		var id objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 			email).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -515,7 +523,7 @@ func TestAuditEventsRelayExportsTheCurrentEmailOfTheActor(t *testing.T) {
 		t.Helper()
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, event_type, action, is_error)
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, event_type, action, is_error)
 VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID, stored).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -537,9 +545,9 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
 	want := map[string]Actor{
-		ref(liveLegacy): {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
-		ref(liveRow):    {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
-		ref(goneRow):    {Type: "user", ID: strconv.FormatInt(gone, 10)},
+		ref(liveLegacy): {Type: "user", ID: live.String(), Email: "live.current@example.com"},
+		ref(liveRow):    {Type: "user", ID: live.String(), Email: "live.current@example.com"},
+		ref(goneRow):    {Type: "user", ID: gone.String()},
 		ref(labelRow):   {Type: "unknown", ID: "unknown", Email: "scim:directory-sync"},
 	}
 	deadline := time.Now().Add(20 * time.Second)

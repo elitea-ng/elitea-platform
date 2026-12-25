@@ -45,7 +45,7 @@ func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, autho
 	ctx := context.Background()
 	id := objectids.ConversationIDFromTestNumber(1000 + seedCounter.Add(1))
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, is_private, author_id, created_at)
-		VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')`, id, name, private, author); err != nil {
+		VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')`, id, name, private, objectids.UserIDFromTestNumber(uint64(author))); err != nil {
 		t.Fatal(err)
 	}
 	for _, user := range users {
@@ -53,7 +53,7 @@ func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, autho
 			INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta)
 			VALUES ('user', jsonb_build_object('id', $1::uuid)) RETURNING id)
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
-			SELECT $2, id, now() AT TIME ZONE 'UTC' FROM participant`, user, id); err != nil {
+			SELECT $2, id, now() AT TIME ZONE 'UTC' FROM participant`, objectids.UserIDFromTestNumber(uint64(user)), id); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -418,15 +418,15 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::uuid, 'user' || $1::text || '@example.test', 'user')
-		ON CONFLICT (id) DO NOTHING`, user); err != nil {
+		ON CONFLICT (id) DO NOTHING`, objectids.UserIDFromTestNumber(uint64(user))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = $1`, user); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = $1`, objectids.UserIDFromTestNumber(uint64(user))); err != nil {
 		t.Fatal(err)
 	}
 	if admin {
 		if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			VALUES ($2, $1, '00000000-0000-0000-0000-000000000001')`, user, dbtest.DefaultProject); err != nil {
+			VALUES ($2, $1, '00000000-0000-0000-0000-000000000001')`, objectids.UserIDFromTestNumber(uint64(user)), dbtest.DefaultProject); err != nil {
 			t.Fatal(err)
 		}
 	}

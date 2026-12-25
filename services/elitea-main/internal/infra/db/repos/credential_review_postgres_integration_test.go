@@ -32,12 +32,12 @@ func seedCredentialReviewFixture(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 -- The converted catalogue has the project owner and the mapping's timestamps
 -- and upsert key; the review reads project 1 as owned by user 11.
-UPDATE centry.project SET owner_id = 11;
+UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000011';
 -- Toolkit 51 was attached 60 days ago, longer than the 30-day window.
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '60 days') AT TIME ZONE 'UTC';
 CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
-    user_id INTEGER, name TEXT
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
+    user_id UUID, name TEXT
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES
     ('00000000-0000-0000-0000-000000000011', 'user11@example.test', 'User 11'), ('00000000-0000-0000-0000-000000000012', 'user12@example.test', 'User 12')

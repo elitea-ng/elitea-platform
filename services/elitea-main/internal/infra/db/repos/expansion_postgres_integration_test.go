@@ -92,7 +92,7 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id UUID PRIMARY KEY,
     name VARCHAR(256) NOT NULL,
-    owner_id INTEGER NOT NULL,
+    owner_id UUID NOT NULL,
     secrets_json JSON,
     plugins TEXT[],
     keycloak_groups JSON NOT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE centry.project (
     suspended BOOLEAN NOT NULL DEFAULT false
 );
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     name TEXT,
     last_login TIMESTAMP,
@@ -111,8 +111,8 @@ CREATE UNIQUE INDEX ix_auth_core__user_email
 CREATE TABLE public.auth_core__project_user_role (
     id INTEGER PRIMARY KEY,
     project_id UUID NOT NULL,
-    user_id INTEGER,
-    role_id INTEGER
+    user_id UUID,
+    role_id UUID
 );
 
 INSERT INTO centry.project (
@@ -152,7 +152,7 @@ CREATE TABLE p_00000000000000000000000000000007.configuration (
     status_ok BOOLEAN NOT NULL,
     status_logs TEXT,
     source VARCHAR NOT NULL,
-    author_id INTEGER,
+    author_id UUID,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );

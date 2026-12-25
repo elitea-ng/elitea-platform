@@ -51,7 +51,7 @@ func newHTTPWorld(t *testing.T, method string) *httpWorld {
 	w := &httpWorld{effectsWorld: &effectsWorld{t: t, pool: pool}}
 	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ('00000000-0000-0000-0000-000000000011', 'actor@example.com', 'Actor', false), ('00000000-0000-0000-0000-000000000012', 'other@example.com', 'Other', false)`)
 	// The converted catalog already has the project roles; the world uses its editor.
-	var editor int64
+	var editor objectids.RoleID
 	if err := pool.QueryRow(t.Context(), `SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'editor'`, g7Project(1)).Scan(&editor); err != nil {
 		t.Fatalf("read the editor role: %v", err)
 	}

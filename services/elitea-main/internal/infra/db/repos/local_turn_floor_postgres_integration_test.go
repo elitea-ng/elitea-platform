@@ -36,7 +36,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	for _, participant := range []struct {
 		key, entity, meta, settings string
 	}{
-		{"user", "user", `{"id": 4531}`, `{}`},
+		{"user", "user", `{"id": "00000000-0000-0000-0000-000000004531"}`, `{}`},
 		{"coder", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Coder"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"reviewer", "application", `{"id": "00000000-0000-0000-0000-000000000007", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reviewer"}`, `{"version_id": "00000000-0000-0000-0000-000000000008", "executor": "cloud"}`},
 		{"dummy", "dummy", `{}`, `{}`},

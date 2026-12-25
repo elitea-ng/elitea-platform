@@ -47,7 +47,7 @@ VALUES (gen_random_uuid(), $1, TRUE, '00000000-0000-0000-0000-000000000001', now
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
@@ -87,7 +87,7 @@ VALUES (gen_random_uuid(), 'text only', TRUE, '00000000-0000-0000-0000-000000000
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `

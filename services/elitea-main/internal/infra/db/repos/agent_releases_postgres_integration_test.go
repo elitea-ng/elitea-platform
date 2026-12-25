@@ -55,7 +55,7 @@ INSERT INTO %[1]s.entity_tool_mapping (tool_id, entity_id, entity_version_id, en
 VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', '["list_products"]'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-7a6b5c4d3e2f', '%[2]s', 'Aha', 'team-aha', 'aha', 'credentials',
-        '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`, schema, project.String())); err != nil {
+        '{"token":"plain-secret"}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');`, schema, project.String())); err != nil {
 		t.Fatal(err)
 	}
 }

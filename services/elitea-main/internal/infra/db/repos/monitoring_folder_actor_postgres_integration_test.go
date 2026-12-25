@@ -79,7 +79,7 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 
 	// The folder denies person 8 too: nobody can be charged, nothing is read,
 	// and the agent's row says why.
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (92, 91, 8, 'no_access')`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (92, 91, '00000000-0000-0000-0000-000000000008', 'no_access')`)
 	runsBefore, callsBefore := 0, len(judge.prompts)
 	f.scan(&runsBefore, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003'`)
 	if _, err := scheduler.Pass(t.Context()); err != nil {

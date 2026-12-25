@@ -18,6 +18,6 @@ CREATE TABLE social_folder_items (
 CREATE TABLE folder_access_overrides (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
     access_level VARCHAR(16) NOT NULL
 );

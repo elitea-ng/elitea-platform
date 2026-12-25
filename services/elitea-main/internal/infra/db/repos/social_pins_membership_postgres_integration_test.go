@@ -29,9 +29,9 @@ var (
 
 // superAdminRole returns the id of the super_admin role of a mode: the
 // converted catalog has the administration one; the other modes are added.
-func superAdminRole(t *testing.T, pool *pgxpool.Pool, mode string) int {
+func superAdminRole(t *testing.T, pool *pgxpool.Pool, mode string) objectids.RoleID {
 	t.Helper()
-	var id int
+	var id objectids.RoleID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__role (name, mode) VALUES ('super_admin', $1)
 ON CONFLICT (name, mode) DO UPDATE SET name = EXCLUDED.name RETURNING id`, mode).Scan(&id); err != nil {
@@ -242,7 +242,7 @@ func TestSocialPinAdmitsOnlyTheAdministrationModeSuperAdmin(t *testing.T) {
 	for user := range map[objectids.UserID]bool{objectids.UserIDFromTestNumber(11): true, objectids.UserIDFromTestNumber(12): true, objectids.UserIDFromTestNumber(13): true} {
 		ensurePinUser(t, pool, user)
 	}
-	for user, role := range map[objectids.UserID]int{objectids.UserIDFromTestNumber(11): superAdminRole(t, pool, "administration"), objectids.UserIDFromTestNumber(12): superAdminRole(t, pool, "default"), objectids.UserIDFromTestNumber(13): superAdminRole(t, pool, "developer")} {
+	for user, role := range map[objectids.UserID]objectids.RoleID{objectids.UserIDFromTestNumber(11): superAdminRole(t, pool, "administration"), objectids.UserIDFromTestNumber(12): superAdminRole(t, pool, "default"), objectids.UserIDFromTestNumber(13): superAdminRole(t, pool, "developer")} {
 		if _, err := pool.Exec(context.Background(),
 			`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ($1, $2)`, user, role); err != nil {
 			t.Fatal(err)
@@ -480,7 +480,7 @@ func TestSocialFeedbackCreateStatementRefusesSuspensionOnItsOwn(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `
 CREATE TABLE IF NOT EXISTS centry.social_feedbacks (
     id serial PRIMARY KEY,
-    user_id integer NOT NULL,
+    user_id uuid NOT NULL,
     referrer varchar,
     description text NOT NULL,
     rating integer NOT NULL,

@@ -826,7 +826,7 @@ CREATE TABLE centry.project (
 -- The token principal reload joins the project binding (shared migration 0071).
 CREATE SCHEMA IF NOT EXISTS elitea_identity;
 CREATE TABLE elitea_identity.token_project_binding (
-    token_id INTEGER PRIMARY KEY,
+    token_id UUID PRIMARY KEY,
     project_id UUID NOT NULL
 );
 INSERT INTO centry.project (id, suspended) VALUES
@@ -835,7 +835,7 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('{P3}', TRUE);
 
 CREATE TABLE public.auth_core__user (
-    id BIGINT PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     suspended BOOLEAN NOT NULL DEFAULT FALSE,
     last_login TIMESTAMP WITHOUT TIME ZONE
@@ -857,44 +857,44 @@ INSERT INTO public.auth_core__user (id, email, suspended) VALUES
     ('00000000-0000-0000-0000-000000000014', 'cross-tenant@example.test', FALSE);
 
 CREATE TABLE public.auth_core__token (
-    id BIGINT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
     expires TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
     ('00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000004', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 
 CREATE TABLE public.auth_core__role (
-    id BIGINT PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
     id BIGINT PRIMARY KEY,
-    role_id BIGINT NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__user_role (
     id BIGINT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
-    role_id BIGINT NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 CREATE TABLE public.auth_core__project_role (
-    id BIGINT PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     id BIGINT PRIMARY KEY,
     project_id UUID NOT NULL,
-    role_id BIGINT NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     id BIGINT PRIMARY KEY,
     project_id UUID NOT NULL,
-    user_id BIGINT NOT NULL,
-    role_id BIGINT NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 
 INSERT INTO public.auth_core__role (id, name, mode) VALUES

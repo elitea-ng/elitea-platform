@@ -108,13 +108,13 @@ func (h *interruptHarness) seedPrincipals() {
 	seedAuthCoreTables(h.t, h.pool)
 	h.exec(`
 CREATE TABLE IF NOT EXISTS public.auth_core__role (
-    id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
 CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (
-    id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
+    id serial PRIMARY KEY, role_id uuid NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
     permission varchar(64), UNIQUE (role_id, permission));
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
-    id serial PRIMARY KEY, project_id integer NOT NULL,
-    role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    id serial PRIMARY KEY, project_id uuid NOT NULL,
+    role_id uuid REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	dbtest.On(h.pool).CreateProject(h.t, objectids.ProjectIDFromTestNumber(2), "second")
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
 SELECT role.project_id, role.id, permission.name
 FROM public.auth_core__project_role role
 CROSS JOIN (VALUES ('models.chat.messages.create'), ('models.applications.task.get')) AS permission(name)
-WHERE role.id IN (9101, 9102)`)
+WHERE role.id IN ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009102')`)
 	h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000009102'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009102')`)
 	// Project 2 has a tenant schema with no conversations, so a project-1
@@ -161,7 +161,7 @@ func (h *interruptHarness) newResponse() string {
 WITH asker AS (
   SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
   JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
-  WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '8'
+  WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'
 ), agent AS (
   SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
   JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
@@ -698,7 +698,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 
 	// The question's author loses their participant mapping: refused.
 	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
-WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
+WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'`)
 	refused("removed member", selector(auditedProject, interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
 	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000007'`)
@@ -1318,7 +1318,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 	}()
 	h.waitForLockWaiters(1)
 	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
-WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
+WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'`)
 	if err := holder.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}

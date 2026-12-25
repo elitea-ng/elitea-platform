@@ -51,7 +51,7 @@ func seedConversation(t *testing.T, pool *pgxpool.Pool, name, source string, aut
 	}
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, meta, source, created_at) VALUES ($1, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')`,
-		name, author, string(encoded), source); err != nil {
+		name, objectids.UserIDFromTestNumber(uint64(author)), string(encoded), source); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}
 	if _, err := pool.Exec(context.Background(), `WITH participant AS (

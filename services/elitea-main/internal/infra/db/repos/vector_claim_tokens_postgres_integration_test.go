@@ -437,7 +437,7 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id int NOT NULL)`,
 		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id uuid NOT NULL, task_id varchar(64))`,
 		`INSERT INTO @S@.chat_participants (id, entity_name, entity_meta) VALUES
-		    (1, 'user', '{"id": "00000000-0000-0000-0000-000000000042"}'), (2, 'user', '{"id": "00000000-0000-0000-0000-000000000043"}'), (3, 'application', '{"id": "00000000-0000-0000-0000-000000000007"}'), (4, 'dummy', '{}')`,
+		    (1, 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000042"}'), (2, 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000043"}'), (3, 'application', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000007"}'), (4, 'dummy', '{}')`,
 		`INSERT INTO @S@.chat_conversations (id, is_private, source) VALUES
 		    (@C1@, true, 'elitea'),
 		    (@C2@, true, 'elitea'),

@@ -73,7 +73,7 @@ RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err !=
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)

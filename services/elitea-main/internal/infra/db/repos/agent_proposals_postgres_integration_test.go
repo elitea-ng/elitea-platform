@@ -59,7 +59,7 @@ func seedProposalApplications(t *testing.T, pool *pgxpool.Pool) {
 	for _, statement := range []string{
 		`ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT now()`,
 		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid`,
-		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer`,
+		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id uuid`,
 		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS meta jsonb DEFAULT '{}'::jsonb`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {

@@ -142,7 +142,7 @@ WITH g AS (
   INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, visibility, cause, meta, created_at)
   VALUES ($1::uuid, CASE WHEN $2::bigint > 0 THEN $2::integer ELSE (
     SELECT p.id FROM p_00000000000000000000000000000001.chat_participants p JOIN p_00000000000000000000000000000001.chat_participant_mapping m ON m.participant_id = p.id
-    WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '8') END,
+    WHERE m.conversation_id = $3 AND p.entity_name = 'user' AND p.entity_meta ->> 'id' = '00000000-0000-0000-0000-000000000008') END,
     $3, $4, $5, $6, '{}', clock_timestamp() AT TIME ZONE 'UTC') RETURNING id)
 SELECT id FROM g`, question, c.ids[author], c.conversationID, request.TargetParticipantID, visibility, cause); err != nil {
 			return err

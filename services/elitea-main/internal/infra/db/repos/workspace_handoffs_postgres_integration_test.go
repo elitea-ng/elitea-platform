@@ -179,7 +179,7 @@ func TestPostgresWorkspaceHandoffLifecycle(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
-VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
+VALUES ('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '00000000-0000-0000-0000-000000000001', $1::text, '00000000-0000-0000-0000-000000000091', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
         gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, owner.String(), thread.ConversationUUID); err != nil {
 		t.Fatal(err)
 	}

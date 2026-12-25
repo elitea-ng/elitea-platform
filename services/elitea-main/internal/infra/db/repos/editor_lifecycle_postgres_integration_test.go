@@ -206,7 +206,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		bads := []conversations.Conversation{f.candidate("999999999"), f.candidate(f.first.ID), f.candidate(f.first.ID), f.candidate(f.first.ID)}
 		bads[1].Participants[0].EntityMeta["project_id"] = "2"
 		bads[2].Meta = map[string]any{"editor_test": map[string]any{"actor_id": "999"}}
-		bads[3].Participants = append(bads[3].Participants, conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": "999"}})
+		bads[3].Participants = append(bads[3].Participants, conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000999"}})
 		for i, bad := range bads {
 			if _, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, bad); err == nil {
 				t.Errorf("invalid scope %d admitted", i)

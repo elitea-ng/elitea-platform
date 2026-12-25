@@ -128,8 +128,8 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 	// Personal access tokens of the owner and of the outsider (the legacy
 	// RBAC resolver maps a token to its owning user).
 	h.exec(`CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
-    user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE, name TEXT)`)
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
+    user_id UUID REFERENCES auth_core__user(id) ON DELETE CASCADE, name TEXT)`)
 	if err := dbtest.ApplyPATSecretHash(t.Context(), h.pool); err != nil {
 		t.Fatal(err)
 	}

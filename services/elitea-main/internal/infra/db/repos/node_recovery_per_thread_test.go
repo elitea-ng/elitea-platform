@@ -186,7 +186,7 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 		rows := append(
 			recoveryClaimRows(),
 			scriptedRow{values: []any{receiptA.ActivationID, receiptA.JournalRevision}},
-			scriptedRow{values: []any{rawA, digestA, "AUTHORIZED", actionBytes, "11", "", uint64(0), []byte(nil)}},
+			scriptedRow{values: []any{rawA, digestA, "AUTHORIZED", actionBytes, "00000000-0000-0000-0000-000000000011", "", uint64(0), []byte(nil)}},
 		)
 		e := &scriptedExecutor{
 			rowResults: rows,
@@ -234,7 +234,7 @@ func TestNodeRecoveryPerThreadProjectionReadPollAckAndReplay(t *testing.T) {
 			rows := append(
 				recoveryClaimRows(),
 				scriptedRow{values: []any{receiptA.ActivationID, receiptA.JournalRevision}},
-				scriptedRow{values: []any{rawA, digestA, "RESUMED", actionBytes, "11", "prior-claim", uint64(4), savedAck}},
+				scriptedRow{values: []any{rawA, digestA, "RESUMED", actionBytes, "00000000-0000-0000-0000-000000000011", "prior-claim", uint64(4), savedAck}},
 				scriptedRow{values: []any{siblingPending}},
 			)
 			e := &scriptedExecutor{rowResults: rows}
@@ -424,7 +424,7 @@ func TestNodeRecoveryConcurrentSiblingCodeVerifyResultAndDeterministicOrdering(t
 		rows := append(
 			recoveryClaimRows(),
 			scriptedRow{values: []any{r.ActivationID, r.JournalRevision}},
-			scriptedRow{values: []any{raw, digest[:], action, "11", "RESUMED"}},
+			scriptedRow{values: []any{raw, digest[:], action, "00000000-0000-0000-0000-000000000011", "RESUMED"}},
 			scriptedRow{values: []any{true}}, // sibling thread still SUSPENDED
 		)
 		e := &scriptedExecutor{rowResults: rows}
