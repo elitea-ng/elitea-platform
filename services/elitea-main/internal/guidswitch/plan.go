@@ -418,11 +418,19 @@ func isProjectLast(c *Column) bool {
 // isTextProject says that the column holds the number of a project as text.
 func isTextProject(c *Column) bool { return c.Class == ClassText && c.Kind == KindProject }
 
+// KeepsNumberInPlace says that the core converts a keep-number path itself: the
+// meta of a notification is no sealed evidence, so the GUID replaces the number
+// of a living person, and only the number of a deleted account, which a legal
+// hold still names, stays as it was written.
+func KeepsNumberInPlace(e Entry) bool {
+	return e.OnDeleted == OnKeepNumber && e.Table == "centry.notifications" && e.Column == "meta"
+}
+
 func deferral(e Entry, c *Column) string {
 	switch {
 	case e.Scope == ScopeAgentState:
 		return "the agent-state database has its own URL, and its sessions are deleted at the switch: story #4481 (paused runs and agent sessions)"
-	case e.OnDeleted == OnKeepNumber:
+	case e.OnDeleted == OnKeepNumber && !KeepsNumberInPlace(e):
 		return "keep-number: the old number stays beside the GUID, done by a plug-in step (the frozen definition of releases: DigestSteps; audit and legal holds: story #4480)"
 	}
 	return ""

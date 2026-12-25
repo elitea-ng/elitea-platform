@@ -91,7 +91,7 @@ func TestTheKeptColumnsAreTheKeepNumberLinesOfTheList(t *testing.T) {
 	require.NoError(t, json.Unmarshal(platformmigrations.IDColumns, &raw))
 	want := map[string]bool{}
 	for _, e := range raw {
-		if e["on_deleted"] != "keep-number" {
+		if e["on_deleted"] != "keep-number" || (e["table"] == "centry.notifications" && e["column"] == "meta") {
 			continue
 		}
 		key := e["scope"].(string) + " " + e["table"].(string) + "." + e["column"].(string)
