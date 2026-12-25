@@ -17,6 +17,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // DefaultWindow is the production look-ahead: a token is announced when it has
@@ -40,7 +42,7 @@ type Store interface {
 type Candidate struct {
 	TokenID int64
 	Name    string
-	UserID  int64
+	UserID  objectids.UserID
 	Expires time.Time
 }
 

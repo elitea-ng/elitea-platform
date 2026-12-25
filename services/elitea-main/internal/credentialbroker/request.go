@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authzcompose"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -86,7 +86,7 @@ type requestFacts struct {
 	// runSubjectUser is the stored context's own subject user, before the
 	// autonomous-mandate rule replaces the decision subject with the
 	// approver. 0 when the run has none.
-	runSubjectUser int64
+	runSubjectUser objectids.UserID
 }
 
 // buildRequest builds the operation request from the stored context and the
@@ -204,8 +204,8 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 		ExternalSubjectID: externalSubject,
 		Attributed:        authority.Kind == authzcompose.AuthorityMandate && source == auth.AuthenticationSourceUnknown,
 	}
-	if subjectUser > 0 {
-		subject.PrincipalRef = "user:" + strconv.FormatInt(subjectUser, 10)
+	if subjectUser.Valid() {
+		subject.PrincipalRef = userref.Ref(subjectUser)
 	}
 	facts.request = authzcompose.OperationRequest{
 		Subject:   subject,
@@ -228,13 +228,13 @@ func (b *Broker) buildRequest(ctx context.Context, sc *securitycontextView, req 
 }
 
 // parseUserID reads a positive user id, "7" or "user:7"; anything else is 0.
-func parseUserID(ref string) int64 {
+func parseUserID(ref string) objectids.UserID {
 	if len(ref) > 5 && ref[:5] == "user:" {
 		ref = ref[5:]
 	}
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != ref {
-		return 0
+	id, err := objectids.ParseUserID(ref)
+	if err != nil || !id.Valid() || id.String() != ref {
+		return objectids.UserID{}
 	}
 	return id
 }

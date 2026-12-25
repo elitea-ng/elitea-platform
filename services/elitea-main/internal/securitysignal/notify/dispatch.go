@@ -447,7 +447,7 @@ func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool, vi
 	}, nil
 }
 
-func (w *pageWriter) recipientsOf(ctx context.Context, route Route) ([]int64, error) {
+func (w *pageWriter) recipientsOf(ctx context.Context, route Route) ([]objectids.UserID, error) {
 	if ids, ok := w.recipients[route.ID]; ok {
 		return ids, nil
 	}
@@ -566,7 +566,7 @@ UPDATE elitea_runtime.security_signal_notification_deliveries
 // whole UTC hour of the pass; the counter row is stored, so a pass after a
 // restart in the same hour counts on from it. Floor-type signals count in
 // their own class.
-func (w *pageWriter) deliverOne(ctx context.Context, route Route, ch routeChannels, row committed, view SignalView, user int64, facts rowFacts) (DispatchResult, error) {
+func (w *pageWriter) deliverOne(ctx context.Context, route Route, ch routeChannels, row committed, view SignalView, user objectids.UserID, facts rowFacts) (DispatchResult, error) {
 	var res DispatchResult
 	// The digest is outside the rate cap: it is one mail a day, and its
 	// pending deliveries are what the cap protects the inbox from.

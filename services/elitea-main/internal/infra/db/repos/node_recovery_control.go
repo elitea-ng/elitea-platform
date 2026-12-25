@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/noderecovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/workloadidentity"
@@ -125,7 +124,7 @@ FOR UPDATE OF visit,action`, claim.ExecutionID, int64(claim.Generation), ack.Act
 		}
 		want := sha256.Sum256(raw)
 		var action recoveryAction
-		if json.Unmarshal(actionBytes, &action) != nil || action.RequestID != ack.RequestID || action.ActivationID != ack.ActivationID || action.ExpectedRevision != ack.ExpectedRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != ack.ReceiptSHA256 || action.Action != receipt.AllowedActions[0] || receipt.ActivationID != ack.ActivationID || receipt.JournalRevision != ack.ExpectedRevision || !bytes.Equal(digest, want[:]) || ack.ReceiptSHA256 != hex.EncodeToString(want[:]) || actor != strconv.FormatInt(scope.actorID, 10) {
+		if json.Unmarshal(actionBytes, &action) != nil || action.RequestID != ack.RequestID || action.ActivationID != ack.ActivationID || action.ExpectedRevision != ack.ExpectedRevision || action.LastAttempt != receipt.Attempt || action.ReceiptSHA256 != ack.ReceiptSHA256 || action.Action != receipt.AllowedActions[0] || receipt.ActivationID != ack.ActivationID || receipt.JournalRevision != ack.ExpectedRevision || !bytes.Equal(digest, want[:]) || ack.ReceiptSHA256 != hex.EncodeToString(want[:]) || actor != scope.actorID.String() {
 			return storage.ErrContentRejected
 		}
 		if ack.FailureRouteContinuation != nil {

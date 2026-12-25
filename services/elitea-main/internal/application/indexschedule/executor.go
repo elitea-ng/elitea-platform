@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"strings"
 	"time"
 
@@ -39,7 +38,7 @@ type ScheduledIndexInspector interface {
 	InspectScheduledIndex(
 		context.Context,
 		Candidate,
-		int64,
+		objectids.UserID,
 		indexingapp.CurrentToolkitSnapshot,
 	) (ScheduledIndex, bool, error)
 }
@@ -104,8 +103,6 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	idempotencyKey string,
 ) (ExecutionOutcome, error) {
 	if executor == nil || ctx == nil || !validCandidate(candidate) ||
-		candidate.Schedule.CreatedBy > math.MaxInt32 ||
-		candidate.ScheduleUserID > math.MaxInt32 ||
 		idempotencyKey == "" ||
 		len(idempotencyKey) > 200 {
 		return ExecutionOutcome{}, ErrInvalidRequest
@@ -139,7 +136,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 	toolkit, found, err := executor.toolkits.GetCurrentToolkit(
 		ctx,
 		candidate.ProjectID,
-		int32(accessUserID),
+		accessUserID,
 		candidate.ToolkitID,
 	)
 	if err != nil {
@@ -213,7 +210,7 @@ func (executor *CurrentExecutor) ExecuteScheduled(
 				ToolkitType: toolkit.Type,
 				Settings:    cloneScheduleSettings(settings),
 				ProjectID:   candidate.ProjectID,
-				UserID:      int32(accessUserID),
+				UserID:      accessUserID,
 				Mode:        configurationapp.CurrentToolkitSettingsClaimMode,
 			},
 		)

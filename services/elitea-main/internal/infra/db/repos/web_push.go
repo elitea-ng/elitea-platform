@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/webpush"
 )
 
@@ -31,7 +32,7 @@ func NewWebPushRepository(pool *pgxpool.Pool) (*WebPushRepository, error) {
 
 // PushSubscription is one browser's subscription.
 type PushSubscription struct {
-	UserID    int64
+	UserID    objectids.UserID
 	Endpoint  string
 	P256dh    string
 	Auth      string
@@ -52,11 +53,11 @@ func (r *WebPushRepository) SaveSubscription(ctx context.Context, subscription P
 	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// One writer per user at a time, so two opt-ins cannot both pass
 		// the cap.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('web_push_user:' || $1::bigint, 0))`,
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('web_push_user:' || $1::uuid, 0))`,
 			subscription.UserID); err != nil {
 			return err
 		}
-		var owner int64
+		var owner objectids.UserID
 		err := tx.QueryRow(ctx, `
 SELECT id::text, user_id FROM centry.push_subscriptions WHERE endpoint = $1 FOR UPDATE`,
 			subscription.Endpoint).Scan(&id, &owner)
@@ -108,7 +109,7 @@ WHERE id IN (
 
 // DeleteSubscription removes the user's subscription of an endpoint. An
 // absent one is not an error.
-func (r *WebPushRepository) DeleteSubscription(ctx context.Context, userID int64, endpoint string) error {
+func (r *WebPushRepository) DeleteSubscription(ctx context.Context, userID objectids.UserID, endpoint string) error {
 	if _, err := r.pool.Exec(ctx, `
 DELETE FROM centry.push_subscriptions WHERE user_id = $1 AND endpoint = $2`, userID, endpoint); err != nil {
 		return fmt.Errorf("web push: delete the subscription: %w", err)

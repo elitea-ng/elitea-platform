@@ -161,11 +161,12 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 		return agentmonitoring.StartedRun{}, agentmonitoring.ErrDailyCap
 	}
 	reserved := min(run.Want, room)
-	var consent, actor *int64
+	var consent *int64
+	var actor *objectids.UserID
 	if run.ConsentID > 0 {
 		consent = &run.ConsentID
 	}
-	if run.Actor > 0 {
+	if run.Actor.Valid() {
 		actor = &run.Actor
 	}
 	var id int64
@@ -290,8 +291,8 @@ WHERE application_id = $1 AND mode = $2 AND id > $3)`, schema), run.ApplicationI
 			return agentmonitoring.LiveRow{}, err
 		}
 	}
-	var actor *int64
-	if run.Actor > 0 {
+	var actor *objectids.UserID
+	if run.Actor.Valid() {
 		actor = &run.Actor
 	}
 	var row agentmonitoring.LiveRow

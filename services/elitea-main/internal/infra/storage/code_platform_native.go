@@ -99,7 +99,7 @@ func (r *CodeNativeReader) authorize(ctx context.Context, a domain.Admission, pe
 	if err != nil {
 		return ctx, err
 	}
-	actor := strconv.FormatInt(a.Job.ActorID, 10)
+	actor := a.Job.ActorID.String()
 	if principal.ActorID != actor || principal.ResourceProjectID != a.Job.ProjectID {
 		return ctx, domain.ErrUnauthorized
 	}
@@ -147,7 +147,7 @@ func (r *CodeNativeReader) ReadCodeCatalog(ctx context.Context, a domain.Admissi
 	project := a.Job.ProjectID.String()
 	switch request.Operation {
 	case "user_get":
-		return catalogResult(map[string]string{"id": strconv.FormatInt(a.Job.ActorID, 10)})
+		return catalogResult(map[string]string{"id": a.Job.ActorID.String()})
 	case "application_get", "application_version_get":
 		id := request.Resource["id"]
 		if request.Operation == "application_version_get" {

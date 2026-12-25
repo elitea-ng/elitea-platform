@@ -92,7 +92,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 		uuid, source  string
 		private       bool
 		hidden        bool
-		users         []int64
+		users         []objectids.UserID
 		hasUserMember bool
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, COALESCE(c.source, ''), c.is_private,
@@ -124,7 +124,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 			audience.Users = mergeUserIDs(audience.Users, admins)
 		}
 	}
-	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []objectids.ConversationID{id})
+	activity, err := chatactivity.Load(ctx, r.pool, s, objectids.UserID{}, []objectids.ConversationID{id})
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
@@ -168,12 +168,12 @@ func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID 
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-func mergeUserIDs(a, b []int64) []int64 {
+func mergeUserIDs(a, b []int64) []objectids.UserID {
 	seen := map[int64]bool{}
-	out := make([]int64, 0, len(a)+len(b))
-	for _, list := range [][]int64{a, b} {
+	out := make([]objectids.UserID, 0, len(a)+len(b))
+	for _, list := range [][]objectids.UserID{a, b} {
 		for _, id := range list {
-			if id > 0 && !seen[id] {
+			if id.Valid() && !seen[id] {
 				seen[id] = true
 				out = append(out, id)
 			}

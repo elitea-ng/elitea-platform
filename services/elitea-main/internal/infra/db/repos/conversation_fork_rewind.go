@@ -28,7 +28,7 @@ const abandonedTurnsRead = 64
 // forked_messages map the first answer carried) when it was made of the
 // plan's source, fork point and mode, else ErrForkIDReused. The lookup is
 // tenant/0155's partial index.
-func replayFork(ctx context.Context, q forkQuerier, s string, actorID int64, request conversations.ForkRequest, plan forkPlan) (conversations.ForkResult, bool, error) {
+func replayFork(ctx context.Context, q forkQuerier, s string, actorID objectids.UserID, request conversations.ForkRequest, plan forkPlan) (conversations.ForkResult, bool, error) {
 	var id objectids.ConversationID
 	var forkUUID string
 	var markerBytes []byte

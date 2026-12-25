@@ -27,7 +27,7 @@ const (
 // job rows; nothing from a browser.
 type ConditionWakeTarget struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ConversationUUID  string
 	ResponseMessageID string
 	InterruptID       string

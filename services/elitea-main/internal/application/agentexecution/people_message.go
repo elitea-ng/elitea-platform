@@ -37,7 +37,7 @@ var ErrPeopleMessagesUnavailable = errors.New("people-only messages are not avai
 
 // PeopleOnly reports whether a message is for people alone: it mentions at
 // least one person (named, or `@everyone`) and addresses no agent.
-func PeopleOnly(mentionedUserIDs []int64, mentionsEveryone bool, addressedTo []int64) bool {
+func PeopleOnly(mentionedUserIDs []objectids.UserID, mentionsEveryone bool, addressedTo []int64) bool {
 	return (len(mentionedUserIDs) > 0 || mentionsEveryone) && len(addressedTo) == 0
 }
 
@@ -78,7 +78,7 @@ func (service *CurrentApplicationStartService) IsPeopleOnly(ctx context.Context,
 // HumanMessage is a person's message stored without a turn.
 type HumanMessage struct {
 	ProjectID        objectids.ProjectID
-	AuthorUserID     int64
+	AuthorUserID     objectids.UserID
 	ConversationUUID string
 	// QuestionID is the message group's uuid and the idempotency key: a
 	// replay of the same id stores nothing again.
@@ -124,7 +124,7 @@ func (service *CurrentApplicationStartService) PostPeopleMessage(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) (PostedMessage, error) {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || !request.TriggerOrigin.Valid() || !HumanOrigin(request.TriggerOrigin) ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || !request.TriggerOrigin.Valid() || !HumanOrigin(request.TriggerOrigin) ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, false) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||

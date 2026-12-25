@@ -127,7 +127,7 @@ type Record struct {
 	DefinitionDigest []byte
 	Kind             Kind
 	Actor            string
-	ActorUserID      *int64
+	ActorUserID      *objectids.UserID
 	ConversationUUID string
 	NodeID           string
 	Name             string

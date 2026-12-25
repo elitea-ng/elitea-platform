@@ -236,7 +236,7 @@ type OwningDefinition struct {
 	TenantID               string
 	ResourceProjectID      objectids.ProjectID
 	ProjectionProjectID    objectids.ProjectID
-	ActorID                int64
+	ActorID                objectids.UserID
 	RootInputSHA256        string
 	ApplicationID          objectids.ApplicationID
 	VersionID              objectids.ApplicationVersionID

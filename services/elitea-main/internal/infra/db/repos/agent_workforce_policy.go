@@ -44,9 +44,9 @@ type WorkforcePolicy struct {
 	ProjectID objectids.ProjectID `json:"project_id"`
 	// Saved: an agent manager saved a policy for the project (false: the
 	// defaults, everything off).
-	Saved     bool       `json:"saved"`
-	UpdatedBy *int64     `json:"updated_by"`
-	UpdatedAt *time.Time `json:"updated_at"`
+	Saved     bool              `json:"saved"`
+	UpdatedBy *objectids.UserID `json:"updated_by"`
+	UpdatedAt *time.Time        `json:"updated_at"`
 	// AutoFeedbackBy is the person who turned auto_feedback on: an automatic
 	// workforce report is recorded under them (ADR-0051 decision 6).
 	AutoFeedbackBy *int64 `json:"auto_feedback_by"`
@@ -106,7 +106,7 @@ func (s *AgentWorkforce) Policy(ctx context.Context, projectID objectids.Project
 // flags (and closes their notices), so nothing waits to apply under a policy
 // that is off.
 func (s *AgentWorkforce) SetPolicy(ctx context.Context, projectID objectids.ProjectID, actor WorkforceActor, input agentworkforce.Policy) (WorkforcePolicy, error) {
-	if !actor.Manager || actor.UserID <= 0 {
+	if !actor.Manager || !actor.UserID.Valid() {
 		return WorkforcePolicy{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "Only an agent manager sets the workforce policy.")
 	}
 	policy, err := agentworkforce.CheckPolicy(input)
@@ -126,8 +126,8 @@ INSERT INTO elitea_lifecycle.agent_workforce_policies
     (project_id, auto_hire_enabled, min_successful_runs, max_auto_hired, auto_dismiss_enabled, auto_dismiss_rules,
      grace_days, updated_by, auto_feedback_enabled, auto_feedback_by, listing_min_reviews, listing_min_rating,
      listing_max_dismissal_rate, auto_hire_by)
-VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::bigint, $9::boolean, CASE WHEN $9::boolean THEN $8::bigint END, $10, $11, $12,
-        CASE WHEN $2::boolean THEN $8::bigint END)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8::uuid, $9::boolean, CASE WHEN $9::boolean THEN $8::uuid END, $10, $11, $12,
+        CASE WHEN $2::boolean THEN $8::uuid END)
 ON CONFLICT (project_id) DO UPDATE SET
     auto_hire_enabled = EXCLUDED.auto_hire_enabled, min_successful_runs = EXCLUDED.min_successful_runs,
     max_auto_hired = EXCLUDED.max_auto_hired, auto_dismiss_enabled = EXCLUDED.auto_dismiss_enabled,
@@ -222,7 +222,7 @@ type AutomaticAction struct {
 	Evidence        map[string]any          `json:"evidence"`
 	EvidenceDigest  string                  `json:"evidence_digest"`
 	Note            *string                 `json:"note"`
-	DecidedByUserID *int64                  `json:"decided_by_user_id"`
+	DecidedByUserID *objectids.UserID       `json:"decided_by_user_id"`
 	DecidedAt       *time.Time              `json:"decided_at"`
 	AppliedAt       *time.Time              `json:"applied_at"`
 	CreatedAt       time.Time               `json:"created_at"`
@@ -328,7 +328,7 @@ func (s *AgentWorkforce) GetAutomaticAction(ctx context.Context, projectID objec
 	return s.readAction(ctx, s.pool, projectID, actionID, false)
 }
 
-func (s *AgentWorkforce) closeAction(ctx context.Context, tx pgx.Tx, action AutomaticAction, status string, userID int64, note string) error {
+func (s *AgentWorkforce) closeAction(ctx context.Context, tx pgx.Tx, action AutomaticAction, status string, userID objectids.UserID, note string) error {
 	if _, err := tx.Exec(ctx, `
 UPDATE elitea_lifecycle.agent_automatic_actions
 SET status = $3, decided_by_user_id = $4, decided_at = clock_timestamp(), note = NULLIF($5, ''), updated_at = clock_timestamp()
@@ -353,7 +353,7 @@ func (s *AgentWorkforce) KeepAutoHire(ctx context.Context, projectID objectids.P
 }
 
 func (s *AgentWorkforce) decideHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor WorkforceActor, note string, undo, confirmNested bool) (AutomaticAction, error) {
-	if !actor.Manager || actor.UserID <= 0 {
+	if !actor.Manager || !actor.UserID.Valid() {
 		return AutomaticAction{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode, "Only an agent manager undoes or keeps an automatic hire.")
 	}
 	note, err := agentworkforce.CheckNote(note, agentworkforce.MaxNoteBytes)
@@ -536,7 +536,7 @@ func (s *AgentWorkforce) projectPass(ctx context.Context, projectID objectids.Pr
 type hireCandidate struct {
 	id       int64
 	proposer objectids.ApplicationID
-	forUser  int64
+	forUser  objectids.UserID
 	digest   string
 	draft    map[string]any
 }
@@ -1075,7 +1075,7 @@ func (s *AgentWorkforce) applyRule(ctx context.Context, policy WorkforcePolicy, 
 		return err
 	}
 	s.notify(affected...)
-	s.notifyPolicy(ctx, action, 0, notify)
+	s.notifyPolicy(ctx, action, objectids.UserID{}, notify)
 	if stage != agentworkforce.StageRetire {
 		// watch and suspend applied at once: the reports drafted for the stage
 		// publish (auto_feedback). A retire waits for its notice's grace period.
@@ -1198,14 +1198,14 @@ func (s *AgentWorkforce) reconcileAction(ctx context.Context, policy WorkforcePo
 		switch proposal.Status {
 		case agentworkforce.StatusRejected:
 			summary.Reconciled++
-			by := int64(0)
+			by := objectids.UserID{}
 			if proposal.DecidedByUserID != nil {
 				by = *proposal.DecidedByUserID
 			}
-			if by > 0 {
+			if by.Valid() {
 				return s.closeAction(ctx, tx, action, agentworkforce.ActionObjected, by, "Rejected in the workforce inbox.")
 			}
-			return s.closeAction(ctx, tx, action, agentworkforce.ActionCancelled, 0, "The notice was closed.")
+			return s.closeAction(ctx, tx, action, agentworkforce.ActionCancelled, objectids.UserID{}, "The notice was closed.")
 		case agentworkforce.StatusApproved:
 			summary.Reconciled++
 			_, err := tx.Exec(ctx, `
@@ -1222,7 +1222,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID)
 		}
 		if agent.State != agentworkforce.StateActive {
 			summary.Reconciled++
-			return s.closeAction(ctx, tx, action, agentworkforce.ActionCancelled, 0, "The agent is no longer active.")
+			return s.closeAction(ctx, tx, action, agentworkforce.ActionCancelled, objectids.UserID{}, "The agent is no longer active.")
 		}
 		if agentworkforce.ExemptFromAutomatic(agent.Tier, agent.LegalHold) {
 			summary.Held++
@@ -1255,7 +1255,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID); err != nil {
 		return err
 	}
 	s.notify(affected...)
-	s.notifyPolicy(ctx, action, 0, notify)
+	s.notifyPolicy(ctx, action, objectids.UserID{}, notify)
 	if summary.Retired > retiredBefore {
 		// The retirement applied: the reports drafted for it publish (auto_feedback).
 		s.publishAutoReports(ctx, action.ProjectID, action.ApplicationID, string(agentworkforce.StageRetire))
@@ -1331,7 +1331,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, policy.ProjectID, applica
 		}
 		if flagged {
 			summary.Orphans++
-			s.notifyPolicy(ctx, action, 0, fmt.Sprintf(
+			s.notifyPolicy(ctx, action, objectids.UserID{}, fmt.Sprintf(
 				"Agent %q has no owner in this project any more. Reassign it in the agent's registry; otherwise it moves to watch in 30 days.",
 				action.ApplicationName))
 		}
@@ -1388,7 +1388,7 @@ UPDATE elitea_lifecycle.agent_registry SET orphaned_since = NULL, updated_at = c
 WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.ApplicationID); err != nil {
 			return err
 		}
-		return s.closeAction(ctx, tx, action, agentworkforce.ActionResolved, 0, "The agent has an owner again.")
+		return s.closeAction(ctx, tx, action, agentworkforce.ActionResolved, objectids.UserID{}, "The agent has an owner again.")
 	}
 	if action.Status == agentworkforce.ActionHeld || action.DueAt == nil || now.Before(*action.DueAt) {
 		return nil
@@ -1438,7 +1438,7 @@ WHERE project_id = $1 AND id = $2`, action.ProjectID, action.ID, proposal.ID); e
 // commit: a caller may hold the action as it was before its UPDATE (still
 // pending or flagged), which would reuse the notice's key and the insert's ON
 // CONFLICT would drop the later message.
-func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticAction, extra int64, message string) {
+func (s *AgentWorkforce) notifyPolicy(ctx context.Context, action AutomaticAction, extra objectids.UserID, message string) {
 	if current, err := s.readAction(ctx, s.pool, action.ProjectID, action.ID, false); err == nil {
 		action.Status = current.Status
 	}

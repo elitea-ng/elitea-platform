@@ -64,7 +64,7 @@ const LabelEntity = "entity:"
 // crossTenantCheck is a candidate's check, carried on the Input in memory.
 type crossTenantCheck struct {
 	check     accesssignal.Check
-	userID    int64
+	userID    objectids.UserID
 	pathProj  objectids.ProjectID
 	kind, key string
 }
@@ -72,7 +72,7 @@ type crossTenantCheck struct {
 // crossTenantInput is the Input of a KindCrossTenant refusal, its partition
 // left to the drain when the check needs the database.
 func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
-	if r.UserID <= 0 || !r.ProjectID.Valid() {
+	if !r.UserID.Valid() || !r.ProjectID.Valid() {
 		return Input{}, false
 	}
 	in := Input{Type: TypeCrossTenant}
@@ -212,7 +212,7 @@ func (r *candidateRepeats) admit(in Input) bool {
 	if c == nil || r == nil {
 		return true
 	}
-	key := fmt.Sprintf("%d|%d|%s|%s|%v", c.check, c.userID, c.pathProj, c.key, in.Labels)
+	key := fmt.Sprintf("%d|%s|%s|%s|%v", c.check, c.userID, c.pathProj, c.key, in.Labels)
 	now := r.now()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -249,7 +249,7 @@ func checkCrossTenant(ctx context.Context, tx pgx.Tx, c *crossTenantCheck) (obje
 		}
 		project = owners[0]
 	}
-	if !project.Valid() || c.userID > 1<<31-1 {
+	if !project.Valid() {
 		return objectids.ProjectID{}, false, nil
 	}
 	var exists, member bool

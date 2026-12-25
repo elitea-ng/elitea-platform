@@ -18,7 +18,7 @@ const GovernedRefusalErrorCode = "governed_credential_refused"
 // error; it names the rule, never a credential, a reference or a project.
 type GovernedRefusalSettlement struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 	Code              string
 	Reason            string

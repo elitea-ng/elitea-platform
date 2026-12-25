@@ -59,6 +59,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
@@ -88,7 +89,7 @@ type PseudonymKeySource = keys.PseudonymKeySource
 // for living accounts. A user absent from the result may not be named
 // (erased, pending erasure, or a deleted account).
 type SubjectResolver interface {
-	Surrogates(ctx context.Context, userIDs []int64) (map[int64]string, error)
+	Surrogates(ctx context.Context, userIDs []objectids.UserID) (map[int64]string, error)
 }
 
 // ErrPseudonymKeyUnavailable: a pseudonymous sink has no usable key, so it
@@ -205,7 +206,7 @@ func UserOfPrincipal(ref string) (int64, bool) {
 
 // usersOf collects every user id the events name outside signals (whose
 // person actors carry their surrogate already).
-func usersOf(events []Event) []int64 {
+func usersOf(events []Event) []objectids.UserID {
 	seen := map[int64]bool{}
 	var out []int64
 	add := func(ref string) {
@@ -314,9 +315,9 @@ func (p pseudonymizer) event(e Event) Event {
 			e.Actor.ID = p.principal(e.Actor.ID)
 		}
 		e.Target = p.userTarget(e.Target)
-		if d, ok := e.Details.(SecurityAuditDetails); ok && d.Elevation != nil && d.Elevation.UserID != 0 {
+		if d, ok := e.Details.(SecurityAuditDetails); ok && d.Elevation != nil && !d.Elevation.UserID.IsZero() {
 			elevation := *d.Elevation
-			elevation.UserID = 0
+			elevation.UserID = objectids.UserID{}
 			d.Elevation = &elevation
 			e.Details = d
 		}

@@ -211,7 +211,7 @@ var ErrRunAuthorityReleaseRolledBack = errors.New("the agent was rolled back to 
 // is attributed to.
 func bindMandateAuthority(ctx context.Context, rows rowFunc, built *securitycontext.Context, facts securityContextFacts, authority securitycontext.RunAuthority) error {
 	var (
-		subject                    *int64
+		subject                    *objectids.UserID
 		mandateEpoch, bindingEpoch int64
 		bindingID, delegationID    string
 		applicationID              objectids.ApplicationID
@@ -241,7 +241,7 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 	if err != nil {
 		return fmt.Errorf("read the run's mandate: %w", err)
 	}
-	subjectID := int64(0)
+	subjectID := objectids.UserID{}
 	if subject != nil {
 		subjectID = *subject
 	}
@@ -263,8 +263,8 @@ WHERE m.id::text = $1 AND m.tenant_project_id = $2 AND m.state = 'active'
 		return ErrRunAuthorityNotUsable
 	}
 	built.SubjectPrincipalRef, built.ActorChain = "", nil
-	if subjectID > 0 {
-		built.SubjectPrincipalRef = strconv.FormatInt(subjectID, 10)
+	if subjectID.Valid() {
+		built.SubjectPrincipalRef = subjectID.String()
 		built.ActorChain = []securitycontext.ActorLink{{Kind: "user", Ref: built.SubjectPrincipalRef}}
 	}
 	if authority.Caller != (securitycontext.Caller{}) {

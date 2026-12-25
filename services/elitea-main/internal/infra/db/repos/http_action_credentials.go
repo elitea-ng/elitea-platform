@@ -100,12 +100,12 @@ type httpConfiguration struct {
 // executing actor and the rule's last writer), and its revision is derived
 // from identity, last write and data. It runs on the caller's transaction so
 // Begin orders it against concurrent changes.
-func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy int64, configurationID int32, lock bool) (httpConfiguration, error) {
+func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID, ruleUpdatedBy objectids.UserID, configurationID int32, lock bool) (httpConfiguration, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
+	if !ok || !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
-	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: strconv.FormatInt(actorID, 10)}, auth.PermissionModeDefault, projectID.String())
+	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(ctx, auth.User{UserID: actorID.String()}, auth.PermissionModeDefault, projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}
@@ -135,7 +135,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 		kind      string
 		data      string
 		shared    bool
-		author    *int64
+		author    *objectids.UserID
 		writtenAt string
 	)
 	err = tx.QueryRow(ctx, statement, configurationID, projectID).Scan(&id, &uuid, &kind, &data, &shared, &author, &writtenAt)
@@ -145,7 +145,7 @@ func httpConfigurationAccess(ctx context.Context, tx sqlExecutor, projectID obje
 	if err != nil {
 		return httpConfiguration{}, app.ErrUnavailable
 	}
-	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy > 0 && *author == ruleUpdatedBy
+	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy.Valid() && *author == ruleUpdatedBy
 	if kind != "openapi" || (!shared && author != nil && !privateAllowed) || len(data) > maxHTTPConfigurationData {
 		return httpConfiguration{}, httpPolicyDenied(nil)
 	}

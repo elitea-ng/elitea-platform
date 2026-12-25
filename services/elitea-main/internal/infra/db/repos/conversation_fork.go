@@ -73,7 +73,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -352,7 +351,7 @@ func readForkPlan(ctx context.Context, q forkQuerier, s, identity string, access
 
 // markForkRead writes the forker's read marker of the new conversation, up to
 // its newest copied message group.
-func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID objectids.ConversationID, actorID int64) error {
+func markForkRead(ctx context.Context, tx pgx.Tx, s string, newID objectids.ConversationID, actorID objectids.UserID) error {
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, s+".chat_conversation_reads").Scan(&exists); err != nil {
 		return fmt.Errorf("conversations: fork: probe reads: %w", err)
@@ -539,14 +538,14 @@ func defaultForkName(source string) string {
 // default dummy participant are then made sure of, as Create does. Another
 // member is not mapped (a mapping is access, chatauthority.Predicate); the
 // groups they wrote keep their participant row as the author.
-func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID objectids.ConversationID, actorID int64) error {
+func forkParticipants(ctx context.Context, tx pgx.Tx, s string, sourceID, newID objectids.ConversationID, actorID objectids.UserID) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_participant_mapping
 		(conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1, m.participant_id, m.entity_settings, m.created_at
 		FROM %[1]s.chat_participant_mapping m JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		WHERE m.conversation_id = $2 AND (p.entity_name <> 'user' OR p.entity_meta->>'id' = $3)
 		ORDER BY m.id
-		ON CONFLICT (participant_id, conversation_id) DO NOTHING`, s), newID, sourceID, strconv.FormatInt(actorID, 10)); err != nil {
+		ON CONFLICT (participant_id, conversation_id) DO NOTHING`, s), newID, sourceID, actorID.String()); err != nil {
 		return fmt.Errorf("conversations: fork: participants: %w", err)
 	}
 	for _, body := range []map[string]any{

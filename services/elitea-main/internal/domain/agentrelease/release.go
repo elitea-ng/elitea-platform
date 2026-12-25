@@ -38,10 +38,10 @@ type Release struct {
 	Name                 string
 	DefinitionDigest     [32]byte
 	State                string
-	PublishedBy          int64
+	PublishedBy          objectids.UserID
 	CreatedAt            time.Time
 	WithdrawnAt          *time.Time
-	WithdrawnBy          int64
+	WithdrawnBy          objectids.UserID
 	// IsHead is true for the application's published release.
 	IsHead bool
 	// Definition and ToolkitPins are read for one release only.
@@ -60,7 +60,7 @@ type Revision struct {
 	ApplicationVersionID objectids.ApplicationVersionID
 	Revision             int
 	Kind                 string
-	ActorID              int64
+	ActorID              objectids.UserID
 	CreatedAt            time.Time
 	Snapshot             json.RawMessage
 	Diff                 json.RawMessage

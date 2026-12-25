@@ -316,7 +316,7 @@ type CurrentActorVisibleToolkitSchemaSource interface {
 	FindCurrentActorVisibleToolkitSchema(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		string,
 	) (configurationapp.CurrentToolkitSchema, bool, error)
 }
@@ -362,10 +362,10 @@ func NewCurrentCompositeToolkitSchemaCatalog(
 func (c *CurrentCompositeToolkitSchemaCatalog) FindEffectiveToolkitSchema(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || !projectID.Valid() || userID <= 0 || !validCurrentToolkitSchemaIdentifier(toolkitType) {
+	if ctx == nil || !projectID.Valid() || !userID.Valid() || !validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
 	if err := ctx.Err(); err != nil {
@@ -422,7 +422,7 @@ func (d *CurrentBuiltInToolkitNameDeriver) DeriveCurrentToolkitName(
 	ctx context.Context,
 	input CurrentToolkitNameInput,
 ) (string, error) {
-	if ctx == nil || !input.ProjectID.Valid() || input.UserID <= 0 ||
+	if ctx == nil || !input.ProjectID.Valid() || !input.UserID.Valid() ||
 		!validCurrentToolkitSchemaIdentifier(input.ToolkitType) || input.Settings == nil ||
 		d == nil || d.builtIn == nil {
 		return "", ErrCurrentToolkitNameInputInvalid

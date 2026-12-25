@@ -119,7 +119,7 @@ type Policy struct {
 	MinAgeDays           int
 	MaxAgeDays           *int // nil = keep forever
 	AllowProjectOverride bool
-	UpdatedBy            *int64 // nil = seeded, never edited
+	UpdatedBy            *objectids.UserID // nil = seeded, never edited
 	UpdatedAt            time.Time
 }
 
@@ -317,11 +317,11 @@ type Hold struct {
 	// none, and no code sets them on a new hold.
 	ProjectNumber *int64
 	AgentNumber   *int64
-	UserID        *int64
+	UserID        *objectids.UserID
 	Reason        string
-	CreatedBy     int64
+	CreatedBy     objectids.UserID
 	CreatedAt     time.Time
-	ReleasedBy    *int64
+	ReleasedBy    *objectids.UserID
 	ReleasedAt    *time.Time
 	ReleaseReason *string
 }

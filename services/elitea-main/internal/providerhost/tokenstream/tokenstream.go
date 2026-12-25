@@ -38,6 +38,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	subappv1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/subapp/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 )
@@ -130,7 +131,7 @@ func (r *Relay) Release() {
 // Target names whose answer a stream carries and who may read it.
 type Target struct {
 	ProjectID    string
-	UserID       int64
+	UserID       objectids.UserID
 	InvocationID string
 }
 
@@ -240,7 +241,7 @@ func (r *Relay) Run(ctx context.Context, target Target, recv Recv) {
 // bus refused it.
 func (r *Relay) publish(ctx context.Context, target Target, eventType string, frame map[string]any) bool {
 	frame["invocation_id"] = target.InvocationID
-	frame["audience"] = []int64{target.UserID}
+	frame["audience"] = []objectids.UserID{target.UserID}
 	if err := r.bus.Publish(ctx, events.ProviderTokensChannel(target.ProjectID), eventType, frame); err != nil {
 		r.logger.Debug("a provider token frame was not published", "type", eventType, "invocation", target.InvocationID, "error", err)
 		return false

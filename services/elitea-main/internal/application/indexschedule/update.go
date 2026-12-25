@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"strings"
 	"time"
 )
@@ -45,12 +44,12 @@ type Credentials struct {
 // RequestedUserID is -1 when the current payload omits user_id.
 type Update struct {
 	ProjectID       objectids.ProjectID
-	ActorUserID     int64
+	ActorUserID     objectids.UserID
 	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
 	Cron            string
 	Enabled         bool
-	RequestedUserID int64
+	RequestedUserID objectids.UserID
 	Credentials     *Credentials
 	Timezone        string
 }
@@ -58,26 +57,26 @@ type Update struct {
 // Schedule is the exact current object persisted below
 // meta.indexes_meta[indexMetaID].schedules[userID].
 type Schedule struct {
-	Cron        string       `json:"cron"`
-	Enabled     bool         `json:"enabled"`
-	Credentials *Credentials `json:"credentials"`
-	CreatedBy   int64        `json:"created_by"`
-	Timezone    string       `json:"timezone"`
-	LastRun     string       `json:"last_run"`
+	Cron        string           `json:"cron"`
+	Enabled     bool             `json:"enabled"`
+	Credentials *Credentials     `json:"credentials"`
+	CreatedBy   objectids.UserID `json:"created_by"`
+	Timezone    string           `json:"timezone"`
+	LastRun     string           `json:"last_run"`
 }
 
 type Mutation struct {
 	ProjectID       objectids.ProjectID
-	ActorUserID     int64
+	ActorUserID     objectids.UserID
 	ToolkitID       objectids.ToolkitID
 	IndexMetaID     string
-	RequestedUserID int64
+	RequestedUserID objectids.UserID
 	Schedule        Schedule
 }
 
 type MutationResult struct {
 	IndexesMeta     map[string]any
-	EffectiveUserID int64
+	EffectiveUserID objectids.UserID
 }
 
 type Store interface {
@@ -106,7 +105,7 @@ func (service *Service) Update(
 ) (MutationResult, error) {
 	if service == nil || service.store == nil || service.now == nil || ctx == nil ||
 		!update.ProjectID.Valid() ||
-		update.ActorUserID <= 0 || update.ActorUserID > math.MaxInt32 ||
+		!update.ActorUserID.Valid() ||
 		!update.ToolkitID.Valid() ||
 		!validIndexMetaID(update.IndexMetaID) {
 		return MutationResult{}, ErrInvalidRequest

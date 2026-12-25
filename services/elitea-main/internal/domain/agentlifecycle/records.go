@@ -11,8 +11,8 @@ type Registry struct {
 	ProjectID          objectids.ProjectID
 	ApplicationID      objectids.ApplicationID
 	ApplicationName    string
-	BusinessOwnerID    int64
-	TechnicalOwnerID   int64
+	BusinessOwnerID    objectids.UserID
+	TechnicalOwnerID   objectids.UserID
 	Tier               Tier
 	IntendedUse        string
 	OutOfScopeUse      string
@@ -35,15 +35,15 @@ type Registry struct {
 }
 
 // IsOwner reports whether userID is the business or technical owner.
-func (r Registry) IsOwner(userID int64) bool {
-	return userID > 0 && (userID == r.BusinessOwnerID || userID == r.TechnicalOwnerID)
+func (r Registry) IsOwner(userID objectids.UserID) bool {
+	return userID.Valid() && (userID == r.BusinessOwnerID || userID == r.TechnicalOwnerID)
 }
 
 // RegistryUpdate is a registry edit; a nil field is unchanged. A zero
 // owner id clears the owner.
 type RegistryUpdate struct {
-	BusinessOwnerID  *int64
-	TechnicalOwnerID *int64
+	BusinessOwnerID  *objectids.UserID
+	TechnicalOwnerID *objectids.UserID
 	Tier             *Tier
 	IntendedUse      *string
 	OutOfScopeUse    *string
@@ -57,7 +57,7 @@ type RegistryUpdate struct {
 type RegistryFilter struct {
 	Tier      Tier
 	State     CertificationState
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	ProjectID objectids.ProjectID
 	Limit     int
 	Offset    int
@@ -76,17 +76,17 @@ type ChangeRequest struct {
 	VersionName                 string
 	Category                    string
 	Summary                     string
-	ProposedBy                  int64
+	ProposedBy                  objectids.UserID
 	SelfApproved                bool
 	RequiredApprovals           int
 	RequiredGovernanceApprovals int
 	GateID                      int64
 	OverrideReason              string
-	OverriddenBy                int64
+	OverriddenBy                objectids.UserID
 	OverriddenAt                *time.Time
 	CurrentReleaseID            int64
 	ReleaseID                   int64
-	DecidedBy                   int64
+	DecidedBy                   objectids.UserID
 	DecidedAt                   *time.Time
 	DecisionReason              string
 	CreatedAt                   time.Time
@@ -97,7 +97,7 @@ type ChangeRequest struct {
 
 // RecordedApproval is a stored approval.
 type RecordedApproval struct {
-	ApproverID int64
+	ApproverID objectids.UserID
 	Governance bool
 	Note       string
 	CreatedAt  time.Time
@@ -112,7 +112,7 @@ type NewChangeRequest struct {
 	VersionName        string
 	Category           string
 	Summary            string
-	ProposedBy         int64
+	ProposedBy         objectids.UserID
 }
 
 // DirectPublish is a publish made without a change request, by a tier that
@@ -125,7 +125,7 @@ type DirectPublish struct {
 	ReleaseID          int64
 	VersionName        string
 	Category           string
-	ActorID            int64
+	ActorID            objectids.UserID
 }
 
 // PublishCandidate is a change request's candidate, as the publish path
@@ -138,7 +138,7 @@ type PublishCandidate struct {
 	Category      string
 	// PublisherID is the proposer: the published row and the release name
 	// them, and the approvals name the approvers.
-	PublisherID int64
+	PublisherID objectids.UserID
 	// ReleaseNotes is the request's summary: the Marketplace listing shows it
 	// as the release notes of the published version.
 	ReleaseNotes string
@@ -162,14 +162,14 @@ type Attestation struct {
 	SubjectType    SubjectType
 	SubjectID      string
 	Attester       string
-	AttesterUserID int64
+	AttesterUserID objectids.UserID
 	ValidUntil     *time.Time
 	EvidenceURL    string
 	Note           string
-	RecordedBy     int64
+	RecordedBy     objectids.UserID
 	CreatedAt      time.Time
 	RevokedAt      *time.Time
-	RevokedBy      int64
+	RevokedBy      objectids.UserID
 	RevokeReason   string
 }
 
@@ -186,7 +186,7 @@ type NewMarketplaceChange struct {
 	ApplicationID objectids.ApplicationID
 	// Tier is the tier of the listing: the agent's registry row takes it.
 	Tier       Tier
-	ProposedBy int64
+	ProposedBy objectids.UserID
 	// NeedsChange asks for a change request of kind Kind. A hire of a low-tier
 	// agent with no write tool needs none, and only the registry row is set.
 	NeedsChange bool
@@ -219,7 +219,7 @@ type NewDelegationChange struct {
 	// ApplicationID is the CALLER of the edge: the agent whose editors approve.
 	ApplicationID objectids.ApplicationID
 	GrantID       int64
-	ProposedBy    int64
+	ProposedBy    objectids.UserID
 	Summary       string
 }
 
@@ -231,10 +231,10 @@ type DelegationApply struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	GrantID       int64
-	ProposerID    int64
-	ApproverIDs   []int64
+	ProposerID    objectids.UserID
+	ApproverIDs   []objectids.UserID
 	// FinalApproverID is the approval that completed the request.
-	FinalApproverID int64
+	FinalApproverID objectids.UserID
 }
 
 // MarketplaceApply is one approved Marketplace change, read back by the final
@@ -250,14 +250,14 @@ type MarketplaceApply struct {
 	Digest        [32]byte
 	Payload       json.RawMessage
 	// ActorID is the person who approved, or proposed a direct change.
-	ActorID int64
+	ActorID objectids.UserID
 	// ProposerID asked for the change and ApproverIDs approved it, for the
 	// delegation grants of the agent's internal edges (ADR-0044 amendment 1,
 	// A1.2 rule 3): the request approves them, so every approver must hold what
 	// they list. Both are empty for a change that records no request, and then
 	// ActorID is both.
-	ProposerID  int64
-	ApproverIDs []int64
+	ProposerID  objectids.UserID
+	ApproverIDs []objectids.UserID
 	// Tier is the tier the request was recorded at.
 	Tier Tier
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -67,8 +68,8 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 		Source: safety.CapStopWorker, ProjectID: Project, ExecutionID: "exec-runtime-safety", Generation: 1, Cap: "max_tool_calls",
 	}
 	changes := []safety.SuspensionChange{
-		{Phase: safety.SuspensionStart, Suspension: suspension, ActorID: 1},
-		{Phase: safety.SuspensionEnd, Suspension: suspension, ActorID: 1},
+		{Phase: safety.SuspensionStart, Suspension: suspension, ActorID: objectids.UserIDFromTestNumber(1)},
+		{Phase: safety.SuspensionEnd, Suspension: suspension, ActorID: objectids.UserIDFromTestNumber(1)},
 	}
 	if in, ok := securitysignal.DeriveCapReachedSignal(stop); ok {
 		if err := pgx.BeginFunc(ctx, env.DB, func(tx pgx.Tx) error { return hook.CapStopped(ctx, tx, stop) }); err != nil {

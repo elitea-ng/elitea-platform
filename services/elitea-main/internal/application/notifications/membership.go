@@ -41,8 +41,8 @@ import (
 // ChatUserAdded is one person added to one conversation.
 type ChatUserAdded struct {
 	ProjectID        objectids.ProjectID
-	RecipientUserID  int64
-	ActorUserID      int64
+	RecipientUserID  objectids.UserID
+	ActorUserID      objectids.UserID
 	ConversationUUID string
 	ConversationName string
 }
@@ -50,8 +50,8 @@ type ChatUserAdded struct {
 // UserAddedToProject is one person added to one project.
 type UserAddedToProject struct {
 	ProjectID       objectids.ProjectID
-	RecipientUserID int64
-	ActorUserID     int64
+	RecipientUserID objectids.UserID
+	ActorUserID     objectids.UserID
 }
 
 // MembershipNotifier writes the rows. Implemented over centry.notifications
@@ -64,7 +64,7 @@ type MembershipNotifier interface {
 // audienceKey is one project and one recipient: the repeat test of an audience.
 type audienceKey struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 }
 
 // ChatAudience drops the actor, ids that name nobody and repeats, keeping
@@ -74,7 +74,7 @@ func ChatAudience(rows []ChatUserAdded) []ChatUserAdded {
 	seen := map[audienceKey]bool{}
 	for _, row := range rows {
 		key := audienceKey{project: row.ProjectID, user: row.RecipientUserID}
-		if row.RecipientUserID <= 0 || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
+		if !row.RecipientUserID.Valid() || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}
 		seen[key] = true
@@ -89,7 +89,7 @@ func ProjectAudience(rows []UserAddedToProject) []UserAddedToProject {
 	seen := map[audienceKey]bool{}
 	for _, row := range rows {
 		key := audienceKey{project: row.ProjectID, user: row.RecipientUserID}
-		if row.RecipientUserID <= 0 || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
+		if !row.RecipientUserID.Valid() || !row.ProjectID.Valid() || row.RecipientUserID == row.ActorUserID || seen[key] {
 			continue
 		}
 		seen[key] = true

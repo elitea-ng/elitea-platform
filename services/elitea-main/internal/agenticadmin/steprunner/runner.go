@@ -72,7 +72,7 @@ type Config struct {
 	Audit audit.Recorder
 	// Elevation answers whether the person holds an active elevation in any
 	// session: adminaccess.ActiveElevation over the pool.
-	Elevation func(ctx context.Context, userID int64, at time.Time) (bool, error)
+	Elevation func(ctx context.Context, userID objectids.UserID, at time.Time) (bool, error)
 	// ReadsPerHour is the read limit of a person and client now
 	// (agenticadmin.Settings(ctx).RateLimits.ReadsPerHour).
 	ReadsPerHour func(ctx context.Context) int
@@ -488,7 +488,7 @@ func (r *Runner) event(
 	}
 	if id, ok := user.OwningUserID(); ok {
 		event.UserID = &id
-	} else if run.person.UserID > 0 {
+	} else if run.person.UserID.Valid() {
 		id := run.person.UserID
 		event.UserID = &id
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -112,7 +111,7 @@ func (service *RuntimeMarketplaceWorkforceService) Call(ctx context.Context, cla
 	}
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
+		run.ActorID.String() != authorization.ActorID {
 		return nil, ErrContentUnauthorized
 	}
 	if !run.ApplicationID.Valid() || !run.IsWorkforceManager {

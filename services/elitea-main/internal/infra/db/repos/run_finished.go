@@ -12,8 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -45,7 +43,7 @@ RETURNING c.root_execution_id, c.project_id, c.owner_user_id, c.conversation_uui
 type chainEnd struct {
 	Root, ConversationUUID, Origin, TriggerOrigin, LastExecutionID, State, Limit string
 	ProjectID                                                                    objectids.ProjectID
-	OwnerUserID                                                                  int64
+	OwnerUserID                                                                  objectids.UserID
 	Continuations                                                                int
 	Duration                                                                     time.Duration
 }
@@ -152,8 +150,8 @@ SELECT EXISTS (
 
 // insertRunFinished writes one run_finished row. The uuid comes from the
 // chain root, so a second write of the same chain is a no-op.
-func insertRunFinished(ctx context.Context, tx chainExecutor, owner int64, meta runfinished.Meta) error {
-	if owner <= 0 || owner > math.MaxInt32 || !meta.ProjectID.Valid() ||
+func insertRunFinished(ctx context.Context, tx chainExecutor, owner objectids.UserID, meta runfinished.Meta) error {
+	if !owner.Valid() || !meta.ProjectID.Valid() ||
 		meta.ChainRootExecutionID == "" {
 		return nil
 	}
@@ -166,7 +164,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(runfinished.NotificationKey(meta.ChainRootExecutionID)),
-		meta.ProjectID, int32(owner), string(raw), string(runfinished.EventType)); err != nil {
+		meta.ProjectID, owner, string(raw), string(runfinished.EventType)); err != nil {
 		return fmt.Errorf("run finished: write the notification: %w", err)
 	}
 	return nil
@@ -209,7 +207,7 @@ func (r *RunFinishedRepository) RecordSettledRun(
 			}
 		} else if policyOwner, err := unattendedRunOwner(ctx, tx, run.ProjectID, run.ConversationUUID); err != nil {
 			return err
-		} else if policyOwner > 0 {
+		} else if policyOwner.Valid() {
 			owner = policyOwner
 		}
 		state := runfinished.OutcomeCompleted
@@ -242,7 +240,7 @@ func (r *RunFinishedRepository) RecordSettledRun(
 // standaloneRun is a settled agent run that is not a chain link.
 type standaloneRun struct {
 	ProjectID                                          objectids.ProjectID
-	ActorUserID                                        int64
+	ActorUserID                                        objectids.UserID
 	TriggerOrigin, ConversationUUID, ResponseMessageID string
 }
 
@@ -274,47 +272,47 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 		return standaloneRun{}, false, fmt.Errorf("run finished: read the run: %w", err)
 	}
 	run.ProjectID = project
-	run.ActorUserID, _ = strconv.ParseInt(actor, 10, 64)
+	run.ActorUserID, _ = objectids.ParseUserID(actor)
 	return run, true, nil
 }
 
 // handOffOwner answers whether the conversation is a handed-off thread (the
 // cloud executor owns it after a hand-off, ADR-0034: its turns run in the
 // cloud while the person is away from the desktop) and its owner.
-func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, int64, error) {
+func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, objectids.UserID, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
-		return false, 0, nil
+		return false, objectids.UserID{}, nil
 	}
-	var owner int64
+	var owner objectids.UserID
 	err := tx.QueryRow(ctx, `
 SELECT owner_user_id FROM elitea_runtime.workspace_handoffs
 WHERE project_id = $1 AND conversation_uuid = $2::uuid
   AND state IN ('CLOUD_IDLE', 'CLOUD_RUNNING', 'RECLAIMING') AND deleted_at IS NULL`,
 		projectID, conversationUUID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, 0, nil
+		return false, objectids.UserID{}, nil
 	}
 	if err != nil {
-		return false, 0, fmt.Errorf("run finished: read the hand-off: %w", err)
+		return false, objectids.UserID{}, fmt.Errorf("run finished: read the hand-off: %w", err)
 	}
 	return true, owner, nil
 }
 
 // unattendedRunOwner is the owner a schedule or trigger names for its
 // conversation (unattended_run_policies), or 0.
-func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (int64, error) {
+func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (objectids.UserID, error) {
 	if _, err := uuid.Parse(conversationUUID); err != nil {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
-	var owner int64
+	var owner objectids.UserID
 	err := tx.QueryRow(ctx, `
 SELECT owner_user_id FROM elitea_runtime.unattended_run_policies
 WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversationUUID).Scan(&owner)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("run finished: read the run's owner: %w", err)
+		return objectids.UserID{}, fmt.Errorf("run finished: read the run's owner: %w", err)
 	}
 	return owner, nil
 }

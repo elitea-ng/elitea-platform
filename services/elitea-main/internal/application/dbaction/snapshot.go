@@ -59,7 +59,7 @@ type FrozenRule struct {
 // configuration after checking the executing actor's live RBAC on that
 // configuration (implemented by repos.DBActionCredentials).
 type RuleLoader interface {
-	LoadFrozenRule(ctx context.Context, projectID objectids.ProjectID, actorID int64, ruleName string) (FrozenRule, error)
+	LoadFrozenRule(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, ruleName string) (FrozenRule, error)
 }
 
 // FreezeSnapshot resolves and freezes the distinct DB action rule names
@@ -67,11 +67,11 @@ type RuleLoader interface {
 // is empty lets non-DB pipelines skip the snapshot cleanly.
 func FreezeSnapshot(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	ruleNames []string,
 	loader RuleLoader,
 ) (*FrozenSnapshot, error) {
-	if ctx == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() || !applicationID.Valid() || !versionID.Valid() {
 		return nil, ErrInvalid
 	}
 	if len(ruleNames) == 0 {

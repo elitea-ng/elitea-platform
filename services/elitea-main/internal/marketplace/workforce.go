@@ -37,7 +37,7 @@ type PublishReportInput struct {
 	ListingID int64
 	// ApprovedBy is the person who approves the report, or, under the
 	// auto_feedback policy, the person who turned the policy on (Policy true).
-	ApprovedBy int64
+	ApprovedBy objectids.UserID
 	Policy     bool
 	// Text, when not nil, replaces the agent's draft: the person edited it.
 	Text *string
@@ -50,7 +50,7 @@ type PublishReportInput struct {
 // project hired the listing and did not publish it, and there is one report
 // per hired agent and stage. It answers the id of the feedback item.
 func PublishReportProposal(ctx context.Context, db TxDB, in PublishReportInput) (int64, error) {
-	if !in.ProjectID.Valid() || in.ProposalID <= 0 || in.ApprovedBy <= 0 {
+	if !in.ProjectID.Valid() || in.ProposalID <= 0 || !in.ApprovedBy.Valid() {
 		return 0, ErrInvalidRequest
 	}
 	var feedbackID int64
@@ -119,8 +119,8 @@ WHERE project_id = $1 AND id = $2`, in.ProjectID, in.ProposalID, in.ApprovedBy, 
 // the one the agent named (no versionID); the policy's hire passes the
 // proposal's own version, because the conditions it checked were that version's.
 // applied records the agent that was hired.
-func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID int64, versionID objectids.ObjectID, decidedBy int64, applied map[string]any) error {
-	if !projectID.Valid() || proposalID <= 0 || decidedBy <= 0 {
+func SettleHireProposalTx(ctx context.Context, tx DB, projectID objectids.ProjectID, proposalID, listingID int64, versionID objectids.ObjectID, decidedBy objectids.UserID, applied map[string]any) error {
+	if !projectID.Valid() || proposalID <= 0 || !decidedBy.Valid() {
 		return ErrInvalidRequest
 	}
 	var (

@@ -65,7 +65,7 @@ type FloorSettleView struct {
 	Exchange FloorExchangeKey
 	// ParticipantID is the agent whose run settled.
 	ParticipantID int64
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	TriggerOrigin string
 	Paused        bool
 	IsError       bool

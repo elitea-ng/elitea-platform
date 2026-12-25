@@ -108,7 +108,7 @@ func (c *Continue) valid() bool {
 type ContinueStart struct {
 	ProjectID        objectids.ProjectID
 	HandoffID        string
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	Epoch            int64
 	HandoffRef       string
 	SHA              string

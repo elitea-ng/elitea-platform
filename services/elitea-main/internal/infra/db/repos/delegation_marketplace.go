@@ -42,8 +42,8 @@ type CompositionApproval struct {
 	Origin            dg.Origin
 	// ProposerID asked for the change and ApproverIDs approved it (the same
 	// person for a direct, low-tier change).
-	ProposerID  int64
-	ApproverIDs []int64
+	ProposerID  objectids.UserID
+	ApproverIDs []objectids.UserID
 }
 
 // maxCompositionDepth bounds how deep nested agents are followed (the
@@ -88,13 +88,13 @@ func (s *DelegationGrants) ReconcileCompositionTx(ctx context.Context, tx pgx.Tx
 	for _, approver := range in.ApproverIDs {
 		access, err := s.access.AccessFor(ctx, in.ProjectID, approver)
 		if err != nil {
-			return fmt.Errorf("delegation grants: resolve the access of approver %d: %w", approver, err)
+			return fmt.Errorf("delegation grants: resolve the access of approver %s: %w", approver, err)
 		}
 		holders = append(holders, access)
 	}
 	// Maker-checker applies where the profile is governed AND the approvers are
 	// not the proposer: a direct change by one person has no second one.
-	governed := s.governed != nil && s.governed(ctx) && in.ProposerID > 0 && !slices.Contains(in.ApproverIDs, in.ProposerID)
+	governed := s.governed != nil && s.governed(ctx) && in.ProposerID.Valid() && !slices.Contains(in.ApproverIDs, in.ProposerID)
 	for _, edge := range edges {
 		// A savepoint per edge: a grant that cannot be recorded (a read of the
 		// callee, an audit append, a maker-checker refusal) must not take the
@@ -139,8 +139,8 @@ func (s *DelegationGrants) reconcileEdgeTx(ctx context.Context, tx pgx.Tx, schem
 	if err != nil {
 		return err
 	}
-	var proposer *int64
-	if in.ProposerID > 0 {
+	var proposer *objectids.UserID
+	if in.ProposerID.Valid() {
 		proposer = &in.ProposerID
 	}
 	approver := in.ApproverIDs[0]
@@ -182,7 +182,7 @@ func ignoreNothingToApprove2(err error) error {
 // revokeOrphanedTx revokes the active grants of edges whose caller or callee
 // application no longer exists (an upgrade removes the old nested agents and
 // writes new ones; a deleted agent takes its edges with it).
-func (s *DelegationGrants) revokeOrphanedTx(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, actor int64) error {
+func (s *DelegationGrants) revokeOrphanedTx(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, actor objectids.UserID) error {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id FROM %[1]s.delegation_grants AS grant_row
 WHERE state IN ('pending', 'approved', 'stale')

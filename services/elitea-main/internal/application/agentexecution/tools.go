@@ -52,7 +52,7 @@ type CurrentApplicationVersionFallbackFreezer interface {
 
 type CurrentApplicationVersionFreezeRequest struct {
 	ProjectID      objectids.ProjectID
-	ActorUserID    int32
+	ActorUserID    objectids.UserID
 	VersionDetails json.RawMessage
 	InternalTools  json.RawMessage
 	// SummaryLLMSettings comes from the resolved context strategy. A saved
@@ -83,7 +83,7 @@ type CurrentApplicationVersionFreezeRequest struct {
 
 type CurrentAgentToolkitNameRequest struct {
 	ProjectID   objectids.ProjectID
-	UserID      int32
+	UserID      objectids.UserID
 	ToolkitType string
 	StoredName  *string
 	Settings    map[string]any
@@ -279,7 +279,7 @@ func (service *CurrentApplicationToolSnapshotService) FreezeCurrentApplicationVe
 	if service == nil || service.settings == nil || service.names == nil || service.models == nil ||
 		service.guardrails == nil || service.projectContext == nil ||
 		!service.publicProjectID.Valid() || ctx == nil ||
-		!request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+		!request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validJSONObject(request.VersionDetails) {
 		return nil, false, unsupportedStart("freeze dependencies or request identity are invalid")
 	}
@@ -660,7 +660,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 func freezeCurrentAdhocApplicationReference(
 	tool map[string]any,
 	projectID objectids.ProjectID,
-	actorUserID int32,
+	actorUserID objectids.UserID,
 ) (map[string]any, bool) {
 	toolID, hasToolID := tool["id"]
 	_, hasNestedSkills := tool[currentNestedSkillRegistryField]
@@ -682,7 +682,7 @@ func freezeCurrentAdhocApplicationReference(
 	settings, validSettings := tool["settings"].(map[string]any)
 	if !validName || !validToolkitName || name != toolkitName || !validDescription ||
 		!validAgentType || !validCreatedAt ||
-		!validAuthorID || authorID != int64(actorUserID) || !validParticipantID ||
+		!validAuthorID || authorID != actorUserID || !validParticipantID ||
 		!validProjectID || toolProjectID != projectID || !validSettings ||
 		len(settings) != 4 || !emptyCurrentAgentJSONArray(settings["variables"]) ||
 		!emptyCurrentAgentJSONArray(settings["selected_tools"]) {

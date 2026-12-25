@@ -43,7 +43,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -52,6 +51,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/egresslib"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/toolrelation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -896,7 +896,7 @@ type RemoveRequest struct {
 	ApplicationID objectids.ApplicationID
 	Kind          string
 	Key           string
-	ActorID       int64
+	ActorID       objectids.UserID
 	// Platform allows a platform egress entry (admin only).
 	Platform bool
 }
@@ -1044,8 +1044,8 @@ WHERE g.tenant_project_id = $1 AND g.agent_binding_id::text = $2 AND g.toolkit_i
 		return RemoveResult{}, err
 	}
 	actor := "system:permission_trimming"
-	if request.ActorID > 0 {
-		actor = strconv.FormatInt(request.ActorID, 10)
+	if request.ActorID.Valid() {
+		actor = request.ActorID.String()
 	}
 	if err := t.review.grants(ctx, request.ProjectID, grantID, actor); err != nil {
 		return RemoveResult{}, fmt.Errorf("permission trimming: revoke the use grant: %w", err)
@@ -1129,7 +1129,7 @@ func withoutEntry(entries []string, entry string) ([]string, bool) {
 // configuration row without the entry: the row the configuration route
 // writes, the remaining list validated as that route's normaliser does, and
 // the configuration lifecycle event that route appends (actor: the remover).
-func removeProjectEgressEntry(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, entry string, actorID int64) error {
+func removeProjectEgressEntry(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, entry string, actorID objectids.UserID) error {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return ErrTrimItemNotFound
@@ -1187,7 +1187,7 @@ SELECT id, data FROM %s.configuration WHERE type = 'worker_egress' ORDER BY id L
 // removePlatformEgressEntry rewrites the platform's worker_egress allowlist
 // without the entry, as the Configuration page's save does
 // (centry.platform_config upsert with updated_by).
-func removePlatformEgressEntry(ctx context.Context, tx pgx.Tx, entry string, actorID int64) error {
+func removePlatformEgressEntry(ctx context.Context, tx pgx.Tx, entry string, actorID objectids.UserID) error {
 	var raw []byte
 	err := tx.QueryRow(ctx, `
 SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2 FOR UPDATE`,
@@ -1214,8 +1214,8 @@ SELECT value FROM centry.platform_config WHERE section = $1 AND key = $2 FOR UPD
 		return err
 	}
 	author := "permission_trimming"
-	if actorID > 0 {
-		author = "user:" + strconv.FormatInt(actorID, 10)
+	if actorID.Valid() {
+		author = userref.Ref(actorID)
 	}
 	_, err = tx.Exec(ctx, `
 UPDATE centry.platform_config SET value = $3::jsonb, updated_at = (now() AT TIME ZONE 'UTC'), updated_by = $4
@@ -1394,7 +1394,7 @@ ORDER BY tenant_project_id, application_id, item_kind, item_key`)
 			}
 			// The key names the candidates themselves: a retried pass does
 			// not repeat a notice, a pass with other new candidates does.
-			key := fmt.Sprintf("trim-%s-%s-%d-%s", g.project, g.app, recipient, strings.Join(pending[g], "|"))
+			key := fmt.Sprintf("trim-%s-%s-%s-%s", g.project, g.app, recipient, strings.Join(pending[g], "|"))
 			if insertReviewNotification(ctx, pool, key, g.project, recipient, PermissionTrimmingNotificationEventType, meta) == nil {
 				summary.Notified++
 				sent = true
@@ -1417,7 +1417,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND resolved_at IS NULL AND
 
 // owners are the agent's registry owners (ADR-0040), else its owner; the
 // project's owner for a project-level item; nobody for the platform.
-func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]int64, error) {
+func (t *PermissionTrimming) owners(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]objectids.UserID, error) {
 	pool := t.review.pool
 	if projectID.IsZero() {
 		return nil, nil
@@ -1451,7 +1451,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 			return out, nil
 		}
 	}
-	var owner int64
+	var owner objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT owner_id FROM centry.project WHERE id = $1`, projectID).Scan(&owner); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}

@@ -22,7 +22,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
@@ -33,7 +32,7 @@ import (
 // in a project. A refusal is false; an error is a failure to decide, and
 // fails the page (it is read again on the next pass).
 type ProjectViews interface {
-	HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error)
+	HoldsProjectView(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error)
 }
 
 // ResolverProjectViews answers through a permission resolver in the
@@ -45,11 +44,11 @@ type ResolverProjectViews struct {
 }
 
 // HoldsProjectView implements ProjectViews.
-func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID int64, projectID objectids.ProjectID) (bool, error) {
-	if r.Resolver == nil || userID <= 0 || !projectID.Valid() {
+func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
+	if r.Resolver == nil || !userID.Valid() || !projectID.Valid() {
 		return false, nil
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	res, err := r.Resolver.ResolvePermissions(ctx, auth.User{ID: id, UserID: id}, auth.PermissionModeDefault,
 		projectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {
@@ -78,7 +77,7 @@ func (DenyProjectViews) HoldsProjectView(context.Context, int64, objectids.Proje
 }
 
 type viewKey struct {
-	user    int64
+	user    objectids.UserID
 	project objectids.ProjectID
 }
 
@@ -109,7 +108,7 @@ func (c *viewCache) reset() {
 	c.mu.Unlock()
 }
 
-func (c *viewCache) holds(ctx context.Context, user int64, project objectids.ProjectID) bool {
+func (c *viewCache) holds(ctx context.Context, user objectids.UserID, project objectids.ProjectID) bool {
 	if c == nil || c.views == nil {
 		return false
 	}
@@ -141,7 +140,7 @@ type recipientScope struct {
 
 // allows reports whether user may receive a signal of projectID (0 is the
 // platform partition).
-func (s recipientScope) allows(ctx context.Context, user int64, projectID objectids.ProjectID) bool {
+func (s recipientScope) allows(ctx context.Context, user objectids.UserID, projectID objectids.ProjectID) bool {
 	if s.central[user] {
 		return true
 	}

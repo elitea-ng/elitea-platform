@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 )
@@ -19,7 +18,7 @@ type ExecuteCurrentReadToolRequest struct {
 	Identity       executionapp.AdmissionIdentity
 	IdempotencyKey string
 	ProjectID      objectids.ProjectID
-	ActorID        int32
+	ActorID        objectids.UserID
 	ToolkitID      objectids.ToolkitID
 	ToolName       string
 	Arguments      map[string]any
@@ -183,13 +182,13 @@ func (s *CurrentReadToolExecutionService) Wait(
 }
 
 func validExecutionRequest(request ExecuteCurrentReadToolRequest) bool {
-	if !request.ProjectID.Valid() || request.ActorID <= 0 || !request.ToolkitID.Valid() ||
+	if !request.ProjectID.Valid() || !request.ActorID.Valid() || !request.ToolkitID.Valid() ||
 		!validIdentity(request.ToolName) || request.Arguments == nil ||
 		request.IdempotencyKey == "" {
 		return false
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(int64(request.ActorID), 10)
+	actorID := request.ActorID.String()
 	return request.Identity.TenantID == projectID &&
 		request.Identity.ResourceProjectID == projectID &&
 		request.Identity.ProjectionProjectID == projectID &&

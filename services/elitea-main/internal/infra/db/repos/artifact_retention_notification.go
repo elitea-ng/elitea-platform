@@ -64,7 +64,7 @@ func (r *ArtifactRetentionNotificationRepository) ProjectOwnerUserID(ctx context
 // Callers still must call MarkBucketNotified so a later tick does not
 // immediately reselect the same bucket via
 // ListArtifactBucketsNeedingExpiryNotice.
-func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID, bucketID int64, expiresAt time.Time) error {
+func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error {
 	meta, err := json.Marshal(map[string]any{
 		"bucket_id":  bucketID,
 		"expires_at": expiresAt.UTC().Format(time.RFC3339),
@@ -75,7 +75,7 @@ func (r *ArtifactRetentionNotificationRepository) NotifyBucketExpiring(ctx conte
 	if _, err := r.queries.InsertArtifactBucketExpiryNotification(ctx, sqlcgen.InsertArtifactBucketExpiryNotificationParams{
 		NotificationUuid: artifactBucketExpiryNotificationUUID(bucketID, expiresAt),
 		ProjectID:        &projectID,
-		UserID:           int32(userID),
+		UserID:           userID,
 		Meta:             meta,
 	}); err != nil {
 		return fmt.Errorf("insert artifact bucket expiry notification: %w", err)

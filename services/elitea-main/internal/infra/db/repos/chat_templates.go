@@ -231,7 +231,7 @@ func (s *ChatTemplates) requireExisting(ctx context.Context, own objectids.Proje
 }
 
 // Create saves a template in the lowest free slot of the project.
-func (s *ChatTemplates) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
+func (s *ChatTemplates) Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, template chattemplates.Template) (chattemplates.Stored, error) {
 	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
 		return chattemplates.Stored{}, err
 	}

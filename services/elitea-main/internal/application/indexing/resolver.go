@@ -35,7 +35,7 @@ type CurrentToolkitSnapshot struct {
 // CurrentToolkitReader loads an exact saved toolkit from the already
 // authorized resource project. A missing or invisible row returns found=false.
 type CurrentToolkitReader interface {
-	GetCurrentToolkit(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkit CurrentToolkitSnapshot, found bool, err error)
+	GetCurrentToolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (toolkit CurrentToolkitSnapshot, found bool, err error)
 }
 
 type CurrentModelCatalog interface {
@@ -160,7 +160,7 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 	ctx context.Context,
 	request StartRequest,
 	toolkit CurrentToolkitSnapshot,
-	projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID,
+	projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID,
 ) (AuthoritativeInputs, error) {
 	if err := validateCurrentToolkitSnapshot(toolkit, toolkitID); err != nil {
 		return AuthoritativeInputs{}, err
@@ -236,13 +236,13 @@ func (r *CurrentAuthoritativeInputResolver) resolveCurrentToolkitInputs(
 
 func currentResolverDatabaseIDs(
 	request StartRequest,
-) (projectID objectids.ProjectID, actorUserID int32, toolkitID objectids.ToolkitID, ok bool) {
+) (projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID, ok bool) {
 	if !request.ProjectID.Valid() ||
 		!currentResolverDatabaseID(request.ActorUserID) ||
 		!request.ToolkitID.Valid() {
-		return objectids.ProjectID{}, 0, objectids.ToolkitID{}, false
+		return objectids.ProjectID{}, objectids.UserID{}, objectids.ToolkitID{}, false
 	}
-	return request.ProjectID, int32(request.ActorUserID), request.ToolkitID, true
+	return request.ProjectID, request.ActorUserID, request.ToolkitID, true
 }
 
 // currentResolverDatabaseID reports whether value fits the int32 key of the

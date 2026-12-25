@@ -159,7 +159,7 @@ func (r *RetentionPolicyRepo) ProjectOverrides(ctx context.Context, class retent
 // under a row lock in the write's transaction, so the move it judges is the
 // move the write makes.
 func (r *RetentionPolicyRepo) SetPlatformPolicy(
-	ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if err := retention.ValidatePlatform(p); err != nil {
 		return retention.Policy{}, apierr.BadRequest(err.Error())
@@ -233,7 +233,7 @@ var (
 // below the stored one, or any finite maximum where data was kept forever);
 // the audit observer raises platform.control_disabled with it. A longer
 // maximum or keep-forever raises nothing. Other classes append nothing here.
-func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retention.Policy, saved retention.Policy, actor int64) error {
+func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retention.Policy, saved retention.Policy, actor objectids.UserID) error {
 	if !slices.Contains(detectionRetentionClasses, saved.Class) {
 		return nil
 	}
@@ -249,7 +249,7 @@ func recordDetectionRetentionTx(ctx context.Context, tx pgx.Tx, stored *retentio
 		Action:       "config.retention.platform.changed",
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      []string{"class:" + string(saved.Class), "max:" + retentionMaxReason(after.MaxAgeDays)},
-		PrincipalRef: auditUserRef(strconv.FormatInt(actor, 10)),
+		PrincipalRef: auditUserRef(actor.String()),
 		ResourceType: "retention_policy",
 		ResourceID:   string(saved.Class),
 	}
@@ -312,7 +312,7 @@ func lockedOverride(ctx context.Context, tx pgx.Tx, class retention.DataClass, p
 // called with the maximum that applies to the project before and after, the
 // stored override read under a row lock.
 func (r *RetentionPolicyRepo) SetProjectOverride(
-	ctx context.Context, p retention.Policy, actor int64, check retention.WriteCheck,
+	ctx context.Context, p retention.Policy, actor objectids.UserID, check retention.WriteCheck,
 ) (retention.Policy, error) {
 	if !retention.Known(p.Class) {
 		return retention.Policy{}, apierr.BadRequest("unknown data class " + string(p.Class))
@@ -439,7 +439,7 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 	if err := retention.ValidateHold(h); err != nil {
 		return retention.Hold{}, apierr.BadRequest(err.Error())
 	}
-	if h.CreatedBy <= 0 {
+	if !h.CreatedBy.Valid() {
 		return retention.Hold{}, apierr.BadRequest("a hold needs a creating user")
 	}
 	stored, err := scanLegalHold(r.pool.QueryRow(ctx, `
@@ -455,8 +455,8 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 
 // ReleaseHold stamps a release. A released hold cannot be released again: the
 // first release is the record.
-func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id, actor int64, reason string) (retention.Hold, error) {
-	if actor <= 0 {
+func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id int64, actor objectids.UserID, reason string) (retention.Hold, error) {
+	if !actor.Valid() {
 		return retention.Hold{}, apierr.BadRequest("a release needs a releasing user")
 	}
 	if len(reason) > 2000 {

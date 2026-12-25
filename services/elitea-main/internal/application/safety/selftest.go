@@ -8,6 +8,8 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SelfTestRoutineID is the routine registry row of the scheduled self-test
@@ -163,7 +165,7 @@ func NewSelfTest(service *Service, gate *Gate, opts SelfTestOptions) (*SelfTest,
 
 var selfTestTarget = Target{Scope: ScopeAgent}
 
-var selfTestActor = Actor{UserID: 0, PlatformAdmin: true}
+var selfTestActor = Actor{UserID: objectids.UserID{}, PlatformAdmin: true}
 
 // Pass runs one self-test. It returns a routines outcome word.
 func (t *SelfTest) Pass(ctx context.Context) (string, error) {

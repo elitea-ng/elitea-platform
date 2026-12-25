@@ -21,7 +21,7 @@ type Notification struct {
 	// ProjectID is nil for a platform notification that no project owns
 	// (shared 0316, issue 2485).
 	ProjectID *objectids.ProjectID
-	UserID    int32
+	UserID    objectids.UserID
 	Meta      json.RawMessage
 	EventType string
 	CreatedAt time.Time
@@ -63,5 +63,5 @@ type Changes struct {
 // ChangesStore is the optional delta half of a Store. Optional so test
 // doubles of Store keep compiling; the production repository implements it.
 type ChangesStore interface {
-	ListChanges(ctx context.Context, userID int64, changesSince string, limit int) (Changes, error)
+	ListChanges(ctx context.Context, userID objectids.UserID, changesSince string, limit int) (Changes, error)
 }

@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -51,7 +50,7 @@ SELECT data FROM %s.configuration WHERE type = $1::text ORDER BY id LIMIT 1`, sc
 // it may take screenshot uploads: not committed, not expired, and started by
 // credential.
 func (r *LocalTurnsRepo) ScreenshotTurn(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, executionID string, credential localturn.Credential,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, executionID string, credential localturn.Credential,
 ) (string, error) {
 	var (
 		conversationUUID   string
@@ -63,7 +62,7 @@ SELECT conversation_uuid::text, committed_at IS NOT NULL, expires_at <= clock_ti
        token_id, native_client_id
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1::text AND project_id = $2::uuid AND actor_id = $3::text`,
-		executionID, projectID, strconv.FormatInt(actorUserID, 10)).
+		executionID, projectID, actorUserID.String()).
 		Scan(&conversationUUID, &committed, &expired, &stored.TokenID, &stored.NativeClientID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && stored != credential) {
 		return "", localturn.ErrNotFound

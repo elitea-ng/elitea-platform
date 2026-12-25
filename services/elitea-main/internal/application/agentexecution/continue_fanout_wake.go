@@ -96,7 +96,7 @@ const (
 // transaction rechecks the wake row, the actor and the parked response.
 type CurrentFanoutWakeTurn struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
 	ResponseMessageID   string
 	ExecutionGeneration string
@@ -107,7 +107,7 @@ type CurrentFanoutWakeTurn struct {
 }
 
 func (turn CurrentFanoutWakeTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || !validUUID(turn.ConversationUUID) ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || !validUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) || !validStoredUUID(turn.ExecutionGeneration) ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') ||
 		turn.DecisionRevision < 1 || !validFanoutWakeExecutionID(turn.ParkedExecutionID) || turn.ParkedGeneration < 1 {

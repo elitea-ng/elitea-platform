@@ -33,7 +33,7 @@ func GovernanceName(responseID int64) string {
 }
 
 // GovernanceData is the entry's data: the person and the ceiling.
-func GovernanceData(userID, requestsPerMin int64) map[string]any {
+func GovernanceData(userID objectids.UserID, requestsPerMin int64) map[string]any {
 	return map[string]any{
 		"scope":      map[string]any{"user_ids": []any{userID}},
 		"rate_limit": map[string]any{"requests_per_min": requestsPerMin},
@@ -109,7 +109,7 @@ func scanResponse(row pgx.Row) (Response, error) {
 // start is one response to start.
 type start struct {
 	kind           string
-	userID         int64
+	userID         objectids.UserID
 	cause          string
 	ruleID         string
 	causeEventID   string
@@ -341,8 +341,8 @@ func (e *Escalations) WithClock(now func() time.Time) *Escalations {
 // active at the run's admission, so a run in flight keeps the policy it
 // was admitted under. A database without the tables (shared 0379 not
 // applied) has none.
-func (e *Escalations) ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error) {
-	if e == nil || e.db == nil || userID <= 0 {
+func (e *Escalations) ApprovalEscalated(ctx context.Context, userID objectids.UserID, executionID string) (bool, error) {
+	if e == nil || e.db == nil || !userID.Valid() {
 		return false, nil
 	}
 	at, err := e.admission(ctx, executionID)
@@ -402,8 +402,8 @@ func (e *Escalations) admission(ctx context.Context, executionID string) (time.T
 
 // EscalatedAt answers whether userID had a require_approval response
 // active at at.
-func (e *Escalations) EscalatedAt(ctx context.Context, userID int64, at time.Time) (bool, error) {
-	if e == nil || e.db == nil || userID <= 0 {
+func (e *Escalations) EscalatedAt(ctx context.Context, userID objectids.UserID, at time.Time) (bool, error) {
+	if e == nil || e.db == nil || !userID.Valid() {
 		return false, nil
 	}
 	var escalated bool

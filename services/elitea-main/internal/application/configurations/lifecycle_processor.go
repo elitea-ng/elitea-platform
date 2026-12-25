@@ -40,7 +40,7 @@ type CurrentConfigurationLifecycleEvent struct {
 	ConfigurationUUID string
 	Revision          int64
 	Operation         CurrentConfigurationLifecycleOperation
-	ActorID           int32
+	ActorID           objectids.UserID
 	Snapshot          []byte
 	SnapshotDigest    [32]byte
 	AttemptCount      int
@@ -305,7 +305,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 ) (CurrentConfigurationLifecycleIntent, error) {
 	if !validCurrentConfigurationLifecycleIdentity(event.EventID) || !event.ProjectID.Valid() ||
 		!validCurrentConfigurationLifecycleIdentity(event.ConfigurationUUID) || event.Revision <= 0 ||
-		event.ActorID <= 0 || event.AttemptCount <= 0 || event.AttemptCount > MaxCurrentConfigurationLifecycleAttempts ||
+		!event.ActorID.Valid() || event.AttemptCount <= 0 || event.AttemptCount > MaxCurrentConfigurationLifecycleAttempts ||
 		event.LeaseToken != leaseToken || len(event.Snapshot) < 2 ||
 		len(event.Snapshot) > currentConfigurationLifecycleSnapshotLimit ||
 		sha256.Sum256(event.Snapshot) != event.SnapshotDigest {

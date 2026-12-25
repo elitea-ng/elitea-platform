@@ -25,7 +25,7 @@ const steeringEndedSQL = `NOT (job.desired_state = 'RUNNING'
      AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING'))`
 
 // handOffRows reads the rows of one hand-off in queue order.
-func handOffRows(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key string) ([]agentexecutionapp.SteeringMessage, error) {
+func handOffRows(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID objectids.UserID, key string) ([]agentexecutionapp.SteeringMessage, error) {
 	rows, err := tx.Query(ctx, `SELECT`+steeringColumns+steeringFrom+`
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
   AND message.author_user_id = $3 AND message.handoff_key = $4
@@ -48,7 +48,7 @@ ORDER BY message.queue_order`, projectID, responseMessageID, authorUserID, key)
 
 // takeTurnEnded moves the author's waiting rows of an ended answer to
 // handed_off and answers how many it took.
-func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key, by string, questionID *string) (int64, error) {
+func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID objectids.UserID, key, by string, questionID *string) (int64, error) {
 	// The rows are locked in queue order first, so two concurrent takes wait
 	// on the same first row and the second one finds every row taken: a
 	// group is never split between a client and the server.
@@ -129,7 +129,7 @@ func (r *SteeringRepository) HandOffSteering(
 type handOffCandidate struct {
 	projectID         objectids.ProjectID
 	responseMessageID string
-	authorUserID      int64
+	authorUserID      objectids.UserID
 	// key is set for a hand-off whose turn has not started yet: the
 	// server's own (its start was not confirmed), or a client's whose send
 	// never came.
@@ -317,7 +317,7 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author
   ON author.id = author_mapping.participant_id
  AND author.entity_name = 'user'
- AND author.entity_meta ->> 'id' = $2::bigint::text
+ AND author.entity_meta ->> 'id' = $2::uuid::text
 JOIN chat_message_group AS newer
   ON newer.conversation_id = response.conversation_id
  AND newer.author_participant_id = author.id

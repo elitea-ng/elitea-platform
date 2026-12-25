@@ -36,7 +36,7 @@ var (
 // authenticated LiteLLM facade and never enter this worker command.
 type StartRequest struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ToolkitID            objectids.ToolkitID
 	ToolParameters       json.RawMessage
 	RequestedLLMModel    *string
@@ -47,7 +47,7 @@ type StartRequest struct {
 }
 
 func (r StartRequest) Validate() error {
-	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() {
+	if !r.ProjectID.Valid() || !r.ActorUserID.Valid() || !r.ToolkitID.Valid() {
 		return ErrInvalidIndexStart
 	}
 	if !validJSONObject(r.ToolParameters, MaxToolParametersBytes) ||
@@ -98,7 +98,7 @@ type StartOutcome struct {
 // be persisted in this request.
 type ScheduledStartRequest struct {
 	ProjectID              objectids.ProjectID
-	AttributionActorUserID int64
+	AttributionActorUserID objectids.UserID
 	ToolkitID              objectids.ToolkitID
 	Inputs                 AuthoritativeInputs
 	IdempotencyKey         string
@@ -107,7 +107,7 @@ type ScheduledStartRequest struct {
 
 func (request ScheduledStartRequest) Validate() error {
 	if !request.ProjectID.Valid() ||
-		request.AttributionActorUserID <= 0 ||
+		!request.AttributionActorUserID.Valid() ||
 		!request.ToolkitID.Valid() ||
 		request.IdempotencyKey == "" ||
 		len(request.IdempotencyKey) > 200 ||

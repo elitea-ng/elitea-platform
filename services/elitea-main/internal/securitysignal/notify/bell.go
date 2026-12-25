@@ -149,7 +149,7 @@ type MoreSignalsMeta struct {
 // column defaults: the platform schema declares both NOT NULL with no server
 // default (moderation/requests.go says why). project is nil for the
 // platform partition.
-func insertBell(ctx context.Context, tx pgx.Tx, user int64, project *objectids.ProjectID, meta any) error {
+func insertBell(ctx context.Context, tx pgx.Tx, user objectids.UserID, project *objectids.ProjectID, meta any) error {
 	body, err := json.Marshal(meta)
 	if err != nil {
 		return fmt.Errorf("encode the notification meta: %w", err)
@@ -170,7 +170,7 @@ func projectOrNull(projectID objectids.ProjectID) *objectids.ProjectID {
 	return &projectID
 }
 
-func writeSignalNotification(ctx context.Context, tx pgx.Tx, user int64, route Route, row committed, scope linkScope, subject subjectOf) error {
+func writeSignalNotification(ctx context.Context, tx pgx.Tx, user objectids.UserID, route Route, row committed, scope linkScope, subject subjectOf) error {
 	meta := signalMetaFor(route, row, scope, subject)
 	return insertBell(ctx, tx, user, meta.ProjectID, meta)
 }
@@ -199,7 +199,7 @@ func signalMetaFor(route Route, row committed, scope linkScope, subject subjectO
 // span projects), so it is a platform row (no project) in the recipient's
 // own scope: the central signal list for a holder of the central view, no
 // link for anyone else.
-func writeMoreNotice(ctx context.Context, tx pgx.Tx, user int64, centralViewer bool, hour time.Time) error {
+func writeMoreNotice(ctx context.Context, tx pgx.Tx, user objectids.UserID, centralViewer bool, hour time.Time) error {
 	scope := linkScope{kind: ScopeNone}
 	if centralViewer {
 		scope = linkScope{kind: ScopeCentral}

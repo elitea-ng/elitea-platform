@@ -301,7 +301,7 @@ func (r *WorkspaceHandoffsRepository) Begin(ctx context.Context, record workspac
 		}
 		var (
 			source string
-			author int64
+			author objectids.UserID
 		)
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT source, author_id FROM %s.chat_conversations WHERE id = $1::uuid`, schema), thread.ConversationUUID).
@@ -447,7 +447,7 @@ const localWorkConversationSource = "local_work"
 
 // nativeDeviceName answers the native device session's name for the token
 // family, or "" when it is not a native token or the table is absent.
-func nativeDeviceName(ctx context.Context, tx pgx.Tx, tokenID string, userID int64) string {
+func nativeDeviceName(ctx context.Context, tx pgx.Tx, tokenID string, userID objectids.UserID) string {
 	var present bool
 	if err := tx.QueryRow(ctx, `SELECT to_regclass('elitea_auth.native_sessions') IS NOT NULL`).Scan(&present); err != nil || !present {
 		return ""
@@ -555,7 +555,7 @@ SELECT name, sha FROM elitea_runtime.workspace_refs WHERE project_id = $1 AND co
 }
 
 func (r *WorkspaceHandoffsRepository) Reclaim(
-	ctx context.Context, thread workspacehandoff.Thread, actorUserID, epoch int64, deviceID string,
+	ctx context.Context, thread workspacehandoff.Thread, actorUserID objectids.UserID, epoch int64, deviceID string,
 ) (workspacehandoff.TransitionResult, error) {
 	var out workspacehandoff.TransitionResult
 	err := r.inTx(ctx, func(tx pgx.Tx) error {
@@ -600,7 +600,7 @@ func (r *WorkspaceHandoffsRepository) Reclaim(
 // exclusively, as a send does, so no local turn starts while it checks that
 // none is uncommitted.
 func (r *WorkspaceHandoffsRepository) ReclaimRest(
-	ctx context.Context, thread workspacehandoff.Thread, actorUserID, epoch int64, deviceID string,
+	ctx context.Context, thread workspacehandoff.Thread, actorUserID objectids.UserID, epoch int64, deviceID string,
 ) (workspacehandoff.TransitionResult, error) {
 	var out workspacehandoff.TransitionResult
 	err := r.inTx(ctx, func(tx pgx.Tx) error {
@@ -1489,7 +1489,7 @@ func writeCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID object
 // and not erased; the service has checked that, and the WHERE re-checks it,
 // so a racing take back or erase leaves nothing behind.
 func (r *WorkspaceHandoffsRepository) SetForgeCredential(ctx context.Context, thread workspacehandoff.Thread,
-	ownerUserID int64, credential *workspacehandoff.ForgeCredential) (workspacehandoff.Handoff, error) {
+	ownerUserID objectids.UserID, credential *workspacehandoff.ForgeCredential) (workspacehandoff.Handoff, error) {
 	var value *string
 	if credential != nil {
 		encoded, err := json.Marshal(credential)

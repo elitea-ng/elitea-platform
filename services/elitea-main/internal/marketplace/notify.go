@@ -24,8 +24,8 @@ const (
 // person, so a retried pass or a second click never repeats it: the uuid is
 // derived from the key and a conflict is ignored. projectID is the project the
 // notification belongs to.
-func Notify(ctx context.Context, db DB, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
-	if userID <= 0 || !projectID.Valid() {
+func Notify(ctx context.Context, db DB, key string, projectID objectids.ProjectID, userID objectids.UserID, eventType notifications.EventType, meta map[string]any) error {
+	if !userID.Valid() || !projectID.Valid() {
 		return nil
 	}
 	encoded, err := json.Marshal(meta)
@@ -53,7 +53,7 @@ func notificationUUID(key string) string {
 
 // OwnersOf lists the people to tell about an agent: the person who hired it and
 // the business and technical owners of its registry row.
-func OwnersOf(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, installedBy int64) []int64 {
+func OwnersOf(ctx context.Context, db DB, projectID objectids.ProjectID, applicationID objectids.ApplicationID, installedBy objectids.UserID) []int64 {
 	seen := map[int64]bool{}
 	var out []int64
 	add := func(id *int64) {

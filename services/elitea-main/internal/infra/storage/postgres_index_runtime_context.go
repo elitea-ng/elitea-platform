@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -156,7 +155,7 @@ WHERE claim_id = $1
 // own conversation (chat_conversations.uuid).
 type PublicRuntimeClaimScope struct {
 	ProjectID      objectids.ProjectID
-	ActorID        int64
+	ActorID        objectids.UserID
 	ConversationID string
 }
 
@@ -204,8 +203,8 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return PublicRuntimeClaimScope{}, fmt.Errorf("resolve public runtime claim: %w", err)
 	}
-	scope.ActorID, err = strconv.ParseInt(actor, 10, 64)
-	if err != nil || scope.ActorID <= 0 || !scope.ProjectID.Valid() {
+	scope.ActorID, err = objectids.ParseUserID(actor)
+	if err != nil || !scope.ActorID.Valid() || !scope.ProjectID.Valid() {
 		return PublicRuntimeClaimScope{}, ErrContentUnauthorized
 	}
 	return scope, nil

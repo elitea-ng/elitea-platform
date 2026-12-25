@@ -153,7 +153,7 @@ ORDER BY team_id, position`, ids)
 }
 
 // CreateTeam saves a normalized team in the project.
-func (s *AgentTeams) CreateTeam(ctx context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error) {
+func (s *AgentTeams) CreateTeam(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, team agentteams.Team) (agentteams.Stored, error) {
 	var id objectids.AgentTeamID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var insertErr error
@@ -169,7 +169,7 @@ func (s *AgentTeams) CreateTeam(ctx context.Context, projectID objectids.Project
 // InsertTeam writes a normalized team inside the caller's transaction and
 // answers its id: the team import creates its agents and the team in one
 // transaction (issue 3010). A taken name is agentteams.ErrNameTaken.
-func InsertTeam(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (objectids.AgentTeamID, error) {
+func InsertTeam(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, actorID objectids.UserID, team agentteams.Team) (objectids.AgentTeamID, error) {
 	var id objectids.AgentTeamID
 	if err := tx.QueryRow(ctx, `
 INSERT INTO elitea_chat.agent_teams (project_id, name, description, floor_policy, lead_position, created_by)

@@ -1201,7 +1201,8 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		var (
 			txid                                              int64
 			row                                               AuditRow
-			userID, projectID                                 *int32
+			userID                                            *objectids.UserID
+			projectID                                         *int32
 			projectGUID                                       *uuid.UUID
 			entityID                                          *int64
 			entityGUID                                        *objectids.ObjectID

@@ -35,7 +35,7 @@ var (
 // and the immutable input manifest.
 type agentClaimScope struct {
 	projectID      objectids.ProjectID
-	actorID        int64
+	actorID        objectids.UserID
 	responseID     string
 	desired        string
 	bundleID       string

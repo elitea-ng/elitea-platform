@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -233,7 +234,7 @@ func (s *Store) MatchingRoutes(ctx context.Context, signal SignalView) ([]Route,
 // Resolved is one matching route and the users it reaches.
 type Resolved struct {
 	Route   Route
-	UserIDs []int64
+	UserIDs []objectids.UserID
 }
 
 // Resolve returns the matching routes of a committed signal with their
@@ -292,7 +293,7 @@ SELECT u.id::bigint
 )
 
 // Recipients resolves a route's recipients to user ids, ascending.
-func (s *Store) Recipients(ctx context.Context, rc Recipients) ([]int64, error) {
+func (s *Store) Recipients(ctx context.Context, rc Recipients) ([]objectids.UserID, error) {
 	var (
 		query string
 		arg   any

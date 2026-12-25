@@ -39,7 +39,7 @@ type ThreadRun struct {
 // RunPolicy is one unattended_run_policies row.
 type RunPolicy struct {
 	VersionID          objectids.ApplicationVersionID
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	OnApprovalRequired platformconfig.OnApprovalRequired
 }
 
@@ -50,7 +50,7 @@ type UnattendedRunPolicy struct {
 	ConversationUUID   string
 	TriggerOrigin      string
 	VersionID          objectids.ApplicationVersionID
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	OnApprovalRequired string
 }
 
@@ -73,7 +73,7 @@ func (r *ThreadRun) valid(origin executiondomain.TriggerOrigin) bool {
 		r.TriggerID < 0 || r.ScheduleID < 0 || (r.TriggerID > 0) == (r.ScheduleID > 0) {
 		return false
 	}
-	return r.Policy == nil || (r.Policy.OwnerUserID > 0 && r.Policy.OnApprovalRequired.Valid())
+	return r.Policy == nil || (r.Policy.OwnerUserID.Valid() && r.Policy.OnApprovalRequired.Valid())
 }
 
 // snapshot is the admission's policy row for the thread.

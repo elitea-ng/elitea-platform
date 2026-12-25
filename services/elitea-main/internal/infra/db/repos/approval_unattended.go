@@ -32,7 +32,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,7 +65,7 @@ const (
 // approval.
 type unattendedPolicy struct {
 	Action        platformconfig.OnApprovalRequired
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	TriggerOrigin string
 	Wait          time.Duration
 }
@@ -117,10 +116,10 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&or
 		return unattendedPolicy{}, false, err
 	}
 	policy := unattendedPolicy{Action: settings.UnattendedDefault, TriggerOrigin: origin, Wait: settings.UnattendedWait}
-	policy.OwnerUserID, _ = strconv.ParseInt(actor, 10, 64)
+	policy.OwnerUserID, _ = objectids.ParseUserID(actor)
 	if _, parseErr := uuid.Parse(conversationUUID); parseErr == nil {
 		var action string
-		var owner int64
+		var owner objectids.UserID
 		err = tx.QueryRow(ctx, `
 SELECT on_approval_required, owner_user_id FROM elitea_runtime.unattended_run_policies
 WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversationUUID).Scan(&action, &owner)
@@ -129,7 +128,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid`, projectID, conversation
 			if parsed := platformconfig.OnApprovalRequired(action); parsed.Valid() {
 				policy.Action = parsed
 			}
-			if owner > 0 {
+			if owner.Valid() {
 				policy.OwnerUserID = owner
 			}
 		case !errors.Is(err, pgx.ErrNoRows):
@@ -301,7 +300,7 @@ func skipRefusal(actions []string) string {
 // run's action falls back to fail.
 func canKeepUnattendedIntent(entry approvalEntry, policy unattendedPolicy) bool {
 	_, err := uuid.Parse(entry.ConversationUUID)
-	return policy.OwnerUserID > 0 && err == nil && entry.ResponseMessageID != ""
+	return policy.OwnerUserID.Valid() && err == nil && entry.ResponseMessageID != ""
 }
 
 // insertUnattendedAction records the intent of a skip or a wait. The caller
@@ -337,7 +336,7 @@ ON CONFLICT (execution_id, interrupt_id) DO NOTHING`,
 // through the notification bell (centry.notifications), in the pause's
 // transaction. The uuid is derived from the wait, so a replay writes one.
 func notifyApprovalOwner(ctx context.Context, tx sqlExecutor, entry approvalEntry, policy unattendedPolicy) error {
-	if policy.OwnerUserID <= 0 || policy.OwnerUserID > math.MaxInt32 {
+	if !policy.OwnerUserID.Valid() {
 		return nil
 	}
 	meta, err := json.Marshal(map[string]any{
@@ -359,7 +358,7 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
 ON CONFLICT (uuid) DO NOTHING`,
 		reviewNotificationUUID(approvalNotificationKeyPrefix+entry.ExecutionID+"\x00"+entry.InterruptID),
-		entry.ProjectID, int32(policy.OwnerUserID), string(meta), string(ApprovalNotificationEventType)); err != nil {
+		entry.ProjectID, policy.OwnerUserID, string(meta), string(ApprovalNotificationEventType)); err != nil {
 		return fmt.Errorf("notify the unattended run's owner: %w", err)
 	}
 	return nil
@@ -530,7 +529,7 @@ func withProjectSearchPath(ctx context.Context, tx sqlExecutor, projectID object
 // card a person decided, in the Decide transaction. A row that already
 // exists is the racing approver that lost: domain.ErrAlreadyResolved.
 func recordInterruptApprovalDecision(
-	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID int64,
+	ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, rootResponseID, interruptKey, action string, actorUserID objectids.UserID,
 ) error {
 	var executionID, interruptID, origin string
 	var conversationUUID *string

@@ -45,7 +45,7 @@ type LiveStart struct {
 	VersionID     objectids.ApplicationVersionID
 	DatasetID     string
 	DimensionIDs  []string
-	Actor         int64
+	Actor         objectids.UserID
 	// UUID is the evaluation run's uuid: the monitoring run's own, so a start
 	// that is repeated finds its run and makes no second one.
 	UUID string
@@ -80,7 +80,7 @@ type NewLiveRun struct {
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Mode, Trigger string
-	Actor         int64
+	Actor         objectids.UserID
 	// Fallback is "live" and Reason the Hybrid reason, or both empty.
 	Fallback, Reason string
 	AfterRunID       *int64

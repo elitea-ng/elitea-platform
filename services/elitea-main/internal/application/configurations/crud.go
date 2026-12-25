@@ -42,7 +42,7 @@ type CurrentConfiguration struct {
 	StatusOK    bool
 	StatusLogs  *string
 	Source      string
-	AuthorID    *int32
+	AuthorID    *objectids.UserID
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
 	IsPinned    bool
@@ -62,7 +62,7 @@ type CurrentConfigurationCreate struct {
 	StatusOK    bool
 	StatusLogs  *string
 	Source      string
-	AuthorID    *int32
+	AuthorID    *objectids.UserID
 }
 
 // CurrentConfigurationReplace is a fully resolved replacement for the mutable
@@ -99,7 +99,7 @@ type CurrentConfigurationListRequest struct {
 	// browser user (a service-internal read) and the project page is
 	// unrestricted; a value restricts the project page to rows the viewer may
 	// see — see CurrentConfigurationListFilter.ViewerID (#922).
-	ViewerID *int32
+	ViewerID *objectids.UserID
 }
 
 // CurrentConfigurationListFilter is a single tenant-schema query. SharedOnly
@@ -127,7 +127,7 @@ type CurrentConfigurationListFilter struct {
 	// service-internal read (expansion, admission, the model projection)
 	// needs: those resolve a row the platform itself owns, not a row a
 	// browser user is browsing.
-	ViewerID *int32
+	ViewerID *objectids.UserID
 }
 
 type CurrentConfigurationPage struct {

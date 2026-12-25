@@ -136,7 +136,7 @@ var ErrPassIncomplete = errors.New("heartbeat: the pass did not wake every due a
 type Agent struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	MandateID     string
 	// HomeConversationUUID is empty until the first notify or act.
 	HomeConversationUUID string
@@ -183,7 +183,7 @@ type Wake struct {
 	ApplicationID    objectids.ApplicationID
 	ReleaseID        int64
 	VersionID        objectids.ApplicationVersionID
-	OwnerUserID      int64
+	OwnerUserID      objectids.UserID
 	Outcome          string
 	ReasonCode       string
 	Reason           string
@@ -204,7 +204,7 @@ type Post struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	AgentName     string
 	Text          string
 	Outcome       string
@@ -278,7 +278,7 @@ type Gate interface {
 
 // RunPermission reports whether the owner may still run the agent in the
 // project (models.chat.messages.create).
-type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // Config is the service's dependencies.
 type Config struct {

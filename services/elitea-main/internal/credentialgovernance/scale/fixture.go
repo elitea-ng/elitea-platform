@@ -144,7 +144,7 @@ type Agent struct {
 	DefinitionDigest     [32]byte
 	ExternalIdentityID   string
 	BindingID            string
-	SubjectUserID        int64
+	SubjectUserID        objectids.UserID
 	DelegationID         string
 	MandateID            string
 	Toolkits             []Toolkit

@@ -108,7 +108,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 //
 // A narrowing that changes nothing in a version (the toolkit is not
 // attached, the capability is absent) records no release for it.
-func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID, proposalID int64) (map[string]any, error) {
+func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID int64) (map[string]any, error) {
 	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
@@ -205,7 +205,7 @@ type narrowedPublish struct {
 // publishNarrowing narrows every published version of the agent and
 // records a release from each one it changed (demote has the rules). The
 // head release's version goes last, so the head ends on its new release.
-func (s *AgentWorkforce) publishNarrowing(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, schema string, narrowing agentworkforce.Narrowing, actorID, proposalID int64) (narrowedPublish, error) {
+func (s *AgentWorkforce) publishNarrowing(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, schema string, narrowing agentworkforce.Narrowing, actorID objectids.UserID, proposalID int64) (narrowedPublish, error) {
 	out := narrowedPublish{Versions: []narrowedRelease{}}
 	type versionRow struct {
 		id   objectids.ApplicationVersionID
@@ -316,7 +316,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND release_id = $4`,
 
 // appendDemotionPublished records, in the decision's transaction, that a
 // demotion narrowed the published versions and the releases it recorded.
-func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID, proposalID int64, recorded []int64) error {
+func (s *AgentWorkforce) appendDemotionPublished(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID int64, recorded []int64) error {
 	reasons := []string{"agent:" + agent.ApplicationID.String()}
 	for _, id := range recorded {
 		reasons = append(reasons, "release:"+strconv.FormatInt(id, 10))
@@ -497,7 +497,7 @@ WHERE conversation.meta -> 'floor' ->> 'lead_participant_id' IN (
 
 /* ── suspend ───────────────────────────────────────────────────────────── */
 
-func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID, proposalID int64) (int64, error) {
+func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, proposalID int64) (int64, error) {
 	if agent.SuspensionID > 0 {
 		return 0, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent is already suspended.")
 	}
@@ -520,7 +520,7 @@ func suspendForDismissal(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, a
 // resumeDismissalSuspension resumes the agent's active dismissal
 // suspension. Another source's suspension stays (the breaker's, a
 // certification lapse, an administrator's).
-func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID int64, reason string) ([]int64, error) {
+func resumeDismissalSuspension(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, reason string) ([]int64, error) {
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $3, resume_reason = $4
@@ -549,7 +549,7 @@ RETURNING id`, agent.ProjectID, agent.ApplicationID.String(), actorID, reason)
 // resumeSuspensionByID resumes one active dismissal suspension of the
 // agent, the one a proposal made. Already resumed, or not a dismissal one:
 // nothing.
-func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, id, actorID int64, reason string) ([]int64, error) {
+func resumeSuspensionByID(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, id int64, actorID objectids.UserID, reason string) ([]int64, error) {
 	tag, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.execution_suspensions
 SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = $4, resume_reason = $5
@@ -620,7 +620,7 @@ type snapshotTeam struct {
 // retire unpublishes the agent, takes it out of rosters, leads, saved teams
 // and schedules, records all of it in the retire snapshot, and moves the
 // registry to retired.
-func (s *AgentWorkforce) retire(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID int64) (map[string]any, error) {
+func (s *AgentWorkforce) retire(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID) (map[string]any, error) {
 	schema, err := tenantschema.Quote(agent.ProjectID.String())
 	if err != nil {
 		return nil, agentworkforce.Refuse(agentworkforce.InvalidCode, "The project id is invalid.")
@@ -981,7 +981,7 @@ func (s *AgentWorkforce) Reinstate(ctx context.Context, projectID objectids.Proj
 	return s.Agent(ctx, projectID, applicationID)
 }
 
-func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID int64, via string) ([]int64, error) {
+func (s *AgentWorkforce) reinstate(ctx context.Context, tx pgx.Tx, agent WorkforceAgent, actorID objectids.UserID, via string) ([]int64, error) {
 	if agent.ReinstateUntil == nil || s.now().After(*agent.ReinstateUntil) {
 		return nil, agentworkforce.Refuse(agentworkforce.ReinstateClosedCode, "The 30-day reinstate window has closed.")
 	}

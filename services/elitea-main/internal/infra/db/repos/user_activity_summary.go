@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -76,7 +77,7 @@ ORDER BY 1`
 // ReadUserActivitySummary answers one entry per UTC day in [from, to) on which
 // userID made a completed model call, in day order. A person with no calls
 // gets an empty list.
-func ReadUserActivitySummary(ctx context.Context, pool *pgxpool.Pool, userID int64, from, to time.Time) ([]UserActivityDay, error) {
+func ReadUserActivitySummary(ctx context.Context, pool *pgxpool.Pool, userID objectids.UserID, from, to time.Time) ([]UserActivityDay, error) {
 	ctx, cancel := context.WithTimeout(ctx, analyticsReadTimeout)
 	defer cancel()
 

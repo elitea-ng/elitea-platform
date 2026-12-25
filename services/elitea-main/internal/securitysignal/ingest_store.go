@@ -196,14 +196,14 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 	if lookupFailed {
 		notes.drops = append(slices.Clone(notes.drops), FieldDrop{Field: FieldSourceRecordID, Reason: DropLookupFailed})
 	}
-	var persons []int64
+	var persons []objectids.UserID
 	if personActor(in.Actor.Type) {
 		persons = append(persons, in.Actor.UserID)
 	}
-	if in.TargetUserID > 0 {
+	if in.TargetUserID.Valid() {
 		persons = append(persons, in.TargetUserID)
 	}
-	if authorID.userID > 0 {
+	if authorID.userID.Valid() {
 		persons = append(persons, authorID.userID)
 	}
 	surrogates, err := issueSurrogates(ctx, tx, persons...)
@@ -239,7 +239,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 		t := *target
 		target = &t
 	}
-	if in.TargetUserID > 0 {
+	if in.TargetUserID.Valid() {
 		// The account the signal is about, by its surrogate; never the user
 		// id. A person pending erasure is withheld (policy A): the target is
 		// left out and the outcome says so.
@@ -311,7 +311,7 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 			// unset.
 			out.SelfSupplied = nil
 		}
-		if authorID.userID > 0 {
+		if authorID.userID.Valid() {
 			author, err := surrogates.of(authorID.userID)
 			switch {
 			case errors.Is(err, ErrSubjectErasurePending):
@@ -412,12 +412,12 @@ func (i *Ingester) entry(ctx context.Context, tx pgx.Tx, p prepared, f runFacts)
 // its decoder must not fill AuthorUserID from the wire.
 type authorRef struct {
 	named  bool
-	userID int64
+	userID objectids.UserID
 }
 
 // decides reports an author decision that replaces the producer's
 // self_supplied: a named record, or a producer's author.
-func (a authorRef) decides() bool { return a.named || a.userID > 0 }
+func (a authorRef) decides() bool { return a.named || a.userID.Valid() }
 
 // authorOf resolves the provenance's source record to its author (origin
 // server only: prepare cleared the record of any other origin), or keeps
@@ -459,7 +459,7 @@ type issuedSurrogate struct {
 	err       error
 }
 
-func (m issuedSurrogates) of(userID int64) (string, error) {
+func (m issuedSurrogates) of(userID objectids.UserID) (string, error) {
 	v := m[userID]
 	return v.surrogate, v.err
 }
@@ -471,7 +471,7 @@ func (m issuedSurrogates) of(userID int64) (string, error) {
 // add each other to a project at the same moment) take the locks in one
 // order and never deadlock. An erasure-pending person is kept in the result
 // for the caller's policy; any other error is returned.
-func issueSurrogates(ctx context.Context, tx pgx.Tx, userIDs ...int64) (issuedSurrogates, error) {
+func issueSurrogates(ctx context.Context, tx pgx.Tx, userIDs ...objectids.UserID) (issuedSurrogates, error) {
 	ids := slices.Clone(userIDs)
 	slices.Sort(ids)
 	out := issuedSurrogates{}

@@ -455,7 +455,7 @@ func (b *AgentBreaker) Trip(ctx context.Context, trip breaker.Trip) (safety.Susp
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	created, err := b.suspensions.CreateSuspensionTx(ctx, tx, safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: trip.Key.ProjectID, ApplicationID: trip.Key.ApplicationID},
-		Reason: trip.Reason(), ActorID: 0, Source: safety.SourceBreaker,
+		Reason: trip.Reason(), ActorID: objectids.UserID{}, Source: safety.SourceBreaker,
 		ResumeRequires: trip.ResumeRequires, Detail: trip.Detail(),
 	})
 	if err != nil {
@@ -510,7 +510,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`, trip.Key.ProjectID, trip.
 	}
 	name := ""
 	if schema, err := tenantSchema(trip.Key.ProjectID.String()); err == nil {
-		var owner *int64
+		var owner *objectids.UserID
 		var appName *string
 		// owner_id of an agent names its project, not a person: the author is the
 		// author of its first version.
@@ -718,7 +718,7 @@ func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgen
 // Resume implements breaker.Store: the system (actor 0) lifts a breaker
 // suspension.
 func (b *AgentBreaker) Resume(ctx context.Context, suspensionID int64, reason string) error {
-	_, err := b.suspensions.ResumeSuspension(ctx, safety.ResumeRecord{ID: suspensionID, ResumedBy: 0, Reason: reason})
+	_, err := b.suspensions.ResumeSuspension(ctx, safety.ResumeRecord{ID: suspensionID, ResumedBy: objectids.UserID{}, Reason: reason})
 	if errors.Is(err, safety.ErrNotActive) {
 		return nil // an administrator resumed it first
 	}

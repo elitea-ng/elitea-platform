@@ -108,8 +108,8 @@ type Mandate struct {
 	TenantProjectID objectids.ProjectID
 	Kind            Kind
 	AgentBindingID  string
-	SubjectUserID   *int64  // nil for autonomous
-	DelegationID    *string // optional for delegated_background (#1117); nil for autonomous
+	SubjectUserID   *objectids.UserID // nil for autonomous
+	DelegationID    *string           // optional for delegated_background (#1117); nil for autonomous
 	OperationScopes []string
 	ResourceScopes  []string
 	NotBefore       time.Time
@@ -150,7 +150,7 @@ type Request struct {
 	TenantProjectID objectids.ProjectID
 	Kind            Kind
 	AgentBindingID  string
-	SubjectUserID   *int64
+	SubjectUserID   *objectids.UserID
 	DelegationID    *string
 	OperationScopes []string
 	ResourceScopes  []string
@@ -205,7 +205,7 @@ func New(id string, req Request, policy TTLPolicy, policyRevisionID, issuedBy st
 			return Mandate{}, fmt.Errorf("%w: an autonomous mandate names no subject user and no delegation", ErrInvalidMandate)
 		}
 	case KindDelegatedBackground:
-		if req.SubjectUserID == nil || *req.SubjectUserID <= 0 {
+		if req.SubjectUserID == nil || !req.SubjectUserID.Valid() {
 			return Mandate{}, fmt.Errorf("%w: a delegated_background mandate names its subject user", ErrInvalidMandate)
 		}
 	}

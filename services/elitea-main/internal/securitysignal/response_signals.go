@@ -47,7 +47,7 @@ type UserRestriction struct {
 	// start.
 	EndedBy string
 	// UserID is the restricted person.
-	UserID int64
+	UserID objectids.UserID
 	// ProjectID is the partition of the signal that caused the response.
 	ProjectID objectids.ProjectID
 	// CauseEventID is the event id of that signal.
@@ -71,7 +71,7 @@ var responseSignalNamespace = uuid.MustParse("6b1f9c2e-4a7d-5e30-9c8b-2d5e7f1a3b
 // DeriveUserRestrictedSignal answers the signal of one change; false for a
 // change that names no response, person, kind or phase.
 func DeriveUserRestrictedSignal(c UserRestriction) (Input, bool) {
-	if c.ResponseID <= 0 || c.UserID <= 0 {
+	if c.ResponseID <= 0 || !c.UserID.Valid() {
 		return Input{}, false
 	}
 	var disposition Disposition

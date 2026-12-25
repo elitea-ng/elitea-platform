@@ -69,7 +69,7 @@ type RecordReleaseRequest struct {
 	VersionID       objectids.ApplicationVersionID
 	SourceVersionID objectids.ApplicationVersionID
 	Name            string
-	ActorID         int64
+	ActorID         objectids.UserID
 }
 
 // RecordRelease snapshots the published version and points the
@@ -95,7 +95,7 @@ func (s *AgentReleases) RecordRelease(ctx context.Context, request RecordRelease
 // transaction (eliteacore.ReleaseRecorder): the release commits with the
 // publish or not at all. It binds the transaction to the project's schema
 // (a transaction-local search path) before it reads the version.
-func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error) {
+func (s *AgentReleases) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (int64, error) {
 	if s == nil {
 		return 0, errors.New("agent releases: no database")
 	}
@@ -592,7 +592,7 @@ func (s *AgentReleases) ReleaseDrifted(ctx context.Context, projectID objectids.
 // WithdrawVersions marks the releases of the unpublished versions withdrawn
 // and moves each affected application's published release to its newest
 // release still published, or removes it when none is.
-func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if s == nil || s.projects == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -607,7 +607,7 @@ func (s *AgentReleases) WithdrawVersions(ctx context.Context, projectID objectid
 // WithdrawVersionsTx is WithdrawVersions inside the unpublish handler's
 // own transaction (eliteacore.ReleaseRecorder): the withdrawal commits with
 // the revert to draft or not at all.
-func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if s == nil {
 		return errors.New("agent releases: no database")
 	}
@@ -618,7 +618,7 @@ func (s *AgentReleases) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, proje
 }
 
 // withdrawVersions is WithdrawVersions' body in the caller's transaction.
-func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func withdrawVersions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	rows, err := tx.Query(ctx, `
 UPDATE elitea_lifecycle.application_releases
 SET state = 'withdrawn', withdrawn_at = clock_timestamp(), withdrawn_by = $3
@@ -651,7 +651,7 @@ RETURNING application_id`, projectID, versionIDs, nullablePositive(actorID))
 // repointAfterWithdrawal keeps the published release pointing at a release
 // still published: the current one when it still is, else the newest one,
 // else none.
-func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64) error {
+func repointAfterWithdrawal(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID) error {
 	var headState string
 	err := tx.QueryRow(ctx, `
 SELECT r.state
@@ -816,7 +816,7 @@ type RollbackOutcome struct {
 // published release, and the target's toolkit pins must still match: a
 // drifted release is refused, so a rollback never leaves the agent unable
 // to run.
-func (s *AgentReleases) Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (RollbackOutcome, error) {
+func (s *AgentReleases) Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (RollbackOutcome, error) {
 	if s == nil || s.projects == nil {
 		return RollbackOutcome{}, errors.New("agent releases: no database")
 	}

@@ -49,7 +49,7 @@ type CurrentMemoryRecall struct {
 // turn whose `meta` is non-empty — stuffing memory text into `meta` would
 // silently kick every memory-bearing turn off that fast path.
 type CurrentMemoryRecallResolver interface {
-	ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, userInput string) (CurrentMemoryRecall, error)
+	ResolveCurrentMemoryRecall(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, userInput string) (CurrentMemoryRecall, error)
 	// RecordCurrentMemoryUsage is called AFTER a turn has been admitted
 	// (never before — see start.go/adhoc.go's own call sites), to stamp
 	// `{"memories_used": N}` onto the streaming response message's own
@@ -80,7 +80,7 @@ func (service *CurrentApplicationStartService) WithMemories(memories CurrentMemo
 // context for this one turn, not the turn itself.
 func (service *CurrentApplicationStartService) resolveCurrentMemoryRecall(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID objectids.UserID,
 	userInput string,
 ) CurrentMemoryRecall {
 	if service.memories == nil {

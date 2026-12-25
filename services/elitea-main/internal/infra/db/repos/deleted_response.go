@@ -122,7 +122,7 @@ ORDER BY answer.id DESC`, schema(projectID), pgx.Identifier{groupColumn}.Sanitiz
 				return fmt.Errorf("conversations: close the cards of a deleted answer: %w", err)
 			}
 		}
-		if err := closeApprovalPauses(ctx, tx, answer.ResponseID, ApprovalOutcomeCancelled, 0, approvalRunEndedReason); err != nil {
+		if err := closeApprovalPauses(ctx, tx, answer.ResponseID, ApprovalOutcomeCancelled, objectids.UserID{}, approvalRunEndedReason); err != nil {
 			return fmt.Errorf("conversations: close the approvals of a deleted answer: %w", err)
 		}
 	}

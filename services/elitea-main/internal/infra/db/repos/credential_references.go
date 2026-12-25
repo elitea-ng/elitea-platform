@@ -260,7 +260,7 @@ func (s *CredentialReferences) Transition(ctx context.Context, id string, action
 		return CredentialReferenceRecord{}, err
 	}
 	var next credentialgrant.ReferenceState
-	var activatedBy *int64
+	var activatedBy *objectids.UserID
 	if current.ActivatedBy != "" {
 		previous, _, err := CanonicalUserID(current.ActivatedBy)
 		if err != nil {
@@ -351,16 +351,16 @@ WHERE id = $1::uuid AND state = $6`,
 // CanonicalUserID parses an auth_core user id (a positive decimal int64)
 // and renders it canonically, so "007" and "7" are the same person to the
 // two-person rule. Anything else is ErrCredentialReferenceActor.
-func CanonicalUserID(value string) (int64, string, error) {
+func CanonicalUserID(value string) (objectids.UserID, string, error) {
 	value = strings.TrimSpace(value)
 	if value == "" || strings.HasPrefix(value, "+") {
-		return 0, "", ErrCredentialReferenceActor
+		return objectids.UserID{}, "", ErrCredentialReferenceActor
 	}
-	id, err := strconv.ParseInt(value, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, "", ErrCredentialReferenceActor
+	id, err := objectids.ParseUserID(value)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}, "", ErrCredentialReferenceActor
 	}
-	return id, strconv.FormatInt(id, 10), nil
+	return id, id.String(), nil
 }
 
 func mapCredentialReferenceWriteError(err error) error {

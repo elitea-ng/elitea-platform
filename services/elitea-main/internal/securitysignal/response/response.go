@@ -106,7 +106,7 @@ var (
 type Response struct {
 	ID             int64
 	Kind           string
-	TargetUserID   int64
+	TargetUserID   objectids.UserID
 	Cause          string
 	RuleID         string
 	CauseEventID   string

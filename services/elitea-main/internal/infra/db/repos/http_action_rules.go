@@ -171,7 +171,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPer
 // Create stores a new rule at revision 1. Creates of one project are
 // serialised by a transaction-scoped advisory lock, so the count check holds
 // under any concurrency: a project never exceeds MaxRulesPerProject.
-func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule httpaction.Rule) (HTTPActionRuleRecord, error) {
 	if err := checkHTTPActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
@@ -214,7 +214,7 @@ RETURNING `+httpActionRuleColumns,
 
 // Update replaces every field of the rule when its stored revision equals
 // expectedRevision, and moves the revision on by one.
-func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
 	if err := checkHTTPActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
@@ -258,15 +258,15 @@ RETURNING `+httpActionRuleColumns,
 	return updated, nil
 }
 
-func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, configurationID int32) error {
-	if !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
+func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, configurationID int32) error {
+	if !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	var (
 		kind   string
 		shared bool
-		author *int64
+		author *objectids.UserID
 	)
 	err := tx.QueryRow(ctx, `SELECT type, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2 FOR SHARE`,
 		configurationID, projectID).Scan(&kind, &shared, &author)
@@ -287,15 +287,15 @@ func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, proje
 	return nil
 }
 
-func checkHTTPActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *httpaction.Rule) error {
-	if !projectID.Valid() || actorID <= 0 {
+func checkHTTPActionRuleWrite(projectID objectids.ProjectID, actorID objectids.UserID, rule *httpaction.Rule) error {
+	if !projectID.Valid() || !actorID.Valid() {
 		return errors.New("http action rules: project and actor ids must be positive")
 	}
 	rule.Normalize()
 	return rule.Validate()
 }
 
-func insertHTTPActionRuleAudit(ctx context.Context, tx sqlExecutor, actorID int64, action string, rule httpaction.Rule) error {
+func insertHTTPActionRuleAudit(ctx context.Context, tx sqlExecutor, actorID objectids.UserID, action string, rule httpaction.Rule) error {
 	body, err := json.Marshal(rule)
 	if err != nil {
 		return err

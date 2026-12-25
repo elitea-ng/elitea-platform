@@ -139,7 +139,7 @@ RETURNING tenant_project_id, application_id`, now, lapseTo, agentlifecycle.Reaso
 			reason = agentlifecycle.ReasonLapseSuspend
 		}
 		for _, key := range lapsed {
-			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, 0,
+			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, objectids.UserID{},
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonRecertifyByPassed, reason)); err != nil {
 				return err
 			}
@@ -212,7 +212,7 @@ func (s *AgentLifecycle) moveRows(ctx context.Context, statement string, args []
 			return err
 		}
 		for _, key := range keys {
-			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, action, 0, "agent", agentRef(key.applicationID), reason)); err != nil {
+			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, action, objectids.UserID{}, "agent", agentRef(key.applicationID), reason)); err != nil {
 				return err
 			}
 		}
@@ -295,7 +295,7 @@ WHERE tenant_project_id = $1 AND application_id = $2 AND certification_state = '
 				return err
 			}
 			due++
-			return s.append(ctx, tx, lifecycleEvent(c.key.projectID, agentlifecycle.ActionCertificationDue, 0,
+			return s.append(ctx, tx, lifecycleEvent(c.key.projectID, agentlifecycle.ActionCertificationDue, objectids.UserID{},
 				"agent", agentRef(c.key.applicationID), reason))
 		})
 		if err != nil {
@@ -322,7 +322,7 @@ ORDER BY id LIMIT 1`, key.projectID, agentRef(key.applicationID)).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("agent lifecycle: read the active suspension of agent %s: %w", key.applicationID, err)
 		}
-		if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, 0,
+		if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, objectids.UserID{},
 			"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseSuspend,
 			"suspension:"+strconv.FormatInt(id, 10))); err != nil {
 			return err
@@ -366,7 +366,7 @@ WHERE registry.certification_state = 'suspended'
 			if err != nil {
 				return err
 			}
-			return s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, 0,
+			return s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationSuspended, objectids.UserID{},
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseSuspend,
 				"suspension:"+strconv.FormatInt(created.ID, 10)))
 		})
@@ -427,8 +427,8 @@ RETURNING id`, key.projectID, agentRef(key.applicationID),
 				return fmt.Errorf("agent lifecycle: resume a certification suspension: %w", err)
 			}
 			resumed = append(resumed, id)
-			signalSuspensionEnds(ctx, tx, []int64{id}, 0)
-			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, 0,
+			signalSuspensionEnds(ctx, tx, []int64{id}, objectids.UserID{})
+			if err := s.append(ctx, tx, lifecycleEvent(key.projectID, agentlifecycle.ActionCertificationLapsed, objectids.UserID{},
 				"agent", agentRef(key.applicationID), agentlifecycle.ReasonLapseWarn,
 				"suspension_resumed:"+strconv.FormatInt(id, 10))); err != nil {
 				return err

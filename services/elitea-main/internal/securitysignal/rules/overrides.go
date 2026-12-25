@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -96,7 +97,7 @@ type StoredOverride struct {
 	// until an administrator binds one.
 	Responses Responses
 	// UpdatedBy is the author's user id; nil once the account is deleted.
-	UpdatedBy *int64
+	UpdatedBy *objectids.UserID
 	UpdatedAt time.Time
 }
 

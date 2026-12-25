@@ -7,7 +7,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -25,12 +24,12 @@ const (
 
 type CurrentRegenerationResolveRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentRegenerationResolveRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		!validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentStart
 	}
@@ -74,7 +73,7 @@ type CurrentRegenerationResolver interface {
 
 type CurrentRegenerationRequest struct {
 	ProjectID              objectids.ProjectID
-	ActorUserID            int64
+	ActorUserID            objectids.UserID
 	ConversationUUID       string
 	QuestionID             string
 	ResponseMessageID      string
@@ -129,7 +128,7 @@ func (edit CurrentRegenerationEdit) Validate() error {
 }
 
 func (request CurrentRegenerationRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		request.RequestedParticipantID < 0 ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
@@ -146,7 +145,7 @@ func (request CurrentRegenerationRequest) Validate() error {
 // ownership and reply-edge recheck in the admission transaction.
 type CurrentRegenerateTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
 	TargetParticipantID  int64
 	Kind                 CurrentRegenerationKind
@@ -166,7 +165,7 @@ type CurrentRegenerateTurn struct {
 }
 
 func (turn CurrentRegenerateTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.ResponseMessageID) || !validUUID(turn.ExecutionGeneration) {
 		return ErrInvalidCurrentAgentStart
@@ -236,7 +235,6 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 		target.ConversationUUID != request.ConversationUUID ||
 		target.QuestionID != request.QuestionID ||
 		(request.RequestedParticipantID > 0 && target.TargetParticipantID != request.RequestedParticipantID) ||
-		request.ActorUserID > math.MaxInt32 ||
 		target.TargetParticipantID > math.MaxInt32 {
 		return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
 	}
@@ -246,7 +244,7 @@ func (service *CurrentApplicationStartService) regenerateCurrentAgent(
 		return CurrentApplicationStartOutcome{}, err
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: projectID, ResourceProjectID: projectID,

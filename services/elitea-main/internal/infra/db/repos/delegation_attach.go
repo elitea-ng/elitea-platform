@@ -48,7 +48,7 @@ type DelegationAttach struct {
 	// pipeline child, and an agent tool otherwise.
 	Pipeline bool
 	// Actor is the person who attached. Without one no grant is proposed.
-	Actor int64
+	Actor objectids.UserID
 }
 
 func (a DelegationAttach) edge() dg.Edge {
@@ -64,7 +64,7 @@ func (a DelegationAttach) edge() dg.Edge {
 // host, no data class), and an edge that already has an active grant keeps
 // it: the drift of a new callee version is the drift check's business.
 func (s *DelegationGrants) AttachTx(ctx context.Context, tx pgx.Tx, attach DelegationAttach) error {
-	if s == nil || s.callees == nil || attach.Actor <= 0 {
+	if s == nil || s.callees == nil || !attach.Actor.Valid() {
 		return nil
 	}
 	callee, err := s.callees.Snapshot(ctx, attach.ProjectID, attach.CalleeID, attach.CalleeVersionID)

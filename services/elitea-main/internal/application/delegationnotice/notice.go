@@ -198,7 +198,7 @@ type Review struct {
 type Reviewer interface {
 	// DelegationReview answers for the user in the project and the calling
 	// agent (the zero id when the caller has no saved identity).
-	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID int64, callerID objectids.ApplicationID) (Review, error)
+	DelegationReview(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, callerID objectids.ApplicationID) (Review, error)
 }
 
 // Stamp returns the notice as a viewer is served it: `can_review`, and the
@@ -237,7 +237,7 @@ func CallerOf(notice map[string]any) objectids.ApplicationID {
 // StampFrame stamps the notice of one served node event. It answers the frame
 // unchanged when it carries none (or cannot be read), so the stream never
 // fails on a display decoration.
-func StampFrame(ctx context.Context, data []byte, projectID objectids.ProjectID, userID int64, reviewer Reviewer) []byte {
+func StampFrame(ctx context.Context, data []byte, projectID objectids.ProjectID, userID objectids.UserID, reviewer Reviewer) []byte {
 	if reviewer == nil || !bytes.Contains(data, FrameMarker) {
 		return data
 	}
@@ -299,7 +299,7 @@ func nameCaller(notice map[string]any, name string) {
 // map it was given is never modified: it may be shared with a cache, and
 // another viewer's stamp must not leak into it. It returns meta itself when
 // there is nothing to stamp.
-func StampMeta(ctx context.Context, meta map[string]any, projectID objectids.ProjectID, userID int64, reviewer Reviewer) map[string]any {
+func StampMeta(ctx context.Context, meta map[string]any, projectID objectids.ProjectID, userID objectids.UserID, reviewer Reviewer) map[string]any {
 	if reviewer == nil {
 		return meta
 	}

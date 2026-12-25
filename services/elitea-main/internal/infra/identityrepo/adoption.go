@@ -71,7 +71,7 @@ func AdoptionGuard(userID string, patternsParam, adoptParam int) string {
 func accountAdoptable(ctx context.Context, tx pgx.Tx, userID objectids.UserID, adoptSCIMUsers bool) (bool, error) {
 	var adoptable bool
 	err := tx.QueryRow(ctx,
-		`SELECT `+AdoptionGuard("$1::integer", 2, 3),
+		`SELECT `+AdoptionGuard("$1::uuid", 2, 3),
 		userID, FederatedRefPatterns(), adoptSCIMUsers,
 	).Scan(&adoptable)
 	if err != nil {

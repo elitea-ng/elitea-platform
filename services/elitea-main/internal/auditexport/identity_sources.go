@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -128,7 +129,7 @@ type PostgresSubjects struct {
 func NewPostgresSubjects(db TxBeginner) *PostgresSubjects { return &PostgresSubjects{DB: db} }
 
 // Surrogates implements SubjectResolver.
-func (p *PostgresSubjects) Surrogates(ctx context.Context, userIDs []int64) (map[int64]string, error) {
+func (p *PostgresSubjects) Surrogates(ctx context.Context, userIDs []objectids.UserID) (map[int64]string, error) {
 	out := make(map[int64]string, len(userIDs))
 	if len(userIDs) == 0 {
 		return out, nil

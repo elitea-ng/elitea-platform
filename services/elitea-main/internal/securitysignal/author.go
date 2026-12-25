@@ -39,13 +39,13 @@ import (
 // author (no such record, or one with no person behind it). An error is a
 // database failure.
 type AuthorResolver interface {
-	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID int64, ok bool, err error)
+	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID objectids.UserID, ok bool, err error)
 }
 
 // AccountResolver resolves the identifier a sign-in attempt named to an
 // existing account. ok false: no account matched (or more than one did).
 type AccountResolver interface {
-	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID int64, ok bool, err error)
+	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID objectids.UserID, ok bool, err error)
 }
 
 // tenantAuthorResolver reads one statement in the project's tenant schema;
@@ -176,7 +176,7 @@ func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, ident
 // resolveAuthor runs one resolver under a savepoint, so a failing read
 // leaves the caller's transaction usable. A project with no tenant schema,
 // or a schema without the table, has no record of the author.
-func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
+func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
 	var (
 		id int64
 		ok bool
@@ -187,17 +187,17 @@ func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID o
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }
 
 // resolveAccount runs the account resolver under a savepoint. A missing
 // account table matches nobody.
-func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (int64, bool, error) {
+func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (objectids.UserID, bool, error) {
 	var (
 		id int64
 		ok bool
@@ -208,10 +208,10 @@ func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifie
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }

@@ -3,8 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -155,7 +153,7 @@ type RuntimeSkillSink interface {
 	UpsertRuntimeSkillByName(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		name string,
 		description string,
 		instructions string,
@@ -262,9 +260,9 @@ func (service *RuntimeEntityBuilderService) WriteSkill(
 	if err != nil {
 		return RuntimeSkillWriteContext{}, err
 	}
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 ||
-		strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() ||
+		actorID.String() != authorization.ActorID {
 		return RuntimeSkillWriteContext{}, runtimeContextUnavailable(runtimeContextStageExecutionActor)
 	}
 	projectID := authorization.ResourceProjectID

@@ -13,13 +13,13 @@ import (
 // id is a random v4 GUID and never has these bytes.
 
 // userRowID is the toolkit column value of one user's memory_user row.
-func userRowID(userID int64) objectids.ToolkitID {
+func userRowID(userID objectids.UserID) objectids.ToolkitID {
 	var id objectids.ToolkitID
 	binary.BigEndian.PutUint64(id[8:], uint64(userID))
 	return id
 }
 
 // userOfRowID is the user number a memory_user row holds.
-func userOfRowID(id objectids.ToolkitID) int64 {
+func userOfRowID(id objectids.ToolkitID) objectids.UserID {
 	return int64(binary.BigEndian.Uint64(id[8:]))
 }

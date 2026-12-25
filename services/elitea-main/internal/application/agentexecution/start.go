@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -81,7 +79,7 @@ var (
 // elitea_runtime execution/outbox state.
 type CurrentApplicationTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
 	TargetParticipantID  int64
 	ApplicationID        objectids.ApplicationID
@@ -120,7 +118,7 @@ type CurrentApplicationTurn struct {
 }
 
 func (turn CurrentApplicationTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID <= 0 ||
 		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
@@ -199,7 +197,7 @@ type admissionSubmitter interface {
 
 type CurrentApplicationStartRequest struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
 	TargetParticipantID int64
 	QuestionID          string
@@ -226,7 +224,7 @@ type CurrentApplicationStartRequest struct {
 	// They do NOT reach the model: a mention is a notification, not context,
 	// and the runtime input is unchanged by one. What they reach is
 	// `notifyMentionedUsers`, after admission.
-	MentionedUserIDs []int64
+	MentionedUserIDs []objectids.UserID
 	// MentionsEveryone is the composer's `@everyone`. The ids it sends
 	// alongside are the CLIENT's view of who that is; membership is
 	// re-resolved server-side, so a stale or tampered client cannot notify
@@ -303,7 +301,7 @@ type CurrentApplicationStartRequest struct {
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || request.TargetParticipantID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID <= 0 ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
@@ -465,8 +463,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	if request.ActorUserID > math.MaxInt32 ||
-		!target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
+	if !target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
 		!validJSONArray(target.Variables) || !validJSONObject(target.VersionDetails) ||
 		!validJSONArray(target.ChatHistory) ||
 		(len(target.InternalTools) != 0 && !validJSONArray(target.InternalTools)) {
@@ -482,7 +479,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID:      request.ProjectID,
-			ActorUserID:    int32(request.ActorUserID),
+			ActorUserID:    request.ActorUserID,
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
 			Delegated:      request.DelegatedChild || target.DelegatedChild,
@@ -627,7 +624,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		currentTurn.QuestionCause = turntaking.CauseHeartbeat
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Floor:      floor.admission(request),
 		Unattended: chain,

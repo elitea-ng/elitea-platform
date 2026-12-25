@@ -70,7 +70,7 @@ func evalSchemaOf(projectID objectids.ProjectID) (string, error) {
 // mapping, and the agent's participant and its mapping, whose
 // `entity_settings.version_id` pins the version the run scores.
 func (s *EvalRuntimeStore) PrepareConversation(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string,
 ) (string, int64, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {

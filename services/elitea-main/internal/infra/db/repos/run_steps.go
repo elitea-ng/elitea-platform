@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -115,14 +116,14 @@ func (s *RunSteps) RunContext(ctx context.Context, executionID string, generatio
 	}
 	run.RunID, run.Generation = executionID, int64(generation)
 	run.ApplicationID, run.ReleaseID, run.DefinitionDigest = applicationID, releaseID, digest
-	if user, err := strconv.ParseInt(actorID, 10, 64); err == nil && user > 0 {
+	if user, err := objectids.ParseUserID(actorID); err == nil && user.Valid() {
 		run.ActorUserID = &user
 	}
 	switch {
 	case binding != nil:
 		run.Actor = "agent:" + *binding
 	case run.ActorUserID != nil:
-		run.Actor = "user:" + strconv.FormatInt(*run.ActorUserID, 10)
+		run.Actor = userref.Ref(*run.ActorUserID)
 	default:
 		run.Actor = "user:" + truncateEvidence(actorID, 200)
 	}
@@ -531,7 +532,7 @@ type RunHead struct {
 	RunID            string
 	ProjectID        objectids.ProjectID
 	ApplicationID    *objectids.ApplicationID
-	ActorUserID      *int64
+	ActorUserID      *objectids.UserID
 	ConversationUUID string
 	MessageID        string
 	LastSeq          int64
@@ -881,7 +882,7 @@ SELECT run_id, coalesce(message_id, ''), last_seq, created_at, updated_at, ancho
 // RecordContentRead writes the centry.audit_events row of one evidence
 // content read (who read which run's content), synchronously: a read the
 // trail cannot record is refused by the caller.
-func (s *RunSteps) RecordContentRead(ctx context.Context, userID int64, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error {
+func (s *RunSteps) RecordContentRead(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, runID, stepID string, side runevidence.Side, route string) error {
 	name := truncateEvidence(runID+"/"+stepID+"/"+string(side), 256)
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
@@ -897,7 +898,7 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'GET run step content', 'GET', $3, 200
 // reference (ADR-0058 E7.1b): who read which side of which step, through
 // which route, for which signal, and (central route) the reason code.
 type ReferenceRead struct {
-	UserID        int64
+	UserID        objectids.UserID
 	ProjectID     objectids.ProjectID
 	RunID, StepID string
 	Side          runevidence.Side
@@ -941,7 +942,7 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'POST resolve evidence reference', 'PO
 			Action:       "evidence.reference.resolved",
 			Effect:       securityaudit.EffectAllow,
 			Reasons:      []string{"reason:" + read.ReasonCode, "side:" + string(read.Side), "step:" + read.StepID},
-			PrincipalRef: "user:" + strconv.FormatInt(read.UserID, 10),
+			PrincipalRef: userref.Ref(read.UserID),
 			ResourceType: "security_signal",
 			ResourceID:   strconv.FormatInt(read.SignalID, 10),
 			ExecutionID:  truncateEvidence(read.RunID, 256),

@@ -441,7 +441,7 @@ func (b *Broker) ensureSession(ctx context.Context, sc *securitycontextView, req
 	case facts.mandate != nil:
 		m := facts.mandate
 		admission.Profile, admission.MandateID = agentidentity.ProfileAutonomousAttributed, m.ID
-		if m.Kind == mandate.KindDelegatedBackground && facts.request.Subject.UserID > 0 {
+		if m.Kind == mandate.KindDelegatedBackground && facts.request.Subject.UserID.Valid() {
 			admission.Evidence = agentidentity.AssertedUserEvidence{
 				Issuer: assertedIssuer, Subject: facts.request.Subject.PrincipalRef, MandateID: m.ID,
 			}

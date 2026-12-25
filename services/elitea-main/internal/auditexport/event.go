@@ -307,18 +307,18 @@ type SecurityAuditDetails struct {
 
 // ElevationDetails is details.elevation of an admin.elevation event.
 type ElevationDetails struct {
-	Action       string `json:"action"`
-	Source       string `json:"source"`
-	ElevationID  string `json:"elevation_id,omitempty"`
-	UserID       int64  `json:"user_id,omitempty"`
-	Level        string `json:"level,omitempty"`
-	Path         string `json:"path,omitempty"`
-	ReasonCode   string `json:"reason_code,omitempty"`
-	ExpiresAt    string `json:"expires_at,omitempty"`
-	EndReason    string `json:"end_reason,omitempty"`
-	NoteID       string `json:"note_id,omitempty"`
-	NoteLength   *int   `json:"note_length,omitempty"`
-	CredentialID string `json:"credential_id,omitempty"`
+	Action       string           `json:"action"`
+	Source       string           `json:"source"`
+	ElevationID  string           `json:"elevation_id,omitempty"`
+	UserID       objectids.UserID `json:"user_id,omitzero"`
+	Level        string           `json:"level,omitempty"`
+	Path         string           `json:"path,omitempty"`
+	ReasonCode   string           `json:"reason_code,omitempty"`
+	ExpiresAt    string           `json:"expires_at,omitempty"`
+	EndReason    string           `json:"end_reason,omitempty"`
+	NoteID       string           `json:"note_id,omitempty"`
+	NoteLength   *int             `json:"note_length,omitempty"`
+	CredentialID string           `json:"credential_id,omitempty"`
 }
 
 // AccessChangeDetails is details.access of an admin.access.changed event.
@@ -523,7 +523,7 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 type AuditRow struct {
 	ID        int64
 	Timestamp time.Time
-	UserID    *int64
+	UserID    *objectids.UserID
 	// UserEmail is the stored copy of rows written before shared 0336
 	// (ADR-0058 E11.1b); ActorLabel the label of a caller that is not a
 	// user, from 0336 on. Only a row with no user id exports either, as its
@@ -595,7 +595,7 @@ func FromAuditRow(row AuditRow) Event {
 	}
 	switch {
 	case row.UserID != nil:
-		actor.Type, actor.ID = "user", strconv.FormatInt(*row.UserID, 10)
+		actor.Type, actor.ID = "user", row.UserID.String()
 	case row.EventType == "schedule" || row.EventType == "admin_task":
 		actor.Type, actor.ID = "system", row.EventType
 	}

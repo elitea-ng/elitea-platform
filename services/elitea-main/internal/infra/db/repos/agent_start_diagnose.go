@@ -85,7 +85,7 @@ SELECT CASE
             JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
             JOIN chat_participants AS p
               ON p.id = m.participant_id AND p.entity_name = 'user'
-             AND p.entity_meta ->> 'id' = $2::bigint::text
+             AND p.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'conversation_missing'
     WHEN NOT EXISTS (SELECT 1 FROM target)
         THEN 'agent_not_in_conversation'
@@ -180,7 +180,7 @@ SELECT CASE
               WHERE ctx.id = i.id
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
-                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'user_id' = $2::uuid::text
                 AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
@@ -200,7 +200,7 @@ func currentApplicationTurnRefusal(
 	ctx context.Context,
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	targetParticipantID int32,
 	projectID objectids.ProjectID,
 	catalogueProjectID objectids.ProjectID,
@@ -233,7 +233,7 @@ SELECT CASE
             JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
             JOIN chat_participants AS p
               ON p.id = m.participant_id AND p.entity_name = 'user'
-             AND p.entity_meta ->> 'id' = $2::bigint::text
+             AND p.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'conversation_missing'
     WHEN $3::integer <> 0 AND EXISTS (
         SELECT 1
@@ -344,7 +344,7 @@ SELECT CASE
               WHERE ctx.id = i.id
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
-                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'user_id' = $2::uuid::text
                 AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
@@ -366,7 +366,7 @@ SELECT CASE
             JOIN chat_participant_mapping AS am ON am.conversation_id = r.conversation_id
             JOIN chat_participants AS ap
               ON ap.id = am.participant_id AND ap.entity_name = 'user'
-             AND ap.entity_meta ->> 'id' = $2::bigint::text
+             AND ap.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'response_missing'
     WHEN NOT EXISTS (
         SELECT 1
@@ -394,8 +394,8 @@ SELECT CASE
         JOIN chat_conversations AS c ON c.id = r.conversation_id
         JOIN chat_message_group AS q ON q.id = r.reply_to_id
         JOIN chat_participants AS qp ON qp.id = q.author_participant_id
-        WHERE c.author_id = $2::bigint
-           OR qp.entity_meta ->> 'id' = $2::bigint::text
+        WHERE c.author_id = $2::uuid
+           OR qp.entity_meta ->> 'id' = $2::uuid::text
     ) THEN 'regeneration_actor_mismatch'
     WHEN EXISTS (
         SELECT 1
@@ -427,7 +427,7 @@ func diagnoseAdhocNoRow(
 	ctx context.Context,
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	targetParticipantID int32,
 	projectID objectids.ProjectID,
 	questionID pgtype.UUID,
@@ -448,7 +448,7 @@ func diagnoseRegenerationNoRow(
 	ctx context.Context,
 	tx sqlExecutor,
 	responseMessageID pgtype.UUID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	projectID objectids.ProjectID,
 ) error {
 	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {

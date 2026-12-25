@@ -23,7 +23,6 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -81,11 +80,11 @@ func deleteRunApprovals(ctx context.Context, tx ApprovalLedgerExecer, runID stri
 // erases them once the last such hold is released
 // (EraseReleasedApprovalActors). One statement covers every person. It
 // returns the number of rows erased.
-func EraseApprovalActors(ctx context.Context, tx ApprovalLedgerExecer, userIDs []int64) (int64, error) {
+func EraseApprovalActors(ctx context.Context, tx ApprovalLedgerExecer, userIDs []objectids.UserID) (int64, error) {
 	ids := make([]string, 0, len(userIDs))
 	for _, id := range userIDs {
-		if id > 0 {
-			ids = append(ids, strconv.FormatInt(id, 10))
+		if id.Valid() {
+			ids = append(ids, id.String())
 		}
 	}
 	if len(ids) == 0 {

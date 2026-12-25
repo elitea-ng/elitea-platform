@@ -122,7 +122,7 @@ type Refusal struct {
 	// UserID is the number the signal pipeline (internal/securitysignal) still
 	// reads. A GUID user has none: nobody sets it, and the pipeline moves to
 	// UserGUID with the monitoring story (#4678).
-	UserID int64
+	UserID objectids.UserID
 	// UserGUID is the authenticated caller (the zero id when the request has none).
 	UserGUID objectids.UserID
 	// Route is the matched route template (chi's RoutePattern), never the

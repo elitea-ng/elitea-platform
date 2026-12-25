@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -77,7 +76,7 @@ type VectorClaimTokenMinted struct {
 	// (another capability, an actor that is not a user id, a passed deadline).
 	Minted    bool
 	ProjectID objectids.ProjectID
-	ActorID   int64
+	ActorID   objectids.UserID
 	Sources   []string
 	ExpiresAt time.Time
 }
@@ -85,7 +84,7 @@ type VectorClaimTokenMinted struct {
 // VectorClaimTokenFacts is what introspection answers for a live token.
 type VectorClaimTokenFacts struct {
 	ProjectID objectids.ProjectID
-	ActorID   int64
+	ActorID   objectids.UserID
 	Sources   []string
 	ExpiresAt time.Time
 	// PersonalMemoryAllowed is decided at THIS introspection, from the claim's
@@ -225,8 +224,8 @@ LEFT JOIN minted ON true`,
 	if project == nil || actor == nil || expiresAt == nil {
 		return VectorClaimTokenMinted{}, nil
 	}
-	actorID, err := strconv.ParseInt(*actor, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, err := objectids.ParseUserID(*actor)
+	if err != nil || !actorID.Valid() {
 		return VectorClaimTokenMinted{}, fmt.Errorf("mint vector claim token: actor %q is not a user id", *actor)
 	}
 	return VectorClaimTokenMinted{
@@ -359,8 +358,8 @@ WHERE t.token_sha256 = $1
 	if err != nil {
 		return VectorClaimTokenFacts{}, fmt.Errorf("read vector claim token facts: %w", err)
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 || !project.Valid() {
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() || !project.Valid() {
 		return VectorClaimTokenFacts{}, ErrVectorClaimTokenFactsNotFound
 	}
 	facts := VectorClaimTokenFacts{

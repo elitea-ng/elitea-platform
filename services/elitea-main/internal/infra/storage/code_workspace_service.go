@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
-	"math"
 	"sort"
 	"time"
 
@@ -84,7 +83,7 @@ func CodeWorkspaceToolkitReferenceSHA256(toolkit toolkitexecution.CurrentMCPTool
 
 func (s *CodeWorkspaceService) requestKey(visit OriginalCodeVisit, job CodePreparedRequest) (CodeWorkspaceReceiptKey, CodeWorkspaceSelection, error) {
 	empty := CodeWorkspaceReceiptKey{}
-	if s == nil || visit.Reference.Validate() != nil || visit.ExecutionID == "" || visit.OriginalGeneration == 0 || !visit.ResourceProjectID.Valid() || visit.ActorID <= 0 || visit.ActorID > math.MaxInt32 || visit.TenantID == "" || !workspaceHex(visit.ActivationID, 64) || job.Workspace != nil {
+	if s == nil || visit.Reference.Validate() != nil || visit.ExecutionID == "" || visit.OriginalGeneration == 0 || !visit.ResourceProjectID.Valid() || !visit.ActorID.Valid() || visit.TenantID == "" || !workspaceHex(visit.ActivationID, 64) || job.Workspace != nil {
 		return empty, CodeWorkspaceSelection{}, ErrContentUnauthorized
 	}
 	if job.Language != visit.Language || workspaceContentSHA256([]byte(job.Source)) != visit.SourceSHA256 || workspaceContentSHA256(job.Input) != visit.InputSHA256 || job.ImageDigest != visit.ImageDigest || job.PolicyRevision != visit.PolicyRevision || job.TimeoutSeconds != visit.TimeoutSeconds {
@@ -159,7 +158,7 @@ func (s *CodeWorkspaceService) Resolve(ctx context.Context, claim ContentClaim, 
 	if err != nil {
 		return nil, err
 	}
-	project, actor := visit.ResourceProjectID, int32(visit.ActorID)
+	project, actor := visit.ResourceProjectID, visit.ActorID
 	toolkit, found, err := s.toolkits.GetCurrentMCPToolkit(ctx, project, actor, selection.ToolkitID)
 	if err != nil {
 		return nil, ErrCodeWorkspaceUnavailable

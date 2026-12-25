@@ -115,7 +115,7 @@ WHERE response.uuid = $1::uuid
       JOIN chat_participants AS caller
         ON caller.id = caller_mapping.participant_id
        AND caller.entity_name = 'user'
-       AND caller.entity_meta ->> 'id' = $3::bigint::text
+       AND caller.entity_meta ->> 'id' = $3::uuid::text
       WHERE caller_mapping.conversation_id = conversation.id
   )
 FOR SHARE OF job`
@@ -384,7 +384,7 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
       JOIN chat_participants AS caller
         ON caller.id = caller_mapping.participant_id
        AND caller.entity_name = 'user'
-       AND caller.entity_meta ->> 'id' = $3::bigint::text
+       AND caller.entity_meta ->> 'id' = $3::uuid::text
       WHERE caller_mapping.conversation_id = response.conversation_id
   )
 ORDER BY (message.state IN ('pending', 'claimed')) DESC, message.queue_order DESC
@@ -624,7 +624,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 type pendingSteering struct {
 	id                string
 	responseMessageID string
-	authorUserID      int64
+	authorUserID      objectids.UserID
 	targetCallID      string
 	content           string
 	revision          int32
@@ -749,7 +749,7 @@ WITH turn AS MATERIALIZED (
               ON author_mapping.participant_id = author.id
              AND author_mapping.conversation_id = question.conversation_id
             WHERE author.entity_name = 'user'
-              AND author.entity_meta ->> 'id' = $3::bigint::text
+              AND author.entity_meta ->> 'id' = $3::uuid::text
             ORDER BY author.id
             LIMIT 1) AS author_participant_id
     FROM chat_message_group AS response
@@ -939,7 +939,7 @@ WITH turn AS MATERIALIZED (
     FROM chat_message_group AS response
     JOIN chat_participants AS author
       ON author.entity_name = 'user'
-     AND author.entity_meta ->> 'id' = $2::bigint::text
+     AND author.entity_meta ->> 'id' = $2::uuid::text
     JOIN chat_participant_mapping AS author_mapping
       ON author_mapping.participant_id = author.id
      AND author_mapping.conversation_id = response.conversation_id

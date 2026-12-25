@@ -211,7 +211,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 		!candidate.ProjectID.Valid() ||
 		!candidate.ToolkitID.Valid() ||
 		candidate.IndexMetaID == "" ||
-		(candidate.ScheduleUserID != -1 && candidate.ScheduleUserID <= 0) ||
+		(candidate.ScheduleUserID != -1 && !candidate.ScheduleUserID.Valid()) ||
 		at.IsZero() {
 		return false, indexscheduleapp.ErrInvalidRequest
 	}
@@ -259,7 +259,7 @@ func (catalog *CurrentIndexScheduleCatalog) MarkLastRun(
 			if !ok {
 				return nil
 			}
-			key := strconv.FormatInt(candidate.ScheduleUserID, 10)
+			key := candidate.ScheduleUserID.String()
 			rawSchedule, exists := schedules[key]
 			if !exists {
 				return nil
@@ -328,11 +328,11 @@ func currentToolkitScheduleCandidates(
 			continue
 		}
 		for _, userKey := range sortedScheduleKeys(schedules) {
-			userID, parseErr := strconv.ParseInt(userKey, 10, 64)
+			userID, parseErr := objectids.ParseUserID(userKey)
 			schedule, scheduleErr := decodeCurrentStoredSchedule(schedules[userKey])
-			if parseErr != nil || (userID != -1 && userID <= 0) ||
+			if parseErr != nil || (userID != -1 && !userID.Valid()) ||
 				scheduleErr != nil {
-				userID = 0
+				userID = objectids.UserID{}
 				schedule = indexscheduleapp.Schedule{}
 			}
 			result = append(result, indexscheduleapp.Candidate{

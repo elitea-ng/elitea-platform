@@ -83,7 +83,7 @@ type Event struct {
 
 	// UserID is the number of the person of a row written before the switch;
 	// nothing writes it after.
-	UserID *int64
+	UserID *objectids.UserID
 	// UserGUID is the person of the row (ADR-0068). A row with a person is
 	// written to user_guid and leaves the old number column empty.
 	UserGUID *objectids.UserID

@@ -29,7 +29,7 @@ type ReleaseGate interface {
 	// Override records that a governance role holder accepted a failed
 	// gate, with the reason (1 to MaxOverrideReason characters). The caller
 	// checks the role and writes agent.change.gate_overridden.
-	Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error
+	Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error
 	// RegressedSince answers the id of a scheduled re-evaluation of the
 	// agent's published release, created at or after since, that failed
 	// and was not overridden; 0 when there is none.

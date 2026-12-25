@@ -57,7 +57,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 	if actor > math.MaxInt32 {
 		return nil, unsupportedStart("original source actor id is out of range")
 	}
-	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, project, int32(actor))
+	runtime, err := restoreOriginalApplicationHandles(verified.PreRedemptionVersion, original.ApplicationTools, project, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func (service *CurrentApplicationStartService) restoreContinuationSource(ctx con
 // Rehydrate exactly the registry materialized for the original saved handles.
 // Matching uses application/version and the whole frozen handle, never a name
 // lookup. All non-application source fields remain from the raw capture.
-func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project objectids.ProjectID, actor int32) (json.RawMessage, error) {
+func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, project objectids.ProjectID, actor objectids.UserID) (json.RawMessage, error) {
 	if len(admittedTools) == 0 || len(admittedTools) > 8388608 || !validJSONArray(admittedTools) {
 		return nil, unsupportedStart("original admitted application handles are empty, oversized or not an array")
 	}
@@ -159,7 +159,7 @@ func restoreOriginalApplicationHandles(source, admittedTools json.RawMessage, pr
 	return encoded, nil
 }
 
-func originalApplicationHandle(tool map[string]any, project objectids.ProjectID, actor int32) (map[string]any, bool) {
+func originalApplicationHandle(tool map[string]any, project objectids.ProjectID, actor objectids.UserID) (map[string]any, bool) {
 	if tool["id"] == nil {
 		return freezeCurrentAdhocApplicationReference(tool, project, actor)
 	}

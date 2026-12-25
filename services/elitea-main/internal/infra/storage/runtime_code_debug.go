@@ -50,7 +50,7 @@ type CodeDebugArtifactReference struct {
 type CodeDebugAuthorization struct {
 	TenantID     string
 	ProjectID    objectids.ProjectID
-	ActorID      int64
+	ActorID      objectids.UserID
 	Language     string
 	ClaimAttempt uint64
 	LeaseEpoch   uint64

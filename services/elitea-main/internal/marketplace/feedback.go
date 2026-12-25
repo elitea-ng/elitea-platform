@@ -119,7 +119,7 @@ func isUniqueViolation(err error) bool {
 }
 
 // recordEvent adds a row to the audit trail of the item.
-func recordEvent(ctx context.Context, db DB, feedbackID, listingID int64, action string, actor int64, reason string) error {
+func recordEvent(ctx context.Context, db DB, feedbackID, listingID int64, action string, actor objectids.UserID, reason string) error {
 	if _, err := db.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_feedback_events (feedback_id, listing_id, action, actor_user_id, reason)
 VALUES ($1, $2, $3, $4, $5)`, feedbackID, listingID, action, actor, clamp(strings.TrimSpace(reason), MaxReason)); err != nil {
@@ -200,8 +200,8 @@ func containsID(ids []objectids.ObjectID, id objectids.ObjectID) bool {
 }
 
 // listingOrigin reads who published the listing and from which project.
-func listingOrigin(ctx context.Context, db DB, listingID int64) (*int64, objectids.ProjectID, error) {
-	var publisher *int64
+func listingOrigin(ctx context.Context, db DB, listingID int64) (*objectids.UserID, objectids.ProjectID, error) {
+	var publisher *objectids.UserID
 	var source objectids.ProjectID
 	err := db.QueryRow(ctx, `SELECT publisher_id, source_project_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&publisher, &source)
@@ -223,7 +223,7 @@ type ReviewInput struct {
 	// ProjectID is the project the person reviews from. It must have hired the
 	// listing.
 	ProjectID objectids.ProjectID
-	UserID    int64
+	UserID    objectids.UserID
 	Rating    int
 	Body      string
 }
@@ -239,7 +239,7 @@ func SaveReview(ctx context.Context, db TxDB, in ReviewInput) (int64, bool, erro
 	if len([]rune(body)) > MaxReviewBody {
 		return 0, false, &ParamError{Param: "body", Message: fmt.Sprintf("must be at most %d characters", MaxReviewBody)}
 	}
-	if in.UserID <= 0 || !in.ProjectID.Valid() || in.ListingID <= 0 {
+	if !in.UserID.Valid() || !in.ProjectID.Valid() || in.ListingID <= 0 {
 		return 0, false, ErrInvalidRequest
 	}
 	var id int64
@@ -324,7 +324,7 @@ type ReportInput struct {
 	// ApprovedBy is the person who approved the report. Under the
 	// auto_feedback policy it is the person who set the policy, and Policy is
 	// true.
-	ApprovedBy int64
+	ApprovedBy objectids.UserID
 	Policy     bool
 	Outcome    string
 	Stage      string
@@ -358,7 +358,7 @@ func SaveWorkforceReport(ctx context.Context, db TxDB, in ReportInput) (int64, e
 	if len(reason) > 64 {
 		return 0, &ParamError{Param: "reason_code", Message: "must be at most 64 characters"}
 	}
-	if in.ListingID <= 0 || !in.ProjectID.Valid() || !in.HiredEntityID.Valid() || !in.AgentID.Valid() || in.ApprovedBy <= 0 {
+	if in.ListingID <= 0 || !in.ProjectID.Valid() || !in.HiredEntityID.Valid() || !in.AgentID.Valid() || !in.ApprovedBy.Valid() {
 		return 0, ErrInvalidRequest
 	}
 	authorKind, label := AuthorAgent, ""
@@ -428,9 +428,9 @@ SELECT EXISTS (SELECT 1 FROM %s.application_versions
 // MarkDismissed records that a hired agent or skill was removed from its
 // project. It changes nothing for an entity that was not hired from the
 // Marketplace. by is the person acting, or zero.
-func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID objectids.ObjectID, by int64) error {
+func MarkDismissed(ctx context.Context, db DB, projectID objectids.ProjectID, entityKind string, entityID objectids.ObjectID, by objectids.UserID) error {
 	var who any
-	if by > 0 {
+	if by.Valid() {
 		who = by
 	}
 	if _, err := db.Exec(ctx, `
@@ -457,7 +457,7 @@ func itemExists(ctx context.Context, db DB, listingID, feedbackID int64) error {
 
 // Reply records the publisher's answer to an item: one per item, and only to a
 // visible one. The caller has checked that who is the publisher.
-func Reply(ctx context.Context, db TxDB, listingID, feedbackID int64, text string, who int64) error {
+func Reply(ctx context.Context, db TxDB, listingID, feedbackID int64, text string, who objectids.UserID) error {
 	text = strings.TrimSpace(text)
 	if text == "" || len([]rune(text)) > MaxReplyBody {
 		return &ParamError{Param: "text", Message: fmt.Sprintf("is required and at most %d characters", MaxReplyBody)}
@@ -489,7 +489,7 @@ WHERE id = $1 AND listing_id = $2 AND state = 'visible'`, feedbackID, listingID)
 // Flag marks an item for an administrator, or clears the mark. A second flag on
 // a flagged item changes nothing. restricted is a publisher who is not an
 // administrator: they reach visible items only and clear only their own flag.
-func Flag(ctx context.Context, db TxDB, listingID, feedbackID int64, flagged bool, reason string, who int64, restricted bool) error {
+func Flag(ctx context.Context, db TxDB, listingID, feedbackID int64, flagged bool, reason string, who objectids.UserID, restricted bool) error {
 	reason = clamp(strings.TrimSpace(reason), MaxReason)
 	return inTx(ctx, db, func(tx pgx.Tx) error {
 		var tag pgconn.CommandTag
@@ -531,7 +531,7 @@ WHERE id = $1 AND listing_id = $2 AND flagged_at IS NOT NULL
 // shows it again. A hidden review leaves the rating. The caller has checked
 // that who is a platform administrator. Every call that changes the item writes
 // an audit event in the same transaction.
-func SetHidden(ctx context.Context, db TxDB, listingID, feedbackID int64, hidden bool, reason string, who int64) error {
+func SetHidden(ctx context.Context, db TxDB, listingID, feedbackID int64, hidden bool, reason string, who objectids.UserID) error {
 	reason = clamp(strings.TrimSpace(reason), MaxReason)
 	return inTx(ctx, db, func(tx pgx.Tx) error {
 		var tag pgconn.CommandTag
@@ -629,7 +629,7 @@ type FeedbackQuery struct {
 	Offset int
 	// UserID and ProjectID are the viewer's. They decide which items are the
 	// viewer's own, and a hidden item shows to its own author.
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	// Moderator sees hidden items and the reasons; Publisher sees the flag
 	// reasons.
@@ -637,7 +637,7 @@ type FeedbackQuery struct {
 	Publisher bool
 	// AuthorUserID narrows the items to the ones that person wrote; zero is
 	// everyone. The caller's own review is read this way, past the first page.
-	AuthorUserID int64
+	AuthorUserID objectids.UserID
 }
 
 // FeedbackPage is a page of items with the rating summary of the listing.
@@ -653,7 +653,7 @@ const feedbackFilterSQL = `
 WHERE f.listing_id = $1 AND ($2::uuid IS NULL OR f.version_id = $2) AND ($3::text = '' OR f.kind = $3)
   AND (f.state = 'visible' OR $4::boolean
        OR (f.kind = 'review' AND f.author_user_id = $5) OR (f.kind <> 'review' AND f.project_id = $6))
-  AND ($7::bigint = 0 OR f.author_user_id = $7)`
+  AND ($7::uuid = 0 OR f.author_user_id = $7)`
 
 // ListFeedback reads a page of the listing's items, newest first, with the
 // rating distribution of each version. Hidden items show only to a moderator
@@ -811,8 +811,8 @@ func (b *RatingBucket) finish() {
 
 // MyReview reads the person's own review of the listing, wherever it falls in
 // the list, or nil when they wrote none. A hidden review is still theirs.
-func MyReview(ctx context.Context, db DB, listingID, userID int64, projectID objectids.ProjectID) (*FeedbackItem, error) {
-	if userID <= 0 {
+func MyReview(ctx context.Context, db DB, listingID int64, userID objectids.UserID, projectID objectids.ProjectID) (*FeedbackItem, error) {
+	if !userID.Valid() {
 		return nil, nil
 	}
 	page, err := ListFeedback(ctx, db, FeedbackQuery{

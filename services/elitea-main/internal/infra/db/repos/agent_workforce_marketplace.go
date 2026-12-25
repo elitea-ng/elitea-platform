@@ -723,7 +723,7 @@ func stageInEffect(agent WorkforceAgent, stage string) bool {
 
 // marketplaceListingSource answers who published the listing and from which
 // project.
-func marketplaceListingSource(ctx context.Context, q lifecycleQuerier, listingID int64) (publisher *int64, source objectids.ProjectID, err error) {
+func marketplaceListingSource(ctx context.Context, q lifecycleQuerier, listingID int64) (publisher *objectids.UserID, source objectids.ProjectID, err error) {
 	err = q.QueryRow(ctx, `SELECT publisher_id, source_project_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&publisher, &source)
 	if err != nil {
@@ -806,7 +806,7 @@ func (s *AgentWorkforce) approveMarketplace(ctx context.Context, decision Decisi
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.StateConflictCode,
 			"A hire proposal is approved by hiring: open it from the inbox and finish the hire wizard.")
 	}
-	if !decision.Actor.Manager || decision.Actor.UserID <= 0 {
+	if !decision.Actor.Manager || !decision.Actor.UserID.Valid() {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager publishes a workforce report.")
 	}
@@ -830,7 +830,7 @@ func (s *AgentWorkforce) approveMarketplace(ctx context.Context, decision Decisi
 // is the marketplace route's call: a report publishes only from its own
 // proposal, approved by a person who manages agents.
 func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.ProjectID, proposalID int64, actor WorkforceActor, text *string) (WorkforceProposal, int64, error) {
-	if !actor.Manager || actor.UserID <= 0 {
+	if !actor.Manager || !actor.UserID.Valid() {
 		return WorkforceProposal{}, 0, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager publishes a workforce report.")
 	}
@@ -856,7 +856,7 @@ func (s *AgentWorkforce) PublishReport(ctx context.Context, projectID objectids.
 // rejectMarketplace discards a Marketplace proposal: a hire the person does
 // not want, or a report they will not publish.
 func (s *AgentWorkforce) rejectMarketplace(ctx context.Context, decision Decision, note string) (WorkforceProposal, error) {
-	if !decision.Actor.Manager || decision.Actor.UserID <= 0 {
+	if !decision.Actor.Manager || !decision.Actor.UserID.Valid() {
 		return WorkforceProposal{}, agentworkforce.Refuse(agentworkforce.ForbiddenCode,
 			"Only an agent manager decides a Marketplace proposal.")
 	}
@@ -886,7 +886,7 @@ WHERE project_id = $1 AND id = $2`, decision.ProjectID, proposal.ID, decision.Ac
 
 // discardReports rejects the reports drafted for a ladder stage whose proposal
 // was rejected: the stage did not happen, so there is nothing to report.
-func discardReports(ctx context.Context, tx pgx.Tx, ladder WorkforceProposal, userID int64) error {
+func discardReports(ctx context.Context, tx pgx.Tx, ladder WorkforceProposal, userID objectids.UserID) error {
 	if !ladder.ApplicationID.Valid() {
 		return nil
 	}
@@ -956,7 +956,7 @@ type ListingHireRequest struct {
 	ListingID int64
 	VersionID objectids.ObjectID
 	// ActorUserID is the person the policy acts for (the one who set it).
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Mode        string
 	Bindings    []ListingBinding
 }

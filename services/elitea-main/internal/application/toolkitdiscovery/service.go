@@ -7,8 +7,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +89,7 @@ func remoteMCPWithoutURL(inputs AuthoritativeInputs) bool {
 
 type Request struct {
 	ProjectID                 objectids.ProjectID
-	ActorUserID               int64
+	ActorUserID               objectids.UserID
 	ToolkitID                 objectids.ToolkitID
 	MCPAuthorizationReference string
 }
@@ -102,7 +100,7 @@ func (r Request) toolRequest() call.RunRequest {
 }
 
 func (r Request) Validate() error {
-	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || r.ActorUserID > math.MaxInt32 || !r.ToolkitID.Valid() {
+	if !r.ProjectID.Valid() || !r.ActorUserID.Valid() || !r.ToolkitID.Valid() {
 		return ErrInvalidDiscovery
 	}
 	if r.toolRequest().Validate() != nil {
@@ -193,7 +191,7 @@ func (s *Service) AvailableTools(ctx context.Context, request Request) (Result, 
 		return Result{}, errors.New("allocate toolkit discovery identity")
 	}
 	project := request.ProjectID.String()
-	actor := strconv.FormatInt(request.ActorUserID, 10)
+	actor := request.ActorUserID.String()
 	admitted, err := s.admissions.Submit(ctx, SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: project, ResourceProjectID: project, ProjectionProjectID: project, ActorID: actor}, IdempotencyKey: "toolkit-discovery-v1:" + id, Inputs: inputs})
 	if err != nil {
 		return Result{}, err

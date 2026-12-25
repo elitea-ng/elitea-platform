@@ -76,14 +76,14 @@ const ChatMentionNotificationEventType = notifications.EventTypeChatUserMentione
 type MentionNotification struct {
 	ProjectID objectids.ProjectID
 	// UserID is the RECIPIENT — the person who was named.
-	UserID int64
+	UserID objectids.UserID
 	// ConversationUUID and MessageID land in `meta` under the snake_case keys
 	// `features/notifications/api/normalize.ts` reads (`conversation_id`,
 	// `message_id`), so the notification links back to the exact message.
 	ConversationUUID string
 	MessageID        string
 	// SenderUserID is who did the naming, for the copy.
-	SenderUserID int64
+	SenderUserID objectids.UserID
 }
 
 // MentionNotificationWriter writes the rows. Implemented over
@@ -97,7 +97,7 @@ type MentionNotificationWriter interface {
 	// a subset of it. Separate from the write so the resolution can be
 	// asserted on its own, and so a deployment without it notifies nobody
 	// rather than notifying the client's list.
-	ProjectMemberUserIDs(ctx context.Context, projectID objectids.ProjectID) ([]int64, error)
+	ProjectMemberUserIDs(ctx context.Context, projectID objectids.ProjectID) ([]objectids.UserID, error)
 }
 
 // WithMentionNotifications attaches the writer, in the same
@@ -119,8 +119,8 @@ func (service *CurrentApplicationStartService) WithMentionNotifications(
 // persists what it returns.
 func mentionAudience(
 	request CurrentApplicationStartRequest,
-	projectMembers []int64,
-) []int64 {
+	projectMembers []objectids.UserID,
+) []objectids.UserID {
 	named := request.MentionedUserIDs
 	if request.MentionsEveryone {
 		// Already the server's own set; intersecting it with itself below is
@@ -136,10 +136,10 @@ func mentionAudience(
 	for _, id := range projectMembers {
 		members[id] = struct{}{}
 	}
-	audience := make([]int64, 0, len(named))
+	audience := make([]objectids.UserID, 0, len(named))
 	seen := make(map[int64]struct{}, len(named))
 	for _, id := range named {
-		if id <= 0 || id == request.ActorUserID {
+		if !id.Valid() || id == request.ActorUserID {
 			continue
 		}
 		if _, member := members[id]; !member {
@@ -208,7 +208,7 @@ func (service *CurrentApplicationStartService) notifyMentionedUsers(
 // text. They are what the sender tagged, not who was told: notification
 // still re-resolves membership (mentionAudience), and an id that is not a
 // member is stored but notifies nobody.
-func currentQuestionMeta(interactionUUID string, mentioned []int64, everyone bool) json.RawMessage {
+func currentQuestionMeta(interactionUUID string, mentioned []objectids.UserID, everyone bool) json.RawMessage {
 	meta := map[string]any{}
 	if interactionUUID != "" {
 		meta["interaction_uuid"] = interactionUUID

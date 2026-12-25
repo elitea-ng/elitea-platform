@@ -16,7 +16,7 @@ import (
 var ErrCurrentPersonalProjectNotFound = errors.New("current personal project not found")
 
 type currentExpansionScopeQueries interface {
-	ResolveCurrentPersonalProjectID(context.Context, int32) (pgtype.UUID, error)
+	ResolveCurrentPersonalProjectID(context.Context, objectids.UserID) (pgtype.UUID, error)
 }
 
 // CurrentExpansionScopeRepository supplies the current configured public
@@ -61,8 +61,8 @@ func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (
 	return r.publicProjectID, nil
 }
 
-func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (objectids.ProjectID, error) {
-	if ctx == nil || userID <= 0 {
+func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
+	if ctx == nil || !userID.Valid() {
 		return objectids.ProjectID{}, configurationapp.ErrInvalidCurrentExpansion
 	}
 	if err := ctx.Err(); err != nil {

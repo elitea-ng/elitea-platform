@@ -183,7 +183,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, dbaction.MaxRulesPerPr
 // write transaction so DNS resolution never holds Postgres locks).
 func (r *DBActionRulesRepo) LookupConfigurationTarget(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	configurationID int32,
 	dialect string,
 ) (DBActionConfigurationTarget, error) {
@@ -204,7 +204,7 @@ func (r *DBActionRulesRepo) LookupConfigurationTarget(
 // under any concurrency. expectedTarget is the egress-validated (Host, Port)
 // bound before opening the write transaction; inside the FOR SHARE lock, any
 // drift aborts the write fail-closed without running DNS inside Postgres locks.
-func (r *DBActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule dbaction.Rule, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
 	if err := checkDBActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return DBActionRuleRecord{}, err
 	}
@@ -253,7 +253,7 @@ RETURNING `+dbActionRuleColumns,
 // expectedRevision, incrementing revision by one and recording an audit row.
 // Inside the FOR SHARE configuration lock, lockedTarget must still match
 // expectedTarget (the egress-validated destination from admit).
-func (r *DBActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID, actorID int64, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
+func (r *DBActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule dbaction.Rule, expectedRevision int64, expectedTarget DBActionConfigurationTarget) (DBActionRuleRecord, error) {
 	if err := checkDBActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return DBActionRuleRecord{}, err
 	}
@@ -304,12 +304,12 @@ RETURNING `+dbActionRuleColumns,
 func checkDBActionRuleConfiguration(
 	ctx context.Context,
 	tx sqlExecutor,
-	projectID objectids.ProjectID, actorID int64,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	configurationID int32,
 	dialect string,
 	lock bool,
 ) (DBActionConfigurationTarget, error) {
-	if !projectID.Valid() || actorID <= 0 || configurationID <= 0 {
+	if !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
 		return DBActionConfigurationTarget{}, ErrDBActionRuleConfigurationInvalid
 	}
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
@@ -321,7 +321,7 @@ func checkDBActionRuleConfiguration(
 		kind   string
 		data   string
 		shared bool
-		author *int64
+		author *objectids.UserID
 	)
 	err := tx.QueryRow(ctx, query, configurationID, projectID).Scan(&kind, &data, &shared, &author)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -359,15 +359,15 @@ func decodeSQLConfigurationJSON(raw []byte) (map[string]any, error) {
 	return parsed, nil
 }
 
-func checkDBActionRuleWrite(projectID objectids.ProjectID, actorID int64, rule *dbaction.Rule) error {
-	if !projectID.Valid() || actorID <= 0 {
+func checkDBActionRuleWrite(projectID objectids.ProjectID, actorID objectids.UserID, rule *dbaction.Rule) error {
+	if !projectID.Valid() || !actorID.Valid() {
 		return errors.New("db action rules: project and actor ids must be positive")
 	}
 	rule.Normalize()
 	return rule.Validate()
 }
 
-func insertDBActionRuleAudit(ctx context.Context, tx sqlExecutor, actorID int64, action string, rule dbaction.Rule) error {
+func insertDBActionRuleAudit(ctx context.Context, tx sqlExecutor, actorID objectids.UserID, action string, rule dbaction.Rule) error {
 	body, err := json.Marshal(rule)
 	if err != nil {
 		return err

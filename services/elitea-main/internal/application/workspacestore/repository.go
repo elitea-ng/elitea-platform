@@ -10,7 +10,7 @@ import (
 type ThreadRow struct {
 	State              State
 	Epoch              int64
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	RunningExecutionID string
 	HasUpstream        bool
 	LastSeq            int64
@@ -207,7 +207,7 @@ type AuditEvent struct {
 	Kind          string
 	Prerequisites int
 	Thread        Thread
-	UserID        int64
+	UserID        objectids.UserID
 	Writer        Writer
 	Epoch         int64
 	Seq           int64

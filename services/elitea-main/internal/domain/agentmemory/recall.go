@@ -20,7 +20,7 @@ type Candidate struct {
 	ID            int64
 	Kind          Kind
 	Content       string
-	SubjectUserID int64 // 0: about nobody
+	SubjectUserID objectids.UserID // 0: about nobody
 	Pinned        bool
 	UpdatedAt     time.Time
 }
@@ -59,7 +59,7 @@ func RankingMatters(candidates []Candidate, present map[int64]bool, settings Set
 	}
 	count, bytes := 0, 0
 	for _, candidate := range candidates {
-		if candidate.Kind == KindCursor || (candidate.SubjectUserID > 0 && !present[candidate.SubjectUserID]) {
+		if candidate.Kind == KindCursor || (candidate.SubjectUserID.Valid() && !present[candidate.SubjectUserID]) {
 			continue
 		}
 		count++
@@ -97,7 +97,7 @@ func SelectRanked(candidates []Candidate, present map[int64]bool, input string, 
 		if candidate.Kind == KindCursor {
 			continue
 		}
-		if candidate.SubjectUserID > 0 && !present[candidate.SubjectUserID] {
+		if candidate.SubjectUserID.Valid() && !present[candidate.SubjectUserID] {
 			continue
 		}
 		entry := scored{Candidate: candidate, score: overlap(candidate.Content, keywords)}
@@ -191,7 +191,7 @@ func Render(entries []Candidate, names map[int64]string, tag string) string {
 		if entry.Pinned {
 			builder.WriteString(", pinned")
 		}
-		if entry.SubjectUserID > 0 {
+		if entry.SubjectUserID.Valid() {
 			name := names[entry.SubjectUserID]
 			if name == "" {
 				name = "a person in this conversation"

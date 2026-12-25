@@ -135,14 +135,14 @@ func reasonCode(reasons []string, prefix string) string {
 }
 
 // auditUser answers the user id of a "user:<id>" principal, or 0.
-func auditUser(principal string) int64 {
+func auditUser(principal string) objectids.UserID {
 	raw, ok := strings.CutPrefix(principal, auditUserPrefix)
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -169,7 +169,7 @@ func argumentDigest(d string) string {
 // event with no project or no person.
 func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	user := auditUser(e.PrincipalRef)
-	if e.ID == "" || !e.Project().Valid() || user == 0 {
+	if e.ID == "" || !e.Project().Valid() || user.IsZero() {
 		return Input{}, false
 	}
 	path := reasonCode(e.Reasons, "path:")
@@ -361,7 +361,7 @@ func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 			LabelSource + string(s.Source), LabelResumeRequires + string(s.ResumeRequires),
 		}),
 	}
-	if c.ActorID > 0 {
+	if c.ActorID.Valid() {
 		in.Actor = InputActor{Type: "user", UserID: c.ActorID, Role: "subject"}
 	}
 	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID.Valid() {

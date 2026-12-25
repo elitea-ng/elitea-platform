@@ -87,7 +87,7 @@ func (e *CurrentConfigurationMutationError) Unwrap() error {
 
 type CurrentConfigurationCreateRequest struct {
 	ProjectID   objectids.ProjectID
-	AuthorID    int32
+	AuthorID    objectids.UserID
 	EliteaTitle string
 	Label       *string
 	Type        string
@@ -101,7 +101,7 @@ type CurrentConfigurationCreateRequest struct {
 type CurrentConfigurationUpdateRequest struct {
 	ProjectID       objectids.ProjectID
 	ConfigurationID int32
-	AuthorID        int32
+	AuthorID        objectids.UserID
 	EliteaTitle     *string
 	LabelSet        bool
 	Label           *string
@@ -115,13 +115,13 @@ type CurrentConfigurationUpdateRequest struct {
 type CurrentConfigurationDeleteRequest struct {
 	ProjectID       objectids.ProjectID
 	ConfigurationID int32
-	AuthorID        int32
+	AuthorID        objectids.UserID
 }
 
 type CurrentConfigurationNormalizationRequest struct {
 	Operation  CurrentConfigurationNormalizationOperation
 	ProjectID  objectids.ProjectID
-	AuthorID   int32
+	AuthorID   objectids.UserID
 	Type       string
 	DataSchema map[string]any
 	Data       map[string]any
@@ -227,14 +227,14 @@ type CurrentConfigurationLifecycleSnapshot struct {
 	Shared      bool                `json:"shared"`
 	StatusOK    bool                `json:"status_ok"`
 	Source      string              `json:"source"`
-	AuthorID    *int32              `json:"author_id"`
+	AuthorID    *objectids.UserID   `json:"author_id"`
 	Data        map[string]any      `json:"data,omitempty"`
 }
 
 type CurrentConfigurationLifecycleIntent struct {
 	ID        string                                 `json:"id"`
 	Operation CurrentConfigurationLifecycleOperation `json:"operation"`
-	ActorID   int32                                  `json:"actor_id"`
+	ActorID   objectids.UserID                       `json:"actor_id"`
 	Before    *CurrentConfigurationLifecycleSnapshot `json:"before,omitempty"`
 	After     *CurrentConfigurationLifecycleSnapshot `json:"after,omitempty"`
 }
@@ -530,7 +530,7 @@ func (s *CurrentConfigurationMutationService) normalizeData(
 	ctx context.Context,
 	operation CurrentConfigurationNormalizationOperation,
 	projectID objectids.ProjectID,
-	authorID int32,
+	authorID objectids.UserID,
 	typeName string,
 	dataSchema map[string]any,
 	data map[string]any,
@@ -905,14 +905,14 @@ func normalizeCurrentConfigurationTitle(value string) (string, error) {
 	return strings.ToLower(value), nil
 }
 
-func validateCurrentMutationIdentity(ctx context.Context, projectID objectids.ProjectID, authorID int32) error {
-	if ctx == nil || !projectID.Valid() || authorID <= 0 {
+func validateCurrentMutationIdentity(ctx context.Context, projectID objectids.ProjectID, authorID objectids.UserID) error {
+	if ctx == nil || !projectID.Valid() || !authorID.Valid() {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "identity")
 	}
 	return ctx.Err()
 }
 
-func validateCurrentMutationRowIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID, authorID int32) error {
+func validateCurrentMutationRowIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID int32, authorID objectids.UserID) error {
 	if configurationID <= 0 {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "configuration_id")
 	}

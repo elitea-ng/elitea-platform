@@ -41,7 +41,7 @@ type ScheduledDue struct {
 	ReleaseID       int64
 	// ActorID is the user who last scheduled one of the agent's suites. The
 	// runs' model calls are made for this user.
-	ActorID *int64
+	ActorID *objectids.UserID
 }
 
 // Store is the gate's storage (*repos.ReleaseGates).
@@ -77,7 +77,7 @@ type Store interface {
 	SettleGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, state string, outcome []SuiteOutcome, failures []GateFailure) error
 	// OverrideGate records the override of a failed gate that has none. It
 	// answers ErrGateNotFailed or ErrAlreadyOverridden otherwise.
-	OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error
+	OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error
 	// PendingGates answers pending gates of every project, oldest first.
 	PendingGates(ctx context.Context, limit int) ([]GateKey, error)
 	// DueScheduled answers the agents whose scheduled re-evaluation is due
@@ -104,7 +104,7 @@ type Runs interface {
 
 // Starter starts an evaluation run (*evaluation.RunStarter).
 type Starter interface {
-	Start(ctx context.Context, projectID string, input evaluation.RunStartInput, createdBy *int, agent *evaluation.SnapshotAgent) (evaluation.Run, error)
+	Start(ctx context.Context, projectID string, input evaluation.RunStartInput, createdBy *objectids.UserID, agent *evaluation.SnapshotAgent) (evaluation.Run, error)
 }
 
 // RunCanceller is a Starter that can also cancel a run it started
@@ -136,7 +136,7 @@ type Gate struct {
 
 // ActorCheck answers whether a user may start evaluation runs in a
 // project now.
-type ActorCheck func(ctx context.Context, tenantProjectID objectids.ProjectID, userID int64) (bool, error)
+type ActorCheck func(ctx context.Context, tenantProjectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // WithActorCheck sets the check a scheduled gate makes on its user.
 func (g *Gate) WithActorCheck(check ActorCheck) *Gate {
@@ -204,8 +204,8 @@ type startRequest struct {
 	// references are the reused baseline runs of a scheduled gate, by
 	// dataset.
 	references map[int64]GateRun
-	createdBy  *int64
-	runActor   *int64
+	createdBy  *objectids.UserID
+	runActor   *objectids.UserID
 	// actorRefused is why a scheduled gate may not run for runActor.
 	actorRefused string
 }
@@ -265,7 +265,7 @@ func (g *Gate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectI
 // user the runs' model calls are made for. An agent with no published
 // release, or whose scheduled gate another pass just started, answers 0 and no
 // error.
-func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runActor *int64) (int64, error) {
+func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runActor *objectids.UserID) (int64, error) {
 	release, err := g.store.CurrentRelease(ctx, tenantProjectID, applicationID)
 	if err != nil || release == nil {
 		return 0, err
@@ -297,7 +297,7 @@ func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.Pro
 // refuseActor answers why the user may not have a scheduled gate's model
 // calls made for them, or "". A scheduled gate runs long after the user
 // set the cadence, so the permission is resolved again.
-func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.ProjectID, actor *int64) (string, error) {
+func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.ProjectID, actor *objectids.UserID) (string, error) {
 	if g.actorCheck == nil {
 		return "", nil
 	}
@@ -309,7 +309,7 @@ func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.Projec
 		return "", err
 	}
 	if !allowed {
-		return "user " + strconv.FormatInt(*actor, 10) +
+		return "user " + actor.String() +
 			" who scheduled the re-evaluation may no longer start evaluation runs in this project: save the suite config again", nil
 	}
 	return "", nil
@@ -700,9 +700,9 @@ func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvi
 // The caller checks the role (models.applications.governance). The reason
 // is required, at most 200 characters. The gate stays failed; the override
 // is stored beside it, once.
-func (g *Gate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error {
+func (g *Gate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
 	reason = strings.TrimSpace(reason)
-	if actorID <= 0 {
+	if !actorID.Valid() {
 		return ErrInvalidActor
 	}
 	if reason == "" || utf8.RuneCountInString(reason) > MaxReasonLength {
@@ -857,7 +857,7 @@ func projectKey(tenantProjectID objectids.ProjectID) string {
 }
 
 // callerID is the user id of ctx's principal, or nil.
-func callerID(ctx context.Context) *int64 {
+func callerID(ctx context.Context) *objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return nil
@@ -866,18 +866,18 @@ func callerID(ctx context.Context) *int64 {
 	if raw == "" {
 		raw = user.ID
 	}
-	id, err := strconv.ParseInt(raw, 10, strconv.IntSize)
-	if err != nil || id <= 0 {
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
 	return &id
 }
 
-func intActor(actor *int64) *int {
+func intActor(actor *objectids.UserID) *objectids.UserID {
 	if actor == nil {
 		return nil
 	}
-	value := int(*actor)
+	value := *actor
 	return &value
 }
 

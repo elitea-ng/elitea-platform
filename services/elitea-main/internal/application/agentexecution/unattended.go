@@ -94,7 +94,7 @@ type RunBriefStarter interface {
 type RunBriefStart struct {
 	RootExecutionID string
 	ProjectID       objectids.ProjectID
-	OwnerUserID     int64
+	OwnerUserID     objectids.UserID
 	// Request is the person's first message.
 	Request string
 }
@@ -169,7 +169,7 @@ type unattendedTarget struct {
 	capabilityID string
 	input        *runtimev1.AgentExecutionInputV1
 	projectID    objectids.ProjectID
-	actorUserID  int64
+	actorUserID  objectids.UserID
 	// applicationID is 0 for a model chat.
 	applicationID     objectids.ApplicationID
 	conversationUUID  string

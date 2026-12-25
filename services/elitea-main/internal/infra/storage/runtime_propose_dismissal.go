@@ -56,7 +56,7 @@ type ProposeDismissalRun struct {
 	ExecutionID        string
 	ConversationUUID   string
 	ApplicationID      objectids.ApplicationID
-	ActorID            int64
+	ActorID            objectids.UserID
 	IsWorkforceManager bool
 }
 
@@ -116,7 +116,7 @@ func (service *RuntimeProposeDismissalService) Propose(ctx context.Context, clai
 	}
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
+		run.ActorID.String() != authorization.ActorID {
 		return RuntimeProposeDismissalResult{}, ErrContentUnauthorized
 	}
 	if !run.ApplicationID.Valid() || !run.IsWorkforceManager {

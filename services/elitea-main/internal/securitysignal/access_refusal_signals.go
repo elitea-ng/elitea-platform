@@ -118,7 +118,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 		if r.Plane != "" {
 			in.Labels = append(in.Labels, LabelPlane+r.Plane)
 		}
-		if r.UserID <= 0 {
+		if !r.UserID.Valid() {
 			// The configured email of the account a failed sign-in
 			// matched: ingest resolves it to the person, or drops it.
 			in.AccountIdentifier = r.AccountIdentifier
@@ -190,7 +190,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	in.Time = at.UTC()
 	in.ProjectID = r.ProjectID
 	in.Actor = InputActor{Type: "unknown", Role: "subject"}
-	if r.UserID > 0 {
+	if r.UserID.Valid() {
 		in.Actor = InputActor{Type: "user", UserID: r.UserID, Role: "subject"}
 	}
 	in.TraceID = traceIDOf(r.TraceID)

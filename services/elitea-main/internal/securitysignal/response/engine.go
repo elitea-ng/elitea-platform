@@ -528,9 +528,9 @@ func auditEvent(r Response, phase string, operatorID int64, at time.Time) securi
 		ID:   uuid.NewSHA1(auditNamespace, []byte(strconv.FormatInt(r.ID, 10)+"\x00"+phase)).String(),
 		Type: securityaudit.TypeUserRestriction, Time: at.UTC(),
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: reasons, PrincipalRef: principal,
-		ResourceType: "user", ResourceID: strconv.FormatInt(r.TargetUserID, 10),
+		ResourceType: "user", ResourceID: r.TargetUserID.String(),
 	}
-	if r.TargetUserID <= 0 {
+	if !r.TargetUserID.Valid() {
 		e.ResourceID = ""
 	}
 	return e.InProject(uuid.UUID(r.CauseProjectID))
@@ -745,22 +745,22 @@ func (e *Engine) StartManual(ctx context.Context, m ManualStart) (Response, erro
 // subjectOf is the person a signal names as its subject: the actor, or a
 // person target the actor is not (a membership's account). ErrAffected for
 // a person named as affected.
-func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (int64, error) {
+func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (objectids.UserID, error) {
 	surrogate := ""
 	switch {
 	case (c.Actor.Type == "user" || c.Actor.Type == "principal") && c.Actor.ID != "":
 		if c.Actor.Role == "affected" {
-			return 0, ErrAffected
+			return objectids.UserID{}, ErrAffected
 		}
 		surrogate = c.Actor.ID
 	case c.Target != nil && c.Target.Type == "user" && c.Target.ID != "":
 		surrogate = c.Target.ID
 	default:
-		return 0, ErrNoSubject
+		return objectids.UserID{}, ErrNoSubject
 	}
 	userID, err := securitysignal.Resolve(ctx, tx, surrogate, securitysignal.PurposeExport)
 	if errors.Is(err, securitysignal.ErrSubjectNotFound) {
-		return 0, ErrNoSubject
+		return objectids.UserID{}, ErrNoSubject
 	}
 	return userID, err
 }
@@ -795,7 +795,7 @@ func (e *Engine) End(ctx context.Context, id, operatorID int64) (Response, error
 		if err := e.record(ctx, tx, r, securitysignal.RestrictionEnded, operatorID, at); err != nil {
 			return err
 		}
-		if r.TargetUserID > 0 {
+		if r.TargetUserID.Valid() {
 			if err := tx.QueryRow(ctx, subjectSQL, r.TargetUserID).Scan(&r.TargetSubject); err != nil {
 				return fmt.Errorf("read the subject: %w", err)
 			}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/authzcompose"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentidentity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -152,7 +153,7 @@ const verifierBindingSeparator = "\n"
 
 // StartRequest is one consent start. UserID is the authenticated caller.
 type StartRequest struct {
-	UserID          int64
+	UserID          objectids.UserID
 	Provider        string
 	TenantProjectID objectids.ProjectID
 	AgentBindingID  string
@@ -168,7 +169,7 @@ type StartResult struct {
 // Start checks the target and agent binding, stores the state server side
 // and answers the provider authorization URL.
 func (c *Consent) Start(ctx context.Context, r StartRequest) (StartResult, error) {
-	if r.UserID <= 0 || !r.TenantProjectID.Valid() || !validUUID(r.AgentBindingID) || !validUUID(r.TargetBindingID) ||
+	if !r.UserID.Valid() || !r.TenantProjectID.Valid() || !validUUID(r.AgentBindingID) || !validUUID(r.TargetBindingID) ||
 		!providerPattern.MatchString(r.Provider) {
 		return StartResult{}, ErrInvalid
 	}
@@ -290,7 +291,7 @@ type CallbackResult struct {
 // It answers the caller's resolved user id when the caller may still
 // consent there; an error refuses the callback. The state's user must be
 // that user.
-type Authorize func(ctx context.Context, tenantProjectID objectids.ProjectID) (userID int64, err error)
+type Authorize func(ctx context.Context, tenantProjectID objectids.ProjectID) (userID objectids.UserID, err error)
 
 // Callback consumes the state (single use), checks it is unexpired, for
 // this provider and the caller's, re-checks the target and the agent
@@ -397,15 +398,15 @@ RETURNING provider_type, tenant_project_id, user_id, agent_binding_id::text, tar
 // RecordRefusal appends a denied consent event outside any write, for a
 // callback refused after its state was read. Best effort for the caller:
 // it answers the append error.
-func (c *Consent) RecordRefusal(ctx context.Context, userID int64, provider, reason string) error {
-	if userID <= 0 || !providerPattern.MatchString(provider) {
+func (c *Consent) RecordRefusal(ctx context.Context, userID objectids.UserID, provider, reason string) error {
+	if !userID.Valid() || !providerPattern.MatchString(provider) {
 		return ErrInvalid
 	}
 	return pgx.BeginFunc(ctx, c.grants.pool, func(tx pgx.Tx) error {
 		return c.grants.audit.Append(ctx, tx, securityaudit.SecurityEvent{
 			Type: securityaudit.TypeGrantChanged, Time: c.now().UTC(), Action: "provider_oauth_grant.consent",
 			Effect: securityaudit.EffectDeny, Reasons: []string{reason, "provider." + provider},
-			PrincipalRef: fmt.Sprintf("user:%d", userID), ResourceType: "provider_oauth_grant",
+			PrincipalRef: userref.Ref(userID), ResourceType: "provider_oauth_grant",
 		}.OnPlatform())
 	})
 }

@@ -454,7 +454,7 @@ func (s *currentConfigurationMutationStore) AppendLifecycleIntent(
 func (s *currentConfigurationMutationStore) validateIntent(
 	intent configurationapp.CurrentConfigurationLifecycleIntent,
 ) (string, error) {
-	if !validCurrentPersistenceUUID(intent.ID, true) || intent.ActorID <= 0 || intent.Operation != s.rowOperation {
+	if !validCurrentPersistenceUUID(intent.ID, true) || !intent.ActorID.Valid() || intent.Operation != s.rowOperation {
 		return "", ErrInvalidCurrentConfigurationTransaction
 	}
 	row := s.rowConfiguration

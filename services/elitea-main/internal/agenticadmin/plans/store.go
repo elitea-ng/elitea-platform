@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // querier is what the store needs of a pool or of a transaction.
@@ -81,7 +82,7 @@ func scanPlan(row pgx.Row) (Plan, error) {
 
 // load reads a plan of a person, with its receipts. A plan of another person
 // is no plan.
-func load(ctx context.Context, q querier, id string, person int64) (Plan, error) {
+func load(ctx context.Context, q querier, id string, person objectids.UserID) (Plan, error) {
 	plan, err := scanPlan(q.QueryRow(ctx,
 		`SELECT `+planColumns+` FROM elitea_auth.admin_plans AS p WHERE p.id = $1 AND p.person_id = $2`, id, person))
 	if errors.Is(err, pgx.ErrNoRows) {

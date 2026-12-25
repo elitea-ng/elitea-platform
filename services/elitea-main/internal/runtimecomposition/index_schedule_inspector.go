@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexing"
 	indexmetaapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexmeta"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
@@ -25,7 +26,7 @@ func newCurrentIndexScheduleInspector(
 func (inspector *currentIndexScheduleInspector) InspectScheduledIndex(
 	ctx context.Context,
 	candidate indexscheduleapp.Candidate,
-	accessUserID int64,
+	accessUserID objectids.UserID,
 	toolkit indexingapp.CurrentToolkitSnapshot,
 ) (indexscheduleapp.ScheduledIndex, bool, error) {
 	item, found, err := inspector.exact.FindSnapshot(

@@ -14,10 +14,11 @@ package repos
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // NotificationEraseExecer is the part of a pgx.Tx the erasure writes with.
@@ -41,14 +42,14 @@ type NotificationErasure struct {
 // the file comment). Every deployment has the hold tests of shared 0325
 // (the migrations run before Main serves); a fixture built from part of the
 // history, which has no legal holds either, deletes without them.
-func EraseUserNotifications(ctx context.Context, tx NotificationEraseExecer, userIDs []int64) (NotificationErasure, error) {
+func EraseUserNotifications(ctx context.Context, tx NotificationEraseExecer, userIDs []objectids.UserID) (NotificationErasure, error) {
 	var out NotificationErasure
-	ids := make([]int64, 0, len(userIDs))
+	ids := make([]objectids.UserID, 0, len(userIDs))
 	texts := make([]string, 0, len(userIDs))
 	for _, id := range userIDs {
-		if id > 0 {
+		if id.Valid() {
 			ids = append(ids, id)
-			texts = append(texts, strconv.FormatInt(id, 10))
+			texts = append(texts, id.String())
 		}
 	}
 	if len(ids) == 0 {
@@ -71,7 +72,7 @@ SELECT to_regclass('centry.notifications') IS NOT NULL,
 	}
 	tag, err := tx.Exec(ctx, `
 DELETE FROM centry.notifications
- WHERE user_id = ANY ($1::bigint[])
+ WHERE user_id = ANY ($1::uuid[])
    AND NOT `+held, ids)
 	if err != nil {
 		return out, fmt.Errorf("erase user notifications: delete: %w", err)

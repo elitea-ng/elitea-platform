@@ -5,7 +5,6 @@ package chatauthority
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,7 +17,7 @@ import (
 )
 
 type Scope struct {
-	ActorID int64
+	ActorID objectids.UserID
 	Admin   bool
 	Support bool
 	Public  bool
@@ -32,14 +31,14 @@ const (
 	FolderListing
 )
 
-func Actor(ctx context.Context) (int64, error) {
+func Actor(ctx context.Context) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, apierr.Forbidden("chat requires an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("chat requires an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, apierr.Forbidden("chat requires an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("chat requires an authenticated user")
 	}
 	return id, nil
 }
@@ -95,7 +94,7 @@ func Load(ctx context.Context, pool *pgxpool.Pool, projectID string) (Scope, err
 // Private visibility follows user participation, not the conversation author column.
 func (s Scope) Predicate(schema, alias string, parameter int, kind ReadKind) (string, []any) {
 	if s.Admin && s.Support && kind == Detail {
-		return fmt.Sprintf(`(%s.source='support' AND $%d::text<>'')`, alias, parameter), []any{strconv.FormatInt(s.ActorID, 10)}
+		return fmt.Sprintf(`(%s.source='support' AND $%d::text<>'')`, alias, parameter), []any{s.ActorID.String()}
 	}
 	member := fmt.Sprintf(`EXISTS (SELECT 1 FROM %[1]s.chat_participant_mapping access_mapping
 	 JOIN %[1]s.chat_participants access_participant ON access_participant.id=access_mapping.participant_id
@@ -110,11 +109,11 @@ func (s Scope) Predicate(schema, alias string, parameter int, kind ReadKind) (st
 	member += `))`
 	if kind == FolderListing && s.Support {
 		if s.Admin {
-			return fmt.Sprintf(`(%s.source='support' AND $%d::text<>'')`, alias, parameter), []any{strconv.FormatInt(s.ActorID, 10)}
+			return fmt.Sprintf(`(%s.source='support' AND $%d::text<>'')`, alias, parameter), []any{s.ActorID.String()}
 		}
-		return fmt.Sprintf(`(%s.source='support' AND %s)`, alias, member), []any{strconv.FormatInt(s.ActorID, 10)}
+		return fmt.Sprintf(`(%s.source='support' AND %s)`, alias, member), []any{s.ActorID.String()}
 	}
-	return fmt.Sprintf(`(%s.is_private=false OR %s)`, alias, member), []any{strconv.FormatInt(s.ActorID, 10)}
+	return fmt.Sprintf(`(%s.is_private=false OR %s)`, alias, member), []any{s.ActorID.String()}
 }
 
 // ParticipantPredicate is the WRITE rule for conversation content the model
@@ -124,9 +123,9 @@ func (s Scope) Predicate(schema, alias string, parameter int, kind ReadKind) (st
 // `is_private=false`, not the administrator's single-participant run, not the
 // support project. A public conversation is readable by every project member;
 // it is writable only by the people in it.
-func ParticipantPredicate(schema, alias string, parameter int, actorID int64) (string, []any) {
+func ParticipantPredicate(schema, alias string, parameter int, actorID objectids.UserID) (string, []any) {
 	return fmt.Sprintf(`EXISTS (SELECT 1 FROM %[1]s.chat_participant_mapping write_mapping
 	 JOIN %[1]s.chat_participants write_participant ON write_participant.id=write_mapping.participant_id
 	 WHERE write_mapping.conversation_id=%[2]s.id AND write_participant.entity_name='user'
-	 AND write_participant.entity_meta->>'id'=$%[3]d::text)`, schema, alias, parameter), []any{strconv.FormatInt(actorID, 10)}
+	 AND write_participant.entity_meta->>'id'=$%[3]d::text)`, schema, alias, parameter), []any{actorID.String()}
 }

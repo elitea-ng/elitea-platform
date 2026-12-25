@@ -25,6 +25,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // ErrSubjectNotFound reports a surrogate that resolves to nobody: never
@@ -70,7 +72,7 @@ SELECT user_id FROM elitea_runtime.security_signal_subjects
 // runs as its own statement, so the statement that follows takes a new
 // snapshot (READ COMMITTED) and sees what the lock holder committed.
 const lockSubjectUserSQL = `
-SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::bigint::text, 0))`
+SELECT pg_advisory_xact_lock(hashtextextended('elitea.security_signal_subject:' || $1::uuid::text, 0))`
 
 // clearSubjectClientKeysSQL nulls the clear client key side column of every
 // ledger row whose actor or target is the surrogate (an address is personal
@@ -112,11 +114,11 @@ func newSurrogate() (string, error) {
 // the transaction's snapshot cannot see a row another transaction created
 // meanwhile, so a concurrent first use fails with ErrSubjectFailed instead
 // of returning that row.
-func subjectFor(ctx context.Context, tx pgx.Tx, userID int64) (string, bool, error) {
+func subjectFor(ctx context.Context, tx pgx.Tx, userID objectids.UserID) (string, bool, error) {
 	if tx == nil {
 		return "", false, ErrNoTransaction
 	}
-	if userID <= 0 {
+	if !userID.Valid() {
 		return "", false, ErrInvalidUserID
 	}
 	for range 3 {
@@ -156,7 +158,7 @@ func subjectFor(ctx context.Context, tx pgx.Tx, userID int64) (string, bool, err
 // same surrogate, also under concurrent callers; two users never share one.
 // ErrSubjectErasurePending: the user was deleted and the row is kept only
 // for a legal hold. The transaction must be READ COMMITTED (see subjectFor).
-func SurrogateFor(ctx context.Context, tx pgx.Tx, userID int64) (string, error) {
+func SurrogateFor(ctx context.Context, tx pgx.Tx, userID objectids.UserID) (string, error) {
 	surrogate, pending, err := subjectFor(ctx, tx, userID)
 	if err != nil {
 		return "", err
@@ -172,17 +174,17 @@ func SurrogateFor(ctx context.Context, tx pgx.Tx, userID int64) (string, error) 
 // surrogate, for an erased subject and for an erasure-pending one. It is
 // Resolve with PurposeExport; the console's hold-scoped resolution is
 // Resolve with ConsoleForHold (resolve.go).
-func UserFor(ctx context.Context, db queryRower, surrogate string) (int64, error) {
+func UserFor(ctx context.Context, db queryRower, surrogate string) (objectids.UserID, error) {
 	if !surrogateForm(surrogate) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
-	var userID int64
+	var userID objectids.UserID
 	err := db.QueryRow(ctx, selectUserBySurrogateSQL, surrogate).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
+		return objectids.UserID{}, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
 	}
 	return userID, nil
 }
@@ -201,11 +203,11 @@ SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_i
 // its row is deleted too. A use that starts after the delete creates a new,
 // unrelated surrogate: the deletion path (E0.7d1) deletes the user in the
 // same transaction so that no new signal resolves the user afterwards.
-func Delete(ctx context.Context, tx pgx.Tx, userID int64) error {
+func Delete(ctx context.Context, tx pgx.Tx, userID objectids.UserID) error {
 	if tx == nil {
 		return ErrNoTransaction
 	}
-	if userID <= 0 {
+	if !userID.Valid() {
 		return ErrInvalidUserID
 	}
 	if _, err := tx.Exec(ctx, lockSubjectUserSQL, userID); err != nil {

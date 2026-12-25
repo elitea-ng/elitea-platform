@@ -30,6 +30,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -75,7 +77,7 @@ func (m *RouteManager) Get(ctx context.Context, id int64) (Route, error) {
 }
 
 // Create writes a new route (never a default one).
-func (m *RouteManager) Create(ctx context.Context, r Route, authorID int64) (Route, error) {
+func (m *RouteManager) Create(ctx context.Context, r Route, authorID objectids.UserID) (Route, error) {
 	var created Route
 	err := m.change(ctx, authorID, ActionRouteCreated, func(tx pgx.Tx) (*Route, *Route, error) {
 		if err := CheckFloorRoute(nil, &r); err != nil {
@@ -89,7 +91,7 @@ func (m *RouteManager) Create(ctx context.Context, r Route, authorID int64) (Rou
 }
 
 // Update replaces every field of route r.ID but whether it is the default.
-func (m *RouteManager) Update(ctx context.Context, r Route, authorID int64) (Route, error) {
+func (m *RouteManager) Update(ctx context.Context, r Route, authorID objectids.UserID) (Route, error) {
 	var updated Route
 	err := m.change(ctx, authorID, ActionRouteUpdated, func(tx pgx.Tx) (*Route, *Route, error) {
 		store := NewStore(tx)
@@ -109,7 +111,7 @@ func (m *RouteManager) Update(ctx context.Context, r Route, authorID int64) (Rou
 }
 
 // Delete deletes a route that is not the default.
-func (m *RouteManager) Delete(ctx context.Context, id, authorID int64) error {
+func (m *RouteManager) Delete(ctx context.Context, id int64, authorID objectids.UserID) error {
 	return m.change(ctx, authorID, ActionRouteDeleted, func(tx pgx.Tx) (*Route, *Route, error) {
 		store := NewStore(tx)
 		before, err := store.GetRoute(ctx, id)
@@ -150,9 +152,9 @@ func floorView(r *Route) *securitysignal.Route {
 
 // change runs one write in a transaction with its audit event: write
 // answers the route before (nil for a create) and after (nil for a delete).
-func (m *RouteManager) change(ctx context.Context, authorID int64, action string,
+func (m *RouteManager) change(ctx context.Context, authorID objectids.UserID, action string,
 	write func(pgx.Tx) (*Route, *Route, error)) error {
-	if authorID <= 0 {
+	if !authorID.Valid() {
 		return errors.New("security signal notification routes: an author is required")
 	}
 	tx, err := m.db.Begin(ctx)
@@ -191,7 +193,7 @@ func routeAppender() (*securityaudit.PostgresAppender, error) {
 
 // appendRouteEvent appends the config.changed event of one route change,
 // marked with its detection-weakening change kinds.
-func appendRouteEvent(ctx context.Context, tx pgx.Tx, action string, authorID int64, before, after *Route) error {
+func appendRouteEvent(ctx context.Context, tx pgx.Tx, action string, authorID objectids.UserID, before, after *Route) error {
 	appender, err := routeAppender()
 	if err != nil {
 		return fmt.Errorf("security signal notification routes: the audit appender: %w", err)
@@ -207,7 +209,7 @@ func appendRouteEvent(ctx context.Context, tx pgx.Tx, action string, authorID in
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      RouteChangeReasons(before, after),
-		PrincipalRef: "user:" + strconv.FormatInt(authorID, 10),
+		PrincipalRef: userref.Ref(authorID),
 		ResourceType: RouteResource,
 		ResourceID:   strconv.FormatInt(id, 10),
 	}

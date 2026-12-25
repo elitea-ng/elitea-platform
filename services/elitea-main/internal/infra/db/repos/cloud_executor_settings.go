@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/google/uuid"
@@ -115,18 +114,18 @@ const cloudExecutorTitleAttempts = 3
 // row gets a generated title, `cloud_executor_<12 hex>`, because elitea_title
 // is UNIQUE across the table and any row of another type may already hold a
 // plain `cloud_executor`; a collision retries with a new title.
-func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) error {
+func (r *CloudExecutorSettingsRepository) SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) error {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return workspacehandoff.ErrProjectNotFound
 	}
-	if actorID <= 0 || actorID > math.MaxInt32 {
+	if !actorID.Valid() {
 		return errors.New("cloud executor: the write needs the acting user")
 	}
 	for attempt := 1; ; attempt++ {
 		err = r.mutations.WithinSecretFreeConfigurationMutation(ctx, projectID,
 			func(store configurationapp.CurrentConfigurationMutationStore) error {
-				return writeCloudExecutorEnabled(ctx, store, schema, projectID, int32(actorID), enabled)
+				return writeCloudExecutorEnabled(ctx, store, schema, projectID, actorID, enabled)
 			})
 		switch {
 		case err == nil, errors.Is(err, errCloudExecutorSwitchUnchanged):
@@ -150,7 +149,7 @@ func writeCloudExecutorEnabled(
 	ctx context.Context,
 	store configurationapp.CurrentConfigurationMutationStore,
 	schema string,
-	projectID objectids.ProjectID, actorID int32,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	enabled *bool,
 ) error {
 	mutation, ok := store.(*currentConfigurationMutationStore)

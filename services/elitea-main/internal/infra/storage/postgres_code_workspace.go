@@ -20,7 +20,7 @@ func NewPostgresCodeWorkspaceReceipts() *PostgresCodeWorkspaceReceipts {
 func validCodeWorkspaceKey(visit OriginalCodeVisit, key CodeWorkspaceReceiptKey) bool {
 	return key.ExecutionID != "" && len(key.ExecutionID) <= 256 && key.Generation > 0 && key.Generation <= math.MaxInt64 &&
 		key.ExecutionID == visit.ExecutionID && key.Generation == visit.OriginalGeneration && key.VisitID == visit.Reference.VisitID && key.VisitDigestSHA256 == visit.Reference.DigestSHA256 && key.ActivationID == visit.ActivationID &&
-		workspaceHex(key.VisitID, 64) && workspaceHex(key.VisitDigestSHA256, 64) && workspaceHex(key.ActivationID, 64) && workspaceHex(key.BasePreparedSHA256, 64) && workspaceHex(key.SelectionSHA256, 64) && workspaceHex(key.PolicySHA256, 64) && visit.TenantID != "" && visit.ResourceProjectID.Valid() && visit.ActorID > 0
+		workspaceHex(key.VisitID, 64) && workspaceHex(key.VisitDigestSHA256, 64) && workspaceHex(key.ActivationID, 64) && workspaceHex(key.BasePreparedSHA256, 64) && workspaceHex(key.SelectionSHA256, 64) && workspaceHex(key.PolicySHA256, 64) && visit.TenantID != "" && visit.ResourceProjectID.Valid() && visit.ActorID.Valid()
 }
 
 func (p *PostgresCodeWorkspaceReceipts) Reserve(ctx context.Context, tx CodeTransaction, visit OriginalCodeVisit, key CodeWorkspaceReceiptKey) (string, bool, error) {
@@ -49,7 +49,7 @@ func (p *PostgresCodeWorkspaceReceipts) read(ctx context.Context, tx CodeTransac
 	}
 	var digest, activation, tenant, base, selection, policy string
 	var project objectids.ProjectID
-	var actor int64
+	var actor objectids.UserID
 	var root *string
 	err := tx.QueryRow(ctx, query, key.ExecutionID, key.Generation, key.VisitID).Scan(&digest, &activation, &tenant, &project, &actor, &base, &selection, &policy, &root)
 	if errors.Is(err, pgx.ErrNoRows) {

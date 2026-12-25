@@ -55,7 +55,7 @@ var ErrNotLive = errors.New("the local turn is no longer live")
 // HandRequest is one handLocalFloor call.
 type HandRequest struct {
 	ProjectID      objectids.ProjectID
-	ActorUserID    int64
+	ActorUserID    objectids.UserID
 	Credential     Credential
 	ExecutionID    string
 	ParticipantIDs []int64
@@ -82,7 +82,7 @@ type HandResult struct {
 // HandScope names the calling turn.
 type HandScope struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Credential  Credential
 	ExecutionID string
 }
@@ -117,7 +117,7 @@ type HandStore interface {
 	// SkipLocalFloorHands skips the named QUEUED hand-offs of a message the
 	// caller owns and answers the ones it skipped. ErrNotFound: no such
 	// message of this caller.
-	SkipLocalFloorHands(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
+	SkipLocalFloorHands(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) ([]string, error)
 }
 
 // Hands is the hand-off use case.
@@ -186,7 +186,7 @@ func (h *Hands) Hand(ctx context.Context, request HandRequest) (HandResult, erro
 
 // Skip skips queued hand-offs of the caller's message (Stop exchange and
 // Skip, ADR-0061 decision 2c).
-func (h *Hands) Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error) {
+func (h *Hands) Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) ([]string, error) {
 	if h == nil || !validSkip(projectID, actorUserID, questionID, handIDs, code) {
 		return nil, ErrInvalid
 	}
@@ -209,7 +209,7 @@ func (h *Hands) allowed(ctx context.Context) error {
 
 func validHand(request HandRequest) bool {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > 2147483647 ||
+		!request.ActorUserID.Valid() ||
 		request.Credential.TokenID == "" || !ValidExecutionID(request.ExecutionID) ||
 		len(request.ParticipantIDs) == 0 || len(request.ParticipantIDs) > turntaking.MaxHandTargets ||
 		len(request.Consults) > MaxHandConsults || !validText(request.Message, 4*turntaking.MaxHandMessageBytes, true) {
@@ -229,8 +229,8 @@ func validHand(request HandRequest) bool {
 	return true
 }
 
-func validSkip(projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) bool {
-	if !projectID.Valid() || actorUserID <= 0 || actorUserID > 2147483647 ||
+func validSkip(projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) bool {
+	if !projectID.Valid() || !actorUserID.Valid() ||
 		!ValidUUID(questionID) || len(handIDs) == 0 || len(handIDs) > MaxSkipHands ||
 		(code != SkipStoppedByPerson && code != SkipSkippedByPerson) {
 		return false

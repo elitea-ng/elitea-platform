@@ -6,6 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Execer is the slice of a pgx.Tx DeleteUserDeadLetters uses.
@@ -25,7 +27,7 @@ const deleteUserDeadLettersSQL = `
 WITH person AS (
     SELECT a.id::text AS id, nullif(lower(btrim(a.email)), '') AS email
       FROM public.auth_core__user AS a
-     WHERE a.id = ANY($1::bigint[])
+     WHERE a.id = ANY($1::uuid[])
 ), letter AS (
     -- One scan of the table, each envelope's text lowered once, matched
     -- against every deleted account.
@@ -52,7 +54,7 @@ DELETE FROM elitea_runtime.audit_export_dead_letters AS d USING named WHERE d.id
 // The dead letter is a delivery record, not the evidence: the event stays in
 // its source table, where a legal hold keeps it, so a hold does not defer
 // this delete. It returns how many dead letters it deleted.
-func DeleteUserDeadLetters(ctx context.Context, tx Execer, userIDs []int64) (int64, error) {
+func DeleteUserDeadLetters(ctx context.Context, tx Execer, userIDs []objectids.UserID) (int64, error) {
 	if len(userIDs) == 0 {
 		return 0, nil
 	}

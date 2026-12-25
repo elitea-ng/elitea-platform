@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -61,7 +60,7 @@ type RunRequest struct {
 	RequestID                 string
 	IdempotencyKey            string
 	ProjectID                 objectids.ProjectID
-	ActorUserID               int64
+	ActorUserID               objectids.UserID
 	ToolkitID                 objectids.ToolkitID
 	ToolName                  string
 	Arguments                 json.RawMessage
@@ -88,7 +87,7 @@ func (r RunRequest) Validate() error {
 	if len(r.RequestID) > 128 || !utf8.ValidString(r.RequestID) || strings.ContainsAny(r.RequestID, "\x00\r\n") || r.RequestID != strings.TrimSpace(r.RequestID) {
 		return ErrInvalidToolRun
 	}
-	if !r.ProjectID.Valid() || r.ActorUserID <= 0 || !r.ToolkitID.Valid() {
+	if !r.ProjectID.Valid() || !r.ActorUserID.Valid() || !r.ToolkitID.Valid() {
 		return ErrInvalidToolRun
 	}
 	if r.ToolName == "" || len(r.ToolName) > executiondomain.MaxSafeCommandStringBytes ||
@@ -251,7 +250,7 @@ type admissionSubmitter interface {
 // nobody deleted.
 type ToolRunRecord struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ToolkitID   objectids.ToolkitID
 	ToolkitType string
 	// ToolkitName is the toolkit's runtime name at run time. Before demo
@@ -449,7 +448,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 			TenantID:            projectID,
 			ResourceProjectID:   projectID,
 			ProjectionProjectID: projectID,
-			ActorID:             strconv.FormatInt(request.ActorUserID, 10),
+			ActorID:             request.ActorUserID.String(),
 		},
 		IdempotencyKey:         idempotencyKey,
 		Inputs:                 inputs,
@@ -470,7 +469,7 @@ func (s *RunService) runTool(ctx context.Context, request RunRequest, exactRevis
 			TenantID:               projectID,
 			ResourceProjectID:      projectID,
 			ProjectionProjectID:    projectID,
-			PrincipalRef:           strconv.FormatInt(request.ActorUserID, 10),
+			PrincipalRef:           request.ActorUserID.String(),
 			InputBundleID:          admitted.InputBundle.ID,
 			InputBundleVersion:     admitted.InputBundle.Version,
 			InputBundleMediaType:   admitted.InputBundle.MediaType,
@@ -752,7 +751,7 @@ func (s *RunService) idempotencyKey(request RunRequest, inputs AuthoritativeInpu
 	for _, value := range []string{
 		requestID,
 		request.ProjectID.String(),
-		strconv.FormatInt(request.ActorUserID, 10),
+		request.ActorUserID.String(),
 		request.ToolkitID.String(),
 		inputs.ToolkitType,
 		inputs.ToolkitVersion,

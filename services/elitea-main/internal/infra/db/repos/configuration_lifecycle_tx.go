@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -78,10 +79,10 @@ func workerEgressLifecycleData(data map[string]any) map[string]any {
 func appendConfigurationLifecycleEventTx(
 	ctx context.Context,
 	tx pgx.Tx,
-	actorID int64,
+	actorID objectids.UserID,
 	before, after *configurationapp.CurrentConfigurationLifecycleSnapshot,
 ) error {
-	if actorID <= 0 || actorID > math.MaxInt32 {
+	if !actorID.Valid() {
 		return errors.New("configuration lifecycle: the event needs the acting user")
 	}
 	if err := forgetRemovedProjectEgressSightings(ctx, tx, before, after); err != nil {
@@ -110,7 +111,7 @@ func appendConfigurationLifecycleEventTx(
 		return err
 	}
 	snapshot, err := configurationapp.EncodeCurrentConfigurationLifecycleIntent(configurationapp.CurrentConfigurationLifecycleIntent{
-		ID: eventID.String(), Operation: operation, ActorID: int32(actorID), Before: before, After: after,
+		ID: eventID.String(), Operation: operation, ActorID: actorID, Before: before, After: after,
 	})
 	if err != nil || len(snapshot) == 0 || len(snapshot) > maxCurrentLifecycleSnapshotBytes {
 		return errors.New("configuration lifecycle: the snapshot does not encode")
@@ -130,7 +131,7 @@ func appendConfigurationLifecycleEventTx(
 	}
 	if err := queries.InsertConfigurationLifecycleEvent(ctx, sqlcgen.InsertConfigurationLifecycleEventParams{
 		EventID: eventID.String(), ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
-		Revision: revision + 1, Operation: string(operation), ActorID: int32(actorID),
+		Revision: revision + 1, Operation: string(operation), ActorID: actorID,
 		SanitizedSnapshot: snapshot, SnapshotDigest: digest[:],
 	}); err != nil {
 		return fmt.Errorf("configuration lifecycle: append the event: %w", err)

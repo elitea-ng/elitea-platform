@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -40,8 +39,8 @@ func (s *AgentWorkforce) ResolveProposeDismissalRun(ctx context.Context, project
 	if err != nil {
 		return storage.ProposeDismissalRun{}, fmt.Errorf("agent workforce: read the run: %w", err)
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() {
 		return storage.ProposeDismissalRun{}, storage.ErrContentRejected
 	}
 	run := storage.ProposeDismissalRun{ProjectID: projectID, ExecutionID: executionID, ApplicationID: applicationID, ActorID: actorID}

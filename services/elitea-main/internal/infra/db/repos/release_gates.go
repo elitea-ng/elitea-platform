@@ -387,7 +387,7 @@ const gateColumns = `id, tenant_project_id, application_id, kind, candidate_vers
 func scanGate(row pgx.Row) (releasegate.GateResult, error) {
 	var gate releasegate.GateResult
 	var suites, outcome, failures []byte
-	var overriddenBy *int64
+	var overriddenBy *objectids.UserID
 	var overriddenAt *time.Time
 	var reason *string
 	if err := row.Scan(&gate.ID, &gate.TenantProjectID, &gate.ApplicationID, &gate.Kind,
@@ -524,7 +524,7 @@ func (s *ReleaseGates) SettleGate(ctx context.Context, tenantProjectID objectids
 }
 
 // OverrideGate records the override of a failed gate that has none.
-func (s *ReleaseGates) OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error {
+func (s *ReleaseGates) OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE elitea_lifecycle.release_gates
 		SET overridden_by = $3, overridden_at = clock_timestamp(), override_reason = $4

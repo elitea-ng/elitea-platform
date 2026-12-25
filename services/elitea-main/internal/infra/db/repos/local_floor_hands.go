@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -68,7 +67,7 @@ SELECT target_participant_id, executor, conversation_uuid::text, floor_question_
        committed_at IS NOT NULL, expires_at <= clock_timestamp(), token_id, native_client_id
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3
-FOR UPDATE`, scope.ExecutionID, scope.ProjectID, strconv.FormatInt(scope.ActorUserID, 10)).
+FOR UPDATE`, scope.ExecutionID, scope.ProjectID, scope.ActorUserID.String()).
 		Scan(&turn.participant, &executor, &turn.conversation, &floorOf, &committed, &expired,
 			&credential.TokenID, &credential.NativeClientID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -118,7 +117,7 @@ func (r *LocalTurnsRepo) HandLocalFloor(
 		if err != nil {
 			return err
 		}
-		actor := strconv.FormatInt(scope.ActorUserID, 10)
+		actor := scope.ActorUserID.String()
 		var (
 			targets []int32
 			stopped string
@@ -266,14 +265,14 @@ RETURNING id::text`, scope.ProjectID, turn.conversation, turn.question, scope.Ex
 
 // SkipLocalFloorHands implements localturn.HandStore.
 func (r *LocalTurnsRepo) SkipLocalFloorHands(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string,
 ) ([]string, error) {
 	var owned bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.local_turn_executions
                WHERE project_id = $1 AND actor_id = $2 AND question_id = $3::uuid
                  AND floor_question_id = question_id)`,
-		projectID, strconv.FormatInt(actorUserID, 10), questionID).Scan(&owned); err != nil {
+		projectID, actorUserID.String(), questionID).Scan(&owned); err != nil {
 		return nil, fmt.Errorf("local hand-off: read the message: %w", err)
 	}
 	if !owned {
@@ -492,7 +491,7 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author objectids.UserID, to int64, replyTo *int64,
 	meta []byte, at time.Time, text string,
 ) (int64, error) {
 	var group int64

@@ -315,10 +315,10 @@ func (j *Journal) EnqueueMemory(ctx context.Context, tx pgx.Tx, projectID object
 // when this deployment keeps no memories in the vector store or userIDs names
 // nobody. Ids that are not positive are ignored. A row for the same user and
 // project is REOPENED, its generation bumped.
-func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error) {
+func (j *Journal) EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...objectids.UserID) (string, error) {
 	ids := make([]objectids.ToolkitID, 0, len(userIDs))
 	for _, id := range userIDs {
-		if id > 0 {
+		if id.Valid() {
 			ids = append(ids, userRowID(id))
 		}
 	}

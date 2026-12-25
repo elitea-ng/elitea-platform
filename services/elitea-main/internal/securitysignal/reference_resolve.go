@@ -83,7 +83,7 @@ const TypeEvidenceRead = "access.evidence_read"
 // central read by userID of a signal of projectID, with the reason code the
 // reader stated as its one label. It holds no step id, no run id and no
 // text.
-func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID int64, reasonCode string) Input {
+func EvidenceReadSignal(eventID string, at time.Time, projectID objectids.ProjectID, userID objectids.UserID, reasonCode string) Input {
 	in := Input{
 		EventID: eventID, Time: at.UTC(), ProjectID: projectID, Type: TypeEvidenceRead, Disposition: DispositionObserved,
 		Actor:  InputActor{Type: "user", UserID: userID, Role: "subject"},

@@ -46,7 +46,7 @@ type CallbackTokenGrant struct {
 	// TokenUUID is the minted token's uuid (material.Grant.UUID).
 	TokenUUID string
 	// OwnerID owns the token; ProjectID is the project it is bound to.
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	ProjectID objectids.ProjectID
 	// Provider and Tool name the invocation ("inventory", "investigate").
 	Provider string
@@ -124,7 +124,7 @@ type CallbackInvocationGrant struct {
 	// TokenUUID is the minted token's uuid (material.Grant.UUID).
 	TokenUUID string
 	// OwnerID owns the token; ProjectID is the project it is bound to.
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	ProjectID objectids.ProjectID
 	// Provider is the facade ("deepwiki", "inventory"); Tool the invoked tool.
 	Provider string
@@ -174,7 +174,7 @@ ON CONFLICT (token_id) DO NOTHING`,
 func (g *CallbackTokenGrants) AdmitsSourceTool(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int64,
+	userID objectids.UserID,
 	tokenID int64,
 	toolkitID objectids.ToolkitID,
 	provider string,
@@ -218,7 +218,7 @@ var ErrCallbackTokenFactsNotFound = errors.New("callback token facts not found")
 // CallbackTokenFacts is what elitea-vector's token introspection
 // (ADR-0031) needs about a callback token beyond its signature.
 type CallbackTokenFacts struct {
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	ExpiresAt time.Time
 	Provider  string
@@ -238,7 +238,7 @@ func (g *CallbackTokenGrants) Facts(ctx context.Context, tokenID int64) (Callbac
 		return CallbackTokenFacts{}, ErrCallbackTokenFactsNotFound
 	}
 	var (
-		userID    int32
+		userID    objectids.UserID
 		projectID objectids.ProjectID
 		expires   time.Time
 		provider  string
@@ -261,7 +261,7 @@ WHERE t.id = $1
 		return CallbackTokenFacts{}, fmt.Errorf("read callback token facts: %w", err)
 	}
 	return CallbackTokenFacts{
-		UserID:    int64(userID),
+		UserID:    userID,
 		ProjectID: projectID,
 		// auth_core__token.expires is a UTC wall clock without a zone.
 		ExpiresAt: time.Date(expires.Year(), expires.Month(), expires.Day(),

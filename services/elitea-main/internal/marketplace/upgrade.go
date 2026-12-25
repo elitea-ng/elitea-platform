@@ -264,7 +264,7 @@ type MergePayload struct {
 type Holder struct {
 	ProjectID   objectids.ProjectID
 	EntityID    objectids.ApplicationID
-	InstalledBy int64
+	InstalledBy objectids.UserID
 	Mode        string
 }
 

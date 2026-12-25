@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -29,7 +30,7 @@ type Auditor interface {
 // Actor is who made a change, for updated_by and the audit event.
 type Actor struct {
 	// UserID is the admin's user id; 0 for the platform itself (the Helm seed).
-	UserID int
+	UserID objectids.UserID
 	// Ref is the audit principal reference, "user:<id>" or "helm-seed".
 	Ref string
 }
@@ -38,14 +39,14 @@ func (a Actor) ref() string {
 	if a.Ref != "" {
 		return a.Ref
 	}
-	if a.UserID > 0 {
-		return "user:" + strconv.Itoa(a.UserID)
+	if a.UserID.Valid() {
+		return userref.Ref(a.UserID)
 	}
 	return "platform"
 }
 
 func (a Actor) id() *int {
-	if a.UserID > 0 {
+	if a.UserID.Valid() {
 		id := a.UserID
 		return &id
 	}

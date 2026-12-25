@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"strconv"
 	"sync"
 	"time"
 
@@ -536,8 +535,8 @@ WHERE job.execution_id = $1 AND job.generation = $2
 	if err != nil {
 		return target, "", fmt.Errorf("load idle compaction source: %w", err)
 	}
-	actorID, parseErr := strconv.ParseInt(target.ActorID, 10, 64)
-	if parseErr != nil || actorID <= 0 || actorID > math.MaxInt32 {
+	actorID, parseErr := objectids.ParseUserID(target.ActorID)
+	if parseErr != nil || !actorID.Valid() {
 		return target, agentexecutionapp.IdleCompactionSkipSourceInvalid, nil
 	}
 	application := objectids.ApplicationID{}

@@ -399,8 +399,8 @@ type InventoryConnectorNote struct {
 // whose draft is invalid even after SanitizeInventoryDraft is reported in
 // Failed and does not stop the others. Idempotent: a second run skips what
 // the first created; concurrent runs serialise on a transaction lock.
-func (s *ConnectorRequests) CreateInventoryRequests(ctx context.Context, adminID int64) (InventoryOutcome, error) {
-	if adminID <= 0 {
+func (s *ConnectorRequests) CreateInventoryRequests(ctx context.Context, adminID objectids.UserID) (InventoryOutcome, error) {
+	if !adminID.Valid() {
 		return InventoryOutcome{}, connectorapproval.Refuse(connectorapproval.InvalidCode, "Creating requests needs a signed-in administrator.")
 	}
 	found, err := s.connectorsInUse(ctx)

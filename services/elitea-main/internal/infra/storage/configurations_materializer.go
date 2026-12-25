@@ -46,7 +46,7 @@ type CurrentAgentPrebuiltMCPResolver interface {
 	ResolveCurrentAgentPrebuiltMCP(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		string,
 		map[string]any,
 		func(map[string]any) (map[string]any, error),
@@ -242,7 +242,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitExecuteRead(
 func (m *CurrentConfigurationsMaterializer) materializeAgentExecution(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	capabilityID string,
 	source []byte,
 	maxBytes int64,
@@ -461,7 +461,7 @@ func validFlatDBSnapshotSQLConfig(cfg map[string]any) bool {
 // ends that branch typed (graph.fanout.credential_unavailable) and never
 // resumes it "authorized". A malformed reference refuses the content.
 func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
-	ctx context.Context, projectID objectids.ProjectID, actorID int32, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
+	ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
 ) error {
 	references := request.GetMcpTokenReferences()
 	if len(references) == 0 {
@@ -506,7 +506,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	tools []any,
 	walker *currentFrozenConfigurationWalker,
 ) error {
@@ -969,11 +969,11 @@ var _ ContentMaterializer = (*CurrentConfigurationsMaterializer)(nil)
 // after RuntimeApplicationVersionService has authorized its parent claim.
 func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int32,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	source json.RawMessage,
 ) (json.RawMessage, error) {
-	if m == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() || ctx == nil {
+	if m == nil || !projectID.Valid() || !actorID.Valid() || !applicationID.Valid() || !versionID.Valid() || ctx == nil {
 		return nil, ErrContentRejected
 	}
 	version, err := decodeCurrentMaterializationObject(source)

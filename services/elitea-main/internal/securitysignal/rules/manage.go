@@ -28,6 +28,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -205,7 +207,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_notification_routes
 // is. It refuses an unregistered rule (ErrUnknownRule), a value outside the
 // bounds (ErrOverrideOutOfBounds) and a route that does not exist
 // (ErrNotifyRoute).
-func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, authorID int64) (RuleState, error) {
+func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, authorID objectids.UserID) (RuleState, error) {
 	r, ok := m.evaluator.Rule(ruleID)
 	if !ok {
 		return RuleState{}, fmt.Errorf("%w: %s", ErrUnknownRule, ruleID)
@@ -214,7 +216,7 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 	if err != nil {
 		return RuleState{}, err
 	}
-	if authorID <= 0 {
+	if !authorID.Valid() {
 		return RuleState{}, errors.New("security signal rules: an author is required")
 	}
 	params := map[string]any{}
@@ -260,12 +262,12 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 // Reset removes the override of one rule: it runs with its code defaults
 // again. A rule with no override is reset with no change (and an audit
 // event that says so).
-func (m *Manager) Reset(ctx context.Context, ruleID string, authorID int64) (RuleState, error) {
+func (m *Manager) Reset(ctx context.Context, ruleID string, authorID objectids.UserID) (RuleState, error) {
 	r, ok := m.evaluator.Rule(ruleID)
 	if !ok {
 		return RuleState{}, fmt.Errorf("%w: %s", ErrUnknownRule, ruleID)
 	}
-	if authorID <= 0 {
+	if !authorID.Valid() {
 		return RuleState{}, errors.New("security signal rules: an author is required")
 	}
 	err := m.change(ctx, r, authorID, ActionRuleReset, Override{}, nil, func(tx pgx.Tx) error {
@@ -281,7 +283,7 @@ func (m *Manager) Reset(ctx context.Context, ruleID string, authorID int64) (Rul
 // change runs one write of rule r in a transaction with its audit event:
 // after is the override the write leaves (the zero Override is the code
 // defaults) and afterResponses the bindings it leaves (nil binds none).
-func (m *Manager) change(ctx context.Context, r Rule, authorID int64, action string, after Override,
+func (m *Manager) change(ctx context.Context, r Rule, authorID objectids.UserID, action string, after Override,
 	afterResponses Responses, write func(pgx.Tx) error) error {
 	tx, err := m.db.Begin(ctx)
 	if err != nil {
@@ -426,7 +428,7 @@ func RuleChangeReasons(ruleID string, change RuleChange) []string {
 
 // appendRuleEvent appends the config.changed event of one rule change,
 // marked with its detection-weakening change kinds.
-func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, authorID int64, change RuleChange) error {
+func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, authorID objectids.UserID, change RuleChange) error {
 	appender, err := ruleAppender()
 	if err != nil {
 		return fmt.Errorf("security signal rules: the audit appender: %w", err)
@@ -436,7 +438,7 @@ func appendRuleEvent(ctx context.Context, tx pgx.Tx, ruleID, action string, auth
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      RuleChangeReasons(ruleID, change),
-		PrincipalRef: "user:" + strconv.FormatInt(authorID, 10),
+		PrincipalRef: userref.Ref(authorID),
 		ResourceType: ruleResource,
 		ResourceID:   ruleID,
 	}

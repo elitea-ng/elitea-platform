@@ -208,8 +208,8 @@ type AdminSink struct {
 	Version        int64
 	// Secrets lists every secret name the type takes, set or not.
 	Secrets   []SecretStatus
-	CreatedBy *int64
-	UpdatedBy *int64
+	CreatedBy *objectids.UserID
+	UpdatedBy *objectids.UserID
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Delivery says whether the export delivers to the sink: active,
@@ -327,9 +327,10 @@ type sinkRow struct {
 
 func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 	var (
-		r                  sinkRow
-		options            []byte
-		createdBy, updated *int32
+		r         sinkRow
+		options   []byte
+		createdBy *objectids.UserID
+		updated   *int32
 	)
 	err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Origin, &r.Target, &r.Format, &r.Framing, &r.MaxBatchBytes, &r.AuthMode, &options,
 		&r.Enabled, &r.Filter.Sources, &r.Filter.MinSeverity, &r.Filter.Categories, &r.Filter.Projects,
@@ -486,7 +487,7 @@ func sinkView(view AdminSink, stored []storedSecret, administratorSinks bool) Ad
 // checkActor refuses a write without an acting user or with a reason that
 // is too long; it answers the trimmed reason.
 func checkActor(actor SinkActor, reason string) (string, error) {
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return "", sinkError(SinkErrNoActor, "an export sink change needs the acting user", ErrNoActor)
 	}
 	reason = strings.TrimSpace(reason)
@@ -1328,7 +1329,7 @@ func rotateSealedPseudonymKey(ctx context.Context, tx pgx.Tx, sealer *SinkSecret
 		return "", err
 	}
 	defer clear(document)
-	if err := sealer.putSinkSecret(ctx, tx, sink.ID, SecretPseudonymKey, document, 0); err != nil {
+	if err := sealer.putSinkSecret(ctx, tx, sink.ID, SecretPseudonymKey, document, objectids.UserID{}); err != nil {
 		return "", err
 	}
 	// The relay rebuilds the sink with its new key (the version moves).

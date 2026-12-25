@@ -16,7 +16,7 @@ type Event struct {
 	IsSeen bool
 	// ProjectID is nil for a platform notification (shared 0316).
 	ProjectID *objectids.ProjectID
-	UserID    int32
+	UserID    objectids.UserID
 	Meta      json.RawMessage
 	EventType string
 	CreatedAt time.Time

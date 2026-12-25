@@ -27,7 +27,7 @@ var ErrTokenUnavailable = errors.New("delegated authorization unavailable")
 // TokenBinding comes from authenticated identity and saved toolkit settings.
 type TokenBinding struct {
 	ProjectID objectids.ProjectID
-	ActorID   int32
+	ActorID   objectids.UserID
 	ToolkitID objectids.ToolkitID
 	Resource  string
 }
@@ -110,7 +110,7 @@ func tokensAAD(f []any, idOf vaultseal.IDField) ([]byte, error) {
 }
 
 func validTokenBinding(b TokenBinding) bool {
-	if !b.ProjectID.Valid() || b.ActorID <= 0 || !b.ToolkitID.Valid() || len(b.Resource) > 4096 || strings.ContainsAny(b.Resource, "\x00\r\n") {
+	if !b.ProjectID.Valid() || !b.ActorID.Valid() || !b.ToolkitID.Valid() || len(b.Resource) > 4096 || strings.ContainsAny(b.Resource, "\x00\r\n") {
 		return false
 	}
 	u, err := url.Parse(b.Resource)
@@ -128,7 +128,7 @@ func tokenAAD(reference string, binding TokenBinding, expires time.Time) []byte 
 func tokenAADFor(reference string, project, toolkit any, binding TokenBinding, expires time.Time) []byte {
 	type bound struct {
 		ProjectID any
-		ActorID   int32
+		ActorID   objectids.UserID
 		ToolkitID any
 		Resource  string
 	}

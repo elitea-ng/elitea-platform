@@ -217,7 +217,7 @@ func applyRefusalGroups(rows []reconcileRow, groups map[string]refusalGroup) {
 	for n := range rows {
 		g := groups[rows[n].eventID]
 		if g.users > 1 {
-			rows[n].userID = 0
+			rows[n].userID = objectids.UserID{}
 		}
 		if g.projects > 1 {
 			rows[n].projectID = objectids.ProjectID{}
@@ -305,7 +305,7 @@ type reconcileRow struct {
 	at          time.Time
 	eventID     string
 	projectID   objectids.ProjectID
-	userID      int64
+	userID      objectids.UserID
 	executionID string
 	route       string
 	// A verdict row.
@@ -859,7 +859,7 @@ func baseWire(row reconcileRow) gatewayWire {
 	if row.projectID.Valid() {
 		w.ProjectID = row.projectID
 	}
-	if row.userID > 0 {
+	if row.userID.Valid() {
 		w.UserID = row.userID
 	}
 	return w

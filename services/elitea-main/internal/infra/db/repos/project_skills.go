@@ -160,13 +160,13 @@ LIMIT $1`, schema, predicate)
 func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	personUserID int64,
+	personUserID objectids.UserID,
 	limit int,
 ) ([]agentexecutionapp.CurrentProjectSkill, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if !projectID.Valid() || personUserID <= 0 || limit <= 0 {
+	if !projectID.Valid() || !personUserID.Valid() || limit <= 0 {
 		return nil, nil
 	}
 	schema, err := tenantSchema(projectID.String())

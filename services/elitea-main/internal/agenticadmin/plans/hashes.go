@@ -13,13 +13,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // GrantRef names the OAuth grant a plan was made under: the device session of
 // an `mcp` client, one refresh-token family.
 type GrantRef struct {
-	PersonID int64
+	PersonID objectids.UserID
 	ClientID string
 	// TokenID is the anchor of the session (auth_core__token), as text.
 	TokenID string

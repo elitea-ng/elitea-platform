@@ -91,7 +91,7 @@ func IdleCompactionMeta(sourceExecutionID string, sourceGeneration int64, reques
 // actor.
 type CurrentIdleCompactionTurn struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	ConversationUUID string
 	// ResponseMessageID is the source's answer (the binding's client
 	// message id): the idle job binds to it, writes nothing on it.
@@ -116,7 +116,7 @@ type CurrentIdleCompactionTurn struct {
 }
 
 func (turn CurrentIdleCompactionTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || !validStoredUUID(turn.ConversationUUID) ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || !validStoredUUID(turn.ConversationUUID) ||
 		!noderecovery.ValidResponseMessageID(turn.ResponseMessageID) ||
 		turn.ParticipantID <= 0 || turn.ParticipantID > math.MaxInt32 ||
 		!validParkedExecutionID(turn.SourceExecutionID) || turn.SourceGeneration < 1 ||

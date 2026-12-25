@@ -317,7 +317,7 @@ UPDATE elitea_runtime.security_signal_notification_digests
 // claimDigestDelivery claims the digest delivery of one (route, signal,
 // recipient), due at the route's next digest hour; false when an earlier
 // pass did.
-func claimDigestDelivery(ctx context.Context, tx pgx.Tx, route Route, row committed, user int64, now time.Time) (bool, error) {
+func claimDigestDelivery(ctx context.Context, tx pgx.Tx, route Route, row committed, user objectids.UserID, now time.Time) (bool, error) {
 	sig := row.canonical.Signal
 	body, err := json.Marshal(digestItem{Type: sig.Type, Severity: string(sig.Severity)})
 	if err != nil {
@@ -343,9 +343,10 @@ func (d *Dispatcher) digests(ctx context.Context) (DigestResult, error) {
 
 // digestPair is the due deliveries of one (route, recipient).
 type digestPair struct {
-	route, user int64
-	events      []string
-	items       []digestItem
+	route  int64
+	user   objectids.UserID
+	events []string
+	items  []digestItem
 }
 
 // foldDigests records one digest per (route, recipient) with due
@@ -545,9 +546,10 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 	var pairs []*digestPair
 	for rows.Next() {
 		var (
-			route, user int64
-			event       string
-			body        []byte
+			route int64
+			user  objectids.UserID
+			event string
+			body  []byte
 		)
 		if err := rows.Scan(&route, &user, &event, &body); err != nil {
 			return nil, fmt.Errorf("read the due digest deliveries: %w", err)

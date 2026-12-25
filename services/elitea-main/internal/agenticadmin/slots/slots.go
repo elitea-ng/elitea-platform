@@ -26,6 +26,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -117,7 +118,7 @@ func NewReference(name string) (Value, error) {
 type Binding struct {
 	PlanID   string
 	Step     int
-	PersonID int64
+	PersonID objectids.UserID
 	Sealer   string
 }
 

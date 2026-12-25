@@ -3,8 +3,8 @@ package steprunner
 import (
 	"errors"
 	"fmt"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -18,7 +18,7 @@ var ErrCredentialKind = errors.New("steprunner: this credential kind cannot run 
 // fields, so the principal carries the credential kind that the permission
 // resolver and the admission function decide on.
 type Person struct {
-	UserID int64
+	UserID objectids.UserID
 	Email  string
 	// Kind is `mcp` (an external client), `run` (the assistant's reads and
 	// plans) or `session` / `form` (an apply from the console).
@@ -52,10 +52,10 @@ func PersonOf(user auth.User) (Person, error) {
 // zero kind resolves nothing, and a token kind with no token row or a browser
 // kind with no session is a shape the resolver would refuse anyway.
 func (p Person) User() (auth.User, error) {
-	if p.UserID <= 0 {
+	if !p.UserID.Valid() {
 		return auth.User{}, fmt.Errorf("%w: no person", ErrCredentialKind)
 	}
-	id := strconv.FormatInt(p.UserID, 10)
+	id := p.UserID.String()
 	user := auth.User{ID: id, UserID: id, Email: p.Email, CredentialKind: p.Kind}
 	switch p.Kind {
 	case auth.CredentialKindMCP:

@@ -3,8 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -260,7 +258,7 @@ type RuntimeArtifactSource interface {
 	ListRuntimeArtifacts(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		bucket string,
 		prefix string,
 		recursive bool,
@@ -269,7 +267,7 @@ type RuntimeArtifactSource interface {
 	ReadRuntimeArtifact(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		bucket string,
 		name string,
 		maxBytes int64,
@@ -277,7 +275,7 @@ type RuntimeArtifactSource interface {
 	WriteRuntimeArtifact(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		bucket string,
 		name string,
 		content []byte,
@@ -288,7 +286,7 @@ type RuntimeArtifactSource interface {
 	DeleteRuntimeArtifact(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		bucket string,
 		name string,
 	) (bool, error)
@@ -313,7 +311,7 @@ type AttachmentListingSource interface {
 	ListAttachmentsNewestFirst(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		actorID int64,
+		actorID objectids.UserID,
 		bucket string,
 		prefix string,
 		limit int32,
@@ -362,7 +360,7 @@ func NewRuntimeArtifactObjectService(
 // the only thing any of the four operations is allowed to act on.
 type runtimeArtifactPrincipal struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 }
 
 // authorizeRead is authorizeWithConversation for a named-bucket listing and a
@@ -493,9 +491,9 @@ func (service *RuntimeArtifactObjectService) authorizeClaim(
 	// an UNAVAILABLE rather than a refusal — every execution row carries one —
 	// and serving the call without it would mean applying no access list at
 	// all, which is worse than failing.
-	actorID, err := strconv.ParseInt(authorization.ActorID, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 ||
-		strconv.FormatInt(actorID, 10) != authorization.ActorID {
+	actorID, err := objectids.ParseUserID(authorization.ActorID)
+	if err != nil || !actorID.Valid() ||
+		actorID.String() != authorization.ActorID {
 		return RuntimeContextAuthorization{}, runtimeArtifactPrincipal{}, runtimeContextUnavailable(
 			runtimeContextStageExecutionActor,
 		)

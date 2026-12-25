@@ -94,7 +94,7 @@ func readSavedChildClaim(ctx context.Context, tx sqlExecutor, claim storage.Cont
 	if err := tx.QueryRow(ctx, savedChildClaimSQL, claim.ClaimID, claim.ExecutionID, claim.Generation, identity, claim.FenceToken).Scan(&original.Payload, &original.ProjectID, &original.ActorID, &original.TenantID, &original.ProjectionProjectID, &original.ClaimID, &original.LeaseEpoch, &original.Deadline); err != nil {
 		return storage.HTTPActionInput{}, classifyScopeQueryErr(err)
 	}
-	if !original.ProjectID.Valid() || original.ActorID <= 0 || original.TenantID == "" || len(original.Payload) == 0 || len(original.Payload) > 8388608 {
+	if !original.ProjectID.Valid() || !original.ActorID.Valid() || original.TenantID == "" || len(original.Payload) == 0 || len(original.Payload) > 8388608 {
 		return storage.HTTPActionInput{}, scope.ErrDenied
 	}
 	return original, nil

@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,7 +62,7 @@ func (r *ExecutionInterruptRepository) SetSignals(signals *ExecutionInterruptSig
 	r.signals = signals
 }
 
-type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error
+type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, permission string) error
 
 func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
@@ -80,7 +78,7 @@ func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRep
 
 // checkInterruptPermission resolves the actor's project permissions on the
 // caller's transaction (active user, active project, project role grants).
-func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error {
+func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, permission string) error {
 	err := checkRecoveryPermission(ctx, tx, recoveryapp.Selector{ProjectID: projectID, ActorUserID: actorID}, permission)
 	if errors.Is(err, recoveryapp.ErrNotAllowed) {
 		return domain.ErrNotAllowed
@@ -308,7 +306,7 @@ LIMIT $3`, selector.ResponseMessageID, selector.ProjectID, domain.MaxOpenInterru
 			return err
 		}
 		defer rows.Close()
-		viewer := strconv.FormatInt(selector.ActorUserID, 10)
+		viewer := selector.ActorUserID.String()
 		for rows.Next() {
 			var card []byte
 			var actor string
@@ -508,7 +506,7 @@ SELECT decided.revision, bumped.decision_revision, bumped.parked_execution_id, b
 
 type interruptClaimScope struct {
 	projectID  objectids.ProjectID
-	actorID    int64
+	actorID    objectids.UserID
 	responseID string
 }
 
@@ -750,7 +748,7 @@ func closeOpenCards(ctx context.Context, tx sqlExecutor, rootResponseID string, 
 		return nil, resolvedNotice{}, fmt.Errorf("execution interrupt close: %w", err)
 	}
 	var actor, claim any
-	if by.ActorUserID > 0 {
+	if by.ActorUserID.Valid() {
 		actor = by.ActorUserID
 	} else {
 		claim = by.ClaimID
@@ -821,7 +819,7 @@ WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, rootResponseID, wakeClo
 	if pendingTo == domain.StateSuperseded {
 		outcome = ApprovalOutcomeSuperseded
 	}
-	if by.ActorUserID <= 0 {
+	if !by.ActorUserID.Valid() {
 		reason = approvalRunEndedReason
 	}
 	if err := closeApprovalPausesOn(ctx, tx, rootResponseID, approvalPathInterrupt, outcome, by.ActorUserID, reason); err != nil {
@@ -903,7 +901,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 	if !ok {
 		return domain.ErrAuthorizeUnavailable
 	}
-	if r.tokens == nil || credentialRef == nil || selector.ActorUserID <= 0 || selector.ActorUserID > math.MaxInt32 ||
+	if r.tokens == nil || credentialRef == nil || !selector.ActorUserID.Valid() ||
 		!selector.ProjectID.Valid() {
 		return domain.ErrCredentialRefused
 	}
@@ -916,11 +914,11 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 	if err != nil {
 		return fmt.Errorf("read the run actor: %w", err)
 	}
-	if actor != strconv.FormatInt(selector.ActorUserID, 10) {
+	if actor != selector.ActorUserID.String() {
 		return domain.ErrCredentialRefused
 	}
 	binding := mcpoauth.TokenBinding{
-		ProjectID: selector.ProjectID, ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
+		ProjectID: selector.ProjectID, ActorID: selector.ActorUserID, ToolkitID: toolkitID, Resource: resource,
 	}
 	if _, err := r.tokens.Validate(ctx, *credentialRef, binding); err != nil {
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {

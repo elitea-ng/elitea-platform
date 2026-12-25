@@ -20,9 +20,9 @@ package securitysignal
 // failed or rolled back by its signal.
 
 import (
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -69,7 +69,7 @@ func DeriveControlDisabledSignals(e securityaudit.SecurityEvent) []Input {
 // principal "user:<id>", else unknown.
 func configActor(e securityaudit.SecurityEvent) InputActor {
 	if id, ok := strings.CutPrefix(e.PrincipalRef, "user:"); ok {
-		if userID, err := strconv.ParseInt(id, 10, 64); err == nil && userID > 0 {
+		if userID, err := objectids.ParseUserID(id); err == nil && userID.Valid() {
 			return InputActor{Type: "user", UserID: userID, Role: "subject"}
 		}
 	}

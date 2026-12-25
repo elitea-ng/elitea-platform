@@ -653,7 +653,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	var meta map[string]any
 	var parentID *objectids.SkillVersionID
 	var tags []string
-	var authorID *int
+	var authorID *objectids.UserID
 	var authorEmail, authorName string
 	var manifestSHA256 string
 	var frontmatter map[string]any
@@ -667,7 +667,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	// author" and "an author the join could not resolve" (id present, name and
 	// email empty) distinguishable.
 	if authorID != nil {
-		v.Author = &skills.SkillVersionAuthor{ID: strconv.Itoa(*authorID), Email: authorEmail, Name: authorName}
+		v.Author = &skills.SkillVersionAuthor{ID: authorID.String(), Email: authorEmail, Name: authorName}
 	}
 	v.ID = id.String()
 	if len(meta) > 0 {
@@ -776,7 +776,7 @@ func (r *SkillsRepo) Update(ctx context.Context, projectID, skillID string, skil
 // delete-cascade pattern for the equivalent application_version_tag_association
 // table. Tags are upserted by name (tags.name is UNIQUE) so repeated tag
 // names across skills share one tags row.
-func upsertBaseSkillVersion(ctx context.Context, tx pgx.Tx, schema, skillID, instructions string, tags []string, authorID int64) (skills.SkillVersion, error) {
+func upsertBaseSkillVersion(ctx context.Context, tx pgx.Tx, schema, skillID, instructions string, tags []string, authorID objectids.UserID) (skills.SkillVersion, error) {
 	return upsertBaseSkillVersionWithSpec(ctx, tx, schema, skillID, instructions, tags, authorID, "", nil, nil)
 }
 
@@ -785,7 +785,7 @@ func upsertBaseSkillVersionWithSpec(
 	tx pgx.Tx,
 	schema, skillID, instructions string,
 	tags []string,
-	authorID int64,
+	authorID objectids.UserID,
 	manifestSHA256 string,
 	frontmatter, runSettings map[string]any,
 ) (skills.SkillVersion, error) {

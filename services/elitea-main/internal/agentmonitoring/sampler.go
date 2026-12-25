@@ -54,7 +54,7 @@ type candidate struct {
 // then a round-robin across users in an order seeded by the run id, cut to the
 // per-user cap and to MaxTurnsPerAgent. It returns the picked turns and the
 // users in round-robin order (the label of a user is its place in that order).
-func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate, users []int64, counts Counts) {
+func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate, users []objectids.UserID, counts Counts) {
 	counts.Eligible = len(candidates)
 
 	ordered := slices.Clone(candidates)

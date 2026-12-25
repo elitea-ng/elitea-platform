@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -104,7 +105,7 @@ func segmentCurrentPipelineHITL(ctx context.Context, queries *sqlcgen.Queries, e
 		return err
 	}
 	segmented, err := queries.SegmentCurrentPipelineHITL(ctx, sqlcgen.SegmentCurrentPipelineHITLParams{
-		ActorUserID: turn.ActorUserID, PausedResponseID: row.ResponseMessageGroupID,
+		ActorUserID: objectids.PG(turn.ActorUserID), PausedResponseID: row.ResponseMessageGroupID,
 		ExecutionID: executionID, PreviousTaskID: row.PreviousTaskID,
 		InterruptID: actual.InterruptID, NodeName: actual.NodeName, ReviewMessage: actual.Message,
 		DecisionAction: decisions[0].Action, DecisionText: decisionText, DecisionID: decisionID,

@@ -20,6 +20,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 type purposeKind int
@@ -89,7 +91,7 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 		return 0, ErrSubjectNotFound
 	}
 	var (
-		userID  int64
+		userID  objectids.UserID
 		pending bool
 	)
 	err := db.QueryRow(ctx, selectSubjectForResolveSQL, surrogate).Scan(&userID, &pending)
@@ -119,8 +121,8 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 // the test ConsoleForHold applies to an erasure-pending mapping. The console
 // route of E7.3 also applies it to a live person whose stated reason names
 // a hold, so the hold recorded with the resolution is one that names them.
-func HoldNamesUser(ctx context.Context, db queryRower, holdID, userID int64) (bool, error) {
-	if holdID <= 0 || userID <= 0 {
+func HoldNamesUser(ctx context.Context, db queryRower, holdID int64, userID objectids.UserID) (bool, error) {
+	if holdID <= 0 || !userID.Valid() {
 		return false, nil
 	}
 	var held bool

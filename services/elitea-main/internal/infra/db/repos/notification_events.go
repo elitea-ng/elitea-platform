@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,7 +18,7 @@ const maxCurrentNotificationEventBatch = 100
 var ErrInvalidCurrentNotificationEventRead = errors.New("invalid current notification event read")
 
 type currentNotificationEventQueries interface {
-	CurrentNotificationHighWater(context.Context, int32) (int64, error)
+	CurrentNotificationHighWater(context.Context, objectids.UserID) (int64, error)
 	ListCurrentNotificationEventsAfter(
 		context.Context,
 		sqlcgen.ListCurrentNotificationEventsAfterParams,
@@ -48,7 +49,7 @@ func newCurrentNotificationEventRepository(
 
 func (repository *CurrentNotificationEventRepository) HighWater(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 ) (int64, error) {
 	user, ok := currentNotificationUserID(userID)
 	if repository == nil || repository.queries == nil || ctx == nil || !ok {
@@ -66,8 +67,7 @@ func (repository *CurrentNotificationEventRepository) HighWater(
 
 func (repository *CurrentNotificationEventRepository) ListAfter(
 	ctx context.Context,
-	userID,
-	afterCursor int64,
+	userID objectids.UserID, afterCursor int64,
 	limit int32,
 ) ([]notificationapp.Event, error) {
 	user, userOK := currentNotificationUserID(userID)
@@ -117,7 +117,7 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 	return events, nil
 }
 
-func currentNotificationUserID(value int64) (int32, bool) {
+func currentNotificationUserID(value int64) (objectids.UserID, bool) {
 	return int32(value), value > 0 && value <= math.MaxInt32
 }
 

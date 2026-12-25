@@ -27,7 +27,7 @@ type ObjectEraser interface {
 // TurnCanceller stops a running cloud turn, the way the chat's stop control
 // does (agentexecution.CurrentAgentCancellationService).
 type TurnCanceller interface {
-	CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, responseMessageID string) error
+	CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, responseMessageID string) error
 }
 
 // Service is the handoff state machine.
@@ -110,7 +110,7 @@ func (s *Service) EffectivePolicy(ctx context.Context, projectID objectids.Proje
 // BeginRequest is a send (contract §2.1).
 type BeginRequest struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	TokenID     string
 	DeviceID    string
 	HistoryMode string
@@ -242,7 +242,7 @@ func (s *Service) Begin(ctx context.Context, request BeginRequest) (BeginOutcome
 type CompleteRequest struct {
 	ProjectID   objectids.ProjectID
 	HandoffID   string
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Epoch       int64
 	HandoffRef  string
 	SHA         string
@@ -316,7 +316,7 @@ func CompleteMessage(stats json.RawMessage, note string) string {
 // ReclaimRequest is a desktop take back (contract §2.6).
 type ReclaimRequest struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Epoch       int64
 	DeviceID    string
 	// Rest takes back the turns a release left (from LOCAL, within the
@@ -355,7 +355,7 @@ func (s *Service) Reclaim(ctx context.Context, request ReclaimRequest) (Handoff,
 
 // RequestReclaim is the web or mobile Take back (contract §2.7): it notifies
 // the owner's desktop and changes no state.
-func (s *Service) RequestReclaim(ctx context.Context, thread Thread, actorUserID int64) error {
+func (s *Service) RequestReclaim(ctx context.Context, thread Thread, actorUserID objectids.UserID) error {
 	if !validThread(thread) || !validActor(actorUserID) {
 		return ErrInvalid
 	}
@@ -375,7 +375,7 @@ func (s *Service) RequestReclaim(ctx context.Context, thread Thread, actorUserID
 // ReleaseRequest is contract §2.8.
 type ReleaseRequest struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Epoch       int64
 	Outcome     string
 	AppliedSHA  *string
@@ -501,7 +501,7 @@ func (s *Service) State(ctx context.Context, thread Thread) (View, error) {
 // EraseRequest is the erase (contract §2.9 DELETE).
 type EraseRequest struct {
 	Thread      Thread
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Manager     bool
 	AuditRoute  string
 }
@@ -593,7 +593,7 @@ func (s *Service) FinishCloudTurn(ctx context.Context, thread Thread, epoch int6
 	return handoff, nil
 }
 
-func (s *Service) record(ctx context.Context, thread Thread, userID int64, method, route string, started time.Time, action string, system bool) {
+func (s *Service) record(ctx context.Context, thread Thread, userID objectids.UserID, method, route string, started time.Time, action string, system bool) {
 	status := int32(200)
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	event := audit.Event{
@@ -605,7 +605,7 @@ func (s *Service) record(ctx context.Context, thread Thread, userID int64, metho
 	if system {
 		event.EventType = audit.EventTypeSchedule
 	}
-	if userID > 0 {
+	if userID.Valid() {
 		event.UserID = audit.ID(userID)
 	}
 	s.recorder.Record(ctx, event)

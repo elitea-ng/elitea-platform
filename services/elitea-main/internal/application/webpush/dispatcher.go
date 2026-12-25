@@ -63,7 +63,7 @@ const (
 // Notification is one outbox row: a new notification.
 type Notification struct {
 	ID        int64
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	EventType string
 	Meta      json.RawMessage

@@ -160,16 +160,17 @@ func (e *DelegationEditors) EditorNames(ctx context.Context, projectID objectids
 	if err != nil {
 		return nil, err
 	}
-	var owners []int64
-	var business, technical *int64
+	var owners []objectids.UserID
+	var business *objectids.UserID
+	var technical *objectids.UserID
 	err = e.pool.QueryRow(ctx, `
 SELECT business_owner_id, technical_owner_id FROM elitea_lifecycle.agent_registry
 WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID).Scan(&business, &technical)
 	var pgErr *pgconn.PgError
 	switch {
 	case err == nil:
-		for _, id := range []*int64{business, technical} {
-			if id != nil && *id > 0 {
+		for _, id := range []*objectids.UserID{business, technical} {
+			if id != nil && id.Valid() {
 				owners = append(owners, *id)
 			}
 		}
@@ -179,14 +180,14 @@ WHERE tenant_project_id = $1 AND application_id = $2`, projectID, applicationID)
 		return nil, fmt.Errorf("delegation editors: read the registry: %w", err)
 	}
 	if len(owners) == 0 {
-		var owner *int64
+		var owner *objectids.UserID
 		err := e.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT author_id FROM %s.application_versions WHERE application_id = $1 AND author_id IS NOT NULL
 ORDER BY created_at DESC, id DESC LIMIT 1`, schema), applicationID).Scan(&owner)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("delegation editors: read the author: %w", err)
 		}
-		if owner != nil && *owner > 0 {
+		if owner != nil && owner.Valid() {
 			owners = append(owners, *owner)
 		}
 	}
@@ -195,8 +196,8 @@ ORDER BY created_at DESC, id DESC LIMIT 1`, schema), applicationID).Scan(&owner)
 	}
 	rows, err := e.pool.Query(ctx, `
 SELECT NULLIF(name, '')
-FROM public.auth_core__user WHERE id = ANY($1::bigint[])
-ORDER BY array_position($1::bigint[], id)`, owners)
+FROM public.auth_core__user WHERE id = ANY($1::uuid[])
+ORDER BY array_position($1::uuid[], id)`, owners)
 	if err != nil {
 		return nil, fmt.Errorf("delegation editors: read the names: %w", err)
 	}

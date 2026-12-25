@@ -38,6 +38,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -196,7 +197,7 @@ type Result struct {
 // Plan is a plan as the store holds it. It carries no input of a step.
 type Plan struct {
 	ID       string
-	PersonID int64
+	PersonID objectids.UserID
 	ClientID string
 	// TokenID is the grant the plan was made under, and Scopes the scopes it
 	// was granted.

@@ -60,6 +60,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -97,7 +98,7 @@ type InventoryCredential struct {
 	Kind         credentialuse.Kind   `json:"kind"`
 	CredentialID string               `json:"credential_id"`
 	Name         string               `json:"name"`
-	OwnerID      *int64               `json:"owner_id"`
+	OwnerID      *objectids.UserID    `json:"owner_id"`
 	ProjectID    *objectids.ProjectID `json:"project_id"`
 	Scope        string               `json:"scope"`
 	State        string               `json:"state"`
@@ -506,7 +507,8 @@ ORDER BY token.id`, projectID)
 	defer rows.Close()
 	var out []InventoryCredential
 	for rows.Next() {
-		var id, userID int32
+		var id int32
+		var userID objectids.UserID
 		var name string
 		var project *objectids.ProjectID
 		var issued, expires *time.Time
@@ -515,7 +517,7 @@ ORDER BY token.id`, projectID)
 		}
 		credential := InventoryCredential{
 			Kind: credentialuse.KindPAT, CredentialID: strconv.FormatInt(int64(id), 10), Name: name,
-			OwnerID: int64Ptr(int64(userID)), CreatedAt: issued, ExpiresAt: expires, State: "active",
+			OwnerID: int64Ptr(userID), CreatedAt: issued, ExpiresAt: expires, State: "active",
 			Scope: "all projects of the owner",
 		}
 		if project != nil && project.Valid() {
@@ -565,13 +567,13 @@ ORDER BY p.id`, projectID)
 	var ids []objectids.ProjectID
 	for projects.Next() {
 		var id objectids.ProjectID
-		var owner int32
+		var owner objectids.UserID
 		if err := projects.Scan(&id, &owner); err != nil {
 			projects.Close()
 			return nil, err
 		}
 		ids = append(ids, id)
-		index.owners[id] = int64(owner)
+		index.owners[id] = owner
 	}
 	projects.Close()
 	if err := projects.Err(); err != nil {
@@ -737,7 +739,7 @@ ORDER BY project_id, id`, projectID)
 	for rows.Next() {
 		var id, resource string
 		var project objectids.ProjectID
-		var actor int32
+		var actor objectids.UserID
 		var toolkit objectids.ToolkitID
 		var expires time.Time
 		if err := rows.Scan(&id, &project, &actor, &toolkit, &resource, &expires); err != nil {
@@ -746,7 +748,7 @@ ORDER BY project_id, id`, projectID)
 		expiresAt := expires
 		credential := InventoryCredential{
 			Kind: credentialuse.KindMCPOAuthToken, CredentialID: id, Name: resource,
-			OwnerID: int64Ptr(int64(actor)), ProjectID: projectPtr(project),
+			OwnerID: int64Ptr(actor), ProjectID: projectPtr(project),
 			Scope: "toolkit " + toolkit.String() + ": " + resource, State: "active",
 			ExpiresAt: &expiresAt,
 		}
@@ -996,7 +998,7 @@ type RevokeRequest struct {
 	Kind         credentialuse.Kind
 	CredentialID string
 	// ActorID is the administrator; 0 is the staleness routine.
-	ActorID int64
+	ActorID objectids.UserID
 	Reason  string
 }
 
@@ -1005,7 +1007,7 @@ type RevokeResult struct {
 	Kind         credentialuse.Kind   `json:"kind"`
 	CredentialID string               `json:"credential_id"`
 	ProjectID    *objectids.ProjectID `json:"project_id"`
-	OwnerID      *int64               `json:"owner_id"`
+	OwnerID      *objectids.UserID    `json:"owner_id"`
 	RevokedAt    time.Time            `json:"revoked_at"`
 }
 
@@ -1030,16 +1032,16 @@ func (s *CredentialReview) Revoke(ctx context.Context, request RevokeRequest) (R
 	}
 }
 
-func principalRef(actorID int64, system string) string {
-	if actorID > 0 {
-		return "user:" + strconv.FormatInt(actorID, 10)
+func principalRef(actorID objectids.UserID, system string) string {
+	if actorID.Valid() {
+		return userref.Ref(actorID)
 	}
 	return "system:" + system
 }
 
 func reviewReasons(request RevokeRequest) []string {
 	reasons := []string{"kind:" + string(request.Kind)}
-	if request.ActorID == 0 {
+	if request.ActorID.IsZero() {
 		reasons = append(reasons, "stale")
 	}
 	return reasons
@@ -1052,7 +1054,7 @@ func (s *CredentialReview) revokePAT(ctx context.Context, request RevokeRequest)
 	}
 	var result RevokeResult
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var owner *int32
+		var owner *objectids.UserID
 		var project *objectids.ProjectID
 		err := tx.QueryRow(ctx, `
 SELECT token.user_id, binding.project_id
@@ -1081,7 +1083,7 @@ FOR UPDATE OF token`, id).Scan(&owner, &project)
 		}
 		result = RevokeResult{Kind: credentialuse.KindPAT, CredentialID: request.CredentialID}
 		if owner != nil {
-			result.OwnerID = int64Ptr(int64(*owner))
+			result.OwnerID = int64Ptr(*owner)
 		}
 		if project != nil {
 			result.ProjectID = projectPtr(*project)
@@ -1114,8 +1116,8 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 	// The grant service's actor is the plain user id, as its own routes
 	// pass it; the routine is "system:credential_staleness".
 	grantActor := "system:credential_staleness"
-	if request.ActorID > 0 {
-		grantActor = strconv.FormatInt(request.ActorID, 10)
+	if request.ActorID.Valid() {
+		grantActor = request.ActorID.String()
 	}
 	if err := s.grants(ctx, project, grantID, grantActor); err != nil {
 		return RevokeResult{}, fmt.Errorf("credential review: revoke the use grant: %w", err)
@@ -1136,8 +1138,8 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 // recordRevoked stamps the review state and appends the audit event in the
 // revoke's transaction.
 func (s *CredentialReview) recordRevoked(ctx context.Context, tx pgx.Tx, request RevokeRequest, result *RevokeResult) error {
-	var revokedBy *int64
-	if request.ActorID > 0 {
+	var revokedBy *objectids.UserID
+	if request.ActorID.Valid() {
 		revokedBy = &request.ActorID
 	}
 	if err := tx.QueryRow(ctx, `
@@ -1300,14 +1302,14 @@ func (s *CredentialReview) recordSeen(ctx context.Context, all []InventoryCreden
 	kinds := make([]string, len(all))
 	ids := make([]string, len(all))
 	projects := make([]*objectids.ProjectID, len(all))
-	owners := make([]*int64, len(all))
+	owners := make([]objectids.UserID, len(all))
 	for i, credential := range all {
 		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, credential.ProjectID, credential.OwnerID
 	}
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id, first_seen_at)
 SELECT u.kind, u.credential_id, u.project_id, u.owner_id, $5::timestamptz
-FROM unnest($1::text[], $2::text[], $3::uuid[], $4::bigint[]) AS u(kind, credential_id, project_id, owner_id)
+FROM unnest($1::text[], $2::text[], $3::uuid[], $4::uuid[]) AS u(kind, credential_id, project_id, owner_id)
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET project_id = EXCLUDED.project_id, owner_id = EXCLUDED.owner_id,
     -- A revoked id that is listed again (a new grant on the same key) is
@@ -1374,7 +1376,7 @@ func (s *CredentialReview) notifyCredential(ctx context.Context, credential Inve
 // insertReviewNotification writes one notification. The uuid is supplied
 // (gen_random_uuid() is not the column default on a legacy-created
 // database: chat_mention_notification.go).
-func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
+func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID objectids.ProjectID, userID objectids.UserID, eventType notifications.EventType, meta map[string]any) error {
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		return err

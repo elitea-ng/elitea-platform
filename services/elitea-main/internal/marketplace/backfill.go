@@ -100,8 +100,8 @@ type publishedAgent struct {
 	sharedOwner   *objectids.ProjectID
 	sharedApp     *objectids.ApplicationID
 	sharedVersion *objectids.ApplicationVersionID
-	author        *int64
-	publishedBy   *int64
+	author        *objectids.UserID
+	publishedBy   *objectids.UserID
 	createdAt     time.Time
 }
 
@@ -170,7 +170,7 @@ func (b *Backfill) backfillAgent(ctx context.Context, tx pgx.Tx, row publishedAg
 	if err != nil {
 		return err
 	}
-	var publisher int64
+	var publisher objectids.UserID
 	switch {
 	case row.publishedBy != nil:
 		publisher = *row.publishedBy
@@ -205,7 +205,7 @@ WHERE v.status = 'published' ORDER BY v.created_at, v.id`, b.publicSchema))
 		name        string
 		sharedOwner *objectids.ProjectID
 		sharedSkill *objectids.SkillID
-		author, by  *int64
+		author, by  *objectids.UserID
 		createdAt   time.Time
 	}
 	var skills []publishedSkill
@@ -231,7 +231,7 @@ WHERE v.status = 'published' ORDER BY v.created_at, v.id`, b.publicSchema))
 }
 
 func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID objectids.SkillID, versionID objectids.SkillVersionID, name string,
-	sharedOwner *objectids.ProjectID, sharedSkill *objectids.SkillID, author, by *int64, createdAt time.Time) error {
+	sharedOwner *objectids.ProjectID, sharedSkill *objectids.SkillID, author, by *objectids.UserID, createdAt time.Time) error {
 	sub, err := tx.Begin(ctx)
 	if err != nil {
 		return err
@@ -250,7 +250,7 @@ func (b *Backfill) backfillSkill(ctx context.Context, tx pgx.Tx, skillID objecti
 	if sharedOwner != nil && sharedSkill != nil {
 		sourceProject, sourceEntity = *sharedOwner, objectids.ObjectID(*sharedSkill)
 	}
-	var publisher int64
+	var publisher objectids.UserID
 	switch {
 	case by != nil:
 		publisher = *by

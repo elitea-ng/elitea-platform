@@ -102,7 +102,7 @@ func (service *CurrentApplicationStartService) freezeAdmittedWithFallback(
 
 // pipelineChildVersions reads and freezes one saved child for the check, as
 // the run's actor in the run's project. Nil without a reader.
-func (service *CurrentApplicationStartService) pipelineChildVersions(projectID objectids.ProjectID, actorUserID int32) PipelineChildVersions {
+func (service *CurrentApplicationStartService) pipelineChildVersions(projectID objectids.ProjectID, actorUserID objectids.UserID) PipelineChildVersions {
 	if service.pipelineChildren == nil {
 		return nil
 	}

@@ -70,7 +70,7 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 		ctx,
 		sqlcgen.AuthorizeRuntimeValidationProjectParams{
 			ProjectID: project,
-			UserID:    int32(user),
+			UserID:    user,
 		},
 	)
 	if err != nil {
@@ -80,7 +80,7 @@ func (a *postgresPublicAuthorizer) AuthorizeValidation(ctx context.Context, proj
 		return executionapp.AdmissionIdentity{}, configurationapi.ErrValidationForbidden
 	}
 	canonicalProject := project.String()
-	canonicalUser := strconv.FormatInt(user, 10)
+	canonicalUser := user.String()
 	return executionapp.AdmissionIdentity{
 		TenantID:            canonicalProject,
 		ResourceProjectID:   canonicalProject,
@@ -233,18 +233,18 @@ func containsPermission(permissions []string, required string) bool {
 	return false
 }
 
-func runtimePrincipal(ctx context.Context, projectID string) (objectids.ProjectID, int64, bool) {
+func runtimePrincipal(ctx context.Context, projectID string) (objectids.ProjectID, objectids.UserID, bool) {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok {
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	project, ok := objectids.Param[objectids.ProjectID](projectID)
 	if !ok {
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	user, err := canonicalPositiveInteger(principal.ID)
 	if err != nil {
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	return project, user, true
 }

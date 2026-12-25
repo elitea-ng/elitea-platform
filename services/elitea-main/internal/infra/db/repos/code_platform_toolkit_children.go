@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	toolkit "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
@@ -26,7 +25,7 @@ func lockCodeToolkitParent(ctx context.Context, tx pgx.Tx, admission toolkit.Adm
 	if p == nil {
 		return nil
 	}
-	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != p.Admission.Job.ProjectID.String() || admission.Record.Job.ActorID != strconv.FormatInt(p.Admission.Job.ActorID, 10) || admission.Binding.ToolkitVersion == "" {
+	if p.Validate() != nil || admission.Record.IdempotencyKey != "code-platform-"+p.EffectID || admission.Record.Job.ResourceProjectID != p.Admission.Job.ProjectID.String() || admission.Record.Job.ActorID != p.Admission.Job.ActorID.String() || admission.Binding.ToolkitVersion == "" {
 		return domain.ErrUnauthorized
 	}
 	version := admission.Binding.ToolkitVersion
@@ -104,7 +103,7 @@ FROM elitea_runtime.code_platform_toolkit_children relation
 JOIN elitea_runtime.execution_jobs child ON child.execution_id=relation.child_execution_id AND child.generation=relation.child_generation
 LEFT JOIN LATERAL (SELECT payload_type,payload_bytes FROM elitea_runtime.output_inbox WHERE execution_id=child.execution_id AND generation=child.generation AND payload_type IN ('TOOLKIT_CALL_TOOL_RESULT','RUNTIME_FAILURE') ORDER BY sequence DESC LIMIT 1) result ON TRUE
 WHERE relation.effect_id=$1 AND relation.child_generation=1 AND child.capability_id='toolkit.call_tool.v1'
-AND child.resource_project_id=$2 AND child.actor_id=$3`, record.EffectID, a.Job.ProjectID, strconv.FormatInt(a.Job.ActorID, 10)).Scan(&child.ExecutionID, &child.ToolkitID, &child.Revision, &arguments, &kind, &payload)
+AND child.resource_project_id=$2 AND child.actor_id=$3`, record.EffectID, a.Job.ProjectID, a.Job.ActorID.String()).Scan(&child.ExecutionID, &child.ToolkitID, &child.Revision, &arguments, &kind, &payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return child, false, nil
 	}

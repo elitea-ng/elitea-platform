@@ -59,7 +59,7 @@ type Rule struct {
 	// updated_by). It is never serialized on the wire; credential resolution
 	// uses it to ensure a private configuration belongs to both the actor and
 	// the rule's last writer.
-	UpdatedBy int64 `json:"-"`
+	UpdatedBy objectids.UserID `json:"-"`
 }
 
 // RuleError names the invalid field. It never echoes the submitted value.

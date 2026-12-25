@@ -65,7 +65,7 @@ type ProposeAgentRun struct {
 	ConversationUUID string
 	// ApplicationID is the proposing agent; 0 for an ad hoc run.
 	ApplicationID objectids.ApplicationID
-	ActorID       int64
+	ActorID       objectids.UserID
 	// CanPropose is the frozen version's capability.
 	CanPropose bool
 }
@@ -139,7 +139,7 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 	}
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
+		run.ActorID.String() != authorization.ActorID {
 		return RuntimeProposeAgentResult{}, ErrContentUnauthorized
 	}
 	if !run.ApplicationID.Valid() || !run.CanPropose {
@@ -175,7 +175,7 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 }
 
 func (service *RuntimeProposeAgentService) holdsCreate(ctx context.Context, run ProposeAgentRun) (bool, error) {
-	actor := strconv.FormatInt(run.ActorID, 10)
+	actor := run.ActorID.String()
 	resolution, err := service.permissions.ResolvePermissions(ctx, auth.User{ID: actor, UserID: actor},
 		auth.PermissionModeDefault, run.ProjectID.String())
 	if errors.Is(err, auth.ErrPermissionDenied) {

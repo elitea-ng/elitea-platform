@@ -33,10 +33,10 @@ var (
 	_ agentexecutionapp.CurrentConversationSkillResolver = (*ConversationSkillsRepo)(nil)
 )
 
-func (r *ConversationSkillsRepo) actor(ctx context.Context) (int64, error) {
+func (r *ConversationSkillsRepo) actor(ctx context.Context) (objectids.UserID, error) {
 	id, ok := actorOf(ctx)
 	if !ok {
-		return 0, apierr.Forbidden("a conversation skill is pinned by a person")
+		return objectids.UserID{}, apierr.Forbidden("a conversation skill is pinned by a person")
 	}
 	return id, nil
 }

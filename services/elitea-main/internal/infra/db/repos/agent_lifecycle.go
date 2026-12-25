@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -245,7 +246,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`
 // application save's transaction (tier low, the default of a new agent).
 // A database without the registry table (a schema older than shared 0204)
 // skips it: the first read creates the row.
-func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ownerID int64) error {
+func EnsureRegistryTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ownerID objectids.UserID) error {
 	savepoint, err := tx.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("agent lifecycle: create the registry row: %w", err)
@@ -278,10 +279,10 @@ func (s *AgentLifecycle) currentPolicy(ctx context.Context, q lifecycleQuerier) 
 }
 
 // event builds one audit event of this package.
-func lifecycleEvent(projectID objectids.ProjectID, action string, actorID int64, resourceType, resourceID string, reasons ...string) securityaudit.SecurityEvent {
+func lifecycleEvent(projectID objectids.ProjectID, action string, actorID objectids.UserID, resourceType, resourceID string, reasons ...string) securityaudit.SecurityEvent {
 	principal := "system:agent_lifecycle"
-	if actorID > 0 {
-		principal = "user:" + strconv.FormatInt(actorID, 10)
+	if actorID.Valid() {
+		principal = userref.Ref(actorID)
 	}
 	if reasons == nil {
 		reasons = []string{}
@@ -392,7 +393,7 @@ WHERE scope = 'agent' AND resumed_at IS NULL AND project_id IS NOT NULL
 
 // RegistryActor is the caller of a registry edit.
 type RegistryActor struct {
-	UserID     int64
+	UserID     objectids.UserID
 	Governance bool
 }
 
@@ -415,8 +416,8 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 				fmt.Sprintf("intended_use and out_of_scope_use are at most %d characters.", agentlifecycle.MaxUseText))
 		}
 	}
-	for _, owner := range []*int64{update.BusinessOwnerID, update.TechnicalOwnerID} {
-		if owner != nil && *owner < 0 {
+	for _, owner := range []*objectids.UserID{update.BusinessOwnerID, update.TechnicalOwnerID} {
+		if owner != nil {
 			return agentlifecycle.Registry{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An owner id is a user id, or 0 to clear it.")
 		}
 	}
@@ -429,7 +430,7 @@ func (s *AgentLifecycle) UpdateRegistry(ctx context.Context, projectID objectids
 		if err != nil {
 			return err
 		}
-		ownerless := current.BusinessOwnerID == 0 && current.TechnicalOwnerID == 0
+		ownerless := current.BusinessOwnerID.IsZero() && current.TechnicalOwnerID.IsZero()
 		isOwner := ownerless || current.IsOwner(actor.UserID)
 		if !isOwner && !actor.Governance {
 			return agentlifecycle.Refuse(agentlifecycle.OwnerRequiredCode,
@@ -523,7 +524,7 @@ RETURNING `+registryColumns,
 // certified with no deadline and its certification suspension is resumed,
 // each audited. Otherwise a lowered tier could leave an agent suspended
 // with no recertification to clear it. It answers the resumed suspensions.
-func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID int64) ([]int64, error) {
+func (s *AgentLifecycle) applyTierCadence(ctx context.Context, tx pgx.Tx, registry *agentlifecycle.Registry, actorID objectids.UserID) ([]int64, error) {
 	if registry.State == agentlifecycle.StateUncertified || registry.CertifiedAt == nil {
 		return nil, nil
 	}
@@ -594,9 +595,9 @@ RETURNING id`, projectID, agentRef(applicationID), actorID,
 }
 
 // ownersExist refuses an owner id that names no user.
-func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
+func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*objectids.UserID) error {
 	for _, owner := range owners {
-		if owner == nil || *owner == 0 {
+		if owner == nil || owner.IsZero() {
 			continue
 		}
 		var exists bool
@@ -608,7 +609,7 @@ func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
 			return fmt.Errorf("agent lifecycle: read the owner: %w", err)
 		}
 		if !exists {
-			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, fmt.Sprintf("User %d does not exist.", *owner))
+			return agentlifecycle.Refuse(agentlifecycle.InvalidCode, fmt.Sprintf("User %s does not exist.", *owner))
 		}
 	}
 	return nil
@@ -617,7 +618,7 @@ func ownersExist(ctx context.Context, tx pgx.Tx, owners ...*int64) error {
 // MarkDue sets a certified agent to due, for an external tool (ADR-0040
 // "Delegated outside the platform"). A due, lapsed or suspended agent is
 // left as it is; an uncertified agent is refused.
-func (s *AgentLifecycle) MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID int64, reason string) (agentlifecycle.Registry, error) {
+func (s *AgentLifecycle) MarkDue(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actorID objectids.UserID, reason string) (agentlifecycle.Registry, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.Registry{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -667,7 +668,7 @@ SELECT `+registryColumns+`, count(*) OVER ()
 FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1)
   AND ($2 = '' OR certification_state = $2)
-  AND ($3::bigint = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($3::uuid = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
   AND ($4::uuid IS NULL OR tenant_project_id = $4)
 ORDER BY tenant_project_id, application_id
 LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID), limit, offset)
@@ -712,7 +713,7 @@ LIMIT $5 OFFSET $6`, string(filter.Tier), string(filter.State), filter.OwnerID, 
 			if err := s.pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_lifecycle.agent_registry
 WHERE ($1 = '' OR risk_tier = $1) AND ($2 = '' OR certification_state = $2)
-  AND ($3::bigint = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
+  AND ($3::uuid = 0 OR business_owner_id = $3 OR technical_owner_id = $3)
   AND ($4::uuid IS NULL OR tenant_project_id = $4)`,
 				string(filter.Tier), string(filter.State), filter.OwnerID, nullableID(filter.ProjectID)).Scan(&total); err != nil {
 				return nil, 0, fmt.Errorf("agent lifecycle: count the registry: %w", err)
@@ -949,7 +950,7 @@ WHERE tenant_project_id = $1 AND application_version_id = $2`, projectID, versio
 func (s *AgentLifecycle) CreateChangeRequest(ctx context.Context, request agentlifecycle.NewChangeRequest) (agentlifecycle.ChangeRequest, error) {
 	request.Summary = strings.TrimSpace(request.Summary)
 	request.VersionName = strings.TrimSpace(request.VersionName)
-	if request.ProposedBy <= 0 {
+	if !request.ProposedBy.Valid() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A change request needs a signed-in user.")
 	}
 	if request.Summary == "" || !agentlifecycle.TextWithin(request.Summary, agentlifecycle.MaxSummary) {
@@ -1063,7 +1064,7 @@ func isUniqueViolation(err error, constraint string) bool {
 // change answers change_request_stale without moving to submitted. A gate
 // started for a candidate that went stale is not attached: it settles on
 // the gate routine's next pass and nothing reads it.
-func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) SubmitChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID) (agentlifecycle.ChangeRequest, error) {
 	draft, err := readChangeRequest(ctx, s.pool, projectID, applicationID, changeID, false)
 	if err != nil {
 		return agentlifecycle.ChangeRequest{}, err
@@ -1205,7 +1206,7 @@ type Approval struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	ChangeID      int64
-	ApproverID    int64
+	ApproverID    objectids.UserID
 	// Governance is whether the approver holds the governance role in the
 	// project (the handler resolves it).
 	Governance bool
@@ -1245,7 +1246,7 @@ func (s *AgentLifecycle) ApproveChangeRequest(ctx context.Context, approval Appr
 	}
 	// The gate runs outside this service: read it before the transaction.
 	// A passed gate does not fail later, and an override only releases.
-	if snapshot.GateID > 0 && snapshot.OverriddenBy == 0 {
+	if snapshot.GateID > 0 && snapshot.OverriddenBy.IsZero() {
 		result, err := s.gate.GateResult(ctx, approval.ProjectID, snapshot.GateID)
 		if err != nil {
 			return ApprovalOutcome{}, fmt.Errorf("agent lifecycle: read the release gate: %w", err)
@@ -1449,7 +1450,7 @@ WHERE tenant_project_id = $1 AND revoked_at IS NULL
 }
 
 // finalize publishes or certifies after the final approval, in tx.
-func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID int64, outcome *ApprovalOutcome) ([]int64, error) {
+func (s *AgentLifecycle) finalize(ctx context.Context, tx pgx.Tx, change agentlifecycle.ChangeRequest, registry agentlifecycle.Registry, requirement agentlifecycle.Requirement, approverID objectids.UserID, outcome *ApprovalOutcome) ([]int64, error) {
 	if change.Kind.IsMarketplace() {
 		// A hire enables the tools of the hired agent. It publishes nothing
 		// and certifies nothing (agent_lifecycle_marketplace.go).
@@ -1534,17 +1535,17 @@ RETURNING id`, change.ProjectID, agentRef(change.ApplicationID), approverID,
 
 // RejectChangeRequest rejects a submitted change request. The proposer
 // withdraws instead.
-func (s *AgentLifecycle) RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) RejectChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, reason string) (agentlifecycle.ChangeRequest, error) {
 	return s.close(ctx, projectID, applicationID, changeID, actorID, reason, agentlifecycle.ChangeRejected, false)
 }
 
 // WithdrawChangeRequest withdraws a draft or submitted change request: the
 // proposer, or a governance role holder.
-func (s *AgentLifecycle) WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) WithdrawChangeRequest(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
 	return s.close(ctx, projectID, applicationID, changeID, actorID, reason, agentlifecycle.ChangeWithdrawn, governance)
 }
 
-func (s *AgentLifecycle) close(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, reason string, to agentlifecycle.ChangeState, governance bool) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) close(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, reason string, to agentlifecycle.ChangeState, governance bool) (agentlifecycle.ChangeRequest, error) {
 	reason = strings.TrimSpace(reason)
 	if !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1598,7 +1599,7 @@ RETURNING `+changeRequestColumns, projectID, applicationID, changeID, string(to)
 // OverrideGate releases a failed or stuck release gate: a governance role
 // holder who is not the proposer, with a reason. Approval still needs the
 // tier's approvers.
-func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID, actorID int64, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
+func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, changeID int64, actorID objectids.UserID, governance bool, reason string) (agentlifecycle.ChangeRequest, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || !agentlifecycle.TextWithin(reason, agentlifecycle.MaxOverrideReason) {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1618,7 +1619,7 @@ func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.P
 	if actorID == snapshot.ProposedBy {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.SelfApprovalCode, "The author of a change request cannot override its gate.")
 	}
-	if snapshot.GateID == 0 || snapshot.OverriddenBy != 0 {
+	if snapshot.GateID == 0 || !snapshot.OverriddenBy.IsZero() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.GateNotOverridableCode, "The change request has no failed gate to override.")
 	}
 	result, err := s.gate.GateResult(ctx, projectID, snapshot.GateID)
@@ -1642,7 +1643,7 @@ func (s *AgentLifecycle) OverrideGate(ctx context.Context, projectID objectids.P
 		if err != nil {
 			return err
 		}
-		if change.State != agentlifecycle.ChangeSubmitted || change.OverriddenBy != 0 {
+		if change.State != agentlifecycle.ChangeSubmitted || !change.OverriddenBy.IsZero() {
 			return agentlifecycle.Refuse(agentlifecycle.GateNotOverridableCode, "The change request has no failed gate to override.")
 		}
 		overridden, err = scanChangeRequest(tx.QueryRow(ctx, `
@@ -1706,7 +1707,7 @@ func (s *AgentLifecycle) RecordAttestation(ctx context.Context, a agentlifecycle
 		!agentlifecycle.TextWithin(a.Note, agentlifecycle.MaxNote) || len(a.EvidenceURL) > agentlifecycle.MaxEvidenceURL {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "attester is required; attester, note and evidence_url have length limits.")
 	}
-	if a.RecordedBy <= 0 {
+	if !a.RecordedBy.Valid() {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "An attestation needs a signed-in caller.")
 	}
 	var recorded agentlifecycle.Attestation
@@ -1785,7 +1786,7 @@ ORDER BY id DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlife
 
 // RevokeAttestation stamps a revocation. A revoked attestation no longer
 // satisfies a mandatory kind.
-func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID, actorID int64, reason string) (agentlifecycle.Attestation, error) {
+func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID int64, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error) {
 	reason = strings.TrimSpace(reason)
 	if !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,

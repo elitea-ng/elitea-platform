@@ -72,7 +72,7 @@ func (a DelegationAAD) bytesFor(project any) []byte {
 type SignInAAD struct {
 	AssertionID   string
 	SessionDigest [32]byte
-	UserID        int64
+	UserID        objectids.UserID
 	TenantID      string
 	ObjectID      string
 	Audience      string

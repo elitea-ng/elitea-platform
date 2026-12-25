@@ -25,7 +25,7 @@ type Install struct {
 	Mode        string
 	Bindings    json.RawMessage
 	ToolsOn     bool
-	InstalledBy int64
+	InstalledBy objectids.UserID
 }
 
 // RecordInstall writes the hire. A skill attached to a second agent is added

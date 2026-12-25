@@ -101,7 +101,7 @@ type RunRequest struct {
 	Trigger string
 	// Actor is the user whose access the run uses and to whom the model calls
 	// are charged (the last person to save the watch row, A1.8).
-	Actor      int64
+	Actor      objectids.UserID
 	Dimensions []RunDimension
 	// AfterRunID is set by a scheduled start: the id of the newest run of the
 	// agent in this mode that the decision to start saw (0 for none). The run
@@ -152,7 +152,7 @@ type NewRun struct {
 	VersionID     objectids.ApplicationVersionID
 	Mode, Trigger string
 	ConsentID     int64
-	Actor         int64
+	Actor         objectids.UserID
 	// Want is the most turns the run may judge (the per agent cap) and DailyCap
 	// the project's ceiling for the UTC day that starts at Day.
 	Want     int
@@ -567,7 +567,7 @@ func (r *Runner) StartLive(ctx context.Context, req RunRequest, reason string) (
 // its request log.
 type Billing struct {
 	ProjectID objectids.ProjectID
-	Actor     int64
+	Actor     objectids.UserID
 }
 
 type billingKey struct{}
@@ -581,7 +581,7 @@ func ContextWithBilling(ctx context.Context, b Billing) context.Context {
 // is refused by the adapter: nothing is judged on no one's account.
 func BillingFrom(ctx context.Context) (Billing, bool) {
 	b, ok := ctx.Value(billingKey{}).(Billing)
-	return b, ok && b.ProjectID.Valid() && b.Actor > 0
+	return b, ok && b.ProjectID.Valid() && b.Actor.Valid()
 }
 
 // reachedJudge is true when the judge answered about the turn on any dimension.
