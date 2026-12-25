@@ -11,6 +11,9 @@ func DefaultReplacements() map[string]string {
 		"index:execution_suspensions:execution_suspensions_one_active": `CREATE UNIQUE INDEX execution_suspensions_one_active
     ON {schema}.execution_suspensions (scope, COALESCE(project_id, ` + nilGUID + `), COALESCE(scope_key, ''))
     WHERE resumed_at IS NULL`,
+		// The system actor (number 0) is the empty GUID after the switch.
+		"check:execution_suspensions:execution_suspensions_system_two_person": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_system_two_person CHECK (resume_requires <> 'two_person' OR actor_id <> ` + nilGUID + ` OR resumed_by IS NULL
+    OR (resume_approved_by IS NOT NULL AND resume_approved_by <> resumed_by))`,
 		// The key of an agent suspension is the agent GUID as text.
 		"check:execution_suspensions:execution_suspensions_scope_key": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_scope_key CHECK (
     (scope = 'platform' AND project_id IS NULL AND scope_key IS NULL)
