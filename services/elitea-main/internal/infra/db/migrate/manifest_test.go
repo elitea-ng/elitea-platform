@@ -2465,7 +2465,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 274: tenant/0274_object_guid_columns.sql, the same for the project
 	// tables (ADR-0068, issue 4673). No permission.
-	require.EqualValues(t, 274, Head(tenant))
+	//
+	// 278: tenant/0278_index_meta_guid.sql, the uuid column of index_meta
+	// (ADR-0068, issue 4681). No permission.
+	require.EqualValues(t, 278, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

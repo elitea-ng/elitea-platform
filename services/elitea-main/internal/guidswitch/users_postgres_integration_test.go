@@ -58,14 +58,23 @@ INSERT INTO centry.audit_events (event_type, action, user_id, user_email, durati
 // usersRun runs the switch with the steps of the identity kinds and of the audit evidence.
 func usersRun(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	runTheSwitch(t, pool, []guidswitch.Step{guidswitch.SessionsStep{}}, []guidswitch.Step{guidswitch.PersonalProjectsStep{}})
+}
+
+// runTheSwitch runs the switch with the steps of the test before and after the
+// conversion. A column that waits for a step that the test does not run is claimed.
+func runTheSwitch(t *testing.T, pool *pgxpool.Pool, before, after []guidswitch.Step) {
+	t.Helper()
 	ctx := context.Background()
 	report, err := guidswitch.Check(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules())
 	require.NoError(t, err)
 	require.Empty(t, report.Problems)
 	claimed := map[string]bool{}
-	for _, step := range guidswitch.AuditEvidenceSteps() {
-		for _, key := range step.(guidswitch.Converter).Converts() {
-			claimed[key] = true
+	for _, step := range append(append(guidswitch.AuditEvidenceSteps(), before...), after...) {
+		if converter, ok := step.(guidswitch.Converter); ok {
+			for _, key := range converter.Converts() {
+				claimed[key] = true
+			}
 		}
 	}
 	var keys []string
@@ -76,8 +85,8 @@ func usersRun(t *testing.T, pool *pgxpool.Pool) {
 	}
 	o := guidswitch.Options{Confirm: true, Parallel: 4, AllowDeferred: true, Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
 		MappingFile: filepath.Join(t.TempDir(), "guid-mapping.csv"), MappingTable: true, RunID: "users",
-		Before: []guidswitch.Step{guidswitch.SessionsStep{}},
-		After:  append([]guidswitch.Step{claimStep{keys: keys}, guidswitch.PersonalProjectsStep{}}, guidswitch.AuditEvidenceSteps()...)}
+		Before: before,
+		After:  append(append([]guidswitch.Step{claimStep{keys: keys}}, after...), guidswitch.AuditEvidenceSteps()...)}
 	summary, err := guidswitch.RunWithSummary(ctx, pool, platformmigrations.IDColumns, o)
 	require.NoError(t, err)
 	require.True(t, summary.Finished)

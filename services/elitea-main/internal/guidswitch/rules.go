@@ -112,8 +112,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent' WHEN 'agent' THEN 'agent' WHEN 'pipeline' THEN 'agent'
  WHEN 'toolkit' THEN 'toolkit' WHEN 'mcp' THEN 'toolkit' WHEN 'skill' THEN 'skill' WHEN 'conversation' THEN 'chat' END`
 	}
-	// A pin also names a configuration. The configuration keeps its number as the
-	// id of its table, and its uuid column is what a pin holds after the switch.
+	// A pin also names a configuration.
 	pinObject := func(column string) string {
 		return `CASE ` + column + ` WHEN 'configuration' THEN 'configuration' ELSE (` + object(column) + `) END`
 	}
@@ -126,6 +125,18 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		return `CASE ` + column + ` WHEN 'application' THEN 'agent_version' WHEN 'agent' THEN 'agent_version' WHEN 'pipeline' THEN 'agent_version'
  WHEN 'skill' THEN 'skill_version' END`
 	}
+	// The settings of a DeepWiki or Inventory toolkit name a configuration or
+	// other toolkits. Another type can use the same key for text of its own, and an
+	// old row can hold a name where the number belongs: only a number moves.
+	settingOf := func(types, key, kind string) string {
+		return `CASE WHEN type IN (` + types + `) AND settings ->> '` + key + `' ~ '^[0-9]{1,18}$' THEN '` + kind + `' END`
+	}
+	const (
+		wikis          = `'wikis_Wikis', 'deepwiki_Deepwiki', 'wikis', 'deepwiki'`
+		wikiSearch     = `'wikis_query', 'deepwiki_query', 'DeepwikiQuery', 'deepwiki-query'`
+		inventoryFinds = `'inventory_search'`
+	)
+	inventorySources := `CASE WHEN type = 'inventory' THEN 'toolkit' END`
 	// A composed key: the numbers in it are rewritten by a rewriter, so the
 	// column has no kind of its own for a plain number.
 	noKind := `NULL::text`
@@ -178,7 +189,21 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"project builder_changesets.version_id":      version("entity_type"),
 			"project chat_participants.entity_meta $.id": participantObject("entity_name"),
 			// The participant that a chat was started for: its kind is in the same document.
-			"project chat_conversations.meta $.single_participant.entity_meta.id": participantObject(`meta #>> '{single_participant,entity_name}'`),
+			"project chat_conversations.meta $.single_participant.entity_meta.id":     participantObject(`meta #>> '{single_participant,entity_name}'`),
+			"project elitea_tools.settings $.code_toolkit":                            settingOf(wikis, "code_toolkit", KindConfiguration),
+			"project elitea_tools.settings $.code_repository":                         settingOf(wikis, "code_repository", KindConfiguration),
+			"project elitea_tools.settings $.toolkit_configuration_code_toolkit":      settingOf(wikis, "toolkit_configuration_code_toolkit", KindConfiguration),
+			"project elitea_tools.settings $.toolkit_configuration_code_repository":   settingOf(wikis, "toolkit_configuration_code_repository", KindConfiguration),
+			"project elitea_tools.settings $.wikis_toolkit":                           settingOf(wikiSearch, "wikis_toolkit", KindToolkit),
+			"project elitea_tools.settings $.deepwiki_toolkit":                        settingOf(wikiSearch, "deepwiki_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_wikis_toolkit":     settingOf(wikiSearch, "toolkit_configuration_wikis_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_deepwiki_toolkit":  settingOf(wikiSearch, "toolkit_configuration_deepwiki_toolkit", KindToolkit),
+			"project elitea_tools.settings $.inventory_toolkit":                       settingOf(inventoryFinds, "inventory_toolkit", KindToolkit),
+			"project elitea_tools.settings $.toolkit_configuration_inventory_toolkit": settingOf(inventoryFinds, "toolkit_configuration_inventory_toolkit", KindToolkit),
+			"project elitea_tools.settings $.sources[*]":                              inventorySources,
+			"project elitea_tools.settings $.toolkit_configuration_sources[*]":        inventorySources,
+			"project elitea_tools.settings $.source_configs.~":                        inventorySources,
+			"project elitea_tools.settings $.toolkit_configuration_source_configs.~":  inventorySources,
 			// What a chat template adds to a new chat. The entity is in the project of
 			// its row (entity_project_id), which is the only project column.
 			"shared elitea_chat.chat_template_participants.entity_id": object("kind"),

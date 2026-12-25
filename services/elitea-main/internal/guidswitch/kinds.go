@@ -24,6 +24,31 @@ const (
 	KindLegalHold           = "legal_hold"
 )
 
+// The kinds of story #4681: tags, memory entries, folders, schedules, webhooks,
+// rules, trust records, pins and the like. A pin, a feedback and a memory entry
+// live in two tables each, whose numbers collide, so each table is a kind.
+const (
+	KindTag                 = "tag"
+	KindAgentMemoryEntry    = "agent_memory_entry"
+	KindPersonalMemoryEntry = "personal_memory_entry"
+	KindProjectFolder       = "project_folder"
+	KindPipelineTrigger     = "pipeline_trigger"
+	KindPipelineSchedule    = "pipeline_schedule"
+	KindWebhookDelivery     = "webhook_delivery"
+	KindConversationSkill   = "conversation_skill"
+	KindSkillTrust          = "skill_trust"
+	KindSkillVersionFile    = "skill_version_file"
+	KindIndexMeta           = "index_meta"
+	KindProjectPin          = "project_pin"
+	KindProjectFeedback     = "project_feedback"
+	KindSocialLike          = "social_like"
+	KindSocialPin           = "social_pin"
+	KindSocialFeedback      = "social_feedback"
+	KindHTTPActionRule      = "http_action_rule"
+	KindDBActionRule        = "db_action_rule"
+	KindRunCapOverride      = "run_cap_override"
+)
+
 // KindSpec says what the engine needs to know about one kind of object. The
 // table kindTable is the only place that lists kinds: the plan, the map, the
 // conversion, the check and the stable GUIDs all read it.
@@ -95,9 +120,8 @@ var kindTable = []KindSpec{
 	{Name: KindToolkit, Table: "elitea_tools", InMap: true},
 	{Name: KindSkill, Table: "skills", InMap: true},
 	{Name: KindSkillVersion, Table: "skill_versions", InMap: true},
-	// A configuration is a kind so that a pin of it can be rewritten to its uuid
-	// (decision 6). Its own id stays a number; no line of the list moves it.
-	{Name: KindConfiguration, Table: "configuration", InMap: true},
+	// "The first configuration of a type" is read from seq, which keeps the number.
+	{Name: KindConfiguration, Table: "configuration", InMap: true, KeepSeq: true},
 
 	// The identity kinds are global: a user has no project. Story #4674. The tables
 	// of users and roles have no created_at, so "the first user" is read from seq.
@@ -118,6 +142,30 @@ var kindTable = []KindSpec{
 	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
 	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
 	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
+
+	// Story #4681. A kind keeps its number in seq where the code reads the rows
+	// in the order they were made and the time of the row can be the same.
+	{Name: KindTag, Table: "tags", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAgentMemoryEntry, Table: "agent_memory_entries", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindPersonalMemoryEntry, Table: "personal_memory_entries", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectFolder, Table: "project_folders", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindPipelineTrigger, Table: "pipeline_triggers", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindPipelineSchedule, Table: "pipeline_schedules", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindWebhookDelivery, Table: "inbound_webhook_deliveries", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindConversationSkill, Table: "conversation_skills", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSkillTrust, Table: "skill_trust", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSkillVersionFile, Table: "skill_version_files", InMap: true, Optional: true},
+	{Name: KindIndexMeta, Table: "index_meta", InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectPin, Table: "social_pins", InMap: true, Optional: true},
+	{Name: KindProjectFeedback, Table: "social_feedbacks", InMap: true, Optional: true},
+	{Name: KindSocialLike, Table: "social_likes", InMap: true, Optional: true},
+	// One sequence numbers the rows of a shared table for every project, so these
+	// kinds are global: a line that names one needs no project.
+	{Name: KindSocialPin, Global: true, Table: "centry.social_pins", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSocialFeedback, Global: true, Table: "centry.social_feedbacks", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindHTTPActionRule, Global: true, Table: "elitea_runtime.http_action_rules", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindDBActionRule, Global: true, Table: "elitea_runtime.db_action_rules", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindRunCapOverride, Global: true, Table: "elitea_runtime.run_cap_overrides", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

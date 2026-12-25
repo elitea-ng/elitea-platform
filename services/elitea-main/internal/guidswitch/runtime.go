@@ -125,11 +125,13 @@ type RuntimeOptions struct {
 // runtime: the waits of the runs that RuntimeSteps ended. They must be in the
 // After list, because they use the server code on the converted database. Put
 // them first, before the steps that read the converted tables.
-func RuntimeAfterSteps() []Step { return []Step{endedRunWaitsStep{}, PersonalProjectsStep{}} }
+func RuntimeAfterSteps() []Step {
+	return []Step{endedRunWaitsStep{}, PersonalProjectsStep{}, agentMemoryVectorsStep{}}
+}
 
 // RuntimeSteps returns the steps for Options.Before, in the order they must run.
 func RuntimeSteps(o RuntimeOptions) []Step {
-	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}, SessionsStep{}}
+	steps := []Step{signalCountersStep{}, sandboxDependencyCacheStep{}, cancelRunsStep{reason: o.CancelReason}, SessionsStep{}, actionRulesStep{}}
 	if o.AgentState != nil {
 		steps = append(steps, agentSessionsStep{pool: o.AgentState})
 	}
