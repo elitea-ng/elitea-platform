@@ -164,12 +164,11 @@ async fn measure(args: &Args) -> Result<(), String> {
     let (result, wall) = run(Arc::new(store), collection, synth, config.clone()).await;
     let text = serde_json::to_string_pretty(&report(&result, &config, counts, wall))
         .map_err(|e| e.to_string())?;
-    match args.0.get("out") {
-        Some(path) => std::fs::write(path, text).map_err(|e| e.to_string()),
-        None => {
-            println!("{text}");
-            Ok(())
-        }
+    if let Some(path) = args.0.get("out") {
+        std::fs::write(path, text).map_err(|e| e.to_string())
+    } else {
+        println!("{text}");
+        Ok(())
     }
 }
 
@@ -182,8 +181,8 @@ async fn drop_collection(args: &Args) -> Result<(), String> {
 }
 
 async fn dispatch() -> Result<(), String> {
-    let argv: Vec<String> = std::env::args().skip(1).collect();
-    let (command, rest) = argv
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let (command, rest) = words
         .split_first()
         .ok_or_else(|| "a command is required: create, load, measure or drop".to_owned())?;
     let args = Args::parse(rest)?;
