@@ -205,7 +205,7 @@ func TestFeedbackWriteThenListRoundTrip(t *testing.T) {
 
 	var projectID objectids.ProjectID
 	if err := pool.QueryRow(context.Background(),
-		`SELECT project_id FROM centry.social_feedbacks WHERE id = 1`).Scan(&projectID); err != nil || projectID != socialProject(7) {
+		`SELECT project_id FROM centry.social_feedbacks ORDER BY seq LIMIT 1`).Scan(&projectID); err != nil || projectID != socialProject(7) {
 		t.Fatalf("stored project_id=%s err=%v", projectID, err)
 	}
 }

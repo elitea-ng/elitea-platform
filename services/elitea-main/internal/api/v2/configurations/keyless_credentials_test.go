@@ -365,7 +365,7 @@ func TestFederatedFieldsAreListedAndFollowTheMode(t *testing.T) {
 	})
 	item, err := scanGlobalProvider(func(dest ...any) error {
 		*(dest[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
-		*dest[4].(*string) = "amazon_bedrock"
+		*dest[3].(*string) = "amazon_bedrock"
 		*dest[4].(*[]byte) = data
 		return nil
 	})

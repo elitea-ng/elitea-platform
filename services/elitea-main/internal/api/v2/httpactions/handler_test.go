@@ -267,7 +267,7 @@ func TestUpdateNeedsRevisionAndPassesIt(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if decoded["revision"] != float64(4) || decoded["id"] != float64(4) {
+	if decoded["revision"] != float64(4) || decoded["id"] != "00000000-0000-0000-0000-000000000004" {
 		t.Fatalf("update response = %v", decoded)
 	}
 }

@@ -161,10 +161,10 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 		page      FeedbackPage
 		wantOrder string
 	}{
-		{FeedbackPage{Limit: 10, SortBy: "id"}, "created_at ASC, id ASC"},
-		{FeedbackPage{Limit: 10, SortBy: "id", Desc: true}, "created_at DESC, id DESC"},
-		{FeedbackPage{Limit: 10, SortBy: "created_at"}, "created_at ASC, id ASC"},
-		{FeedbackPage{Limit: 10, SortBy: "created_at", Desc: true}, "created_at DESC, id DESC"},
+		{FeedbackPage{Limit: 10, SortBy: "id"}, "seq ASC"},
+		{FeedbackPage{Limit: 10, SortBy: "id", Desc: true}, "seq DESC"},
+		{FeedbackPage{Limit: 10, SortBy: "created_at"}, "created_at ASC, seq ASC"},
+		{FeedbackPage{Limit: 10, SortBy: "created_at", Desc: true}, "created_at DESC, seq DESC"},
 	} {
 		executor := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
 			true, int64(1), []byte(`[{"id":"00000000-0000-0000-0000-000000000003","user_id":"00000000-0000-0000-0000-000000000041","project_id":null,"referrer":null,` +

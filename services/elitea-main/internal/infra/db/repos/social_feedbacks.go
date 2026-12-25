@@ -86,7 +86,7 @@ const listCurrentSocialFeedbackSQL = `
 		SELECT %s AS allowed
 	), visible AS (
 		SELECT f.id, f.user_id, f.project_id, f.referrer, f.description,
-			f.rating, f.user_agent, f.created_at
+			f.rating, f.user_agent, f.created_at, f.seq
 		FROM centry.social_feedbacks f, access
 		WHERE access.allowed AND (
 			(f.project_id = $1 AND (NOT $3::boolean OR f.user_id = $2))
@@ -102,13 +102,14 @@ const listCurrentSocialFeedbackSQL = `
 		), '[]'::json)::text`
 
 // listCurrentSocialFeedbackOrders are the constant ORDER BY clauses by sort
-// key. The sort by id is the order of creation: a GUID has none.
+// key. The sort by id is the order the rows were written in (seq): a GUID has
+// none. seq is not in FeedbackRow, so it is never sent.
 // The statement is built at call time (see insertCurrentSocialFeedbackSQL).
 var listCurrentSocialFeedbackOrders = map[string]string{
-	"id":              "created_at ASC, id ASC",
-	"id desc":         "created_at DESC, id DESC",
-	"created_at":      "created_at ASC, id ASC",
-	"created_at desc": "created_at DESC, id DESC",
+	"id":              "seq ASC",
+	"id desc":         "seq DESC",
+	"created_at":      "created_at ASC, seq ASC",
+	"created_at desc": "created_at DESC, seq DESC",
 }
 
 func feedbackListQuery(page FeedbackPage) (string, bool) {
