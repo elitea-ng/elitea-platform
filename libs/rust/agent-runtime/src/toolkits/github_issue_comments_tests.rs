@@ -187,7 +187,7 @@ async fn an_offset_inside_a_page_reads_the_tail_of_it_and_the_head_of_the_next()
 async fn an_offset_past_the_thread_says_so() {
     let (api, _) = thread(45);
     let issue = api.get_issue(7, 90, None).await.expect("issue");
-    assert!(bodies(&issue).is_empty());
+    assert_eq!(bodies(&issue), [] as [&str; 0]);
     assert_eq!(
         issue["comments_note"],
         "No comments returned at the offset requested (90); the issue reports 45. Retry below 45."
