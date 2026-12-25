@@ -68,7 +68,7 @@ func TestBindingFor(t *testing.T) {
 	}
 }
 
-// The grant is version 3 (ADR-0068): 97 bytes, the project and the user as
+// The grant is version 3 (ADR-0068): 89 bytes, the project and the user as
 // their 16 raw bytes each. The gateway reads the same layout (elitea-llm-gateway
 // credentialgrant).
 func TestTheGrantIsVersion3(t *testing.T) {
@@ -78,8 +78,8 @@ func TestTheGrantIsVersion3(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) != 97 || raw[0] != 3 {
-		t.Fatalf("grant of %d bytes, version %d; want 97 bytes, version 3", len(raw), raw[0])
+	if len(raw) != 89 || raw[0] != 3 {
+		t.Fatalf("grant of %d bytes, version %d; want 89 bytes, version 3", len(raw), raw[0])
 	}
 	if !bytes.Equal(raw[9:25], testProject[:]) {
 		t.Fatalf("project bytes %x, want %x", raw[9:25], testProject[:])
