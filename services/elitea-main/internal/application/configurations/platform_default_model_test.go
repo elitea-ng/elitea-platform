@@ -81,7 +81,7 @@ func assertCatalogDefault(t *testing.T, response CurrentModelCatalogResponse, na
 	t.Helper()
 	if response.DefaultModelName == nil || *response.DefaultModelName != name ||
 		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != projectID {
-		t.Fatalf("default = %v/%v, want %s/%d", response.DefaultModelName, response.DefaultModelProjectID, name, projectID)
+		t.Fatalf("default = %v/%v, want %s/%s", response.DefaultModelName, response.DefaultModelProjectID, name, projectID)
 	}
 }
 

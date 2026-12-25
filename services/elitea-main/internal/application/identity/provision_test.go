@@ -190,7 +190,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			decision := deriveProjectEnrollment(test.email, test.policy)
 			if decision.ProjectID != test.policy.ProjectID || decision.Eligible != test.wantEligible {
-				t.Fatalf("decision = %+v, want project=%d eligible=%t", decision, test.policy.ProjectID, test.wantEligible)
+				t.Fatalf("decision = %+v, want project=%s eligible=%t", decision, test.policy.ProjectID, test.wantEligible)
 			}
 			if strings.Join(decision.AdditionalGlobalAdminRoles, "\x00") != strings.Join(test.wantAdminRoles, "\x00") {
 				t.Fatalf("admin roles = %q, want %q", decision.AdditionalGlobalAdminRoles, test.wantAdminRoles)

@@ -286,7 +286,7 @@ func TestCurrentToolkitSchemaCatalogDelegatesMissingTypeWithActorScope(t *testin
 		t.Fatalf("dynamic schema found=%t err=%v", found, err)
 	}
 	if dynamic.calls != 1 || dynamic.projectID != objectids.ProjectIDFromTestNumber(7) || dynamic.userID != objectids.UserIDFromTestNumber(11) || dynamic.typeName != "provider_dynamic" {
-		t.Fatalf("dynamic scope calls=%d project=%d user=%s type=%q", dynamic.calls, dynamic.projectID, dynamic.userID, dynamic.typeName)
+		t.Fatalf("dynamic scope calls=%d project=%s user=%s type=%q", dynamic.calls, dynamic.projectID, dynamic.userID, dynamic.typeName)
 	}
 	field := schema.Properties["toolkit_configuration_token"].(map[string]any)
 	field["secret"] = false

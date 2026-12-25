@@ -255,7 +255,7 @@ func TestStartGateRunsRegressionAgainstBothAndSettlesOnRead(t *testing.T) {
 		t.Fatalf("started %d runs, want the candidate and the baseline", len(starter.started))
 	}
 	if *starter.started[0].ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(30) || *starter.started[1].ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(20) {
-		t.Fatalf("versions = %d, %d", *starter.started[0].ApplicationVersionID, *starter.started[1].ApplicationVersionID)
+		t.Fatalf("versions = %s, %s", *starter.started[0].ApplicationVersionID, *starter.started[1].ApplicationVersionID)
 	}
 	if starter.agents[1].Instructions != "released instructions" || starter.agents[0].Instructions != "draft instructions" {
 		t.Fatalf("frozen agents = %+v, %+v", starter.agents[0], starter.agents[1])

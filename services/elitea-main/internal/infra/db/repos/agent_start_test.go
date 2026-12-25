@@ -72,7 +72,7 @@ func TestCurrentAgentRegenerationResolverDistinguishesFinalizingResponse(t *test
 	}
 	if projects.projectID != objectids.ProjectIDFromTestNumber(1) || projects.options.AccessMode != pgx.ReadOnly ||
 		executor.params.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(11)) || executor.params.ProjectID != objectids.PG(objectids.ProjectIDFromTestNumber(1)) {
-		t.Fatalf("project=%d options=%+v params=%+v", projects.projectID, projects.options, executor.params)
+		t.Fatalf("project=%s options=%+v params=%+v", projects.projectID, projects.options, executor.params)
 	}
 }
 
@@ -215,7 +215,7 @@ func TestCurrentAgentRegenerationInAHandedOffThread(t *testing.T) {
 			t.Fatalf("%s: err=%v, want %v", tc.name, err, tc.want)
 		}
 		if executor.project != objectids.ProjectIDFromTestNumber(7) {
-			t.Fatalf("%s: the fence read project %d, want the request's", tc.name, executor.project)
+			t.Fatalf("%s: the fence read project %s, want the request's", tc.name, executor.project)
 		}
 	}
 }

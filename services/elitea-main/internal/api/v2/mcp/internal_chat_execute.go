@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	conversationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -33,7 +32,7 @@ type internalChatFolderHandler interface {
 	Update(http.ResponseWriter, *http.Request)
 }
 type internalChatExecutor interface {
-	Execute(context.Context, objectids.ProjectID, int64, internalChatOperation, map[string]any) (internalApplicationExecution, error)
+	Execute(context.Context, objectids.ProjectID, objectids.UserID, internalChatOperation, map[string]any) (internalApplicationExecution, error)
 }
 type handlerInternalChatExecutor struct {
 	conversations internalChatConversationHandler
@@ -61,19 +60,19 @@ func WithInternalChatTools(conversations *conversationsapi.Handler, folders *fol
 }
 func (h *Handler) callInternalChatTool(r *http.Request, projectID objectids.ProjectID, target Tool, arguments map[string]any) map[string]any {
 	if target.internalChatOperation == internalChatSend {
-		return h.callInternalTool(r, projectID, target, arguments, "chat send", func(actorID int64) (internalApplicationExecution, error) {
+		return h.callInternalTool(r, projectID, target, arguments, "chat send", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 			return h.internalChatSend.execute(r.Context(), projectID, actorID, arguments)
 		})
 	}
 	if h.internalChat == nil {
 		return errorResult("this deployment cannot execute internal chat tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "chat", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "chat", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.internalChat.Execute(r.Context(), projectID, actorID, target.internalChatOperation, arguments)
 	})
 }
-func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, actorID int64, op internalChatOperation, args map[string]any) (internalApplicationExecution, error) {
-	if e == nil || e.conversations == nil || e.folders == nil || ctx == nil || !projectID.Valid() || actorID <= 0 {
+func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, op internalChatOperation, args map[string]any) (internalApplicationExecution, error) {
+	if e == nil || e.conversations == nil || e.folders == nil || ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("invalid internal chat context")
 	}
 	if err := ctx.Err(); err != nil {
@@ -118,7 +117,7 @@ func (e *handlerInternalChatExecutor) Execute(ctx context.Context, projectID obj
 	if err = compiled.Validate(normalized); err != nil {
 		return internalNotificationBadRequest("chat arguments do not match the published schema")
 	}
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
 		principal = auth.User{ID: actor}

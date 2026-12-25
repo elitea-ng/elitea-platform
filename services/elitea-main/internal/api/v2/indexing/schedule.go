@@ -6,12 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -164,7 +163,7 @@ func currentScheduleJSONMediaType(value string) bool {
 type currentIndexScheduleBody struct {
 	Cron        string
 	Enabled     bool
-	UserID      int64
+	UserID      objectids.UserID
 	Credentials *indexscheduleapp.Credentials
 	Timezone    string
 }
@@ -199,14 +198,14 @@ func decodeCurrentIndexScheduleBody(
 			return currentIndexScheduleBody{}, err
 		}
 	}
-	userID := int64(-1)
+	var userID objectids.UserID
 	if value, exists := raw["user_id"]; exists {
 		// Current Pydantic accepts null and later uses it as a schedule-map key.
 		// Rejecting that ambiguous key is an intentional security correction.
 		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
 			return currentIndexScheduleBody{}, indexscheduleapp.ErrInvalidRequest
 		}
-		userID, err = currentScheduleInt(value)
+		userID, err = currentScheduleUserID(value)
 		if err != nil {
 			return currentIndexScheduleBody{}, err
 		}
@@ -294,59 +293,18 @@ func currentScheduleBool(raw json.RawMessage) (bool, error) {
 	return false, indexscheduleapp.ErrInvalidRequest
 }
 
-func currentScheduleInt(raw json.RawMessage) (int64, error) {
-	var value any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&value); err != nil {
-		return 0, indexscheduleapp.ErrInvalidRequest
+// currentScheduleUserID reads the user of a schedule: a user GUID in a JSON
+// string. A number, other text and the nil GUID are refused.
+func currentScheduleUserID(raw json.RawMessage) (objectids.UserID, error) {
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return objectids.UserID{}, indexscheduleapp.ErrInvalidRequest
 	}
-	switch typed := value.(type) {
-	case bool:
-		if typed {
-			return 1, nil
-		}
-		return 0, nil
-	case json.Number:
-		return currentScheduleJSONInteger(string(typed))
-	case string:
-		return currentScheduleStringInteger(typed)
-	default:
-		return 0, indexscheduleapp.ErrInvalidRequest
+	userID, ok := objectids.Param[objectids.UserID](value)
+	if !ok {
+		return objectids.UserID{}, indexscheduleapp.ErrInvalidRequest
 	}
-}
-
-func currentScheduleJSONInteger(value string) (int64, error) {
-	if integer, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return integer, nil
-	}
-	number, err := strconv.ParseFloat(value, 64)
-	if err != nil || math.IsInf(number, 0) || math.IsNaN(number) ||
-		number != math.Trunc(number) || number < math.MinInt64 || number > math.MaxInt64 {
-		return 0, indexscheduleapp.ErrInvalidRequest
-	}
-	return int64(number), nil
-}
-
-func currentScheduleStringInteger(value string) (int64, error) {
-	value = strings.TrimSpace(value)
-	if integer, err := strconv.ParseInt(value, 10, 64); err == nil {
-		return integer, nil
-	}
-	whole, fraction, decimal := strings.Cut(value, ".")
-	if !decimal || whole == "" || fraction == "" {
-		return 0, indexscheduleapp.ErrInvalidRequest
-	}
-	for _, digit := range fraction {
-		if digit != '0' {
-			return 0, indexscheduleapp.ErrInvalidRequest
-		}
-	}
-	integer, err := strconv.ParseInt(whole, 10, 64)
-	if err != nil {
-		return 0, indexscheduleapp.ErrInvalidRequest
-	}
-	return integer, nil
+	return userID, nil
 }
 
 func firstError(err error, fallback error) error {

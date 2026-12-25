@@ -57,7 +57,12 @@ type auditFilters struct {
 	httpMethod string
 	onlyErrors bool
 	via        string
-	userID     *int64
+	// userID is the user_id of the query. It selects the rows that name their
+	// person by GUID (user_guid).
+	userID *objectids.UserID
+	// unknownUser is set when user_id was given but is not a user GUID. It
+	// answers like an unknown GUID: no rows.
+	unknownUser bool
 	// projectID is the project_id of the query (ADR-0068). It selects the rows
 	// written after the switch, which carry project_guid; the rows before it name
 	// their project by a number and are in the platform-wide export.
@@ -83,7 +88,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 		httpMethod:  strings.ToUpper(query.Get("http_method")),
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
 		via:         query.Get("via"),
-		userID:      optionalInt(query.Get("user_id")),
+		userID:      optionalUser(query.Get("user_id")),
 		projectID:   optionalProject(query.Get("project_id")),
 		traceID:     query.Get("trace_id"),
 		entityName:  query.Get("entity_name"),
@@ -112,6 +117,9 @@ func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bo
 	// ignoring it would show every project's rows.
 	if raw := r.URL.Query().Get("project_id"); raw != "" && filters.projectID == nil {
 		filters.unknownProject = true
+	}
+	if raw := r.URL.Query().Get("user_id"); raw != "" && filters.userID == nil {
+		filters.unknownUser = true
 	}
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
@@ -229,12 +237,12 @@ func splitEventTypes(values []string) []string {
 	return types
 }
 
-func optionalInt(raw string) *int64 {
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
+func optionalUser(raw string) *objectids.UserID {
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
-	return &value
+	return &id
 }
 
 func optionalFloat(raw string) *float64 {
@@ -303,9 +311,9 @@ func (f auditFilters) conditions(alias, email string, args *argList, includeDura
 		where = append(where, fmt.Sprintf("%s.via = %s", alias, args.add(f.via)))
 	}
 	if f.userID != nil {
-		where = append(where, fmt.Sprintf("%s.user_id = %s", alias, args.add(*f.userID)))
+		where = append(where, fmt.Sprintf("%s.user_guid = %s", alias, args.add(*f.userID)))
 	}
-	if f.unknownProject {
+	if f.unknownUser || f.unknownProject {
 		where = append(where, "FALSE")
 	}
 	if f.projectID != nil {

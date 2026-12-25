@@ -77,7 +77,7 @@ func TestCurrentToolkitReaderAdapterProjectsCurrentRow(t *testing.T) {
 		t.Fatalf("JSON number changed: %#v", snapshot.Settings["large_id"])
 	}
 	if store.calls != 1 || store.projectID != objectids.ProjectIDFromTestNumber(7) || store.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("repository calls=%d project=%d toolkit=%d", store.calls, store.projectID, store.toolkitID)
+		t.Fatalf("repository calls=%d project=%s toolkit=%s", store.calls, store.projectID, store.toolkitID)
 	}
 }
 
@@ -237,7 +237,7 @@ func TestCurrentToolkitReaderProjectsMCPMetadataThroughGeneratedRepository(t *te
 	}
 	if store.calls != 0 || store.mcpCalls != 1 || store.projectID != objectids.ProjectIDFromTestNumber(7) ||
 		store.actorID != objectids.UserIDFromTestNumber(11) || store.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("MCP repository calls=%d ordinary=%d project=%d actor=%s toolkit=%d",
+		t.Fatalf("MCP repository calls=%d ordinary=%d project=%s actor=%s toolkit=%s",
 			store.mcpCalls, store.calls, store.projectID, store.actorID, store.toolkitID)
 	}
 }

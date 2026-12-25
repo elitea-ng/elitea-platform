@@ -899,11 +899,11 @@ func (h *Handler) AvailableTools(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]any{"error": "authentication required"})
 		return
 	}
-	actorID, err := strconv.ParseInt(user.UserID, 10, 64)
+	actorID, err := objectids.ParseUserID(user.UserID)
 	if err != nil {
-		actorID, _ = strconv.ParseInt(user.ID, 10, 64)
+		actorID, _ = objectids.ParseUserID(user.ID)
 	}
-	if actorID <= 0 {
+	if !actorID.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
 		return
 	}
@@ -1236,7 +1236,7 @@ type InstanceListFilter struct {
 	// ActorID is the caller's user id: the toolkits and MCPs that caller
 	// pinned come first (#3957). Zero, for a caller with no owning user or an
 	// internal read, orders by age alone.
-	ActorID int64
+	ActorID objectids.UserID
 }
 
 // parseInstanceListFilter reads the optional `mcp` and `query` parameters. The
@@ -2073,7 +2073,7 @@ func instanceWhere(filter InstanceListFilter) (string, []any) {
 // Toolkits and MCPs pages always send `mcp`) honours either.
 func instanceOrderBy(schema string, filter InstanceListFilter, args []any) (string, []any) {
 	const byAge = `created_at DESC NULLS LAST, id DESC`
-	if filter.ActorID <= 0 {
+	if !filter.ActorID.Valid() {
 		return byAge, args
 	}
 	kinds := []string{string(entityfolders.KindToolkit), string(entityfolders.KindMCP)}
@@ -2362,14 +2362,14 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 		SELECT t.id, t.type, t.name, COALESCE(t.description,''),
 		       COALESCE(t.settings::text,'{}'), COALESCE(t.meta::text,'{}'),
 		       t.created_at, t.author_id,
-		       COALESCE(u.id, 0), COALESCE(u.email, ''), COALESCE(u.name, '')
+		       COALESCE(u.id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(u.email, ''), COALESCE(u.name, '')
 		FROM %s.elitea_tools t
 		LEFT JOIN public.auth_core__user u ON u.id = t.author_id
 		WHERE t.id = $1`, s)
 	var id, typ, name, desc string
 	var settingsRaw, metaRaw []byte
 	var createdAt, authorID any
-	var uID int
+	var uID objectids.UserID
 	var uEmail, uName string
 	if err := r.pool.QueryRow(ctx, q, toolkitID).Scan(
 		&id, &typ, &name, &desc, &settingsRaw, &metaRaw,
@@ -2382,7 +2382,7 @@ func (r *pgRepo) GetToolkit(ctx context.Context, projectID, toolkitID string) (m
 	_ = json.Unmarshal(settingsRaw, &settings)
 	_ = json.Unmarshal(metaRaw, &meta)
 
-	author := map[string]any{"id": strconv.Itoa(uID), "email": uEmail, "name": uName}
+	author := map[string]any{"id": uID.String(), "email": uEmail, "name": uName}
 
 	// toolkit_name is the identifier the RUNTIME addresses this toolkit's tools
 	// by, and the runtime is the only authority on it — so it comes from the

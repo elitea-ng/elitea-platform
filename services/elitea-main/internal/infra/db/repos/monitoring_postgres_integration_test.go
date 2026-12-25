@@ -244,7 +244,7 @@ func TestTurnReaderReadsOnlyEligibleTurnsOfTheAnsweringVersion(t *testing.T) {
 			t.Fatalf("turn %+v should not have been read", turn)
 		}
 		if turn.AnsweringVersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
-			t.Fatalf("version = %d", turn.AnsweringVersionID)
+			t.Fatalf("version = %s", turn.AnsweringVersionID)
 		}
 		if turn.Error {
 			errorTurns++

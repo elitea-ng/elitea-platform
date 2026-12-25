@@ -88,7 +88,7 @@ func TestAnUnchangedConfirmedSourceRunsOnlyThatSource(t *testing.T) {
 	}
 	source, _ := sent.Configuration.Parameters["source"].(map[string]any)
 	if source["toolkit_id"] != githubRow.String() {
-		t.Fatalf("the run carries source %v, want only %d", source["toolkit_id"], githubRow)
+		t.Fatalf("the run carries source %v, want only %s", source["toolkit_id"], githubRow)
 	}
 	if _, listed := sent.Configuration.Parameters[material.ExpandedSourcesField]; listed {
 		t.Fatal("the run carries a list of expanded sources")

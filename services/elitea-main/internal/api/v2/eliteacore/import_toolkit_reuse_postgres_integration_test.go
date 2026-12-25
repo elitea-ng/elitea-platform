@@ -343,7 +343,7 @@ func TestRefusedChoicesWriteNothing(t *testing.T) {
 			}
 			for id, snapshot := range snapshots {
 				if after := tkReuseSnapshot(t, pool, id); after != snapshot {
-					t.Errorf("toolkit %d changed", id)
+					t.Errorf("toolkit %s changed", id)
 				}
 			}
 		})

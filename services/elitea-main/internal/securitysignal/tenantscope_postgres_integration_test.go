@@ -276,7 +276,7 @@ func newTenantScopeFixtureWith(t *testing.T, seed uint64, beforeIngest func(pool
 			_, err := ing.Ingest(ctx, tx, in.in)
 			return err
 		}); err != nil {
-			t.Fatalf("seed %d: ingest input %d (%s in %d): %v", seed, i, in.in.Type, in.in.ProjectID, err)
+			t.Fatalf("seed %d: ingest input %d (%s in %s): %v", seed, i, in.in.Type, in.in.ProjectID, err)
 		}
 	}
 	f.load(t)

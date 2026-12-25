@@ -805,10 +805,10 @@ func clampText(text string, limit int) string {
 
 const changeRequestColumns = `id, tenant_project_id, application_id, kind, state, risk_tier,
        COALESCE(candidate_version_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(candidate_revision_id, 0), COALESCE(version_name, ''),
-       category, summary, COALESCE(proposed_by, 0), self_approved, required_approvals,
+       category, summary, COALESCE(proposed_by, '00000000-0000-0000-0000-000000000000'::uuid), self_approved, required_approvals,
        required_governance_approvals, COALESCE(gate_id, 0), COALESCE(override_reason, ''),
-       COALESCE(overridden_by, 0), overridden_at, COALESCE(current_release_id, 0), COALESCE(release_id, 0),
-       COALESCE(decided_by, 0), decided_at, decision_reason, created_at, submitted_at, published_at`
+       COALESCE(overridden_by, '00000000-0000-0000-0000-000000000000'::uuid), overridden_at, COALESCE(current_release_id, 0), COALESCE(release_id, 0),
+       COALESCE(decided_by, '00000000-0000-0000-0000-000000000000'::uuid), decided_at, decision_reason, created_at, submitted_at, published_at`
 
 func scanChangeRequest(row pgx.Row) (agentlifecycle.ChangeRequest, error) {
 	var (

@@ -183,7 +183,7 @@ func parseBoolParam(raw string) bool {
 // publicApplicationsWhere builds the shared FROM/WHERE both the count and the
 // page read from. `schema` is a quoted identifier produced by
 // publicTenantSchema, never a caller value.
-func publicApplicationsWhere(schema string, f publicApplicationsFilter, userID int, args *argList) string {
+func publicApplicationsWhere(schema string, f publicApplicationsFilter, userID objectids.UserID, args *argList) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `
 		FROM %s.applications a
@@ -223,7 +223,7 @@ func publicApplicationsWhere(schema string, f publicApplicationsFilter, userID i
 	}
 
 	if f.MyLiked {
-		if userID > 0 {
+		if userID.Valid() {
 			fmt.Fprintf(&b, ` AND EXISTS (SELECT 1 FROM %s.social_likes ml
 				WHERE ml.entity_name = 'application' AND ml.entity_id = a.id AND ml.user_id = %s)`,
 				schema, args.add(userID))
@@ -316,15 +316,11 @@ func (h *Handler) PublicApplications(w http.ResponseWriter, r *http.Request) {
 	publicProjectID := publicProjectIDOrDefault()
 	schema := publicTenantSchema()
 
-	// social_likes.user_id is an INTEGER column. auth.User.ID is a string, so
-	// it is parsed here rather than bound as text: a principal whose id is not
-	// a number (a service principal, say) has no likes of its own, and binding
-	// its id would fail the whole read instead of answering "none".
-	userID := 0
+	// A principal whose id is not a user GUID (a service principal, say) has no
+	// likes of its own: the zero id answers "none".
+	var userID objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
-		if parsed, err := strconv.Atoi(user.ID); err == nil {
-			userID = parsed
-		}
+		userID, _ = objectids.Param[objectids.UserID](user.ID)
 	}
 
 	countArgs := &argList{}
@@ -352,7 +348,7 @@ func (h *Handler) PublicApplications(w http.ResponseWriter, r *http.Request) {
 			%s as tags,
 			%s as likes,`, tagsExpr, likesExpr)
 	where := publicApplicationsWhere(schema, filter, userID, pageArgs)
-	if userID > 0 {
+	if userID.Valid() {
 		isLikedExpr = fmt.Sprintf(
 			`EXISTS (SELECT 1 FROM %s.social_likes sl2 WHERE sl2.entity_name = 'application' AND sl2.entity_id = a.id AND sl2.user_id = %s)`,
 			schema, pageArgs.add(userID))

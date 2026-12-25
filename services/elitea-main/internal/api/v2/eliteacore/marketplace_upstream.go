@@ -494,7 +494,7 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 	}
 	result, status, code, msg := h.writeMerge(ctx, mergeRequest{
 		Schema: schema, ProjectID: projectID, ApplicationID: appID, Fork: fork, Ours: ours, Merged: merged,
-		Resolutions: resolutions, UserID: userID.Int64(),
+		Resolutions: resolutions, UserID: userID.ID(),
 	})
 	if code != "" {
 		hireError(w, status, code, msg)
@@ -525,7 +525,7 @@ type mergeRequest struct {
 	Ours          ourVersion
 	Merged        marketplace.VersionDefinition
 	Resolutions   map[string]string
-	UserID        int64
+	UserID        objectids.UserID
 }
 
 // writeMerge writes the draft and the change request in one transaction, and

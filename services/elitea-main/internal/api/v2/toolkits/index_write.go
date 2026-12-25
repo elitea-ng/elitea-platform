@@ -43,7 +43,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -51,15 +50,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-// defaultScheduleUserID is the legacy runtime's "this schedule applies to every user"
-// bucket (`UpdateIndexingSchedule.user_id` defaults to -1, and the web client
-// never sends a user_id at all). `resolveScheduleData` in IndexActions.tsx
-// falls back to exactly this key when the caller has no per-user entry.
-const defaultScheduleUserID = -1
 
 // cancellableIndexStatuses is the set of `index_meta.status` values that
 // describe a run that has not finished. Anything else is terminal, and
@@ -228,11 +222,11 @@ type indexScheduleUpdate struct {
 	Enabled     *bool   `json:"enabled"`
 	Credentials any     `json:"credentials"`
 	Timezone    string  `json:"timezone"`
-	// UserID selects the schedule bucket. The web client never sends it;
-	// legacy defaults it to -1 ("all users"); it resolved -1 to the caller
-	// only for a toolkit with a private pgvector configuration, a setting
-	// that is retired, so the registry runtime keeps -1.
-	UserID *int `json:"user_id"`
+	// UserID selects the schedule bucket: a user GUID. The web client never
+	// sends it; without it the schedule is the one of the project
+	// (indexschedule.ScheduleKey of the zero id), which `resolveScheduleData`
+	// in IndexActions.tsx reads when the caller has no schedule of their own.
+	UserID *objectids.UserID `json:"user_id"`
 }
 
 // IndexMetaUpdate writes one index's schedule into the toolkit's
@@ -273,7 +267,8 @@ func (h *Handler) IndexMetaUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	scheduleUserID := defaultScheduleUserID
+	// The zero id is the schedule of the project.
+	var scheduleUserID objectids.UserID
 	if update.UserID != nil {
 		scheduleUserID = *update.UserID
 	}
@@ -306,7 +301,7 @@ func (h *Handler) writeIndexSchedule(
 	ctx context.Context,
 	target indexWriteTarget,
 	indexName string,
-	scheduleUserID int,
+	scheduleUserID objectids.UserID,
 	createdBy string,
 	update indexScheduleUpdate,
 ) (map[string]any, error) {
@@ -348,7 +343,7 @@ func (h *Handler) writeIndexSchedule(
 	// cron, credentials}` but the enable/disable toggle submits `{enabled}`
 	// alone, so a blind overwrite would clear the cron whenever the user
 	// toggled the schedule off and on.
-	previous, _ := schedules[strconv.Itoa(scheduleUserID)].(map[string]any)
+	previous, _ := schedules[indexschedule.ScheduleKey(scheduleUserID)].(map[string]any)
 	schedule := map[string]any{}
 	for key, value := range previous {
 		schedule[key] = value
@@ -368,14 +363,11 @@ func (h *Handler) writeIndexSchedule(
 	if enabled, _ := schedule["enabled"].(bool); enabled {
 		return nil, errIndexSchedulingDisabled
 	}
-	// A number, as the schedule kernel reads it.
+	// The GUID of the user, as the schedule kernel reads it.
 	schedule["created_by"] = createdBy
-	if userID, err := strconv.ParseInt(createdBy, 10, 64); err == nil {
-		schedule["created_by"] = userID
-	}
 	schedule["last_run"] = time.Now().UTC().Format(time.RFC3339)
 
-	schedules[strconv.Itoa(scheduleUserID)] = schedule
+	schedules[indexschedule.ScheduleKey(scheduleUserID)] = schedule
 	entry["schedules"] = schedules
 	indexesMeta[indexName] = entry
 	meta["indexes_meta"] = indexesMeta

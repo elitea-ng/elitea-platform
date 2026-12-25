@@ -271,7 +271,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 				t.Fatalf("status = %d, create called = %v, body = %s", rec.Code, seen, rec.Body.String())
 			}
 			if gotProjectID != nil {
-				t.Fatalf("repository project = %d, want unbound", *gotProjectID)
+				t.Fatalf("repository project = %s, want unbound", *gotProjectID)
 			}
 			var response map[string]json.RawMessage
 			if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {

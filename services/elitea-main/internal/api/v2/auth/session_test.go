@@ -21,7 +21,7 @@ func TestSessionTokenRequiresExpirationAndPositiveUserID(t *testing.T) {
 		t.Fatal(err)
 	}
 	if id, ok := sessionClaimUserID(claims); !ok || id != objectids.UserIDFromTestNumber(7) {
-		t.Fatalf("session user ID = %d, %v; want 7", id, ok)
+		t.Fatalf("session user ID = %s, %v; want 7", id, ok)
 	}
 
 	withoutExpiryPayload := base64.RawURLEncoding.EncodeToString([]byte(`{"uid":"7","email":"owner@example.test"}`))

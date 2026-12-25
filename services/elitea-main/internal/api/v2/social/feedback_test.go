@@ -74,7 +74,7 @@ func TestCurrentFeedbackCreateRoutePreservesContractAndDerivesProtectedFields(t 
 			userAgent string,
 		) (int64, error) {
 			if userID != 41 || projectID != objectids.ProjectIDFromTestNumber(7) || description != "current feedback" || rating != 5 {
-				t.Fatalf("feedback input user=%d project=%d description=%q rating=%d", userID, projectID, description, rating)
+				t.Fatalf("feedback input user=%d project=%s description=%q rating=%d", userID, projectID, description, rating)
 			}
 			if referrer == nil || *referrer != "https://elitea.example/app/chat" {
 				t.Fatalf("referrer=%v", referrer)

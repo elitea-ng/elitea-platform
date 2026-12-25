@@ -586,6 +586,6 @@ func breakGlassEndTx(ctx context.Context, tx pgx.Tx, appender securityaudit.Appe
 	if !changed {
 		return "", refusedError("elevation %s already ended", id)
 	}
-	return fmt.Sprintf("ended elevation %s of user %d (browser session %d) at %s; review pending",
+	return fmt.Sprintf("ended elevation %s of user %s (browser session %d) at %s; review pending",
 		ended.ID, ended.UserID, ended.BrowserSessionRef, ended.EndedAt.UTC().Format(time.RFC3339)), nil
 }

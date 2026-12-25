@@ -117,7 +117,7 @@ VALUES
 		t.Fatal(err)
 	}
 	if systemToken.ProjectID() != objectids.ProjectIDFromTestNumber(42) || systemToken.UserID() != objectids.UserIDFromTestNumber(74) {
-		t.Fatalf("project-system identity = project %d, user %s", systemToken.ProjectID(), systemToken.UserID())
+		t.Fatalf("project-system identity = project %s, user %s", systemToken.ProjectID(), systemToken.UserID())
 	}
 	systemPrincipal, err := validator.ValidateToken(ctx, systemToken.Token())
 	if err != nil {
@@ -130,7 +130,7 @@ VALUES
 
 	for _, projectID := range []objectids.ProjectID{objectids.ProjectIDFromTestNumber(45), objectids.ProjectIDFromTestNumber(46), objectids.ProjectIDFromTestNumber(48), objectids.ProjectIDFromTestNumber(49)} {
 		if _, err := minter.MintProjectSystemToken(ctx, projectID); !errors.Is(err, ErrTokenRejected) {
-			t.Fatalf("project %d error = %v, want ErrTokenRejected", projectID, err)
+			t.Fatalf("project %s error = %v, want ErrTokenRejected", projectID, err)
 		}
 	}
 	if userID, err := minter.CheckProjectSystemIdentity(ctx, objectids.ProjectIDFromTestNumber(42)); err != nil || userID != objectids.UserIDFromTestNumber(74) {

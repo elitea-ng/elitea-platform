@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
 	"sort"
@@ -376,16 +375,16 @@ func currentConfigurationMutationIDs(r *http.Request) (objectids.ProjectID, int3
 	return projectID, configurationID, projectOK && configurationOK
 }
 
-func currentConfigurationMutationAuthorID(ctx context.Context) (int32, bool) {
+func currentConfigurationMutationAuthorID(ctx context.Context) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	authorID, ok := principal.OwningUserID()
-	if !ok || authorID > math.MaxInt32 {
-		return 0, false
+	if !ok {
+		return objectids.UserID{}, false
 	}
-	return int32(authorID), true
+	return authorID, true
 }
 
 func currentConfigurationCreateField(field string) bool {

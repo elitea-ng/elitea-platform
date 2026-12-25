@@ -15,7 +15,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -46,7 +45,7 @@ const signInNeededMessage = "This toolkit needs a person to sign in, and a webho
 // out and a check this deployment cannot run report nothing, because absence
 // of a verdict is not a failure.
 func (h *Handler) VersionConnectionProblems(
-	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID int64,
+	ctx context.Context, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID, ownerID objectids.UserID,
 ) ([]ConnectionProblem, error) {
 	if h == nil || h.pool == nil {
 		return nil, errors.New("eliteacore: no database to check the connections with")
@@ -70,11 +69,10 @@ func (h *Handler) VersionConnectionProblems(
 			})
 		}
 	}
-	if h.toolkitCredentials == nil || !projectID.Valid() || ownerID <= 0 || ownerID > math.MaxInt32 {
+	if h.toolkitCredentials == nil || !projectID.Valid() || !ownerID.Valid() {
 		return problems, nil
 	}
-	owner := int32(ownerID)
-	for _, entry := range toolkitCredentialErrors(ctx, h.toolkitCredentials, projectID, &owner, toolkits) {
+	for _, entry := range toolkitCredentialErrors(ctx, h.toolkitCredentials, projectID, &ownerID, toolkits) {
 		toolID, ok := toolIDOfError(entry)
 		if !ok || alreadyReported(problems, toolID) {
 			continue

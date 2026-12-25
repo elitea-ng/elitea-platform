@@ -78,7 +78,7 @@ func TestLocalValidatorAcceptsBaselinePyJWTHS512TokenAndPreservesTypedIDs(t *tes
 		t.Fatalf("token authentication must not cache RBAC authority: %+v", principal)
 	}
 	if principal.TokenProjectID != nil {
-		t.Fatalf("token binding = %d, want nil; a token with no binding row is unbound", *principal.TokenProjectID)
+		t.Fatalf("token binding = %s, want nil; a token with no binding row is unbound", *principal.TokenProjectID)
 	}
 }
 
@@ -130,11 +130,11 @@ func TestLocalValidatorReportsStoredTokenProjectBinding(t *testing.T) {
 			}
 			switch {
 			case test.want == nil && principal.TokenProjectID != nil:
-				t.Fatalf("token binding = %d, want nil", *principal.TokenProjectID)
+				t.Fatalf("token binding = %s, want nil", *principal.TokenProjectID)
 			case test.want != nil && principal.TokenProjectID == nil:
-				t.Fatalf("token binding = nil, want %d", *test.want)
+				t.Fatalf("token binding = nil, want %s", *test.want)
 			case test.want != nil && *principal.TokenProjectID != *test.want:
-				t.Fatalf("token binding = %d, want %d", *principal.TokenProjectID, *test.want)
+				t.Fatalf("token binding = %s, want %s", *principal.TokenProjectID, *test.want)
 			}
 		})
 	}
@@ -171,7 +171,7 @@ func TestLocalValidatorIgnoresTokenAndPrincipalNamesForBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	if principal.TokenProjectID != nil {
-		t.Fatalf("token binding = %d, want nil; only a stored binding may set it", *principal.TokenProjectID)
+		t.Fatalf("token binding = %s, want nil; only a stored binding may set it", *principal.TokenProjectID)
 	}
 	if principal.Name != "" {
 		t.Fatalf("principal name = %q, want empty; the validator must not populate it", principal.Name)

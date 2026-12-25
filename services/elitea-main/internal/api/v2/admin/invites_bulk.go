@@ -495,7 +495,7 @@ func (u *userTarget) label() string {
 	if u.name != "" {
 		return u.name
 	}
-	return fmt.Sprintf("user %d", u.id)
+	return fmt.Sprintf("user %s", u.id)
 }
 
 // dedupeIDs drops duplicates and the zero id, and sorts what is left. The order

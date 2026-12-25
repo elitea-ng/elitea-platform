@@ -150,7 +150,7 @@ func TestProvisioningReadsTheProviderSubjectBeforeTheEmail(t *testing.T) {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
 	if userID != objectids.UserIDFromTestNumber(7) {
-		t.Fatalf("resolved user %d, want the account the subject already owns (7)", userID)
+		t.Fatalf("resolved user %s, want the account the subject already owns (7)", userID)
 	}
 
 	lock := statementIndex(t, tx, "pg_advisory_xact_lock")
@@ -175,7 +175,7 @@ func TestALinkedSubjectWithANewEmailKeepsItsAccount(t *testing.T) {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
 	if userID != objectids.UserIDFromTestNumber(7) {
-		t.Fatalf("resolved user %d, want 7; a changed address must not create a second account", userID)
+		t.Fatalf("resolved user %s, want 7; a changed address must not create a second account", userID)
 	}
 	if statementIndex(t, tx, "SET last_login = (now() AT TIME ZONE 'UTC'), email =") < 0 {
 		t.Fatalf("the account's address was not repaired: %v", tx.statements)
@@ -289,7 +289,7 @@ func TestANewSubjectOnASuspendedAddressIsReportedAsSuspended(t *testing.T) {
 	}
 	// The provider verified the address: the refused sign-in names account 23.
 	if got := suspendedUserID(err); got != objectids.UserIDFromTestNumber(23) {
-		t.Fatalf("suspended account = %d, want 23", got)
+		t.Fatalf("suspended account = %s, want 23", got)
 	}
 }
 
@@ -309,7 +309,7 @@ func TestAFirstLoginCreatesAndLinksTheAccount(t *testing.T) {
 		t.Fatalf("resolveProvisionedUser: %v", err)
 	}
 	if userID != objectids.UserIDFromTestNumber(11) {
-		t.Fatalf("resolved user %d, want 11", userID)
+		t.Fatalf("resolved user %s, want 11", userID)
 	}
 	if !strings.Contains(strings.Join(tx.statements, " | "), "ON CONFLICT (provider_ref) DO NOTHING") {
 		t.Fatalf("the link insert is not targeted on provider_ref: %v", tx.statements)

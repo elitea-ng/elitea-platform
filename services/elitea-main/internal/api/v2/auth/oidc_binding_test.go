@@ -74,7 +74,7 @@ func TestTheEnvironmentProviderBindsAnUnboundLink(t *testing.T) {
 	userID, err := resolveProvisionedUser(context.Background(), tx, environment,
 		"oidc:alice", "alice@corp.com", "Alice", nil, false)
 	if err != nil || userID != objectids.UserIDFromTestNumber(7) {
-		t.Fatalf("resolved %d, %v; want account 7", userID, err)
+		t.Fatalf("resolved %s, %v; want account 7", userID, err)
 	}
 	if statementIndex(t, tx, "INSERT INTO elitea_auth.identity_bindings") < 0 {
 		t.Fatalf("the environment provider did not bind the link: %v", tx.statements)

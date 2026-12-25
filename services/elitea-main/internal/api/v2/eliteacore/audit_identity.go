@@ -46,9 +46,14 @@ type auditIdentity struct {
 // stored column there is an actor label, not a person's address.
 // actor_label first: rows from shared 0336 on write no user_email.
 const (
+	// auditNamesPerson is true for a row that names a person: by GUID, or by the
+	// number a sealed row of before the GUIDs still holds. Such an old row has no
+	// account to join, so its person has no email and its label is not shown as
+	// one.
+	auditNamesPerson = `(e.user_guid IS NOT NULL OR e.user_id IS NOT NULL)`
 	auditActorLabel  = `coalesce(e.actor_label, e.user_email)`
-	auditEmailJoined = `CASE WHEN e.user_id IS NULL THEN ` + auditActorLabel + ` ELSE u.email END`
-	auditEmailAlone  = `CASE WHEN e.user_id IS NULL THEN ` + auditActorLabel + ` END`
+	auditEmailJoined = `CASE WHEN NOT ` + auditNamesPerson + ` THEN ` + auditActorLabel + ` ELSE u.email END`
+	auditEmailAlone  = `CASE WHEN NOT ` + auditNamesPerson + ` THEN ` + auditActorLabel + ` END`
 )
 
 // auditIdentityFor is the identity source with or without the account table.
@@ -57,7 +62,7 @@ func auditIdentityFor(userTablePresent bool) auditIdentity {
 		return auditIdentity{email: auditEmailAlone}
 	}
 	return auditIdentity{
-		join:  ` LEFT JOIN ` + auditUserTable + ` AS u ON u.id = e.user_id`,
+		join:  ` LEFT JOIN ` + auditUserTable + ` AS u ON u.id = e.user_guid`,
 		email: auditEmailJoined,
 	}
 }

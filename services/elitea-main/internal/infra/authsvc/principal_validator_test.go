@@ -49,7 +49,7 @@ func TestPrincipalValidatorTokenCrossChecksOwnerDespiteNumericIDCollision(t *tes
 	validator := &PrincipalValidator{queries: principalQueriesStub{
 		activePAT: func(_ context.Context, tokenID objectids.TokenID) (sqlcgen.GetActivePATPrincipalByIDRow, error) {
 			if tokenID != objectids.TokenIDFromTestNumber(42) {
-				t.Fatalf("token row ID = %d, want 42", tokenID)
+				t.Fatalf("token row ID = %s, want 42", tokenID)
 			}
 			// Token row 42 deliberately belongs to user 7. The user table may
 			// also contain row 42; it must never be inferred as this token's owner.

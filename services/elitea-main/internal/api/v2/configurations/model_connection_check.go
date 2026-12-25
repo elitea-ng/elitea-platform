@@ -363,7 +363,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 
 	userID := ""
 	if hasCaller {
-		userID = strconv.FormatInt(int64(caller), 10)
+		userID = caller.String()
 	}
 	signedProject := h.modelProbeSigningProject(projectID, credentialProject, credential)
 	result, err := checker.CheckModel(WithConnectionCheckProjectID(ctx, signedProject), ModelConnectionCheck{
@@ -422,13 +422,13 @@ func (h *Handler) modelProbeSigningProject(projectID string, credentialProject o
 }
 
 // acquireModelProbe takes one test from the project and user's bound.
-func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bool) func() {
+func (h *Handler) acquireModelProbe(projectID string, caller objectids.UserID, hasCaller bool) func() {
 	if h.modelProbes == nil {
 		return func() {}
 	}
 	user := "-"
 	if hasCaller {
-		user = strconv.FormatInt(int64(caller), 10)
+		user = caller.String()
 	}
 	return h.modelProbes.acquire(projectID + "/" + user)
 }
@@ -447,10 +447,10 @@ func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bo
 // spend the author's personal credential on a model the author never chose.
 // A non-private reference does not read the author at all.
 func (h *Handler) llmModelResolutionAuthor(
-	ctx context.Context, projectID string, input llmModelCheckInput, caller int32, hasCaller bool,
-) (*int32, string, int) {
-	var callerID *int32
-	if hasCaller && caller > 0 {
+	ctx context.Context, projectID string, input llmModelCheckInput, caller objectids.UserID, hasCaller bool,
+) (*objectids.UserID, string, int) {
+	var callerID *objectids.UserID
+	if hasCaller && caller.Valid() {
 		callerID = &caller
 	}
 	if input.configID == "" {
@@ -465,9 +465,9 @@ func (h *Handler) llmModelResolutionAuthor(
 	if !found || row.configType != llmModelConfigurationType {
 		return nil, "configuration not found", http.StatusNotFound
 	}
-	var author *int32
-	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
-		value := int32(*row.authorID)
+	var author *objectids.UserID
+	if row.authorID != nil && row.authorID.Valid() {
+		value := *row.authorID
 		author = &value
 	}
 	if !input.private {

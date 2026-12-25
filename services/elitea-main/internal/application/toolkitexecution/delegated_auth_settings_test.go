@@ -32,7 +32,7 @@ func TestDelegatedAuthToolkitSettingsUsesClaimModeWithoutExternalExposure(t *tes
 		t.Fatalf("resolved = %+v, found = %v", resolved, found)
 	}
 	if reader.projectID != objectids.ProjectIDFromTestNumber(7) || reader.userID != objectids.UserIDFromTestNumber(11) || reader.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("reader identity = %d/%s/%d", reader.projectID, reader.userID, reader.toolkitID)
+		t.Fatalf("reader identity = %s/%s/%s", reader.projectID, reader.userID, reader.toolkitID)
 	}
 	if settings.request.Mode != configurationapp.CurrentToolkitSettingsClaimMode ||
 		settings.request.ProjectID != objectids.ProjectIDFromTestNumber(7) || settings.request.UserID != objectids.UserIDFromTestNumber(11) ||

@@ -83,7 +83,7 @@ func auditReadFailed(w http.ResponseWriter, what string) {
 type auditSpan struct {
 	ID         int64                `json:"id"`
 	Timestamp  *time.Time           `json:"timestamp"`
-	UserID     *int64               `json:"user_id"`
+	UserID     *objectids.UserID    `json:"user_id"`
 	UserEmail  *string              `json:"user_email"`
 	ProjectID  *objectids.ProjectID `json:"project_id"`
 	EventType  string               `json:"event_type"`
@@ -218,7 +218,7 @@ func (h *Handler) listAuditSpans(
 	// disagree the way the admin user listing's LEFT JOIN made them.
 	order := orderBy(listing.sortBy, listing.sortOrder, spanSortColumns(identity.email), "timestamp", "e.id")
 	listSQL := fmt.Sprintf(`
-SELECT e.id, e.timestamp, e.user_id, %s AS user_email, e.project_guid, e.event_type, e.action,
+SELECT e.id, e.timestamp, e.user_guid, %s AS user_email, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error, e.entity_name,
        e.entity_type, COALESCE(e.entity_guid::text, e.entity_id::text),
        e.tool_name, e.model_name, e.trace_id, e.span_id, e.parent_span_id,
@@ -269,7 +269,7 @@ type auditTrace struct {
 	SpanCount      int64                `json:"span_count"`
 	ErrorCount     int64                `json:"error_count"`
 	HasError       bool                 `json:"has_error"`
-	UserID         *int64               `json:"user_id"`
+	UserID         *objectids.UserID    `json:"user_id"`
 	UserEmail      *string              `json:"user_email"`
 	ProjectID      *objectids.ProjectID `json:"project_id"`
 	EventTypes     []string             `json:"event_types"`
@@ -304,7 +304,8 @@ SELECT ` + traceKeySQL + ` AS trace_id,
        COUNT(*) AS span_count,
        COUNT(*) FILTER (WHERE e.is_error) AS error_count,
        BOOL_OR(e.is_error) AS has_error,
-       (ARRAY_AGG(e.user_id ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_id IS NOT NULL))[1] AS user_id,
+       (ARRAY_AGG(e.user_guid ORDER BY e.timestamp, e.id) FILTER (WHERE e.user_guid IS NOT NULL))[1] AS user_id,
+       BOOL_OR(` + auditNamesPerson + `) AS names_person,
        (ARRAY_AGG(coalesce(e.actor_label, e.user_email) ORDER BY e.timestamp, e.id)
             FILTER (WHERE coalesce(e.actor_label, e.user_email) IS NOT NULL))[1] AS user_label,
        (ARRAY_AGG(e.project_guid ORDER BY e.timestamp, e.id) FILTER (WHERE e.project_guid IS NOT NULL))[1] AS project_id,
@@ -319,9 +320,9 @@ GROUP BY 1`
 // account table a user's email is absent.
 func traceEmailSQL(identity auditIdentity) (email, join string) {
 	if identity.join == "" {
-		return `CASE WHEN a.user_id IS NULL THEN a.user_label END`, ""
+		return `CASE WHEN NOT a.names_person THEN a.user_label END`, ""
 	}
-	return `CASE WHEN a.user_id IS NULL THEN a.user_label ELSE ua.email END`,
+	return `CASE WHEN NOT a.names_person THEN a.user_label ELSE ua.email END`,
 		` LEFT JOIN ` + auditUserTable + ` AS ua ON ua.id = a.user_id`
 }
 

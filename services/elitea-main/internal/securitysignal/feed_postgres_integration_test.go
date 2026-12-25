@@ -75,7 +75,7 @@ func TestFeedPublishesAnIngestedSignalAfterCommitOnly(t *testing.T) {
 	}
 	got := published[0]
 	if got.ProjectID == nil || *got.ProjectID != committed.ProjectID || got.Type != committed.Type || got.Severity == "" {
-		t.Fatalf("frame = %+v, want project %d and type %s", got, committed.ProjectID, committed.Type)
+		t.Fatalf("frame = %+v, want project %s and type %s", got, committed.ProjectID, committed.Type)
 	}
 
 	// A redelivery is a duplicate: no second frame is offered.

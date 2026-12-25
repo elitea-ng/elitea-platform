@@ -195,10 +195,10 @@ func TestServeSPA_ALegacyCookieOfAPreviousKeyNamesTheOperatorInsideItsWindow(t *
 	request := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
 	rotated := NewHandler(Config{SecretKey: "the-key-after-the-rotation", PreviousSecretKeys: []string{testSecret}})
 	if userID, _, _, _ := rotated.sessionIdentity(request, cookie); userID != objectids.UserIDFromTestNumber(42) {
-		t.Fatalf("user = %d, want the previous key's cookie to name 42", userID)
+		t.Fatalf("user = %s, want the previous key's cookie to name 42", userID)
 	}
 	closed := NewHandler(Config{SecretKey: "the-key-after-the-rotation"})
 	if userID, _, _, _ := closed.sessionIdentity(request, cookie); userID != objectids.UserIDFromTestNumber(0) {
-		t.Fatalf("user = %d, want nothing after the window", userID)
+		t.Fatalf("user = %s, want nothing after the window", userID)
 	}
 }

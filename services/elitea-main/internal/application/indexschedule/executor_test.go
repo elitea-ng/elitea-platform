@@ -180,7 +180,7 @@ func TestCurrentExecutorPreservesPersonalCredentialAndAttributionRules(t *testin
 		inspector.user != objectids.UserIDFromTestNumber(17) ||
 		system.projectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf(
-			"outcome=%+v toolkit user=%s inspect user=%s system project=%d",
+			"outcome=%+v toolkit user=%s inspect user=%s system project=%s",
 			outcome,
 			toolkits.userID,
 			inspector.user,

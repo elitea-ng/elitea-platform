@@ -139,7 +139,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 		t.Fatal("an agent run must keep the use case's refusal of an empty turn")
 	}
 	if request.ActorUserID != ownerUserID {
-		t.Fatalf("ActorUserID = %d, want the trigger's creator", request.ActorUserID)
+		t.Fatalf("ActorUserID = %s, want the trigger's creator", request.ActorUserID)
 	}
 
 	settings := h.mappingSettings(t, request.ConversationUUID, request.TargetParticipantID)

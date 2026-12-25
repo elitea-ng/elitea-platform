@@ -51,7 +51,7 @@ func (h *Handler) importCarriedDefinitions(
 	}
 	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	for position, seed := range seeds {
-		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, appID, userID.Int64(), repos.AgentMemorySeed{
+		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, appID, userID.ID(), repos.AgentMemorySeed{
 			Kind: seed.kind, Content: seed.content, Pinned: seed.pinned,
 		}); err != nil {
 			messages = append(messages, fmt.Sprintf("unable to import memory seed %d: %s", position, err.Error()))

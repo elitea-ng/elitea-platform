@@ -88,7 +88,7 @@ INSERT INTO entity_tool_mapping (
 	}
 	if nested.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) || nested.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf(
-			"nested projection returned identity %d/%d, want 41/31",
+			"nested projection returned identity %s/%s, want 41/31",
 			nested.ApplicationVersionID,
 			nested.ApplicationID,
 		)

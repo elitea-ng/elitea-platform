@@ -309,7 +309,7 @@ func TestCurrentExpansionUnsecretsWithConfigurationOwner(t *testing.T) {
 	}}
 	unsecreter := &currentExpansionUnsecreterStub{fn: func(_ context.Context, projectID objectids.ProjectID, data map[string]any) (map[string]any, error) {
 		if projectID != objectids.ProjectIDFromTestNumber(1) {
-			t.Fatalf("unsecret project=%d, want configuration owner 1", projectID)
+			t.Fatalf("unsecret project=%s, want configuration owner 1", projectID)
 		}
 		data["token"] = "redeemed-value"
 		data["nested"].(map[string]any)["endpoint"] = "https://redeemed.invalid"

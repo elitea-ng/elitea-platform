@@ -32,7 +32,7 @@ type refusingMembership struct{ t *testing.T }
 
 func (m refusingMembership) IsProjectMember(_ context.Context, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
 	m.t.Helper()
-	m.t.Errorf("the edge ran a membership query for a bound token (user %d, project %s); "+
+	m.t.Errorf("the edge ran a membership query for a bound token (user %s, project %s); "+
 		"a binding is checked at token creation and costs no query at request time", userID, projectID)
 	return false, nil
 }

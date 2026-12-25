@@ -109,7 +109,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				executor.projectParams.QuestionMessageGroupID != 41 ||
 				executor.projectParams.ExecutionID != "execution-1" ||
 				executor.projectParams.ExecutionGeneration != "20000000-0000-4000-8000-000000000031" {
-				t.Fatalf("project=%d options=%+v cancel=%+v projection=%+v", projects.projectID, projects.options, executor.cancelParams, executor.projectParams)
+				t.Fatalf("project=%s options=%+v cancel=%+v projection=%+v", projects.projectID, projects.options, executor.cancelParams, executor.projectParams)
 			}
 			// A deleted turn discards its steering in the turn's conversation.
 			var discards []queryCall

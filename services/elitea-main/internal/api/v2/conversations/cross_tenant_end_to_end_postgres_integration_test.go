@@ -144,7 +144,7 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) stri
 	var surrogate string
 	if err := pool.QueryRow(context.Background(), `
 SELECT surrogate::text FROM elitea_runtime.security_signal_subjects WHERE user_id = $1`, userID).Scan(&surrogate); err != nil {
-		t.Fatalf("the surrogate of %d: %v", userID, err)
+		t.Fatalf("the surrogate of %s: %v", userID, err)
 	}
 	return surrogate
 }

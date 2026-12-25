@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"log/slog"
-	"math"
 	"net/http"
 	"strings"
 	"unicode"
@@ -290,7 +289,7 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 		return false
 	}
 	ownerID, ok := user.OwningUserID()
-	if !ok || ownerID > math.MaxInt32 {
+	if !ok {
 		return false
 	}
 
@@ -298,7 +297,7 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 		ToolkitType: toolkitType,
 		Settings:    settings,
 		ProjectID:   project,
-		UserID:      int32(ownerID),
+		UserID:      ownerID,
 		Mode:        configurationapp.CurrentToolkitSettingsReferenceMode,
 		// A governed credential reference is written only through the
 		// governed admin API (#1119).

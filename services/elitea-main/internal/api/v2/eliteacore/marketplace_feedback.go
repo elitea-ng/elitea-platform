@@ -202,7 +202,7 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -287,7 +287,7 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -337,7 +337,7 @@ func (h *Handler) MarketplaceFeedbackAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}

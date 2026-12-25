@@ -36,7 +36,7 @@ func TestImportPrincipalUserIDRefusesAnIDTheAuthorColumnCannotHold(t *testing.T)
 			ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: testCase.userID})
 			id, ok := importPrincipalUserID(ctx)
 			if id != testCase.wantID || ok != testCase.wantOK {
-				t.Fatalf("importPrincipalUserID with user id %q = (%d, %t), want (%d, %t)",
+				t.Fatalf("importPrincipalUserID with user id %q = (%s, %t), want (%s, %t)",
 					testCase.userID, id, ok, testCase.wantID, testCase.wantOK)
 			}
 		})

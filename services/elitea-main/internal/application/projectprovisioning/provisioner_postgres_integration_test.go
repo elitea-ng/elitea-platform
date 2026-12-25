@@ -709,7 +709,7 @@ func countBindings(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenI
 		`SELECT count(*) FROM elitea_identity.token_project_binding WHERE token_id = $1`,
 		tokenID,
 	).Scan(&rows); err != nil {
-		t.Fatalf("count bindings for token %d: %v", tokenID, err)
+		t.Fatalf("count bindings for token %s: %v", tokenID, err)
 	}
 	return rows
 }

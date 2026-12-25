@@ -162,7 +162,7 @@ func TestMCPOAuthProxyResolvesStoredOpenAPISettingsAtBoundEndpoint(t *testing.T)
 		t.Fatalf("stored client secret crossed the browser boundary: %#v", response)
 	}
 	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 
@@ -291,7 +291,7 @@ func TestMCPOAuthProxyUsedDCRLoadsOnlyStoredScope(t *testing.T) {
 
 	assertStatus(t, recorder, http.StatusOK)
 	if resolver.calls != 1 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("resolver call = %d identity = %d/%d/%d", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
+		t.Fatalf("resolver call = %d identity = %s/%d/%s", resolver.calls, resolver.projectID, resolver.actorID, resolver.toolkitID)
 	}
 }
 

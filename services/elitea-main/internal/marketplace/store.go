@@ -284,18 +284,19 @@ WHERE id = $1`, listingID, clamp(strings.TrimSpace(reason), 500), who)
 	return tag.RowsAffected() > 0, nil
 }
 
-// PublisherOf is the person who published the listing last; 0 when unknown.
-func PublisherOf(ctx context.Context, db DB, listingID int64) (int64, error) {
-	var id *int64
+// PublisherOf is the person who published the listing last; the zero id when
+// unknown.
+func PublisherOf(ctx context.Context, db DB, listingID int64) (objectids.UserID, error) {
+	var id *objectids.UserID
 	err := db.QueryRow(ctx, `SELECT publisher_id FROM elitea_marketplace.listings WHERE id = $1`, listingID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrNotFound
+		return objectids.UserID{}, ErrNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("marketplace: read the publisher: %w", err)
+		return objectids.UserID{}, fmt.Errorf("marketplace: read the publisher: %w", err)
 	}
 	if id == nil {
-		return 0, nil
+		return objectids.UserID{}, nil
 	}
 	return *id, nil
 }

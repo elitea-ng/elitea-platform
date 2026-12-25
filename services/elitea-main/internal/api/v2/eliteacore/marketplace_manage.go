@@ -59,7 +59,7 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -73,14 +73,14 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to change the version"})
 		return
 	}
-	isPublisher := publisher > 0 && publisher == caller
+	isPublisher := publisher.Valid() && publisher == caller
 	moderator := h.holdsModerationPermission(ctx)
 	if !isPublisher && !moderator {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only the publisher or an administrator may change a version"})
 		return
 	}
 	var currentState string
-	var changedBy *int64
+	var changedBy *objectids.UserID
 	if err := h.pool.QueryRow(ctx, `
 SELECT state, state_changed_by FROM elitea_marketplace.listing_versions WHERE listing_id = $1 AND version_id = $2`,
 		listingID, versionID).Scan(&currentState, &changedBy); errors.Is(err, pgx.ErrNoRows) {
@@ -187,7 +187,7 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 || !h.holdsModerationPermission(ctx) {
+	if !caller.Valid() || !h.holdsModerationPermission(ctx) {
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only a platform administrator may feature or delist a listing"})
 		return
 	}

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -24,7 +23,7 @@ type internalSecretExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalSecretOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -44,21 +43,21 @@ func newHandlerInternalSecretExecutor(handler internalSecretHandler) internalSec
 func (executor *handlerInternalSecretExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalSecretOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal secret executor is unavailable")
 	}
-	if ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal secret request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 	params := map[string]string{"projectID": projectID.String()}
 

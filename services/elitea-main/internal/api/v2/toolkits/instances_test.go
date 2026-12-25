@@ -171,7 +171,7 @@ func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
 			}
 			if repo.filter.ActorID != testCase.wantActor {
-				t.Errorf("actor=%d, want %d", repo.filter.ActorID, testCase.wantActor)
+				t.Errorf("actor=%s, want %d", repo.filter.ActorID, testCase.wantActor)
 			}
 		})
 	}

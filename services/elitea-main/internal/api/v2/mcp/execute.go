@@ -73,8 +73,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -147,10 +145,10 @@ const ToolkitExecutionUnavailableReason = "this MCP server can list this project
 	"them on this deployment because the durable direct-tool runtime is disabled. Agent tools in this project " +
 	"may still be available. Nothing was executed and nothing was changed."
 
-type toolkitResultObserver func(context.Context, objectids.ProjectID, int64, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
+type toolkitResultObserver func(context.Context, objectids.ProjectID, objectids.UserID, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
 
-func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
-	if !projectID.Valid() || actorUserID <= 0 || actorUserID > math.MaxInt32 || !tool.runnableToolkitTool() {
+func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
+	if !projectID.Valid() || !actorUserID.Valid() || !tool.runnableToolkitTool() {
 		return errorResult("the toolkit invocation identity is invalid, so nothing was executed")
 	}
 	if refused := h.toolScopeRefusal(ctx, projectID, tool); refused != nil {
@@ -160,7 +158,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 	deadline, cancel := context.WithTimeout(ctx, mcpRunDeadline)
 	defer cancel()
 	project := projectID.String()
-	actor := strconv.FormatInt(actorUserID, 10)
+	actor := actorUserID.String()
 	request := toolkitexecutionapp.ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: project, ResourceProjectID: project,
@@ -168,7 +166,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 		},
 		IdempotencyKey: uuid.NewString(),
 		ProjectID:      projectID,
-		ActorID:        int32(actorUserID),
+		ActorID:        actorUserID,
 		ToolkitID:      tool.toolkitID,
 		ToolName:       tool.toolkitToolName,
 		Arguments:      arguments,
@@ -268,9 +266,9 @@ func toolkitResult(toolName string, result json.RawMessage) map[string]any {
 	}
 }
 
-type agentResultObserver func(context.Context, string, objectids.ProjectID, int64, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
+type agentResultObserver func(context.Context, string, objectids.ProjectID, objectids.UserID, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
 
-func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID objectids.ProjectID, actorUserID int64, tool Tool, task string, observer agentResultObserver) map[string]any {
+func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID objectids.ProjectID, actorUserID objectids.UserID, tool Tool, task string, observer agentResultObserver) map[string]any {
 	// The inbound remote agent policy (ADR-0044 decision 4): refuse a bare
 	// PAT in the governed profile, bound the run by a verified assertion,
 	// frame an unverified OAuth client's task as untrusted.
@@ -592,7 +590,7 @@ WHERE response.uuid = $1::uuid`, schema)
 func (h *Handler) prepareRunConversation(
 	ctx context.Context,
 	schema string,
-	projectID objectids.ProjectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID objectids.UserID,
 	tool Tool,
 ) (string, int64, error) {
 	if h.pool == nil {

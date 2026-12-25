@@ -100,7 +100,7 @@ func TestResolveAcceptingMintsInternalOBORunTokenOnlyWhenAccepted(t *testing.T) 
 		t.Fatalf("expected eio1. internal_run_token and 1 call, got %q calls=%d", withOBO.InternalRunToken, issuer.calls)
 	}
 	if issuer.lastActor != objectids.UserIDFromTestNumber(41) || issuer.lastProj != objectids.ProjectIDFromTestNumber(7) || issuer.lastExec != "exec-1" || issuer.lastGen != 3 || !issuer.lastLease.Equal(lease) {
-		t.Fatalf("unexpected bound OBO mint args: actor=%s proj=%d exec=%q gen=%d lease=%v",
+		t.Fatalf("unexpected bound OBO mint args: actor=%s proj=%s exec=%q gen=%d lease=%v",
 			issuer.lastActor, issuer.lastProj, issuer.lastExec, issuer.lastGen, issuer.lastLease)
 	}
 }

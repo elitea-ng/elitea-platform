@@ -107,7 +107,7 @@ func (h *Handler) MarketplaceTeamPublish(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusCreated, result)
 }
 
-func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body teamPublishBody, publisher int64) (map[string]any, *hireFailure) {
+func (h *Handler) publishTeam(ctx context.Context, team agentteams.Stored, body teamPublishBody, publisher objectids.UserID) (map[string]any, *hireFailure) {
 	fail := func() *hireFailure {
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to publish the team.")
 	}
@@ -216,7 +216,7 @@ func (h *Handler) MarketplaceTeamHire(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.ensureListings(ctx)
-	result, failure := h.performTeamHire(ctx, projectIDText, listingID, versionID, body, userID.Int64())
+	result, failure := h.performTeamHire(ctx, projectIDText, listingID, versionID, body, userID.ID())
 	if failure != nil {
 		writeJSON(w, failure.status, failure.body)
 		return
@@ -266,7 +266,7 @@ func memberFailure(failure *hireFailure, ref marketplace.TeamMemberRef) *hireFai
 }
 
 func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, listingID int64, versionID objectids.ObjectID,
-	body teamHireBody, actorID int64) (teamHireResult, *hireFailure) {
+	body teamHireBody, actorID objectids.UserID) (teamHireResult, *hireFailure) {
 	fail := func() *hireFailure {
 		return failHire(http.StatusInternalServerError, "internal_error", "Failed to hire the team.")
 	}
@@ -359,7 +359,7 @@ func (h *Handler) performTeamHire(ctx context.Context, projectIDText string, lis
 // hireTeamMember hires one member inside the team's transaction, or reuses the
 // agent the project installed from the same listing version (Install only).
 func (h *Handler) hireTeamMember(ctx context.Context, tx pgx.Tx, schema, projectIDText string,
-	ref marketplace.TeamMemberRef, mode string, bindings []hireBindingBody, actorID int64) (teamHireMember, *hireFailure) {
+	ref marketplace.TeamMemberRef, mode string, bindings []hireBindingBody, actorID objectids.UserID) (teamHireMember, *hireFailure) {
 	member := teamHireMember{Position: ref.Position, Unbound: []string{}}
 	if mode == marketplace.ModeInstall {
 		appID, agentVersion, found, err := reusableMemberAgent(ctx, tx, schema, parseProjectID(projectIDText), ref)

@@ -112,7 +112,7 @@ func TestProject_AcceptsEveryTrustedProvenance(t *testing.T) {
 				t.Fatal("the request did not reach the proxy handler")
 			}
 			if seen.ProjectID != personalProject {
-				t.Errorf("billed project = %s, want %d", seen.ProjectID, personalProject)
+				t.Errorf("billed project = %s, want %s", seen.ProjectID, personalProject)
 			}
 		})
 	}

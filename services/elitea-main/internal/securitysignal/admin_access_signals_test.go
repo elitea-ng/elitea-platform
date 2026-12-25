@@ -119,7 +119,7 @@ func TestDeriveAdminAccessSignalRatesFromTheEventFacts(t *testing.T) {
 				t.Fatal("no signal")
 			}
 			if in.Type != tc.typ || in.AttributeValue != tc.rating || numberOfTestProject(in.ProjectID) != tc.project {
-				t.Fatalf("got %s/%s/project %d, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
+				t.Fatalf("got %s/%s/project %s, want %s/%s/project %d", in.Type, in.AttributeValue, in.ProjectID, tc.typ, tc.rating, tc.project)
 			}
 			if _, err := Builtin().DefaultSeverity(in.Type, in.Disposition, in.AttributeValue); err != nil {
 				t.Fatalf("the derived signal has no severity: %v", err)

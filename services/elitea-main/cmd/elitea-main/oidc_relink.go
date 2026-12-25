@@ -159,7 +159,7 @@ func runOIDCRelinkWith(ctx context.Context, args []string, lookup func(string) (
 }
 
 func printOIDCRelinkPlan(w io.Writer, plan repos.OIDCRelinkPlan) {
-	_, _ = fmt.Fprintf(w, "user %d <%s>", plan.UserID, plan.Email)
+	_, _ = fmt.Fprintf(w, "user %s <%s>", plan.UserID, plan.Email)
 	if plan.Suspended {
 		_, _ = fmt.Fprint(w, " (suspended: a login stays refused until the account is unsuspended)")
 	}

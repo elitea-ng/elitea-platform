@@ -18,7 +18,6 @@ package adminaccess_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -268,7 +267,7 @@ func TestARefusedStartWritesNothing(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
 VALUES ($1, $2, 'oidc', $3::timestamptz, $3::timestamptz, $3::timestamptz + interval '2 days', 0)
-RETURNING ref`, fmt.Sprintf("%032x", uuid.New()), person, l.now).Scan(&otherRef); err != nil {
+RETURNING ref`, uuid.New().String(), person, l.now).Scan(&otherRef); err != nil {
 		t.Fatal(err)
 	}
 	rec = send(t, h, freshSession(person, otherRef, l.now), http.MethodPost, startPath(id), "")

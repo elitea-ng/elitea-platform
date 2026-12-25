@@ -364,7 +364,7 @@ func TestInboundTriggerAdmitsTheSameRunAChatStartWouldHave(t *testing.T) {
 		t.Fatalf("ProjectID = %s, want 1", request.ProjectID)
 	}
 	if request.ActorUserID != ownerUserID {
-		t.Fatalf("ActorUserID = %d, want the trigger's creator %d — the run identity must come "+
+		t.Fatalf("ActorUserID = %s, want the trigger's creator %d — the run identity must come "+
 			"from the stored row", request.ActorUserID, ownerUserID)
 	}
 	if request.UserInput != "run it" {
@@ -918,7 +918,7 @@ func TestScheduleTickDispatchesAndStampsOnlyOnDispatch(t *testing.T) {
 		t.Fatal("the tick dispatched nothing")
 	}
 	if request.ActorUserID != ownerUserID {
-		t.Fatalf("ActorUserID = %d, want the schedule's author %d", request.ActorUserID, ownerUserID)
+		t.Fatalf("ActorUserID = %s, want the schedule's author %d", request.ActorUserID, ownerUserID)
 	}
 	if request.UserInput != "scheduled" {
 		t.Fatalf("UserInput = %q, want the schedule's stored input", request.UserInput)

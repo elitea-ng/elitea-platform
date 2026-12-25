@@ -56,7 +56,7 @@ func breakGlassIssueTx(ctx context.Context, tx pgx.Tx, appender securityaudit.Ap
 			ticketSuffix(req.ticket)),
 	}
 	if issued.ReservedAccountCreated {
-		lines = append(lines, fmt.Sprintf("created the reserved account %s (user %d) with no role",
+		lines = append(lines, fmt.Sprintf("created the reserved account %s (user %s) with no role",
 			adminaccess.ReservedBreakGlassEmail, issued.UserID))
 	}
 	lines = append(lines, "It is shown this once and stored only as a digest: seal it now. Revoke it with `"+
@@ -146,7 +146,7 @@ func breakGlassRevokeTx(ctx context.Context, tx pgx.Tx, appender securityaudit.A
 		case !changed:
 			return nil, refusedError("sealed credential %s is already %s", id, strings.ToLower(revoked.State(at)))
 		}
-		lines = append(lines, fmt.Sprintf("revoked sealed credential %s of user %d at %s",
+		lines = append(lines, fmt.Sprintf("revoked sealed credential %s of user %s at %s",
 			revoked.ID, revoked.UserID, revoked.RevokedAt.UTC().Format(time.RFC3339)))
 	}
 	return lines, nil

@@ -721,7 +721,7 @@ func TestApplicationsRepoPostgres_CreateVersionPersistsEveryColumn(t *testing.T)
 		t.Fatalf("read back version: %v", err)
 	}
 	if agentType != "react" || instructions != "Do the thing." || welcome != "welcome" || authorID != objectids.UserIDFromTestNumber(3) {
-		t.Errorf("row = agent_type=%q instructions=%q welcome=%q author=%d",
+		t.Errorf("row = agent_type=%q instructions=%q welcome=%q author=%s",
 			agentType, instructions, welcome, authorID)
 	}
 	if !strings.Contains(llm, "claude") {

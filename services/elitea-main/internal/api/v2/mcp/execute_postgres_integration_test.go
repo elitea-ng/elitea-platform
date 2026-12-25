@@ -202,7 +202,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		t.Fatalf("UserInput = %q, want the caller's task", request.UserInput)
 	}
 	if request.ActorUserID != callerUserID {
-		t.Fatalf("ActorUserID = %d, want %d", request.ActorUserID, callerUserID)
+		t.Fatalf("ActorUserID = %s, want %d", request.ActorUserID, callerUserID)
 	}
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("ProjectID = %s, want the default project", request.ProjectID)

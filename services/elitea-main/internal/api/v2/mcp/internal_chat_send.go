@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -53,8 +52,8 @@ type internalChatSendArguments struct {
 	AwaitTaskTimeout *int                `json:"await_task_timeout"`
 }
 
-func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objectids.ProjectID, actorID int64, args map[string]any) (internalApplicationExecution, error) {
-	if e == nil || e.start == nil || e.read == nil || ctx == nil || actorID <= 0 {
+func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, args map[string]any) (internalApplicationExecution, error) {
+	if e == nil || e.start == nil || e.read == nil || ctx == nil || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("chat execution unavailable")
 	}
 	encoded, err := json.Marshal(args)
@@ -89,7 +88,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objecti
 	if !ok {
 		return internalApplicationExecution{}, errors.New("chat principal unavailable")
 	}
-	principal.UserID = strconv.FormatInt(actorID, 10)
+	principal.UserID = actorID.String()
 	ctx = auth.ContextWithUser(ctx, principal)
 	target, err := resolveInternalChatSendTarget(ctx, projectID, input.ConversationUUID, input.ParticipantID, input.LLMSettings, e.conversationGet, e.modelsGet)
 	if err != nil {

@@ -254,7 +254,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 		t.Fatalf("status = %d, want 201; body=%s", recorder.Code, recorder.Body.String())
 	}
 	if captured.OwnerID != objectids.UserIDFromTestNumber(7) {
-		t.Errorf("owner id = %d, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
+		t.Errorf("owner id = %s, want 7 (the authenticated caller, not the body's 999)", captured.OwnerID)
 	}
 	if len(captured.AdminRoles) != 1 || captured.AdminRoles[0] != "admin" {
 		t.Errorf("admin roles = %v, want [admin]", captured.AdminRoles)

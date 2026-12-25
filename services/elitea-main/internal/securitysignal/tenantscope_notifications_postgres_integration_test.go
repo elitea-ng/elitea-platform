@@ -310,7 +310,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 			body, _ := json.Marshal(n)
 			out = append(out, checkPayload(what, r.tsPrincipal, forbidden, body)...)
 			if !r.sees(numberOfTestProject(n.ProjectID)) {
-				out = append(out, fmt.Sprintf("%s: names project %d, a partition the recipient does not see", what, n.ProjectID))
+				out = append(out, fmt.Sprintf("%s: names project %s, a partition the recipient does not see", what, n.ProjectID))
 			}
 			if p, ok := partitionOf(n.EventID); ok && !r.sees(p) {
 				out = append(out, fmt.Sprintf("%s: a signal of partition %d", what, p))

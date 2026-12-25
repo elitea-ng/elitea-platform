@@ -48,7 +48,7 @@ type resumeCursor struct {
 	ToolkitResult        *toolkitexecutionapp.ReadToolResultReference `json:"tr,omitempty"`
 	StreamID             string                                       `json:"s"`
 	ProjectID            objectids.ProjectID                          `json:"p"`
-	ActorID              int64                                        `json:"a"`
+	ActorID              objectids.UserID                             `json:"a"`
 	Scope                string                                       `json:"sc"`
 	RequestID            json.RawMessage                              `json:"r"`
 	ExecutionID          string                                       `json:"e"`
@@ -63,7 +63,7 @@ type resumeCursor struct {
 func (c resumeCursor) valid(now time.Time) bool {
 	agent := !c.ToolkitID.Valid() && c.ToolkitResult == nil && c.ResponseMessageID != "" && len(c.ResponseMessageID) <= 256 && c.ApplicationID.Valid() && c.ApplicationVersionID.Valid()
 	toolkit := c.ToolkitID.Valid() && c.ToolkitResult != nil && c.ToolkitResult.Valid() && c.ToolkitResult.ExecutionID == c.ExecutionID && c.ResponseMessageID == "" && !c.ApplicationID.Valid() && !c.ApplicationVersionID.Valid()
-	return (agent || toolkit) && c.StreamID != "" && len(c.StreamID) <= 64 && c.ProjectID.Valid() && c.ActorID > 0 &&
+	return (agent || toolkit) && c.StreamID != "" && len(c.StreamID) <= 64 && c.ProjectID.Valid() && c.ActorID.Valid() &&
 		len(c.Scope) <= 256 && len(c.RequestID) > 0 && len(c.RequestID) <= 1024 && json.Valid(c.RequestID) &&
 		c.ExecutionID != "" && len(c.ExecutionID) <= 256 && c.ToolName != "" && len(c.ToolName) <= 256 &&
 		c.ExpiresAt > now.Unix() && c.ExpiresAt <= now.Add(resumeCursorLifetime).Unix()

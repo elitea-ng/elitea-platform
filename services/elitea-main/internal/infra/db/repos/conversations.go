@@ -64,7 +64,7 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 			continue
 		}
 		c.ProjectID = projectID
-		c.CreatedBy = fmt.Sprintf("%s", authorID)
+		c.CreatedBy = authorID.String()
 		items = append(items, c)
 	}
 	if items == nil {
@@ -158,7 +158,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 		return conversations.Conversation{}, fmt.Errorf("conversations: get: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%s", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate
@@ -1132,7 +1132,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 		return conversations.Conversation{}, fmt.Errorf("conversations: update: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%s", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate
@@ -1193,7 +1193,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 		return conversations.Conversation{}, fmt.Errorf("conversations: update internal tools: %w", err)
 	}
 	c.ProjectID = projectID
-	c.CreatedBy = fmt.Sprintf("%s", authorID)
+	c.CreatedBy = authorID.String()
 	c.FolderID = folderID
 	c.Meta = decodeConversationMeta(metaBytes)
 	c.IsPrivate = &isPrivate

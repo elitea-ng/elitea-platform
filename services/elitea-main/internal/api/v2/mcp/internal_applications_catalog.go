@@ -55,7 +55,7 @@ var internalApplicationToolDefinitions = []internalApplicationToolDefinition{
 			"limit":              integerRangeProperty("Maximum results.", 1, 100),
 			"offset":             integerRangeProperty("Pagination offset.", 0, 100000),
 			"tags":               boundedStringProperty("Comma-separated tag names or IDs. Every tag must match.", 0, 12800),
-			"author_id":          integerRangeProperty("Match an author of any version.", 1, 2147483647),
+			"author_id":          guidProperty("Match an author of any version."),
 			"statuses":           boundedStringProperty("Comma-separated version statuses. Any listed status can match.", 0, 2079),
 			"ids":                boundedStringProperty("Comma-separated application IDs, at most 100. Pagination still applies.", 1, 3699),
 			"my_liked":           map[string]any{"type": "boolean", "description": "Only applications liked by the authenticated user."},

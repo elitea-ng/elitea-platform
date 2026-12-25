@@ -249,7 +249,7 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 	// One question per calling agent for the life of the stream.
 	reviewer := delegationnotice.Cached(h.delegationReviewer)
 	projectGUID, _ := objectids.Param[objectids.ProjectID](projectID)
-	viewerNumber, _ := objectids.ParseUserID(principalID)
+	viewerID, _ := objectids.ParseUserID(principalID)
 	var states participantStates
 	var seed *DurableEvent
 	if source, ok := h.repository.(EventStateSource); ok && cursor > 0 {
@@ -270,7 +270,7 @@ func (h *EventHandler) Stream(w http.ResponseWriter, r *http.Request) {
 			// deadline is armed: the lookup is a database read, and a slow one
 			// must not eat the write's time (a display decoration never tears
 			// the stream down).
-			events = stampDelegationNotices(r.Context(), events, projectGUID, viewerNumber, reviewer)
+			events = stampDelegationNotices(r.Context(), events, projectGUID, viewerID, reviewer)
 			if err := stream.writeAndFlush(func() error {
 				for _, event := range events {
 					if event.Cursor <= cursor || validateDurableEvent(event) != nil {

@@ -74,7 +74,7 @@ func TestCurrentConfigurationMutationRepositoryCommitsSanitizedAtomicCreate(t *t
 		t.Fatal(err)
 	}
 	if !projectStore.committed || projectStore.projectID != g7Project(7) || projectStore.options.AccessMode != pgx.ReadWrite {
-		t.Fatalf("transaction committed=%v project=%d options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
+		t.Fatalf("transaction committed=%v project=%s options=%#v", projectStore.committed, projectStore.projectID, projectStore.options)
 	}
 	if queries.insertEvent.ProjectID != g7Project(7) || queries.insertEvent.ConfigurationUuid != row.ConfigurationUuid ||
 		queries.insertEvent.Revision != 1 || queries.insertEvent.Operation != string(configurationapp.CurrentConfigurationCreated) ||

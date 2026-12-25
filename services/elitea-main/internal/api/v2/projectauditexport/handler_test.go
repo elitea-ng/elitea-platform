@@ -123,7 +123,7 @@ func TestRoutesPassTheProjectAndTheActor(t *testing.T) {
 		}
 		if strings.HasPrefix(name, "create") || name == "update" || name == "delete" || name == "test" {
 			if fake.actor.UserID != 41 {
-				t.Errorf("%s: actor %d, want 41", name, fake.actor.UserID)
+				t.Errorf("%s: actor %s, want 41", name, fake.actor.UserID)
 			}
 		}
 	}

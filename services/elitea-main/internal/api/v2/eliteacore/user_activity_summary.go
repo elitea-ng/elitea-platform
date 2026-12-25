@@ -19,10 +19,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
@@ -37,8 +37,8 @@ type userActivityDay struct {
 // [date_from, date_to), which must span at most 90 days.
 func (h *Handler) UserActivitySummary(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	userID, err := strconv.ParseInt(query.Get("user_id"), 10, 64)
-	if err != nil || userID <= 0 {
+	userID, err := objectids.ParseUserID(query.Get("user_id"))
+	if err != nil || !userID.Valid() {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuditActivityUserInvalid, nil))
 		return
 	}
@@ -83,7 +83,7 @@ func (h *Handler) UserActivitySummary(w http.ResponseWriter, r *http.Request) {
 
 // auditAccountExists reports whether userID names an account. A database with
 // no account table (the bare test bootstrap) cannot tell, and answers true.
-func (h *Handler) auditAccountExists(ctx context.Context, userID int64) (bool, error) {
+func (h *Handler) auditAccountExists(ctx context.Context, userID objectids.UserID) (bool, error) {
 	identity, err := h.resolveAuditIdentity(ctx)
 	if err != nil {
 		return false, err

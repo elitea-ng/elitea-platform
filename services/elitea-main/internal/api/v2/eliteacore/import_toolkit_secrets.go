@@ -70,7 +70,7 @@ func newImportSecretID() (string, error) {
 // pool (one transaction per row is begun here) or the caller's transaction.
 func (h *Handler) insertImportedToolkit(
 	ctx context.Context, q relationQuerier, schema, projectID, name, toolkitType string,
-	settings map[string]any, ownerID objectids.ProjectID, authorID int64, description string,
+	settings map[string]any, ownerID objectids.ProjectID, authorID objectids.UserID, description string,
 ) (objectids.ToolkitID, error) {
 	if toolkitType == "inventory" {
 		// An imported or forked toolkit starts with automatic refresh off:

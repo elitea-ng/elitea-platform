@@ -66,7 +66,7 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 	}
 	store := repository.store
 	if repository.projectID != objectids.ProjectIDFromTestNumber(7) || repository.calls != 1 {
-		t.Fatalf("repository scope: project=%d calls=%d", repository.projectID, repository.calls)
+		t.Fatalf("repository scope: project=%s calls=%d", repository.projectID, repository.calls)
 	}
 	if got := store.inserted; got.UUID != currentMutationUUID(1) || got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.EliteaTitle != "code_assistant" ||
 		got.Type != "service_prompt" || got.Section != "service_prompts" || got.Source != CurrentConfigurationSourceUser ||

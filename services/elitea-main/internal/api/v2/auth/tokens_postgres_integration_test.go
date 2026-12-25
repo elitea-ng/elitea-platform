@@ -52,7 +52,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 		t.Fatalf("created = %+v", created)
 	}
 	if created.ProjectID != nil {
-		t.Fatalf("created project = %d, want unbound", *created.ProjectID)
+		t.Fatalf("created project = %s, want unbound", *created.ProjectID)
 	}
 	// The issue stamp is written inside the create transaction, so a committed
 	// token always has one — it is what tells a key that has lived a month from
@@ -62,10 +62,10 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 		`SELECT issued_at FROM elitea_identity.token_lifecycle WHERE token_id = $1`,
 		created.ID,
 	).Scan(&issuedAt); err != nil {
-		t.Fatalf("read issue stamp for token %d: %v", created.ID, err)
+		t.Fatalf("read issue stamp for token %s: %v", created.ID, err)
 	}
 	if issuedAt == nil {
-		t.Fatalf("token %d committed with no issue stamp", created.ID)
+		t.Fatalf("token %s committed with no issue stamp", created.ID)
 	}
 	const signingKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	encoded, err := authsvc.SignBaselinePAT([]byte(signingKey), created.UUID, created.Expires)
@@ -76,7 +76,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if principal.TokenID != fmt.Sprintf("%d", created.ID) || principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.ID != objectids.UserIDFromTestNumber(7).String() {
+	if principal.TokenID != created.ID.String() || principal.UserID != objectids.UserIDFromTestNumber(7).String() || principal.ID != objectids.UserIDFromTestNumber(7).String() {
 		t.Fatalf("validated principal = %+v", principal)
 	}
 	currentUser, err := authsvc.NewCurrentUserResolver(pool).Resolve(ctx, principal)
@@ -91,8 +91,8 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	}
 	principalValidator := authsvc.NewPrincipalValidator(pool)
 	forwarded, err := principalValidator.ValidatePrincipal(ctx, identity.User{
-		ID:       fmt.Sprintf("%d", created.ID),
-		TokenID:  fmt.Sprintf("%d", created.ID),
+		ID:       created.ID.String(),
+		TokenID:  created.ID.String(),
 		UserID:   "7",
 		Email:    "-",
 		AuthType: "token",
@@ -100,7 +100,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if forwarded.ID != "7" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != fmt.Sprintf("%d", created.ID) || forwarded.Email != "owner@example.test" {
+	if forwarded.ID != "7" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != created.ID.String() || forwarded.Email != "owner@example.test" {
 		t.Fatalf("forwarded principal = %+v", forwarded)
 	}
 	session, err := principalValidator.ValidatePrincipal(ctx, identity.User{
@@ -583,7 +583,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	if access != "scoped" || strings.Join(scopes, ",") != "access.roles.view,admin.auth.users" {
 		t.Fatalf("stored %s %v, want exactly the scopes asked for", access, scopes)
 	}
-	tokenSubject := fmt.Sprintf("token/%d", created.ID)
+	tokenSubject := fmt.Sprintf("token/%s", created.ID)
 	events := tokenScopeEvents(t, pool)
 	if len(events) != 1 || events[0].subject != tokenSubject || events[0].action != "admin.access.token_scopes" ||
 		events[0].principal != "user:7" || len(events[0].before) != 0 ||
@@ -710,10 +710,10 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !created.Hashed || !strings.HasPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%d_", created.ID)) {
+	if !created.Hashed || !strings.HasPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%s_", created.ID)) {
 		t.Fatalf("created = hashed %v, bearer prefix %q", created.Hashed, created.Bearer[:min(len(created.Bearer), 16)])
 	}
-	secretPart := strings.TrimPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%d_", created.ID))
+	secretPart := strings.TrimPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%s_", created.ID))
 
 	// The row: a 32-byte hash, and no column that holds the secret or the bearer.
 	var stored []byte
@@ -734,7 +734,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatalf("v2 bearer: %v", err)
 	}
-	if user.TokenID != fmt.Sprintf("%d", created.ID) || user.UserID != objectids.UserIDFromTestNumber(7).String() || user.CredentialFormat != authsvc.PATFormatV2 {
+	if user.TokenID != created.ID.String() || user.UserID != objectids.UserIDFromTestNumber(7).String() || user.CredentialFormat != authsvc.PATFormatV2 {
 		t.Fatalf("v2 principal = %+v", user)
 	}
 

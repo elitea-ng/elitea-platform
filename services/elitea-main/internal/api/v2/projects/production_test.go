@@ -78,7 +78,7 @@ func TestCurrentProjectListRouteValidatesPeerPrincipalRBACBeforeQuery(t *testing
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
 		queryCalls++
 		if params.UserID != 7 {
-			t.Fatalf("query user = %d, want 7", params.UserID)
+			t.Fatalf("query user = %s, want 7", params.UserID)
 		}
 		return []sqlcgen.ListCurrentUserProjectsRow{}, nil
 	})

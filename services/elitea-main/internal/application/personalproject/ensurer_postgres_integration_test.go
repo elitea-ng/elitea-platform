@@ -467,7 +467,7 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 
 	// And the caller ends up with a project the resolver actually answers with.
 	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); resolved != provisioned {
-		t.Fatalf("the author resolver answered %s, want the provisioned project %d", resolved, provisioned)
+		t.Fatalf("the author resolver answered %s, want the provisioned project %s", resolved, provisioned)
 	}
 }
 

@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -44,7 +43,7 @@ type ToolkitCredentialChecker interface {
 	CheckToolkitCredentialReference(
 		ctx context.Context,
 		projectID objectids.ProjectID,
-		userID *int32,
+		userID *objectids.UserID,
 		credentialType string,
 		reference map[string]any,
 	) configurations.ToolkitCredentialVerdict
@@ -178,7 +177,7 @@ func toolkitCredentialErrors(
 	ctx context.Context,
 	checker ToolkitCredentialChecker,
 	projectID objectids.ProjectID,
-	userID *int32,
+	userID *objectids.UserID,
 	toolkits []versionToolkit,
 ) []map[string]any {
 	errorsOut := make([]map[string]any, 0)
@@ -255,12 +254,12 @@ func validatorProjectID(projectID string) (objectids.ProjectID, bool) {
 
 // validatorUserID is the caller as the int32 a private reference resolves
 // against, or nil for a principal with no user id.
-func validatorUserID(ctx context.Context) *int32 {
+func validatorUserID(ctx context.Context) *objectids.UserID {
 	id := callerUserID(ctx)
-	if id <= 0 || id > math.MaxInt32 {
+	if !id.Valid() {
 		return nil
 	}
-	user := int32(id)
+	user := id
 	return &user
 }
 

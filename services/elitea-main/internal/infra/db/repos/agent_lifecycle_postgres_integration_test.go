@@ -614,7 +614,7 @@ func TestAgentLifecycle_RecertificationPinsHeadAtSubmit(t *testing.T) {
 		t.Fatalf("submit: %v", err)
 	}
 	if submitted.CandidateVersionID != objectids.ApplicationVersionIDFromTestNumber(142) || submitted.CurrentReleaseID != second.ID {
-		t.Fatalf("submitted candidate = %d, release %d; want 142, %d",
+		t.Fatalf("submitted candidate = %s, release %d; want 142, %d",
 			submitted.CandidateVersionID, submitted.CurrentReleaseID, second.ID)
 	}
 	outcome, err := store.ApproveChangeRequest(ctx, Approval{ProjectID: auditedProject, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ChangeID: change.ID, ApproverID: objectids.UserIDFromTestNumber(8)})

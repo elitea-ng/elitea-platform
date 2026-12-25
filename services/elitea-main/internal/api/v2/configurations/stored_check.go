@@ -88,7 +88,7 @@ type StoredConfigurationResolution struct {
 	// AuthorID resolves a `private: true` reference against that user's
 	// personal project, as the lifecycle resolution does. nil is valid: a row
 	// with no author simply cannot resolve a private reference.
-	AuthorID *int32
+	AuthorID *objectids.UserID
 	// Data is the stored `data` object.
 	Data map[string]any
 }
@@ -135,7 +135,7 @@ type storedConfigurationRow struct {
 	uuid       string
 	configType string
 	data       map[string]any
-	authorID   *int
+	authorID   *objectids.UserID
 }
 
 // CheckStoredConnection validates a SAVED credential against the real

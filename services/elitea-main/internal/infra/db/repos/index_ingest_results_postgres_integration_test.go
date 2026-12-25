@@ -261,7 +261,7 @@ WHERE uuid = $1::text::uuid`,
 		notification["message"] !=
 			`Index [inline]() is successfully created: {"indexed": 17}` {
 		t.Fatalf(
-			"current terminal notification changed: project=%d user=%d meta=%s",
+			"current terminal notification changed: project=%s user=%d meta=%s",
 			notificationProjectID,
 			notificationUserID,
 			notificationMeta,

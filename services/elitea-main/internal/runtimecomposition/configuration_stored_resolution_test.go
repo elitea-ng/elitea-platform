@@ -30,7 +30,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
 		if projectID != objectids.ProjectIDFromTestNumber(7) || data["api_key"] != "{{secret.key}}" {
-			t.Fatalf("project=%d data=%#v", projectID, data)
+			t.Fatalf("project=%s data=%#v", projectID, data)
 		}
 		return map[string]any{"api_key": "redeemed", "api_base": "https://api.openai.com/v1"}, nil
 	}}

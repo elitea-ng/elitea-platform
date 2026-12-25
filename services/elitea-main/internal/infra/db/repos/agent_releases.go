@@ -501,7 +501,7 @@ ORDER BY elitea_title`, schemaName), projectID, titles, sharedOnly)
 // `h` the application's head row (LEFT JOIN).
 const releaseColumns = `r.id, r.tenant_project_id, r.application_id, r.application_version_id,
 	COALESCE(r.source_version_id, '00000000-0000-0000-0000-000000000000'::uuid), r.name, r.definition_digest, r.state,
-	COALESCE(r.published_by, 0), r.created_at, r.withdrawn_at, COALESCE(r.withdrawn_by, 0),
+	COALESCE(r.published_by, '00000000-0000-0000-0000-000000000000'::uuid), r.created_at, r.withdrawn_at, COALESCE(r.withdrawn_by, '00000000-0000-0000-0000-000000000000'::uuid),
 	(h.release_id IS NOT NULL)`
 
 const releaseFrom = `FROM elitea_lifecycle.application_releases AS r

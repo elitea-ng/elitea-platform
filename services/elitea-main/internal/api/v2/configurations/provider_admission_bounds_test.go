@@ -76,7 +76,7 @@ func TestConfigurationAdmissionSnapshotDropsAnAuthorTheColumnCannotHold(t *testi
 			t.Fatalf("author %d dropped the whole admission decision", author)
 		}
 		if snapshot.AuthorID != nil {
-			t.Errorf("author %d was carried as %d", author, *snapshot.AuthorID)
+			t.Errorf("author %d was carried as %s", author, *snapshot.AuthorID)
 		}
 	}
 }

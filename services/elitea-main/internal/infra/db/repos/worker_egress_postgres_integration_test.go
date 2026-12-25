@@ -134,7 +134,7 @@ func TestExecutionProjectReadsTheKernel(t *testing.T) {
 	seedEgressExecution(t, store.pool, "exec-p", objectids.ProjectIDFromTestNumber(9), objectids.ApplicationIDFromTestNumber(0))
 	project, err := store.ExecutionProject(context.Background(), "exec-p", 1)
 	if err != nil || project != objectids.ProjectIDFromTestNumber(9) {
-		t.Fatalf("project=%d err=%v", project, err)
+		t.Fatalf("project=%s err=%v", project, err)
 	}
 	if _, err := store.ExecutionProject(context.Background(), "exec-p", 2); err == nil {
 		t.Fatal("an unknown generation answered a project")

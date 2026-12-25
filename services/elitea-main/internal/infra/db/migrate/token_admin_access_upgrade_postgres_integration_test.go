@@ -335,7 +335,7 @@ func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT admin_access, admin_scopes FROM public.auth_core__token WHERE id = $1`, tokenID,
 	).Scan(&got.access, &got.scopes); err != nil {
-		t.Fatalf("read the administration access of token %d: %v", tokenID, err)
+		t.Fatalf("read the administration access of token %s: %v", tokenID, err)
 	}
 	return got
 }
