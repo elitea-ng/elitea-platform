@@ -170,11 +170,11 @@ func (s idStatement) key() string { return s.Scope + " " + s.Table + "." + s.Col
 // step stories (F1) list or declare. Remove a column from here when that story
 // lists it or writes its statement: the test fails while it is in both.
 var jsonColumnsOfAnotherStory = map[string]bool{
-	"shared elitea_runtime.run_steps.retrieval":                             true,
-	"shared elitea_runtime.run_steps.summary":                               true,
-	"shared elitea_runtime.security_signal_notification_digests.payload":    true,
-	"shared elitea_runtime.security_signal_rules.params":                    true,
-	"shared elitea_runtime.security_signal_rules.responses":                 true,
+	"shared elitea_runtime.run_steps.retrieval":                          true,
+	"shared elitea_runtime.run_steps.summary":                            true,
+	"shared elitea_runtime.security_signal_notification_digests.payload": true,
+	"shared elitea_runtime.security_signal_rules.params":                 true,
+	"shared elitea_runtime.security_signal_rules.responses":              true,
 }
 
 // TestEveryJSONColumnSaysWhetherItHoldsIDs: a jsonb column can hold the id of an
