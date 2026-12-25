@@ -46,11 +46,11 @@ import { AgentProposalSeed } from "./agentProposalSeed.zod";
 import { AgentProposalToolCategory } from "./agentProposalToolCategory.zod";
 
 export const AgentProposal = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   project_id: zod.uuid(),
   proposer_application_id: zod.uuid(),
   proposer_name: zod.string(),
-  proposed_for_user_id: zod.int(),
+  proposed_for_user_id: zod.uuid(),
   execution_id: zod.string(),
   conversation_uuid: zod.string().nullable(),
   ephemeral_agent_id: zod.string(),
@@ -64,7 +64,7 @@ export const AgentProposal = zod.object({
   memory_seeds: zod.array(AgentProposalSeed),
   tool_categories: zod.array(AgentProposalToolCategory),
   status: zod.enum(["proposed", "created", "dismissed"]),
-  decided_by_user_id: zod.int().nullable(),
+  decided_by_user_id: zod.uuid().nullable(),
   decided_at: zod.iso.datetime({ offset: true }).nullable(),
   created_application_id: zod.uuid().nullable(),
   created_at: zod.iso.datetime({ offset: true }),

@@ -71,7 +71,7 @@ export const PipelineInboundTrigger = zod
         "`url` with the secret in the `token` query parameter, which is the complete thing a person copies. The header form is preferred and is what the trigger documentation shows first: a URL is written to proxy logs, and a credential in one outlives the request.\n",
       ),
     created_by: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "The user an inbound run executes as. Their project permission is re-resolved on EVERY inbound call, so a trigger grants no more than its creator still has.\n",

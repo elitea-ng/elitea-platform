@@ -1,5 +1,15 @@
 import { migrate } from '@/db/migrations';
-import { deleteConversation, dirtyConversations, readConversation, readConversationRows, upsertConversationRow, type ConversationSummary } from '@/db/repo';
+import {
+  deleteConversation,
+  dirtyConversations,
+  readConversation,
+  readConversationRows,
+  readMessageRows,
+  upsertConversationRow,
+  upsertMessageRow,
+  type ConversationMessage,
+  type ConversationSummary,
+} from '@/db/repo';
 import { Db } from '@/db/sql';
 import { openNodeSqlite } from '@/test/nodeSqlite';
 
@@ -26,5 +36,19 @@ describe('the offline store with GUID ids', () => {
     await db.transaction((tx) => deleteConversation(tx, PROJECT, CHAT));
     expect(await readConversation(db, PROJECT, CHAT)).toBeNull();
     expect((await readConversationRows(db, PROJECT, 10, 0)).total).toBe(1);
+  });
+
+  it('keeps messages of one time in the order the server sent, not in the order of their GUIDs', async () => {
+    const db = new Db(openNodeSqlite());
+    await migrate(db);
+    const sent = ['ffffffff-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '88888888-0000-4000-8000-000000000003'];
+    await db.transaction(async (tx) => {
+      for (const id of sent) {
+        await upsertMessageRow(tx, PROJECT, CHAT, { id, uid: id, content: id, created_at: '2026-10-07T09:00:00Z' } as unknown as ConversationMessage, 1);
+      }
+      // A row named by an old number is not stored.
+      await upsertMessageRow(tx, PROJECT, CHAT, { id: '7', content: 'old' } as unknown as ConversationMessage, 1);
+    });
+    expect((await readMessageRows(db, PROJECT, CHAT)).map((m) => m.id)).toEqual(sent);
   });
 });

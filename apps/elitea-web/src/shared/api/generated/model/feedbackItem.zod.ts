@@ -47,8 +47,8 @@ export const feedbackItemRatingMax = 5;
 
 export const FeedbackItem = zod
   .object({
-    id: zod.int(),
-    user_id: zod.int(),
+    id: zod.uuid(),
+    user_id: zod.uuid(),
     project_id: zod
       .uuid()
       .nullable()

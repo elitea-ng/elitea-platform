@@ -51,7 +51,7 @@ export const evalSuiteExcludedCaseIdsMax = 200;
 
 export const EvalSuite = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     uuid: zod.string().optional(),
     name: zod.string().max(evalSuiteNameMax),
     description: zod.string().max(evalSuiteDescriptionMax).optional(),
@@ -86,7 +86,7 @@ export const EvalSuite = zod
       ),
     dimension_overrides: EvalSuiteDimensionOverrides.optional(),
     excluded_case_ids: zod
-      .array(zod.string())
+      .array(zod.uuid())
       .max(evalSuiteExcludedCaseIdsMax)
       .optional()
       .describe(

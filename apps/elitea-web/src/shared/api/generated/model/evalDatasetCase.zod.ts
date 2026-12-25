@@ -45,8 +45,8 @@ import { EvalExpectedPath } from "./evalExpectedPath.zod";
 
 export const EvalDatasetCase = zod
   .object({
-    id: zod.string(),
-    dataset_id: zod.string(),
+    id: zod.uuid(),
+    dataset_id: zod.uuid(),
     input: zod.string(),
     variables: zod
       .record(zod.string(), zod.unknown())

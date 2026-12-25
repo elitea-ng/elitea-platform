@@ -55,7 +55,7 @@ export const MandateCreate = zod.object({
   kind: zod.string().describe("One of autonomous, delegated_background."),
   agent_binding_id: zod.uuid(),
   subject_user_id: zod
-    .int()
+    .uuid()
     .optional()
     .describe("Required for delegated_background; absent for autonomous."),
   delegation_id: zod

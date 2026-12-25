@@ -44,9 +44,7 @@ import * as zod from "zod";
 
 export const UserRecord = zod
   .object({
-    id: zod
-      .string()
-      .describe('Numeric id serialized as string (fmt.Sprintf("%d")).'),
+    id: zod.uuid().describe("The user's id."),
     email: zod.string(),
     name: zod.string(),
     roles: zod.array(zod.string()),

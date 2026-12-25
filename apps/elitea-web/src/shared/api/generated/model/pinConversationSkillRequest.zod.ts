@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const PinConversationSkillRequest = zod
   .object({
     skill_id: zod.uuid().optional(),
-    listing_id: zod.int().min(1).optional(),
+    listing_id: zod.uuid().optional(),
     listing_version_id: zod.uuid().optional(),
   })
   .describe(

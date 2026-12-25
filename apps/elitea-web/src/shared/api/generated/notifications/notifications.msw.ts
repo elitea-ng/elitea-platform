@@ -63,7 +63,7 @@ export const getListNotificationsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.number.int(),
+      id: faker.string.uuid(),
       uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
       is_seen: faker.datatype.boolean(),
       project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -71,18 +71,18 @@ export const getListNotificationsResponseMock = (
         faker.helpers.arrayElement(["platform", "project"] as const),
         undefined,
       ]),
-      user_id: faker.number.int(),
+      user_id: faker.string.uuid(),
       meta: {
         sender: faker.helpers.arrayElement([
           {
-            id: faker.number.int(),
+            id: faker.string.uuid(),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           },
           undefined,
         ]),
         actor: faker.helpers.arrayElement([
           {
-            id: faker.number.int(),
+            id: faker.string.uuid(),
             name: faker.string.alpha({ length: { min: 10, max: 20 } }),
           },
           undefined,
@@ -118,7 +118,7 @@ export const getListNotificationsResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([faker.string.uuid(), faker.number.int()]),
+      id: faker.string.uuid(),
       uuid: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
         null,
@@ -153,7 +153,7 @@ export const getDeleteNotificationsResponseMock = (
 export const getMarkNotificationSeenResponseMock = (
   overrideResponse: Partial<Extract<Notification, object>> = {},
 ): Notification => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_seen: faker.datatype.boolean(),
   project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
@@ -161,18 +161,18 @@ export const getMarkNotificationSeenResponseMock = (
     faker.helpers.arrayElement(["platform", "project"] as const),
     undefined,
   ]),
-  user_id: faker.number.int(),
+  user_id: faker.string.uuid(),
   meta: {
     sender: faker.helpers.arrayElement([
       {
-        id: faker.number.int(),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       undefined,
     ]),
     actor: faker.helpers.arrayElement([
       {
-        id: faker.number.int(),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       undefined,

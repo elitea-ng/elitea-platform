@@ -48,7 +48,7 @@ export const RunStepRun = zod
     project_id: zod.uuid(),
     application_id: zod.uuid().nullable(),
     conversation_uuid: zod.string().nullable(),
-    message_id: zod.string().nullable(),
+    message_id: zod.uuid().nullable(),
     steps: zod.int(),
     head_hash: zod.string(),
     anchored_seq: zod.int(),

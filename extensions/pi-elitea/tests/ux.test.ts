@@ -12,7 +12,7 @@ import { ProjectResolver } from "../src/core/projects.ts";
 import { registerTools } from "../src/tools.ts";
 import { refreshToken } from "../src/core/auth.ts";
 import { json, startStub } from "./support/stub.ts";
-import { PROJECT, THIRD_PROJECT, PROJECT_LIST } from "./support/ids.ts";
+import { PROJECT, THIRD_PROJECT, PROJECT_LIST, USER } from "./support/ids.ts";
 
 type Cmd = { handler: (args: string, ctx: unknown) => Promise<void> };
 function makePi() {
@@ -282,7 +282,7 @@ function resolverClient(counts: Record<string, number>, authorStatus = 200) {
       counts[path] = (counts[path] ?? 0) + 1;
       if (path === "/social/author") {
         if (authorStatus !== 200) throw new ApiError("unauthenticated", "401", 401);
-        return { id: "42", personal_project_id: PROJECT } as T;
+        return { id: USER, personal_project_id: PROJECT } as T;
       }
       return [{ id: PROJECT, name: "Personal", suspended: false }] as T;
     },
@@ -325,7 +325,7 @@ test("projects: switching clears the cache so the new project applies at once", 
   try {
     const client = {
       async get<T>(path: string): Promise<T> {
-        if (path === "/social/author") return { id: "42", personal_project_id: PROJECT } as T;
+        if (path === "/social/author") return { id: USER, personal_project_id: PROJECT } as T;
         return [{ id: PROJECT, name: "Personal", suspended: false }, { id: THIRD_PROJECT, name: "Work", suspended: false }] as T;
       },
     } as never;
@@ -342,7 +342,7 @@ test("footer: the session shows the resolved project in the status line", async 
   clean();
   const stub = await startStub((req, res) => {
     const url = req.url.split("?")[0];
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith("/social/author")) return json(res, 200, { id: USER, personal_project_id: PROJECT });
     if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     res.writeHead(404).end();
   });
@@ -365,7 +365,7 @@ test("projects: an answer with no project is not cached, so a just-provisioned p
     let provisioned = false;
     const client = {
       async get<T>(path: string): Promise<T> {
-        if (path === "/social/author") return { id: "42", personal_project_id: provisioned ? PROJECT : "" } as T;
+        if (path === "/social/author") return { id: USER, personal_project_id: provisioned ? PROJECT : "" } as T;
         return (provisioned ? [{ id: PROJECT, name: "Personal", suspended: false }] : []) as T;
       },
     } as never;
@@ -388,7 +388,7 @@ test("projects: a resolution that began before a switch does not put the old pro
       async get<T>(path: string): Promise<T> {
         if (path === "/social/author") {
           if (first) { first = false; await gate; }
-          return { id: "42", personal_project_id: PROJECT } as T;
+          return { id: USER, personal_project_id: PROJECT } as T;
         }
         return [{ id: PROJECT, name: "Personal", suspended: false }, { id: THIRD_PROJECT, name: "Work", suspended: false }] as T;
       },
@@ -414,7 +414,7 @@ test("projects: a failed profile read is not cached", async () => {
         if (path === "/social/author") {
           counts.author++;
           if (!authorUp) throw new ApiError("server", "503", 503);
-          return { id: "42", personal_project_id: PROJECT } as T;
+          return { id: USER, personal_project_id: PROJECT } as T;
         }
         return [{ id: PROJECT, name: "Personal", suspended: false }] as T;
       },
@@ -493,7 +493,7 @@ test("footer: a transient failure leaves the footer alone; a 401 says signed out
     const url = req.url.split("?")[0];
     if (mode === "503") return res.writeHead(503).end();
     if (mode === "401") return json(res, 401, { error: "x" });
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith("/social/author")) return json(res, 200, { id: USER, personal_project_id: PROJECT });
     if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     res.writeHead(404).end();
   });

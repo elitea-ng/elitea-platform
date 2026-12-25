@@ -19,7 +19,9 @@
 //! extraction stage 7 can replace this module with the runtime's own
 //! assembly without touching the hosts' adapters.
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, SkillId};
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, MessageId, ParticipantId, ProjectId, SkillId, UserId,
+};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -270,7 +272,7 @@ pub struct TurnRequest {
     /// The agent participants the person addressed, in order (ADR-0050
     /// decision 7f, contract 1.47): Main routes the message by the floor,
     /// and the host runs the routed agents one at a time.
-    pub addressed_to: Vec<i64>,
+    pub addressed_to: Vec<ParticipantId>,
     /// The agent participant meant to answer (#1927): the one the UI named
     /// (`threadAgentsOf`), or the next agent of a routed message. Used when
     /// it is an agent participant of the conversation on `application_id`,
@@ -278,7 +280,7 @@ pub struct TurnRequest {
     /// version (or an unpinned one listed first) do not resolve to another
     /// participant. `None`, or one that is not: the agent's participant by
     /// its version, as before.
-    pub participant_id: Option<i64>,
+    pub participant_id: Option<ParticipantId>,
     /// A later agent's turn of a message Main routed: the host starts it
     /// itself after the previous agent's commit.
     pub floor_turn: Option<FloorTurn>,
@@ -6114,9 +6116,9 @@ impl AgentHost {
     pub fn exchange_skip(
         &self,
         turn_id: &str,
-        participant_id: i64,
+        participant_id: ParticipantId,
         hand_id: Option<&str>,
-    ) -> Result<Vec<i64>, TurnError> {
+    ) -> Result<Vec<ParticipantId>, TurnError> {
         let skipped = self.exchanges.skip(turn_id, participant_id, hand_id)?;
         if let Some((hand_id, question)) = skipped.hand {
             super::hand_floor::skip_hands(
@@ -7150,7 +7152,7 @@ impl AgentHost {
     }
 
     /// Forget one conversation's agent session (best effort: a cache).
-    async fn forget_session(&self, deployment: &str, user_id: i64, conversation_uuid: &str) {
+    async fn forget_session(&self, deployment: &str, user_id: UserId, conversation_uuid: &str) {
         if let Some(sessions) = &self.deps.sessions
             && let Err(error) = sessions
                 .store()
@@ -7164,7 +7166,7 @@ impl AgentHost {
     /// A partial take-back (#1187): the server's message groups
     /// `group_ids` (the cloud turns after the one taken back to) are left
     /// out of every later seed of this conversation's session.
-    pub async fn skip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<i64>) {
+    pub async fn skip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<MessageId>) {
         let Some(sessions) = &self.deps.sessions else {
             return;
         };
@@ -7189,7 +7191,7 @@ impl AgentHost {
 
     /// The remaining cloud turns after a partial take-back were taken back
     /// too (#1187): their message groups are seeded again.
-    pub async fn unskip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<i64>) {
+    pub async fn unskip_on_seed(&self, conversation_uuid: &str, group_ids: Vec<MessageId>) {
         let Some(sessions) = &self.deps.sessions else {
             return;
         };

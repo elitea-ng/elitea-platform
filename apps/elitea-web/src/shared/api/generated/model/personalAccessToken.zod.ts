@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const PersonalAccessToken = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     uuid: zod
       .string()
       .nullable()
@@ -53,7 +53,7 @@ export const PersonalAccessToken = zod
       .datetime({ offset: true })
       .nullable()
       .describe("Null means the key never expires."),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     name: zod
       .string()
       .nullable()

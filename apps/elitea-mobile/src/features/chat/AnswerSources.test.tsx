@@ -123,9 +123,9 @@ describe('answer sources (#4016)', () => {
     setCredential({ kind: 'pat', token: 't' });
     const server = fakeServer();
     const output = (id: string) => JSON.stringify({ output: JSON.stringify({ citations: [{ entity_name: 'User' }] }), toolkit_id: id, toolkit_type: 'inventory_search' });
-    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/1`, { status: 200, body: { tool_output: output(gid(5)) } });
-    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/2`, { status: 200, body: { tool_output: output(gid(9)) } });
-    const steps = [1, 2].map((traceId) => ({ traceId, messageGroupId: 11, toolkitType: 'inventory_search' }));
+    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/${gid(1)}`, { status: 200, body: { tool_output: output(gid(5)) } });
+    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/${gid(2)}`, { status: 200, body: { tool_output: output(gid(9)) } });
+    const steps = [gid(1), gid(2)].map((traceId) => ({ traceId, messageGroupId: gid(11), toolkitType: 'inventory_search' }));
     await expect(fetchCitedEntities(gid(7), steps, server.client)).resolves.toEqual([
       { toolkitId: gid(5), name: 'User' },
       { toolkitId: gid(9), name: 'User' },

@@ -49,8 +49,6 @@ export const chatSendRequestPayloadSkillsMax = 5;
 
 export const chatSendRequestAddressedToMax = 16;
 
-export const chatSendRequestReleaseIdMin = 0;
-
 export const ChatSendRequest = zod
   .object({
     payload: zod.object({
@@ -66,17 +64,17 @@ export const ChatSendRequest = zod
     }),
     project_id: zod.uuid().describe("Must equal the path's project id."),
     participant_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
-        "The participant that answers. Required (> 0) for `agent.execute.application.v1`; 0 or absent for a model chat (`agent.execute.adhoc.v1`).\n",
+        "The participant that answers. Required for `agent.execute.application.v1`; absent for a model chat (`agent.execute.adhoc.v1`).\n",
       ),
     addressed_to: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .max(chatSendRequestAddressedToMax)
       .optional()
       .describe(
-        "ADR-0050 decision 7c — the agents this message is for, by participant id (positive, unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`.",
+        "ADR-0050 decision 7c — the agents this message is for, by participant id (unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`.",
       ),
     conversation_uuid: zod
       .uuid()
@@ -95,7 +93,7 @@ export const ChatSendRequest = zod
       ),
     mcp_tokens: zod.record(zod.string(), zod.unknown()).optional(),
     user_ids: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .optional()
       .describe(
         "USER ids this message mentions (at most 64; `entity_meta.id` of a user participant, never a participant row id). `userIds` is accepted as an alias. Each project member named, except the sender, gets one `chat_user_mentioned` notification once the turn is admitted — on both execution contracts (an ad-hoc model chat notifies since client contract 1.1). An id that is not a project member is dropped silently; a replay of the same `question_id` notifies nobody again. With no `addressed_to` the message is for these people alone: it is stored and notifies them, and starts no turn (client contract 1.53).",
@@ -107,11 +105,10 @@ export const ChatSendRequest = zod
         "`@everyone`: every project member except the sender is notified.",
       ),
     release_id: zod
-      .int()
-      .min(chatSendRequestReleaseIdMin)
+      .uuid()
       .optional()
       .describe(
-        "Runs one release of the participant's agent, published or withdrawn (listApplicationReleases). Absent or 0 runs the participant's version, which is the agent's published release when that version is published. Only for `agent.execute.application.v1`. A release that is not a release of the agent answers 404 `release_not_found`; a release whose pinned toolkits or configurations changed answers 409 `release_toolkit_drifted`; a withdrawn release of an agent with sub-agents answers 409 `release_withdrawn_dependencies_removed`, because the unpublish removed the sub-agent copies its publish made (ApplicationReleaseRefusal).\n",
+        "Runs one release of the participant's agent, published or withdrawn (listApplicationReleases). Absent runs the participant's version, which is the agent's published release when that version is published. Only for `agent.execute.application.v1`. A release that is not a release of the agent answers 404 `release_not_found`; a release whose pinned toolkits or configurations changed answers 409 `release_toolkit_drifted`; a withdrawn release of an agent with sub-agents answers 409 `release_withdrawn_dependencies_removed`, because the unpublish removed the sub-agent copies its publish made (ApplicationReleaseRefusal).\n",
       ),
     unattended: ChatUnattendedRequest.optional(),
   })

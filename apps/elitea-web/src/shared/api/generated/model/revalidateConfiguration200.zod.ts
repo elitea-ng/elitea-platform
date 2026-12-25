@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const RevalidateConfiguration200 = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   uuid: zod.string().optional(),
   project_id: zod
     .uuid()
@@ -61,7 +61,7 @@ export const RevalidateConfiguration200 = zod.object({
   status_ok: zod.boolean(),
   status_logs: zod.string().optional(),
   source: zod.string().optional(),
-  author_id: zod.int().optional(),
+  author_id: zod.uuid().optional(),
   created_at: zod.string().optional(),
   updated_at: zod.string().optional(),
 });

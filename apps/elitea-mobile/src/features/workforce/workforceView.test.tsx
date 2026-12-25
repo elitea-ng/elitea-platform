@@ -2,14 +2,15 @@ import { render, screen } from '@testing-library/react-native';
 
 import { MarketplaceProposalsView, WORKFORCE_HINT } from '@/features/workforce/MarketplaceProposalsView';
 import { probationText } from '@/features/workforce/ProbationBadge';
+import { gid } from '@/test/ids';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@/theme/brandStore', () => ({ useBrandTheme: () => null }));
 jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }));
 
 const rows = [
-  { id: 9, kind: 'hire_listing' as const, listingName: 'PR Reader', versionName: 'v2.3', mode: 'install' as const, outcome: '', stage: '', text: 'It reads <b>pull</b> requests.' },
-  { id: 10, kind: 'feedback_report' as const, listingName: 'PR Reader', versionName: '', mode: null, outcome: 'dismissed', stage: 'retire', text: 'It failed often.' },
+  { id: gid(9), kind: 'hire_listing' as const, listingName: 'PR Reader', versionName: 'v2.3', mode: 'install' as const, outcome: '', stage: '', text: 'It reads <b>pull</b> requests.' },
+  { id: gid(10), kind: 'feedback_report' as const, listingName: 'PR Reader', versionName: '', mode: null, outcome: 'dismissed', stage: 'retire', text: 'It failed often.' },
 ];
 
 describe('MarketplaceProposalsView', () => {

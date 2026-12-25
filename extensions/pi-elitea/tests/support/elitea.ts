@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { NIL_OBJECT_ID } from "../../../../libs/ts/elitea-client-core/src/ids.ts";
-import { AGENT as AGENT_ID, CHAT, PROJECT as PROJECT_ID } from "./ids.ts";
+import { AGENT as AGENT_ID, CHAT, PROJECT as PROJECT_ID, USER } from "./ids.ts";
 import { json, startStub, type StubRequest } from "./stub.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..", "..");
@@ -43,7 +43,7 @@ export const CONVERSATION = "0b6f2c1e-3c57-4e0f-9f0a-6a3f5f1d2c10";
 export const ANSWER = "aa5ea578-4aae-55a8-a361-08dae0136a9e";
 /** The agent's id (a GUID), and its row id in the conversation (a number): they differ on a server. */
 export const AGENT = AGENT_ID;
-export const PARTICIPANT = 9001;
+export const PARTICIPANT = "00000000-0000-4000-8000-004000009001";
 /** The id of the nth conversation the stand-in makes: the first is the example of the contract. */
 export const chatId = (nth: number): string => (nth === 0 ? CHAT : `0192f5e2-7c3a-7b1e-8a9d-${String(nth).padStart(12, "0")}`);
 export const PROJECT = PROJECT_ID;
@@ -120,9 +120,9 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
       // internal/api/middleware/auth.go: the nested refusal envelope.
       return json(res, 401, { error: { message: "missing authorization header", type: "authentication_error", code: "no_credential" } });
     }
-    if (path === "/api/v2/social/author") return json(res, 200, { id: "42", name: "Example User", email: "e@example.test", avatar: "", description: "", personal_project_id: PROJECT });
+    if (path === "/api/v2/social/author") return json(res, 200, { id: USER, name: "Example User", email: "e@example.test", avatar: "", description: "", personal_project_id: PROJECT });
     if (path === `/api/v2/projects/project/default/${NIL_OBJECT_ID}`) {
-      return json(res, 200, [{ id: PROJECT, name: "Personal", owner_id: 42, plugins: [], keycloak_groups: {}, create_success: true, suspended: false, groups: [] }]);
+      return json(res, 200, [{ id: PROJECT, name: "Personal", owner_id: USER, plugins: [], keycloak_groups: {}, create_success: true, suspended: false, groups: [] }]);
     }
     if (req.method === "POST" && path === `/api/v2/elitea_core/conversations/prompt_lib/${PROJECT}`) {
       const body = JSON.parse(req.body) as { name: string; client_request_id: string; participants: Array<{ entity_name: string; entity_meta: Record<string, unknown> }> };
@@ -135,7 +135,7 @@ export async function startElitea(first: Run = { frames: finished("ok") }): Prom
         id: chatId(nth), uuid: nth === 0 ? CONVERSATION : CONVERSATION.replace(/^0b/, String(10 + nth)), project_id: PROJECT, name: body.name, is_private: true, message_count: 0, meta: { client_request_id: body.client_request_id }, created_by: "42",
         created_at: "2026-12-21T00:00:00Z", updated_at: "2026-12-21T00:00:00Z",
         participants: [
-          { id: 9000, entity_name: "user", entity_meta: { id: 42 }, meta: { user_name: "Example User" } },
+          { id: "00000000-0000-4000-8000-004000009000", entity_name: "user", entity_meta: { id: USER }, meta: { user_name: "Example User" } },
           ...body.participants.map((p) => ({ id: PARTICIPANT, ...p, meta: { name: "Release helper" } })),
         ],
       };

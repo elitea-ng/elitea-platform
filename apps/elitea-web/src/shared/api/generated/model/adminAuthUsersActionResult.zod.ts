@@ -49,7 +49,7 @@ export const AdminAuthUsersActionResult = zod
       .int()
       .optional()
       .describe("`delete` only: the accounts deleted."),
-    user_id: zod.int().optional().describe("`set_admin_role` only."),
+    user_id: zod.uuid().optional().describe("`set_admin_role` only."),
     role_name: zod
       .string()
       .nullish()

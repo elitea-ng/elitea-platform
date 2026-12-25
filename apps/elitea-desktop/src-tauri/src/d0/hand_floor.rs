@@ -20,7 +20,7 @@
 //! `workspace-runner`'s `TOOLS` (its contract test documents the
 //! exclusion), as the other host-only toolsets are.
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ParticipantId, ProjectId};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -50,7 +50,7 @@ pub struct HandFloorContext {
     /// The person's message the exchange answers.
     pub question_id: String,
     /// The handing agent.
-    pub from: i64,
+    pub from: ParticipantId,
     pub from_name: String,
     pub exchanges: Arc<Exchanges>,
     pub events: Arc<TurnEvents>,
@@ -62,7 +62,7 @@ pub struct HandFloorContext {
 pub fn toolset(context: HandFloorContext, agents: &[FloorAgent]) -> Option<Arc<dyn Toolset>> {
     let peers: Vec<hand_floor::Peer> = agents
         .iter()
-        .filter(|agent| agent.participant_id != context.from && agent.participant_id > 0)
+        .filter(|agent| agent.participant_id != context.from && agent.participant_id.is_valid())
         .map(|agent| hand_floor::Peer {
             participant_id: agent.participant_id,
             name: agent.name.clone(),
@@ -95,10 +95,10 @@ pub fn toolset(context: HandFloorContext, agents: &[FloorAgent]) -> Option<Arc<d
 /// tail: the other agents of the thread, and to hand off or consult rather
 /// than ask the person to add agents. Empty with no other agent.
 #[must_use]
-pub fn team_note(from: i64, agents: &[FloorAgent]) -> String {
+pub fn team_note(from: ParticipantId, agents: &[FloorAgent]) -> String {
     let peers: Vec<String> = agents
         .iter()
-        .filter(|agent| agent.participant_id != from && agent.participant_id > 0)
+        .filter(|agent| agent.participant_id != from && agent.participant_id.is_valid())
         .map(|agent| {
             let place = if agent.executor == super::api::EXECUTOR_CLOUD {
                 "cloud agent"
@@ -127,13 +127,13 @@ pub fn team_note(from: i64, agents: &[FloorAgent]) -> String {
 
 struct HandFloorTool {
     description: String,
-    peers: HashSet<i64>,
-    names: Vec<(i64, String)>,
+    peers: HashSet<ParticipantId>,
+    names: Vec<(ParticipantId, String)>,
     context: HandFloorContext,
 }
 
 impl HandFloorTool {
-    fn name_of(&self, participant_id: i64, fallback: &str) -> String {
+    fn name_of(&self, participant_id: ParticipantId, fallback: &str) -> String {
         if !fallback.is_empty() {
             return fallback.to_owned();
         }

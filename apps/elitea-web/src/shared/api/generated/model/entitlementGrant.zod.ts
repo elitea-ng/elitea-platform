@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const EntitlementGrant = zod
   .object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     user_name: zod.string().describe("The account address."),
     display_name: zod.string(),
     user_active: zod.boolean().describe("False for a suspended account."),

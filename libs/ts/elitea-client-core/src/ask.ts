@@ -34,10 +34,10 @@ export function clampTimeout(ms: number | undefined): number {
 /** The conversation a turn is sent to. */
 export interface ConversationRef {
   uuid: string;
-  /** The numeric id, when the server named it. */
+  /** The id for people and web links, when the server named it. */
   id?: string;
   /** The conversation's row id of the agent: what a send names, never the agent's own id. */
-  participantId: number;
+  participantId: ObjectId;
   /** What the person knows the agent by. */
   agent: string;
 }
@@ -72,12 +72,12 @@ export async function repeatablePost<T>(client: ApiClient, path: string, body: u
 }
 
 /** The participant row of `agentId` in a conversation the server returned. */
-export function agentParticipant(participants: unknown, agentId: ObjectId): { id: number; agent: string } | null {
+export function agentParticipant(participants: unknown, agentId: ObjectId): { id: ObjectId; agent: string } | null {
   for (const raw of Array.isArray(participants) ? participants : []) {
     const row = asRecord(raw);
     if (row?.entity_name !== "application" || parseObjectId(asRecord(row.entity_meta)?.id) !== agentId) continue;
-    const id = Number(row.id);
-    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    const id = parseObjectId(row.id);
+    if (id === null) continue;
     const name = asString(asRecord(row.meta)?.name);
     return { id, agent: name ? `${safeLine(name, 120)} (#${agentId})` : `agent #${agentId}` };
   }

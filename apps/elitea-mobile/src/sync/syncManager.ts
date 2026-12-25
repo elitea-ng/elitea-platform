@@ -6,7 +6,6 @@ import {
   dirtyConversations,
   dropProject,
   localWorkScope,
-  messageGroupId,
   messagesScope,
   notificationsScope,
   upsertConversationRow,
@@ -67,7 +66,7 @@ export interface SyncManagerDeps {
   onChanged?: (projectId: ObjectId) => void;
 }
 
-function conversationsSpec(_db: Db, client: ApiClient, projectId: ObjectId, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary, ObjectId> {
+function conversationsSpec(_db: Db, client: ApiClient, projectId: ObjectId, kind: ListKind = 'chat', archived = false): ScopeSpec<ConversationSummary> {
   return {
     scope: kind === 'chat' ? conversationsScope(projectId) : localWorkScope(projectId),
     projectId,
@@ -93,7 +92,7 @@ function messagesSpec(client: ApiClient, projectId: ObjectId, conversationId: Ob
         await tx.run('DELETE FROM messages WHERE project_id = ? AND conversation_id = ? AND id = ?', [projectId, conversationId, id]);
       }
       for (const row of page.rows) {
-        if (messageGroupId(row) !== null) await upsertMessageRow(tx, projectId, conversationId, row, gen);
+        await upsertMessageRow(tx, projectId, conversationId, row, gen);
       }
     },
     sweep: async (tx, gen) => {

@@ -3,10 +3,9 @@
 // notifications and folders.
 //
 // Each of these is a GUID in its written form (contract 2.0). A client never looks inside one: it
-// does not parse it, count with it or sort by it. Where two ids are compared, use `sameId`. The
-// names of the second set exist before the server sends those ids as GUIDs; a number that is a
-// sequence or a count has no type here. Any other object (an evaluation run, a tag, a rule) uses
-// `ObjectId`.
+// does not parse it, count with it or sort by it. Where two ids are compared, use `sameId`. A
+// number that is a sequence or a count has no type here. Any other object (an evaluation run, a
+// tag, a rule) uses `ObjectId`.
 
 export type ProjectId = string;
 export type ChatId = string;

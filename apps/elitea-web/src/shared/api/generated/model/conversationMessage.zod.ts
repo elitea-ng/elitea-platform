@@ -56,9 +56,9 @@ export const conversationMessageMetadataDelegationNoticesV1Max = 16;
 export const ConversationMessage = zod
   .object({
     id: zod
-      .string()
+      .uuid()
       .describe(
-        "The message group's numeric id, as a string. Tombstones carry it as an integer.",
+        "The message group's id, the same GUID as `uid`. A tombstone carries it as `id`.",
       ),
     uid: zod
       .string()
@@ -69,14 +69,14 @@ export const ConversationMessage = zod
     role: zod.string().describe("`user` or `assistant`."),
     content: zod.string(),
     content_type: zod.string().optional(),
-    author_participant_id: zod.int().optional(),
+    author_participant_id: zod.uuid().optional(),
     sent_to_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "Deprecated in client contract 1.38: read `addressed_to`. Kept for one release; it is the single addressee when there is one.",
       ),
-    reply_to_id: zod.int().optional(),
+    reply_to_id: zod.uuid().optional(),
     author_kind: zod
       .enum(["human", "agent", "ephemeral_agent", "system"])
       .optional()
@@ -84,7 +84,7 @@ export const ConversationMessage = zod
         "Client contract 1.38: the author participant's kind when the message was written. A message an attachment wrote (a toolkit answer) is `agent`.",
       ),
     addressed_to: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .max(conversationMessageAddressedToMax)
       .optional()
       .describe(
@@ -111,7 +111,7 @@ export const ConversationMessage = zod
     metadata: zod
       .object({
         mentioned_user_ids: zod
-          .array(zod.int())
+          .array(zod.uuid())
           .optional()
           .describe(
             "Client contract 1.14. On a user's message: the user ids the sender tagged (the send's `user_ids`), deduplicated, in the order sent, at most 64. Absent when the message tags nobody and on messages sent before 1.14. These are who was TAGGED, not who was notified: notification only reaches project members other than the sender.",

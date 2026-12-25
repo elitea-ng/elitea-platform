@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const EvalEnhanceDimensionChange = zod
   .object({
-    dimension_id: zod.string(),
+    dimension_id: zod.uuid(),
     dimension_name: zod.string(),
     description: zod.string().optional(),
     default_target: zod.number().optional(),

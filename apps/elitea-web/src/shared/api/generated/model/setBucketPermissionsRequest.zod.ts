@@ -44,7 +44,7 @@ import * as zod from "zod";
 import { BucketPermissionMap } from "./bucketPermissionMap.zod";
 
 export const SetBucketPermissionsRequest = zod.object({
-  user_id: zod.int(),
+  user_id: zod.uuid(),
   bucket_permissions: BucketPermissionMap,
 });
 

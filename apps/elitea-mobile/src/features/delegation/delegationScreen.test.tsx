@@ -30,11 +30,11 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 const P = gid(7);
 const LIST = `/elitea_core/delegation_grants/prompt_lib/${P}/${gid(41)}`;
-const ONE = (id: number) => `/elitea_core/delegation_grant/prompt_lib/${P}/${gid(41)}/${id}`;
+const ONE = (id: number) => `/elitea_core/delegation_grant/prompt_lib/${P}/${gid(41)}/${gid(id)}`;
 const AGENTS = `/elitea_core/applications/prompt_lib/${P}`;
 
 const grant = (id: number, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   caller_application_id: gid(41),
   callee_application_id: gid(50 + id),
   edge_kind: 'agent_tool',
@@ -105,9 +105,9 @@ it('lands on the edge a chat notice named: its grant is listed first and marked'
   // grant(3) calls the agent gid(53).
   mockParams = { id: gid(41), name: 'Mira', callee: gid(53) };
   await render(withQueries(<AgentDelegationsScreen />));
-  await screen.findByTestId('delegation-grant-3');
-  const rows = screen.getAllByTestId(/^delegation-grant-\d$/).map((row) => row.props.testID);
-  expect(rows).toEqual(['delegation-grant-3', 'delegation-grant-1', 'delegation-grant-2']);
+  await screen.findByTestId(`delegation-grant-${gid(3)}`);
+  const rows = screen.getAllByTestId(/^delegation-grant-[0-9a-f-]{36}$/).map((row) => row.props.testID);
+  expect(rows).toEqual([`delegation-grant-${gid(3)}`, `delegation-grant-${gid(1)}`, `delegation-grant-${gid(2)}`]);
   // Only the named edge says so, in text a screen reader reads.
   expect(screen.getAllByText('Named in the chat notice')).toHaveLength(1);
 });
@@ -117,9 +117,9 @@ it('ignores a callee param that is not an id', async () => {
   server.on('GET', LIST, { status: 200, body: { grants: [grant(1), grant(2)] } });
   mockParams = { id: gid(41), name: 'Mira', callee: 'abc' };
   await render(withQueries(<AgentDelegationsScreen />));
-  await screen.findByTestId('delegation-grant-1');
+  await screen.findByTestId(`delegation-grant-${gid(1)}`);
   expect(screen.queryByText('Named in the chat notice')).toBeNull();
-  expect(screen.getAllByTestId(/^delegation-grant-\d$/).map((row) => row.props.testID)).toEqual(['delegation-grant-1', 'delegation-grant-2']);
+  expect(screen.getAllByTestId(/^delegation-grant-[0-9a-f-]{36}$/).map((row) => row.props.testID)).toEqual([`delegation-grant-${gid(1)}`, `delegation-grant-${gid(2)}`]);
 });
 
 it('approves a pending grant only after the confirmation, then reads the list again', async () => {
@@ -163,7 +163,7 @@ it('points a governed stale grant to its change request when re-approval is aske
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const server = install('1.62');
   server.on('GET', LIST, { status: 200, body: { grants: [grant(3, { state: 'stale', governed: true })] } });
-  server.on('POST', `${ONE(3)}/approve`, { status: 409, body: { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: 8 } });
+  server.on('POST', `${ONE(3)}/approve`, { status: 409, body: { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: gid(8) } });
   await render(withQueries(<AgentDelegationsScreen />));
   expect(await screen.findByText(REAPPROVAL_GOVERNED_NOTE)).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${gid(53)}` }));
@@ -177,7 +177,7 @@ it('shows a refused approval in the app words: governed, self-approval, nothing 
   const server = install();
   server.on('GET', LIST, { status: 200, body: { grants: [grant(1)] } });
   const cases: [number, unknown, string][] = [
-    [409, { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: 4 }, 'This delegation is decided in a change request. Open it on the web or desktop app to approve it.'],
+    [409, { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: gid(4) }, 'This delegation is decided in a change request. Open it on the web or desktop app to approve it.'],
     [403, { error: 'the approver must differ from the proposer' }, 'Someone other than the person who proposed this delegation has to approve it.'],
     [400, { error: 'nothing is left to approve: you hold access to none of the items, or none were chosen' }, 'You hold access to none of the items on this delegation, so there is nothing for you to approve.'],
   ];
@@ -221,7 +221,7 @@ it('says the agent could not be found for a bad id', async () => {
 describe('DelegationGrantsView', () => {
   const base = { agentName: 'Mira', names: {}, busy: null, banner: null, selectable: false, onApprove: () => {}, onRevoke: () => {}, onRetry: () => {} };
   const view = (id: number, extra: Record<string, unknown>) => ({
-    id,
+    id: gid(id),
     calleeApplicationId: gid(60 + id),
     edgeKind: 'sub_agent',
     state: 'pending',
@@ -236,7 +236,7 @@ describe('DelegationGrantsView', () => {
   });
 
   it('shows a governed pending grant as awaiting its change request, with no Approve', async () => {
-    await render(<DelegationGrantsView {...base} status={{ kind: 'ready' }} grants={[view(1, { governed: true, changeRequestId: 3 })]} />);
+    await render(<DelegationGrantsView {...base} status={{ kind: 'ready' }} grants={[view(1, { governed: true, changeRequestId: gid(3) })]} />);
     expect(screen.getByText(GOVERNED_NOTE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Approve delegation/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Revoke delegation/ })).toBeNull();

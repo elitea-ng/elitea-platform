@@ -2,7 +2,7 @@ import { DELEGATION_COPY, DELEGATION_CONTRACT, DelegationError, canApprove, canR
 import { gid } from '@/test/ids';
 
 const grant = (id: number, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   caller_application_id: gid(41),
   callee_application_id: gid(50 + id),
   edge_kind: 'agent_tool',
@@ -19,7 +19,7 @@ describe('grants of an answer', () => {
     const rows = grantsOf({
       grants: [grant(1), grant(2, { state: 'superseded' }), grant(3, { state: 'revoked' }), { id: 'x' }, grant(1), grant(4, { state: 'stale' })],
     });
-    expect(rows.map((r) => r.id)).toEqual([1, 4]);
+    expect(rows.map((r) => r.id)).toEqual([gid(1), gid(4)]);
     expect(rows[0].items).toEqual([
       { kind: 'toolkit', name: 'toolkit:7', toolkit: null },
       { kind: 'tool', name: 'git_push', toolkit: 'toolkit:7' },
@@ -33,7 +33,7 @@ describe('grants of an answer', () => {
   });
 
   it('carries the change request of a governed grant', () => {
-    expect(grantOf(grant(1, { governed: true, change_request_id: 9 }))).toMatchObject({ governed: true, changeRequestId: 9 });
+    expect(grantOf(grant(1, { governed: true, change_request_id: gid(9) }))).toMatchObject({ governed: true, changeRequestId: gid(9) });
   });
 });
 

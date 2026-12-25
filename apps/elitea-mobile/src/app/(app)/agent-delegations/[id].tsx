@@ -19,7 +19,7 @@ import { useDelegationAvailable } from '@/features/delegation/useDelegationAvail
 import { useShareOut } from '@/security/policy';
 import { getSession, useSession } from '@/state/session';
 import { useWorkspaceInfo } from '@/state/workspaceInfo';
-import { parseObjectId } from '@/api/ids';
+import { type ObjectId, parseObjectId } from '@/api/ids';
 
 /** The agent's name as passed in the route, cut to something a title can hold. */
 function nameParam(value: unknown): string {
@@ -50,7 +50,7 @@ export default function AgentDelegationsScreen() {
   const agents = useAgents(supported && !moved ? projectId : null);
   const selectable = useShareOut();
   const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [busy, setBusy] = useState<ObjectId | null>(null);
 
   const names = useMemo(() => Object.fromEntries((agents.data ?? []).map((agent) => [agent.id, agent.name])), [agents.data]);
   const header = <Stack.Screen options={{ title: agentName === 'This agent' ? 'Delegations' : `${agentName}'s delegations` }} />;

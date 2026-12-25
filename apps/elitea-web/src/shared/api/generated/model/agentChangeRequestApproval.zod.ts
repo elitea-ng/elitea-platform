@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AgentChangeRequestApproval = zod.object({
-  approver_id: zod.int(),
+  approver_id: zod.uuid(),
   holds_governance_role: zod.boolean(),
   note: zod.string(),
   created_at: zod.iso.datetime({ offset: true }),

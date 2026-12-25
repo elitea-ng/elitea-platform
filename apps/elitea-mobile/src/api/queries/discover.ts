@@ -33,7 +33,7 @@ export const DISCOVER_PAGE_SIZE = 20;
 const MAX_TAGS = 12;
 const MAX_STARTERS = 6;
 
-const Tag = z.looseObject({ id: z.union([z.number(), z.string()]), name: z.string().min(1).max(100) });
+const Tag = z.looseObject({ id: z.string(), name: z.string().min(1).max(100) });
 
 const Meta = z
   .looseObject({

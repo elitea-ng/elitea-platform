@@ -23,7 +23,7 @@ import { type ObjectId, objectIdSchema, parseObjectId } from '@/api/ids';
  * personal project id); the profile's name, email and avatar are not stored.
  */
 
-let self: { origin: string; userId: number; personalProjectId: ObjectId | null } | null = null;
+let self: { origin: string; userId: ObjectId; personalProjectId: ObjectId | null } | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -31,7 +31,7 @@ function emit() {
 }
 
 /** The caller's user id for the connected workspace, or null while unknown. */
-export function getSelfUserId(): number | null {
+export function getSelfUserId(): ObjectId | null {
   const origin = getSession().serverOrigin;
   return self !== null && origin !== null && self.origin === origin ? self.userId : null;
 }
@@ -43,7 +43,7 @@ export function subscribeSelfIdentity(listener: () => void): () => void {
   };
 }
 
-export function useSelfUserId(): number | null {
+export function useSelfUserId(): ObjectId | null {
   // The origin is read so a workspace change re-renders with the right answer.
   useSession((s) => s.serverOrigin);
   return useSyncExternalStore(subscribeSelfIdentity, getSelfUserId, getSelfUserId);
@@ -64,20 +64,12 @@ export function usePersonalProjectId(): ObjectId | null {
   return useSyncExternalStore(subscribeSelfIdentity, getPersonalProjectId, getPersonalProjectId);
 }
 
-/** A user id as the server writes it in `SocialAuthorProfile.id` (a decimal string). */
-export function parseUserId(value: unknown): number | null {
-  const text = typeof value === 'number' ? String(value) : value;
-  if (typeof text !== 'string' || !/^[1-9]\d{0,15}$/.test(text)) return null;
-  const id = Number(text);
-  return Number.isSafeInteger(id) ? id : null;
-}
-
 /** The session is being wiped: nothing may be (re)stored for it. */
 function sessionEnding(): boolean {
   return getSession().ending || isEndingSession();
 }
 
-function setSelf(origin: string, userId: number, personalProjectId: ObjectId | null): void {
+function setSelf(origin: string, userId: ObjectId, personalProjectId: ObjectId | null): void {
   if (self?.origin === origin && self.userId === userId && self.personalProjectId === personalProjectId) return;
   self = { origin, userId, personalProjectId };
   emit();
@@ -85,13 +77,14 @@ function setSelf(origin: string, userId: number, personalProjectId: ObjectId | n
 
 const PersistedSchema = z.object({
   origin: z.string().min(1),
-  userId: z.number().int().positive(),
-  // Added with the project switcher; absent in what earlier builds stored. A number, which is what
-  // builds before contract 2.0 stored, is dropped here: the next profile read sets the GUID.
+  // A GUID (contract 2.0). A number, which is what earlier builds stored, fails the parse: the
+  // cached identity is ignored and the next profile read stores the GUID.
+  userId: objectIdSchema,
+  // Added with the project switcher; absent in what earlier builds stored.
   personalProjectId: objectIdSchema.nullable().optional().catch(null),
 });
 
-async function persist(origin: string, userId: number, personalProjectId: ObjectId | null): Promise<void> {
+async function persist(origin: string, userId: ObjectId, personalProjectId: ObjectId | null): Promise<void> {
   // A write landing after endSession's secure delete would outlive the wipe.
   if (sessionEnding()) return;
   try {
@@ -112,7 +105,7 @@ export async function restoreSelfIdentity(origin: string): Promise<void> {
   if (raw === null) return;
   try {
     const parsed = PersistedSchema.parse(JSON.parse(raw));
-    if (parsed.origin !== origin || parseUserId(parsed.userId) === null) return;
+    if (parsed.origin !== origin) return;
     setSelf(parsed.origin, parsed.userId, parsed.personalProjectId ?? null);
   } catch {
     log.info('cached self identity ignored');
@@ -123,13 +116,13 @@ export async function restoreSelfIdentity(origin: string): Promise<void> {
  * Reads "who am I" and records the id. Resolves to the id, or null when the
  * answer has none; a failed read rejects (the cached id, if any, stays).
  */
-export async function fetchSelfIdentity(client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<number | null> {
+export async function fetchSelfIdentity(client: ApiClient = sessionApiClient(), signal?: AbortSignal): Promise<ObjectId | null> {
   return (await fetchSelfProfile(client, signal)).userId;
 }
 
 /** The signed-in user as Home greets them: the id, and the display name (memory only). */
 export interface SelfProfile {
-  userId: number | null;
+  userId: ObjectId | null;
   /** The profile's display name, trimmed; null when it has none. Never persisted. */
   name: string | null;
 }
@@ -145,8 +138,8 @@ export async function fetchSelfProfile(client: ApiClient = sessionApiClient(), s
   return { userId: await recordSelf(origin, profile), name };
 }
 
-async function recordSelf(origin: string | null, profile: { id?: unknown; personal_project_id?: unknown } | undefined): Promise<number | null> {
-  const userId = parseUserId(profile?.id);
+async function recordSelf(origin: string | null, profile: { id?: unknown; personal_project_id?: unknown } | undefined): Promise<ObjectId | null> {
+  const userId = parseObjectId(profile?.id);
   // "" while the personal project is still being provisioned.
   const personalProjectId = parseObjectId(profile?.personal_project_id);
   // Workspace changed (or wiped, or being wiped) while reading: drop it.

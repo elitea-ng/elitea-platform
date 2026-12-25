@@ -60,7 +60,7 @@ export const ListApplicationsParams = zod.object({
     .default(listApplicationsParamsOffsetDefault),
   query: zod.string().optional(),
   tags: zod.string().optional(),
-  folder_id: zod.string().optional(),
+  folder_id: zod.uuid().optional(),
   pinned: zod.boolean().optional(),
   agents_type: zod.string().optional(),
   status: zod.string().optional(),

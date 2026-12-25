@@ -48,16 +48,25 @@ export const AgentWorkforceAgent = zod.object({
   application_id: zod.uuid(),
   application_name: zod.string(),
   risk_tier: zod.string(),
-  business_owner_id: zod.int(),
-  technical_owner_id: zod.int(),
+  business_owner_id: zod
+    .uuid()
+    .nullable()
+    .describe("Null for an agent without this owner."),
+  technical_owner_id: zod
+    .uuid()
+    .nullable()
+    .describe("Null for an agent without this owner."),
   under_review: zod.boolean().describe("The watch flag."),
   under_review_since: zod.iso.datetime({ offset: true }).nullable(),
   lifecycle_state: zod.string().describe("active, retired or deleted."),
   retired_at: zod.iso.datetime({ offset: true }).nullable(),
-  retired_by: zod.int().nullable(),
+  retired_by: zod.uuid().nullable(),
   reinstate_until: zod.iso.datetime({ offset: true }).nullable(),
   purge_after: zod.iso.datetime({ offset: true }).nullable(),
-  suspension_id: zod.int().describe("The active suspension, 0 for none."),
+  suspension_id: zod
+    .uuid()
+    .nullable()
+    .describe("The active suspension, null for none."),
   suspension_source: zod.string(),
   legal_hold: zod.boolean(),
   is_workforce_manager: zod.boolean(),

@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AgentAutomaticAction = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   project_id: zod.uuid(),
   application_id: zod.uuid(),
   application_name: zod.string(),
@@ -54,7 +54,7 @@ export const AgentAutomaticAction = zod.object({
     .nullable()
     .describe("watch, suspend or retire; null for a hire."),
   proposal_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The agent proposal of a hire, or the workforce proposal of a stage.",
@@ -77,7 +77,7 @@ export const AgentAutomaticAction = zod.object({
     ),
   evidence_digest: zod.string(),
   note: zod.string().nullable(),
-  decided_by_user_id: zod.int().nullable(),
+  decided_by_user_id: zod.uuid().nullable(),
   decided_at: zod.iso.datetime({ offset: true }).nullable(),
   applied_at: zod.iso.datetime({ offset: true }).nullable(),
   created_at: zod.iso.datetime({ offset: true }),

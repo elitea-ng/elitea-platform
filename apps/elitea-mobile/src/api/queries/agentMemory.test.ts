@@ -24,7 +24,7 @@ beforeEach(() => {
 const ROUTE = `/elitea_core/agent_memory/prompt_lib/${gid(7)}/${gid(41)}`;
 
 const entry = (id: number, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   application_id: gid(41),
   kind: 'fact',
   content: `Note ${id}`,
@@ -56,18 +56,18 @@ const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
 describe('agentMemoryPageOf', () => {
   it('reads rows, people and the flags, and drops malformed or repeated rows', () => {
     const page = agentMemoryPageOf(
-      list([entry(1, { subject_user_id: 5 }), { id: 'x' }, entry(1), entry(2, { pinned: true })], {
+      list([entry(1, { subject_user_id: gid(5) }), { id: 'x' }, entry(1), entry(2, { pinned: true })], {
         total: 9,
-        people: [{ id: 5, name: ' Ada ' }, { id: 6, name: '' }, { nope: true }],
+        people: [{ id: gid(5), name: ' Ada ' }, { id: gid(6), name: '' }, { nope: true }],
         can_delete: true,
         opted_out: true,
       }),
       50,
     );
-    expect(page.rows.map((r) => r.id)).toEqual([1, 2]);
-    expect(page.rows[0].subjectUserId).toBe(5);
+    expect(page.rows.map((r) => r.id)).toEqual([gid(1), gid(2)]);
+    expect(page.rows[0].subjectUserId).toBe(gid(5));
     expect(page.rows[1].pinned).toBe(true);
-    expect(page.people).toEqual({ 5: 'Ada' });
+    expect(page.people).toEqual({ [gid(5)]: 'Ada' });
     expect(page).toMatchObject({ total: 9, canDelete: true, optedOut: true, offset: 50, received: 4 });
   });
 
@@ -77,14 +77,14 @@ describe('agentMemoryPageOf', () => {
 });
 
 describe('paging', () => {
-  const page = (offset: number, ids: number[], total: number): AgentMemoryPage => ({
-    rows: ids.map((id) => agentMemoryPageOf(list([entry(id)]), 0).rows[0]),
+  const page = (offset: number, notes: number[], total: number): AgentMemoryPage => ({
+    rows: notes.map((n) => agentMemoryPageOf(list([entry(n)]), 0).rows[0]),
     total,
     people: {},
     canDelete: false,
     optedOut: false,
     offset,
-    received: ids.length,
+    received: notes.length,
   });
 
   it('asks for the next page until every row is read', () => {
@@ -94,8 +94,8 @@ describe('paging', () => {
   });
 
   it('a delete steps the later pages back so the next page skips nothing', () => {
-    const pages = withoutEntry([page(0, [1, 2], 5), page(2, [3, 4], 5)], 1);
-    expect(pages[0].rows.map((r) => r.id)).toEqual([2]);
+    const pages = withoutEntry([page(0, [1, 2], 5), page(2, [3, 4], 5)], gid(1));
+    expect(pages[0].rows.map((r) => r.id)).toEqual([gid(2)]);
     expect(pages.map((p) => p.total)).toEqual([4, 4]);
     expect(pages[1].offset).toBe(1);
     // Three rows read of four left: the next page starts at the server's offset 3.
@@ -105,9 +105,9 @@ describe('paging', () => {
 
 describe('canDeleteEntry', () => {
   it('allows a note about the caller, or any note with can_delete', () => {
-    expect(canDeleteEntry({ subjectUserId: 5 }, false, 5)).toBe(true);
-    expect(canDeleteEntry({ subjectUserId: 6 }, false, 5)).toBe(false);
-    expect(canDeleteEntry({ subjectUserId: null }, false, 5)).toBe(false);
+    expect(canDeleteEntry({ subjectUserId: gid(5) }, false, gid(5))).toBe(true);
+    expect(canDeleteEntry({ subjectUserId: gid(6) }, false, gid(5))).toBe(false);
+    expect(canDeleteEntry({ subjectUserId: null }, false, gid(5))).toBe(false);
     expect(canDeleteEntry({ subjectUserId: null }, true, null)).toBe(true);
   });
 });
@@ -138,8 +138,8 @@ describe('the routes', () => {
 
   it("shows a refusal in the server's own words", async () => {
     const server = fakeServer();
-    server.on('DELETE', `${ROUTE}/9`, { status: 403, body: { error: 'Only a manager may delete this note.', code: 'memory_change_forbidden' } });
-    await expect(deleteAgentMemoryEntry(gid(7), gid(41), 9, server.client)).rejects.toMatchObject({
+    server.on('DELETE', `${ROUTE}/${gid(9)}`, { status: 403, body: { error: 'Only a manager may delete this note.', code: 'memory_change_forbidden' } });
+    await expect(deleteAgentMemoryEntry(gid(7), gid(41), gid(9), server.client)).rejects.toMatchObject({
       reason: 'refused',
       message: 'Only a manager may delete this note.',
       code: 'memory_change_forbidden',
@@ -149,8 +149,8 @@ describe('the routes', () => {
 
   it('deletes one note', async () => {
     const server = fakeServer();
-    server.on('DELETE', `${ROUTE}/9`, { status: 204 });
-    await deleteAgentMemoryEntry(gid(7), gid(41), 9, server.client);
+    server.on('DELETE', `${ROUTE}/${gid(9)}`, { status: 204 });
+    await deleteAgentMemoryEntry(gid(7), gid(41), gid(9), server.client);
     expect(server.requests[0].method).toBe('DELETE');
   });
 

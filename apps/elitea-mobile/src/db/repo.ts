@@ -252,12 +252,6 @@ export async function dirtyConversations(db: Db, projectId: ObjectId, limit: num
 
 // --- messages --------------------------------------------------------------
 
-/** The numeric message group id of a transcript row (the wire spells it as a string). */
-export function messageGroupId(row: { id?: unknown }): number | null {
-  const value = typeof row.id === 'number' ? row.id : typeof row.id === 'string' && /^\d{1,16}$/.test(row.id) ? Number(row.id) : NaN;
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
 export async function upsertMessageRow(
   tx: SqlExecutor,
   projectId: ObjectId,
@@ -265,7 +259,7 @@ export async function upsertMessageRow(
   row: ConversationMessage,
   gen: number,
 ): Promise<void> {
-  const id = messageGroupId(row);
+  const id = parseObjectId(row.id);
   if (id === null) return;
   await tx.run(
     `INSERT INTO messages (project_id, conversation_id, id, uid, created_ms, row_json, sync_gen)
@@ -276,9 +270,10 @@ export async function upsertMessageRow(
   );
 }
 
+/** Oldest first. Rows with one time keep the order they were stored in, which is the order the server sent. */
 export async function readMessageRows(db: Db, projectId: ObjectId, conversationId: ObjectId): Promise<ConversationMessage[]> {
   const rows = await db.all<{ row_json: string }>(
-    'SELECT row_json FROM messages WHERE project_id = ? AND conversation_id = ? ORDER BY COALESCE(created_ms, 0) ASC, id ASC',
+    'SELECT row_json FROM messages WHERE project_id = ? AND conversation_id = ? ORDER BY COALESCE(created_ms, 0) ASC, rowid ASC',
     [projectId, conversationId],
   );
   return rows.map((r) => JSON.parse(r.row_json) as ConversationMessage);
@@ -299,7 +294,7 @@ export async function upsertNotificationRow(tx: SqlExecutor, projectId: ObjectId
 
 export async function readNotificationRows(db: Db, projectId: ObjectId, limit: number): Promise<Notification[]> {
   const rows = await db.all<{ row_json: string }>(
-    'SELECT row_json FROM notifications WHERE project_id = ? ORDER BY COALESCE(created_ms, 0) DESC, id DESC LIMIT ?',
+    'SELECT row_json FROM notifications WHERE project_id = ? ORDER BY COALESCE(created_ms, 0) DESC, rowid DESC LIMIT ?',
     [projectId, limit],
   );
   return rows.map((r) => JSON.parse(r.row_json) as Notification);

@@ -5,6 +5,7 @@ import type { AgentMemoryEntry } from '@/api/queries/agentMemory';
 import { useDesign } from '@/design/DesignProvider';
 import { formatShortDate, parseServerTime } from '@/lib/time';
 import { Button, EmptyState, Icon, ListRow, ListSection, Text, sectionTitle, uiPlatform, useLayoutMargin } from '@/ui';
+import type { ObjectId } from '@/api/ids';
 
 export interface AgentMemoryViewProps {
   agentName: string;
@@ -12,12 +13,12 @@ export interface AgentMemoryViewProps {
   rows: readonly AgentMemoryEntry[];
   total: number;
   /** User id → name, from the list's `people`. */
-  people: Readonly<Record<number, string>>;
-  selfUserId: number | null;
+  people: Readonly<Record<ObjectId, string>>;
+  selfUserId: ObjectId | null;
   /** Whether a row offers Delete (a note about the caller, or any with `can_delete`). */
   canDelete: (entry: AgentMemoryEntry) => boolean;
   /** The entry whose delete is running. */
-  deleting: number | null;
+  deleting: ObjectId | null;
   optedOut: boolean;
   optOutBusy: boolean;
   /** A failed refresh, delete or opt-out, shown above the rows that are still there. */
@@ -39,21 +40,21 @@ export const kindLabel = (kind: string): string => KIND[kind] ?? kind;
 export const statusLabel = (status: string): string => STATUS[status] ?? status;
 
 /** Who wrote a note's current version: "The agent", a named person, or "A person". */
-export function writerLabel(entry: Pick<AgentMemoryEntry, 'writtenByKind' | 'writtenByUserId'>, people: Readonly<Record<number, string>>, selfUserId: number | null): string {
+export function writerLabel(entry: Pick<AgentMemoryEntry, 'writtenByKind' | 'writtenByUserId'>, people: Readonly<Record<ObjectId, string>>, selfUserId: ObjectId | null): string {
   if (entry.writtenByKind === 'agent') return 'The agent';
   if (entry.writtenByUserId !== null && entry.writtenByUserId === selfUserId) return 'You';
   return (entry.writtenByUserId !== null ? people[entry.writtenByUserId] : undefined) ?? 'A person';
 }
 
 /** Who a note is about, or null for a note about the project or the work. */
-export function subjectLabel(entry: Pick<AgentMemoryEntry, 'subjectUserId'>, people: Readonly<Record<number, string>>, selfUserId: number | null): string | null {
+export function subjectLabel(entry: Pick<AgentMemoryEntry, 'subjectUserId'>, people: Readonly<Record<ObjectId, string>>, selfUserId: ObjectId | null): string | null {
   if (entry.subjectUserId === null) return null;
   if (entry.subjectUserId === selfUserId) return 'About you';
   return `About ${people[entry.subjectUserId] ?? 'a person'}`;
 }
 
 /** The line under a note: kind, status (unless active), pinned, who it is about, who wrote it and when. */
-export function entryMeta(entry: AgentMemoryEntry, people: Readonly<Record<number, string>>, selfUserId: number | null, now: number = Date.now()): string {
+export function entryMeta(entry: AgentMemoryEntry, people: Readonly<Record<ObjectId, string>>, selfUserId: ObjectId | null, now: number = Date.now()): string {
   const when = parseServerTime(entry.createdAt);
   return [
     kindLabel(entry.kind),

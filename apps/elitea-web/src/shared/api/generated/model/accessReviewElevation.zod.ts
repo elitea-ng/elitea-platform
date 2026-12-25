@@ -45,10 +45,10 @@ import * as zod from "zod";
 export const AccessReviewElevation = zod
   .object({
     id: zod.string(),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     user_email: zod.string().nullable(),
-    requester_user_id: zod.int(),
-    approver_user_id: zod.int().nullable(),
+    requester_user_id: zod.uuid(),
+    approver_user_id: zod.uuid().nullable(),
     approver_email: zod.string().nullable(),
     path: zod.string(),
     level: zod.string().nullable(),
@@ -70,7 +70,7 @@ export const AccessReviewElevation = zod
       .string()
       .nullable()
       .describe("justified or unauthorized, from the attestation."),
-    reviewed_by_user_id: zod.int().nullable(),
+    reviewed_by_user_id: zod.uuid().nullable(),
     reviewed_by_email: zod.string().nullable(),
     reviewed_at: zod.iso.datetime({ offset: true }).nullable(),
     acknowledged: zod

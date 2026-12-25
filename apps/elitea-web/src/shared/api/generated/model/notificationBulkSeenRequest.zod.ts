@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const NotificationBulkSeenRequest = zod
   .object({
     ids: zod
-      .union([zod.string(), zod.array(zod.int())])
+      .union([zod.string(), zod.array(zod.uuid())])
       .describe("The string `all`, or an array of notification ids."),
     is_seen: zod.boolean(),
   })

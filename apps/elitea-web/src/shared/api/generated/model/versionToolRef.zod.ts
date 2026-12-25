@@ -54,7 +54,7 @@ export const VersionToolRef = zod
     type: zod.string().optional(),
     config: ToolSettings.optional(),
     settings: ToolSettings.optional(),
-    author_id: zod.string().optional(),
+    author_id: zod.uuid().optional(),
     project_id: zod.uuid().optional(),
   })
   .describe(
