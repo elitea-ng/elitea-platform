@@ -295,12 +295,22 @@ pub(super) fn tool_names(request: &Value) -> Vec<String> {
         .collect()
 }
 
+/// The first local agent (77) hands the floor: the model names the others by
+/// the labels of its turn, `agent-1` (88) and `agent-2` (99). Any other
+/// participant has no label, so its id is sent, which the tool refuses.
 pub(super) fn hand_to(ids: &[u128]) -> Res {
-    let ids: Vec<String> = ids.iter().map(|id| guid_text(*id)).collect();
+    let agents: Vec<String> = ids
+        .iter()
+        .map(|id| match id {
+            88 => "agent-1".to_owned(),
+            99 => "agent-2".to_owned(),
+            other => guid_text(*other),
+        })
+        .collect();
     tool_call(
         "call-hand",
         "hand_floor",
-        &json!({"participant_ids": ids, "message": "Please review"}),
+        &json!({"agents": agents, "message": "Please review"}),
     )
 }
 
@@ -343,6 +353,8 @@ async fn a_local_agent_hands_the_floor_and_the_cloud_receiver_answers_after_the_
     );
     // The model read Main's answer as the tool's result.
     assert!(model[1].to_string().contains("Handed the floor."));
+    // It never read the id of a participant.
+    assert!(!model[1].to_string().contains(&guid_text(88)));
     let handed = event_of(&h, "floor_handed", Some(&started.turn_id)).await;
     assert_eq!(handed.payload["from"], guid_text(77));
     assert_eq!(handed.payload["from_name"], "Coder");
@@ -429,18 +441,9 @@ async fn an_unattended_lead_hands_the_floor_and_its_chain_ends_for_the_hand_off(
         .expect("an unattended lead is offered hand_floor");
     let asked = first.to_string();
     assert!(asked.contains("Your team in this thread"), "{asked}");
+    assert!(asked.contains("Reviewer (cloud agent), agent-1"), "{asked}");
     assert!(
-        asked.contains(&format!(
-            "Reviewer (cloud agent), participant {}",
-            guid_text(88)
-        )),
-        "{asked}"
-    );
-    assert!(
-        asked.contains(&format!(
-            "Linter (local agent, on this computer with this folder), participant {}",
-            guid_text(99)
-        )),
+        asked.contains("Linter (local agent, on this computer with this folder), agent-2"),
         "{asked}"
     );
 

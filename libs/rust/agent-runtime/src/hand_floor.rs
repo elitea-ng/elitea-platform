@@ -46,8 +46,10 @@ pub struct HandFloorArgs {
     pub message: String,
 }
 
-/// The label of the peer at `index` (from 0) of this turn's list.
-fn label(index: usize) -> String {
+/// The label of the peer at `index` (from 0) of this turn's list. A host that
+/// names the agents in the prompt too uses it, so both name them the same way.
+#[must_use]
+pub fn label(index: usize) -> String {
     format!("agent-{}", index + 1)
 }
 
