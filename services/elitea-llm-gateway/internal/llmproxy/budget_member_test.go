@@ -172,8 +172,8 @@ func TestMemberBudget_WithinCapProceeds(t *testing.T) {
 	for _, call := range gate.checkedScopes() {
 		if call.scope == failmode.ScopeUser {
 			askedMember = true
-			if call.scopeID != "00000000-0000-0000-0000-000000000042:7" {
-				t.Fatalf("member scope_id = %q, want %q", call.scopeID, "00000000-0000-0000-0000-000000000042:7")
+			if call.scopeID != "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007" {
+				t.Fatalf("member scope_id = %q, want %q", call.scopeID, "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007")
 			}
 		}
 	}
@@ -300,8 +300,8 @@ func TestMemberBudget_BillsBothScopesWithDistinctEventIDs(t *testing.T) {
 		t.Fatalf("both scopes billed under event id %q; the member delta would dedup away",
 			project.eventID)
 	}
-	if member.scopeID != "00000000-0000-0000-0000-000000000042:7" {
-		t.Fatalf("member scope_id = %q, want %q", member.scopeID, "00000000-0000-0000-0000-000000000042:7")
+	if member.scopeID != "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("member scope_id = %q, want %q", member.scopeID, "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007")
 	}
 	if project.cost != member.cost {
 		t.Fatalf("project billed %d and member billed %d; one request costs one amount",

@@ -199,9 +199,9 @@ func TestApply_LedgerRowCarriesDimensions(t *testing.T) {
 	}
 	for i, w := range want {
 		if i == 2 {
-			got, ok := args[i].(*int)
-			if !ok || got == nil || *got != 7 {
-				t.Fatalf("arg %d (user_id) = %v, want a *int holding 7", i, args[i])
+			got, ok := args[i].(*objectids.UserID)
+			if !ok || got == nil || *got != objectids.UserIDFromTestNumber(7) {
+				t.Fatalf("arg %d (user_id) = %v, want a *UserID holding user 7", i, args[i])
 			}
 			continue
 		}

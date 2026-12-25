@@ -108,7 +108,7 @@ func TestCanonical_FieldConcatenationIsUnambiguous(t *testing.T) {
 func TestIdentityFromHeaders(t *testing.T) {
 	h := http.Header{}
 	h.Set(headerProjectID, "p")
-	h.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
+	h.Set(headerUserID, "u")
 	h.Set(headerTenantID, "t")
 
 	id := identityFromHeaders(h)

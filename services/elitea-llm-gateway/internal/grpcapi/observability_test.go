@@ -258,7 +258,7 @@ func TestPolicyRefusalOverGRPCAttachesProviderReasonErrorCodeAndSupportRef(t *te
 	llmproxy.SignIdentityHeaders(signed, secret, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000001", "", "")
 	ctx := metadata.AppendToOutgoingContext(testContext(t),
 		"x-elitea-project-id", "00000000-0000-0000-0000-000000000042",
-		"x-elitea-user-id", "00000000-0000-0000-0000-000000000007",
+		"x-elitea-user-id", "00000000-0000-0000-0000-000000000001",
 		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"),
 		SupportRefMetadataKey, "sr-aabbccddeeff0011",
 	)
@@ -369,7 +369,7 @@ func TestStreamingAnthropicPreStreamRefusalAttachesProviderReasonErrorCodeAndSup
 	llmproxy.SignIdentityHeaders(signed, secret, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000001", "", "")
 	ctx := metadata.AppendToOutgoingContext(testContext(t),
 		"x-elitea-project-id", "00000000-0000-0000-0000-000000000042",
-		"x-elitea-user-id", "00000000-0000-0000-0000-000000000007",
+		"x-elitea-user-id", "00000000-0000-0000-0000-000000000001",
 		"x-elitea-identity-signature", signed.Get("X-Elitea-Identity-Signature"),
 		SupportRefMetadataKey, "sr-streamanth12345",
 	)

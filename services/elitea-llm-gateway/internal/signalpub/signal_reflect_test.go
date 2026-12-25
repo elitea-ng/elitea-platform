@@ -40,6 +40,7 @@ var checkedTypes = map[reflect.Type]string{
 	reflect.TypeFor[ClientKey]():               "canonical IPv4 address or masked IPv6 /64 (ParseClientKey, ClientKeyOf)",
 	reflect.TypeFor[objectids.ProjectID]():     "canonical GUID of a project, lower-case text and never a number (objectids.ProjectID)",
 	reflect.TypeFor[objectids.ApplicationID](): "canonical GUID of an agent or pipeline, lower-case text and never a number (objectids.ApplicationID)",
+	reflect.TypeFor[objectids.UserID]():        "canonical GUID of a person, lower-case text and never a number (objectids.UserID)",
 	reflect.TypeFor[StepRef]():                 "envelope step reference <step id>:<side> of ASCII letters, digits and _.:-, 128 bytes at most (ParseStepRef)",
 }
 

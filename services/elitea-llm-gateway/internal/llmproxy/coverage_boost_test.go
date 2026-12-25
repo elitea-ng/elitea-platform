@@ -41,7 +41,7 @@ func TestSignIdentityHeaders_WithSecret(t *testing.T) {
 		t.Errorf("X-Elitea-Project-Id = %q, want proj-42", got)
 	}
 	if got := h.Get(headerUserID); got != "00000000-0000-0000-0000-000000000007" {
-		t.Errorf("X-Elitea-User-Id = %q, want user-7", got)
+		t.Errorf("X-Elitea-User-Id = %q, want the user GUID", got)
 	}
 	if got := h.Get(headerTenantID); got != "tenant-1" {
 		t.Errorf("X-Elitea-Tenant-Id = %q, want tenant-1", got)

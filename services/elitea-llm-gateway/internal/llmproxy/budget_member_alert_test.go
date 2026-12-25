@@ -159,7 +159,7 @@ func decodeSoftAlert(t *testing.T, envelope []byte) softAlertPayload {
 func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 	gate := &memberAlertGate{memberCrossesOnIncrement: true}
 	pub := &recordingAlertPublisher{}
-	runMemberAlertRequest(t, gate, pub, "7")
+	runMemberAlertRequest(t, gate, pub, uid(7))
 
 	// The cooldown must be claimed for the MEMBER's own key. A project-scoped
 	// claim would let one project crossing suppress every member's warning for
@@ -169,8 +169,8 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 	for _, c := range claims {
 		if c.scope == failmode.ScopeUser {
 			memberClaims++
-			if c.scopeID != "00000000-0000-0000-0000-000000000042:7" {
-				t.Fatalf("member cooldown scope_id = %q, want %q", c.scopeID, "00000000-0000-0000-0000-000000000042:7")
+			if c.scopeID != "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007" {
+				t.Fatalf("member cooldown scope_id = %q, want %q", c.scopeID, "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007")
 			}
 		}
 	}
@@ -195,8 +195,8 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 		t.Fatalf("payload.scope = %q, want %q — the event must name the member scope",
 			payload.Scope, budgetScopeUser)
 	}
-	if payload.ScopeID != "00000000-0000-0000-0000-000000000042:7" {
-		t.Fatalf("payload.scope_id = %q, want %q", payload.ScopeID, "00000000-0000-0000-0000-000000000042:7")
+	if payload.ScopeID != "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("payload.scope_id = %q, want %q", payload.ScopeID, "00000000-0000-0000-0000-000000000042:00000000-0000-0000-0000-000000000007")
 	}
 	if payload.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("payload.user_id = %d, want 7", payload.UserID)
@@ -214,7 +214,7 @@ func TestMemberSoftAlert_CrossingEmitsMemberScopedEvent(t *testing.T) {
 func TestMemberSoftAlert_BelowThresholdEmitsNothing(t *testing.T) {
 	gate := &memberAlertGate{memberCrossesOnIncrement: false}
 	pub := &recordingAlertPublisher{}
-	runMemberAlertRequest(t, gate, pub, "7")
+	runMemberAlertRequest(t, gate, pub, uid(7))
 
 	for _, c := range gate.claimedCooldowns() {
 		if c.scope == failmode.ScopeUser {
@@ -253,7 +253,7 @@ func TestMemberSoftAlert_PlatformSwitchSuppressesMember(t *testing.T) {
 	// with only the switch changed.
 	off := &alertsOffMemberGate{memberAlertGate: memberAlertGate{memberCrossesOnIncrement: true}}
 	offPub := &recordingAlertPublisher{}
-	runMemberAlertRequest(t, off, offPub, "7")
+	runMemberAlertRequest(t, off, offPub, uid(7))
 
 	for _, c := range off.claimedCooldowns() {
 		if c.scope == failmode.ScopeUser {

@@ -296,7 +296,7 @@ func TestSignatureIsVerifiedByTheGatewayHandler(t *testing.T) {
 			sig = signed.Get("X-Elitea-Identity-Signature")
 		}
 		ctx := metadata.AppendToOutgoingContext(testContext(t),
-			"x-elitea-project-id", "00000000-0000-0000-0000-000000000005", "x-elitea-user-id", "00000000-0000-0000-0000-000000000007", "x-elitea-identity-signature", sig)
+			"x-elitea-project-id", "00000000-0000-0000-0000-000000000005", "x-elitea-user-id", "00000000-0000-0000-0000-000000000001", "x-elitea-identity-signature", sig)
 		resp, err := client.ListModels(ctx, &gatewayv1.ListModelsRequest{Request: &gatewayv1.HttpRequest{
 			Head: head(http.MethodGet, "/llm/v1/models"),
 		}})

@@ -276,6 +276,7 @@ mod tests {
     use crate::protocol::elitea::runtime::v1::{
         AgentExecutionInputV1, UnattendedGrantToolV1, UnattendedGrantV1,
     };
+    use elitea_object_ids::UserId;
 
     fn tool(toolkit: &str, name: &str) -> UnattendedGrantToolV1 {
         UnattendedGrantToolV1 {

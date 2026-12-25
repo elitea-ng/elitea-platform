@@ -33,7 +33,7 @@ func TestCheckIdentityRefusesAUserThatCannotBeRead(t *testing.T) {
 	} {
 		h := http.Header{}
 		SignIdentityHeaders(h, edgeTestSecret, userProject, user, "", "")
-		if !verifySignature(h, edgeTestSecret) {
+		if _, reason := checkSignature(h, edgeTestSecret); reason != "" {
 			t.Fatalf("%s: the fixture does not verify", name)
 		}
 		assembler, reason := checkIdentity(h, edgeTestSecret)

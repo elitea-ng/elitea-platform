@@ -34,9 +34,9 @@ func testScopeToken(t *testing.T, grant string, kind byte, model string) string 
 		t.Fatal(err)
 	}
 	raw := make([]byte, 0, 35+len(model)+32)
-	raw = append(raw, 2)
+	raw = append(raw, 3)
 	raw = append(raw, g[9:25]...)
-	raw = append(raw, g[33:49]...)
+	raw = append(raw, g[41:57]...)
 	raw = append(raw, kind, byte(len(model)))
 	raw = append(raw, model...)
 	mac := make([]byte, 32)
