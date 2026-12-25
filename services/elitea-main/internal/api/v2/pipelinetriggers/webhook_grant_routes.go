@@ -29,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/webhookgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/toolkitnaming"
 )
 
@@ -316,11 +317,12 @@ func (h *Handler) CreateWebhookGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
 		return
 	}
+	spend := h.defaultGrantSpend(r.Context(), route.projectID, hook.ApplicationID, settings)
 	grant, err := h.grantStore.Create(r.Context(), repos.NewWebhookGrant{
 		ProjectID: route.projectID, WebhookID: hook.ID, VersionID: hook.VersionID, OwnerID: hook.OwnerID,
 		CreatedBy: actorID, Tools: plan.tools, ToolSetDigest: plan.digest, Confirmations: plan.confirmations,
 		ExpiresAt: expires, SecretRotatedAt: *updated.RotatedAt,
-		MaxRunsPerHour: body.MaxRunsPerHour, MaxUsesPerDay: body.MaxUsesPerDay,
+		MaxRunsPerHour: body.MaxRunsPerHour, MaxUsesPerDay: body.MaxUsesPerDay, MaxSpendPerDay: spend,
 	})
 	if h.failGrantWrite(w, err, "make the grant of a webhook") {
 		return
@@ -741,4 +743,23 @@ func (h *Handler) WithdrawAllWebhookGrants(w http.ResponseWriter, r *http.Reques
 	}
 	h.stopGrantRuns(r.Context(), route.projectID, ids)
 	writeJSON(w, http.StatusOK, map[string]any{"withdrawn": len(ended)})
+}
+
+// defaultGrantSpend is the spend limit per day of a new grant: the per-run cap
+// of the tier of the agent times the platform multiplier. 0 (no limit) when the
+// tier has no per-run cap, or when the caps cannot be read: the per-run caps of
+// the run itself still apply.
+func (h *Handler) defaultGrantSpend(
+	ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID,
+	settings platformconfig.WebhookGrantSettings,
+) float64 {
+	tier, err := h.agentTier(ctx, projectID, applicationID)
+	if err != nil {
+		return 0
+	}
+	caps, err := platformconfig.LoadRunCaps(ctx, h.pool)
+	if err != nil {
+		return 0
+	}
+	return settings.SpendPerDay(caps.For(tier).MaxSpend)
 }

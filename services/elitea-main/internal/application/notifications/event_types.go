@@ -44,7 +44,16 @@ const (
 	// that the grant that let its runs use named tools without asking has
 	// ended (ADR-0069 decision 14, issue 4560). The webhook goes on; its runs
 	// ask again. Meta: message, webhook_id, webhook_name, reason, ended_by.
-	EventTypeInboundWebhookGrantEnded     EventType = "inbound_webhook_grant_ended"
+	EventTypeInboundWebhookGrantEnded EventType = "inbound_webhook_grant_ended"
+	// EventTypeInboundWebhookGrantLimit tells the owner that a limit of the
+	// grant (runs per hour, uses per day, spend per day) stopped it for the
+	// period (ADR-0069 decision 14, issue 4588), once per period. The webhook
+	// asks until the period ends. Meta: message, webhook_id, webhook_name, limit.
+	EventTypeInboundWebhookGrantLimit EventType = "inbound_webhook_grant_limit"
+	// EventTypeInboundWebhookGrantUses tells the owner, once for each finished
+	// day, how many times the grant let a tool run without asking. Meta:
+	// message, webhook_id, webhook_name, day, uses.
+	EventTypeInboundWebhookGrantUses      EventType = "inbound_webhook_grant_uses"
 	EventTypeMarketplaceUpdateAvailable   EventType = "marketplace_update_available"
 	EventTypeMarketplaceUpgradeApplied    EventType = "marketplace_upgrade_applied"
 	EventTypeMarketplaceUpgradeNeedsHuman EventType = "marketplace_upgrade_needs_approval"
@@ -96,6 +105,7 @@ var writtenTypes = []EventType{
 	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
 	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
 	EventTypeInboundWebhookSuspended, EventTypeInboundWebhookGrantEnded,
+	EventTypeInboundWebhookGrantLimit, EventTypeInboundWebhookGrantUses,
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,

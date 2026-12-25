@@ -527,6 +527,119 @@ func TestARenewalMovesTheEndAndRefusesAGrantThatNoLongerHolds(t *testing.T) {
 	}
 }
 
+// At a limit the grant stops for the period: the next delivery starts and asks,
+// the owner is told once, and the grant itself stays active for the next period.
+func TestAtALimitTheNextDeliveryAsksAndTheOwnerIsToldOnce(t *testing.T) {
+	cases := map[string]struct {
+		body  string
+		limit string
+		seed  func(*testing.T, *harness, string)
+	}{
+		"uses per day": {
+			`{"tools":[{"toolkit_name":"github","tool_name":"create_issue","targets":["acme/service"]}],"confirm_private_data_can_leave":true,"max_uses_per_day":1}`,
+			"uses_per_day",
+			func(t *testing.T, h *harness, grantID string) {
+				if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
+INSERT INTO %s.inbound_webhook_grant_usage (grant_id, period, period_start, uses)
+VALUES ($1::uuid, 'day', date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC', 1)`, homeSchema), grantID); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		"runs per hour": {
+			`{"tools":[{"toolkit_name":"github","tool_name":"create_issue","targets":["acme/service"]}],"confirm_private_data_can_leave":true,"max_runs_per_hour":1}`,
+			"runs_per_hour",
+			func(*testing.T, *harness, string) {},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			h := newWebhookHarness(t)
+			agent := h.seedGrantAgent(t)
+			h.allowGrants(t)
+			response := h.do(t, http.MethodPost, grantPath(agent.hook.id), tc.body, nil)
+			if response.Code != http.StatusCreated {
+				t.Fatalf("make a grant: %d %s", response.Code, response.Body.String())
+			}
+			created := decode(t, response)
+			secret := created["webhook"].(map[string]any)["secret"].(string)
+			grantID := created["grant"].(map[string]any)["id"].(string)
+			if name == "runs per hour" {
+				// The first run takes the only place of the hour.
+				if status := h.sendSigned(t, agent.hook.id, secret, `{"input":"first"}`); status != http.StatusAccepted || !h.lastStartGrant(t) {
+					t.Fatalf("the first run: status = %d, grant = %v", status, h.lastStartGrant(t))
+				}
+			}
+			tc.seed(t, h, grantID)
+			for i := range 2 {
+				if status := h.sendSigned(t, agent.hook.id, secret, fmt.Sprintf(`{"input":"at the limit %d"}`, i)); status != http.StatusAccepted {
+					t.Fatalf("a delivery at the limit must start and ask: status = %d", status)
+				}
+				if h.lastStartGrant(t) {
+					t.Fatal("a run at the limit carried the grant")
+				}
+			}
+			if got := h.count(t, `SELECT count(*) FROM centry.notifications WHERE event_type = 'inbound_webhook_grant_limit'`); got != 1 {
+				t.Fatalf("limit notices = %d, want 1 for the period", got)
+			}
+			last, err := h.grantStore().Active(context.Background(), grantProject, uuid.MustParse(agent.hook.id))
+			if err != nil || last.State != repos.WebhookGrantActive {
+				t.Fatalf("the grant after the limit: %+v, %v; it stays active for the next period", last, err)
+			}
+		})
+	}
+}
+
+func TestAProjectAdministratorWithdrawsEveryGrantAtOnce(t *testing.T) {
+	h := newWebhookHarness(t)
+	first, second := h.seedGrantAgent(t), h.seedGrantAgent(t)
+	h.allowGrants(t)
+	h.makeGrant(t, first.hook.id, goodGrantBody)
+	h.makeGrant(t, second.hook.id, goodGrantBody)
+	path := fmt.Sprintf("/api/v2/projects/%s/webhook_grants:withdraw_all", homeProject)
+	// The owner of the harness holds no manage permission.
+	if response := h.do(t, http.MethodPost, path, "", nil); response.Code != http.StatusForbidden {
+		t.Fatalf("a caller without the manage permission: %d", response.Code)
+	}
+	manager := newManagerHarness(t, h)
+	response := manager.do(t, http.MethodPost, path, "", nil)
+	if response.Code != http.StatusOK || decode(t, response)["withdrawn"] != float64(2) {
+		t.Fatalf("withdraw all: %d %s", response.Code, response.Body.String())
+	}
+	for _, id := range []string{first.hook.id, second.hook.id} {
+		if _, err := h.grantStore().Active(context.Background(), grantProject, uuid.MustParse(id)); err == nil {
+			t.Fatalf("webhook %s still has an active grant", id)
+		}
+	}
+	// And the switch of the project: only a manager reads it, and off ends grants.
+	settings := fmt.Sprintf("/api/v2/projects/%s/webhook_grant_settings", homeProject)
+	if response := h.do(t, http.MethodGet, settings, "", nil); response.Code != http.StatusForbidden {
+		t.Fatalf("settings without the manage permission: %d", response.Code)
+	}
+	if response := manager.do(t, http.MethodPut, settings, `{"project_enabled":false}`, nil); response.Code != http.StatusOK ||
+		decode(t, response)["project_enabled"] != false {
+		t.Fatalf("switch off: %d %s", response.Code, response.Body.String())
+	}
+	if response := h.do(t, http.MethodPost, grantPath(first.hook.id), goodGrantBody, nil); response.Code != http.StatusConflict {
+		t.Fatalf("a grant with the project off: %d", response.Code)
+	}
+}
+
+// newManagerHarness is the same database with a caller who also holds the
+// manage permission of the webhooks.
+func newManagerHarness(t *testing.T, h *harness) *harness {
+	t.Helper()
+	handler := pipelinetriggers.NewPlatformHandler(
+		h.pool, h.start, h.vault,
+		fixedPermissions{
+			userID: ownerUserID, projectID: homeProject,
+			permissions: []string{pipelinetriggers.RunPermission, pipelinetriggers.ManagePermission},
+		},
+		h.recorder, nil, nil, nil,
+	)
+	return &harness{pool: h.pool, start: h.start, vault: h.vault, recorder: h.recorder, handler: handler, router: mountRoutes(handler)}
+}
+
 // The grant is audited with the annotation the audit middleware turns into a row.
 func TestMakingAGrantIsAnnotatedForTheAuditLog(t *testing.T) {
 	h := newWebhookHarness(t)
