@@ -513,6 +513,20 @@ jobs:
           set -euo pipefail
           node --test tools/audit-export-verify/verify.test.mjs
 
+      # The question set of the graph search test (ADR-0055 Amendment 2, Q0.1,
+      # issue 4710): every question has a reference answer, every quote is in
+      # its document at the manifest's pinned revision, the split follows its
+      # rule. Here, with the other tool checks, because a step of seconds in a
+      # job that already runs costs less than a job of its own; the
+      # revision is fetched as a commit with its trees only (no blobs but the
+      # ones read). Node's standard library only.
+      - name: Graph search test question set
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test tools/graph-search-test/check.test.mjs
+          node tools/graph-search-test/check.mjs --fetch
+
       # The worker is linted and tested with exactly the feature sets its
       # images build (none, and `sandbox-supervisor`), never `--all-features`:
       # that hid the default build's dead code (docs/contributing/ci.md, Rust).
