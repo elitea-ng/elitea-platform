@@ -1302,22 +1302,22 @@ ON CONFLICT (id) DO NOTHING;
 --
 -- The resolver needs BOTH halves — a `project_user_<uid>` project AND a
 -- project-role assignment on it — so the pair is created together; the project
--- alone resolves to nothing. The id is derived (90100 + user id) because this
--- persona is inserted with a serial id, and stays inside the 9xxxx range the
--- fixtures below reserve.
+-- alone resolves to nothing. The id is derived from the
+-- user's GUID (pg_temp.e2e_personal_project), because that GUID is random and
+-- the scripts must find the project from it.
 INSERT INTO auth_core__user (email, name)
 VALUES ('e2e-chat@autotest.local', 'E2E Chat Driver')
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-SELECT pg_temp.e2e_guid(90100 + u.id), 'project_user_' || u.id, u.id, '{}', true, false
+SELECT pg_temp.e2e_personal_project(u.id), 'project_user_' || u.id, u.id, '{}', true, false
 FROM auth_core__user u
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name)
-SELECT pg_temp.e2e_guid(90100 + u.id), 'admin'
+SELECT pg_temp.e2e_personal_project(u.id), 'admin'
 FROM auth_core__user u
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, name) DO NOTHING;
@@ -1325,7 +1325,7 @@ ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT r.project_id, u.id, r.id
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_personal_project(u.id) AND r.name = 'admin'
 WHERE u.email = 'e2e-chat@autotest.local'
 ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 
@@ -1356,7 +1356,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT r.project_id, r.id, p.permission
 FROM auth_core__user u
-JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_guid(90100 + u.id) AND r.name = 'admin'
+JOIN auth_core__project_role r ON r.project_id = pg_temp.e2e_personal_project(u.id) AND r.name = 'admin'
 CROSS JOIN (VALUES
     ('projects.projects.project.view'),
     ('models.chat.conversations.list'),
@@ -1710,14 +1710,14 @@ ON CONFLICT (id) DO NOTHING;
 -- Ids are in the 9xxxx range, above anything the stack creates, so the seed is
 -- re-runnable and never collides with a real row.
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-    (90001, 'e2e-project-owner@autotest.local', 'E2E Project Owner', false),
-    (90002, 'e2e-project-admin@autotest.local', 'E2E Project Admin', false)
+    (pg_temp.e2e_guid(90001), 'e2e-project-owner@autotest.local', 'E2E Project Owner', false),
+    (pg_temp.e2e_guid(90002), 'e2e-project-admin@autotest.local', 'E2E Project Admin', false)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (pg_temp.e2e_guid(90001), 'e2e-team-active',    90001, '{}', true, false),
-    (pg_temp.e2e_guid(90002), 'e2e-team-suspended', 90001, '{}', true, true),
-    (pg_temp.e2e_guid(90003), 'project_user_90001', 90001, '{}', true, false)
+    (pg_temp.e2e_guid(90001), 'e2e-team-active',    pg_temp.e2e_guid(90001), '{}', true, false),
+    (pg_temp.e2e_guid(90002), 'e2e-team-suspended', pg_temp.e2e_guid(90001), '{}', true, true),
+    (pg_temp.e2e_guid(90003), 'project_user_' || pg_temp.e2e_guid(90001), pg_temp.e2e_guid(90001), '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
@@ -1747,7 +1747,7 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- persona and project (#290). Here only the project is dedicated; the member
 -- persona is granted editor on it and the journey selects it.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-VALUES (pg_temp.e2e_guid(90200), 'e2e-deepwiki', 1, '{}', true, false)
+VALUES (pg_temp.e2e_guid(90200), 'e2e-deepwiki', :'first_user'::uuid, '{}', true, false)
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
@@ -1791,13 +1791,13 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING;
 -- The two invitees are permanent, invite-only accounts. They sign in nowhere
 -- and hold no role anywhere else, so no other journey can observe them.
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-    (90401, 'e2e-bulkinvite-a@autotest.local', 'E2E Bulk Invitee A', false),
-    (90402, 'e2e-bulkinvite-b@autotest.local', 'E2E Bulk Invitee B', false)
+    (pg_temp.e2e_guid(90401), 'e2e-bulkinvite-a@autotest.local', 'E2E Bulk Invitee A', false),
+    (pg_temp.e2e_guid(90402), 'e2e-bulkinvite-b@autotest.local', 'E2E Bulk Invitee B', false)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (pg_temp.e2e_guid(90401), 'e2e-bulkinvite-chromium', 90401, '{}', true, false),
-    (pg_temp.e2e_guid(90402), 'e2e-bulkinvite-webkit',   90401, '{}', true, false)
+    (pg_temp.e2e_guid(90401), 'e2e-bulkinvite-chromium', pg_temp.e2e_guid(90401), '{}', true, false),
+    (pg_temp.e2e_guid(90402), 'e2e-bulkinvite-webkit',   pg_temp.e2e_guid(90401), '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
@@ -1822,8 +1822,8 @@ ON CONFLICT (project_id, name) DO NOTHING;
 -- resolves the period from the clock, and a fixed date would make this fixture
 -- work in the month it was authored and silently stop warning in the next one.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    (pg_temp.e2e_guid(90411), 'e2e-budget-chromium', 90401, '{}', true, false),
-    (pg_temp.e2e_guid(90412), 'e2e-budget-webkit',   90401, '{}', true, false)
+    (pg_temp.e2e_guid(90411), 'e2e-budget-chromium', pg_temp.e2e_guid(90401), '{}', true, false),
+    (pg_temp.e2e_guid(90412), 'e2e-budget-webkit',   pg_temp.e2e_guid(90401), '{}', true, false)
 ON CONFLICT (id) DO UPDATE
     SET name = EXCLUDED.name, owner_id = EXCLUDED.owner_id, suspended = EXCLUDED.suspended;
 
@@ -1880,7 +1880,7 @@ ON CONFLICT (scope, scope_id, period_start) DO UPDATE
 -- loop runs, or `p_90300` is never created and the tenant migration pass that
 -- follows refuses the WHOLE stack on its preflight.
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended)
-VALUES (pg_temp.e2e_guid(90300), 'e2e-inventory', 1, '{}', true, false)
+VALUES (pg_temp.e2e_guid(90300), 'e2e-inventory', :'first_user'::uuid, '{}', true, false)
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, suspended = EXCLUDED.suspended;
 
 INSERT INTO auth_core__project_role (project_id, name) VALUES
@@ -2077,7 +2077,7 @@ $schemas$;
 -- no trace id is the separate block below.
 DELETE FROM centry.audit_events WHERE trace_id IN ('e2e-trace-alpha', 'e2e-trace-beta');
 INSERT INTO centry.audit_events
-    (timestamp, user_id, user_email, project_guid, event_type, action, http_method,
+    (timestamp, user_guid, user_email, project_guid, event_type, action, http_method,
      status_code, duration_ms, is_error, trace_id, span_id, parent_span_id)
 SELECT base.ts + seeded.offset_minutes, actor.user_id, actor.user_email, proj.project_id, seeded.event_type,
        seeded.action, seeded.http_method, seeded.status_code, seeded.duration_ms,
@@ -2103,7 +2103,7 @@ CROSS JOIN LATERAL (SELECT :'default_project'::uuid AS project_id) AS proj;
 -- four-row counts of journey 29 stay as they are.
 DELETE FROM centry.audit_events WHERE action = 'budget set by an agent e2e-agent-row';
 INSERT INTO centry.audit_events
-    (timestamp, user_id, event_type, action, status_code, duration_ms, is_error, trace_id, span_id,
+    (timestamp, user_guid, event_type, action, status_code, duration_ms, is_error, trace_id, span_id,
      via, mcp_client, tool, plan_id)
 SELECT greatest(
            now() - interval '20 minutes',
@@ -2162,13 +2162,13 @@ $$;
 -- journey 29's four-row counts do not see it.
 DELETE FROM centry.audit_events WHERE trace_id = 'e2e-trace-retention';
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_id, event_type, action, http_method, http_route,
+    (timestamp, user_guid, project_guid, event_type, action, http_method, http_route,
      status_code, duration_ms, is_error, entity_type, entity_name, trace_id, span_id, parent_span_id)
 SELECT greatest(
            now() - interval '20 minutes',
            date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
        ) + interval '6 minutes',
-       u.id, NULL::integer, 'retention', 'retention.policy.update', 'PUT',
+       u.id, NULL::uuid, 'retention', 'retention.policy.update', 'PUT',
        '/api/v2/admin/retention/policies/{dataClass}', 200::smallint, 7.5, false,
        'retention_policy', 'security_signal max 4242 days', 'e2e-trace-retention', 'e2eretentionroot', NULL::text
 FROM auth_core__user AS u
@@ -2181,8 +2181,8 @@ WHERE u.email = 'e2e-admin@autotest.local';
 -- so the settings journey needs it seeded to see the "Legacy format" badge
 -- the token list shows on such a token. The name is fixed; the journey
 -- finds the row by it. Nothing signs the row: it authenticates nothing here.
-INSERT INTO public.auth_core__token (uuid, user_id, name)
-SELECT 'e2e00000-2961-4000-8000-000000000001', u.id, 'e2e-legacy-format-token'
+INSERT INTO public.auth_core__token (id, uuid, user_id, name)
+SELECT 'e2e00000-2961-4000-8000-000000000001', 'e2e00000-2961-4000-8000-000000000001', u.id, 'e2e-legacy-format-token'
 FROM public.auth_core__user AS u
 WHERE u.email = 'e2e-member@autotest.local'
   AND NOT EXISTS (SELECT 1 FROM public.auth_core__token
@@ -2671,9 +2671,9 @@ VALUES (
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki journeys',
     pg_temp.e2e_guid(90200),
-    1,
+    :'first_user'::uuid,
     '{"repository": "acme/e2e-service", "branch": "main",
-      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+      "llm_model": "gpt-4o-mini", "code_toolkit": "00000000-0000-4000-8000-000000009010"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -2690,9 +2690,9 @@ VALUES (
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki generation journeys',
     pg_temp.e2e_guid(90200),
-    1,
+    :'first_user'::uuid,
     '{"repository": "acme/e2e-generated", "branch": "main",
-      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+      "llm_model": "gpt-4o-mini", "code_toolkit": "00000000-0000-4000-8000-000000009010"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -2709,9 +2709,9 @@ VALUES (
     'wikis',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki reader-tools journey',
     pg_temp.e2e_guid(90200),
-    1,
+    :'first_user'::uuid,
     '{"repository": "acme/e2e-compare", "branch": "main",
-      "llm_model": "gpt-4o-mini", "code_toolkit": 9010}'::jsonb
+      "llm_model": "gpt-4o-mini", "code_toolkit": "00000000-0000-4000-8000-000000009010"}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE
     SET type = EXCLUDED.type, name = EXCLUDED.name, settings = EXCLUDED.settings;
@@ -2747,7 +2747,7 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 INSERT INTO :"schema_90200".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9010, pg_temp.e2e_guid(90200), 'e2e-github', 'github', 'toolkits',
+    (pg_temp.e2e_guid(9010), pg_temp.e2e_guid(90200), 'e2e-github', 'github', 'toolkits',
      '{"base_url":"https://api.github.com","access_token":"e2e-not-a-real-token"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -2977,7 +2977,7 @@ VALUES (
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the Inventory browsing journeys',
     pg_temp.e2e_guid(90300),
-    1,
+    :'first_user'::uuid,
     jsonb_build_object('bucket', 'inventory-graph', 'llm_model', 'gpt-4o-mini',
       'sources', jsonb_build_array(pg_temp.e2e_guid(9110)::text),
       'source_configs', jsonb_build_object(pg_temp.e2e_guid(9110)::text, jsonb_build_object('branch', 'main')))
@@ -2996,7 +2996,7 @@ VALUES (
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the Inventory ingestion journey',
     pg_temp.e2e_guid(90300),
-    1,
+    :'first_user'::uuid,
     jsonb_build_object('bucket', 'inventory-graph-mutable', 'llm_model', 'gpt-4o-mini',
       'sources', jsonb_build_array(pg_temp.e2e_guid(9110)::text),
       'source_configs', jsonb_build_object(pg_temp.e2e_guid(9110)::text, jsonb_build_object('branch', 'main')))
@@ -3017,7 +3017,7 @@ VALUES (
     'inventory',
     'Seeded by scripts/e2e-stack.sh for the DeepWiki agent journey (DWIKI-024)',
     pg_temp.e2e_guid(90200),
-    1,
+    :'first_user'::uuid,
     '{"bucket": "inventory-graph", "llm_model": "gpt-4o-mini", "sources": []}'::jsonb
 )
 ON CONFLICT (id) DO UPDATE
@@ -3076,7 +3076,7 @@ VALUES (
     'github',
     'Seeded by scripts/e2e-stack.sh as the source of the Inventory journeys',
     pg_temp.e2e_guid(90300),
-    1,
+    :'first_user'::uuid,
     '{"github_configuration": {"elitea_title": "e2e-inventory-source"},
       "repository": "acme/e2e-source", "active_branch": "main"}'::jsonb
 )

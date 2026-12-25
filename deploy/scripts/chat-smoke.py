@@ -118,7 +118,7 @@ def create_conversation(client: Client, project: str) -> tuple[str, str]:
     return str(numeric_id), str(uuid)
 
 
-def add_participants(client: Client, project: str, conversation: str, user_id: int, model: str) -> None:
+def add_participants(client: Client, project: str, conversation: str, user_id: str, model: str) -> None:
     """Both participants the adhoc resolver joins on.
 
     ResolveCurrentAdhocTurn requires an entity_name='user' participant whose
@@ -256,8 +256,8 @@ def assert_persisted(client: Client, project: str, conversation: str, expected: 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
-    parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<id>_<secret>), verbatim.")
-    parser.add_argument("--user-id", required=True, type=int)
+    parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<number>_<secret>), verbatim.")
+    parser.add_argument("--user-id", required=True, help="The GUID of the user the token belongs to.")
     parser.add_argument("--project", required=True, help="the GUID of the project")
     parser.add_argument("--model", default="vllm/E2E-MOCK-MODEL")
     parser.add_argument("--ca", default=None)

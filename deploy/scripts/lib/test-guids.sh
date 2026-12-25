@@ -20,6 +20,16 @@ test_guid() {
   printf '00000000-0000-4000-8000-%012d\n' "$((10#$1))"
 }
 
+# test_personal_project <user guid>: the GUID of the personal project that a seed
+# makes for that user, the GUID of the user with the first eight digits 90100000.
+test_personal_project() {
+  case "${1:-}" in
+    ????????-????-????-????-????????????) ;;
+    *) echo "test_personal_project: '${1:-}' is not a GUID" >&2; return 1 ;;
+  esac
+  printf '90100000%s\n' "${1#????????}"
+}
+
 # The name that the project an installation creates itself shows. Nothing finds the
 # project by it: the name is for what a person reads (the project switcher).
 TEST_DEFAULT_PROJECT_NAME="Default Project"
@@ -46,3 +56,6 @@ test_schema() {
   esac
   printf 'p_%s\n' "$(printf '%s' "$1" | tr -d '-' | tr 'A-F' 'a-f')"
 }
+
+# The account an installation creates itself is its user number 1, found in the same map.
+TEST_FIRST_USER_ID_SQL="SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 1"

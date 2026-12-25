@@ -749,7 +749,7 @@ seed_llm_main() {
   # project row whose tenant migrations have not run yet would fail rather than
   # be skipped.
   SEED_WRITERS="$(db_exception seed_llm_writer_identities -tAc \
-      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.id || ' ' || (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL))::text
+      "SELECT DISTINCT ON (p.id) p.id || ' ' || t.uuid || ' ' || t.lookup_no || ' ' || (p.id = ($TEST_DEFAULT_PROJECT_ID_SQL))::text
          FROM centry.project p
          JOIN public.auth_core__project_user_role pur ON pur.project_id = p.id
          JOIN public.auth_core__project_role pr
@@ -765,7 +765,7 @@ seed_llm_main() {
                OR p.id = ANY(string_to_array(NULLIF('${SEED_EXTRA_PROJECTS:-}', ''), ',')::uuid[]))
           AND EXISTS (SELECT 1 FROM pg_catalog.pg_namespace
                        WHERE nspname = 'p_' || replace(p.id::text, '-', ''))
-        ORDER BY p.id, pur.user_id, t.id" | tr -d '\r')"
+        ORDER BY p.id, pur.user_id, t.lookup_no" | tr -d '\r')"
   if [ -z "$SEED_WRITERS" ]; then
     echo "ERROR: no project has both a tenant schema and a token that may write" >&2
     echo "       configurations into it. Run:  $0 seed" >&2
@@ -1314,8 +1314,8 @@ SQL
       seed_pat_uuid="$(stack_service_psql -U elitea -d elitea -tAc 'SELECT gen_random_uuid()' </dev/null | tr -d '[:space:]')"
       seed_pat_hash="$(seed_pat_hash_hex "$SEED_PAT_KEY" "$seed_pat_uuid")"
       stack_service_psql -v ON_ERROR_STOP=1 -U elitea -d elitea -tAc \
-        "INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash)
-         VALUES ('${seed_pat_uuid}', NULL, ${seed_pat_user}, 'standalone-runtime',
+        "INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name, secret_hash)
+         VALUES ('${seed_pat_uuid}', '${seed_pat_uuid}', NULL, '${seed_pat_user}', 'standalone-runtime',
                  decode('${seed_pat_hash}', 'hex'))" </dev/null >/dev/null
     done
     ;;
@@ -1479,7 +1479,8 @@ ON CONFLICT (elitea_title) DO UPDATE
 -- The SELECT also gates the whole statement: with no embedding row there is no
 -- toolkit either, and the assertion after this block names the missing row.
 INSERT INTO :"schema".elitea_tools (id, name, type, description, owner_id, author_id, meta, settings)
-SELECT :'toolkit'::uuid, 'standalone-artifact-index', 'artifact', 'index plane (#93)', :'pid'::uuid, 1, '{}'::jsonb,
+SELECT :'toolkit'::uuid, 'standalone-artifact-index', 'artifact', 'index plane (#93)', :'pid'::uuid,
+       (SELECT guid FROM elitea_audit.guid_number_map WHERE kind = 'user' AND old_number = 1), '{}'::jsonb,
        jsonb_build_object(
            'bucket', 'elitea-artifacts',
            'embedding_model', c.data->>'name')
@@ -1634,7 +1635,7 @@ SQL
     # seed has not run (no tenant schema), rather than leaving the journey
     # to report a missing row as a product defect.
     # The project is the E2E seed's e2e-deepwiki, the test GUID of 90200; the
-    # configuration keeps its integer id 9011 (ADR-0068).
+    # configuration the test GUID of 9011 (ADR-0068).
     DEEPWIKI_PROJECT="$(test_guid 90200)"
     DEEPWIKI_SCHEMA="$(test_schema "$DEEPWIKI_PROJECT")"
     echo "→ Seeding the anonymous GitHub repository toolkit (${DEEPWIKI_SCHEMA}.configuration 9011)…"
@@ -1650,7 +1651,7 @@ END $$;
 INSERT INTO :"schema".configuration
     (id, project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at, updated_at)
 VALUES
-    (9011, :'project'::uuid, 'e2e-github-public', 'github', 'toolkits',
+    ('00000000-0000-4000-8000-000000009011', :'project'::uuid, 'e2e-github-public', 'github', 'toolkits',
      '{"base_url":"https://api.github.com"}',
      '{}', false, true, 'user', NOW(), NOW())
 ON CONFLICT (id) DO UPDATE
@@ -1966,7 +1967,7 @@ SQL
       spoof_other="$(stack_service_psql \
           -U elitea -d elitea -tAc \
           "SELECT id FROM public.auth_core__user
-            WHERE id <> ${spoof_user} ORDER BY id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
+            WHERE id <> '${spoof_user}' ORDER BY id LIMIT 1" 2>/dev/null | tr -d '[:space:]')"
       if [ -z "$spoof_other" ]; then
         skip "only one user exists, so there is nobody to impersonate"
       else

@@ -65,7 +65,7 @@ RUNTIME_MATERIAL_DIR="${REPO_ROOT}/deploy/certs/runtime"
 PUBLIC_PROJECT_ID=""
 PROJECT_ID=""
 TOOLKIT_ID=""
-CODE_TOOLKIT_ID=9010
+CODE_TOOLKIT_ID="00000000-0000-4000-8000-000000009010"
 WIKI_ID="acme--e2e-generated--main"
 BUCKET="wiki-artifacts"
 
@@ -452,7 +452,7 @@ cmd_up() {
 
 mint_pat() {
   local id
-  id="$(psql_exec -tAc "SELECT id FROM public.auth_core__token WHERE uuid = '${PAT_UUID}' AND secret_hash IS NOT NULL" </dev/null | tr -d '[:space:]')"
+  id="$(psql_exec -tAc "SELECT lookup_no FROM public.auth_core__token WHERE uuid = '${PAT_UUID}' AND secret_hash IS NOT NULL" </dev/null | tr -d '[:space:]')"
   [ -n "$id" ] || { echo "kind-stack: the seeded token row is missing" >&2; return 1; }
   printf 'elitea_pat_%s_%s' "$id" "$(printf '%s' "$PAT_SECRET" | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
 }
@@ -570,7 +570,7 @@ cmd_verify() {
   body="$(curl -sS -o /tmp/elitea-kind-invoke.json -w '%{http_code}' \
     -X POST "${base}/api/v2/deepwiki/tools/${PROJECT_ID}/wikis/generate_wiki/invoke" \
     -H "$auth" -H 'Content-Type: application/json' \
-    -d "{\"configuration\":{\"parameters\":{\"repository\":\"acme/e2e-generated\",\"branch\":\"main\",\"llm_model\":\"gpt-4o-mini\",\"code_toolkit\":${CODE_TOOLKIT_ID}}},\"parameters\":{\"query\":\"GO\",\"planner_type\":\"cluster\",\"exclude_tests\":true}}")"
+    -d "{\"configuration\":{\"parameters\":{\"repository\":\"acme/e2e-generated\",\"branch\":\"main\",\"llm_model\":\"gpt-4o-mini\",\"code_toolkit\":\"${CODE_TOOLKIT_ID}\"}},\"parameters\":{\"query\":\"GO\",\"planner_type\":\"cluster\",\"exclude_tests\":true}}")"
   http="$body"
   if [ "$http" != "200" ] && [ "$http" != "202" ]; then
     cat /tmp/elitea-kind-invoke.json >&2; echo >&2
