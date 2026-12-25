@@ -1221,7 +1221,7 @@ async fn a_search_that_stopped_early_counts_at_least() {
             capped: true,
         },
     );
-    let tool = ListSkillsTool::new(searching_context(Vec::new(), fake));
+    let tool = ListSkillsTool::new(searching_context(vec![catalogue_skill(1, "short")], fake));
     let answer = tool
         .execute(tool_ctx("c-list-capped"), json!({"limit": 10}))
         .await
@@ -1232,7 +1232,7 @@ async fn a_search_that_stopped_early_counts_at_least() {
         answer["hint"]
             .as_str()
             .unwrap()
-            .contains("of at least 1000")
+            .contains("of at least 1001")
     );
 }
 
@@ -1292,4 +1292,33 @@ async fn an_older_main_leaves_the_search_to_the_loaded_skills() {
             .contains("loaded for this turn")
     );
     assert!(answer.get("partial").is_none());
+}
+
+/// #3656: an agent with "Use project skills" off has only its own skills, and
+/// a turn no person waits on has no person to search for. Neither asks Main,
+/// and the answer does not hint at skills it may not know.
+#[tokio::test]
+async fn a_turn_without_the_project_catalogue_or_a_person_searches_nothing() {
+    let answer_of_main = elitea_platform_rpc::pb::SearchSkillsResponseV1 {
+        skills: vec![searched_entry(5001, "Other", "Checks a deploy")],
+        total_matching: 1,
+        capped: false,
+    };
+    let mut own = catalogue_skill(1, "Checks a deploy");
+    own.from_catalogue = false;
+    let catalogue = catalogue_skill(1, "Checks a deploy");
+    for (skill, unattended) in [(own, false), (catalogue, true)] {
+        let fake = FakeInternalTools::new("pat").with_skill_search(answer_of_main.clone());
+        let mut context = searching_context(vec![skill], fake.clone());
+        context.unattended = unattended;
+        let answer = ListSkillsTool::new(context)
+            .execute(tool_ctx("c-list-own"), json!({"query": "deploy"}))
+            .await
+            .unwrap();
+        assert_eq!(answer["count"], 1, "{answer}");
+        assert_eq!(answer["skills"][0]["name"], "Skill001");
+        assert!(answer.get("searched").is_none(), "{answer}");
+        assert!(answer.get("hint").is_none(), "{answer}");
+        assert_eq!(fake.skill_search_requests().len(), 0);
+    }
 }

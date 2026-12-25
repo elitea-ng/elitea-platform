@@ -568,6 +568,16 @@ pub(crate) struct SkillRuntimeContext {
 }
 
 impl SkillRuntimeContext {
+    /// Whether `list_skills` may search the project's skills past the loaded
+    /// ones (#3656). Only a turn that was given the project's skill catalogue
+    /// may: without it the agent has "Use project skills" off, or the run acts
+    /// for nobody, and it knows only its own skills. A turn no person waits on
+    /// never does: its credential does not name the person whose skills Main
+    /// chose the catalogue by, and nobody is there to pick what it finds.
+    fn may_search_project_skills(&self) -> bool {
+        !self.unattended && self.skills.iter().any(|skill| skill.from_catalogue)
+    }
+
     fn resolve_skill(&self, name: &str) -> Option<&ResolvedSkillSnapshot> {
         let target = name.trim().to_ascii_lowercase();
         self.skills
@@ -1544,16 +1554,20 @@ impl Tool for ListSkillsTool {
 
         // Then the project's other skills the person can read (#3656): the
         // catalogue loads at most 64, and a skill past them is found here.
-        let search = self
-            .ctx
-            .reader
-            .search_skills(self.ctx.project_id, query.as_deref().unwrap_or_default())
-            .await;
+        let may_search = self.ctx.may_search_project_skills();
+        let search = if may_search {
+            self.ctx
+                .reader
+                .search_skills(self.ctx.project_id, query.as_deref().unwrap_or_default())
+                .await
+        } else {
+            None
+        };
         let loaded_matches = entries.len();
         let mut report = ListReport {
             total_matching: loaded_matches,
             at_least: false,
-            loaded_only: search.is_none(),
+            loaded_only: may_search && search.is_none(),
             lists_unloaded: false,
         };
         if let Some(search) = &search {

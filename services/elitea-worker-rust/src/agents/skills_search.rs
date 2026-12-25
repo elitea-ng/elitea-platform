@@ -54,7 +54,8 @@ pub(crate) struct ListReport {
     /// How many skills match in all, at least `at_least` says so.
     pub(crate) total_matching: usize,
     pub(crate) at_least: bool,
-    /// Main's search could not be asked: only the loaded skills were searched.
+    /// Main's search failed: only the loaded skills were searched. Not set when
+    /// the turn may not search the project's skills at all.
     pub(crate) loaded_only: bool,
     /// An entry in the answer is not loaded in this turn.
     pub(crate) lists_unloaded: bool,
