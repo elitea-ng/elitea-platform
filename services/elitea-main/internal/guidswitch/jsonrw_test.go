@@ -37,6 +37,7 @@ func TestRewriteForms(t *testing.T) {
 		{"a list of ids", "$.ids", OnRemoveElement, `{"ids": [1, 99, 2]}`, `{"ids":["` + guidOne + `","` + guidTwo + `"]}`},
 		{"no object, set empty", "$.project_id", OnSetEmpty, `{"project_id": 99}`, `{"project_id":null}`},
 		{"the value of a key row", "$ (key = k)", OnRemoveElement, `[1, 99, 2]`, `["` + guidOne + `","` + guidTwo + `"]`},
+		{"only the principals of one kind", "$.principals[*kind=user].id", OnSetEmpty, `{"scope":"restricted","principals":[{"kind":"user","id":1},{"kind":"group","id":2},{"kind":"email","id":"a@b.c"}]}`, `{"principals":[{"id":"` + guidOne + `","kind":"user"},{"id":2,"kind":"group"},{"id":"a@b.c","kind":"email"}],"scope":"restricted"}`},
 		{"a null stays", "$.project_id", OnNone, `{"project_id": null}`, `{"project_id": null}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

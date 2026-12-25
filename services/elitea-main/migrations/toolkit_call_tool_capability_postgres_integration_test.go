@@ -123,8 +123,8 @@ func seedConvertedToolRunProject(t *testing.T, pool *pgxpool.Pool) string {
 	var projectID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO centry.project (name, owner_id, create_success)
-VALUES ('tool-run-migration-probe', 1, true)
-RETURNING id::text`).Scan(&projectID); err != nil {
+VALUES ('tool-run-migration-probe', $1, true)
+RETURNING id::text`, seededID(pool, 1)).Scan(&projectID); err != nil {
 		t.Fatalf("seed project: %v", err)
 	}
 	return projectID

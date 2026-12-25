@@ -386,7 +386,7 @@ func TestANonMemberIsRefusedEveryDefaultModeGate(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (386, 'out@example.com', 'Out')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'out@example.com', 'Out')`, seededID(pool, 386)); err != nil {
 		t.Fatalf("seed the non-member: %v", err)
 	}
 
@@ -503,13 +503,13 @@ func seedAdministrationRole(t *testing.T, pool *pgxpool.Pool, userID int, roleNa
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES ($1, $2, 'Administration caller')
-ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
+ON CONFLICT (id) DO NOTHING`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed the administration caller: %v", err)
 	}
 
-	var roleID int
+	var roleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__role WHERE name = $1 AND mode = 'administration'`,
+		`SELECT id::text FROM public.auth_core__role WHERE name = $1 AND mode = 'administration'`,
 		roleName).Scan(&roleID); err != nil {
 		t.Fatalf("find the administration %q role: %v.\n"+
 			"  001_initial.sql seeds the four administration roles; without them the admin panel "+
@@ -517,7 +517,7 @@ ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
 	}
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ($1, $2)
-ON CONFLICT (user_id, role_id) DO NOTHING`, userID, roleID); err != nil {
+ON CONFLICT (user_id, role_id) DO NOTHING`, seededID(pool, userID), roleID); err != nil {
 		t.Fatalf("assign the administration %q role: %v", roleName, err)
 	}
 }

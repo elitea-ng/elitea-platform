@@ -41,7 +41,7 @@ func seedNamedUser(t *testing.T, pool *pgxpool.Pool, userID int, email string) {
 	ctx, cancel := testContext()
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)`, userID, email); err != nil {
+INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2)`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed user %d: %v", userID, err)
 	}
 }

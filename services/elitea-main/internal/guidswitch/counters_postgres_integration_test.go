@@ -70,7 +70,7 @@ func ledgerRows(t *testing.T, pool *pgxpool.Pool) {
 	exec(t, pool, `
 INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end, accumulated_cost)
 VALUES (1, 'project', '1', to_timestamp($1), to_timestamp($1 + 2678400), 1.5),
-       (1, 'user',    '1:7', to_timestamp($1), to_timestamp($1 + 2678400), 0.25),
+       (1, 'user',    '1:1', to_timestamp($1), to_timestamp($1 + 2678400), 0.25),
        (2, 'project', '2', to_timestamp($1), to_timestamp($1 + 2678400), 3)`, period)
 }
 
@@ -83,7 +83,7 @@ func counterOptions(pool *pgxpool.Pool, counters guidswitch.BudgetCounters) guid
 func oldCounters() map[string]int64 {
 	return map[string]int64{
 		subjectOf("project", "1"):  1_500_000_000,
-		subjectOf("user", "1:7"):   250_000_000,
+		subjectOf("user", "1:1"):   250_000_000,
 		subjectOf("project", "2"):  3_000_000_000,
 		subjectOf("project", "99"): 42, // a project that does not exist
 	}
@@ -101,13 +101,14 @@ func TestBudgetCountersHaveTheSameValueAfterTheSwitch(t *testing.T) {
 	require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, counterOptions(pool, counters)))
 
 	require.Equal(t, int64(1_500_000_000), counters.totals[subjectOf("project", guid1)])
-	require.Equal(t, int64(250_000_000), counters.totals[subjectOf("user", guid1+":7")])
+	user1 := scalar[string](t, pool, `SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
+	require.Equal(t, int64(250_000_000), counters.totals[subjectOf("user", guid1+":"+user1)], "the user part of the scope holds the GUID of the user")
 	require.Equal(t, int64(3_000_000_000), counters.totals[subjectOf("project", guid2)])
 	require.Equal(t, 3, counters.adds, "one add for each counter of an existing project")
 	require.Len(t, counters.totals, 4+3, "the old subjects stay as the way back; the counter of a deleted project is not copied")
 
 	// The ledger names the same subjects now.
-	require.Equal(t, guid1+":7", scalar[string](t, pool, `SELECT scope_id FROM gateway.llm_budget_accumulators WHERE scope = 'user'`))
+	require.Equal(t, guid1+":"+user1, scalar[string](t, pool, `SELECT scope_id FROM gateway.llm_budget_accumulators WHERE scope = 'user'`))
 	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(*) FROM gateway.llm_budget_accumulators WHERE scope = 'project' AND scope_id IN ($1, $2)`, guid1, guid2))
 	detail := scalar[string](t, pool, `SELECT detail::text FROM elitea_switch.progress WHERE step = 'budget-counters'`)
 	require.Contains(t, detail, `"copied": 3`)

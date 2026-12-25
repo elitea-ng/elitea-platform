@@ -73,6 +73,13 @@ func (w *rewriter) walk(node any, segs []Seg) (any, error) {
 		}
 		kept := items[:0:0]
 		for _, item := range items {
+			if seg.WhereKey != "" {
+				object, isObject := item.(map[string]any)
+				if !isObject || object[seg.WhereKey] != seg.WhereValue {
+					kept = append(kept, item)
+					continue
+				}
+			}
 			next, err := w.walk(item, rest)
 			if err != nil {
 				return nil, err

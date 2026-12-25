@@ -11,6 +11,9 @@ func DefaultReplacements() map[string]string {
 		"index:execution_suspensions:execution_suspensions_one_active": `CREATE UNIQUE INDEX execution_suspensions_one_active
     ON {schema}.execution_suspensions (scope, COALESCE(project_id, ` + nilGUID + `), COALESCE(scope_key, ''))
     WHERE resumed_at IS NULL`,
+		// The system actor (number 0) is the empty GUID after the switch.
+		"check:execution_suspensions:execution_suspensions_system_two_person": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_system_two_person CHECK (resume_requires <> 'two_person' OR actor_id <> ` + nilGUID + ` OR resumed_by IS NULL
+    OR (resume_approved_by IS NOT NULL AND resume_approved_by <> resumed_by))`,
 		// The key of an agent suspension is the agent GUID as text.
 		"check:execution_suspensions:execution_suspensions_scope_key": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_scope_key CHECK (
     (scope = 'platform' AND project_id IS NULL AND scope_key IS NULL)
@@ -30,6 +33,20 @@ func DefaultReplacements() map[string]string {
 			replacements["check:"+table+":"+name] = `ALTER TABLE {schema}.` + table + ` ADD CONSTRAINT ` + name + ` CHECK (` + column + ` ~ ` + guidTextPattern + `)`
 		}
 	}
+	// The checks of the text columns that hold a user: a number of digits before, a GUID after.
+	for table, column := range map[string]string{
+		"vector_claim_tokens":      "actor_id",
+		"local_turn_executions":    "actor_id",
+		"inventory_refresh_grants": "actor_user_id",
+	} {
+		name := table + "_actor"
+		if table == "inventory_refresh_grants" {
+			name = table + "_" + column + "_check"
+		}
+		replacements["check:"+table+":"+name] = `ALTER TABLE {schema}.` + table + ` ADD CONSTRAINT ` + name + ` CHECK (` + column + ` ~ ` + guidTextPattern + `)`
+	}
+	replacements["check:browser_sessions:browser_sessions_owner_actor_id_check"] =
+		`ALTER TABLE {schema}.browser_sessions ADD CONSTRAINT browser_sessions_owner_actor_id_check CHECK (owner_actor_id ~ ` + guidTextPattern + `)`
 	replacements["check:inventory_refresh_scan:inventory_refresh_scan_cursor_project_id_check"] =
 		`ALTER TABLE {schema}.inventory_refresh_scan ADD CONSTRAINT inventory_refresh_scan_cursor_project_id_check CHECK (cursor_project_id ~ '^(0|` + guidBody + `)$')`
 	return replacements

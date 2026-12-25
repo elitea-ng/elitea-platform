@@ -103,7 +103,7 @@ func TestTheProjectSystemIdentityResolvesTheWorkerCallbackPermissions(t *testing
 
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (8880, 'system_user_1@centry.user', 'System')`); err != nil {
+VALUES ($1, 'system_user_1@centry.user', 'System')`, seededID(pool, 8880)); err != nil {
 		t.Fatalf("seed the system user: %v", err)
 	}
 	// createProjectPermissions' own statement, so this test measures what

@@ -292,24 +292,24 @@ ORDER BY role.name`, permission)
 // The row is minted with id 354 only when it is absent: shared/0111 gives
 // project 1 the four roles every provisioned project has, so on a corpus-built
 // database `editor` is already there under an id this fixture did not choose.
-func seedProjectMembership(t *testing.T, pool *pgxpool.Pool) int {
+func seedProjectMembership(t *testing.T, pool *pgxpool.Pool) any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (354, '00000000-0000-0000-0000-000000000001', 'editor')
-ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'editor')
+ON CONFLICT (project_id, name) DO NOTHING`, seededID(pool, 354)); err != nil {
 		t.Fatalf("seed the editor project role: %v", err)
 	}
-	var roleID int
+	var roleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'editor'`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'editor'`,
 	).Scan(&roleID); err != nil {
 		t.Fatalf("resolve the editor project role: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 1, $1)
-ON CONFLICT DO NOTHING`, roleID); err != nil {
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
+ON CONFLICT DO NOTHING`, seededID(pool, 1), roleID); err != nil {
 		t.Fatalf("assign the editor project role: %v", err)
 	}
 	return roleID

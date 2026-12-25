@@ -11,10 +11,11 @@ package guidswitch
 // is "<project number>:<user number>"), and period_start is Unix seconds. The
 // total is an int64 in nano-USD. The ledger gateway.llm_budget_accumulators
 // holds the same spend in USD, written behind the counters by the scheduler.
-// After the switch the scope_id of a project is the GUID of the project, in the
-// ledger (its text column is rewritten by the core, with RewriteBudgetScopeID)
-// and in the subject, so every project would start with a fresh budget unless
-// the counters follow.
+// After the switch the scope_id of a project is the GUID of the project, and the
+// scope_id of a member is "<project GUID>:<user GUID>" (73 characters; shared
+// migration 0436 widens the column), in the ledger (its text column is rewritten
+// by the core, with RewriteBudgetScopeID) and in the subject, so every project
+// and every member would start with a fresh budget unless the counters follow.
 //
 // What the step does, with the servers stopped:
 //
@@ -31,8 +32,9 @@ package guidswitch
 //   - The old subjects stay. They are the way back before the system reopens,
 //     and the story that cleans up after the switch deletes them after 14 days.
 //
-// The counters of a project that does not exist any more are not copied; the
-// ledger rows of such a project are removed by the core, as the list says.
+// The counters of a project or a user that does not exist any more are not
+// copied; the ledger rows of such a project or user are removed by the core, as
+// the list says.
 //
 // CheckCounters is the start check. A counter above its ledger row means that
 // the write-behind has not delivered a delta yet. The delta carries numbers
@@ -102,6 +104,7 @@ type counterSubject struct {
 var (
 	digitsOnly = regexp.MustCompile(`^[0-9]{1,18}$`)
 	userScope  = regexp.MustCompile(`^([0-9]{1,18}):([0-9]{1,18})$`)
+	guidScope  = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 )
 
 func isGUID(text string) bool {
@@ -136,13 +139,12 @@ func parseCounterSubject(subject string) (counterSubject, error) {
 			return counterSubject{}, fmt.Errorf("guidswitch: the project id of the budget counter subject %q is neither a number nor a GUID", subject)
 		}
 	case "user":
-		project, _, found := strings.Cut(parts[1], ":")
 		switch {
 		case userScope.MatchString(parts[1]):
-		case found && isGUID(project) && digitsOnly.MatchString(strings.TrimPrefix(parts[1], project+":")):
+		case guidScope.MatchString(parts[1]):
 			out.current = true
 		default:
-			return counterSubject{}, fmt.Errorf("guidswitch: the member id of the budget counter subject %q is neither <number>:<number> nor <GUID>:<number>", subject)
+			return counterSubject{}, fmt.Errorf("guidswitch: the member id of the budget counter subject %q is neither <number>:<number> nor <GUID>:<GUID>", subject)
 		}
 	default:
 		return counterSubject{}, fmt.Errorf("guidswitch: the budget counter subject %q has the scope %q, which this command does not know", subject, parts[0])
@@ -154,19 +156,29 @@ func (c counterSubject) subject() string {
 	return fmt.Sprintf("%s.%s.%s.%d", BudgetCounterRoot, c.scope, c.scopeID, c.period)
 }
 
-// guidScopeID is the scope id of a counter in the form after the switch.
-func guidScopeID(scope, scopeID string, ids map[int64]string) (string, bool) {
+// guidScopeID is the scope id of a counter in the form after the switch. A
+// member scope needs the GUID of the project and of the user; a counter of a
+// project or a user that no longer exists has none and is not copied.
+func guidScopeID(scope, scopeID string, projects, users map[int64]string) (string, bool) {
 	project, user, hasUser := strings.Cut(scopeID, ":")
 	number, err := strconv.ParseInt(project, 10, 64)
 	if err != nil {
 		return "", false
 	}
-	guid, ok := ids[number]
+	guid, ok := projects[number]
 	if !ok {
 		return "", false
 	}
 	if scope == "user" && hasUser {
-		return guid + ":" + user, true
+		userNumber, err := strconv.ParseInt(user, 10, 64)
+		if err != nil {
+			return "", false
+		}
+		userGUID, ok := users[userNumber]
+		if !ok {
+			return "", false
+		}
+		return guid + ":" + userGUID, true
 	}
 	return guid, true
 }
@@ -174,8 +186,9 @@ func guidScopeID(scope, scopeID string, ids map[int64]string) (string, bool) {
 // RewriteBudgetScopeID is the Rules.Text rewriter of
 // gateway.llm_budget_accumulators.scope_id. A project row holds the number (the
 // core rewrites it as the id of a project), and a member row holds
-// "<project number>:<user number>", which becomes "<project GUID>:<user number>".
-// The user number stays: users are not objects of this switch.
+// "<project number>:<user number>", which becomes "<project GUID>:<user GUID>". A
+// number that names no object returns ErrNoObject, and on_deleted of the line
+// (remove-row) decides.
 func RewriteBudgetScopeID(old string, resolve Resolver) (string, error) {
 	project, user, found := strings.Cut(old, ":")
 	if !found || !digitsOnly.MatchString(project) || !digitsOnly.MatchString(user) {
@@ -192,7 +205,18 @@ func RewriteBudgetScopeID(old string, resolve Resolver) (string, error) {
 	if !found {
 		return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
 	}
-	return guid + ":" + user, nil
+	userNumber, err := strconv.ParseInt(user, 10, 64)
+	if err != nil {
+		return old, nil
+	}
+	userGUID, found, err := resolve(KindUser, 0, userNumber)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("%w: user %d", ErrNoObject, userNumber)
+	}
+	return guid + ":" + userGUID, nil
 }
 
 /* ── the counters of the new form ──────────────────────────────────────── */
@@ -392,6 +416,10 @@ func (s CountersStep) copy(ctx context.Context, tx pgx.Tx) (map[string]any, erro
 	if err != nil {
 		return nil, err
 	}
+	users, err := userGUIDs(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	all, err := s.Counters.List(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the budget counters: %w", err)
@@ -407,7 +435,7 @@ func (s CountersStep) copy(ctx context.Context, tx pgx.Tx) (map[string]any, erro
 		if parsed.current {
 			continue
 		}
-		scopeID, ok := guidScopeID(parsed.scope, parsed.scopeID, ids)
+		scopeID, ok := guidScopeID(parsed.scope, parsed.scopeID, ids, users)
 		if !ok {
 			dropped++
 			continue
@@ -449,7 +477,7 @@ func (s CountersStep) copy(ctx context.Context, tx pgx.Tx) (map[string]any, erro
 	}
 	cmp := compareCounters(current, ledger, tolerance)
 	return map[string]any{
-		"copied": copied, "already copied": already, "zero": zero, "of deleted projects, not copied": dropped,
+		"copied": copied, "already copied": already, "zero": zero, "of deleted projects or users, not copied": dropped,
 		"agree with the ledger": cmp.Agree, "above the ledger": len(cmp.Ahead), "below the ledger": cmp.Behind,
 	}, nil
 }

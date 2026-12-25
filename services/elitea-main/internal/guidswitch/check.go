@@ -101,6 +101,11 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 				if rules.Text[c.Key()] != nil || rules.TextScoped[c.Key()] != nil {
 					continue
 				}
+				if c.Kind == KindUser {
+					// A text of a user has the rewriter of "user:<n>" and of a bare number
+					// by default (rewriteText); a name stays as it is.
+					continue
+				}
 				n, err := countComposed(ctx, tx, t, c, projects)
 				if err != nil {
 					return report, err

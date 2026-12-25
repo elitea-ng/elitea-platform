@@ -107,7 +107,7 @@ func TestTheKeptColumnsAreTheKeepNumberLinesOfTheList(t *testing.T) {
 		}
 	}
 	require.Equal(t, want, got, "a keep-number line of the list that no step claims keeps the helper tables for ever")
-	require.Len(t, got, 9)
+	require.Len(t, got, 17)
 }
 
 func TestTheSwitchClosesTheOldChainsAndTheyVerifyFromEndToEnd(t *testing.T) {
@@ -222,7 +222,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, cre
 
 	// Legal holds: the numbers stay, so they still hold the old rows; the GUIDs
 	// come beside them where the object exists.
-	rows, err := pool.Query(ctx, `SELECT reason, project_id, agent_id, project_guid::text, agent_guid::text FROM elitea_runtime.legal_holds ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT reason, project_id, agent_id, project_guid::text, agent_guid::text FROM elitea_runtime.legal_holds ORDER BY reason`)
 	require.NoError(t, err)
 	type hold struct {
 		reason                 string

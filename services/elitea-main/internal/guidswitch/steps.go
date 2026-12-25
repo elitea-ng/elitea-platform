@@ -78,7 +78,7 @@ func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, erro
 		case k.ProjectColumn != "":
 			projectExpr = pgx.Identifier{k.ProjectColumn}.Sanitize()
 		}
-		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, uuid FROM %s ON CONFLICT DO NOTHING`, projectExpr, k.Table), k.Name)
+		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, %s FROM %s ON CONFLICT DO NOTHING`, projectExpr, pgx.Identifier{guidColumnOf(k.Name)}.Sanitize(), k.Table), k.Name)
 		if err != nil {
 			return nil, fmt.Errorf("map the kind %s: %w", k.Name, err)
 		}

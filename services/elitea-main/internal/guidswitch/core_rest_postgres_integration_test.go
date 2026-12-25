@@ -142,6 +142,7 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	seedChild(t, pool)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	project1 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`)
+	user1 := guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
 	app1p1, app2p1 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`)
 	twinApp, twinAppVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
 	twinSkill, twinSkillVersion := guid(`SELECT uuid::text FROM p_2.skills WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.skill_versions WHERE id = 1`)
@@ -181,12 +182,12 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.JSONEq(t, fmt.Sprintf(`{"is_hidden": true, "heartbeat_application_id": %q,
 	  "single_participant": {"entity_name": "application", "entity_meta": {"id": %[1]q, "project_id": %[2]q},
 	                         "entity_settings": {"version_id": %[3]q, "llm_settings": {"model_project_id": %[2]q}}},
-	  "editor_test": {"project_id": %[2]q, "application_id": %[4]q, "application_version_id": %[3]q, "actor_id": "1"},
-	  "forked_from": {"conversation_id": %[5]q, "message_id": 3}}`, app2p1, project1, hiredVersion, app1p1, chat1),
+	  "editor_test": {"project_id": %[2]q, "application_id": %[4]q, "application_version_id": %[3]q, "actor_id": %[6]q},
+	  "forked_from": {"conversation_id": %[5]q, "message_id": 3}}`, app2p1, project1, hiredVersion, app1p1, chat1, user1),
 		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name <> 'toolkit chat'`))
 	require.JSONEq(t, fmt.Sprintf(`{"single_participant": {"entity_name": "toolkit", "entity_meta": {"id": %q, "project_id": %q}}}`, tool1p1, project1),
 		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name = 'toolkit chat'`))
-	require.JSONEq(t, fmt.Sprintf(`{"user_id": 1, "project_id": %q}`, project1), guid(`SELECT context_data::text FROM `+p1+`.chat_messages_context`))
+	require.JSONEq(t, fmt.Sprintf(`{"user_id": %q, "project_id": %q}`, user1, project1), guid(`SELECT context_data::text FROM `+p1+`.chat_messages_context`))
 
 	// The toolkits of a narrowing, and the listing version of a hire in its evidence.
 	require.JSONEq(t, fmt.Sprintf(`{"remove_toolkit_ids": [%q]}`, tool1p1), guid(`SELECT narrowing::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`), "toolkit 99 does not exist")

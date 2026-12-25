@@ -39,24 +39,33 @@ func TestTheKindTableIsConsistent(t *testing.T) {
 }
 
 func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
-	want := []string{KindProject, KindTeam, KindChat, KindAgent, KindAgentVersion, KindToolkit, KindSkill, KindSkillVersion, KindConfiguration}
+	first := []string{KindProject, KindTeam, KindChat, KindAgent, KindAgentVersion, KindToolkit, KindSkill, KindSkillVersion, KindConfiguration}
+	identity := []string{KindUser, KindRole, KindProjectRole, KindScope, KindGroup, KindToken,
+		KindSCIMClient, KindSCIMGroupBinding, KindAttestation, KindIdentityProvider, KindNativeAuthorization, KindLegalHold}
 	var got []string
 	for _, k := range activeKinds() {
 		got = append(got, k.Name)
 		require.True(t, k.InMap)
 	}
-	require.Equal(t, want, got)
+	require.Equal(t, append(append([]string(nil), first...), identity...), got, "the first nine come first and behave as before; the identity kinds follow")
 	require.True(t, isSelfScopedObject(KindProject))
 	require.False(t, isSelfScopedObject(KindAgent))
-	for _, name := range []string{KindUser, KindRole, KindProjectRole, KindScope, KindGroup, KindToken} {
+	for _, name := range identity {
 		k, ok := lookupKind(name)
 		require.True(t, ok)
-		require.True(t, k.Global)
-		require.NotEmpty(t, k.Waiting, "the identity kinds wait for the story of the users")
+		require.True(t, k.Global, name)
+		require.Empty(t, k.Waiting, name)
 		_, err := kindNamed(name)
-		require.ErrorContains(t, err, "waits for")
+		require.NoError(t, err, name)
 	}
-	require.Empty(t, otherGlobalKindsSQL(), "no other global kind is active, so the SQL of a column with several kinds is as before")
+	require.Equal(t, "guid", guidColumnOf(KindToken), "a token keeps the signed form in the text column uuid")
+	require.Equal(t, "uuid", guidColumnOf(KindUser))
+	require.Equal(t, "uuid", guidColumnOf(KindProject))
+	other := otherGlobalKindsSQL()
+	for _, name := range identity {
+		require.Contains(t, other, "'"+name+"'", "a column that holds several kinds reads %s with the project 0", name)
+	}
+	require.NotContains(t, other, "'project'")
 }
 
 func TestMapProjectOfGlobalKinds(t *testing.T) {

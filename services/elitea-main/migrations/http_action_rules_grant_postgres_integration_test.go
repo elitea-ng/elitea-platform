@@ -91,7 +91,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, 'models.chat.messages.create
 		}
 	}
 
-	rows := func(roleID int, permission string) int {
+	rows := func(roleID any, permission string) int {
 		var count int
 		if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__project_role_permission
@@ -101,7 +101,7 @@ WHERE project_id = '00000000-0000-0000-0000-000000000001' AND role_id = $1 AND p
 		return count
 	}
 	for _, want := range []struct {
-		role       int
+		role       any
 		name       string
 		permission string
 		rows       int

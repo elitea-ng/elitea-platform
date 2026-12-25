@@ -115,7 +115,7 @@ ON CONFLICT DO NOTHING`, adminRole, viewerRole); err != nil {
 	for range 2 { // idempotent
 		execMigrationFile(t, pool, securityPermissionsMigration)
 	}
-	count := func(roleID int) int {
+	count := func(roleID any) int {
 		var n int
 		if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM public.auth_core__project_role_permission
