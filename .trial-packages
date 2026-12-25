@@ -1,0 +1,5 @@
+./internal/infra/db/repos
+./internal/infra/db/migrate
+./migrations
+./internal/infra/storage
+./internal/application/projectprovisioning
