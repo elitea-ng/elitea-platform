@@ -157,7 +157,7 @@ fn similar_names_of_different_things_do_not_merge() {
         ],
         ..Extraction::default()
     }];
-    let embed = embedder(&[
+    let recorded = [
         ("Release 3.1 (event)", near),
         ("Release 3.2 (event)", nearer),
         ("Mercury (project)", AXIS_B),
@@ -166,7 +166,8 @@ fn similar_names_of_different_things_do_not_merge() {
         ("Payment Gateway (service)", [0.6, 0.8, 0.0, 0.0]),
         ("PROJ-123 (ticket)", near),
         ("PROJ-124 (ticket)", nearer),
-    ]);
+    ];
+    let embed = embedder(&recorded);
     let graph = resolve(&extractions, embed, Options::default()).expect("resolved");
     let ids: Vec<&str> = graph.entities.iter().map(|e| e.id.as_str()).collect();
     assert_eq!(
