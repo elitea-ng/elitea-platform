@@ -1448,6 +1448,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "elitea-graph-extract"
+version = "0.1.0"
+dependencies = [
+ "jsonrepair",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "elitea-inventory-core"
 version = "0.1.0"
 dependencies = [
@@ -1485,6 +1494,7 @@ dependencies = [
  "elitea-engine-core",
  "elitea-engine-sidecar",
  "elitea-graph-algos",
+ "elitea-graph-extract",
  "elitea-inventory-core",
  "elitea-model-client",
  "elitea-model-rpc",
@@ -1497,7 +1507,6 @@ dependencies = [
  "futures-util",
  "indexmap",
  "jiff",
- "jsonrepair",
  "md-5",
  "serde",
  "serde_json",
