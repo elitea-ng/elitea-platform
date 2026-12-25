@@ -6231,12 +6231,16 @@ async fn nested_tool_threads(pool: &sqlx::PgPool) -> Vec<String> {
     .expect("nested pipeline threads")
 }
 
-/// FU-291 D-7 (T5): a member whose saved Agent's pipeline tool holds a Code
-/// node is refused before the run, by name, with the precise registered
-/// code and its cause; no model call, no nested thread.
-async fn assert_member_with_a_code_pipeline_tool_is_refused(yaml: String) {
+/// W7: a member whose saved Agent's pipeline tool holds a Code node is now
+/// admitted past `ToolPipelineCause::Code` at assembly time. `assembler_on`
+/// configures no `CodeSandboxRuntime`, so this test verifies admission passes
+/// without firing any model call or creating any `/pt1:` thread before the
+/// turn runs. (Real Code-execution scope chaining and minimal-privilege
+/// purpose narrowing are tested in `application_pipeline` and
+/// `saved_child_scope_provider`.)
+async fn assert_member_with_a_code_pipeline_tool_is_admitted_at_assembly(yaml: String) {
     let Ok(url) = crate::test_pg::database_url_var("ELITEA_TEST_DATABASE_URL") else {
-        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for the FU-291 refusal proof");
+        eprintln!("SKIP: set ELITEA_TEST_DATABASE_URL for the W7 admission proof");
         return;
     };
     let db = IsolatedPostgres::create(&url).await;
@@ -6260,38 +6264,39 @@ async fn assert_member_with_a_code_pipeline_tool_is_refused(yaml: String) {
     let mut request = request("continue");
     request.payload.application["version_details"]["instructions"] = json!(yaml);
     let ledger = crate::agents::graph::fanout_test_ledger::TestLedger::new();
-    let Err(error) = assembler
+    let _invocation = assembler
         .with_fanout_decisions_for_tests(ledger.client(1))
         .assemble(claim(&request, 1))
         .await
-    else {
-        panic!("a member whose pipeline tool holds Code was assembled");
-    };
-    let cause = error.cause().expect("a typed cause");
+        .expect("W7: a member whose pipeline tool holds Code must assemble without ToolPipelineCause::Code refusal");
+    assert_eq!(model_requests(&captured), 0, "assembly ran no model calls");
     assert_eq!(
-        cause.code(),
-        elitea_faults::codes::GRAPH_FANOUT_AGENT_TOOL_PIPELINE_UNSUPPORTED.as_str()
+        nested_tool_threads(&db.pool).await,
+        Vec::<String>::new(),
+        "assembly created no nested threads before execution"
     );
-    assert_eq!(cause.detail(), Some("fanout_agent_tool_pipeline_code"));
-    assert_eq!(model_requests(&captured), 0, "nothing ran");
-    assert_eq!(nested_tool_threads(&db.pool).await, Vec::<String>::new());
     db.pool.close().await;
 }
 
-/// FU-291 T5: a Map whose item Agent's pipeline tool holds Code is refused.
+/// W7: a Map whose item Agent's pipeline tool holds Code is admitted past `ToolPipelineCause::Code`.
 #[tokio::test(flavor = "current_thread")]
-async fn postgres_a_map_item_agent_with_a_code_pipeline_tool_is_refused_readably() {
+async fn postgres_a_map_item_agent_with_a_code_pipeline_tool_is_admitted_at_assembly() {
     let topics = (0..3)
         .map(|index| format!("topic-p{index:02}x"))
         .collect::<Vec<_>>();
-    assert_member_with_a_code_pipeline_tool_is_refused(saved_agent_map_yaml(&topics, 3)).await;
+    assert_member_with_a_code_pipeline_tool_is_admitted_at_assembly(saved_agent_map_yaml(
+        &topics, 3,
+    ))
+    .await;
 }
 
-/// FU-291 T5: a Parallel branch whose Agent's pipeline tool holds Code is
-/// refused the same way.
+/// W7: a Parallel branch whose Agent's pipeline tool holds Code is admitted past `ToolPipelineCause::Code`.
 #[tokio::test(flavor = "current_thread")]
-async fn postgres_a_parallel_branch_agent_with_a_code_pipeline_tool_is_refused_readably() {
-    assert_member_with_a_code_pipeline_tool_is_refused(SAVED_AGENT_PARALLEL_YAML.to_owned()).await;
+async fn postgres_a_parallel_branch_agent_with_a_code_pipeline_tool_is_admitted_at_assembly() {
+    assert_member_with_a_code_pipeline_tool_is_admitted_at_assembly(
+        SAVED_AGENT_PARALLEL_YAML.to_owned(),
+    )
+    .await;
 }
 
 /// Per topic, in order: the member's Agent calls the pipeline tool, the

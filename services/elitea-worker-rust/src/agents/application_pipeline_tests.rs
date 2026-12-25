@@ -3095,3 +3095,368 @@ nodes:
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 }
+
+/// W7: end-to-end in-process proof that a Code-only saved pipeline tool binds
+/// `saved_child_scope_provider` onto the `CodeSandboxRuntime` in BOTH
+/// `invoke_child` (`/static-v1:`) and `invoke_durable` (`/pt1:` chained to a
+/// parent scope), requesting ONLY `["code_recovery"]`.
+mod code_only_scope_binding_tests {
+    use std::collections::BTreeSet;
+    use std::sync::{Arc, Mutex};
+
+    use adk_rust::graph::{Checkpoint, Checkpointer, GraphError, MemoryCheckpointer};
+    use adk_rust::{Content, Event, Part, Tool, ToolContext};
+    use serde_json::{Value, json};
+    use tokio::sync::mpsc;
+
+    use super::{
+        ApplicationEventSignal, ApplicationPipelineTool, ApplicationResumeCoordinator, CALL_ID,
+        CONVERSATION_THREAD, FixtureToolContext, INVOCATION_ID, PipelineDefinition,
+        PipelineNodeRuntimes, TOOL_NAME, pipeline_node_event_channel,
+    };
+    use crate::agents::application_pipeline::PipelineToolParentBinding;
+    use crate::agents::application_tools::{MemberToolPipelines, with_member_tool_pipelines};
+    use crate::agents::graph::ParallelCheckpointAppender;
+    use crate::agents::graph::http_action::HttpActionError;
+    use crate::agents::graph::node_recovery::NodeRecoveryPolicy;
+    use crate::agents::graph::node_recovery_runtime::{
+        NodeAttemptActivation, NodeAttemptJournal, NodeRecoveryFactory,
+        PipelineToolJournalAuthority,
+    };
+    use crate::agents::graph::scope_capturing_code_runtime;
+    use crate::agents::graph::tool_pipeline_threads::{
+        AdmittedToolPipeline, ToolPipelineAdmission, ToolPipelineThreads, tool_pipeline_thread,
+    };
+    use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        RegisteredSavedChildScopeProvider, SavedChildHttpOwner, SavedChildRootIdentity,
+        SavedChildScopeProvider, SavedChildScopeRegistrar,
+    };
+    use crate::state::{StateWriterLease, StateWriterLeaseLost};
+    use elitea_object_ids::{ApplicationId, ApplicationVersionId};
+
+    const CODE_ONLY_PIPELINE: &str = r"state:
+  input: {type: str}
+  out: {type: str}
+entry_point: tidy
+nodes:
+  - id: tidy
+    type: code
+    language: python
+    code: {type: fixed, value: '1'}
+    output: [out]
+    transition: END
+";
+
+    const AGENT_THREAD: &str = "m1:item0/member_agent";
+
+    struct AlwaysCurrentLease;
+    impl StateWriterLease for AlwaysCurrentLease {
+        fn ensure_current(&self) -> Result<(), StateWriterLeaseLost> {
+            Ok(())
+        }
+    }
+
+    struct StubRecoveryStore(MemoryCheckpointer);
+
+    #[async_trait::async_trait]
+    impl Checkpointer for StubRecoveryStore {
+        async fn save(&self, checkpoint: &Checkpoint) -> Result<String, GraphError> {
+            self.0.save(checkpoint).await
+        }
+        async fn load(&self, thread_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.0.load(thread_id).await
+        }
+        async fn load_by_id(&self, checkpoint_id: &str) -> Result<Option<Checkpoint>, GraphError> {
+            self.0.load_by_id(checkpoint_id).await
+        }
+        async fn list(&self, thread_id: &str) -> Result<Vec<Checkpoint>, GraphError> {
+            self.0.list(thread_id).await
+        }
+        async fn delete(&self, thread_id: &str) -> Result<(), GraphError> {
+            self.0.delete(thread_id).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ParallelCheckpointAppender for StubRecoveryStore {
+        async fn append_after(
+            &self,
+            _: Option<&Checkpoint>,
+            candidate: &Checkpoint,
+        ) -> Result<String, GraphError> {
+            self.0.save(candidate).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl NodeRecoveryFactory for StubRecoveryStore {
+        async fn open(
+            &self,
+            activation: &NodeAttemptActivation,
+            policy: &NodeRecoveryPolicy,
+        ) -> Result<NodeAttemptJournal, GraphError> {
+            Ok(NodeAttemptJournal::bound(
+                Arc::new(Self(MemoryCheckpointer::new())),
+                Arc::new(AlwaysCurrentLease),
+                format!("n1:{}", activation.node_id),
+                [0x7a; 32],
+                policy.clone(),
+            ))
+        }
+    }
+
+    struct StubToolJournals;
+    impl PipelineToolJournalAuthority for StubToolJournals {
+        fn for_pipeline_tool_call(
+            &self,
+            _call_thread: String,
+            _admitted_descendants: BTreeSet<String>,
+        ) -> Result<Arc<dyn NodeRecoveryFactory>, GraphError> {
+            Ok(Arc::new(StubRecoveryStore(MemoryCheckpointer::new())))
+        }
+    }
+
+    struct RecordingRegistrar {
+        scope_byte: u8,
+        wires: tokio::sync::Mutex<Vec<Value>>,
+    }
+
+    impl RecordingRegistrar {
+        fn new(scope_byte: u8) -> Arc<Self> {
+            Arc::new(Self {
+                scope_byte,
+                wires: tokio::sync::Mutex::new(Vec::new()),
+            })
+        }
+
+        fn scope_ref(&self) -> SavedChildScopeRef {
+            SavedChildScopeRef {
+                scope_id: format!("{:02x}", self.scope_byte).repeat(32),
+                revision: 1,
+                digest_sha256: format!("{:02x}", self.scope_byte.wrapping_add(1)).repeat(32),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl SavedChildScopeRegistrar for RecordingRegistrar {
+        async fn register_scope(
+            &self,
+            registration_json: Vec<u8>,
+        ) -> Result<SavedChildScopeRef, HttpActionError> {
+            self.wires
+                .lock()
+                .await
+                .push(serde_json::from_slice(&registration_json).unwrap());
+            Ok(self.scope_ref())
+        }
+    }
+
+    struct StubAdmission {
+        threads: Arc<ToolPipelineThreads>,
+        store: Arc<StubRecoveryStore>,
+    }
+
+    #[async_trait::async_trait]
+    impl ToolPipelineAdmission for StubAdmission {
+        fn tool_threads(&self) -> Arc<ToolPipelineThreads> {
+            Arc::clone(&self.threads)
+        }
+        async fn admit_tool_pipeline(
+            &self,
+            agent_thread: &str,
+            lineage: &crate::agents::application_pipeline::PipelineToolCallLineage,
+            definition_sha256: Option<[u8; 32]>,
+        ) -> Result<AdmittedToolPipeline, GraphError> {
+            let thread_id = tool_pipeline_thread(agent_thread, lineage)?;
+            let admitted = AdmittedToolPipeline {
+                thread_id,
+                agent_thread: agent_thread.to_owned(),
+                writer: self.store.clone(),
+                definition_sha256,
+            };
+            self.threads.register(admitted.clone());
+            Ok(admitted)
+        }
+    }
+
+    fn call_event() -> Event {
+        let mut event = Event::with_id("batch-code-1", INVOCATION_ID);
+        event.llm_response.content = Some(Content {
+            role: "model".to_owned(),
+            parts: vec![Part::FunctionCall {
+                name: TOOL_NAME.to_owned(),
+                args: json!({"task": "run python"}),
+                id: Some(CALL_ID.to_owned()),
+                thought_signature: None,
+            }],
+        });
+        event
+    }
+
+    fn code_owner() -> SavedChildHttpOwner {
+        SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(50),
+            ApplicationVersionId::from_test_number(60),
+            &[0x44; 32],
+            BTreeSet::from(["tidy".to_owned()]),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false)
+    }
+
+    fn context() -> Arc<dyn ToolContext> {
+        Arc::new(FixtureToolContext::for_call(INVOCATION_ID, CALL_ID))
+    }
+
+    fn build_code_tool(
+        registrar: Arc<RecordingRegistrar>,
+        captured: Arc<Mutex<Vec<(String, String, SavedChildScopeRef)>>>,
+        tool_journals: Option<Arc<dyn PipelineToolJournalAuthority>>,
+    ) -> (
+        ApplicationPipelineTool,
+        ApplicationResumeCoordinator,
+        mpsc::Receiver<ApplicationEventSignal>,
+    ) {
+        let (_node_tx, node_rx) = pipeline_node_event_channel();
+        let (event_tx, event_rx) = mpsc::channel(16);
+        let resume = ApplicationResumeCoordinator::default();
+        let runtime = scope_capturing_code_runtime(registrar.scope_ref(), captured);
+        let runtimes = PipelineNodeRuntimes::default()
+            .with_code(runtime)
+            .with_saved_child_registrar(registrar)
+            .with_saved_http_owner(code_owner());
+        let tool = ApplicationPipelineTool::new(
+            TOOL_NAME.to_owned(),
+            "code-only tool".to_owned(),
+            PipelineDefinition::from_yaml(CODE_ONLY_PIPELINE).expect("parse code pipeline"),
+            runtimes,
+            node_rx,
+            PipelineToolParentBinding {
+                conversation_thread_id: CONVERSATION_THREAD.to_owned(),
+                event_sender: Some(event_tx),
+                resume: Some(resume.clone()),
+                tool_journals,
+                under_graph_root: false,
+            },
+            Some([0x5d; 32]),
+        );
+        (tool, resume, event_rx)
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn invoke_child_binds_code_only_scope_provider_on_static_thread() {
+        let registrar = RecordingRegistrar::new(0x61);
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let (tool, resume, _events) = build_code_tool(
+            Arc::clone(&registrar),
+            Arc::clone(&captured),
+            Some(Arc::new(StubToolJournals)),
+        );
+        resume.observe_call_lineage(&call_event()).await.unwrap();
+
+        let result = tool
+            .execute(context(), json!({"task": "run python"}))
+            .await
+            .expect("invoke_child code-only pipeline tool");
+        assert!(
+            result.get("response").is_some(),
+            "unexpected result: {result}"
+        );
+
+        let observed = captured.lock().unwrap().clone();
+        assert_eq!(observed.len(), 1);
+        assert!(
+            observed[0]
+                .0
+                .starts_with(&format!("{CONVERSATION_THREAD}/static-v1:")),
+            "expected /static-v1: thread, got {}",
+            observed[0].0
+        );
+        assert_eq!(observed[0].1, "tidy");
+
+        let wires = registrar.wires.lock().await;
+        assert_eq!(wires.len(), 1);
+        assert_eq!(wires[0]["family"]["kind"], "agent_native");
+        assert_eq!(wires[0]["purposes"], json!(["code_recovery"]));
+        assert!(wires[0].get("parent").is_none());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn invoke_durable_binds_code_only_scope_provider_chained_to_parent_on_pt1_thread() {
+        let parent_reg = RecordingRegistrar::new(0x71);
+        let child_reg = RecordingRegistrar::new(0x72);
+        let captured = Arc::new(Mutex::new(Vec::new()));
+        let (tool, resume, _events) =
+            build_code_tool(Arc::clone(&child_reg), Arc::clone(&captured), None);
+        resume.observe_call_lineage(&call_event()).await.unwrap();
+
+        let root_id = SavedChildRootIdentity {
+            application_id: ApplicationId::from_test_number(10),
+            version_id: ApplicationVersionId::from_test_number(20),
+            frozen_definition_sha256: "11".repeat(32),
+        };
+        let parent_owner = SavedChildHttpOwner::new(
+            ApplicationId::from_test_number(30),
+            ApplicationVersionId::from_test_number(40),
+            &[0x33; 32],
+            BTreeSet::new(),
+        )
+        .with_action_kinds(false, false)
+        .with_code_capabilities(true, false, false, false);
+        let parent_scope: Arc<dyn SavedChildScopeProvider> = Arc::new(
+            RegisteredSavedChildScopeProvider::for_fanout_saved_child_pipeline(
+                Arc::clone(&parent_reg) as Arc<dyn SavedChildScopeRegistrar>,
+                None,
+                &root_id,
+                true,
+                "map_node",
+                "member_agent",
+                2,
+                0,
+                "e1:root",
+                "m1:item0",
+                &parent_owner,
+                parent_owner.requested_purposes(),
+            ),
+        );
+        let admission: Arc<dyn ToolPipelineAdmission> = Arc::new(StubAdmission {
+            threads: Arc::new(ToolPipelineThreads::new(2)),
+            store: Arc::new(StubRecoveryStore(MemoryCheckpointer::new())),
+        });
+
+        let result = with_member_tool_pipelines(
+            MemberToolPipelines {
+                admission: Some(admission),
+                agent_thread: AGENT_THREAD.to_owned(),
+                parent_scope: Some(parent_scope),
+            },
+            tool.execute(context(), json!({"task": "run python"})),
+        )
+        .await
+        .expect("invoke_durable code-only pipeline tool");
+        assert!(
+            result.get("response").is_some(),
+            "unexpected result: {result}"
+        );
+
+        let observed = captured.lock().unwrap().clone();
+        assert_eq!(observed.len(), 1);
+        assert!(
+            observed[0].0.starts_with(&format!("{AGENT_THREAD}/pt1:")),
+            "expected /pt1: thread, got {}",
+            observed[0].0
+        );
+        assert_eq!(observed[0].1, "tidy");
+
+        let child_wires = child_reg.wires.lock().await;
+        assert_eq!(child_wires.len(), 1);
+        assert_eq!(child_wires[0]["family"]["kind"], "agent_native");
+        assert_eq!(child_wires[0]["purposes"], json!(["code_recovery"]));
+        assert_eq!(
+            child_wires[0]["parent"]["scope_id"],
+            parent_reg.scope_ref().scope_id
+        );
+    }
+}

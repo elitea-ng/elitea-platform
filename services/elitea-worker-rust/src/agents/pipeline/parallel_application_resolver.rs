@@ -360,13 +360,31 @@ impl NativePipelineApplicationResolver {
                     let has_db = member.as_ref().is_some_and(
                         crate::agents::application_tools::ScopedAgentMember::has_db_nodes,
                     );
+                    let has_code_nodes = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_nodes,
+                    );
+                    let has_code_debug = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_debug,
+                    );
+                    let has_code_workspace = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_code_workspace,
+                    );
+                    let has_platform_broker = member.as_ref().is_some_and(
+                        crate::agents::application_tools::ScopedAgentMember::has_platform_broker,
+                    );
                     let agent_owner = super::saved_child_scope_provider::SavedChildHttpOwner::new(
                         fingerprint.application_id(),
                         fingerprint.version_id(),
                         &fingerprint.definition_digest(),
                         std::collections::BTreeSet::new(),
                     )
-                    .with_action_kinds(has_http, has_db);
+                    .with_action_kinds(has_http, has_db)
+                    .with_code_capabilities(
+                        has_code_nodes,
+                        has_code_debug,
+                        has_code_workspace,
+                        has_platform_broker,
+                    );
                     let purposes = agent_owner.requested_purposes();
                     let provider: Arc<
                         dyn super::saved_child_scope_provider::SavedChildScopeProvider,

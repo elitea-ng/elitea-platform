@@ -730,6 +730,112 @@ fn code_error(error: impl std::fmt::Display) -> GraphError {
 }
 
 #[cfg(test)]
+pub(in crate::agents) fn scope_capturing_code_runtime(
+    expected_scope_ref: crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+    captured: Arc<
+        std::sync::Mutex<
+            Vec<(
+                String,
+                String,
+                crate::agents::pipeline::saved_child_http::SavedChildScopeRef,
+            )>,
+        >,
+    >,
+) -> Arc<dyn CodeSandboxRuntime> {
+    use crate::agents::pipeline::saved_child_http::SavedChildScopeRef;
+    use crate::agents::pipeline::saved_child_scope_provider::{
+        SavedChildPurpose, SavedChildScopeProvider,
+    };
+
+    struct ScopeCapturingCodeRuntime {
+        bound: Option<Arc<dyn SavedChildScopeProvider>>,
+        captured: Arc<std::sync::Mutex<Vec<(String, String, SavedChildScopeRef)>>>,
+        expected_scope_ref: SavedChildScopeRef,
+    }
+
+    #[async_trait]
+    impl CodeSandboxRuntime for ScopeCapturingCodeRuntime {
+        fn bind_saved_child_scope(
+            &self,
+            provider: Arc<dyn SavedChildScopeProvider>,
+        ) -> Result<Arc<dyn CodeSandboxRuntime>, GraphError> {
+            Ok(Arc::new(Self {
+                bound: Some(provider),
+                captured: Arc::clone(&self.captured),
+                expected_scope_ref: self.expected_scope_ref.clone(),
+            }))
+        }
+
+        async fn execute(&self, invocation: CodeInvocation<'_>) -> Result<Vec<u8>, GraphError> {
+            let provider = self
+                .bound
+                .as_ref()
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: "tidy".to_owned(),
+                    message: "missing scope provider".to_owned(),
+                })?;
+            let decl = invocation
+                .original
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: "tidy".to_owned(),
+                    message: "missing original declaration".to_owned(),
+                })?;
+            let scope = provider
+                .for_visit(
+                    &decl.graph_thread_id,
+                    &decl.node_id,
+                    SavedChildPurpose::CodeRecovery,
+                )
+                .await
+                .map_err(|_| GraphError::NodeExecutionFailed {
+                    node: decl.node_id.clone(),
+                    message: "scope denied".to_owned(),
+                })?;
+            let scope_ref = scope
+                .registered_scope_ref()
+                .ok_or_else(|| GraphError::NodeExecutionFailed {
+                    node: decl.node_id.clone(),
+                    message: "expected registered scope ref".to_owned(),
+                })?
+                .clone();
+            assert_eq!(scope_ref, self.expected_scope_ref);
+            self.captured
+                .lock()
+                .unwrap()
+                .push((decl.graph_thread_id, decl.node_id, scope_ref));
+            Ok(serde_json::to_vec(&serde_json::json!({
+                "revision": 1,
+                "status": "completed",
+                "exit_code": 0,
+                "stderr": "",
+                "stdout": serde_json::json!({"revision": 1, "result": "ok"}).to_string(),
+            }))
+            .unwrap())
+        }
+
+        async fn execute_attempt(
+            &self,
+            invocation: CodeInvocation<'_>,
+            _authority: &NodeAttemptAuthority,
+        ) -> Result<Vec<u8>, CodeAttemptFailure> {
+            self.execute(invocation).await.map_err(|_| {
+                CodeAttemptFailure::new(
+                    CodeAttemptPhase::Admission,
+                    NodeFailureClass::InvalidConfiguration,
+                    ReplaySafety::NoExternalEffect,
+                )
+            })
+        }
+    }
+
+    Arc::new(ScopeCapturingCodeRuntime {
+        bound: None,
+        captured,
+        expected_scope_ref,
+    })
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::compiler::{PipelineDefinition, PipelineNodeRuntimes};
     use super::*;
