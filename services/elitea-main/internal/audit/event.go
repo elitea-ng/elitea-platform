@@ -81,16 +81,13 @@ type Event struct {
 	// which built it from the span's end time.
 	Timestamp time.Time
 
-	// UserID is the number of the person of a row written before the switch;
-	// nothing writes it after.
-	UserID *int64
-	// UserGUID is the person of the row (ADR-0068). A row with a person is
-	// written to user_guid and leaves the old number column empty.
+	// UserGUID is the person of the row (ADR-0068). It is written to user_guid;
+	// the old number column user_id is only on rows from before the switch.
 	UserGUID *objectids.UserID
 	// ActorLabel names a caller that is not a user, for example
 	// `scim:<client name>` (shared 0336, ADR-0058 E11.1b). It is written only
-	// when UserID and UserGUID are nil. A person is never named by a stored email: the
-	// readers resolve the current email of the account UserID names.
+	// when UserGUID is nil. A person is never named by a stored email: the
+	// readers resolve the current email of the account it names.
 	ActorLabel string
 	// ProjectID is the GUID of the project of the row (ADR-0068). A row with a
 	// project is written to project_guid and leaves the old number column empty;
@@ -469,7 +466,7 @@ func (s *AnnotationSlot) ElevationID() string {
 }
 
 // ID is a convenience for the pointer fields above. It is for numbers only
-// (a user, a proposal, a listing); an entity with a GUID uses GUID.
+// (a proposal, a listing); an entity with a GUID uses GUID.
 func ID[T ~int64](value T) *T { return &value }
 
 // UserGUID is the value of Event.UserGUID. The zero id names nobody and gives nil.

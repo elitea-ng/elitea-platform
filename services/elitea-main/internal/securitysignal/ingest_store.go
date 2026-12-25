@@ -452,7 +452,7 @@ func (i *Ingester) authorOf(ctx context.Context, tx pgx.Tx, p prepared) (ref aut
 
 // issuedSurrogates are the surrogates of one signal's persons, by user id:
 // the surrogate, or the error SurrogateFor gave (ErrSubjectErasurePending).
-type issuedSurrogates map[int64]issuedSurrogate
+type issuedSurrogates map[objectids.UserID]issuedSurrogate
 
 type issuedSurrogate struct {
 	surrogate string
@@ -473,7 +473,7 @@ func (m issuedSurrogates) of(userID objectids.UserID) (string, error) {
 // for the caller's policy; any other error is returned.
 func issueSurrogates(ctx context.Context, tx pgx.Tx, userIDs ...objectids.UserID) (issuedSurrogates, error) {
 	ids := slices.Clone(userIDs)
-	slices.Sort(ids)
+	slices.SortFunc(ids, objectids.UserID.Compare)
 	out := issuedSurrogates{}
 	for _, id := range slices.Compact(ids) {
 		s, err := SurrogateFor(ctx, tx, id)

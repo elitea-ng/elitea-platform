@@ -110,9 +110,9 @@ func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		user, userOK := NarrowRowID(userID)
+		user, userOK := userID, userID.Valid()
 		if !projectID.Valid() || !userOK {
-			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is out of range",
+			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 				ErrSourceRefused, projectID, userID)
 		}
 		// The model first: a refused model opens no vault.
@@ -317,9 +317,9 @@ func (rw SourceRewriter) ReadRewrite() Rewriter {
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		user, userOK := NarrowRowID(userID)
+		user, userOK := userID, userID.Valid()
 		if !projectID.Valid() || !userOK {
-			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is out of range",
+			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 				ErrSourceRefused, projectID, userID)
 		}
 		_, sources, rows, err := rw.grantSources(ctx, envelope, projectID)

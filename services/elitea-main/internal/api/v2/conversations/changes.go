@@ -114,7 +114,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 	var metaBytes []byte
 	var msgCount int
 	var pinned bool
-	var archivedBy *int64
+	var archivedBy *objectids.UserID
 	var archivedAt *time.Time
 	var conversationUUID, source string
 	var syncAt time.Time
@@ -236,7 +236,7 @@ type conversationChangesQuery struct {
 	args           []any
 	admin          bool
 	// actorID is the caller, the reader of the rows' `unread`.
-	actorID int64
+	actorID objectids.UserID
 	raw     string
 }
 

@@ -3,7 +3,6 @@ package evaluation
 import (
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -129,7 +128,7 @@ func (h *EnhanceHandler) allResults(r *http.Request, projectID, runID string) ([
 
 func callerUserIDString(r *http.Request) string {
 	if id := callerUserID(r); id != nil {
-		return strconv.Itoa(*id)
+		return id.String()
 	}
 	return ""
 }

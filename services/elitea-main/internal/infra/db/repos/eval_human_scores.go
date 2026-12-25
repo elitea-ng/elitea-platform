@@ -136,7 +136,7 @@ func (r *EvalRunsRepo) RecordHumanScore(
 	score, err := scanHumanScore(tx.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_human_scores (
 			run_id, dataset_case_id, dimension_id, native_score, normalized_score, note, reviewer_id
-		) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7::int)
+		) VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7::uuid)
 		RETURNING `+humanScoreColumns, schema),
 		runID, caseID, dimensionID, in.NativeScore, in.NormalizedScore, in.Note, in.ReviewerID))
 	if err != nil {

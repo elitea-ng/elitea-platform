@@ -329,7 +329,7 @@ type UnavailableCurrentActorVisibleToolkitSchemas struct{}
 func (UnavailableCurrentActorVisibleToolkitSchemas) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
 	_ objectids.ProjectID,
-	_ int32,
+	_ objectids.UserID,
 	_ string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
 	if ctx == nil {

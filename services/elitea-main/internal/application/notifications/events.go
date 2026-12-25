@@ -26,6 +26,6 @@ type Event struct {
 // EventReader is user-scoped because the current notification stream and list
 // are user-global. The project in the HTTP path remains the RBAC context.
 type EventReader interface {
-	HighWater(context.Context, int64) (int64, error)
-	ListAfter(context.Context, int64, int64, int32) ([]Event, error)
+	HighWater(context.Context, objectids.UserID) (int64, error)
+	ListAfter(context.Context, objectids.UserID, int64, int32) ([]Event, error)
 }

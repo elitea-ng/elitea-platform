@@ -84,7 +84,7 @@ func (s *RunStarter) Start(
 	ctx context.Context,
 	projectID string,
 	input RunStartInput,
-	createdBy *int,
+	createdBy *objectids.UserID,
 	agent *SnapshotAgent,
 ) (Run, error) {
 	if err := s.refuseForeignVersion(ctx, projectID, input); err != nil {

@@ -41,13 +41,13 @@ type ListFilter struct {
 // Store is user-scoped for every operation. The project in the HTTP route is
 // authorization context; current notification ownership is global per user.
 type Store interface {
-	Count(context.Context, int64, ListFilter) (int64, error)
-	List(context.Context, int64, ListFilter) ([]Notification, error)
-	Get(context.Context, int64, int64) (Notification, error)
-	MarkSeen(context.Context, int64, int64) (Notification, error)
-	Delete(context.Context, int64, int64) error
-	BulkSetSeen(context.Context, int64, []int64, bool, bool) (int64, error)
-	BulkDelete(context.Context, int64, []int64) (int64, error)
+	Count(context.Context, objectids.UserID, ListFilter) (int64, error)
+	List(context.Context, objectids.UserID, ListFilter) ([]Notification, error)
+	Get(context.Context, objectids.UserID, int64) (Notification, error)
+	MarkSeen(context.Context, objectids.UserID, int64) (Notification, error)
+	Delete(context.Context, objectids.UserID, int64) error
+	BulkSetSeen(context.Context, objectids.UserID, []int64, bool, bool) (int64, error)
+	BulkDelete(context.Context, objectids.UserID, []int64) (int64, error)
 }
 
 // Changes is one page of the caller's notification delta (`changes_since`,

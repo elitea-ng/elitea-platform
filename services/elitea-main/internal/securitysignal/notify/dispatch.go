@@ -417,7 +417,7 @@ type pageWriter struct {
 	// hour is the rate counters' hour: the whole UTC hour of the pass.
 	hour       time.Time
 	routes     []Route
-	recipients map[int64][]int64
+	recipients map[int64][]objectids.UserID
 	central    map[objectids.UserID]bool
 	// email is true when this replica can send e-mail: only then does it
 	// claim the email and email_digest channels' deliveries.
@@ -442,7 +442,7 @@ func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool, vi
 		central[id] = true
 	}
 	return &pageWriter{
-		tx: tx, now: now, hour: now.Truncate(time.Hour), routes: routes, recipients: map[int64][]int64{},
+		tx: tx, now: now, hour: now.Truncate(time.Hour), routes: routes, recipients: map[int64][]objectids.UserID{},
 		central: central, email: email, scope: recipientScope{views: views, central: central},
 	}, nil
 }

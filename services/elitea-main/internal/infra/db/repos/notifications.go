@@ -421,6 +421,13 @@ var (
 	_ notificationapp.ChangesStore = (*CurrentNotificationRepository)(nil)
 )
 
+// notificationUser is the stored recipient; a row that names nobody gives the
+// zero id, which currentNotificationFromRow refuses.
+func notificationUser(value pgtype.UUID) objectids.UserID {
+	id, _ := objectids.FromPG[objectids.UserID](value)
+	return id
+}
+
 // notificationProject maps the stored project to the read model: NULL is a
 // platform notification (shared 0316, issue 2485). A row an older release
 // wrote with project 0 (the PAT expiry notice's last resort before 0316)

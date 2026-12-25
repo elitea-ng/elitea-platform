@@ -550,9 +550,9 @@ func FromSecurityRecord(record securityaudit.Record) (Event, error) {
 type AuditRow struct {
 	ID        int64
 	Timestamp time.Time
-	// UserID is the old number of the person of a row written before the switch.
+	// PersonNumber is the old number of the person of a row written before the switch.
 	// A receiver is not given it.
-	UserID *int64
+	PersonNumber *int64
 	// UserGUID is the person of a row written after the switch (shared 0436). A
 	// row has a number or a GUID, never both.
 	UserGUID *objectids.UserID
@@ -619,7 +619,7 @@ func FromAuditRow(row AuditRow) Event {
 	// that is not a user keeps a label: actor_label, or the stored copy of
 	// an older row. A user row's stored email is never exported.
 	actor := Actor{Type: "unknown", ID: "unknown"}
-	if row.UserID == nil && row.UserGUID == nil {
+	if row.PersonNumber == nil && row.UserGUID == nil {
 		actor.Email = row.ActorLabel
 		if actor.Email == "" {
 			actor.Email = row.UserEmail
@@ -628,7 +628,7 @@ func FromAuditRow(row AuditRow) Event {
 	switch {
 	case row.UserGUID != nil:
 		actor.Type, actor.ID = "user", row.UserGUID.String()
-	case row.UserID != nil:
+	case row.PersonNumber != nil:
 		// An older row names its person by number, which a receiver is not given.
 		actor.Type = "user"
 	case row.EventType == "schedule" || row.EventType == "admin_task":

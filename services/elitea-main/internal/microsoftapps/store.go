@@ -29,9 +29,9 @@ type Auditor interface {
 
 // Actor is who made a change, for updated_by and the audit event.
 type Actor struct {
-	// UserID is the admin's user id; 0 for the platform itself (the Helm seed).
+	// UserID is the admin's user id; the zero id for the platform itself (the Helm seed).
 	UserID objectids.UserID
-	// Ref is the audit principal reference, "user:<id>" or "helm-seed".
+	// Ref is the audit principal reference, "user:<GUID>" or "helm-seed".
 	Ref string
 }
 
@@ -45,7 +45,7 @@ func (a Actor) ref() string {
 	return "platform"
 }
 
-func (a Actor) id() *int {
+func (a Actor) id() *objectids.UserID {
 	if a.UserID.Valid() {
 		id := a.UserID
 		return &id

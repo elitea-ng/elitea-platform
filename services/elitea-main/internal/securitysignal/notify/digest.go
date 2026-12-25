@@ -341,6 +341,12 @@ func (d *Dispatcher) digests(ctx context.Context) (DigestResult, error) {
 	return res, errors.Join(foldErr, sendErr)
 }
 
+// digestPairKey names a pair: one route and one person.
+type digestPairKey struct {
+	route int64
+	user  objectids.UserID
+}
+
 // digestPair is the due deliveries of one (route, recipient).
 type digestPair struct {
 	route  int64
@@ -385,7 +391,7 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 		if err != nil {
 			return err
 		}
-		recipients := map[int64][]int64{}
+		recipients := map[int64][]objectids.UserID{}
 		central := map[objectids.UserID]bool{}
 		for _, u := range holders {
 			central[u] = true
@@ -451,7 +457,7 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 // digestRefusal is why a pair gets no digest now, or "": its route is gone,
 // disabled or no longer lists email_digest (route_changed), or the person
 // no longer resolves as the route's recipient (not_recipient).
-func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients map[int64][]int64, p *digestPair) (string, error) {
+func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients map[int64][]objectids.UserID, p *digestPair) (string, error) {
 	i := slices.IndexFunc(routes, func(r Route) bool { return r.ID == p.route })
 	if i < 0 || !routes[i].Enabled || !slices.Contains(routes[i].Channels, ChannelEmailDigest) {
 		return SuppressedRouteChanged, nil
@@ -542,7 +548,7 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 		return nil, fmt.Errorf("read the due digest deliveries: %w", err)
 	}
 	defer rows.Close()
-	byPair := map[[2]int64]*digestPair{}
+	byPair := map[digestPairKey]*digestPair{}
 	var pairs []*digestPair
 	for rows.Next() {
 		var (
@@ -564,7 +570,7 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 		if !securitysignal.Severity(it.Severity).Valid() {
 			it.Severity = string(securitysignal.SeverityInfo)
 		}
-		key := [2]int64{route, user}
+		key := digestPairKey{route: route, user: user}
 		p, ok := byPair[key]
 		if !ok {
 			p = &digestPair{route: route, user: user}

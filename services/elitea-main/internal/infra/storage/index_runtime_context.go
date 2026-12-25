@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -569,21 +568,21 @@ func validatedRuntimeTokenID(
 	validator ProjectTokenValidator,
 	token string,
 	expectedPrincipalID objectids.UserID,
-) (int64, error) {
+) (objectids.TokenID, error) {
 	principal, err := validator.ValidateToken(ctx, token)
 	if err != nil {
 		if contextErr := ctx.Err(); contextErr != nil {
-			return 0, contextErr
+			return objectids.TokenID{}, contextErr
 		}
-		return 0, runtimeContextUnavailable(runtimeContextStagePATValidation)
+		return objectids.TokenID{}, runtimeContextUnavailable(runtimeContextStagePATValidation)
 	}
 	ownerID, ownerOK := principal.OwningUserID()
-	tokenID, tokenIDErr := strconv.ParseInt(principal.TokenID, 10, 64)
+	tokenID, tokenOK := objectids.Param[objectids.TokenID](principal.TokenID)
 	expectedPrincipal := expectedPrincipalID.String()
-	if !ownerOK || !ownerID.Valid() || tokenIDErr != nil || tokenID <= 0 ||
+	if !ownerOK || !ownerID.Valid() || !tokenOK ||
 		ownerID != expectedPrincipalID || principal.ID != expectedPrincipal ||
 		principal.UserID != expectedPrincipal || principal.AuthType != "token" {
-		return 0, runtimeContextUnavailable(runtimeContextStagePrincipalBinding)
+		return objectids.TokenID{}, runtimeContextUnavailable(runtimeContextStagePrincipalBinding)
 	}
 	return tokenID, nil
 }

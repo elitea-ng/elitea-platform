@@ -72,7 +72,7 @@ type crossTenantCheck struct {
 // crossTenantInput is the Input of a KindCrossTenant refusal, its partition
 // left to the drain when the check needs the database.
 func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
-	if !r.UserID.Valid() || !r.ProjectID.Valid() {
+	if !r.UserGUID.Valid() || !r.ProjectID.Valid() {
 		return Input{}, false
 	}
 	in := Input{Type: TypeCrossTenant}
@@ -88,13 +88,13 @@ func crossTenantInput(r accesssignal.Refusal) (Input, bool) {
 		}
 		key := id.String()
 		in.Labels = append(in.Labels, LabelEntity+r.EntityKind+":"+id.String())
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID, kind: r.EntityKind, key: key}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserGUID, pathProj: r.ProjectID, kind: r.EntityKind, key: key}
 		return in, true
 	default:
 		return Input{}, false
 	}
 	if r.Check != accesssignal.CheckNone {
-		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserID, pathProj: r.ProjectID}
+		in.crossTenant = &crossTenantCheck{check: r.Check, userID: r.UserGUID, pathProj: r.ProjectID}
 	}
 	return in, true
 }

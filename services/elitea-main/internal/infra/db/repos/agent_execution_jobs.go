@@ -1464,7 +1464,7 @@ func insertCurrentApplicationTurn(
 	row, err := queries.InsertCurrentApplicationTurn(
 		ctx,
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			QuestionAuthorParticipantID: floor.author,
+			QuestionAuthorParticipantID: floor.authorParticipant,
 			ReplyToQuestionID:           floor.replyTo,
 			QuestionAddressedTo:         floor.addressedTo,
 			QuestionVisibility:          floor.visibility,
@@ -1501,11 +1501,11 @@ func insertCurrentApplicationTurn(
 // (ADR-0050 decisions 7c and 7d): nils and an empty list for an ordinary
 // turn, which writes its question as before.
 type currentTurnFloor struct {
-	author      *int32
-	replyTo     pgtype.UUID
-	addressedTo []int32
-	visibility  *string
-	cause       *string
+	authorParticipant *int32
+	replyTo           pgtype.UUID
+	addressedTo       []int32
+	visibility        *string
+	cause             *string
 }
 
 func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (currentTurnFloor, bool) {
@@ -1515,7 +1515,7 @@ func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (curr
 		if !ok {
 			return currentTurnFloor{}, false
 		}
-		floor.author = &author
+		floor.authorParticipant = &author
 	}
 	if turn.ReplyToQuestionID != "" {
 		replyTo, err := currentPGUUID(turn.ReplyToQuestionID)

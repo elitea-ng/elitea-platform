@@ -72,7 +72,7 @@ func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID objec
 type DenyProjectViews struct{}
 
 // HoldsProjectView implements ProjectViews.
-func (DenyProjectViews) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
+func (DenyProjectViews) HoldsProjectView(context.Context, objectids.UserID, objectids.ProjectID) (bool, error) {
 	return false, nil
 }
 

@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -219,9 +220,9 @@ func (rw SourceRewriter) Rewrite(
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	user, userOK := NarrowRowID(userID)
+	user, userOK := userID, userID.Valid()
 	if !projectID.Valid() || !userOK {
-		return nil, Grant{}, fmt.Errorf("%w: project %s user %s is out of range",
+		return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 			ErrSourceRefused, projectID, userID)
 	}
 	// The client chooses WHICH of its own project's toolkits it is invoking;
@@ -426,7 +427,10 @@ func ConfigurationIDOf(value any) (int32, bool) {
 	if err != nil {
 		return 0, false
 	}
-	return NarrowRowID(parsed)
+	if parsed <= 0 || parsed > math.MaxInt32 {
+		return 0, false
+	}
+	return int32(parsed), true
 }
 
 func firstPresent(values ...json.RawMessage) json.RawMessage {

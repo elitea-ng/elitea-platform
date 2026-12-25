@@ -1201,7 +1201,7 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		var (
 			txid                                              int64
 			row                                               AuditRow
-			userID                                            *int32
+			personNumber                                      *int32
 			userGUID                                          *objectids.UserID
 			projectID                                         *int32
 			projectGUID                                       *uuid.UUID
@@ -1216,7 +1216,7 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			via, mcpClient, tool, planID                      *string
 			approvalID, criticalApply, conversationID, turnID *string
 		)
-		if err := rows.Scan(&txid, &row.ID, &row.Timestamp, &userID, &userGUID, &userEmail, &projectID, &projectGUID, &row.EventType, &row.Action,
+		if err := rows.Scan(&txid, &row.ID, &row.Timestamp, &personNumber, &userGUID, &userEmail, &projectID, &projectGUID, &row.EventType, &row.Action,
 			&method, &route, &statusCode, &row.DurationMS, &row.IsError,
 			&entityType, &entityID, &entityGUID, &entityName, &traceID, &spanID, &parentSpanID,
 			&row.PartitionKey, &row.PartitionSeq, &row.PrevHash, &row.Hash,
@@ -1229,7 +1229,7 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			row.ActingRoles = &actingRoles
 		}
 		row.ElevationID, row.CredentialKind, row.ReasonCode = deref(elevationID), deref(credentialKind), deref(reasonCode)
-		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), entityID
+		row.PersonNumber, row.ProjectID, row.EntityID = widen(personNumber), widen(projectID), entityID
 		row.UserGUID, row.EntityGUID = userGUID, entityGUID
 		row.ProjectGUID = projectGUID
 		row.ActorLabel = deref(actorLabel)

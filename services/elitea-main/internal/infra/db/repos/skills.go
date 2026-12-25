@@ -123,7 +123,7 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 	if len(params.IDs) > 0 {
 		predicates = append(predicates, "sk.id = ANY("+bind(params.IDs)+"::uuid[])")
 	}
-	if params.AuthorID > 0 {
+	if params.AuthorID.Valid() {
 		predicates = append(predicates, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.skill_versions filtered WHERE filtered.skill_id=sk.id AND filtered.author_id=%s)", s, bind(params.AuthorID)))
 	}
 	if len(params.Statuses) > 0 {
@@ -713,7 +713,7 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 	if err != nil {
 		return skills.Skill{}, err
 	}
-	if skill.AuthorID <= 0 {
+	if !skill.AuthorID.Valid() {
 		return skills.Skill{}, apierr.Unauthorized("authenticated skill author is required")
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -906,7 +906,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	if err := skillArgs(skillID, ""); err != nil {
 		return skills.Skill{}, err
 	}
-	if input.AuthorID <= 0 {
+	if !input.AuthorID.Valid() {
 		return skills.Skill{}, apierr.Unauthorized("authenticated skill author is required")
 	}
 	s := schema(projectID)

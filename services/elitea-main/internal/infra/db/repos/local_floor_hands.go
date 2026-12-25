@@ -491,7 +491,7 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author int64, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, from int64, to int64, replyTo *int64,
 	meta []byte, at time.Time, text string,
 ) (int64, error) {
 	var group int64
@@ -500,7 +500,7 @@ INSERT INTO %[1]s.chat_message_group
     (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at,
      addressed_to, visibility, cause)
 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::jsonb, FALSE, $6::timestamp, ARRAY[$3::integer], 'side', 'delegation')
-RETURNING id`, schema), author, conversationID, to, replyTo, string(meta), at).Scan(&group)
+RETURNING id`, schema), from, conversationID, to, replyTo, string(meta), at).Scan(&group)
 	if err != nil {
 		return 0, localTurnWriteError("insert a consult", err)
 	}

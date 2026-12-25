@@ -464,7 +464,7 @@ func presentValue(value any) bool {
 // reason AttachmentStore is: this package is imported BY the composition root,
 // so depending on the repository package directly would close an import cycle.
 type UserContextDefaults interface {
-	ContextDefaults(ctx context.Context, userID int64) (contextsettings.UserDefaults, error)
+	ContextDefaults(ctx context.Context, userID objectids.UserID) (contextsettings.UserDefaults, error)
 }
 
 func NewHandler(repo Repository) *Handler {
@@ -616,7 +616,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	// The optional mine filter further narrows actor-visible conversations.
 	if r.URL.Query().Get("mine") == "true" {
 		user, ok := auth.UserFromContext(ctx)
-		callerID, hasCaller := int64(0), false
+		callerID, hasCaller := objectids.UserID{}, false
 		if ok {
 			callerID, hasCaller = user.OwningUserID()
 		}
@@ -936,9 +936,9 @@ func (h *Handler) CreateConversation(r *http.Request, projectID string, conv Con
 	if err != nil {
 		return Conversation{}, err
 	}
-	conv.CreatedBy = strconv.FormatInt(actorID, 10)
+	conv.CreatedBy = actorID.String()
 	if defaults, ok := h.userDefaults.(interface {
-		Personalization(context.Context, int64) (map[string]any, error)
+		Personalization(context.Context, objectids.UserID) (map[string]any, error)
 	}); ok {
 		if personalization, err := defaults.Personalization(r.Context(), actorID); err == nil {
 			applyCreatePersonalization(&conv, personalization)

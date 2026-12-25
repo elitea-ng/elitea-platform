@@ -989,8 +989,6 @@ func checkInputShape(in Input) error {
 // the subjects table issued it).
 func checkTargetShape(in Input) error {
 	switch {
-	case in.TargetUserID < 0:
-		return errors.New("target_user_id")
 	case in.TargetUserID.Valid() && in.Target != nil:
 		return errors.New("target (a target or a target user id, not both)")
 	case in.Target != nil && personActor(in.Target.Type) && in.derived == nil:

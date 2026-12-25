@@ -35,7 +35,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -135,11 +134,10 @@ type Target struct {
 	InvocationID string
 }
 
-// UserID parses the facade's caller id: a positive integer, or false (no
+// UserID parses the facade's caller id: a GUID, or false (no
 // audience can be named, so no stream is asked for).
-func UserID(raw string) (int64, bool) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	return id, err == nil && id > 0
+func UserID(raw string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](raw)
 }
 
 // Recv reads the next event of the provider's token stream (the gRPC

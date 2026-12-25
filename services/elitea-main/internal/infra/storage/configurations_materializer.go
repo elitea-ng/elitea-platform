@@ -9,7 +9,6 @@ import (
 	"maps"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -108,7 +107,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		actorID, ok := positiveCurrentMaterializationID(authorization.ActorID)
+		actorID, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -129,7 +128,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok ||
+		if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok ||
 			authorization.SemanticRole != executiondomain.ToolkitExecuteReadRequestRole {
 			return nil, ErrContentRejected
 		}
@@ -140,7 +139,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		actorID, ok := positiveCurrentMaterializationID(authorization.ActorID)
+		actorID, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -158,7 +157,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok {
+		if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok {
 			return nil, ErrContentRejected
 		}
 		switch authorization.SemanticRole {
@@ -183,7 +182,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok {
+	if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok {
 		return nil, ErrContentRejected
 	}
 
@@ -936,11 +935,6 @@ func validCurrentMaterializationString(source []byte) bool {
 // the canonical text of a GUID.
 func guidCurrentMaterialization[T ~[16]byte](value string) (T, bool) {
 	return objectids.Param[T](value)
-}
-
-func positiveCurrentMaterializationID(value string) (int32, bool) {
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0 && parsed <= math.MaxInt32 && strconv.FormatInt(parsed, 10) == value
 }
 
 func currentMaterializationError(ctx context.Context, err error) error {

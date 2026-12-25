@@ -251,10 +251,10 @@ func (t *preAuthTable) hashReason(in Input) uint64 {
 		num(0)
 	}
 	str(in.Actor.Type)
-	num(in.Actor.UserID)
+	_, _ = h.Write(in.Actor.UserID[:])
 	str(in.Actor.ID)
 	str(in.Actor.Role)
-	num(in.TargetUserID)
+	_, _ = h.Write(in.TargetUserID[:])
 	str(in.AccountIdentifier)
 	if in.AccountIsTarget {
 		num(1)

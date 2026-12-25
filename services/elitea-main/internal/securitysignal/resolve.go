@@ -86,9 +86,9 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.legal_holds
 // Resolve returns the user id behind surrogate for purpose, or
 // ErrSubjectNotFound when the surrogate resolves to nobody for it (never
 // issued, erased, or erasure-pending and not asked for its hold).
-func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpose) (int64, error) {
+func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpose) (objectids.UserID, error) {
 	if purpose.kind == purposeNone || !surrogateForm(surrogate) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	var (
 		userID  objectids.UserID
@@ -96,23 +96,23 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 	)
 	err := db.QueryRow(ctx, selectSubjectForResolveSQL, surrogate).Scan(&userID, &pending)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	if err != nil {
-		return 0, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
+		return objectids.UserID{}, fmt.Errorf("%w: resolve: %w", ErrSubjectFailed, err)
 	}
 	if !pending {
 		return userID, nil
 	}
 	if purpose.kind != purposeConsoleForHold || purpose.holdID <= 0 {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	var held bool
 	if err := db.QueryRow(ctx, activeUserHoldSQL, purpose.holdID, userID).Scan(&held); err != nil {
-		return 0, fmt.Errorf("%w: read the hold: %w", ErrSubjectFailed, err)
+		return objectids.UserID{}, fmt.Errorf("%w: read the hold: %w", ErrSubjectFailed, err)
 	}
 	if !held {
-		return 0, ErrSubjectNotFound
+		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	return userID, nil
 }

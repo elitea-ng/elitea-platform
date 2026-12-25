@@ -2,10 +2,7 @@ package conversations
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
-	"strconv"
-	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
@@ -26,34 +23,25 @@ func (h *Handler) WithMembershipNotifier(notifier notifications.MembershipNotifi
 	return h
 }
 
-// participantUserID is the user id of a `user` participant body, or 0.
-func participantUserID(entityName string, entityMeta map[string]any) int64 {
+// participantUserID is the user id of a `user` participant body, or the zero id.
+func participantUserID(entityName string, entityMeta map[string]any) objectids.UserID {
 	if entityName != "user" || entityMeta == nil {
-		return 0
+		return objectids.UserID{}
 	}
-	switch value := entityMeta["id"].(type) {
-	case float64:
-		if value > 0 && value == float64(int64(value)) {
-			return int64(value)
-		}
-	case int:
-		return int64(value)
-	case int64:
-		return value
-	case json.Number:
-		id, _ := value.Int64()
-		return id
-	case string:
-		id, _ := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
-		return id
-	}
-	return 0
+	id, _ := participantUser(entityMeta["id"])
+	return id
+}
+
+// participantUser reads the user id in the entity_meta of a `user` participant.
+func participantUser(raw any) (objectids.UserID, bool) {
+	text, _ := raw.(string)
+	return objectids.Param[objectids.UserID](text)
 }
 
 // existingUserParticipants is the set of user ids already in the
 // conversation, read before an add so a re-add tells nobody. Nil when no
 // notifier is attached or the request adds no user.
-func (h *Handler) existingUserParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) (map[int64]bool, bool) {
+func (h *Handler) existingUserParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) (map[objectids.UserID]bool, bool) {
 	if h.membership == nil {
 		return nil, false
 	}
@@ -61,7 +49,7 @@ func (h *Handler) existingUserParticipants(ctx context.Context, projectID, conve
 	for _, body := range bodies {
 		name, _ := body["entity_name"].(string)
 		meta, _ := body["entity_meta"].(map[string]any)
-		if participantUserID(name, meta) > 0 {
+		if participantUserID(name, meta).Valid() {
 			addsUser = true
 			break
 		}
@@ -75,9 +63,9 @@ func (h *Handler) existingUserParticipants(ctx context.Context, projectID, conve
 		slog.Warn("conversations: read participants before an add; no added notification", "err", err)
 		return nil, false
 	}
-	existing := make(map[int64]bool, len(participants))
+	existing := make(map[objectids.UserID]bool, len(participants))
 	for _, participant := range participants {
-		if id := participantUserID(participant.EntityName, participant.EntityMeta); id > 0 {
+		if id := participantUserID(participant.EntityName, participant.EntityMeta); id.Valid() {
 			existing[id] = true
 		}
 	}
@@ -86,7 +74,7 @@ func (h *Handler) existingUserParticipants(ctx context.Context, projectID, conve
 
 // notifyUsersAdded tells each user in userIDs, other than the actor, that
 // the actor added them to conv. Best effort.
-func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv Conversation, userIDs []int64) {
+func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv Conversation, userIDs []objectids.UserID) {
 	if h.membership == nil || len(userIDs) == 0 {
 		return
 	}
@@ -121,13 +109,13 @@ func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv C
 // notifyAddedParticipants tells the users a successful add made new
 // participants: user bodies whose id was not in existing.
 func (h *Handler) notifyAddedParticipants(
-	ctx context.Context, projectID, conversationID string, bodies []map[string]any, existing map[int64]bool,
+	ctx context.Context, projectID, conversationID string, bodies []map[string]any, existing map[objectids.UserID]bool,
 ) {
-	added := make([]int64, 0, len(bodies))
+	added := make([]objectids.UserID, 0, len(bodies))
 	for _, body := range bodies {
 		name, _ := body["entity_name"].(string)
 		meta, _ := body["entity_meta"].(map[string]any)
-		if id := participantUserID(name, meta); id > 0 && !existing[id] {
+		if id := participantUserID(name, meta); id.Valid() && !existing[id] {
 			added = append(added, id)
 		}
 	}
@@ -145,9 +133,9 @@ func (h *Handler) notifyAddedParticipants(
 // notifyCreatedParticipants tells the users a new conversation was created
 // with, other than its creator.
 func (h *Handler) notifyCreatedParticipants(ctx context.Context, projectID string, conv Conversation, participants []Participant) {
-	added := make([]int64, 0, len(participants))
+	added := make([]objectids.UserID, 0, len(participants))
 	for _, participant := range participants {
-		if id := participantUserID(participant.EntityName, participant.EntityMeta); id > 0 {
+		if id := participantUserID(participant.EntityName, participant.EntityMeta); id.Valid() {
 			added = append(added, id)
 		}
 	}
