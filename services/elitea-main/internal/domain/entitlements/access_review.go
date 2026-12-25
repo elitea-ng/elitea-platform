@@ -66,18 +66,18 @@ type RoleHolder struct {
 
 // RoleChange is one row of the grant history (elitea_auth.admin_role_grants).
 type RoleChange struct {
-	ID          int64             `json:"id"`
-	OccurredAt  time.Time         `json:"occurred_at"`
-	UserID      objectids.UserID  `json:"user_id"`
-	UserName    *string           `json:"user_name"`
-	UserEmail   *string           `json:"user_email"`
-	RoleName    string            `json:"role_name"`
-	RoleMode    string            `json:"role_mode"`
-	Action      string            `json:"action"`
-	ActorUserID *objectids.UserID `json:"actor_user_id"`
-	ActorEmail  *string           `json:"actor_email"`
-	Source      string            `json:"source"`
-	SourceRef   *string           `json:"source_ref"`
+	ID          objectids.ObjectID `json:"id"`
+	OccurredAt  time.Time          `json:"occurred_at"`
+	UserID      objectids.UserID   `json:"user_id"`
+	UserName    *string            `json:"user_name"`
+	UserEmail   *string            `json:"user_email"`
+	RoleName    string             `json:"role_name"`
+	RoleMode    string             `json:"role_mode"`
+	Action      string             `json:"action"`
+	ActorUserID *objectids.UserID  `json:"actor_user_id"`
+	ActorEmail  *string            `json:"actor_email"`
+	Source      string             `json:"source"`
+	SourceRef   *string            `json:"source_ref"`
 }
 
 // AdminToken is one personal access token with administration access, now.
@@ -152,7 +152,7 @@ func (h RoleHolder) Record() []string {
 // Record renders the row in AccessReviewHeaders order.
 func (c RoleChange) Record() []string {
 	return []string{
-		strconv.FormatInt(c.ID, 10), c.OccurredAt.UTC().Format(time.RFC3339Nano),
+		c.ID.String(), c.OccurredAt.UTC().Format(time.RFC3339Nano),
 		c.UserID.String(), textCell(c.UserName), textCell(c.UserEmail),
 		formulaSafe(c.RoleName), c.RoleMode, c.Action,
 		idCell(c.ActorUserID), textCell(c.ActorEmail), c.Source, textCell(c.SourceRef),

@@ -352,15 +352,15 @@ WHERE role.mode = $1 AND role.name = $2`, adminaccess.ModeAdministration, role).
 
 // historyRowID is the id of the history row the change just wrote, in this
 // transaction (under the role-writes lock, so it is the newest of its kind).
-func historyRowID(ctx context.Context, q pgx.Tx, userID objectids.UserID, role, action string) (int64, error) {
-	var id int64
+func historyRowID(ctx context.Context, q pgx.Tx, userID objectids.UserID, role, action string) (objectids.ObjectID, error) {
+	var id objectids.ObjectID
 	err := q.QueryRow(ctx, `
 SELECT id FROM elitea_auth.admin_role_grants
 WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4 AND source = $5
 ORDER BY seq DESC LIMIT 1`,
 		userID, adminaccess.ModeAdministration, role, action, rolegrants.SourceOperator).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("read the history row: %w", err)
+		return id, fmt.Errorf("read the history row: %w", err)
 	}
 	return id, nil
 }

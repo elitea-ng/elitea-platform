@@ -107,7 +107,7 @@
   {"scope": "shared", "table": "elitea_auth.admin_provisional_grants", "column": "project_role_id", "type": "bigint", "object": "project_role", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "shared", "table": "elitea_auth.admin_provisional_grants", "column": "user_id", "type": "bigint", "object": "user", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "shared", "table": "elitea_auth.admin_role_grants", "column": "actor_user_id", "type": "integer", "object": "user", "decision": "moves", "on_deleted": "set-empty"},
-  {"scope": "shared", "table": "elitea_auth.admin_role_grants", "column": "id", "type": "bigint", "object": "not an object", "decision": "stays", "on_deleted": "none", "internal": "a journal row: it is read in order and nothing quotes its number"},
+  {"scope": "shared", "table": "elitea_auth.admin_role_grants", "column": "id", "type": "bigint", "object": "role_grant", "decision": "moves", "on_deleted": "none"},
   {"scope": "shared", "table": "elitea_auth.admin_role_grants", "column": "user_id", "type": "integer", "object": "user", "decision": "moves", "on_deleted": "set-empty"},
   {"scope": "shared", "table": "elitea_auth.admin_role_seeds", "column": "role_id", "type": "integer", "object": "role", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "shared", "table": "elitea_auth.admin_role_seeds", "column": "seeded_by", "type": "text", "object": "user", "decision": "moves", "on_deleted": "set-empty", "note": "A text that can hold \"user:<number>\" (the actor of a change)."},

@@ -421,7 +421,8 @@ type EliteaAuthAdminElevation struct {
 }
 
 type EliteaAuthAdminRoleGrant struct {
-	ID          int64              `db:"id" json:"id"`
+	ID          objectids.ObjectID `db:"id" json:"id"`
+	Seq         int64              `db:"seq" json:"seq"`
 	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
 	RoleName    string             `db:"role_name" json:"role_name"`
 	RoleMode    string             `db:"role_mode" json:"role_mode"`

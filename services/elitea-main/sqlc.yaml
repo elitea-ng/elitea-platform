@@ -53,6 +53,8 @@ sql:
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "UserID" }
           - column: "elitea_auth.admin_role_grants.actor_user_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "UserID", pointer: true }
+          - column: "elitea_auth.admin_role_grants.id"
+            go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "ObjectID" }
           - column: "elitea_auth.admin_role_grants.user_id"
             go_type: { import: "github.com/elitea-ng/elitea-platform/libs/go/objectids", package: "objectids", type: "UserID" }
           - column: "elitea_auth.mcp_oauth_clients.actor_id"

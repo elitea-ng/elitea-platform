@@ -471,6 +471,8 @@ type Querier interface {
 	// handler passes 'infinity' for the first page), and `from_time`/`to_time`
 	// bound the period (from inclusive, to exclusive; -infinity and infinity when
 	// open). Each count takes the same filters without the position.
+	// A role grant has a GUID; the rows of one instant are in the order they were
+	// written (seq). No before_id takes every row of the instant.
 	ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error)
 	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]objectids.ProjectID, error)
 	ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error)

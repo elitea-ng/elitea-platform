@@ -96,9 +96,9 @@ func (h historyHarness) read(t *testing.T, router http.Handler, user auth.User, 
 }
 
 // grantAt writes one history row with its time, as the writer's columns do.
-func (h historyHarness) grantAt(t *testing.T, user objectids.UserID, role string, at time.Time) int64 {
+func (h historyHarness) grantAt(t *testing.T, user objectids.UserID, role string, at time.Time) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := h.pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.admin_role_grants (user_id, role_name, role_mode, action, actor_user_id, occurred_at, source)
 VALUES ($1, $2, 'administration', 'granted', $3, $4, 'console') RETURNING id`,
@@ -255,7 +255,7 @@ INSERT INTO public.auth_core__role_permission (role_id, permission) SELECT id, '
 }
 
 // The keyset pages the union of the three sources: entries at one instant are
-// served once each, in the order of the sources and then by id, and offset
+// served once each, in the order of the sources and then newest first, and offset
 // paging answers the same list.
 func TestTheHistoryPagesTheUnionByTimeAndId(t *testing.T) {
 	h := newHistoryHarness(t)
@@ -281,12 +281,12 @@ VALUES ($1, $2, 'approved', 'other', 'tie', $1, $3, 60) RETURNING id`, h.holder,
 
 	want := []string{
 		fmt.Sprintf("central_override %d", newest),
-		fmt.Sprintf("role_grant %d", second),
-		fmt.Sprintf("role_grant %d", first),
+		fmt.Sprintf("role_grant %q", second.String()),
+		fmt.Sprintf("role_grant %q", first.String()),
 		fmt.Sprintf("elevation %q", elevation.String()),
 		fmt.Sprintf("central_override %d", high),
 		fmt.Sprintf("central_override %d", low),
-		fmt.Sprintf("role_grant %d", oldest),
+		fmt.Sprintf("role_grant %q", oldest.String()),
 	}
 	period := url.Values{
 		"from": {older.Format(time.RFC3339Nano)},

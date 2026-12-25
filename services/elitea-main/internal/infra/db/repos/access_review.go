@@ -67,7 +67,7 @@ LEFT JOIN LATERAL (
     FROM elitea_auth.admin_role_grants AS grant_row
     WHERE grant_row.user_id = assignment.user_id AND grant_row.role_name = role.name
       AND grant_row.role_mode = role.mode AND grant_row.action = 'granted'
-    ORDER BY grant_row.occurred_at DESC, grant_row.id DESC
+    ORDER BY grant_row.occurred_at DESC, grant_row.seq DESC
     LIMIT 1) AS latest ON true
 LEFT JOIN public.auth_core__user AS actor ON actor.id = latest.actor_user_id
 ORDER BY account.seq, role.name`
@@ -81,7 +81,7 @@ FROM elitea_auth.admin_role_grants AS grant_row
 LEFT JOIN public.auth_core__user AS account ON account.id = grant_row.user_id
 LEFT JOIN public.auth_core__user AS actor ON actor.id = grant_row.actor_user_id
 WHERE grant_row.occurred_at >= $1 AND grant_row.occurred_at < $2
-ORDER BY grant_row.occurred_at, grant_row.id`
+ORDER BY grant_row.occurred_at, grant_row.seq`
 
 // A row with uuid NULL is a native device session anchor, not a personal
 // access token (shared 0265), as in the Access listing.

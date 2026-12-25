@@ -22,6 +22,7 @@ const (
 	KindIdentityProvider    = "identity_provider"
 	KindNativeAuthorization = "native_authorization"
 	KindLegalHold           = "legal_hold"
+	KindRoleGrant           = "role_grant"
 )
 
 // The releases, the governance objects and the Marketplace, story #4682. A
@@ -136,6 +137,7 @@ var kindTable = []KindSpec{
 	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
 	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
 	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
+	{Name: KindRoleGrant, Global: true, Table: "elitea_auth.admin_role_grants", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 
 	// Story #4682. The code reads these tables in the order of their numbers (the
 	// latest release, the current gate, the newest listing), so the numbers stay

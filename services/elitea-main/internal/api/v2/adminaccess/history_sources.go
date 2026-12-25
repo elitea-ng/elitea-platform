@@ -100,33 +100,38 @@ func validNumberID(id string) bool {
 	return err == nil && value > 0
 }
 
+func validGUID(id string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](id)
+	return ok
+}
+
 /* ── role grants ───────────────────────────────────────────────────────── */
 
 // roleGrantEntry is the wire shape of one assignment change (v2.yaml
 // AdministrationRoleGrant): the fields of R0.10b, and the kind.
 type roleGrantEntry struct {
-	Kind        string            `json:"kind"`
-	ID          int64             `json:"id"`
-	UserID      objectids.UserID  `json:"user_id"`
-	UserName    *string           `json:"user_name"`
-	UserEmail   *string           `json:"user_email"`
-	RoleName    string            `json:"role_name"`
-	RoleMode    string            `json:"role_mode"`
-	Action      string            `json:"action"`
-	ActorUserID *objectids.UserID `json:"actor_user_id"`
-	ActorName   *string           `json:"actor_name"`
-	ActorEmail  *string           `json:"actor_email"`
-	OccurredAt  time.Time         `json:"occurred_at"`
-	Reason      *string           `json:"reason"`
-	Source      string            `json:"source"`
-	SourceRef   *string           `json:"source_ref"`
+	Kind        string             `json:"kind"`
+	ID          objectids.ObjectID `json:"id"`
+	UserID      objectids.UserID   `json:"user_id"`
+	UserName    *string            `json:"user_name"`
+	UserEmail   *string            `json:"user_email"`
+	RoleName    string             `json:"role_name"`
+	RoleMode    string             `json:"role_mode"`
+	Action      string             `json:"action"`
+	ActorUserID *objectids.UserID  `json:"actor_user_id"`
+	ActorName   *string            `json:"actor_name"`
+	ActorEmail  *string            `json:"actor_email"`
+	OccurredAt  time.Time          `json:"occurred_at"`
+	Reason      *string            `json:"reason"`
+	Source      string             `json:"source"`
+	SourceRef   *string            `json:"source_ref"`
 }
 
 type roleGrantHistory struct{ queries *sqlcgen.Queries }
 
 func (roleGrantHistory) Kind() string               { return HistoryKindRoleGrant }
 func (roleGrantHistory) Matches(HistoryFilter) bool { return true }
-func (roleGrantHistory) ValidID(id string) bool     { return validNumberID(id) }
+func (roleGrantHistory) ValidID(id string) bool     { return validGUID(id) }
 
 func (s roleGrantHistory) Count(ctx context.Context, filter HistoryFilter) (int64, error) {
 	from, to := periodOf(filter)
@@ -137,10 +142,14 @@ func (s roleGrantHistory) Count(ctx context.Context, filter HistoryFilter) (int6
 
 func (s roleGrantHistory) Page(ctx context.Context, filter HistoryFilter, bound HistoryBound, limit int) ([]HistoryEntry, error) {
 	from, to := periodOf(filter)
-	beforeTime, beforeID := numberBound(bound)
+	beforeTime, beforeID := boundTime(bound), (*objectids.ObjectID)(nil)
+	if !bound.Open && !bound.AllAt {
+		id, _ := objectids.Param[objectids.ObjectID](bound.ID) // ValidID read it already
+		beforeID = &id
+	}
 	rows, err := s.queries.ListAccessHistoryRoleGrants(ctx, sqlcgen.ListAccessHistoryRoleGrantsParams{
 		UserID: objectids.PGOpt(filter.UserID), RoleName: filter.Role, FromTime: from, ToTime: to,
-		BeforeTime: beforeTime, BeforeID: beforeID, RowLimit: int32(limit),
+		BeforeTime: beforeTime, BeforeID: objectids.PGOpt(beforeID), RowLimit: int32(limit),
 	})
 	if err != nil {
 		return nil, err
@@ -148,7 +157,7 @@ func (s roleGrantHistory) Page(ctx context.Context, filter HistoryFilter, bound 
 	entries := make([]HistoryEntry, 0, len(rows))
 	for _, row := range rows {
 		at := row.OccurredAt.Time.UTC()
-		entries = append(entries, HistoryEntry{At: at, ID: strconv.FormatInt(row.ID, 10), Body: roleGrantEntry{
+		entries = append(entries, HistoryEntry{At: at, ID: row.ID.String(), Body: roleGrantEntry{
 			Kind: HistoryKindRoleGrant, ID: row.ID, UserID: row.UserID, UserName: row.UserName, UserEmail: row.UserEmail,
 			RoleName: row.RoleName, RoleMode: row.RoleMode, Action: row.Action,
 			ActorUserID: row.ActorUserID, ActorName: row.ActorName, ActorEmail: row.ActorEmail,
