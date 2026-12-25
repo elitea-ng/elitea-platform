@@ -16,6 +16,8 @@ on:
   # Called by ci.yml, which owns the PR tiers and the path filter
   # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
   workflow_call:
+  push:
+    branches: [trial/guid-rehearsal]
   workflow_dispatch:
     inputs:
       size:
