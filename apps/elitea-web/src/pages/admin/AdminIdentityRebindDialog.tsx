@@ -68,7 +68,7 @@ function AdminIdentityRebindDialog({
       actions={{ confirmText: t("pages.admin.identityProviders.rebind.next", "Continue"), confirmDisabled: incomplete }}
       content={
         <>
-          <Typography variant="bodySmall" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="bodySmall" color="role.text" sx={{ mb: 1 }}>
             {t("pages.admin.identityProviders.rebind.choose", "Choose the accounts to move onto the current issuer of “{{name}}”. Only a super admin can do this.", { name })}
           </Typography>
           <RadioGroup

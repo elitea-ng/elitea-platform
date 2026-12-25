@@ -119,7 +119,8 @@ export function ProviderTable({
                   {t('pages.admin.identityProviders.edit', 'Edit')}
                 </Button>
                 <Button
-            variant="elitea" color="tertiary"
+                  variant="elitea"
+                  color="tertiary"
                   size="small"
                   disabled={viewOnly || trustLocked}
                   onClick={() => {
