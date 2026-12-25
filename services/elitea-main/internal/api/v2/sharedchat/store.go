@@ -22,7 +22,7 @@ var ErrNoLink = errors.New("sharedchat: no such link")
 // were stored in a recoverable form, which is exactly what
 // migrations/shared/0100 refuses to do.
 type Link struct {
-	ID              int64                 `json:"id"`
+	ID              objectids.ObjectID    `json:"id"`
 	Scope           string                `json:"scope"`
 	HasPassword     bool                  `json:"has_password"`
 	MessageGroupIDs []objectids.MessageID `json:"message_group_ids,omitempty"`
@@ -65,7 +65,7 @@ type CreateInput struct {
 // handler's (it owns the timing-equalisation strategy, which a Store cannot).
 // Nothing about the conversation's CONTENT is in here.
 type Resolved struct {
-	ID              int64
+	ID              objectids.ObjectID
 	ProjectID       string
 	ConversationID  objectids.ConversationID
 	Scope           string

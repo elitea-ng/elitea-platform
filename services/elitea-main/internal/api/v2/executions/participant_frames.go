@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 )
@@ -77,7 +76,7 @@ type derivedState struct {
 // participantStates is the last state and activity written per
 // participant on one stream. The zero value is ready.
 type participantStates struct {
-	last map[int64]derivedState
+	last map[objectids.ParticipantID]derivedState
 }
 
 type participantFrameFields struct {
@@ -102,13 +101,13 @@ type participantFrameFields struct {
 // stamp returns the event as it is served and the state frame to write
 // after it, if the participant's state changed.
 func (s *participantStates) stamp(event DurableEvent) (DurableEvent, *DurableEvent) {
-	if event.Participant == nil || event.Participant.ID <= 0 {
+	if event.Participant == nil || event.Participant.ID.IsZero() {
 		return event, nil
 	}
 	participant := *event.Participant
 	addressedTo := participant.AddressedTo
 	if addressedTo == nil {
-		addressedTo = []int64{}
+		addressedTo = []objectids.ParticipantID{}
 	}
 	var fields participantFrameFields
 	if event.Type == nodeEventType {
@@ -129,7 +128,7 @@ func (s *participantStates) stamp(event DurableEvent) (DurableEvent, *DurableEve
 		return event, nil
 	}
 	if s.last == nil {
-		s.last = make(map[int64]derivedState, 1)
+		s.last = make(map[objectids.ParticipantID]derivedState, 1)
 	}
 	next := derivedState{state: state, activity: activity}
 	if s.last[participant.ID] == next {
@@ -273,8 +272,9 @@ func appendParticipantKeys(data json.RawMessage, participantID objectids.Partici
 	if len(body) > 0 {
 		out = append(out, ',')
 	}
-	out = append(out, `"participant_id":`...)
-	out = strconv.AppendInt(out, participantID, 10)
+	out = append(out, `"participant_id":"`...)
+	out = append(out, participantID.String()...)
+	out = append(out, '"')
 	out = append(out, `,"addressed_to":`...)
 	out = append(out, addressed...)
 	out = append(out, '}')

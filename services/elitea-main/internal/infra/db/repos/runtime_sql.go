@@ -95,14 +95,14 @@ func (e pgxExecutor) GetCurrentAgentTraceBinding(
 func (e pgxExecutor) LockCurrentAgentResponseForTerminal(
 	ctx context.Context,
 	arg sqlcgen.LockCurrentAgentResponseForTerminalParams,
-) (int32, error) {
+) (objectids.MessageID, error) {
 	return sqlcgen.New(e.queryer).LockCurrentAgentResponseForTerminal(ctx, arg)
 }
 
 func (e pgxExecutor) InsertCurrentAgentTextItem(
 	ctx context.Context,
 	messageGroupID objectids.MessageID,
-) (int32, error) {
+) (objectids.ObjectID, error) {
 	return sqlcgen.New(e.queryer).InsertCurrentAgentTextItem(ctx, objectids.PG(messageGroupID))
 }
 
@@ -141,10 +141,10 @@ WITH item AS (
         'attachment_message',
         $6::integer,
         '{}'::jsonb,
-        $7::integer,
+        $7::uuid,
         now()
     )
-    ON CONFLICT (uuid) DO NOTHING
+    ON CONFLICT (id) DO NOTHING
     RETURNING id
 )
 INSERT INTO chat_messages_attachment (id, name, bucket, attachment_type, content)
@@ -375,7 +375,7 @@ func (e pgxExecutor) ProjectCurrentAgentStop(
 func (e pgxExecutor) ProjectGovernedContinuationRefusal(
 	ctx context.Context,
 	arg sqlcgen.ProjectGovernedContinuationRefusalParams,
-) (int32, error) {
+) (objectids.MessageID, error) {
 	return sqlcgen.New(e.queryer).ProjectGovernedContinuationRefusal(ctx, arg)
 }
 

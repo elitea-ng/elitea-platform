@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -395,7 +393,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
 	projectID, projectIDValid := currentAgentDatabaseID(request.ProjectID)
-	targetParticipantID, targetParticipantIDValid := currentParticipantNumber(request.TargetParticipantID)
+	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(request.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return agentexecutionapp.CurrentApplicationTarget{}, agentexecutionapp.ErrInvalidCurrentAgentStart
 	}
@@ -447,7 +445,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					ctx,
 					sqlcgen.ResolveCurrentApplicationTurnParams{
 						ActorUserID:         objectids.PG(request.ActorUserID),
-						TargetParticipantID: targetParticipantID,
+						TargetParticipantID: objectids.PG(targetParticipantID),
 						QuestionID:          questionID,
 						ConversationID:      conversationUUID,
 						ProjectID:           objectids.PG(projectID),
@@ -1003,14 +1001,14 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				row, queryErr := queries.ResolveCurrentAdhocTurn(
 					ctx,
 					sqlcgen.ResolveCurrentAdhocTurnParams{
-						ActorUserID: objectids.PG(request.ActorUserID), TargetParticipantID: int32(request.TargetParticipantID),
+						ActorUserID: objectids.PG(request.ActorUserID), TargetParticipantID: objectids.PG(request.TargetParticipantID),
 						ProjectID: objectids.PG(projectID), QuestionID: questionID, ConversationID: conversationUUID,
 					},
 				)
 				if errors.Is(queryErr, pgx.ErrNoRows) {
 					return diagnoseAdhocNoRow(
 						ctx, tx, objectids.PG(conversationUUID), request.ActorUserID,
-						int32(request.TargetParticipantID), projectID, questionID,
+						request.TargetParticipantID, projectID, questionID,
 					)
 				}
 				if queryErr != nil {
@@ -1025,7 +1023,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 				}
 				conversationMeta := json.RawMessage(row.ConversationMetaJson)
 				if row.TargetParticipantID.IsZero() ||
-					(request.TargetParticipantID.Valid() && int64(row.TargetParticipantID) != request.TargetParticipantID) ||
+					(request.TargetParticipantID.Valid() && row.TargetParticipantID != request.TargetParticipantID) ||
 					!json.Valid(llmSettings) || !json.Valid(tools) || !json.Valid(chatHistory) ||
 					!json.Valid(conversationMeta) {
 					return agentexecutionapp.UnsupportedStartRefused(agentexecutionapp.RefusalTargetInvalid)
@@ -1045,7 +1043,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentAdhoc(
 					return fmt.Errorf("validate current ad-hoc application nesting: %w", queryErr)
 				}
 				target = agentexecutionapp.CurrentAdhocTarget{
-					TargetParticipantID: int64(row.TargetParticipantID),
+					TargetParticipantID: row.TargetParticipantID,
 					LLMSettings:         llmSettings, Instructions: row.Instructions,
 					Tools: tools, ChatHistory: chatHistory, ChatHistoryRefs: historyRefs, ConversationMeta: conversationMeta,
 					ParticipantJoinedAt: row.ParticipantJoinedAt,
@@ -1141,8 +1139,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentRegeneration(
 			target = agentexecutionapp.CurrentRegenerationTarget{
 				Kind:                agentexecutionapp.CurrentRegenerationKind(row.RegenerationKind),
 				ConversationUUID:    row.ConversationID.String(),
-				TargetParticipantID: int64(row.TargetParticipantID),
-				QuestionID:          uuid.UUID(row.QuestionID.Bytes).String(), UserInput: row.UserInput,
+				TargetParticipantID: row.TargetParticipantID,
+				QuestionID:          row.QuestionID.String(), UserInput: row.UserInput,
 				QuestionIsOwn: row.QuestionIsOwn, ThreadID: row.ThreadID,
 			}
 			if err := target.Validate(); err != nil {
@@ -1206,7 +1204,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 					if err != nil {
 						return err
 					}
-					target = agentexecutionapp.CurrentContinuationTarget{ContinuationKind: agentexecutionapp.CurrentContinuationStatic, Kind: agentexecutionapp.CurrentRegenerationApplication, TargetParticipantID: int64(row.TargetParticipantID), QuestionID: uuid.UUID(row.QuestionID.Bytes).String(), UserInput: row.UserInput, ThreadID: row.ThreadID, ExecutionGeneration: row.ExecutionGeneration, PipelineStaticTools: tools}
+					target = agentexecutionapp.CurrentContinuationTarget{ContinuationKind: agentexecutionapp.CurrentContinuationStatic, Kind: agentexecutionapp.CurrentRegenerationApplication, TargetParticipantID: row.TargetParticipantID, QuestionID: row.QuestionID.String(), UserInput: row.UserInput, ThreadID: row.ThreadID, ExecutionGeneration: row.ExecutionGeneration, PipelineStaticTools: tools}
 					if row.ConversationID.String() != request.ConversationUUID || target.Validate() != nil {
 						return agentexecutionapp.ErrUnsupportedCurrentAgentStart
 					}
@@ -1231,7 +1229,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 				}
 				target = agentexecutionapp.CurrentContinuationTarget{
 					ContinuationKind: agentexecutionapp.CurrentContinuationStatic, Kind: agentexecutionapp.CurrentRegenerationApplication,
-					TargetParticipantID: int64(row.TargetParticipantID), QuestionID: uuid.UUID(row.QuestionID.Bytes).String(),
+					TargetParticipantID: row.TargetParticipantID, QuestionID: row.QuestionID.String(),
 					UserInput: row.UserInput, ThreadID: row.ThreadID, ExecutionGeneration: row.ExecutionGeneration, PipelineStaticPause: pause,
 				}
 				if row.ConversationID.String() != request.ConversationUUID || target.Validate() != nil {
@@ -1260,8 +1258,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 				target = agentexecutionapp.CurrentContinuationTarget{
 					ContinuationKind:    agentexecutionapp.CurrentContinuationOutputLimit,
 					Kind:                agentexecutionapp.CurrentRegenerationKind(row.ContinuationKind),
-					TargetParticipantID: int64(row.TargetParticipantID),
-					QuestionID:          uuid.UUID(row.QuestionID.Bytes).String(),
+					TargetParticipantID: row.TargetParticipantID,
+					QuestionID:          row.QuestionID.String(),
 					UserInput:           row.UserInput,
 					ThreadID:            row.ThreadID,
 					ExecutionGeneration: row.ExecutionGeneration,
@@ -1327,8 +1325,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 				target = agentexecutionapp.CurrentContinuationTarget{
 					ContinuationKind:      agentexecutionapp.CurrentContinuationAuthorization,
 					Kind:                  agentexecutionapp.CurrentRegenerationKind(row.ContinuationKind),
-					TargetParticipantID:   int64(row.TargetParticipantID),
-					QuestionID:            uuid.UUID(row.QuestionID.Bytes).String(),
+					TargetParticipantID:   row.TargetParticipantID,
+					QuestionID:            row.QuestionID.String(),
 					UserInput:             row.UserInput,
 					ThreadID:              row.ThreadID,
 					ExecutionGeneration:   row.ExecutionGeneration,
@@ -1392,8 +1390,8 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentContinuation(
 			target = agentexecutionapp.CurrentContinuationTarget{
 				ContinuationKind:    agentexecutionapp.CurrentContinuationHITL,
 				Kind:                agentexecutionapp.CurrentRegenerationKind(row.ContinuationKind),
-				TargetParticipantID: int64(row.TargetParticipantID),
-				QuestionID:          uuid.UUID(row.QuestionID.Bytes).String(), UserInput: row.UserInput,
+				TargetParticipantID: row.TargetParticipantID,
+				QuestionID:          row.QuestionID.String(), UserInput: row.UserInput,
 				ThreadID: row.ThreadID, ExecutionGeneration: row.ExecutionGeneration,
 				InterruptID:      interrupt.InterruptID,
 				AvailableActions: append([]string(nil), interrupt.AvailableActions...),

@@ -101,7 +101,7 @@ WHERE uuid = ANY($1::uuid[])`, schema), messageIDs, string(mark)); err != nil {
 // the run stopped at its step limit under an unattended grant, removed when
 // it did not (an output-limit continuation reuses the response). The
 // after-settle hook reads it to start the continuation.
-func markStepLimitReached(ctx context.Context, tx sqlExecutor, messageGroupID int64, reached bool) error {
+func markStepLimitReached(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, reached bool) error {
 	statement := `
 UPDATE chat_message_group
 SET meta = meta - 'step_limit_reached'

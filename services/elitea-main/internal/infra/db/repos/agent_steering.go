@@ -415,7 +415,7 @@ LIMIT 64`, target.ProjectID, target.ResponseMessageID, target.ActorUserID, targe
 // lockOwnSteering locks one message of its author, with its execution's state.
 // A claimed message is in the worker's hands: it reads as pending but cannot
 // be edited, and it can be removed only after its turn ended.
-func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, int64, error) {
+func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, objectids.MessageID, error) {
 	var executionID string
 	var generation int64
 	var responseGroupID objectids.MessageID
@@ -434,10 +434,10 @@ FOR UPDATE OF message`, steeringID, target.ProjectID, target.ResponseMessageID, 
 		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.TargetCallID, &message.Content,
 		&state, &message.Revision, &message.QueueOrder, &message.CreatedAt, &message.UpdatedAt, &injectedAt, &message.MessageID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return agentexecutionapp.SteeringMessage{}, "", 0, 0, agentexecutionapp.ErrSteeringNotFound
+		return agentexecutionapp.SteeringMessage{}, "", 0, objectids.MessageID{}, agentexecutionapp.ErrSteeringNotFound
 	}
 	if err != nil {
-		return agentexecutionapp.SteeringMessage{}, "", 0, 0, fmt.Errorf("lock steering message: %w", err)
+		return agentexecutionapp.SteeringMessage{}, "", 0, objectids.MessageID{}, fmt.Errorf("lock steering message: %w", err)
 	}
 	message.State = agentexecutionapp.SteeringState(state)
 	if stored == "claimed" && message.State == agentexecutionapp.SteeringPending {
@@ -984,7 +984,7 @@ WHERE steering_id = $1::uuid AND state = 'claimed'`, item.id); dropErr != nil {
 
 // validateSteeringChildTarget enforces fail-closed authorization and lifecycle
 // checks for child-targeted steering inside the same transaction as queuing.
-func validateSteeringChildTarget(ctx context.Context, tx sqlExecutor, responseGroupID int64, targetCallID string) error {
+func validateSteeringChildTarget(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, targetCallID string) error {
 	// 1. Check ephemeral subagent lanes (spawn_agent).
 	var laneStatus, parentCallID string
 	err := tx.QueryRow(ctx, `
@@ -1071,7 +1071,7 @@ LIMIT 1`, responseGroupID, targetCallID).Scan(&running, &toolkitType, &agentType
 	return nil
 }
 
-func traceCallHasPipelineAncestor(ctx context.Context, tx sqlExecutor, responseGroupID int64, callID string) (bool, error) {
+func traceCallHasPipelineAncestor(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, callID string) (bool, error) {
 	var isPipeline bool
 	err := tx.QueryRow(ctx, `
 SELECT EXISTS (
@@ -1103,8 +1103,8 @@ SELECT EXISTS (
 	return isPipeline, nil
 }
 
-func attachSteeringChildHierarchy(ctx context.Context, tx sqlExecutor, responseGroupID int64, message *agentexecutionapp.SteeringMessage) {
-	if message == nil || message.TargetCallID == "" || responseGroupID <= 0 {
+func attachSteeringChildHierarchy(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, message *agentexecutionapp.SteeringMessage) {
+	if message == nil || message.TargetCallID == "" || responseGroupID.IsZero() {
 		return
 	}
 	var laneName string
@@ -1125,7 +1125,7 @@ SELECT COALESCE(tool_name, ''),
        COALESCE(attrs -> 'metadata' -> 'parent_agent_path', '[]'::jsonb)
 FROM chat_message_trace_step
 WHERE message_group_id = $1 AND kind = 'tool_call' AND run_id = $2
-ORDER BY id DESC
+ORDER BY seq DESC
 LIMIT 1`, responseGroupID, message.TargetCallID).Scan(&toolName, &originalName, &pathRaw); err == nil {
 		name := originalName
 		if name == "" {

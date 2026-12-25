@@ -1045,9 +1045,7 @@ func resetCurrentAgentResponse(
 	if err != nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	// Narrow every id explicitly. int64->int32 truncates silently, and these
-	// address rows — see narrowRowID.
-	targetParticipantID, ok := narrowRowID(turn.TargetParticipantID)
+	targetParticipantID, ok := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1076,7 +1074,7 @@ func resetCurrentAgentResponse(
 	row, err := queries.ResetCurrentAgentResponse(
 		ctx,
 		sqlcgen.ResetCurrentAgentResponseParams{
-			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: targetParticipantID,
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: objectids.PG(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, RegenerationKind: string(turn.Kind),
 			ApplicationID:        turn.ApplicationID,
@@ -1091,7 +1089,7 @@ func resetCurrentAgentResponse(
 	if err != nil {
 		return fmt.Errorf("reset current agent response: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return errors.New("current agent regeneration returned an invalid response binding")
 	}
 	// The answer is replaced in its message group, so the text kept from the
@@ -1241,7 +1239,7 @@ func resumeCurrentAgentHITLRow(
 		return sqlcgen.ResumeCurrentAgentHITLRow{}, err
 	}
 	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
-	targetParticipantID, targetParticipantIDValid := currentParticipantNumber(turn.TargetParticipantID)
+	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return fail(executionapp.ErrInvalidAdmission)
 	}
@@ -1270,7 +1268,7 @@ func resumeCurrentAgentHITLRow(
 	row, err := queries.ResumeCurrentAgentHITL(
 		ctx,
 		sqlcgen.ResumeCurrentAgentHITLParams{
-			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: objectids.PG(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1285,7 +1283,7 @@ func resumeCurrentAgentHITLRow(
 	if err != nil {
 		return fail(fmt.Errorf("resume current agent HITL: %w", err))
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return fail(errors.New("current agent continuation returned an invalid response binding"))
 	}
 	if err := segmentCurrentPipelineHITL(ctx, queries, executionID, turn, row); err != nil {
@@ -1301,7 +1299,7 @@ func resumeCurrentAgentOutputLimit(
 	turn agentexecutionapp.CurrentContinueTurn,
 ) error {
 	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
-	targetParticipantID, targetParticipantIDValid := currentParticipantNumber(turn.TargetParticipantID)
+	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1330,7 +1328,7 @@ func resumeCurrentAgentOutputLimit(
 	row, err := queries.ResumeCurrentAgentOutputLimit(
 		ctx,
 		sqlcgen.ResumeCurrentAgentOutputLimitParams{
-			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: objectids.PG(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1345,7 +1343,7 @@ func resumeCurrentAgentOutputLimit(
 	if err != nil {
 		return fmt.Errorf("resume current agent output-limit continuation: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return errors.New("current agent output-limit continuation returned an invalid response binding")
 	}
 	return nil
@@ -1358,7 +1356,7 @@ func resumeCurrentAgentAuthorization(
 	turn agentexecutionapp.CurrentContinueTurn,
 ) error {
 	projectID, projectIDValid := currentAgentDatabaseID(turn.ProjectID)
-	targetParticipantID, targetParticipantIDValid := currentParticipantNumber(turn.TargetParticipantID)
+	targetParticipantID, targetParticipantIDValid := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !projectIDValid || !targetParticipantIDValid {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1387,7 +1385,7 @@ func resumeCurrentAgentAuthorization(
 	row, err := queries.ResumeCurrentAgentAuthorization(
 		ctx,
 		sqlcgen.ResumeCurrentAgentAuthorizationParams{
-			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: int32(targetParticipantID),
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: objectids.PG(targetParticipantID),
 			ConversationID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: responseMessageID, ContinuationKind: string(turn.Kind),
 			ApplicationID: applicationKey, ApplicationVersionID: versionKey,
@@ -1402,7 +1400,7 @@ func resumeCurrentAgentAuthorization(
 	if err != nil {
 		return fmt.Errorf("resume current agent authorization: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return errors.New("current agent authorization continuation returned an invalid response binding")
 	}
 	return nil
@@ -1434,10 +1432,7 @@ func insertCurrentApplicationTurn(
 	if err != nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	// Same narrowing discipline as the reset path: these ids address rows and
-	// int64->int32 truncates silently. CodeQL flagged only the reset call site,
-	// but the exposure is identical here.
-	targetParticipantID, ok := narrowRowID(turn.TargetParticipantID)
+	targetParticipantID, ok := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1460,13 +1455,13 @@ func insertCurrentApplicationTurn(
 	row, err := queries.InsertCurrentApplicationTurn(
 		ctx,
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			QuestionAuthorParticipantID: floor.authorParticipant,
+			QuestionAuthorParticipantID: objectids.PGOpt(floor.authorParticipant),
 			ReplyToQuestionID:           floor.replyTo,
-			QuestionAddressedTo:         floor.addressedTo,
+			QuestionAddressedTo:         objectids.PGs(floor.addressedTo),
 			QuestionVisibility:          floor.visibility,
 			QuestionCause:               floor.cause,
 			ActorUserID:                 objectids.PG(turn.ActorUserID),
-			TargetParticipantID:         targetParticipantID,
+			TargetParticipantID:         objectids.PG(targetParticipantID),
 			ApplicationVersionID:        applicationVersionID,
 			ApplicationID:               applicationID,
 			ConversationID:              conversationUUID,
@@ -1487,10 +1482,10 @@ func insertCurrentApplicationTurn(
 	if err != nil {
 		return fmt.Errorf("insert current agent chat turn: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return errors.New("current agent chat turn returned an invalid response binding")
 	}
-	return insertCurrentTurnAttachments(ctx, queries, row.QuestionMessageGroupID, turn.Attachments)
+	return insertCurrentTurnAttachments(ctx, queries, objectids.FromPGOpt[objectids.MessageID](row.QuestionMessageGroupID), turn.Attachments)
 }
 
 // currentTurnFloorParams are the turn-taking question parameters of a turn
@@ -1505,9 +1500,9 @@ type currentTurnFloor struct {
 }
 
 func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (currentTurnFloor, bool) {
-	floor := currentTurnFloor{addressedTo: make([]int32, 0, len(turn.QuestionAddressedTo))}
+	floor := currentTurnFloor{addressedTo: make([]objectids.ParticipantID, 0, len(turn.QuestionAddressedTo))}
 	if turn.QuestionAuthorParticipantID.Valid() {
-		author, ok := narrowRowID(turn.QuestionAuthorParticipantID)
+		author, ok := currentAgentDatabaseID(turn.QuestionAuthorParticipantID)
 		if !ok {
 			return currentTurnFloor{}, false
 		}
@@ -1521,7 +1516,7 @@ func currentTurnFloorParams(turn agentexecutionapp.CurrentApplicationTurn) (curr
 		floor.replyTo = replyTo
 	}
 	for _, id := range turn.QuestionAddressedTo {
-		narrowed, ok := narrowRowID(id)
+		narrowed, ok := currentAgentDatabaseID(id)
 		if !ok {
 			return currentTurnFloor{}, false
 		}
@@ -1560,7 +1555,7 @@ func insertCurrentAdhocTurn(
 	if err != nil {
 		return executionapp.ErrInvalidAdmission
 	}
-	adhocTargetParticipantID, ok := narrowRowID(turn.TargetParticipantID)
+	adhocTargetParticipantID, ok := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1571,7 +1566,7 @@ func insertCurrentAdhocTurn(
 	row, err := queries.InsertCurrentAdhocTurn(
 		ctx,
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: adhocTargetParticipantID,
+			ActorUserID: objectids.PG(turn.ActorUserID), TargetParticipantID: objectids.PG(adhocTargetParticipantID),
 			ConversationID: conversationUUID, ProjectID: objectids.PG(adhocProjectID),
 			QuestionID: questionID, QuestionMeta: append([]byte(nil), turn.QuestionMeta...),
 			QuestionItemID: questionItemID, UserInput: turn.UserInput,
@@ -1585,10 +1580,10 @@ func insertCurrentAdhocTurn(
 	if err != nil {
 		return fmt.Errorf("insert current ad-hoc agent chat turn: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != responseMessageID {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != responseMessageID {
 		return errors.New("current ad-hoc agent chat turn returned an invalid response binding")
 	}
-	return insertCurrentTurnAttachments(ctx, queries, row.QuestionMessageGroupID, turn.Attachments)
+	return insertCurrentTurnAttachments(ctx, queries, objectids.FromPGOpt[objectids.MessageID](row.QuestionMessageGroupID), turn.Attachments)
 }
 
 // insertCurrentTurnAttachments writes the turn's uploaded files as
@@ -1629,7 +1624,7 @@ func insertCurrentTurnAttachments(
 	// from the question group in the same statement — and must not degrade to
 	// "write no attachments", which is indistinguishable from a turn that had
 	// none. Fail the admission instead.
-	if questionMessageGroupID == nil || *questionMessageGroupID.IsZero() {
+	if questionMessageGroupID == nil || questionMessageGroupID.IsZero() {
 		return errors.New("current agent chat turn returned no question message group for its attachments")
 	}
 	for index, attachment := range attachments {
@@ -1637,15 +1632,11 @@ func insertCurrentTurnAttachments(
 		if err != nil {
 			return executionapp.ErrInvalidAdmission
 		}
-		orderIndex, ok := narrowRowID(int64(index) + 1)
-		if !ok {
-			return executionapp.ErrInvalidAdmission
-		}
 		if err := queries.InsertCurrentAgentAttachmentItem(
 			ctx,
 			sqlcgen.InsertCurrentAgentAttachmentItemParams{
 				ItemID:         itemID,
-				OrderIndex:     orderIndex,
+				OrderIndex:     int32(index) + 1,
 				MessageGroupID: objectids.PG(*questionMessageGroupID),
 				Name:           attachment.Name,
 				Bucket:         attachment.Bucket,
@@ -1784,18 +1775,6 @@ var _ agentexecutionapp.AtomicAdmissionStore = (*AgentExecutionJobsRepository)(n
 // read or WRITE a different, entirely valid row. The columns are Postgres
 // `integer`, so a value above MaxInt32 cannot correspond to any row and
 // refusing is the only correct answer.
-//
-// The API boundary (positiveCanonicalID) already bounds ids on the way in.
-// This is deliberate defence in depth at the point of narrowing: it also covers
-// callers that do not come through that route, and unlike the boundary check it
-// is local enough for CodeQL's dataflow to see (go/incorrect-integer-conversion).
-func narrowRowID(value int64) (int32, bool) {
-	if value < 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
-}
-
 func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, executionID string, turn agentexecutionapp.CurrentContinueTurn) error {
 	if turn.Validate() != nil || turn.PipelineStaticPause == nil {
 		return executionapp.ErrInvalidAdmission
@@ -1804,7 +1783,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	participant, ok := currentParticipantNumber(turn.TargetParticipantID)
+	participant, ok := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1833,7 +1812,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 		return executionapp.ErrInvalidAdmission
 	}
 	row, err := queries.ResumeCurrentAgentStatic(ctx, sqlcgen.ResumeCurrentAgentStaticParams{
-		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: int32(participant), ApplicationID: application, ApplicationVersionID: version,
+		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: objectids.PG(participant), ApplicationID: application, ApplicationVersionID: version,
 		ConversationID: pgID[objectids.ConversationID](conversation), QuestionID: question, ResponseMessageID: response, ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 		StaticPauseJson: proof, InputDigest: turn.PipelineStaticPause.InputDigest, ExecutionID: executionID,
 	})
@@ -1843,7 +1822,7 @@ func resumeCurrentAgentStatic(ctx context.Context, queries *sqlcgen.Queries, exe
 	if err != nil {
 		return fmt.Errorf("resume current static continuation: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != response {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != response {
 		return executionapp.ErrInvalidAdmission
 	}
 	return nil
@@ -1857,7 +1836,7 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
-	participant, ok := currentParticipantNumber(turn.TargetParticipantID)
+	participant, ok := currentAgentDatabaseID(turn.TargetParticipantID)
 	if !ok {
 		return executionapp.ErrInvalidAdmission
 	}
@@ -1894,7 +1873,7 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 		return executionapp.ErrInvalidAdmission
 	}
 	row, err := queries.ResumeCurrentAgentStaticTools(ctx, sqlcgen.ResumeCurrentAgentStaticToolsParams{
-		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: participant, ApplicationID: application, ApplicationVersionID: version,
+		ActorUserID: objectids.PG(turn.ActorUserID), ProjectID: project, TargetParticipantID: objectids.PG(participant), ApplicationID: application, ApplicationVersionID: version,
 		ConversationID: pgID[objectids.ConversationID](conversation), QuestionID: question, ResponseMessageID: response, ExecutionGeneration: turn.ExecutionGeneration, ThreadID: turn.ThreadID,
 		StaticToolsJson: proof, StaticPauseIds: selected, InputDigest: turn.PipelineStaticTools.InputDigest, ExecutionID: executionID,
 	})
@@ -1904,7 +1883,7 @@ func resumeCurrentAgentStaticTools(ctx context.Context, queries *sqlcgen.Queries
 	if err != nil {
 		return fmt.Errorf("resume current static continuation: %w", err)
 	}
-	if row.ResponseMessageGroupID <= 0 || row.ResponseMessageID != response {
+	if !row.ResponseMessageGroupID.Valid || row.ResponseMessageID != response {
 		return executionapp.ErrInvalidAdmission
 	}
 	return nil

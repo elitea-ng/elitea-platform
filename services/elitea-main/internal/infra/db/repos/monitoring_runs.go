@@ -86,7 +86,7 @@ func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, ru
 	}
 	// Newest first: the order of every delete of answers (beginAnswerDelete), so
 	// the two never wait on each other in a circle.
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT uuid::text FROM %s.chat_message_group WHERE uuid = ANY($1::uuid[]) ORDER BY id DESC FOR SHARE`, schema), responses)
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id::text FROM %s.chat_message_group WHERE id = ANY($1::uuid[]) ORDER BY seq DESC FOR SHARE`, schema), responses)
 	if err != nil {
 		return fmt.Errorf("monitoring runs: lock the source turns: %w", err)
 	}

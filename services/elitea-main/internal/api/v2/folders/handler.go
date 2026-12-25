@@ -135,10 +135,10 @@ type conversationItem struct {
 	ID   objectids.ConversationID `json:"id"`
 	Name string                   `json:"name"`
 	// UUID repeats ID for the clients that read the old member.
-	UUID     string           `json:"uuid,omitempty"`
-	AuthorID objectids.UserID `json:"author_id"`
-	FolderID *int             `json:"folder_id"`
-	IsPinned bool             `json:"is_pinned,omitempty"`
+	UUID     string              `json:"uuid,omitempty"`
+	AuthorID objectids.UserID    `json:"author_id"`
+	FolderID *objectids.FolderID `json:"folder_id"`
+	IsPinned bool                `json:"is_pinned,omitempty"`
 	// `chat_conversations.is_private`. The row menu offers "Make public" only
 	// while a conversation is private, and this listing is where the sidebar
 	// learns each row's state — the client normaliser already reads the key
@@ -281,7 +281,7 @@ func (h *Handler) loadConversations(ctx context.Context, r *http.Request, projec
 		       c.created_at, c.updated_at,
 		       GREATEST(c.created_at, c.updated_at,
 		                (SELECT g.created_at FROM %[1]s.chat_message_group g
-		                  WHERE g.conversation_id = c.id ORDER BY g.id DESC LIMIT 1)) AS activity
+		                  WHERE g.conversation_id = c.id ORDER BY g.seq DESC LIMIT 1)) AS activity
 		FROM %[1]s.chat_conversations c
 		WHERE (c.meta->>'is_hidden' IS NULL OR c.meta->>'is_hidden' = 'false') AND %[2]s AND %[3]s
 		  AND NOT EXISTS (SELECT 1 FROM %[1]s.chat_conversation_archives ca WHERE ca.conversation_id = c.id)
@@ -353,9 +353,9 @@ func localWorkFilter(r *http.Request) string {
 // partitionConversations splits a project's conversations the three ways the
 // sidebar renders them: pinned, under a folder (keyed by folder id), and
 // ungrouped (which is what the date groups are built from).
-func partitionConversations(conversations []conversationItem) (pinned []conversationItem, foldered map[int][]conversationItem, ungrouped []conversationItem) {
+func partitionConversations(conversations []conversationItem) (pinned []conversationItem, foldered map[objectids.FolderID][]conversationItem, ungrouped []conversationItem) {
 	pinned = make([]conversationItem, 0)
-	foldered = make(map[int][]conversationItem)
+	foldered = make(map[objectids.FolderID][]conversationItem)
 	ungrouped = make([]conversationItem, 0)
 
 	for _, c := range conversations {
@@ -525,7 +525,7 @@ func firstPage(all []conversationItem, pageSize int, paged bool) (page []convers
 	return page, len(all), len(page)
 }
 
-// listFolderConversations answers `?folder_id=N` — one folder's page of
+// listFolderConversations answers `?folder_id=…` — one folder's page of
 // conversations, the shape entities/folder/api/foldersApi.ts's
 // `folderConversations` normaliser reads (`conversations`/`total`/`offset`).
 // Before #128 the filter was ignored entirely and the folder LIST came back.
@@ -555,9 +555,9 @@ func (h *Handler) listFolderConversations(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	wantID, convErr := strconv.Atoi(folderID)
+	wantID, isGUID := objectids.Param[objectids.FolderID](folderID)
 	inFolder := make([]conversationItem, 0)
-	if convErr == nil {
+	if isGUID {
 		for _, c := range conversations {
 			if c.FolderID != nil && *c.FolderID == wantID {
 				inFolder = append(inFolder, c)
@@ -687,9 +687,10 @@ func (h *Handler) listGrouped(w http.ResponseWriter, r *http.Request, projectID 
 	}
 	foldersResponse := make([]map[string]any, 0, len(folders))
 	for _, f := range folders {
-		fID := 0
-		_, _ = fmt.Sscanf(f.ID, "%d", &fID)
-		convs := foldered[fID]
+		var convs []conversationItem
+		if folderID, ok := objectids.Param[objectids.FolderID](f.ID); ok {
+			convs = foldered[folderID]
+		}
 		if convs == nil {
 			convs = []conversationItem{}
 		}
@@ -954,9 +955,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 // With no neighbours, an explicit `position` is stored verbatim. With
 // neither, the stored order is left untouched — that is the rename path.
 func (h *Handler) resolveReorder(ctx context.Context, projectID, folderID string, raw map[string]json.RawMessage, folder *Folder) error {
-	aboveID, hasAbove := optionalID(raw["neighbor_above_id"])
-	belowID, hasBelow := optionalID(raw["neighbor_below_id"])
-	if !hasAbove && !hasBelow {
+	aboveID, okAbove := optionalID(raw["neighbor_above_id"])
+	belowID, okBelow := optionalID(raw["neighbor_below_id"])
+	if !okAbove || !okBelow {
+		return apierr.BadRequest("a neighbour id must be a folder GUID or null")
+	}
+	if aboveID == "" && belowID == "" {
 		// folder.Position already carries the decoded `position`, or nil.
 		return nil
 	}
@@ -980,20 +984,24 @@ func (h *Handler) resolveReorder(ctx context.Context, projectID, folderID string
 
 // optionalID reads a neighbour id that the client sends as `null` when the
 // folder was dropped at an end of the list. A JSON `null`, an absent key and
-// an empty string all mean "no neighbour on this side".
-func optionalID(rawID json.RawMessage) (string, bool) {
+// an empty string all mean "no neighbour on this side" and answer "". Anything
+// else that is not a folder GUID is not readable (ok false).
+func optionalID(rawID json.RawMessage) (id string, ok bool) {
 	if len(rawID) == 0 || string(rawID) == "null" {
+		return "", true
+	}
+	var text string
+	if err := json.Unmarshal(rawID, &text); err != nil {
 		return "", false
 	}
-	var asString string
-	if err := json.Unmarshal(rawID, &asString); err == nil {
-		return asString, asString != ""
+	if text == "" {
+		return "", true
 	}
-	var asNumber json.Number
-	if err := json.Unmarshal(rawID, &asNumber); err == nil {
-		return asNumber.String(), true
+	folderID, ok := objectids.Param[objectids.FolderID](text)
+	if !ok {
+		return "", false
 	}
-	return "", false
+	return folderID.String(), true
 }
 
 // positionBetween computes the position that lands a folder between the two

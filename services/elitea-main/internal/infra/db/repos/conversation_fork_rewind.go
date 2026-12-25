@@ -77,14 +77,14 @@ func replayedMessageUUIDs(ctx context.Context, q forkQuerier, s string, forkID o
 	rows, err := q.Query(ctx, fmt.Sprintf(`WITH o AS (
 		  SELECT g.id, g.created_at, g.author_participant_id AS author,
 		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY src.ord) AS n
-		  FROM unnest($2::integer[]) WITH ORDINALITY AS src(id, ord)
+		  FROM unnest($2::uuid[]) WITH ORDINALITY AS src(id, ord)
 		  JOIN %[1]s.chat_message_group g ON g.id = src.id
 		), c AS (
 		  SELECT g.id, g.created_at, g.author_participant_id AS author,
 		         row_number() OVER (PARTITION BY g.created_at, g.author_participant_id ORDER BY g.seq) AS n
 		  FROM %[1]s.chat_message_group g WHERE g.conversation_id = $1
 		)
-		SELECT o.uuid::text, c.uuid::text
+		SELECT o.id::text, c.id::text
 		FROM o JOIN c ON c.created_at = o.created_at AND c.author IS NOT DISTINCT FROM o.author AND c.n = o.n`, s),
 		forkID, groups)
 	if err != nil {
@@ -172,13 +172,13 @@ func abandonedTurns(ctx context.Context, tx pgx.Tx, s string, tables map[string]
 	text := `''`
 	join := ""
 	if tables["chat_messages_text"] != nil {
-		text = `COALESCE(string_agg(t.content, ' ' ORDER BY i.order_index, i.id), '')`
+		text = `COALESCE(string_agg(t.content, ' ' ORDER BY i.order_index, i.seq), '')`
 		join = fmt.Sprintf(`LEFT JOIN %[1]s.chat_message_items i ON i.message_group_id = g.id
 			LEFT JOIN %[1]s.chat_messages_text t ON t.id = i.id`, s)
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT g.reply_to_id IS NULL, %[2]s
 		FROM %[1]s.chat_message_group g %[3]s
-		WHERE g.conversation_id = $1 AND NOT (g.id = ANY($2::integer[])) AND NOT (g.meta ? 'parent_message_id')
+		WHERE g.conversation_id = $1 AND NOT (g.id = ANY($2::uuid[])) AND NOT (g.meta ? 'parent_message_id')
 		GROUP BY g.id ORDER BY g.created_at, g.seq LIMIT %[4]d`, s, text, join, abandonedTurnsRead),
 		plan.src.id, plan.groups)
 	if err != nil {

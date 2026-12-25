@@ -309,7 +309,7 @@ func (r *RunCapsRepository) GrantRunCapOverride(
 SELECT coalesce(message_group.meta->>'cap', ''), coalesce(message_group.task_id, ''), conversation.id::text
 FROM %s AS message_group
 JOIN %s AS conversation ON conversation.id = message_group.conversation_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND ($2 = '' OR conversation.id::text = $2)
   AND message_group.meta->>'error_code' = $3`,
 			schema+".chat_message_group", schema+".chat_conversations"),

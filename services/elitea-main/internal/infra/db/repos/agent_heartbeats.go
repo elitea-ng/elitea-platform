@@ -395,7 +395,7 @@ WITH agent_conversations AS (
                         AND owner.entity_meta ->> 'id' = $4::text))
 ), recent AS (
     SELECT conversation.name, author.entity_name, author.entity_meta, author.meta::jsonb AS author_meta,
-           message.created_at, message.id,
+           message.created_at, message.seq,
            (SELECT string_agg(text.content, E'\n' ORDER BY item.order_index)
             FROM %[1]s.chat_message_items AS item
             JOIN %[1]s.chat_messages_text AS text ON text.id = item.id
@@ -424,7 +424,7 @@ WITH agent_conversations AS (
 )
 SELECT name, entity_name, COALESCE(author_meta ->> 'name', entity_meta ->> 'id', entity_name),
        created_at, COALESCE(content, '')
-FROM recent ORDER BY created_at, id`, schema),
+FROM recent ORDER BY created_at, seq`, schema),
 		agent.ApplicationID.String(), since, heartbeat.MaxMessages, agent.OwnerUserID)
 	if err != nil {
 		return heartbeat.Material{}, fmt.Errorf("agent heartbeat: read the messages: %w", err)
@@ -523,7 +523,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, 'heartbeat', GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond'
      FROM %[1]s.chat_message_group WHERE conversation_id = $2)))
-RETURNING id, uuid::text`, schema), home.agentParticipant, home.id, home.ownerParticipant, string(meta),
+RETURNING id, id::text`, schema), home.agentParticipant, home.id, home.ownerParticipant, string(meta),
 		).Scan(&groupID, &messageUUID); err != nil {
 			return fmt.Errorf("agent heartbeat: post the message: %w", err)
 		}
@@ -671,55 +671,55 @@ RETURNING id, id::text`, schema), name, ownerID, string(meta), HeartbeatConversa
 // admission maps them, and answers both participant ids.
 func mapHeartbeatParticipants(
 	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ownerID objectids.UserID, versionID objectids.ApplicationVersionID,
-) (int64, int64, error) {
+) (objectids.ParticipantID, objectids.ParticipantID, error) {
 	owner, err := heartbeatParticipant(ctx, tx, schema, "user", map[string]any{"id": ownerID})
 	if err != nil {
-		return 0, 0, err
+		return objectids.ParticipantID{}, objectids.ParticipantID{}, err
 	}
 	agent, err := heartbeatParticipant(ctx, tx, schema, "application", map[string]any{"id": applicationID, "project_id": projectID})
 	if err != nil {
-		return 0, 0, err
+		return objectids.ParticipantID{}, objectids.ParticipantID{}, err
 	}
 	settings, err := json.Marshal(map[string]any{"version_id": versionID})
 	if err != nil {
-		return 0, 0, err
+		return objectids.ParticipantID{}, objectids.ParticipantID{}, err
 	}
-	for participant, entity := range map[int64]string{owner: `{}`, agent: string(settings)} {
+	for participant, entity := range map[objectids.ParticipantID]string{owner: `{}`, agent: string(settings)} {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (participant_id, conversation_id)
 DO UPDATE SET entity_settings = EXCLUDED.entity_settings, updated_at = now() AT TIME ZONE 'UTC'`, schema),
 			conversationID, participant, entity); err != nil {
-			return 0, 0, fmt.Errorf("agent heartbeat: map a participant: %w", err)
+			return objectids.ParticipantID{}, objectids.ParticipantID{}, fmt.Errorf("agent heartbeat: map a participant: %w", err)
 		}
 	}
 	return agent, owner, nil
 }
 
-func heartbeatParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (int64, error) {
+func heartbeatParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (objectids.ParticipantID, error) {
 	raw, err := json.Marshal(entityMeta)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
-	var id int64
+	var id objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id LIMIT 1`, schema), entityName, string(raw)).Scan(&id)
+ORDER BY seq LIMIT 1`, schema), entityName, string(raw)).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("agent heartbeat: find a participant: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("agent heartbeat: find a participant: %w", err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, string(raw)).Scan(&id); err != nil {
-		return 0, fmt.Errorf("agent heartbeat: create a participant: %w", err)
+		return objectids.ParticipantID{}, fmt.Errorf("agent heartbeat: create a participant: %w", err)
 	}
 	return id, nil
 }

@@ -196,7 +196,7 @@ func decodeCurrentAgentTextDelta(raw json.RawMessage) (currentAgentTextDelta, bo
 // The worker replays the complete accepted prefix after checkpoint recovery.
 // Match the live browser's replacement start inside the fenced event transaction.
 func resetCurrentAgentProvisionalText(
-	ctx context.Context, tx sqlExecutor, schema string, messageGroupID int64,
+	ctx context.Context, tx sqlExecutor, schema string, messageGroupID objectids.MessageID,
 	executionID string, generation uint64,
 ) error {
 	_, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -221,12 +221,13 @@ func appendCurrentAgentProvisionalText(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	executionID string,
 	generation uint64,
 	content string,
 ) error {
-	var itemID, currentBytes int64
+	var itemID objectids.ObjectID
+	var currentBytes int64
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT item.id, octet_length(text_item.content)
 FROM %s AS item
@@ -235,7 +236,7 @@ WHERE item.message_group_id = $1
   AND item.item_type = 'text_message'
   AND item.meta ->> 'runtime_stream_execution_id' = $2
   AND item.meta ->> 'runtime_stream_generation' = $3
-ORDER BY item.id
+ORDER BY item.seq
 LIMIT 1
 FOR UPDATE OF item, text_item`,
 		schema+".chat_message_items",
@@ -267,7 +268,7 @@ WITH next_order AS MATERIALIZED (
     WHERE message_group_id = $1
 ), inserted_item AS (
     INSERT INTO %s (
-        uuid, item_type, order_index, meta, message_group_id, created_at
+        id, item_type, order_index, meta, message_group_id, created_at
     )
     SELECT gen_random_uuid(),
            'text_message',

@@ -341,7 +341,7 @@ func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (stri
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 WITH anchor AS (
     SELECT conversation_id, COALESCE(reply_to_id, id) AS first_id
-    FROM %[1]s.chat_message_group WHERE uuid = $1::uuid
+    FROM %[1]s.chat_message_group WHERE id = $1::uuid
 )
 SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
        COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -366,7 +366,8 @@ SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
                  JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
                  WHERE i.message_group_id = g.id), '')
 FROM %[1]s.chat_message_group AS g, anchor
-WHERE g.conversation_id = anchor.conversation_id AND g.id >= anchor.first_id
+WHERE g.conversation_id = anchor.conversation_id AND g.seq >= (
+    SELECT first.seq FROM %[1]s.chat_message_group AS first WHERE first.id = anchor.first_id)
 ORDER BY g.seq DESC
 LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
 		transcriptArgReadRunes, transcriptArgOmitted, transcriptArgKeys)

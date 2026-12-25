@@ -182,10 +182,10 @@ func (r *EvalDatasetsRepo) ListCaseTurns(
 		WITH page AS (
 			SELECT answer.id AS answer_id, question.id AS question_id, c.id AS conversation_id`+evalTurnFrom, schema) + `
 			WHERE ` + strings.Join(where, " AND ") + `
-			ORDER BY answer.created_at DESC, answer.id DESC
+			ORDER BY answer.created_at DESC, answer.seq DESC
 			LIMIT $5 OFFSET $6
 		)
-		SELECT answer.uuid::text, COALESCE(c.id::text, ''), COALESCE(c.name, ''), c.is_private, answer.created_at,
+		SELECT answer.id::text, COALESCE(c.id::text, ''), COALESCE(c.name, ''), c.is_private, answer.created_at,
 		       ` + evalTurnText(schema, "question") + `, ` + evalTurnText(schema, "answer") + fmt.Sprintf(`
 		FROM page
 		JOIN %[1]s.chat_message_group AS answer ON answer.id = page.answer_id

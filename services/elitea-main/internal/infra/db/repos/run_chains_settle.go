@@ -60,7 +60,7 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&pa
 		return ChainSettleView{}, false, fmt.Errorf("unattended chain: read the run's participant: %w", err)
 	}
 	if participant != nil {
-		view.ParticipantID = int64(*participant)
+		view.ParticipantID = *participant
 	}
 	facts, err := readResponseFacts(ctx, r.pool, chain.ProjectID, chain.ResponseMessageID, executionID)
 	if err != nil {

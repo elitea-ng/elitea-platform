@@ -489,7 +489,7 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 	case CurrentAdhocStartContract, CurrentOrchestratorStartContract:
 		// A plain model chat has no floor (ADR-0050 decision 7c); unpinned
 		// orchestrator turns only apply when addressed_to is empty.
-		if body.ParticipantID.IsZero() || !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
+		if !currentJSONObject(body.LLMSettings) || body.ReleaseID != 0 ||
 			len(body.AddressedTo) > 0 {
 			writeUnsupported(writer)
 			return
@@ -600,7 +600,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		writeUnsupported(writer)
 		return
 	}
-	if body.ProjectID != projectID || body.ParticipantID.IsZero() ||
+	if body.ProjectID != projectID ||
 		body.MessageID != responseMessageID || body.StreamID != responseMessageID ||
 		body.Payload.UserInput == "" ||
 		!emptyJSONArray(body.Payload.AttachmentsInfo) ||
@@ -1436,14 +1436,14 @@ func callerMayReadProjectSkills(request *http.Request, projectID string) bool {
 }
 
 // validStartAddressedTo is the addressed_to rule (ADR-0050 decision 7c): at
-// most 16 positive, unique participant ids.
-func validStartAddressedTo(ids []int64) bool {
+// most 16 unique participant ids.
+func validStartAddressedTo(ids []objectids.ParticipantID) bool {
 	if len(ids) > 16 {
 		return false
 	}
-	seen := make(map[int64]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || seen[id] {
+		if id.IsZero() || seen[id] {
 			return false
 		}
 		seen[id] = true

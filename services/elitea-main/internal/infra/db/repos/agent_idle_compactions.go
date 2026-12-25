@@ -261,10 +261,10 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.state = 'SUCCEEDED'
 	if err != nil {
 		return idleArmSource{}, false, fmt.Errorf("idle compaction: read the settled run: %w", err)
 	}
-	if participant == nil || *participant.IsZero() || !project.Valid() {
+	if participant == nil || participant.IsZero() || !project.Valid() {
 		return idleArmSource{}, false, nil
 	}
-	source.projectID, source.participantID = project, int64(*participant)
+	source.projectID, source.participantID = project, *participant
 	return source, true, nil
 }
 
@@ -403,7 +403,7 @@ RETURNING row.idempotency_key, row.project_id, row.conversation_uuid::text, row.
 			rows.Close()
 			return nil, fmt.Errorf("claim idle compactions: %w", err)
 		}
-		row.participantID, row.cacheTTLSeconds = int64(participant), int64(ttl)
+		row.participantID, row.cacheTTLSeconds = participant, int64(ttl)
 		claimed = append(claimed, row)
 	}
 	rows.Close()
@@ -750,7 +750,7 @@ WHERE execution_id = $1 AND NOT idle_compaction`, executionID); err != nil {
 // writer that holds this job waits for the conversation: the frames of an idle
 // run write its row only, and a delete or a Stop finds jobs by the task_id of
 // an answer, which an idle run never is.
-func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID string, participantID int64) error {
+func cancelParticipantIdleCompactions(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, conversationUUID string, participantID objectids.ParticipantID) error {
 	if _, err := tx.Exec(ctx, `
 SELECT 1 FROM elitea_runtime.execution_jobs
 WHERE execution_id IN (
@@ -908,7 +908,7 @@ LEFT JOIN LATERAL (
       AND COALESCE((SELECT job.participant_id FROM elitea_runtime.agent_execution_jobs AS job
                     WHERE job.execution_id = mg.task_id
                     ORDER BY job.generation DESC LIMIT 1), mg.author_participant_id) = agents.id
-    ORDER BY mg.is_streaming DESC, COALESCE(mg.updated_at, mg.created_at) DESC, mg.id DESC
+    ORDER BY mg.is_streaming DESC, COALESCE(mg.updated_at, mg.created_at) DESC, mg.seq DESC
     LIMIT 1
 ) AS answer ON TRUE
 LEFT JOIN LATERAL (

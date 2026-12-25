@@ -48,7 +48,7 @@ func (r *SharedChatLinksRepo) Create(ctx context.Context, in sharedchat.CreateIn
 
 	groups := in.MessageGroupIDs
 	if groups == nil {
-		groups = []int64{}
+		groups = []objectids.MessageID{}
 	}
 
 	const q = `
@@ -183,9 +183,12 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 	if out.Scope != "partial" {
 		// An 'all' link exposes the whole conversation regardless of what the
 		// column happens to hold. Normalising here means a reader can treat
-		// "empty group list" as "everything" without also having to know the
-		// scope.
+		// "no group list" (nil) as "everything" without also having to know
+		// the scope.
 		out.MessageGroupIDs = nil
+	} else if out.MessageGroupIDs == nil {
+		// A partial link whose messages are gone shows nothing.
+		out.MessageGroupIDs = []objectids.MessageID{}
 	}
 	return out, nil
 }
@@ -245,14 +248,10 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 				AND au.id::text = p.entity_meta->>'id'`
 	}
 
-	// `$2::bigint[]` empty means "no group filter". Expressed as a single
-	// predicate rather than two query strings so that the scoped and unscoped
-	// reads cannot drift in what else they select.
-	groups := groupIDs
-	if groups == nil {
-		groups = []int64{}
-	}
-
+	// A NULL `$2` (a nil groupIDs) means "no group filter"; an empty list
+	// selects nothing. Expressed as a single predicate rather than two query
+	// strings so that the scoped and unscoped reads cannot drift in what else
+	// they select.
 	groupQ := fmt.Sprintf(`
 		SELECT mg.id,
 			COALESCE(p.entity_name, ''),
@@ -263,21 +262,21 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		FROM %s.chat_message_group mg
 		LEFT JOIN %s.chat_participants p ON p.id = mg.author_participant_id%s
 		WHERE mg.conversation_id = $1
-			AND (cardinality($2::bigint[]) = 0 OR mg.id = ANY($2::bigint[]))
+			AND ($2::uuid[] IS NULL OR mg.id = ANY($2::uuid[]))
 		ORDER BY mg.created_at ASC, mg.seq ASC
 		LIMIT $3`, authorNameCol, s, s, authorJoin)
 
-	rows, err := r.pool.Query(ctx, groupQ, conversationID, groups, sharedchatMessageLimit)
+	rows, err := r.pool.Query(ctx, groupQ, conversationID, groupIDs, sharedchatMessageLimit)
 	if err != nil {
 		return "", nil, fmt.Errorf("shared chat links: transcript groups: %w", err)
 	}
 	defer rows.Close()
 
 	messages := []sharedchat.SharedMessage{}
-	var ids []int64
-	index := map[int64]int{}
+	var ids []objectids.MessageID
+	index := map[objectids.MessageID]int{}
 	for rows.Next() {
-		var id int64
+		var id objectids.MessageID
 		var entityName, agentType, authorName string
 		var createdAt time.Time
 		var isError bool

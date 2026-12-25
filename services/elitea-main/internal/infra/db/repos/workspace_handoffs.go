@@ -1253,7 +1253,7 @@ func appendHandoffEventAt(
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = 'system' AND entity_meta ->> 'kind' = $1
-ORDER BY id LIMIT 1`, schema), handoffEventParticipantKind).Scan(&participantID)
+ORDER BY seq LIMIT 1`, schema), handoffEventParticipantKind).Scan(&participantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)

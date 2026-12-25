@@ -529,7 +529,7 @@ DO UPDATE SET lane = EXCLUDED.lane, updated_at = EXCLUDED.updated_at`,
 // 42P01 (undefined_table) and 3F000 (undefined_schema, a project whose
 // tenant schema does not exist yet) read as "no lanes", exactly as a
 // tenant that has the table but no rows for these groups.
-func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, groupIDs []int) (map[int][]subAgentLane, error) {
+func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, groupIDs []objectids.MessageID) (map[objectids.MessageID][]subAgentLane, error) {
 	if len(groupIDs) == 0 {
 		return nil, nil
 	}
@@ -546,7 +546,7 @@ func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, gro
 	}
 	defer rows.Close()
 
-	raw := map[int][][]byte{}
+	raw := map[objectids.MessageID][][]byte{}
 	for rows.Next() {
 		var groupID objectids.MessageID
 		var lane []byte
@@ -558,7 +558,7 @@ func subAgentLanesByGroup(ctx context.Context, queryer pgxQueryer, s string, gro
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("conversations: list sub-agent lanes: %w", err)
 	}
-	byGroup := make(map[int][]subAgentLane, len(raw))
+	byGroup := make(map[objectids.MessageID][]subAgentLane, len(raw))
 	for groupID, laneRows := range raw {
 		byGroup[groupID] = decodeAnswerSubAgentLanes(laneRows)
 	}

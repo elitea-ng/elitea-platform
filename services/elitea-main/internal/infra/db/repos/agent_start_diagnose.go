@@ -161,7 +161,7 @@ SELECT CASE
               WHERE newer.conversation_id = pending.conversation_id
                 AND newer.reply_to_id IS NOT NULL
                 AND (newer.created_at > pending.created_at
-                     OR (newer.created_at = pending.created_at AND newer.id > pending.id))
+                     OR (newer.created_at = pending.created_at AND newer.seq > pending.seq))
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried
@@ -325,7 +325,7 @@ SELECT CASE
               WHERE newer.conversation_id = pending.conversation_id
                 AND newer.reply_to_id IS NOT NULL
                 AND (newer.created_at > pending.created_at
-                     OR (newer.created_at = pending.created_at AND newer.id > pending.id))
+                     OR (newer.created_at = pending.created_at AND newer.seq > pending.seq))
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried

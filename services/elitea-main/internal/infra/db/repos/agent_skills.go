@@ -87,7 +87,7 @@ func persistCurrentAgentTraceInvokedSkills(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	incoming json.RawMessage,
 ) error {
 	var existing []byte

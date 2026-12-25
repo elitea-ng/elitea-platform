@@ -111,9 +111,10 @@ var (
 )
 
 // Position is a place in one ordered stream: rows with (stamp, id) greater
-// than it come next. The id is a number in the message and notification
-// streams and the tombstone streams (ID), and a chat's GUID in the
-// conversation rows stream (Chat); a position uses one of them. GUIDs order
+// than it come next. The id is a number in the notification stream, the
+// place of a message (seq) in the message stream and the journal number in the
+// tombstone streams (ID), and a chat's GUID in the conversation rows stream
+// (Chat); a position uses one of them. GUIDs order
 // as PostgreSQL's uuid does, so the SQL and Go orders agree.
 type Position struct {
 	At   time.Time
@@ -376,22 +377,20 @@ const (
 	ReasonAccessLost = "access_lost"
 )
 
-// Tombstone is one removal on the wire. `id` is the removed item's integer id
-// (for messages: the message group id the legacy list spells as a string);
-// `uuid` is null only where the store never had one.
-//
-// A removed chat has no number: Chat holds its GUID, which the wire writes
-// as both `id` and `uuid` (clients that read `uuid` keep working). ID is then
-// zero and not written.
+// Tombstone is one removal on the wire. Chat or Message holds the GUID of the
+// removed chat or message, which the wire writes as both `id` and `uuid`
+// (clients that read `uuid` keep working). ID is then zero and not written. A
+// removed notification sets ID.
 type Tombstone struct {
 	ID        int64                    `json:"id"`
 	Chat      objectids.ConversationID `json:"-"`
+	Message   objectids.MessageID      `json:"-"`
 	UUID      *string                  `json:"uuid"`
 	Reason    string                   `json:"reason"`
 	DeletedAt string                   `json:"deleted_at"`
 }
 
-// MarshalJSON writes the chat GUID as `id` and `uuid` when Chat is set.
+// MarshalJSON writes the GUID of the chat or the message as `id` and `uuid`.
 func (t Tombstone) MarshalJSON() ([]byte, error) {
 	type wire struct {
 		ID        any     `json:"id"`
@@ -400,8 +399,14 @@ func (t Tombstone) MarshalJSON() ([]byte, error) {
 		DeletedAt string  `json:"deleted_at"`
 	}
 	out := wire{ID: t.ID, UUID: t.UUID, Reason: t.Reason, DeletedAt: t.DeletedAt}
-	if !t.Chat.IsZero() {
-		text := t.Chat.String()
+	text := ""
+	switch {
+	case t.Chat.Valid():
+		text = t.Chat.String()
+	case t.Message.Valid():
+		text = t.Message.String()
+	}
+	if text != "" {
 		out.ID, out.UUID = text, &text
 	}
 	return json.Marshal(out)

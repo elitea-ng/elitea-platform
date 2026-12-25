@@ -9,7 +9,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"slices"
 	"strconv"
 	"strings"

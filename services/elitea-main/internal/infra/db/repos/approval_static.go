@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -103,7 +104,7 @@ func projectStaticApprovalPause(
 // finalizeStaticApprovalFailure marks a finalized static response as the
 // typed error approval_required_unattended. The caller finalized the message
 // without its static pause, so nothing can continue it.
-func finalizeStaticApprovalFailure(ctx context.Context, tx sqlExecutor, messageGroupID int64) error {
+func finalizeStaticApprovalFailure(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET meta = (meta - 'pipeline_static_v1' - 'pipeline_static_tools_v1')

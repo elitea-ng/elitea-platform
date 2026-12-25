@@ -245,7 +245,7 @@ func projectRootApprovalPause(
 // finalizeUnattendedApprovalFailure ends a root response with the typed
 // error instead of the pause: nothing can answer it.
 func finalizeUnattendedApprovalFailure(
-	ctx context.Context, tx sqlExecutor, messageGroupID int64, threadID string, invokedSkills []byte,
+	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, threadID string, invokedSkills []byte,
 	skipped json.RawMessage,
 ) error {
 	tag, err := tx.Exec(ctx, `
@@ -634,7 +634,7 @@ FROM elitea_runtime.agent_execution_jobs AS agent,
      %s AS conversation
 WHERE agent.execution_id = $1
   AND agent.generation = $2
-  AND message_group.uuid::text = agent.client_message_id
+  AND message_group.id::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
   AND conversation.id::text = agent.client_stream_id`,
 		schema+".chat_message_group",

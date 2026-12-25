@@ -52,7 +52,7 @@ type DurableEvent struct {
 
 // EventParticipant is who speaks in an agent run and whom the answer is for.
 type EventParticipant struct {
-	ID int64
+	ID objectids.ParticipantID
 	// AddressedTo is the answer's addressees; empty is everyone.
 	AddressedTo []objectids.ParticipantID
 }

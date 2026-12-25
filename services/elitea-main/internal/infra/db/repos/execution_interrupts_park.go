@@ -221,7 +221,7 @@ ORDER BY interrupt_key`, responseID, projectID)
 // Nothing can continue it, so it records no park and queues no wake. The
 // answer says why it stopped. The readers of a finished run read it as
 // cancelled (responseFacts.Cancelled): it did not fail and is not done.
-func endSupersededPark(ctx context.Context, tx sqlExecutor, messageGroupID int64, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
+func endSupersededPark(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, expected outputapp.ExpectedAgentExecution, terminal currentAgentTerminal, skills []byte) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET is_streaming = FALSE,

@@ -9,7 +9,6 @@ import (
 	"io"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -130,7 +129,7 @@ type currentAgentToolCall struct {
 }
 
 type currentAgentTraceRow struct {
-	id                int64
+	id                objectids.ObjectID
 	messageGroupID    objectids.MessageID
 	kind              string
 	runID             string
@@ -480,14 +479,14 @@ func lockCurrentAgentMessageGroup(
 	schema string,
 	executionID string,
 	binding currentAgentTraceBinding,
-) (int64, error) {
+) (objectids.MessageID, error) {
 	var messageGroupID objectids.MessageID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT message_group.id
 FROM %s AS message_group
 JOIN %s AS conversation
   ON conversation.id = message_group.conversation_id
-WHERE message_group.uuid::text = $1
+WHERE message_group.id::text = $1
   AND conversation.id::text = $2
   AND message_group.task_id = $3
   AND message_group.meta->>'execution_generation' = $4
@@ -501,10 +500,10 @@ FOR UPDATE OF message_group`,
 		binding.executionGeneration,
 	).Scan(&messageGroupID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, errors.New("current agent response message group is unavailable")
+		return objectids.MessageID{}, errors.New("current agent response message group is unavailable")
 	}
 	if err != nil {
-		return 0, fmt.Errorf("lock current agent response message group: %w", err)
+		return objectids.MessageID{}, fmt.Errorf("lock current agent response message group: %w", err)
 	}
 	return messageGroupID, nil
 }
@@ -513,7 +512,7 @@ func loadCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 ) ([]currentAgentTraceRow, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id, message_group_id, kind, COALESCE(run_id, ''),
@@ -524,7 +523,7 @@ SELECT id, message_group_id, kind, COALESCE(run_id, ''),
        text, thinking, COALESCE(model_name, ''), COALESCE(attrs, '{}'::jsonb)
 FROM %s
 WHERE message_group_id = $1
-ORDER BY id
+ORDER BY seq
 FOR UPDATE`, schema+".chat_message_trace_step"), messageGroupID)
 	if err != nil {
 		return nil, fmt.Errorf("load current agent trace rows: %w", err)
@@ -1980,7 +1979,7 @@ func (p *postgresCurrentAgentTraceProjector) recordAgentToolCalls(
 		record := ToolCallRecord{
 			ProjectID: projectID,
 			Source:    ToolCallSourceAgentTurn,
-			SourceRef: strconv.FormatInt(messageGroupID, 10) + ":" + row.runID,
+			SourceRef: messageGroupID.String() + ":" + row.runID,
 			// The toolkit id is the WORKER's: the native worker names the
 			// frozen toolkit row it bound the tool from (demo issue 6). A
 			// frame without one stores NULL. Resolving the name back to a row
@@ -2121,7 +2120,7 @@ func reconcileCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing,
 	desired []currentAgentTraceRow,
 ) error {
@@ -2133,17 +2132,17 @@ func reconcileCurrentAgentTraceRowsDiff(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	existing,
 	desired []currentAgentTraceRow,
 ) ([]currentAgentTraceRow, error) {
 	existingByKey := make(map[string]currentAgentTraceRow, len(existing))
 	for _, row := range existing {
-		existingByKey[currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))] = row
+		existingByKey[currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%s", row.id))] = row
 	}
 	seen := make(map[string]struct{}, len(desired))
 	toUpdate := make([]encodedCurrentAgentTraceRow, 0, len(desired))
-	updateIdxByID := make(map[int64]int, len(desired))
+	updateIdxByID := make(map[objectids.ObjectID]int, len(desired))
 	toInsert := make([]encodedCurrentAgentTraceRow, 0, len(desired))
 	changedToolCalls := make([]currentAgentTraceRow, 0, len(desired))
 
@@ -2188,9 +2187,9 @@ func reconcileCurrentAgentTraceRowsDiff(
 		seen[key] = struct{}{}
 	}
 
-	toDeleteIDs := make([]int64, 0, len(existing))
+	toDeleteIDs := make([]objectids.ObjectID, 0, len(existing))
 	for _, row := range existing {
-		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%d", row.id))
+		key := currentAgentTraceNaturalKey(row, fmt.Sprintf("existing:%s", row.id))
 		if _, ok := seen[key]; !ok {
 			toDeleteIDs = append(toDeleteIDs, row.id)
 		}
@@ -2198,7 +2197,7 @@ func reconcileCurrentAgentTraceRowsDiff(
 
 	if len(toDeleteIDs) > 0 {
 		if _, err := tx.Exec(ctx, fmt.Sprintf(
-			"DELETE FROM %s WHERE message_group_id = $1 AND id = ANY($2::bigint[])",
+			"DELETE FROM %s WHERE message_group_id = $1 AND id = ANY($2::uuid[])",
 			schema+".chat_message_trace_step",
 		), messageGroupID, toDeleteIDs); err != nil {
 			return nil, fmt.Errorf("delete collapsed current agent trace rows: %w", err)
@@ -2286,7 +2285,7 @@ func updateCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	rows []encodedCurrentAgentTraceRow,
 ) error {
 	if len(rows) == 1 {
@@ -2315,7 +2314,7 @@ WHERE id = $1 AND message_group_id = $19`, schema+".chat_message_trace_step"),
 	}
 
 	n := len(rows)
-	ids := make([]int64, n)
+	ids := make([]objectids.ObjectID, n)
 	kinds := make([]string, n)
 	runIDs := make([]string, n)
 	parentNames := make([]string, n)
@@ -2378,7 +2377,7 @@ SET kind = u.kind,
     model_name = NULLIF(u.model_name, ''),
     attrs = u.attrs::jsonb
 FROM unnest(
-    $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[],
+    $2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[],
     $7::timestamptz[], $8::timestamptz[], $9::boolean[], $10::boolean[],
     $11::text[], $12::text[], $13::text[], $14::text[], $15::text[],
     $16::text[], $17::text[], $18::text[], $19::text[]
@@ -2408,7 +2407,7 @@ func insertCurrentAgentTraceRows(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
-	messageGroupID int64,
+	messageGroupID objectids.MessageID,
 	rows []encodedCurrentAgentTraceRow,
 ) error {
 	if len(rows) == 1 {

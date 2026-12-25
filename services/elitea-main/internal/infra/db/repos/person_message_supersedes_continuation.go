@@ -102,7 +102,7 @@ WHERE conversation.id = $1::uuid AND response.is_streaming
       SELECT 1 FROM chat_message_group AS newer
       WHERE newer.conversation_id = response.conversation_id AND newer.reply_to_id IS NOT NULL
         AND (newer.created_at > response.created_at
-             OR (newer.created_at = response.created_at AND newer.id > response.id)))
+             OR (newer.created_at = response.created_at AND newer.seq > response.seq)))
 ORDER BY response.seq DESC`, conversationUUID)
 	if err != nil {
 		return false, nil, fmt.Errorf("read the streaming answers: %w", err)
@@ -153,8 +153,8 @@ WHERE job.execution_id = $1 AND job.generation = $2
 		}
 		held := stopKeepsHeldTurn(ctx, executor, projectID, blocker.conversationID, blocker.executionID)
 		projection, err := queries.ProjectCurrentAgentStop(ctx, sqlcgen.ProjectCurrentAgentStopParams{
-			ResponseMessageGroupID: int32(blocker.responseID),
-			QuestionMessageGroupID: int32(*blocker.questionID),
+			ResponseMessageGroupID: objectids.PG(blocker.responseID),
+			QuestionMessageGroupID: objectids.PG(*blocker.questionID),
 			ExecutionID:            blocker.executionID,
 			ExecutionGeneration:    blocker.clientGen,
 			KeepHeld:               held,

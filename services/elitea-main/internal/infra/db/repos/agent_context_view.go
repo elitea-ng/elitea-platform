@@ -65,7 +65,7 @@ func recordContextView(ctx context.Context, tx pgx.Tx, responseMessageID string,
 	if err != nil {
 		return err
 	}
-	body, baseID, depth := full, (*int64)(nil), 0
+	body, baseID, depth := full, (*objectids.ObjectID)(nil), 0
 	if base != nil && base.depth+1 < contextViewKeyframeInterval {
 		baseEntries, err := readContextViewFrame(ctx, tx, "", base.id)
 		if err != nil {
@@ -108,7 +108,7 @@ RETURNING id`,
 }
 
 type contextViewBaseFrame struct {
-	id    int64
+	id    objectids.ObjectID
 	depth int
 }
 
@@ -175,7 +175,7 @@ RETURNING frame_id`, conversationID, readerParticipantID, legacy).Scan(&base.id)
 
 // upsertContextView writes the answer's row: the full list with no frame (no
 // conversation to chain in), or an empty list and the frame.
-func upsertContextView(ctx context.Context, tx pgx.Tx, responseMessageID string, view *agentexecutionapp.ContextViewRecord, entries []byte, frameID *int64) error {
+func upsertContextView(ctx context.Context, tx pgx.Tx, responseMessageID string, view *agentexecutionapp.ContextViewRecord, entries []byte, frameID *objectids.ObjectID) error {
 	var participantHistory *string
 	if view.ParticipantHistory != "" {
 		participantHistory = &view.ParticipantHistory
@@ -208,9 +208,9 @@ ON CONFLICT (message_group_uuid) DO UPDATE SET
 // it any more, then its base on the same terms, down the chain. A frame that
 // is still a base stays: the views built on it decode through it. The caller
 // holds the conversation's chain lock.
-func collectContextViewFrames(ctx context.Context, tx pgx.Tx, id int64) error {
+func collectContextViewFrames(ctx context.Context, tx pgx.Tx, id objectids.ObjectID) error {
 	for {
-		var base *int64
+		var base *objectids.ObjectID
 		err := tx.QueryRow(ctx, `
 DELETE FROM chat_message_context_view_frames frame
 WHERE frame.id = $1

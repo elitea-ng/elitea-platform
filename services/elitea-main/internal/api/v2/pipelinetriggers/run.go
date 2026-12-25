@@ -531,10 +531,10 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 func (h *Handler) prepareRunConversation(
 	ctx context.Context, schema string, request runRequest, target runTarget, variables []agentVariable,
 	inputSource string,
-) (string, int64, error) {
+) (string, objectids.ParticipantID, error) {
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
@@ -561,7 +561,7 @@ func (h *Handler) prepareRunConversation(
 	}
 	meta, err := json.Marshal(metaFields)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	var conversationID objectids.ConversationID
@@ -573,19 +573,19 @@ RETURNING id, id::text`, schema),
 		runConversationName(request.Origin, target.Name), request.ActorUserID,
 		string(meta), TriggerConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
 	}
 
 	authorMeta, err := json.Marshal(map[string]any{"id": request.ActorUserID})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	authorParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, userEntityName, authorMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, authorParticipantID, []byte(`{}`)); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
@@ -593,11 +593,11 @@ RETURNING id, id::text`, schema),
 		"project_id": request.ProjectID,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	agentParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, applicationEntityName, agentMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	// `version_id` goes on the MAPPING, not on the participant: the participant
 	// is shared across conversations, while the version this run is pinned to
@@ -614,14 +614,14 @@ RETURNING id, id::text`, schema),
 	}
 	agentSettings, err := json.Marshal(settings)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, agentParticipantID, agentSettings); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	if err := transaction.Commit(ctx); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
 	}
 	return conversationUUID, agentParticipantID, nil
 }
@@ -709,26 +709,26 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 // create-first shape would make a second participant on every run.
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
-) (int64, error) {
+) (objectids.ParticipantID, error) {
 	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 	if err == nil {
 		return participantID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
 	}
 	return participantID, nil
 }

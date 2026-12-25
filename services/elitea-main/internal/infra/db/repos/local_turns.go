@@ -45,8 +45,8 @@ type localTurnTarget struct {
 
 // resolveLocalTurnTarget applies the admission's own rule: the caller must
 // be a mapped `user` participant of the conversation, and the answering
-// participant must be a mapped `application` (participantID > 0) or the
-// conversation's `dummy` model participant (participantID 0).
+// participant must be a mapped `application` (participantID set) or the
+// conversation's `dummy` model participant (no participantID).
 func resolveLocalTurnTarget(
 	ctx context.Context, tx pgx.Tx, schema, conversationUUID string, actorUserID objectids.UserID, participantID objectids.ParticipantID,
 ) (localTurnTarget, error) {
@@ -67,8 +67,8 @@ LEFT JOIN LATERAL (
     JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
     WHERE mapping.conversation_id = conversation.id
       AND (
-          ($3::bigint > 0 AND participant.id = $3::bigint AND participant.entity_name IN ('application', 'dummy'))
-          OR ($3::bigint = 0 AND participant.entity_name = 'dummy')
+          (participant.id = $3::uuid AND participant.entity_name IN ('application', 'dummy'))
+          OR ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid AND participant.entity_name = 'dummy')
       )
     ORDER BY participant.seq
     LIMIT 1
@@ -165,7 +165,7 @@ RETURNING execution_id, response_message_id::text, target_participant_id, expire
 	if errors.Is(err, pgx.ErrNoRows) {
 		turn, err = replayLocalTurnStart(ctx, tx, record, actor, target.targetID)
 	} else if err == nil {
-		turn.FloorTargets = widenIDs(storedTargets)
+		turn.FloorTargets = storedTargets
 		if storedQuestion != nil {
 			turn.FloorQuestionID = *storedQuestion
 		}
@@ -234,7 +234,7 @@ func continueKind(kind string) string {
 }
 
 func replayLocalTurnStart(
-	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID int64,
+	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID objectids.ParticipantID,
 ) (localturn.StartedTurn, error) {
 	var (
 		turn           localturn.StartedTurn
@@ -261,7 +261,7 @@ FOR UPDATE`, record.ProjectID, actor, record.QuestionID).
 	if err != nil {
 		return localturn.StartedTurn{}, fmt.Errorf("local turn: read replayed start: %w", err)
 	}
-	turn.FloorTargets = widenIDs(storedTargets)
+	turn.FloorTargets = storedTargets
 	if storedQuestion != nil {
 		turn.FloorQuestionID = *storedQuestion
 	}
@@ -433,7 +433,7 @@ WHERE question.id = $1::uuid AND question.conversation_id = $2
 		// trigger derives {target} when it is not routed.
 		addressed := floorTargets
 		if addressed == nil {
-			addressed = []int32{}
+			addressed = []objectids.ParticipantID{}
 		}
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
@@ -584,7 +584,7 @@ func withAgentExecutor(meta []byte, executor string) (string, error) {
 	return string(encoded), err
 }
 
-func insertLocalTurnText(ctx context.Context, tx pgx.Tx, schema string, groupID int64, content string) error {
+func insertLocalTurnText(ctx context.Context, tx pgx.Tx, schema string, groupID objectids.MessageID, content string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
     INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)

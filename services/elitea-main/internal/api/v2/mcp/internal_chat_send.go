@@ -63,7 +63,7 @@ func (e *internalChatSendRuntime) execute(ctx context.Context, projectID objecti
 	var input internalChatSendArguments
 	decoder := json.NewDecoder(bytes.NewReader(encoded))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || input.ProjectID != projectID || input.ParticipantID.IsZero() || len(input.UserInput) == 0 || len(input.UserInput) > 32768 {
+	if decoder.Decode(&input) != nil || input.ProjectID != projectID || len(input.UserInput) == 0 || len(input.UserInput) > 32768 {
 		return internalNotificationBadRequest("invalid chat send arguments")
 	}
 	parsed, err := uuid.Parse(input.ConversationUUID)

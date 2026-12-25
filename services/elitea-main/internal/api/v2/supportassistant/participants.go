@@ -83,16 +83,16 @@ func (h *Handler) ensureTurnParticipants(
 	ctx context.Context,
 	settings platformconfig.SupportAssistant,
 	conversationID objectids.ConversationID, userID objectids.UserID,
-) (int64, error) {
+) (objectids.ParticipantID, error) {
 	projectKey := settings.ProjectID.String()
 	conversationKey := conversationID.String()
 
 	if err := h.ensureUserParticipant(ctx, projectKey, conversationKey, settings.ProjectID, userID); err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
 	version, err := h.resolveAnsweringVersion(ctx, settings)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
 	return h.attachAgentParticipant(ctx, settings, conversationKey, version)
 }
@@ -158,9 +158,9 @@ func (h *Handler) attachAgentParticipant(
 	settings platformconfig.SupportAssistant,
 	conversationKey string,
 	version agentVersion,
-) (int64, error) {
+) (objectids.ParticipantID, error) {
 	if h.chat == nil {
-		return 0, errChatStoreUnavailable
+		return objectids.ParticipantID{}, errChatStoreUnavailable
 	}
 	projectKey := settings.ProjectID.String()
 	wanted := agentEntitySettings(version)
@@ -168,7 +168,7 @@ func (h *Handler) attachAgentParticipant(
 	participantID, current, found, err := h.findAgentParticipant(
 		ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
 	if !found {
 		if err := h.chat.AddParticipant(ctx, projectKey, conversationKey, map[string]any{
@@ -179,17 +179,17 @@ func (h *Handler) attachAgentParticipant(
 			},
 			"entity_settings": wanted,
 		}); err != nil {
-			return 0, err
+			return objectids.ParticipantID{}, err
 		}
 		participantID, current, found, err = h.findAgentParticipant(
 			ctx, projectKey, conversationKey, settings.AgentID, settings.ProjectID)
 		if err != nil {
-			return 0, err
+			return objectids.ParticipantID{}, err
 		}
 		if !found {
 			// The insert reported success and the row is not there. Rather than
-			// starting a turn addressed to participant 0, refuse.
-			return 0, errors.New("support assistant: agent participant not found after attach")
+			// starting a turn addressed to nobody, refuse.
+			return objectids.ParticipantID{}, errors.New("support assistant: agent participant not found after attach")
 		}
 	}
 
@@ -200,8 +200,8 @@ func (h *Handler) attachAgentParticipant(
 	// unanswerable, and the user sees a widget that fails on send forever.
 	if repaired, changed := mergeAgentEntitySettings(current, wanted); changed {
 		if err := h.chat.UpdateEntitySettings(ctx, projectKey, conversationKey,
-			strconv.FormatInt(participantID, 10), repaired); err != nil {
-			return 0, err
+			participantID.String(), repaired); err != nil {
+			return objectids.ParticipantID{}, err
 		}
 	}
 	return participantID, nil
@@ -295,10 +295,10 @@ func sameJSONValue(stored, wanted any) bool {
 // `entity_meta` is a JSON document whose numbers arrive as float64.
 func (h *Handler) findAgentParticipant(
 	ctx context.Context, projectKey, conversationKey string, agentID objectids.ApplicationID, agentProjectID objectids.ProjectID,
-) (int64, map[string]any, bool, error) {
+) (objectids.ParticipantID, map[string]any, bool, error) {
 	participants, err := h.chat.ListParticipants(ctx, projectKey, conversationKey)
 	if err != nil {
-		return 0, nil, false, err
+		return objectids.ParticipantID{}, nil, false, err
 	}
 	for _, participant := range participants {
 		if participant.EntityName != applicationEntityName {
@@ -313,9 +313,9 @@ func (h *Handler) findAgentParticipant(
 		if project, present := metaObjectID[objectids.ProjectID](participant.EntityMeta, "project_id"); present && project != agentProjectID {
 			continue
 		}
-		return int64(participant.ID), participant.EntitySettings, true, nil
+		return participant.ID, participant.EntitySettings, true, nil
 	}
-	return 0, nil, false, nil
+	return objectids.ParticipantID{}, nil, false, nil
 }
 
 // metaObjectID reads an object id (a project, an agent) out of a participant's

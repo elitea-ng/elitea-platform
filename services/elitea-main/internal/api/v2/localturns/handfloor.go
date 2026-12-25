@@ -49,8 +49,8 @@ type handBody struct {
 	ParticipantIDs []objectids.ParticipantID `json:"participant_ids"`
 	Message        string                    `json:"message"`
 	Consults       []struct {
-		From int64 `json:"from"`
-		To   int64 `json:"to"`
+		From objectids.ParticipantID `json:"from"`
+		To   objectids.ParticipantID `json:"to"`
 	} `json:"consults"`
 }
 

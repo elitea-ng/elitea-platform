@@ -101,7 +101,7 @@ LIMIT $%d OFFSET $%d`, selectCols, schema, schema, where, limitIdx, offsetIdx)
 	rows := make([]map[string]any, 0)
 	for pgRows.Next() {
 		var (
-			id                int64
+			id                objectids.ObjectID
 			messageGroupID    objectids.MessageID
 			kind              string
 			toolName          *string
@@ -220,8 +220,13 @@ func (e *handlerInternalChatExecutor) executeTraceSteps(ctx context.Context, pro
 		ConversationID: conversationID,
 		Limit:          maxChatTraceSteps,
 	}
-	if mgID, ok := integerArg(args["message_group_id"]); ok && mgID > 0 {
-		query.MessageGroupID = &mgID
+	// A message id that cannot be read is an error, never "every message".
+	if raw, given := args["message_group_id"]; given {
+		messageID, ok := objectids.Param[objectids.MessageID](scalarArgument(raw))
+		if !ok {
+			return internalNotificationBadRequest("invalid message_group_id")
+		}
+		query.MessageGroupID = &messageID
 	}
 	if kind, ok := args["kind"].(string); ok && kind != "" {
 		if kind != "tool_call" && kind != "thinking_step" {

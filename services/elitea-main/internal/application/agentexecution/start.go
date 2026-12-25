@@ -125,7 +125,6 @@ func (turn CurrentApplicationTurn) Validate() error {
 		!validCurrentAgentInput(turn.UserInput, turn.AllowEmptyUserInput) ||
 		!validJSONObject(turn.QuestionMeta) ||
 		!validCurrentTurnAttachments(turn.Attachments) ||
-		turn.QuestionAuthorParticipantID.IsZero() ||
 		(turn.ReplyToQuestionID != "" && !validUUID(turn.ReplyToQuestionID)) ||
 		!validAddressedTo(turn.QuestionAddressedTo) ||
 		(turn.QuestionVisibility != "" && turn.QuestionVisibility != "all" && turn.QuestionVisibility != "side") {

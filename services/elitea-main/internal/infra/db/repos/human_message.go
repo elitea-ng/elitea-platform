@@ -74,7 +74,7 @@ func (repo *HumanMessageRepo) PostHumanMessage(ctx context.Context, message agen
 	}
 	// The sender, as a participant of this conversation (the same join a
 	// turn's question uses): a person who is not in it cannot post to it.
-	var authorID int32
+	var authorID objectids.ParticipantID
 	err = tx.QueryRow(ctx, `
 SELECT participant.id
 FROM chat_participant_mapping AS mapping
@@ -89,13 +89,13 @@ LIMIT 1`, conversationID, message.AuthorUserID).Scan(&authorID)
 	if err != nil {
 		return false, fmt.Errorf("resolve human message author: %w", err)
 	}
-	// The message id is the idempotency key and the group's uuid, which is unique
+	// The message id is the idempotency key and the group's id, which is unique
 	// across conversations: read it WITHOUT the conversation filter, so the same
 	// id used elsewhere is a conflict here and not a unique violation (a 500) at
 	// the insert. Only a replay of this very post by its sender stores nothing;
 	// an id that started a turn (a reply group, an addressee) or belongs to
 	// another sender or conversation is a conflict, never "posted, no turn".
-	var existingAuthor int32
+	var existingAuthor objectids.ParticipantID
 	var existingConversation objectids.ConversationID
 	var startedTurn bool
 	err = tx.QueryRow(ctx, `
@@ -121,7 +121,7 @@ WHERE g.id = $1::uuid`, questionID).Scan(&existingAuthor, &existingConversation,
 INSERT INTO chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at,
                                 addressed_to, visibility, cause)
 VALUES ($1::uuid, $2, $3, $4::jsonb, FALSE, clock_timestamp() AT TIME ZONE 'UTC',
-        '{}'::integer[], 'all', 'human_message')
+        '{}'::uuid[], 'all', 'human_message')
 RETURNING id`, questionID, authorID, conversationID, string(message.Meta)).Scan(&groupID); err != nil {
 		return false, fmt.Errorf("insert human message: %w", err)
 	}

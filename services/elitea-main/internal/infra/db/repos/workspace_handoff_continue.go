@@ -304,7 +304,7 @@ ORDER BY participant.seq`, schema), conversationUUID, projectID)
 	}
 	var (
 		candidates []handoffcontinue.ThreadCandidate
-		sticky     int64
+		sticky     objectids.ParticipantID
 	)
 	for rows.Next() {
 		var (

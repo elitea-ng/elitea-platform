@@ -164,30 +164,30 @@ RETURNING id, id::text`, schema),
 
 // childParticipant is find-then-create: chat_participants has no unique key
 // on (entity_name, entity_meta).
-func childParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (int64, error) {
+func childParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (objectids.ParticipantID, error) {
 	encoded, err := json.Marshal(entityMeta)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
-	var id int64
+	var id objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
  WHERE entity_name = $1::text
    AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
    AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
- ORDER BY id
+ ORDER BY seq
  LIMIT 1`, schema), entityName, string(encoded)).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("local child turn: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("local child turn: look up %s participant: %w", entityName, err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, string(encoded)).Scan(&id); err != nil {
-		return 0, fmt.Errorf("local child turn: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("local child turn: create %s participant: %w", entityName, err)
 	}
 	return id, nil
 }

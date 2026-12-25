@@ -39,7 +39,7 @@ func NewConversationActivityRepo(pool *pgxpool.Pool) *ConversationActivityRepo {
 // ConversationByUUID reads the conversation with that GUID (the chat has one
 // identifier; the name stays for the callers).
 func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (conversationactivity.Snapshot, bool, error) {
-	if !validUUIDText(conversationUUID) {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}
 	return r.snapshot(ctx, projectID, "c.id = $1::uuid", conversationUUID)
@@ -47,7 +47,7 @@ func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, proje
 
 // ConversationByMessage reads the conversation that holds the message group.
 func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, projectID objectids.ProjectID, messageUUID string) (conversationactivity.Snapshot, bool, error) {
-	if !validUUIDText(messageUUID) {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}
 	s, err := tenantschema.Quote(projectID.String())
@@ -55,7 +55,7 @@ func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, pr
 		return conversationactivity.Snapshot{}, false, err
 	}
 	return r.snapshot(ctx, projectID, fmt.Sprintf(
-		"c.id = (SELECT g.conversation_id FROM %s.chat_message_group g WHERE g.uuid = $1::uuid)", s), messageUUID)
+		"c.id = (SELECT g.conversation_id FROM %s.chat_message_group g WHERE g.id = $1::uuid)", s), messageUUID)
 }
 
 // ConversationByExecution reads the conversation an agent execution answers

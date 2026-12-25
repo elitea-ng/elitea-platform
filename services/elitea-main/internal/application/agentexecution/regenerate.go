@@ -6,7 +6,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -129,7 +128,6 @@ func (edit CurrentRegenerationEdit) Validate() error {
 
 func (request CurrentRegenerationRequest) Validate() error {
 	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
-		request.RequestedParticipantID.IsZero() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validUUID(request.ResponseMessageID) || !validUUID(request.RegenerationID) ||
 		!validJSONObject(request.LLMSettings) || !validCurrentMCPTokens(request.MCPTokens) ||

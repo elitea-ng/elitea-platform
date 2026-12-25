@@ -31,7 +31,7 @@ const (
 // (ids are message groups, a question and the response that answers it). The
 // score and the references stay. A project without the monitoring tables has
 // nothing to erase. ids is the bind value of ANY($1): a []objectids.ConversationID
-// for "conversation_id", the message group numbers for "id".
+// for "conversation_id", a []objectids.MessageID for "id".
 func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn string, ids any) error {
 	s := schema(projectID)
 	var present bool
@@ -46,8 +46,7 @@ func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn 
 	case "conversation_id":
 		where = `conversation_id = ANY($1)`
 	case "id":
-		where = fmt.Sprintf(`(question_group_uuid IN (SELECT uuid FROM %[1]s.chat_message_group WHERE id = ANY($1))
-		   OR response_group_uuid IN (SELECT uuid FROM %[1]s.chat_message_group WHERE id = ANY($1)))`, s)
+		where = `(question_group_uuid = ANY($1) OR response_group_uuid = ANY($1))`
 	default:
 		return fmt.Errorf("monitoring evidence: %q is not a source column", groupColumn)
 	}

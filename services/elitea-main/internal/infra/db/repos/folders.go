@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -29,7 +28,7 @@ func NewFoldersRepo(pool *pgxpool.Pool) *FoldersRepo {
 // `order_by(desc(position), created_at)` (elitea_core/api/v2/folder.py:325-328),
 // and the `created_at` tiebreaker is what keeps the order stable across the
 // rebalance in Rebalance below.
-const listOrder = `ORDER BY position DESC, created_at ASC, id ASC`
+const listOrder = `ORDER BY position DESC, created_at ASC, seq ASC`
 
 // folderMeta reads the folder's `meta` as a JSON object. The column is jsonb
 // with no shape check, and a row written elsewhere may hold an array, a
@@ -48,7 +47,7 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 	}
 	visible, args := access.Predicate(s, "c", 1, chatauthority.FolderListing)
 	q := fmt.Sprintf(`
-		SELECT id::text, name, COALESCE(uuid::text, ''), owner_id, position, %s, created_at, COALESCE(updated_at, created_at)
+		SELECT id::text, name, owner_id, position, %s, created_at, COALESCE(updated_at, created_at)
 		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, folderMeta, s, s, visible, listOrder)
 
 	rows, err := r.pool.Query(ctx, q, args...)
@@ -62,12 +61,11 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 		var f folders.Folder
 		var ownerID objectids.UserID
 		var position int
-		if err := rows.Scan(&f.ID, &f.Name, &f.ParentID, &ownerID, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &ownerID, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("folders: scan: %w", err)
 		}
 		f.ProjectID = projectID
 		f.OwnerID = ownerID.String()
-		f.ParentID = "" // flat structure for now
 		f.Position = &position
 		items = append(items, f)
 	}
@@ -93,10 +91,10 @@ func (r *FoldersRepo) Create(ctx context.Context, projectID string, folder folde
 	// current maximum — the legacy runtime's own rule (folder.py:583-590).
 	// An explicit `position` in the create body still wins.
 	q := fmt.Sprintf(`
-		INSERT INTO %s.chat_conversation_folders (name, owner_id, position, uuid, meta, created_at)
-		VALUES ($1, $3,
+		INSERT INTO %s.chat_conversation_folders (id, name, owner_id, position, meta, created_at)
+		VALUES (gen_random_uuid(), $1, $3,
 			COALESCE($2::int, (SELECT COALESCE(MAX(position), 0) + %d FROM %s.chat_conversation_folders WHERE owner_id=$3)),
-			gen_random_uuid(), '{}'::jsonb, now() AT TIME ZONE 'UTC')
+			'{}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id::text, name, position, %s, created_at, COALESCE(updated_at, created_at)`,
 		s, folders.PositionGap, s, folderMeta)
 
@@ -116,6 +114,10 @@ func (r *FoldersRepo) Update(ctx context.Context, projectID, folderID string, fo
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return folders.Folder{}, err
+	}
+	id, ok := objectids.Param[objectids.FolderID](folderID)
+	if !ok {
+		return folders.Folder{}, apierr.NotFound("folder not found")
 	}
 	actorID, err := chatauthority.Actor(ctx)
 	if err != nil {
@@ -138,7 +140,7 @@ func (r *FoldersRepo) Update(ctx context.Context, projectID, folderID string, fo
 
 	var f folders.Folder
 	var position int
-	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, folderID, actorID, folder.IsPinned).Scan(&f.ID, &f.Name, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt)
+	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, id, actorID, folder.IsPinned).Scan(&f.ID, &f.Name, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return folders.Folder{}, apierr.NotFound("folder not found")
@@ -211,8 +213,8 @@ func (r *FoldersRepo) Delete(ctx context.Context, projectID, folderID string) er
 	if err != nil {
 		return err
 	}
-	id, err := strconv.ParseInt(folderID, 10, 32)
-	if err != nil {
+	id, ok := objectids.Param[objectids.FolderID](folderID)
+	if !ok {
 		return apierr.NotFound("folder not found")
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -221,7 +223,7 @@ func (r *FoldersRepo) Delete(ctx context.Context, projectID, folderID string) er
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var locked int64
+	var locked objectids.FolderID
 	lock := fmt.Sprintf(`SELECT id FROM %s.chat_conversation_folders WHERE id = $1 AND owner_id=$2 FOR UPDATE`, s)
 	if err := tx.QueryRow(ctx, lock, id, actorID).Scan(&locked); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

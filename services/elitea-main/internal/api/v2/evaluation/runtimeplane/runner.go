@@ -49,7 +49,7 @@ import (
 type Store interface {
 	// PrepareConversation creates the conversation of one case and returns its
 	// uuid and the agent participant's id.
-	PrepareConversation(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string) (string, int64, error)
+	PrepareConversation(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string) (string, objectids.ParticipantID, error)
 	// DiscardConversation removes a conversation whose turn was never admitted.
 	DiscardConversation(ctx context.Context, projectID objectids.ProjectID, conversationUUID string)
 	// ReadTurn reads the response message group by uuid.

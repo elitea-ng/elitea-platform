@@ -773,7 +773,7 @@ var localTurnNamespace = uuid.MustParse("6a0e7a36-63d1-4f3b-9a51-0c2d1d6b2a29")
 func validStart(request StartRequest) bool {
 	return request.ProjectID.Valid() &&
 		request.ActorUserID.Valid() &&
-		request.TokenID != "" && request.ParticipantID.Valid() &&
+		request.TokenID != "" &&
 		ValidUUID(request.ConversationUUID) && ValidUUID(request.QuestionID) &&
 		validText(request.UserInput, MaxUserMessageBytes, false) &&
 		validAddressedTo(request.AddressedTo) && validFloorTurn(request)

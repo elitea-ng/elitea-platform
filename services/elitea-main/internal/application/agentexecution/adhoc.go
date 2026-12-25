@@ -151,7 +151,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 }
 
 func (request CurrentAdhocStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID.IsZero() ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||

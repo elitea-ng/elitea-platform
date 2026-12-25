@@ -459,7 +459,7 @@ RETURNING id`, schema), answer, answeringID, conversationID, questionID, questio
 	return answer, nil
 }
 
-func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID int64, content string) error {
+func insertText(ctx context.Context, tx pgx.Tx, schema string, groupID objectids.MessageID, content string) error {
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 WITH item AS (
     INSERT INTO %[1]s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)

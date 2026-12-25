@@ -87,7 +87,7 @@ type Conversation struct {
 	// lead_participant_id} with that participant's new id, in the create
 	// transaction (a saved team's lead, ADR-0050 decision 8). Server-only:
 	// never read from a request body; 0 leaves the floor alone.
-	LeadParticipant objectids.ParticipantID `json:"-"`
+	LeadParticipant int `json:"-"`
 	// ClientRequestID is the create's idempotency key (#3077): the sending
 	// message's client id, a UUID. A create whose id already made a
 	// conversation of this caller in this project answers that conversation
@@ -115,7 +115,7 @@ type Message struct {
 	// Pointers with omitempty: a NULL column must read as "states no
 	// author", never as an author the participants list cannot resolve.
 	AuthorParticipantID *objectids.ParticipantID `json:"author_participant_id,omitempty"`
-	SentToID            *int                     `json:"sent_to_id,omitempty"`
+	SentToID            *objectids.ParticipantID `json:"sent_to_id,omitempty"`
 	ReplyToID           *objectids.MessageID     `json:"reply_to_id,omitempty"`
 	MessageAddressing
 	ContentType string         `json:"content_type,omitempty"`
@@ -187,7 +187,7 @@ func (a MessageAddressing) Fields(group map[string]any) {
 	}
 	addressedTo := a.AddressedTo
 	if addressedTo == nil {
-		addressedTo = []int{}
+		addressedTo = []objectids.ParticipantID{}
 	}
 	group["addressed_to"] = addressedTo
 	group["visibility"] = a.Visibility
@@ -298,11 +298,11 @@ type MessageFeedbackSummary struct {
 }
 
 type Participant struct {
-	ID             int            `json:"id"`
-	EntityName     string         `json:"entity_name"`
-	EntityMeta     map[string]any `json:"entity_meta"`
-	EntitySettings map[string]any `json:"entity_settings"`
-	Meta           map[string]any `json:"meta"`
+	ID             objectids.ParticipantID `json:"id"`
+	EntityName     string                  `json:"entity_name"`
+	EntityMeta     map[string]any          `json:"entity_meta"`
+	EntitySettings map[string]any          `json:"entity_settings"`
+	Meta           map[string]any          `json:"meta"`
 	// Kind is human, agent, ephemeral_agent or system (tenant/0162); omitted
 	// for an attachment (a toolkit, a prompt), which never speaks.
 	Kind *string `json:"kind,omitempty"`
@@ -332,7 +332,7 @@ type Repository interface {
 	ListParticipants(ctx context.Context, projectID, conversationID string) ([]Participant, error)
 	AddParticipant(ctx context.Context, projectID, conversationID string, body map[string]any) error
 	// AddParticipants returns the participant id of each body, in order.
-	AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error)
+	AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error)
 	RemoveParticipant(ctx context.Context, projectID, conversationID, participantID string) error
 	UpdateEntitySettings(ctx context.Context, projectID, conversationID, participantID string, settings map[string]any) error
 	BatchUpdateEntitySettings(ctx context.Context, projectID, conversationID string, settings []map[string]any) error
@@ -1702,13 +1702,13 @@ func (h *Handler) AddParticipant(w http.ResponseWriter, r *http.Request) {
 
 // participantsInRequestOrder picks the rows named by ids, in the order of
 // ids, once each. A body that names one entity twice yields one row.
-func participantsInRequestOrder(all []Participant, ids []int) []Participant {
-	byID := make(map[int]Participant, len(all))
+func participantsInRequestOrder(all []Participant, ids []objectids.ParticipantID) []Participant {
+	byID := make(map[objectids.ParticipantID]Participant, len(all))
 	for _, participant := range all {
 		byID[participant.ID] = participant
 	}
 	added := make([]Participant, 0, len(ids))
-	seen := make(map[int]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
 		participant, ok := byID[id]
 		if !ok || seen[id] {
@@ -1730,8 +1730,13 @@ func (h *Handler) GetParticipant(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	participantID, ok := objectids.Param[objectids.ParticipantID](chi.URLParam(r, "participantID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("participant not found"))
+		return
+	}
 	for _, participant := range participants {
-		if strconv.Itoa(participant.ID) == chi.URLParam(r, "participantID") {
+		if participant.ID == participantID {
 			writeJSON(w, http.StatusOK, participant)
 			return
 		}
@@ -1778,7 +1783,7 @@ func (h *Handler) UpdateEntitySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for i := range participants {
-			if strconv.Itoa(participants[i].ID) == participantID {
+			if participants[i].ID.String() == participantID {
 				participant = &participants[i]
 				break
 			}

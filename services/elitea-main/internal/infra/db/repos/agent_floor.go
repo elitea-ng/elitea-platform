@@ -232,10 +232,10 @@ ORDER BY job.generation DESC LIMIT 1`, executionID).Scan(
 		}
 		return floorRun{}, false, fmt.Errorf("agent floor: read the run: %w", err)
 	}
-	if participant == nil || *participant.IsZero() || !project.Valid() {
+	if participant == nil || participant.IsZero() || !project.Valid() {
 		return floorRun{}, false, nil
 	}
-	run.projectID, run.participantID = project, int64(*participant)
+	run.projectID, run.participantID = project, *participant
 	return run, true, nil
 }
 
@@ -244,7 +244,7 @@ type floorExchangeRow struct {
 	questionID    string
 	ownerUserID   objectids.UserID
 	triggerOrigin string
-	first         int64
+	first         objectids.ParticipantID
 	stopped       string
 	newest        bool
 }
@@ -415,12 +415,12 @@ SELECT EXISTS (SELECT 1 FROM elitea_runtime.agent_floor_turns
 }
 
 func readNextFloorTurn(
-	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64,
+	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first objectids.ParticipantID,
 ) (agentexecutionapp.QueuedFloorTurn, bool, error) {
 	var next agentexecutionapp.QueuedFloorTurn
-	var from *int32
+	var from *objectids.ParticipantID
 	var message *string
-	var to int32
+	var to objectids.ParticipantID
 	err := tx.QueryRow(ctx, `
 SELECT position, turn_question_id::text, to_participant_id, from_participant_id, message, cause
 FROM elitea_runtime.agent_floor_turns
@@ -433,9 +433,9 @@ ORDER BY position LIMIT 1`, key.ProjectID, key.ConversationUUID, key.QuestionID)
 	if err != nil {
 		return agentexecutionapp.QueuedFloorTurn{}, false, fmt.Errorf("agent floor: read the next turn: %w", err)
 	}
-	next.ToParticipantID = int64(to)
+	next.ToParticipantID = to
 	if from != nil {
-		next.FromParticipantID = int64(*from)
+		next.FromParticipantID = *from
 	}
 	if message != nil {
 		next.Message = *message
@@ -475,7 +475,7 @@ const floorAnswerCut = "\n[cut here: the whole answer is in the conversation abo
 // is the exchange's first or an addressed agent; otherwise a peer did, and
 // its return is side talk with the last peer that answered it.
 func readFloorReturn(
-	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first int64, next *agentexecutionapp.QueuedFloorTurn,
+	ctx context.Context, tx pgx.Tx, key agentexecutionapp.FloorExchangeKey, first objectids.ParticipantID, next *agentexecutionapp.QueuedFloorTurn,
 ) error {
 	schema, err := tenantSchema(key.ProjectID.String())
 	if err != nil {
@@ -538,7 +538,7 @@ ORDER BY peers.position`, schema),
 		return fmt.Errorf("agent floor: read the peers' answers: %w", err)
 	}
 	type answer struct {
-		ID   int64
+		ID   objectids.ParticipantID
 		Text string
 	}
 	answers, err := pgx.CollectRows(rows, pgx.RowToStructByPos[answer])
@@ -570,7 +570,7 @@ ORDER BY peers.position`, schema),
 // the conversation (issue 1804: the next turn names only the agent that
 // handed it the floor, so only that participant is joined). An agent that
 // left the conversation has no name ("").
-func readFloorAgentName(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, conversationUUID string, participantID int64) (string, error) {
+func readFloorAgentName(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, conversationUUID string, participantID objectids.ParticipantID) (string, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return "", err
@@ -681,13 +681,13 @@ WHERE job.execution_id = $1 AND job.generation = $2 AND job.resource_project_id 
 	if err != nil {
 		return storage.HandFloorRun{}, fmt.Errorf("agent floor: read the claimed run: %w", err)
 	}
-	if participant == nil || *participant.IsZero() {
+	if participant == nil || participant.IsZero() {
 		// A model chat has no floor.
 		return storage.HandFloorRun{}, storage.ErrContentRejected
 	}
 	return storage.HandFloorRun{
 		ProjectID: projectID, ExecutionID: executionID, ConversationUUID: stream,
-		ParticipantID: int64(*participant),
+		ParticipantID: *participant,
 	}, nil
 }
 
@@ -724,7 +724,7 @@ func (r *AgentFloorRepository) HandFloorInExchange(
 			Exchange: turntaking.Exchange{First: exchange.first}, Agents: floor.Agents, Stopped: exchange.stopped,
 		}
 		rows, err := tx.Query(ctx, `
-SELECT COALESCE(from_participant_id, 0), to_participant_id, state = 'QUEUED'
+SELECT COALESCE(from_participant_id, '00000000-0000-0000-0000-000000000000'::uuid), to_participant_id, state = 'QUEUED'
 FROM elitea_runtime.agent_floor_turns
 WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uuid AND state <> 'SKIPPED'
 ORDER BY position`, run.ProjectID, run.ConversationUUID, exchange.questionID)
@@ -732,7 +732,7 @@ ORDER BY position`, run.ProjectID, run.ConversationUUID, exchange.questionID)
 			return fmt.Errorf("agent floor: read the exchange's turns: %w", err)
 		}
 		for rows.Next() {
-			var from, to int64
+			var from, to objectids.ParticipantID
 			var queued bool
 			if err := rows.Scan(&from, &to, &queued); err != nil {
 				rows.Close()
@@ -762,7 +762,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 		if write.Stop != "" {
 			return stopFloorExchange(ctx, tx, run, exchange.questionID, write)
 		}
-		queue := func(from, to int64, message string) error {
+		queue := func(from, to objectids.ParticipantID, message string) error {
 			position++
 			if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_floor_turns (
@@ -816,7 +816,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id = $3::uui
 // with the answers. A text that does not fit is dropped; the reply of the
 // calling agent is among the answers.
 func addToFloorReturn(
-	ctx context.Context, tx pgx.Tx, run storage.HandFloorRun, questionID string, to int64,
+	ctx context.Context, tx pgx.Tx, run storage.HandFloorRun, questionID string, to objectids.ParticipantID,
 	agents []agentexecutionapp.FloorAgent, message string,
 ) error {
 	for _, agent := range agents {
@@ -890,7 +890,7 @@ func appendFloorSystemMessage(ctx context.Context, tx pgx.Tx, projectID objectid
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = 'system' AND entity_meta ->> 'kind' = $1
-ORDER BY id LIMIT 1`, schema), floorTurnSystemKind).Scan(&participantID)
+ORDER BY seq LIMIT 1`, schema), floorTurnSystemKind).Scan(&participantID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)

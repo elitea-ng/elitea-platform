@@ -50,7 +50,7 @@ func beginAnswerDelete(ctx context.Context, transaction pgx.Tx, projectID, group
 		return err
 	}
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY id DESC FOR UPDATE`,
+		`SELECT id FROM %s.chat_message_group WHERE %s = ANY($1) ORDER BY seq DESC FOR UPDATE`,
 		schema(projectID), pgx.Identifier{groupColumn}.Sanitize()), ids); err != nil {
 		return fmt.Errorf("conversations: lock the deleted answers: %w", err)
 	}

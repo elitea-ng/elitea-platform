@@ -321,7 +321,7 @@ JOIN chat_participants AS author
 JOIN chat_message_group AS newer
   ON newer.conversation_id = response.conversation_id
  AND newer.author_participant_id = author.id
- AND newer.id > response.id
+ AND newer.seq > response.seq
  AND newer.reply_to_id IS NULL
  AND NOT (COALESCE(newer.meta, '{}'::jsonb) ? 'steering')
 LEFT JOIN LATERAL (

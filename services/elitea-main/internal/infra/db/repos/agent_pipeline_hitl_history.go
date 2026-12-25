@@ -114,7 +114,7 @@ func segmentCurrentPipelineHITL(ctx context.Context, queries *sqlcgen.Queries, e
 	if err != nil {
 		return fmt.Errorf("segment direct pipeline review: %w", err)
 	}
-	if segmented.ResponseMessageGroupID <= 0 || segmented.ResponseMessageID != continuationID {
+	if !segmented.ResponseMessageGroupID.Valid || segmented.ResponseMessageID != continuationID {
 		return errors.New("direct pipeline continuation returned an invalid response binding")
 	}
 	return nil

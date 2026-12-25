@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -118,14 +119,13 @@ type localTurnFloorFields struct {
 // its position, and the message must still be the conversation's newest
 // routed message (ErrFloorSuperseded otherwise).
 func admitLocalTurnFloor(
-	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID int64,
+	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID objectids.ParticipantID,
 ) (localTurnFloorFields, error) {
 	if record.FloorTurn == nil {
 		if len(record.FloorTargets) == 0 {
-			return localTurnFloorFields{targets: []int32{}}, nil
+			return localTurnFloorFields{targets: []objectids.ParticipantID{}}, nil
 		}
-		targets, ok := narrowIDs(record.FloorTargets)
-		if !ok || record.FloorTargets[0] != targetID {
+		if slices.ContainsFunc(record.FloorTargets, objectids.ParticipantID.IsZero) || record.FloorTargets[0] != targetID {
 			return localTurnFloorFields{}, localturn.ErrInvalid
 		}
 		question := record.QuestionID
@@ -134,7 +134,7 @@ func admitLocalTurnFloor(
 		if err := supersedeLocalHands(ctx, tx, record.ProjectID, record.ConversationUUID, question); err != nil {
 			return localTurnFloorFields{}, err
 		}
-		return localTurnFloorFields{questionID: &question, targets: targets}, nil
+		return localTurnFloorFields{questionID: &question, targets: record.FloorTargets}, nil
 	}
 	if record.FloorTurn.HandID != "" {
 		return admitLocalHand(ctx, tx, record, actor, targetID)
@@ -167,34 +167,11 @@ FOR SHARE`, record.ProjectID, actor, record.FloorTurn.QuestionID, record.Convers
 	}
 	position := record.FloorTurn.Position
 	switch {
-	case position < 1 || position >= len(targets) || int64(targets[position]) != targetID || !committed:
+	case position < 1 || position >= len(targets) || targets[position] != targetID || !committed:
 		return localTurnFloorFields{}, localturn.ErrFloorTurn
 	case !newest:
 		return localTurnFloorFields{}, localturn.ErrFloorSuperseded
 	}
 	question := record.FloorTurn.QuestionID
 	return localTurnFloorFields{questionID: &question, position: position, targets: targets}, nil
-}
-
-func narrowIDs(ids []int64) ([]int32, bool) {
-	narrowed := make([]int32, 0, len(ids))
-	for _, id := range ids {
-		value, ok := narrowRowID(id)
-		if !ok {
-			return nil, false
-		}
-		narrowed = append(narrowed, value)
-	}
-	return narrowed, true
-}
-
-func widenIDs(ids []int32) []int64 {
-	if len(ids) == 0 {
-		return nil
-	}
-	wide := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		wide = append(wide, int64(id))
-	}
-	return wide
 }
