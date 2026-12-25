@@ -32,7 +32,7 @@ func TestLegalHoldsMatchByNumberByGUIDAndByBoth(t *testing.T) {
 	// converted catalog names its project and agent by GUID, so the number alone
 	// holds nothing of it (it holds the old audit rows, which are numbered). The
 	// switch puts the GUIDs beside the numbers, and then the hold finds the run.
-	var holdID int64
+	var holdID uuid.UUID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 3, 32, 'old hold', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&holdID))
 	require.False(t, held("exec-hold-a"), "a hold of numbers only names no evidence of the converted catalog")

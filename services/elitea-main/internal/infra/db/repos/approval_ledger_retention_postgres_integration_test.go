@@ -200,7 +200,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jso
 	seedLedgerRow(t, pool, deleted, "exec-dp-2", "i-1", "rejected", objectids.UserIDFromTestNumber(9001))
 	seedLedgerRow(t, pool, deleted, "exec-dp-3", "i-1", "approved", objectids.UserIDFromTestNumber(9002))
 	seedLedgerRow(t, pool, live, "exec-live", "i-1", "approved", objectids.UserIDFromTestNumber(9002))
-	var hold int64
+	var hold objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000009001', 'case 9', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
@@ -358,7 +358,7 @@ func TestEraseApprovalActorsWaitsForAUserHold(t *testing.T) {
 	for i, actor := range []objectids.UserID{heldPerson, freeA, freeB} {
 		seedLedgerRow(t, pool, objectids.ProjectIDFromTestNumber(5), "exec-uh", "i-"+string(rune('a'+i)), "approved", actor)
 	}
-	var hold int64
+	var hold objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', $1, 'case', '00000000-0000-0000-0000-000000000001') RETURNING id`, heldPerson).Scan(&hold); err != nil {
 		t.Fatal(err)

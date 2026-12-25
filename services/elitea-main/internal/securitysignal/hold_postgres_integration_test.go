@@ -91,7 +91,7 @@ SELECT recorded_at FROM elitea_runtime.security_signals WHERE partition = $1 AND
 	}
 }
 
-func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) int64 {
+func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID, userID int64) objectids.ObjectID {
 	t.Helper()
 	// A hold names its project and agent by GUID, its person by GUID.
 	var project, agent, user any
@@ -104,7 +104,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 	if userID != 0 {
 		user = objectids.UserIDFromTestNumber(uint64(userID))
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, user_guid, reason, created_by)
 VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
@@ -113,7 +113,7 @@ VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RET
 	return id
 }
 
-func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
+func releaseHold(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id = $1`, id); err != nil {

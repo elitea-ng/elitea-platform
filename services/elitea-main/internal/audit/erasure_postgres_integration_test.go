@@ -307,7 +307,7 @@ func TestAnErasureUnderAUserHoldIsDeferredUntilTheRelease(t *testing.T) {
 	})
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000007', 'litigation', '00000000-0000-0000-0000-000000000001')
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000007', 'litigation', 1)
 RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}

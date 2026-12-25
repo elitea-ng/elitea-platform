@@ -71,7 +71,7 @@ func scanConnectorRequest(row pgx.Row) (connectorapproval.Request, error) {
 	var requestedBy *objectids.UserID
 	var createdBy *objectids.UserID
 	var decidedBy *objectids.UserID
-	var attestationID *int64
+	var attestationID *objectids.ObjectID
 	if err := row.Scan(&request.ID, &request.ProjectID, &kind, &request.Target, &request.ToolkitType,
 		&request.PlatformWide, &request.ProjectIDs, &tools, &request.EgressHosts, &request.DataClasses,
 		&request.Justification, &state, &origin, &requestedBy, &createdBy, &decidedBy, &request.DecisionReason,
@@ -466,7 +466,7 @@ func (s *ConnectorRequests) Approve(ctx context.Context, id int64, approverID ob
 			if err != nil {
 				return err
 			}
-			if found == 0 {
+			if !found.Valid() {
 				return &connectorapproval.Refusal{Code: connectorapproval.AttestationMissingCode,
 					Message: "The platform requires a valid architecture attestation of this request before approval. " +
 						"Record one in the requesting project (subject connector, the request id).",
@@ -507,18 +507,18 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, approverID, s.now(), reas
 	return outcome, err
 }
 
-func validArchitectureAttestation(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, now time.Time) (int64, error) {
-	var id int64
+func validArchitectureAttestation(ctx context.Context, tx pgx.Tx, request connectorapproval.Request, now time.Time) (objectids.ObjectID, error) {
+	var id objectids.ObjectID
 	err := tx.QueryRow(ctx, `
 SELECT id FROM elitea_lifecycle.attestations
 WHERE tenant_project_id = $1 AND kind = 'architecture' AND subject_type = 'connector' AND subject_id = $2
   AND revoked_at IS NULL AND (valid_until IS NULL OR valid_until > $3)
-ORDER BY id DESC LIMIT 1`, request.ProjectID, strconv.FormatInt(request.ID, 10), now).Scan(&id)
+ORDER BY seq DESC LIMIT 1`, request.ProjectID, strconv.FormatInt(request.ID, 10), now).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, nil
+		return objectids.ObjectID{}, nil
 	}
 	if err != nil {
-		return 0, fmt.Errorf("connector requests: read the attestations: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("connector requests: read the attestations: %w", err)
 	}
 	return id, nil
 }

@@ -311,8 +311,10 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 			marker TEXT NOT NULL,
 			seeded_by TEXT NOT NULL DEFAULT 'test'
 		);
+		-- The number of a token changes to a GUID below, as in the upgrade:
+		-- the key of shared 0141 to it is made on the number.
 		CREATE TABLE auth_core__token (
-			id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+			id BIGINT PRIMARY KEY,
 			uuid VARCHAR(36),
 			expires TIMESTAMP,
 			user_id UUID REFERENCES auth_core__user(id) ON DELETE CASCADE,
@@ -353,6 +355,8 @@ func newDirectoryPool(t *testing.T) *pgxpool.Pool {
 		require.NoError(t, err, "%s must be idempotent", file)
 	}
 	require.NoError(t, dbtest.RetypeIdentityColumns(ctx, pool))
+	_, err = pool.Exec(ctx, `ALTER TABLE auth_core__token ALTER COLUMN id SET DEFAULT gen_random_uuid()`)
+	require.NoError(t, err)
 
 	return pool
 }

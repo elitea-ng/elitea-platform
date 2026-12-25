@@ -119,14 +119,15 @@ func retypeIdentityColumn(ctx context.Context, pool *pgxpool.Pool, table string,
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	target := "uuid"
+	// A row of the dump keeps its object: number n becomes the test GUID of n.
+	target, using := "uuid", "('00000000-0000-0000-0000-' || lpad("+column+"::text, 12, '0'))::uuid"
 	if strings.HasSuffix(*current, "[]") {
-		target = "uuid[]"
+		target, using = "uuid[]", "NULL"
 	}
 	statements = append(statements,
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
-		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING NULL")
+		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING "+using)
 	for _, sql := range statements {
 		if _, err := pool.Exec(ctx, sql); err != nil {
 			return fmt.Errorf("%s: %w", sql, err)

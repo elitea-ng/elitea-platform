@@ -185,7 +185,7 @@ type Erasure struct {
 const lockUserHoldsSQL = `
 SELECT scope FROM elitea_runtime.legal_holds
  WHERE user_guid = $1 AND released_at IS NULL
- ORDER BY id
+ ORDER BY seq
    FOR SHARE`
 
 const holdsTablePresentSQL = `SELECT to_regclass('elitea_runtime.legal_holds') IS NOT NULL`

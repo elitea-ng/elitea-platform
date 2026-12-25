@@ -424,7 +424,7 @@ func (r *RetentionPolicyRepo) ListHolds(ctx context.Context, activeOnly bool) ([
 	rows, err := r.pool.Query(ctx, `SELECT `+legalHoldColumns+`
 		FROM elitea_runtime.legal_holds
 		WHERE NOT $1 OR released_at IS NULL
-		ORDER BY created_at DESC, id DESC
+		ORDER BY created_at DESC, seq DESC
 		LIMIT 1000`, activeOnly)
 	if err != nil {
 		return nil, fmt.Errorf("retention: list holds: %w", err)
@@ -455,7 +455,7 @@ func (r *RetentionPolicyRepo) CreateHold(ctx context.Context, h retention.Hold) 
 
 // ReleaseHold stamps a release. A released hold cannot be released again: the
 // first release is the record.
-func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id int64, actor objectids.UserID, reason string) (retention.Hold, error) {
+func (r *RetentionPolicyRepo) ReleaseHold(ctx context.Context, id objectids.ObjectID, actor objectids.UserID, reason string) (retention.Hold, error) {
 	if !actor.Valid() {
 		return retention.Hold{}, apierr.BadRequest("a release needs a releasing user")
 	}

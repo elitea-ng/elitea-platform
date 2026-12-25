@@ -313,7 +313,7 @@ func TestAHoldMadeAfterTheSwitchPinsTheOldClosedChain(t *testing.T) {
 	if pinnedAt(t, pool, "5", 1) || pinnedAt(t, pool, guid, 1) {
 		t.Fatal("pinned without a hold")
 	}
-	var holdID int64
+	var holdID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
 VALUES ('project', $1::uuid, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, guid).Scan(&holdID); err != nil {

@@ -228,7 +228,7 @@ const LiveFanoutWakeAdmittedEventType = "agent_fanout_wake_admitted"
 // with more readers gets no live copy (the durable replay copy remains).
 const maxLiveAudience = 256
 
-// conversationReadersSQL selects, as a bigint[] in id order, the users who
+// conversationReadersSQL selects, as a uuid[] in id order, the users who
 // may read the conversation whose uuid text is in streamExpression: its
 // author and its user participants. At most maxLiveAudience+1 ids, so an
 // oversized audience is detectable without an unbounded read. A stream id

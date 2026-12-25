@@ -538,7 +538,7 @@ func TestConnectorCatalogue_ArchitectureAttestationGatesApproval(t *testing.T) {
 	_, err := store.Approve(t.Context(), request.ID, connectorApprover, "")
 	requireConnectorRefusal(t, err, connectorapproval.AttestationMissingCode)
 
-	var attestationID int64
+	var attestationID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester, recorded_by)
 VALUES ($2::uuid, 'architecture', 'connector', $1, 'arch board', '00000000-0000-0000-0000-000000000012') RETURNING id`, fmt.Sprint(request.ID), auditedProject).Scan(&attestationID); err != nil {
@@ -549,7 +549,7 @@ VALUES ($2::uuid, 'architecture', 'connector', $1, 'arch board', '00000000-0000-
 		t.Fatalf("approve with the attestation: %v", err)
 	}
 	if outcome.Request.AttestationID != attestationID {
-		t.Fatalf("attestation id %d, want %d", outcome.Request.AttestationID, attestationID)
+		t.Fatalf("attestation id %s, want %s", outcome.Request.AttestationID, attestationID)
 	}
 }
 

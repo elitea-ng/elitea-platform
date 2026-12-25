@@ -158,9 +158,9 @@ func clientKey(t *testing.T, pool *pgxpool.Pool, row securitysignal.Row) *string
 	return key
 }
 
-func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID int64, agentID int64, userID objectids.UserID) int64 {
+func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID int64, agentID int64, userID objectids.UserID) objectids.ObjectID {
 	t.Helper()
-	// A hold names its project and agent by GUID, its person by number.
+	// A hold names its project and agent by GUID, its person by GUID.
 	var project, agent, user any
 	if projectID != 0 {
 		project = testProjectOf(projectID)
@@ -171,7 +171,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID int64, 
 	if !userID.IsZero() {
 		user = userID
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, user_guid, reason, created_by)
 VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
@@ -180,7 +180,7 @@ VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RET
 	return id
 }
 
-func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
+func releaseHold(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id = $1`, id); err != nil {
@@ -245,7 +245,7 @@ func TestDeletingAUserWithNoHoldErasesTheirSignals(t *testing.T) {
 			t.Fatalf("%s resolves an erased person: %v", name, err)
 		}
 	}
-	if _, err := securitysignal.Resolve(ctx, pool, victimSurrogate, securitysignal.ConsoleForHold(1)); !errors.Is(err, securitysignal.ErrSubjectNotFound) {
+	if _, err := securitysignal.Resolve(ctx, pool, victimSurrogate, securitysignal.ConsoleForHold(objectids.ObjectIDFromTestNumber(1))); !errors.Is(err, securitysignal.ErrSubjectNotFound) {
 		t.Fatalf("console for a hold resolves an erased person: %v", err)
 	}
 	for _, id := range []int64{victimNote, authorNote} {

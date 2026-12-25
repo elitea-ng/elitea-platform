@@ -38,7 +38,7 @@ const (
 // ConsoleForHold; the zero Purpose resolves nothing.
 type Purpose struct {
 	kind   purposeKind
-	holdID int64
+	holdID objectids.ObjectID
 }
 
 var (
@@ -53,7 +53,7 @@ var (
 
 // ConsoleForHold is a re-identification in the console whose stated reason
 // names the legal hold holdID.
-func ConsoleForHold(holdID int64) Purpose {
+func ConsoleForHold(holdID objectids.ObjectID) Purpose {
 	return Purpose{kind: purposeConsoleForHold, holdID: holdID}
 }
 
@@ -104,7 +104,7 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 	if !pending {
 		return userID, nil
 	}
-	if purpose.kind != purposeConsoleForHold || purpose.holdID <= 0 {
+	if purpose.kind != purposeConsoleForHold || !purpose.holdID.Valid() {
 		return objectids.UserID{}, ErrSubjectNotFound
 	}
 	var held bool
@@ -121,8 +121,8 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 // the test ConsoleForHold applies to an erasure-pending mapping. The console
 // route of E7.3 also applies it to a live person whose stated reason names
 // a hold, so the hold recorded with the resolution is one that names them.
-func HoldNamesUser(ctx context.Context, db queryRower, holdID int64, userID objectids.UserID) (bool, error) {
-	if holdID <= 0 || !userID.Valid() {
+func HoldNamesUser(ctx context.Context, db queryRower, holdID objectids.ObjectID, userID objectids.UserID) (bool, error) {
+	if !holdID.Valid() || !userID.Valid() {
 		return false, nil
 	}
 	var held bool

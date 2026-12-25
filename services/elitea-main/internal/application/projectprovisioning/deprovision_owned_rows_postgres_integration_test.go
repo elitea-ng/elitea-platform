@@ -437,7 +437,7 @@ VALUES ($1, $2, 'i-1', 'root', 'decision', 'approved', 'user', $3, gen_random_uu
 			t.Fatal(err)
 		}
 	}
-	var hold int64
+	var hold objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000004242', 'case', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
