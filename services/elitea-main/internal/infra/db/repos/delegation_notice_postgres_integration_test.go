@@ -120,10 +120,10 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL)`)); err != nil {
 		t.Fatal(err)
 	}
-	var ada, grace, nameless int64
+	var ada, grace, nameless objectids.UserID
 	for _, user := range []struct {
 		email, name string
-		id          *int64
+		id          *objectids.UserID
 	}{
 		{"ada-2161@autotest.local", "Ada", &ada},
 		{"grace-2161@autotest.local", "Grace", &grace},
@@ -136,7 +136,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	}
 	for _, app := range []struct {
 		id    objectids.ApplicationID
-		owner int64
+		owner objectids.UserID
 	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
 		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($1, 'Fixture', 'fixture', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`),
 			app.id, pn(1)); err != nil {
@@ -146,14 +146,14 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
 VALUES ($1, 'base', 'draft', $2, '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`),
-			app.id, objectids.UserIDFromTestNumber(uint64(app.owner))); err != nil {
+			app.id, app.owner); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// 216102 has registry owners: they win over the application's owner.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier, business_owner_id, technical_owner_id)
-VALUES ($3, $4, 'medium', $1, $2)`, objectids.UserIDFromTestNumber(uint64(grace)), objectids.UserIDFromTestNumber(uint64(ada)), pn(1), na(216102)); err != nil {
+VALUES ($3, $4, 'medium', $1, $2)`, grace, ada, pn(1), na(216102)); err != nil {
 		t.Fatal(err)
 	}
 	editors, err := NewDelegationEditors(pool)

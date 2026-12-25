@@ -598,7 +598,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, aut
     ('00000000-0000-4000-8000-000000000090', 'private of 12', '00000000-0000-0000-0000-000000000012', TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-4000-8000-000000000091', 'shared by 12', '00000000-0000-0000-0000-000000000012', FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (95, gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000012"}'::jsonb);
+    (95, gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb);
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('00000000-0000-4000-8000-000000000090', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000090', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-4000-8000-000000000091', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000091', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC');`))

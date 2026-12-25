@@ -220,7 +220,7 @@ FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressG
 	// The principal a command names: the actor of an ungoverned run, and the
 	// stored, digest-checked context of a governed one (a mandate acts for
 	// its subject user).
-	principal, err := sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "31"})
+	principal, err := sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "00000000-0000-0000-0000-000000000031"})
 	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(31) || principal.Governed || principal.MandateID != "" {
 		t.Fatalf("ungoverned principal = %+v, err = %v", principal, err)
 	}
@@ -229,7 +229,7 @@ FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressG
 	}
 	stored := &runtimev1.ExecutionSecurityContextV1{
 		SchemaRevision: securitycontext.SchemaRevisionV1, TenantProjectId: objectids.ProjectIDFromTestNumber(7).String(),
-		SubjectPrincipalRef: "44", MandateId: "mandate-1",
+		SubjectPrincipalRef: "00000000-0000-0000-0000-000000000044", MandateId: "mandate-1",
 		CredentialReferences: []*runtimev1.GovernedCredentialReferenceV1{
 			{ToolkitId: objectids.ToolkitIDFromTestNumber(7).String(), CredentialReferenceId: principalRefLive},
 			{ToolkitId: objectids.ToolkitIDFromTestNumber(8).String()},
@@ -251,7 +251,7 @@ VALUES ('principal-1', 'elitea.security-context/principal-1', 'elitea.runtime.se
 			SchemaRevision: securitycontext.SchemaRevisionV1,
 		}
 	}
-	principal, err = sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "31", SecurityContextRef: reference(digest)})
+	principal, err = sources.RunPrincipal(ctx, &runtimev1.WorkerCommandV1{PrincipalRef: "00000000-0000-0000-0000-000000000031", SecurityContextRef: reference(digest)})
 	if err != nil || principal.UserID != objectids.UserIDFromTestNumber(44) || principal.MandateID != "mandate-1" || !principal.Governed ||
 		!slices.Equal(principal.FrozenCredentialReferences, []string{principalRefLive}) {
 		t.Fatalf("mandate principal = %+v, err = %v", principal, err)

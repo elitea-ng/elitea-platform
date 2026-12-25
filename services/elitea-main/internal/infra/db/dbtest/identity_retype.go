@@ -66,8 +66,8 @@ func identityColumns() ([]identityColumn, error) {
 // still a number column, becomes uuid (uuid[]). It is the same rule as the
 // scheduler's RetypeIDColumns, limited to these tables, and it reads the same
 // list. Keys and checks on a moving column are dropped first and its default
-// goes; the column is retyped with every value NULL, so the tables must be
-// empty. A column that is a uuid already or is not there is left alone.
+// goes; so does a trigger that names the column (the guard of deleted accounts of
+// shared/0389). A row keeps its object: number n becomes the test GUID of n. A column that is a uuid already or is not there is left alone.
 func RetypeIdentityColumns(ctx context.Context, pool *pgxpool.Pool) error {
 	list, err := identityColumns()
 	if err != nil {
@@ -118,6 +118,19 @@ func retypeIdentityColumn(ctx context.Context, pool *pgxpool.Pool, table string,
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	triggers, err := pool.Query(ctx, `SELECT t.tgname FROM pg_trigger t
+		JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attname = $2
+		WHERE t.tgrelid = to_regclass($1) AND NOT t.tgisinternal AND a.attnum = ANY (t.tgattr::smallint[])`, table, c.Column)
+	if err != nil {
+		return err
+	}
+	names, err := pgx.CollectRows(triggers, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		statements = append(statements, "DROP TRIGGER "+pgx.Identifier{name}.Sanitize()+" ON "+table)
 	}
 	// A row of the dump keeps its object: number n becomes the test GUID of n.
 	target, using := "uuid", "('00000000-0000-0000-0000-' || lpad("+column+"::text, 12, '0'))::uuid"

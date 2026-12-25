@@ -84,7 +84,7 @@ func newMonitoringFixture(t *testing.T) *monitoringFixture {
 	f.granted = time.Now().Add(-time.Hour)
 	f.agent = f.participant("application", fmt.Sprintf(`{"id": %q, "project_id": %q}`, objectids.ApplicationIDFromTestNumber(3).String(), objectids.V4FromTestNumber[objectids.ProjectID](1).String()))
 	for _, user := range []int{7, 8, 9, 10} {
-		f.users[user] = f.participant("user", fmt.Sprintf(`{"id": %d}`, user))
+		f.users[user] = f.participant("user", fmt.Sprintf(`{"id": %q}`, objectids.UserIDFromTestNumber(uint64(user))))
 	}
 	return f
 }

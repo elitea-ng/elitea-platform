@@ -558,8 +558,8 @@ func (s *currentConfigurationQueriesStub) DeleteCurrentConfiguration(_ context.C
 // the viewer has to reach BOTH the page and its count — a count that ignored
 // it would report a total describing rows the page withholds.
 //
-// The sentinel matters as much as the value: the queries take a plain integer
-// and read 0 as "no viewer", because a NULL parameter would make every
+// The sentinel matters as much as the value: the queries read the nil
+// GUID as "no viewer", because a NULL parameter would make every
 // comparison NULL and hide the whole page.
 func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t *testing.T) {
 	viewer := objectids.UserIDFromTestNumber(11)
@@ -583,7 +583,8 @@ func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t
 			if _, err := repository.List(context.Background(), filter); err != nil {
 				t.Fatal(err)
 			}
-			if queries.countCurrentParams.ViewerID != test.want || queries.listCurrentParams.ViewerID != test.want {
+			want := pgtype.UUID{Bytes: test.want, Valid: true}
+			if queries.countCurrentParams.ViewerID != want || queries.listCurrentParams.ViewerID != want {
 				t.Fatalf("viewer: count=%v list=%v want=%s",
 					queries.countCurrentParams.ViewerID, queries.listCurrentParams.ViewerID, test.want)
 			}

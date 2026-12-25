@@ -95,7 +95,7 @@ func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.
 	var applicationID objectids.ApplicationID
 	err := tx.QueryRow(ctx, `
 UPDATE elitea_lifecycle.change_requests
-SET state = 'withdrawn', decided_by = NULLIF($3::uuid, 0), decided_at = clock_timestamp(),
+SET state = 'withdrawn', decided_by = NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), decided_at = clock_timestamp(),
     decision_reason = 'The delegation grant was revoked.', updated_at = clock_timestamp()
 WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $2 AND state IN ('draft', 'submitted')
 RETURNING id, application_id`, projectID, grantID, actorID).Scan(&id, &applicationID)

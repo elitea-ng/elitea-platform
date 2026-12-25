@@ -31,7 +31,7 @@ func TestPostgresChatHistoryLabelsPeersAndKeepsOnlyTheReadersAnswersAsAssistant(
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (26, 'a0000000-0000-4000-8000-000000001603', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
-    (27, '90000000-0000-4000-8000-000000001603', 'user', '{"id":"00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
+    (27, '90000000-0000-4000-8000-000000001603', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
@@ -197,7 +197,7 @@ func TestPostgresChatHistoryRefsNameEveryEntryAndMarkTheReadersOwn(t *testing.T)
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
     (26, 'a0000000-0000-4000-8000-000000001604', 'application', '{"id":"00000000-0000-0000-0000-000000000032","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"CI Doctor"}'::json),
-    (27, '90000000-0000-4000-8000-000000001604', 'user', '{"id":"00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
+    (27, '90000000-0000-4000-8000-000000001604', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('10000000-0000-4000-8000-000000000031', 26, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {

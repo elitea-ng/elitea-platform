@@ -535,7 +535,7 @@ func TestDecideAppliesOnceAndReplays(t *testing.T) {
 			t.Errorf("%s: %v, want ErrAlreadyResolved", name, err)
 		}
 	}
-	if got := h.audit(response, key); strings.Join(got, ",") != "RAISED:1:claim=claim-raise,DECIDED:2:7" {
+	if got := h.audit(response, key); strings.Join(got, ",") != "RAISED:1:claim=claim-raise,DECIDED:2:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("audit = %v", got)
 	}
 	if h.decisionRevision(response) != 1 {
@@ -749,7 +749,7 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		by    domain.Closer
 		who   string
 	}{
-		{domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner}, "7"},
+		{domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner}, interruptOwner.String()},
 		{domain.StateSuperseded, domain.Closer{ClaimID: "claim-drain"}, "claim=claim-drain"},
 	} {
 		response := h.newResponse()

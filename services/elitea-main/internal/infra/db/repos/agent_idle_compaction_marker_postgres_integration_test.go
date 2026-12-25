@@ -39,8 +39,8 @@ func TestIdleCompactionCallsStayTaggedAfterTheSourceIsPruned(t *testing.T) {
 		source = "cccccccccccccccccccccccccccccccc"
 		idle   = "dddddddddddddddddddddddddddddddd"
 	)
-	seedOriginExecutionAs(t, pool, 1, source, "manual", "7", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, idle, "manual", "8", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, source, "manual", "00000000-0000-0000-0000-000000000007", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, idle, "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
 	_, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,

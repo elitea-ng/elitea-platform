@@ -101,7 +101,7 @@ WHERE id = $1`, g7Toolkit(3)); err != nil {
 		t.Fatalf("last_run CAS overwrote a live edit: %+v", liveEdited)
 	}
 
-	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "12")
+	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "00000000-0000-0000-0000-000000000012")
 	refreshed := firstToolkits[0].Candidates[1]
 	updated, err = catalog.MarkLastRun(ctx, refreshed, markedAt)
 	if err != nil || updated {

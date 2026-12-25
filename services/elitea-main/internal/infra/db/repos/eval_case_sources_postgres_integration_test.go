@@ -151,7 +151,7 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 			t.Fatalf("the dataset has %d cases, want %d", got, want)
 		}
 	}
-	if response := unconfirmed("77"); response.Code != http.StatusCreated {
+	if response := unconfirmed("00000000-0000-0000-0000-000000000077"); response.Code != http.StatusCreated {
 		t.Fatalf("an open chat needs no confirmation: %d %s", response.Code, response.Body)
 	}
 	expectCases(1)
@@ -159,14 +159,14 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET is_private = true`); err != nil {
 		t.Fatal(err)
 	}
-	if response := promote(t, router, "77", dataset.ID, message); response.Code != http.StatusNotFound {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000077", dataset.ID, message); response.Code != http.StatusNotFound {
 		t.Errorf("a chat made private answered another user %d, want 404", response.Code)
 	}
-	if response := unconfirmed("42"); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "confirm_private_copy") {
+	if response := unconfirmed("00000000-0000-0000-0000-000000000042"); response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "confirm_private_copy") {
 		t.Errorf("an unconfirmed private copy answered %d %s", response.Code, response.Body)
 	}
 	expectCases(1)
-	if response := promote(t, router, "42", dataset.ID, message); response.Code != http.StatusCreated {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, message); response.Code != http.StatusCreated {
 		t.Fatalf("a confirmed private copy answered %d %s", response.Code, response.Body)
 	}
 	expectCases(2)
@@ -179,7 +179,7 @@ func TestCaseTurnCopyFollowsTheChatAsItIsNow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if response := promote(t, router, "42", dataset.ID, message); response.Code != http.StatusNotFound {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, message); response.Code != http.StatusNotFound {
 		t.Errorf("a deleted answer answered %d, want 404", response.Code)
 	}
 	expectCases(2)
@@ -224,20 +224,20 @@ func TestCaseTurnsRespectWhoMayReadTheChat(t *testing.T) {
 
 	// The participant sees both. Another user sees the open chat alone, also
 	// when the search names the private one.
-	if got := turnNames(listTurns(t, router, "42", "")); got != "private,open" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000042", "")); got != "private,open" {
 		t.Fatalf("the participant sees %q", got)
 	}
-	if got := turnNames(listTurns(t, router, "77", "")); got != "open" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000077", "")); got != "open" {
 		t.Errorf("another user sees %q, want the open chat alone", got)
 	}
-	if got := turnNames(listTurns(t, router, "77", "query=Chad")); got != "" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000077", "query=Chad")); got != "" {
 		t.Errorf("the search of another user found %q", got)
 	}
 
 	// The write checks again: an id that leaked gives nothing, and the answer
 	// is the one for an id that does not exist.
-	refused := promote(t, router, "77", dataset.ID, private)
-	missing := promote(t, router, "77", dataset.ID, "0f8fad5b-d9cb-469f-a165-70867728950e")
+	refused := promote(t, router, "00000000-0000-0000-0000-000000000077", dataset.ID, private)
+	missing := promote(t, router, "00000000-0000-0000-0000-000000000077", dataset.ID, "0f8fad5b-d9cb-469f-a165-70867728950e")
 	if refused.Code != http.StatusNotFound || refused.Body.String() != missing.Body.String() {
 		t.Errorf("a private turn answered %d %s; a missing one %s", refused.Code, refused.Body, missing.Body)
 	}
@@ -245,7 +245,7 @@ func TestCaseTurnsRespectWhoMayReadTheChat(t *testing.T) {
 		t.Fatalf("a refused turn stored %+v", cases)
 	}
 
-	for _, stored := range []struct{ user, message string }{{"77", open}, {"42", private}} {
+	for _, stored := range []struct{ user, message string }{{"00000000-0000-0000-0000-000000000077", open}, {"00000000-0000-0000-0000-000000000042", private}} {
 		if response := promote(t, router, stored.user, dataset.ID, stored.message); response.Code != http.StatusCreated {
 			t.Fatalf("promote answered %d: %s", response.Code, response.Body)
 		}
@@ -277,10 +277,10 @@ func TestCaseTurnsDoNotOpenPrivateChatsToAdministrators(t *testing.T) {
 	if err != nil || !scope.Admin {
 		t.Fatalf("user 77 is not an administrator: %+v, %v", scope, err)
 	}
-	if got := turnNames(listTurns(t, router, "77", "")); got != "" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000077", "")); got != "" {
 		t.Errorf("an administrator sees %q", got)
 	}
-	if response := promote(t, router, "77", dataset.ID, private); response.Code != http.StatusNotFound {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000077", dataset.ID, private); response.Code != http.StatusNotFound {
 		t.Errorf("an administrator's promote answered %d", response.Code)
 	}
 }
@@ -320,7 +320,7 @@ func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 		if name == "blank" { // The reader may know why: the answer has no text.
 			want = http.StatusBadRequest
 		}
-		if response := promote(t, router, "42", dataset.ID, id); response.Code != want {
+		if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, id); response.Code != want {
 			t.Errorf("%s: promote answered %d, want %d", name, response.Code, want)
 		}
 	}
@@ -328,17 +328,17 @@ func TestCaseTurnsListOnlyFinishedAnswersOfThisAgent(t *testing.T) {
 	seedTurn(t, pool, "test run", usable(seededTurn{source: "editor_test", conversationMeta: `{"is_hidden": true}`, private: true}))
 	seedTurn(t, pool, "trigger", usable(seededTurn{source: "pipeline_trigger"}))
 
-	if got := turnNames(listTurns(t, router, "42", "kind=chats")); got != "chat" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000042", "kind=chats")); got != "chat" {
 		t.Errorf("chats = %q", got)
 	}
-	if got := turnNames(listTurns(t, router, "42", "kind=runs")); got != "trigger,test run" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000042", "kind=runs")); got != "trigger,test run" {
 		t.Errorf("runs = %q", got)
 	}
 	// % is text in a search, not a wildcard.
-	if got := turnNames(listTurns(t, router, "42", "query=100%25")); got != "chat" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000042", "query=100%25")); got != "chat" {
 		t.Errorf("search 100%% = %q", got)
 	}
-	if got := turnNames(listTurns(t, router, "42", "query=q%25")); got != "" {
+	if got := turnNames(listTurns(t, router, "00000000-0000-0000-0000-000000000042", "query=q%25")); got != "" {
 		t.Errorf("search q%% = %q", got)
 	}
 }
@@ -351,18 +351,18 @@ func TestCaseTurnsPageAndKeepTheWholeText(t *testing.T) {
 	tooLong := seedTurn(t, pool, "too long", seededTurn{question: "q", answer: strings.Repeat("x", evaluation.MaxCaseInputBytes+1)})
 	dataset := createEvalDataset(t, router, `{"name":"d"}`)
 
-	first := listTurns(t, router, "42", "limit=1")
-	second := listTurns(t, router, "42", "limit=1&offset=1")
+	first := listTurns(t, router, "00000000-0000-0000-0000-000000000042", "limit=1")
+	second := listTurns(t, router, "00000000-0000-0000-0000-000000000042", "limit=1&offset=1")
 	if turnNames(first) != "too long" || !first.HasMore || turnNames(second) != "long" || second.HasMore {
 		t.Fatalf("pages = %q (%v), %q (%v)", turnNames(first), first.HasMore, turnNames(second), second.HasMore)
 	}
 	if !second.Rows[0].Truncated || len([]rune(second.Rows[0].ExpectedOutput)) != evaluation.CaseTurnPreviewRunes {
 		t.Errorf("the preview has %d characters", len([]rune(second.Rows[0].ExpectedOutput)))
 	}
-	if response := promote(t, router, "42", dataset.ID, tooLong); response.Code != http.StatusBadRequest {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, tooLong); response.Code != http.StatusBadRequest {
 		t.Errorf("an answer above the case limit answered %d", response.Code)
 	}
-	if response := promote(t, router, "42", dataset.ID, id); response.Code != http.StatusCreated {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, id); response.Code != http.StatusCreated {
 		t.Fatalf("promote answered %d: %s", response.Code, response.Body)
 	}
 	if stored := readEvalDataset(t, router, dataset.ID).Cases; len(stored) != 1 || *stored[0].ExpectedOutput != long {
@@ -417,7 +417,7 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 		t.Error("an import into a missing dataset succeeded")
 	}
 	seeded := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})
-	if response := promote(t, router, "42", dataset.ID, seeded); response.Code != http.StatusConflict {
+	if response := promote(t, router, "00000000-0000-0000-0000-000000000042", dataset.ID, seeded); response.Code != http.StatusConflict {
 		t.Errorf("a turn into a full dataset answered %d, want 409", response.Code)
 	}
 }

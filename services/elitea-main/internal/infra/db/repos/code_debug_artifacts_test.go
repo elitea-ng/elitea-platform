@@ -44,7 +44,7 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 			t.Fatal("same original visit failed to reconcile", err)
 		}
 		args := tx.rowCalls[0].args
-		if len(args) != 7 || args[0] != "7" || args[1] != objectids.ProjectID(g7Project(7)) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
+		if len(args) != 7 || args[0] != objectids.ProjectIDFromTestNumber(7).String() || args[1] != objectids.ProjectID(g7Project(7)) || args[2] != claim.ExecutionID || args[3] != int64(7) || !bytes.Equal(args[4].([]byte), codeDebugBytes(a.OriginalVisit.VisitID)) || args[5] != int64(1) || !bytes.Equal(args[6].([]byte), codeDebugBytes(a.OriginalVisit.DigestSHA256)) {
 			t.Fatal("reservation lookup did not bind complete immutable visit")
 		}
 	}

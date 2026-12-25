@@ -348,15 +348,11 @@ WHERE id = $1::uuid AND state = $6`,
 	return written, nil
 }
 
-// CanonicalUserID parses an auth_core user id (a positive decimal int64)
-// and renders it canonically, so "007" and "7" are the same person to the
-// two-person rule. Anything else is ErrCredentialReferenceActor.
+// CanonicalUserID reads the GUID of an account, and gives it with its text.
+// Anything else, a number and the nil GUID included, is
+// ErrCredentialReferenceActor.
 func CanonicalUserID(value string) (objectids.UserID, string, error) {
-	value = strings.TrimSpace(value)
-	if value == "" || strings.HasPrefix(value, "+") {
-		return objectids.UserID{}, "", ErrCredentialReferenceActor
-	}
-	id, err := objectids.ParseUserID(value)
+	id, err := objectids.ParseUserID(strings.TrimSpace(value))
 	if err != nil || !id.Valid() {
 		return objectids.UserID{}, "", ErrCredentialReferenceActor
 	}

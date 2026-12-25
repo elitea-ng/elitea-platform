@@ -60,7 +60,7 @@ func proposedTestGrant(t *testing.T, id, target string) credentialgrant.Credenti
 		CredentialReferenceID: grantTestCredential, TargetBindingID: target,
 		Capabilities:    []credentialgrant.Capability{credentialgrant.CapUse},
 		OperationScopes: []string{"jira.issue.read"},
-	}, "100", time.Now().UTC().Truncate(time.Microsecond))
+	}, "00000000-0000-0000-0000-000000000100", time.Now().UTC().Truncate(time.Microsecond))
 	require.NoError(t, err)
 	return g
 }
@@ -116,10 +116,10 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.ErrorIs(t, err, credentialgrant.ErrDuplicateGrant)
 
 	// Another tenant cannot reach the row.
-	_, err = store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(8), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	_, err = store.TransitionGrant(ctx, objectids.ProjectIDFromTestNumber(8), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "00000000-0000-0000-0000-000000000200"))
 	require.ErrorIs(t, err, credentialgrant.ErrGrantNotFound)
 
-	active, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "200"))
+	active, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionApprove, "00000000-0000-0000-0000-000000000200"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantActive, active.State)
 	require.EqualValues(t, 1, active.Epoch)
@@ -146,7 +146,7 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	_, err = store.AgentToolkitBinding(ctx, grantTestBinding, objectids.ToolkitIDFromTestNumber(12))
 	require.ErrorIs(t, err, credentialgrant.ErrToolkitNotBound)
 
-	revoked, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "100"))
+	revoked, err := store.TransitionGrant(ctx, identityTenant(7), created.ID, grantTransitionBy(credentialgrant.ActionRevoke, "00000000-0000-0000-0000-000000000100"))
 	require.NoError(t, err)
 	require.Equal(t, credentialgrant.GrantRevoked, revoked.State)
 	// A revoked grant frees the key for a new proposal.

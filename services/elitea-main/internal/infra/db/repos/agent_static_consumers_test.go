@@ -94,7 +94,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 			args := fixture.rowCalls[0].args
 			conversation, _ := currentPGUUID(turn.ConversationUUID)
 			question, _ := currentPGUUID(turn.QuestionID)
-			want := []any{int32(21), objectids.UserIDFromTestNumber(11), turn.ApplicationVersionID, turn.ApplicationID, turn.ProjectID, turn.ExecutionGeneration}
+			want := []any{int32(21), pgtype.UUID{Bytes: objectids.UserIDFromTestNumber(11), Valid: true}, turn.ApplicationVersionID, turn.ApplicationID, turn.ProjectID, turn.ExecutionGeneration}
 			for i, expected := range want {
 				if args[i] != expected {
 					t.Fatalf("identity argument %d = %v", i, args[i])

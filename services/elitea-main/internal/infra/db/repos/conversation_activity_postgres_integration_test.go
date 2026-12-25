@@ -360,7 +360,7 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 		t.Fatalf("the source = %+v, %v; want unread for user 7", before[source], err)
 	}
 
-	row := f.fork(t, "7", "")
+	row := f.fork(t, "00000000-0000-0000-0000-000000000007", "")
 	forkID := rowID(t, row)
 	if row["unread"] != false || row["activity"] == nil {
 		t.Fatalf("the fork row = %v, want read with an activity", row)
@@ -373,7 +373,7 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 	if _, err := f.repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", f.sourceID, ""); err != nil {
 		t.Fatal(err)
 	}
-	code, _, raw := f.do(t, "DELETE", "7", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceID, "")
+	code, _, raw := f.do(t, "DELETE", "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceID, "")
 	if code != http.StatusOK && code != http.StatusNoContent {
 		t.Fatalf("delete answered %d: %s", code, raw)
 	}
@@ -510,22 +510,22 @@ func TestMarkConversationReadRoute(t *testing.T) {
 		return recorder.Code, decoded
 	}
 
-	code, body := call("8", c.uuid, `{"message_id": "`+itoa(answer)+`"}`)
+	code, body := call("00000000-0000-0000-0000-000000000008", c.uuid, `{"message_id": "`+itoa(answer)+`"}`)
 	if code != http.StatusOK || body["unread"] != false || body["last_read_message_id"] != float64(answer) ||
 		body["conversation_id"] != c.id.String() || body["read_at"] == "" {
 		t.Fatalf("PUT answered %d %v", code, body)
 	}
 	// No body: up to now. A numeric message id is accepted too.
-	if code, body = call("8", c.id.String(), ""); code != http.StatusOK {
+	if code, body = call("00000000-0000-0000-0000-000000000008", c.id.String(), ""); code != http.StatusOK {
 		t.Fatalf("PUT without a body answered %d %v", code, body)
 	}
-	if code, _ = call("8", c.id.String(), `{"message_id": `+itoa(answer)+`}`); code != http.StatusOK {
+	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": `+itoa(answer)+`}`); code != http.StatusOK {
 		t.Fatalf("PUT with a numeric message_id answered %d", code)
 	}
-	if code, _ = call("8", c.id.String(), `{"message_id": true}`); code != http.StatusBadRequest {
+	if code, _ = call("00000000-0000-0000-0000-000000000008", c.id.String(), `{"message_id": true}`); code != http.StatusBadRequest {
 		t.Fatalf("PUT with a boolean message_id answered %d, want 400", code)
 	}
-	if code, _ = call("9", c.id.String(), ""); code != http.StatusNotFound {
+	if code, _ = call("00000000-0000-0000-0000-000000000009", c.id.String(), ""); code != http.StatusNotFound {
 		t.Fatalf("PUT by a member who cannot see it answered %d, want 404", code)
 	}
 	spy.mu.Lock()

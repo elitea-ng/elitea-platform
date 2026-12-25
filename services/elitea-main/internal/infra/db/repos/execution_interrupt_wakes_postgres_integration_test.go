@@ -856,11 +856,10 @@ func TestLiveProjectEventsAfterCommitToReadersOnly(t *testing.T) {
 		t.Fatalf("events after a decision and its replay = %v", events)
 	}
 	event := events[0]
-	audience, _ := event["audience"].([]int64)
 	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || fmt.Sprint(event["project"]) != w.project.String() ||
 		event["conversation_id"] != w.conversation || event["root_response_id"] != response ||
 		event["interrupt_key"] != ask || event["state"] != "DECIDED" || event["action"] != "answer" ||
-		fmt.Sprint(audience) != "[7 8 11]" {
+		fmt.Sprint(event["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("resolved event = %v", event)
 	}
 	if strings.Contains(fmt.Sprint(event), answer) {
@@ -880,7 +879,7 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 	if len(events) != 1 || events[0]["type"] != LiveFanoutWakeAdmittedEventType || events[0]["committed"] != 1 ||
 		events[0]["execution_id"] != wakeExecution || events[0]["generation"] != uint64(1) ||
 		events[0]["conversation_id"] != w.conversation || events[0]["root_response_id"] != response ||
-		fmt.Sprint(events[0]["audience"]) != "[7 8 11]" {
+		fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("wake admitted events = %v", events)
 	}
 
@@ -891,7 +890,7 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 		t.Fatal(err)
 	}
 	events = live.take()
-	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[7 8]" || events[0]["committed"] != 1 {
+	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008]" || events[0]["committed"] != 1 {
 		t.Fatalf("events after a reader left = %v", events)
 	}
 	// A refused decision publishes nothing.

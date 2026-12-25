@@ -20,7 +20,7 @@ func TestProjectSkillsReadReturnsTheBaseVersionsAuthor(t *testing.T) {
 
 	seedTrustSkill(t, pool, 811, "mine", "Mine steps", `{"parent_project_id": 2}`)
 	seedTrustSkill(t, pool, 812, "theirs", "Other steps", `{"parent_project_id": 2}`)
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET author_id = CASE skill_id WHEN '00000000-0000-0000-0000-000000000811' THEN 7 ELSE 9 END WHERE skill_id IN ('00000000-0000-0000-0000-000000000811', '00000000-0000-0000-0000-000000000812')`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.skill_versions SET author_id = CASE skill_id WHEN '00000000-0000-0000-0000-000000000811' THEN '00000000-0000-0000-0000-000000000007'::uuid ELSE '00000000-0000-0000-0000-000000000009'::uuid END WHERE skill_id IN ('00000000-0000-0000-0000-000000000811', '00000000-0000-0000-0000-000000000812')`); err != nil {
 		t.Fatal(err)
 	}
 	skills, err := NewProjectSkillsRepo(pool).ResolveCurrentProjectSkills(ctx, trustProject, []objectids.SkillID{objectids.SkillIDFromTestNumber(811), objectids.SkillIDFromTestNumber(812)})

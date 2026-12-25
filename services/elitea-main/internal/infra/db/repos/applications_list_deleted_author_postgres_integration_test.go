@@ -33,10 +33,10 @@ func TestApplicationsRepoPostgres_ListKeepsAnAuthorWhoseAccountWasDeleted(t *tes
 		authors[row.ID] = row.Authors
 	}
 
-	if got := authors[gone.ID]; len(got) != 1 || got[0].ID != "31" || got[0].Name != "" || got[0].Email != "" {
+	if got := authors[gone.ID]; len(got) != 1 || got[0].ID != objectids.UserIDFromTestNumber(31).String() || got[0].Name != "" || got[0].Email != "" {
 		t.Errorf("deleted author = %+v, want one author with id 31 and an empty name and email", got)
 	}
-	if got := authors[kept.ID]; len(got) != 1 || got[0].ID != "32" || got[0].Email != "kept@elitea.ai" {
+	if got := authors[kept.ID]; len(got) != 1 || got[0].ID != objectids.UserIDFromTestNumber(32).String() || got[0].Email != "kept@elitea.ai" {
 		t.Errorf("live author = %+v, want id 32 kept@elitea.ai", got)
 	}
 }

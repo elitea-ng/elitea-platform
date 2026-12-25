@@ -84,19 +84,19 @@ VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-0000000
 
 // fixtureCSV is the exact export of the fixture's five accounts.
 const fixtureCSV = "user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,export_entitlements,entitlements.export,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,suspend,safety.suspend,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,approve_change_requests,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,edit_agent_registry,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,override_release_gates,models.applications.governance,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,publish_agents,models.applications.publish.post,role` + "\r\n" +
-	`101,alice@example.com,"Alice, ""The"" Admin",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,technical_owner,edit_agent_registry,,owner` + "\r\n" +
-	"102,bob@example.com,\"Bob\r\nSmith\",true,project,00000000-0000-0000-0000-000000000201,\"Alpha, Inc\",00000000-0000-0000-0000-000000000201,true,viewer,,,role\r\n" +
-	"102,bob@example.com,\"Bob\r\nSmith\",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,business_owner,edit_agent_registry,,owner\r\n" +
-	"103,carol@example.com,Carol,false,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,read_run_evidence,runs.evidence.read,role\r\n" +
-	`104,dave@example.com,'=SUM(1),true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,viewer,,,role` + "\r\n" +
-	"105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,,,role\r\n" +
-	"105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,scribe,,,role\r\n"
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,export_entitlements,entitlements.export,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,platform,administration,Platform (administration),,true,governor,suspend,safety.suspend,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,approve_change_requests,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,edit_agent_registry,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,override_release_gates,models.applications.governance,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,admin,publish_agents,models.applications.publish.post,role` + "\r\n" +
+	`00000000-0000-0000-0000-000000000101,alice@example.com,"Alice, ""The"" Admin",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,technical_owner,edit_agent_registry,,owner` + "\r\n" +
+	"00000000-0000-0000-0000-000000000102,bob@example.com,\"Bob\r\nSmith\",true,project,00000000-0000-0000-0000-000000000201,\"Alpha, Inc\",00000000-0000-0000-0000-000000000201,true,viewer,,,role\r\n" +
+	"00000000-0000-0000-0000-000000000102,bob@example.com,\"Bob\r\nSmith\",true,agent,00000000-0000-0000-0000-000000000031,Support Bot,00000000-0000-0000-0000-000000000201,true,business_owner,edit_agent_registry,,owner\r\n" +
+	"00000000-0000-0000-0000-000000000103,carol@example.com,Carol,false,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,read_run_evidence,runs.evidence.read,role\r\n" +
+	`00000000-0000-0000-0000-000000000104,dave@example.com,'=SUM(1),true,project,00000000-0000-0000-0000-000000000201,"Alpha, Inc",00000000-0000-0000-0000-000000000201,true,viewer,,,role` + "\r\n" +
+	"00000000-0000-0000-0000-000000000105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,auditor,,,role\r\n" +
+	"00000000-0000-0000-0000-000000000105,erin@example.com,Erin,true,project,00000000-0000-0000-0000-000000000202,Beta,00000000-0000-0000-0000-000000000202,false,scribe,,,role\r\n"
 
 func streamCSV(t *testing.T, store *Entitlements, filter EntitlementFilter) (string, int) {
 	t.Helper()
@@ -303,14 +303,14 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 		t.Fatalf("groups: %d %+v", total, groups)
 	}
 	admin := groups[0]
-	if admin.ID != "project-role-301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != objectids.UserIDFromTestNumber(101) ||
+	if admin.ID != "project-role-00000000-0000-0000-0000-000000000301" || admin.ProjectID != objectids.ProjectIDFromTestNumber(201) || len(admin.Members) != 1 || admin.Members[0].UserID != objectids.UserIDFromTestNumber(101) ||
 		!slices.Equal(admin.Capabilities, []string{"approve_change_requests", "edit_agent_registry", "override_release_gates", "publish_agents"}) ||
 		!slices.Equal(admin.Permissions, []string{"models.applications.governance", "models.applications.publish.post", "models.chat.messages.list"}) {
 		t.Fatalf("admin group: %+v", admin)
 	}
 
 	// A project role with no own rows takes the central default role's.
-	auditor, err := store.GetGroup(ctx, "project-role-303")
+	auditor, err := store.GetGroup(ctx, "project-role-00000000-0000-0000-0000-000000000303")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,14 +322,14 @@ func TestEntitlements_SCIMGroups(t *testing.T) {
 	if err != nil || governor.ScopeID != "administration" || !slices.Equal(governor.Capabilities, []string{"export_entitlements", "suspend"}) {
 		t.Fatalf("governor group: %+v %v", governor, err)
 	}
-	for _, missing := range []string{"project-role-999999", "role-1", "project-role-01"} {
+	for _, missing := range []string{"project-role-00000000-0000-0000-0000-000000999999", "role-1", "project-role-303"} {
 		if _, err := store.GetGroup(ctx, missing); err != ErrEntitlementNotFound {
 			t.Fatalf("%s: %v", missing, err)
 		}
 	}
 	// Paging over every group: platform roles first, then project roles.
 	all, total, err := store.ListGroups(ctx, scimdirectory.Filter{}, 1, 500)
-	if err != nil || len(all) != total || all[0].ScopeType != entitlements.ScopePlatform || all[len(all)-1].ID != "project-role-304" {
+	if err != nil || len(all) != total || all[0].ScopeType != entitlements.ScopePlatform || all[len(all)-1].ID != "project-role-00000000-0000-0000-0000-000000000304" {
 		t.Fatalf("all groups: %d/%d %v", len(all), total, err)
 	}
 	second, _, err := store.ListGroups(ctx, scimdirectory.Filter{}, 2, 1)
@@ -371,7 +371,7 @@ FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	want := []string{
 		// ADR-0058 E11.1b: no user_email; a person is the id, a SCIM client
 		// is its actor_label.
-		"1|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
+		"00000000-0000-0000-0000-000000000001|/|export entitlements csv: 13 rows|entitlements|csv|/api/v2/admin/entitlements",
 		"|/scim:sailpoint|export entitlements scim: 2 rows|entitlements|scim|/api/v2/scim/v2/entitlements/Users",
 	}
 	if !slices.Equal(got, want) {

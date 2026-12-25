@@ -62,7 +62,8 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, kind, source
 -- A decision of moderation names a key of the catalogue, and a mention an agent.
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
   (gen_random_uuid(), false, 1, 1, '{"entity_id": "github", "issue_type": "x", "project_id": 1}', 'moderation_approved', now(), now()),
-  (gen_random_uuid(), false, 1, 1, '{"application_id": 2, "project_id": 1}', 'chat_mention', now(), now());
+  (gen_random_uuid(), false, 1, 1, '{"application_id": 2, "project_id": 1, "sender_user_id": 1, "sender": {"id": 1, "name": "A"}}', 'chat_mention', now(), now()),
+  (gen_random_uuid(), false, 1, 1, '{"project_id": 1, "sender_user_id": 990001, "sender": {"id": 990001, "name": "Gone"}}', 'chat_mention_gone', now(), now());
 
 -- The keys of a credential that names a toolkit.
 INSERT INTO elitea_runtime.external_condition_targets (provider, host, repository, sha, credential_key, project_id, toolkit_id, next_poll_at) VALUES
@@ -210,8 +211,12 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.Equal(t, "github", guid(`SELECT meta ->> 'entity_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, project1, guid(`SELECT meta ->> 'project_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, app2p1, guid(`SELECT meta ->> 'application_id' FROM centry.notifications WHERE event_type = 'chat_mention'`))
-	// The rows of the real catalogue hold a suspended webhook's note as well as the two of this test.
-	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
+	// The sender of a mention is the GUID of the account; a sender whose account
+	// is gone, whom only a legal hold still names, keeps the number.
+	require.Equal(t, user1+" "+user1, guid(`SELECT (meta ->> 'sender_user_id') || ' ' || (meta #>> '{sender,id}') FROM centry.notifications WHERE event_type = 'chat_mention'`))
+	require.Equal(t, "990001 990001", guid(`SELECT (meta ->> 'sender_user_id') || ' ' || (meta #>> '{sender,id}') FROM centry.notifications WHERE event_type = 'chat_mention_gone'`))
+	// The rows of the real catalogue hold a suspended webhook's note as well as the three of this test.
+	require.Equal(t, 4, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
 		"the notifications of the project (project, event, meta): %v",
 		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, uuid`))
 

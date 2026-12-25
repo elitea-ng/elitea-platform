@@ -9,7 +9,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -98,7 +97,7 @@ func TestNotificationChangesArePerUserAndCarryMarkSeenAndDeletes(t *testing.T) {
 		t.Fatal(err)
 	}
 	expired := changesync.Encode(changesync.Cursor{
-		Stream: changesync.StreamNotifications, Scope: strconv.Itoa(42),
+		Stream: changesync.StreamNotifications, Scope: objectids.UserIDFromTestNumber(42).String(),
 		Tombs: changesync.Position{At: now.Add(-changesync.TombstoneRetention - time.Minute)},
 	})
 	if _, err := repository.ListChanges(ctx, objectids.UserIDFromTestNumber(42), expired, 10); !errors.Is(err, changesync.ErrCursorExpired) {

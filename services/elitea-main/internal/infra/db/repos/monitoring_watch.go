@@ -464,7 +464,7 @@ ORDER BY lower(a.name), w.application_id`, schema, visible), args...)
 // without the table has none.
 func (m *MonitoringWatch) Targets(ctx context.Context) ([]agentmonitoring.Target, error) {
 	rows, err := m.pool.Query(ctx, `
-SELECT tenant_project_id, application_id, mode, COALESCE(updated_by, added_by, 0)
+SELECT tenant_project_id, application_id, mode, COALESCE(updated_by, added_by, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM elitea_lifecycle.monitored_agents
 ORDER BY tenant_project_id, updated_at DESC, application_id DESC`)
 	if err != nil {

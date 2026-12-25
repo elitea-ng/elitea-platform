@@ -306,7 +306,9 @@
 //     rows. This is the "number left at a known path" rule;
 //   - keep-number: the column is handled by a plug-in step (evidence keeps the
 //     old number beside the GUID). The core does not touch it, and Check lists
-//     it as deferred.
+//     it as deferred. The exception is the sender in the meta of a
+//     notification (KeepsNumberInPlace): the core writes the GUID, and the
+//     number of a deleted account stays.
 //
 // The count of every case is stored in the detail of the unit.
 //

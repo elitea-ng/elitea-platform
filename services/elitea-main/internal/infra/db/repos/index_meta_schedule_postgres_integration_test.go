@@ -31,12 +31,12 @@ func TestCurrentIndexMetaScheduleRepositoryPostgresTenantParity(
 	}{
 		g7Schema(1): {one, `{
        "indexes_meta":{
-         "Docs":{"schedules":{"11":{"enabled":true},"12":{"enabled":false}}},
-         "Other":{"schedules":{"11":{"enabled":true}}}
+         "Docs":{"schedules":{"00000000-0000-0000-0000-000000000011":{"enabled":true},"00000000-0000-0000-0000-000000000012":{"enabled":false}}},
+         "Other":{"schedules":{"00000000-0000-0000-0000-000000000011":{"enabled":true}}}
        },
        "unrelated":{"preserve":true}
      }`},
-		g7Schema(2): {two, `{"indexes_meta":{"Docs":{"schedules":{"12":{"enabled":true}}}}}`},
+		g7Schema(2): {two, `{"indexes_meta":{"Docs":{"schedules":{"00000000-0000-0000-0000-000000000012":{"enabled":true}}}}}`},
 	} {
 		if _, err := pool.Exec(ctx, `UPDATE `+pgx.Identifier{schema}.Sanitize()+`.elitea_tools SET meta = $2::jsonb WHERE id = $1`, update.id, update.meta); err != nil {
 			t.Fatal(err)

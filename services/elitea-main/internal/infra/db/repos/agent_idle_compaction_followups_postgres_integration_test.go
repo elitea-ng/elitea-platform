@@ -152,8 +152,8 @@ INSERT INTO elitea_runtime.agent_idle_compactions
 VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.Error(t, err, "the row's ids are checked execution ids")
-	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "7", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "manual", "8", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "00000000-0000-0000-0000-000000000007", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,

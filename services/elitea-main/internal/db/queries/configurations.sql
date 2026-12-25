@@ -163,16 +163,16 @@ WHERE project_id = sqlc.arg(project_id)
   AND (sqlc.arg(label_query)::text = '' OR label ILIKE ('%' || sqlc.arg(label_query)::text || '%'))
   -- Visibility. A row that is not `shared` belongs to the member who created
   -- it: `shared` is an ACL on the LIST read, not only a hint for how a later
-  -- reference resolves (#922). viewer_id = 0 means "no viewer was supplied"
+  -- reference resolves (#922). the nil viewer_id means "no viewer was supplied"
   -- and keeps the unrestricted project page for a service-internal read; a
   -- row with no author cannot be attributed to anybody and stays visible,
   -- which is the shape the seeds write (author_id NULL, legacy
   -- `environment_settings_seed.py`).
   AND (
       configuration.shared = true
-      OR sqlc.arg(viewer_id) = 0
+      OR sqlc.arg(viewer_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid
       OR configuration.author_id IS NULL
-      OR configuration.author_id = sqlc.arg(viewer_id)
+      OR configuration.author_id = sqlc.arg(viewer_id)::uuid
   );
 
 -- name: ListCurrentConfigurations :many
@@ -207,9 +207,9 @@ WHERE configuration.project_id = sqlc.arg(project_id)
   -- identical or the page total stops describing the page (#922).
   AND (
       configuration.shared = true
-      OR sqlc.arg(viewer_id) = 0
+      OR sqlc.arg(viewer_id)::uuid = '00000000-0000-0000-0000-000000000000'::uuid
       OR configuration.author_id IS NULL
-      OR configuration.author_id = sqlc.arg(viewer_id)
+      OR configuration.author_id = sqlc.arg(viewer_id)::uuid
   )
 ORDER BY
   (social_pins.id IS NOT NULL) DESC,
