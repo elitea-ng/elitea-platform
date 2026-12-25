@@ -9,7 +9,7 @@ Legal holds and attestations have GUID ids too. The upgrade also converts the sc
 sender of a mention. A schedule of a person whose account is gone is removed.
 
 **Who is affected.** Operators who read these tables with their own SQL, and receivers of audit exports and security events: a person is a
-string, not a number. In an export that is made after the upgrade, a row from before the upgrade shows its person as unknown.
+string, not a number. The read tools of the administration MCP server take `user_id` as a GUID. In an export that is made after the upgrade, a row from before the upgrade shows its person as unknown.
 
 **What to do.** Run the normal upgrade. Change your own queries and SIEM rules from the number to the GUID. An id that is not a GUID is
 refused; it is never read as "no person" or "no limit".
