@@ -249,7 +249,10 @@ async fn an_issue_in_the_boards_repository_needs_the_app_there_and_not_on_the_to
         "{says}"
     );
     let sent = authorizations(&script);
-    assert!(!sent.is_empty());
+    assert_eq!(
+        sent.first().map(|(name, _)| name.as_str()),
+        Some("EliteaBoard")
+    );
     for (name, token) in &sent {
         assert_eq!(token, BOARD, "{name}");
     }
