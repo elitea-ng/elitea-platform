@@ -93,8 +93,8 @@ VALUES ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-0000000
         'Answer payroll questions for the finance team, citing the handbook section you used each time.',
         '["How do I read my payslip?"]'::jsonb,
         '{"model_name":"premium-model","model_project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '00000000-0000-0000-0000-000000007302', now() AT TIME ZONE 'UTC');
-INSERT INTO %[1]s.tags (id, name, data) VALUES (61, 'payroll', '{}'::jsonb);
-INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000091', 61);
+INSERT INTO %[1]s.tags (id, name, data) VALUES ('00000000-0000-0000-0000-000000000061', 'payroll', '{}'::jsonb);
+INSERT INTO %[1]s.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000061');
 INSERT INTO %[1]s.configuration (project_id, label, elitea_title, type, section, data, status_ok, shared, created_at)
 VALUES
   ('00000000-0000-0000-0000-000000007301', 'Premium', 'model_premium_7301', 'model', 'llm',

@@ -33,9 +33,9 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
  INSERT INTO ` + homeSchemaText + `.skills(id,name,description,owner_id,author_id, created_at) VALUES (@40,'Skill option','find skill description',$1,'00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
  INSERT INTO ` + homeSchemaText + `.skill_versions(id,skill_id,name,instructions,author_id, created_at) VALUES (@401,@40,'base','instructions','00000000-0000-0000-0000-000000000041', now() AT TIME ZONE 'UTC');
  ALTER TABLE ` + homeSchemaText + `.tags ALTER COLUMN data TYPE json USING data::json;
- INSERT INTO ` + homeSchemaText + `.tags(id,name,data) VALUES (1,'common','{"color":"blue"}'),(2,'pipeline-only',NULL),(3,'skill-only',NULL),(4,'hidden-only',NULL),(5,'unattached',NULL);
- INSERT INTO ` + homeSchemaText + `.application_version_tag_association(version_id,tag_id) VALUES (@101,1),(@102,1),(@201,1),(@201,2),(@301,4);
- INSERT INTO ` + homeSchemaText + `.skill_version_tag_association(version_id,tag_id) VALUES (@401,1),(@401,3);
+ INSERT INTO ` + homeSchemaText + `.tags(id,name,data) VALUES ('00000000-0000-0000-0000-000000000001','common','{"color":"blue"}'),('00000000-0000-0000-0000-000000000002','pipeline-only',NULL),('00000000-0000-0000-0000-000000000003','skill-only',NULL),('00000000-0000-0000-0000-000000000004','hidden-only',NULL),('00000000-0000-0000-0000-000000000005','unattached',NULL);
+ INSERT INTO ` + homeSchemaText + `.application_version_tag_association(version_id,tag_id) VALUES (@101,'00000000-0000-0000-0000-000000000001'),(@102,'00000000-0000-0000-0000-000000000001'),(@201,'00000000-0000-0000-0000-000000000001'),(@201,'00000000-0000-0000-0000-000000000002'),(@301,'00000000-0000-0000-0000-000000000004');
+ INSERT INTO ` + homeSchemaText + `.skill_version_tag_association(version_id,tag_id) VALUES (@401,'00000000-0000-0000-0000-000000000001'),(@401,'00000000-0000-0000-0000-000000000003');
  INSERT INTO ` + homeSchemaText + `.elitea_tools(id,name,type,owner_id,author_id,settings, created_at) VALUES (@50,'','github',$1,'00000000-0000-0000-0000-000000000041','{"elitea_title":"Readable toolkit","token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  INSERT INTO ` + homeSchemaText + `.configuration(id,project_id,label,elitea_title,type,section,data, created_at) VALUES (gen_random_uuid(),$1,'Credential option','credential_option','github','credentials','{"token":"secret-canary"}', now() AT TIME ZONE 'UTC');
  CREATE TABLE IF NOT EXISTS ` + homeSchemaText + `.entity_folders(id integer PRIMARY KEY);
@@ -67,7 +67,7 @@ func TestInternalDiscoveryPostgresCountsVisibilityFiltersAndEnvelopes(t *testing
 		t.Fatalf("all tags=%+v err=%v", all, err)
 	}
 	for _, tag := range all.Rows {
-		if tag.ID == 4 || tag.ID == 5 {
+		if tag.ID == objectids.ObjectIDFromTestNumber(4) || tag.ID == objectids.ObjectIDFromTestNumber(5) {
 			t.Fatalf("hidden or unattached tag=%+v", tag)
 		}
 	}

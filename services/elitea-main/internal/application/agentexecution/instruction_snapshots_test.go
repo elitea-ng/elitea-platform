@@ -36,7 +36,7 @@ func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *t
 	require.NoError(t, err)
 	snapshot, err := currentFrozenProjectContext(version)
 	require.NoError(t, err)
-	require.Equal(t, "project-context:00000000-0000-0000-0000-000000000007:9", snapshot.Id)
+	require.Equal(t, "project-context:00000000-0000-0000-0000-000000000007:00000000-0000-0000-0000-000000000009", snapshot.Id)
 	require.Equal(t, "project:00000000-0000-0000-0000-000000000007", snapshot.Scope)
 	require.Equal(t, reader.source.Content, snapshot.Content)
 	require.Equal(t, currentInstructionRevision(snapshot.Content), snapshot.Revision)

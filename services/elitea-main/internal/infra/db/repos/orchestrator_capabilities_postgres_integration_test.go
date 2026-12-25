@@ -22,7 +22,7 @@ func seedOrchestratorCapabilitiesPostgresFixture(t *testing.T, pool *pgxpool.Poo
 	trustedRev := hex.EncodeToString(trustedSum[:])
 
 	_, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES (1, 'support');
+INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'support');
 INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES
     ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')),
     ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc'));
@@ -37,7 +37,7 @@ nodes:
   - id: ask
     type: hitl
 ', 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', 1);
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000001');
 INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ('00000000-0000-0000-0000-000000000201', 'api_key_ref', 'secret-default', now() AT TIME ZONE 'UTC');
 
@@ -55,7 +55,7 @@ INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, nam
     ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
     ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
     ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc'));
-INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
+INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000001');
 
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, resource_project_id, media_type,

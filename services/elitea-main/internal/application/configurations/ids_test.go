@@ -20,7 +20,7 @@ func TestConfigurationIDsBoundsAndEmptySemantics(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(ids, []objectids.ConfigurationID{two, one, three}) {
 		t.Fatalf("IDs: %v %v", ids, err)
 	}
-	for _, raw := range []string{"0", "1", "-1", one.String() + ",", one.String() + ",7", strings.ToUpper(objectids.V4FromTestNumber[objectids.ConfigurationID](10).String()),
+	for _, raw := range []string{"0", "1", "-1", one.String() + ",", one.String() + ",7", strings.ToUpper("0000000a-0000-4000-8000-00000000000b"),
 		objectids.ConfigurationID{}.String(), strings.Repeat(one.String()+",", 100) + one.String()} {
 		if _, err := ParseCurrentConfigurationIDs(raw); err == nil {
 			t.Fatalf("accepted %q", raw)

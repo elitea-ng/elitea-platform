@@ -14,7 +14,6 @@ package repos
 // Requires a PostgreSQL service (ELITEA_TEST_DATABASE_URL).
 
 import (
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -58,8 +57,8 @@ func TestTagsRepoPostgres_CreateStoresARowWithARealID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if stored.ID <= 0 {
-		t.Fatalf("create answered id %d — an id of 0 addresses no row", stored.ID)
+	if !stored.ID.Valid() {
+		t.Fatalf("create answered id %s — an id of 0 addresses no row", stored.ID)
 	}
 
 	var name, data string
@@ -101,7 +100,7 @@ func TestTagsRepoPostgres_CreateIsIdempotentOnTheName(t *testing.T) {
 		t.Fatalf("second create: %v", err)
 	}
 	if second.ID != first.ID {
-		t.Errorf("the second create answered id %d, want the existing %d", second.ID, first.ID)
+		t.Errorf("the second create answered id %s, want the existing %d", second.ID, first.ID)
 	}
 
 	var count int
@@ -133,7 +132,7 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 		t.Fatalf("associate: %v", err)
 	}
 
-	if err := repo.Delete(ctx, testProjectID, strconv.Itoa(stored.ID)); err != nil {
+	if err := repo.Delete(ctx, testProjectID, stored.ID.String()); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 
@@ -156,7 +155,7 @@ func TestTagsRepoPostgres_DeleteRemovesTheRowAndItsVersionLinks(t *testing.T) {
 
 	// A tag the project does not hold answers 404, not the same 204 a real
 	// delete does: a client cannot otherwise tell a delete from a no-op.
-	err = repo.Delete(ctx, testProjectID, strconv.Itoa(stored.ID))
+	err = repo.Delete(ctx, testProjectID, stored.ID.String())
 	if got := apiStatus(err); got != 404 {
 		t.Errorf("deleting an absent tag answered status %d (%v), want 404", got, err)
 	}

@@ -29,7 +29,7 @@ func tagTestApplication(t *testing.T, repo *ApplicationsRepo, pool *pgxpool.Pool
 		Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai",
 	})
 	for _, tag := range tags {
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := pool.QueryRow(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -110,7 +110,7 @@ VALUES ($1, 'v1', 'draft', '00000000-0000-0000-0000-000000000001', 'openai', now
 		t.Fatalf("seed the second version: %v", err)
 	}
 	for _, tag := range []string{"shared", "only-on-v1"} {
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := pool.QueryRow(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, tag).Scan(&tagID); err != nil {

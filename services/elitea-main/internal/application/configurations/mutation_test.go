@@ -45,7 +45,7 @@ func TestCurrentAvailableCatalogLookupReturnsDefensiveDataSchema(t *testing.T) {
 }
 
 func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(41)}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}
 	service := currentMutationTestService(t, repository, nil)
 	request := CurrentConfigurationCreateRequest{
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
@@ -102,7 +102,7 @@ func TestCurrentMutationCreateOwnsFieldsAndAppliesServicePromptRules(t *testing.
 }
 
 func TestCurrentMutationCreateAppliesProjectContextDefaultsAndCoercion(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(42)}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}
 	service := currentMutationTestService(t, repository, nil)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(7), AuthorID: objectids.UserIDFromTestNumber(13), EliteaTitle: "caller_context", Label: currentMutationLabel("Context"), Type: "project_context",
@@ -121,7 +121,7 @@ func TestCurrentMutationCreateAppliesProjectContextDefaultsAndCoercion(t *testin
 }
 
 func TestCurrentMutationRequiresExplicitNormalizerForUnportedPydanticTypes(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(1)}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}
 	service := currentMutationTestService(t, repository, nil)
 	for _, request := range []CurrentConfigurationCreateRequest{
 		{
@@ -145,7 +145,7 @@ func TestCurrentMutationRequiresExplicitNormalizerForUnportedPydanticTypes(t *te
 }
 
 func TestCurrentMutationCreateExtractsRegistrySecretsBeforeAtomicCommit(t *testing.T) {
-	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{nextID: objectids.ConfigurationIDFromTestNumber(43)}}
+	repository := &currentMutationRepositoryStub{store: &currentMutationStoreStub{}}
 	normalizer := &currentMutationCapturingNormalizer{}
 	service := currentMutationTestService(t, repository, normalizer)
 	_, err := service.Create(context.Background(), CurrentConfigurationCreateRequest{
@@ -552,7 +552,6 @@ func (s *currentMutationRepositoryStub) WithinCurrentConfigurationMutation(
 
 type currentMutationStoreStub struct {
 	existing CurrentConfiguration
-	nextID   objectids.ConfigurationID
 
 	inserted        CurrentConfigurationCreate
 	replaced        CurrentConfigurationReplace
@@ -574,7 +573,7 @@ func (s *currentMutationStoreStub) InsertConfiguration(
 	s.callOrder = append(s.callOrder, "insert")
 	s.inserted = cloneCurrentConfigurationCreate(input)
 	row := CurrentConfiguration{
-		ID: s.nextID, ProjectID: input.ProjectID, Label: cloneCurrentString(input.Label),
+		ID: input.ID, ProjectID: input.ProjectID, Label: cloneCurrentString(input.Label),
 		EliteaTitle: input.EliteaTitle, Type: input.Type, Section: input.Section,
 		Data: cloneCurrentJSONObject(input.Data), Meta: cloneCurrentJSONObject(input.Meta), Shared: input.Shared,
 		StatusOK: input.StatusOK, StatusLogs: cloneCurrentString(input.StatusLogs), Source: input.Source,

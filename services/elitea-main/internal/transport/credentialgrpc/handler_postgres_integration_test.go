@@ -146,7 +146,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 
 	// Main re-reads the shared flag on every call: once the row is unshared,
 	// the same reference is refused.
-	if _, err := pool.Exec(ctx, `UPDATE `+publicSchema+`.configuration SET shared = false WHERE uuid = $1::uuid`, shared); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE `+publicSchema+`.configuration SET shared = false WHERE id = $1::uuid`, shared); err != nil {
 		t.Fatal(err)
 	}
 	again, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{

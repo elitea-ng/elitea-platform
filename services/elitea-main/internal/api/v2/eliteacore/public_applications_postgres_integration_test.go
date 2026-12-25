@@ -77,7 +77,7 @@ func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, ap
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var tagID int
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tagName).Scan(&tagID); err != nil {

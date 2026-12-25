@@ -17,7 +17,7 @@ func TestInternalConfigurationListBuildsOnlyBoundedMainFilters(t *testing.T) {
 		"shared_limit":   json.Number("15"),
 		"sort_by":        "elitea_title",
 		"sort_order":     "asc",
-		"ids":            "999",
+		"ids":            guidText(999),
 	})
 	if failure != nil {
 		t.Fatalf("build list query: %s", failure.body)
@@ -36,7 +36,7 @@ func TestInternalConfigurationListBuildsOnlyBoundedMainFilters(t *testing.T) {
 			t.Fatalf("query %s = %q, want %q", key, got, want)
 		}
 	}
-	if query.Get("ids") != "999" {
+	if query.Get("ids") != guidText(999) {
 		t.Fatalf("ids did not reach Main query: %#v", query)
 	}
 }
@@ -50,7 +50,7 @@ func TestInternalConfigurationCreateUsesAllowlistAndNormalizesTitle(t *testing.T
 		"shared":       true,
 		"data":         map[string]any{"api_base": "https://example.invalid"},
 		"meta":         map[string]any{"purpose": "must-not-cross"},
-		"author_id":    json.Number("999"),
+		"author_id":    json.Number(guidText(999)),
 		"source":       "system",
 		"status_ok":    true,
 		"section":      "administration",
@@ -76,7 +76,7 @@ func TestInternalConfigurationUpdateIsPartialAndCannotReplaceIdentityOrType(t *t
 		"type":         "other",
 		"section":      "other",
 		"project_id":   guidText(999),
-		"author_id":    json.Number("999"),
+		"author_id":    json.Number(guidText(999)),
 	}, false)
 	if failure != nil {
 		t.Fatalf("update body: %s", failure.body)

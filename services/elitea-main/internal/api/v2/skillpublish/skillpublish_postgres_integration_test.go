@@ -153,7 +153,7 @@ func seedSkill(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, na
 		t.Fatalf("seed skill version: %v", err)
 	}
 	for _, tag := range tags {
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %q.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {

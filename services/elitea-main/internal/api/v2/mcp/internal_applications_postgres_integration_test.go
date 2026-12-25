@@ -244,7 +244,7 @@ func seedInternalApplicationVersion(t *testing.T, pool *pgxpool.Pool) (objectids
 		VALUES ($1, 'old', 'value', now() AT TIME ZONE 'UTC')`, versionID); err != nil {
 		t.Fatalf("seed variable: %v", err)
 	}
-	var tagID int64
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.tags (name, data) VALUES ('old-tag', '{}') RETURNING id`).Scan(&tagID); err != nil {
 		t.Fatalf("seed tag: %v", err)
 	}

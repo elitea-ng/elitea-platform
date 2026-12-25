@@ -299,7 +299,7 @@ func seedPubValTags(t *testing.T, pool *pgxpool.Pool, versionID objectids.Applic
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	for _, name := range names {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`, name).Scan(&tagID); err != nil {
 			t.Fatalf("seed tag %q: %v", name, err)

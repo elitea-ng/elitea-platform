@@ -33,8 +33,8 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 	wantData := make(map[string]map[string]any, len(tests))
 	for index, test := range tests {
 		eventID := "event-" + test.name
-		configurationUUID := "configuration-" + test.name
 		configurationID := objectids.ConfigurationIDFromTestNumber(uint64(40 + index))
+		configurationUUID := configurationID.String()
 		intent := CurrentConfigurationLifecycleIntent{
 			ID:        eventID,
 			Operation: CurrentConfigurationCreated,
@@ -54,8 +54,8 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			t.Fatalf("%s: encode lifecycle intent: %v", test.name, err)
 		}
 		expected := fmt.Sprintf(
-			`{"schema_version":1,"operation":"configuration_created","actor_id":"00000000-0000-0000-0000-000000000017","after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
-			configurationID,
+			`{"schema_version":1,"operation":"configuration_created","actor_id":"00000000-0000-0000-0000-000000000017","after":{"id":%q,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
+			configurationUUID,
 			configurationUUID,
 			"config_"+test.name,
 			test.data != nil,

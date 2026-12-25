@@ -64,7 +64,7 @@ func TestInternalDiscoveryArraysKeepRESTQueryNames(t *testing.T) {
 	values, err := internalDiscoveryQuery(internalDiscoveryTools()[1], map[string]any{
 		"entities": []any{"application", "skill"},
 		"statuses": []any{"published"},
-		"tags":     []any{float64(7), float64(11)},
+		"tags":     []any{guidText(7), guidText(11)},
 	})
 	if err != nil {
 		t.Fatal(err)
