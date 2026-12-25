@@ -23,9 +23,9 @@ import (
 
 type currentNotificationStoreStub struct {
 	userID         objectids.UserID
-	notificationID int64
+	notificationID objectids.NotificationID
 	filter         notificationapp.ListFilter
-	ids            []int64
+	ids            []objectids.NotificationID
 	all            bool
 	isSeen         bool
 	count          int64
@@ -58,7 +58,7 @@ func (stub *currentNotificationStoreStub) List(
 
 func (stub *currentNotificationStoreStub) Get(
 	_ context.Context,
-	userID objectids.UserID, notificationID int64,
+	userID objectids.UserID, notificationID objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	stub.operation = "get"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -67,7 +67,7 @@ func (stub *currentNotificationStoreStub) Get(
 
 func (stub *currentNotificationStoreStub) MarkSeen(
 	_ context.Context,
-	userID objectids.UserID, notificationID int64,
+	userID objectids.UserID, notificationID objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	stub.operation = "mark"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -76,7 +76,7 @@ func (stub *currentNotificationStoreStub) MarkSeen(
 
 func (stub *currentNotificationStoreStub) Delete(
 	_ context.Context,
-	userID objectids.UserID, notificationID int64,
+	userID objectids.UserID, notificationID objectids.NotificationID,
 ) error {
 	stub.operation = "delete"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -86,22 +86,22 @@ func (stub *currentNotificationStoreStub) Delete(
 func (stub *currentNotificationStoreStub) BulkSetSeen(
 	_ context.Context,
 	userID objectids.UserID,
-	ids []int64,
+	ids []objectids.NotificationID,
 	all,
 	isSeen bool,
 ) (int64, error) {
 	stub.operation = "bulk-update"
-	stub.userID, stub.ids, stub.all, stub.isSeen = userID, append([]int64(nil), ids...), all, isSeen
+	stub.userID, stub.ids, stub.all, stub.isSeen = userID, append([]objectids.NotificationID(nil), ids...), all, isSeen
 	return stub.changed, stub.err
 }
 
 func (stub *currentNotificationStoreStub) BulkDelete(
 	_ context.Context,
 	userID objectids.UserID,
-	ids []int64,
+	ids []objectids.NotificationID,
 ) (int64, error) {
 	stub.operation = "bulk-delete"
-	stub.userID, stub.ids = userID, append([]int64(nil), ids...)
+	stub.userID, stub.ids = userID, append([]objectids.NotificationID(nil), ids...)
 	return stub.changed, stub.err
 }
 
@@ -111,7 +111,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	store := &currentNotificationStoreStub{
 		count: 1,
 		notifications: []notificationapp.Notification{{
-			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42),
+			ID: objectids.V4FromTestNumber[objectids.NotificationID](15), ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42),
 			Meta: json.RawMessage(`{"message":"Budget index completed"}`), EventType: "budget_threshold",
 			CreatedAt: createdAt, UpdatedAt: &updatedAt,
 		}},
@@ -139,7 +139,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	}
 	body := response.Body.String()
 	for _, want := range []string{
-		`"total":1`, `"id":15`, `"event_type":"budget_threshold"`,
+		`"total":1`, `"id":"00000000-0000-4000-8000-000000000015","uuid":"00000000-0000-4000-8000-000000000015"`, `"event_type":"budget_threshold"`,
 		`"created_at":"2026-07-31T17:50:00Z"`, `"updated_at":"2026-07-31T17:51:00Z"`,
 		`"meta":{"message":"Budget index completed"}`,
 	} {
@@ -162,7 +162,7 @@ func TestCurrentNotificationOnlyTotalDoesNotReadRows(t *testing.T) {
 func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 31, 17, 50, 0, 123456000, time.UTC)
 	store := &currentNotificationStoreStub{notification: notificationapp.Notification{
-		ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", IsSeen: true,
+		ID: objectids.V4FromTestNumber[objectids.NotificationID](15), IsSeen: true,
 		ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42), Meta: json.RawMessage(`{"message":"Generic activity"}`),
 		EventType: "arbitrary_activity", CreatedAt: createdAt, UpdatedAt: &createdAt,
 	}}
@@ -174,9 +174,9 @@ func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *t
 	}{{"details", handler.details, "get"}, {"mark seen", handler.markSeen, "mark"}} {
 		t.Run(test.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			test.call(response, currentNotificationAPIRequest(http.MethodGet, "/", nil, "15"))
-			if response.Code != http.StatusOK || store.operation != test.want || store.userID != objectids.UserIDFromTestNumber(42) || store.notificationID != 15 {
-				t.Fatalf("status=%d operation=%q user/id=%s/%d body=%s", response.Code, store.operation, store.userID, store.notificationID, response.Body.String())
+			test.call(response, currentNotificationAPIRequest(http.MethodGet, "/", nil, "00000000-0000-4000-8000-000000000015"))
+			if response.Code != http.StatusOK || store.operation != test.want || store.userID != objectids.UserIDFromTestNumber(42) || store.notificationID != objectids.V4FromTestNumber[objectids.NotificationID](15) {
+				t.Fatalf("status=%d operation=%q user/id=%s/%s body=%s", response.Code, store.operation, store.userID, store.notificationID, response.Body.String())
 			}
 			if !strings.Contains(response.Body.String(), `"created_at":"2026-07-31T17:50:00.123456"`) ||
 				strings.Contains(response.Body.String(), `17:50:00.123456Z`) {
@@ -201,10 +201,10 @@ func TestCurrentNotificationBulkOperationsAreUserScoped(t *testing.T) {
 
 	deleteResponse := httptest.NewRecorder()
 	handler.bulkDelete(deleteResponse, currentNotificationAPIRequest(
-		http.MethodDelete, "/", strings.NewReader(`{"ids":[15,16]}`), "",
+		http.MethodDelete, "/", strings.NewReader(`{"ids":["00000000-0000-4000-8000-000000000015","00000000-0000-4000-8000-000000000016"]}`), "",
 	))
 	if deleteResponse.Code != http.StatusOK || store.operation != "bulk-delete" || store.userID != objectids.UserIDFromTestNumber(42) ||
-		!reflect.DeepEqual(store.ids, []int64{15, 16}) || deleteResponse.Body.String() != "{\"deleted\":2}\n" {
+		!reflect.DeepEqual(store.ids, []objectids.NotificationID{objectids.V4FromTestNumber[objectids.NotificationID](15), objectids.V4FromTestNumber[objectids.NotificationID](16)}) || deleteResponse.Body.String() != "{\"deleted\":2}\n" {
 		t.Fatalf("bulk delete state=%+v body=%s", store, deleteResponse.Body.String())
 	}
 }
@@ -213,9 +213,22 @@ func TestCurrentNotificationMissingAndInvalidRequestsAreSafe(t *testing.T) {
 	store := &currentNotificationStoreStub{err: notificationapp.ErrNotificationNotFound}
 	handler := &currentNotificationAPIHandler{store: store}
 	missing := httptest.NewRecorder()
-	handler.details(missing, currentNotificationAPIRequest(http.MethodGet, "/", nil, "88"))
+	handler.details(missing, currentNotificationAPIRequest(http.MethodGet, "/", nil, "00000000-0000-4000-8000-000000000088"))
 	if missing.Code != http.StatusBadRequest || missing.Body.String() != "{\"ok\":false,\"error\":\"Notification is not found\"}\n" {
 		t.Fatalf("missing response status=%d body=%q", missing.Code, missing.Body.String())
+	}
+
+	// The old number and any other text answer exactly like an unknown id, and the
+	// store is not asked.
+	for _, id := range []string{"15", "not-an-id", "00000000-0000-0000-0000-000000000000"} {
+		for name, call := range map[string]http.HandlerFunc{"details": handler.details, "mark": handler.markSeen, "delete": handler.delete} {
+			store.operation = ""
+			unreadable := httptest.NewRecorder()
+			call(unreadable, currentNotificationAPIRequest(http.MethodGet, "/", nil, id))
+			if unreadable.Code != missing.Code || unreadable.Body.String() != missing.Body.String() || store.operation != "" {
+				t.Fatalf("%s of %q: status=%d body=%q operation=%q", name, id, unreadable.Code, unreadable.Body.String(), store.operation)
+			}
+		}
 	}
 
 	invalid := httptest.NewRecorder()
@@ -236,9 +249,9 @@ func TestCurrentNotificationRouteBindsEveryMethodToCurrentPermission(t *testing.
 	}{{http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007?only_total=true", CurrentNotificationsListPermission, ""},
 		{http.MethodPut, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", CurrentNotificationUpdatePermission, `{"ids":[],"is_seen":true}`},
 		{http.MethodDelete, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", CurrentNotificationDeletePermission, `{"ids":[]}`},
-		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationDetailsPermission, ""},
-		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationUpdatePermission, ""},
-		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/15", CurrentNotificationDeletePermission, ""},
+		{http.MethodGet, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000015", CurrentNotificationDetailsPermission, ""},
+		{http.MethodPut, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000015", CurrentNotificationUpdatePermission, ""},
+		{http.MethodDelete, "/api/v2/notifications/notification/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-4000-8000-000000000015", CurrentNotificationDeletePermission, ""},
 	}
 	for _, test := range tests {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {

@@ -24,7 +24,7 @@ func TestCurrentIndexScheduleNotificationRepositoryPersistsCurrentShape(t *testi
 		t.Fatal(err)
 	}
 	if queries.calls != 1 ||
-		queries.arg.NotificationUuid != scheduleFailureUUID(effect.EffectID) ||
+		queries.arg.NotificationID != scheduleFailureNotificationID(effect.EffectID) ||
 		queries.arg.ProjectID == nil || *queries.arg.ProjectID != g7Project(7) ||
 		queries.arg.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("calls=%d arg=%+v", queries.calls, queries.arg)
@@ -65,8 +65,8 @@ func TestCurrentIndexScheduleNotificationRepositoryAcceptsIdempotentReplay(t *te
 }
 
 func TestScheduleFailureUUIDMatchesCurrentNotificationUUIDv4Contract(t *testing.T) {
-	first := scheduleFailureUUID("stable-notification-effect")
-	second := scheduleFailureUUID("stable-notification-effect")
+	first := scheduleFailureNotificationID("stable-notification-effect").String()
+	second := scheduleFailureNotificationID("stable-notification-effect").String()
 	if first != second {
 		t.Fatalf("notification UUID changed across replay: first=%q second=%q", first, second)
 	}

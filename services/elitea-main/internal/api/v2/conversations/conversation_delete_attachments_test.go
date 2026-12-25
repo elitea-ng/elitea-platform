@@ -52,9 +52,9 @@ func doDeleteConversation(t *testing.T, h *conversations.Handler, projectID, con
 func TestDeleteConversation_DeletesAttachmentBytesThenRows(t *testing.T) {
 	var ops []string
 	att := newFakeAttachmentStore()
-	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
-	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
-	att.seedObject(7, "other-conv/keep.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", objectids.V4FromTestNumber[objectids.BucketID](7))
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), "00000000-0000-4000-8000-00000000abcd/report.pdf")
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), "other-conv/keep.pdf")
 	obj := newDeleteFakeObjectStore(&ops, "00000000-0000-4000-8000-00000000abcd/report.pdf", "other-conv/keep.pdf")
 
 	h := conversations.NewHandler(&mockRepo{
@@ -79,10 +79,10 @@ func TestDeleteConversation_DeletesAttachmentBytesThenRows(t *testing.T) {
 // rather than assuming one — the same property the message-delete path has.
 func TestDeleteConversation_DeletesAcrossSeveralBuckets(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
-	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "legacy-attachments", 8)
-	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/new.pdf")
-	att.seedObject(8, "00000000-0000-4000-8000-00000000abcd/old.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", objectids.V4FromTestNumber[objectids.BucketID](7))
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "legacy-attachments", objectids.V4FromTestNumber[objectids.BucketID](8))
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), "00000000-0000-4000-8000-00000000abcd/new.pdf")
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](8), "00000000-0000-4000-8000-00000000abcd/old.pdf")
 	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/new.pdf", "00000000-0000-4000-8000-00000000abcd/old.pdf")
 	h := deleteConversationHandler(att, obj, []conversations.AttachmentRef{
 		{Bucket: "chat-attachments", Name: "00000000-0000-4000-8000-00000000abcd/new.pdf"},
@@ -121,8 +121,8 @@ func TestDeleteConversation_MissingObjectRecordIsNotAnError(t *testing.T) {
 // the caller would never retry.
 func TestDeleteConversation_AttachmentByteFailureIs500(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
-	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", objectids.V4FromTestNumber[objectids.BucketID](7))
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	obj.batchErr = errors.New("object store down")
 	h := deleteConversationHandler(att, obj,
@@ -141,8 +141,8 @@ func TestDeleteConversation_AttachmentByteFailureIs500(t *testing.T) {
 // delete has committed, so a 404 leaves every byte in place.
 func TestDeleteConversation_RefusalLeavesTheBytes(t *testing.T) {
 	att := newFakeAttachmentStore()
-	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", 7)
-	att.seedObject(7, "00000000-0000-4000-8000-00000000abcd/report.pdf")
+	att.seedBucket(objectids.ProjectIDFromTestNumber(1), "chat-attachments", objectids.V4FromTestNumber[objectids.BucketID](7))
+	att.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	obj := newDeleteFakeObjectStore(nil, "00000000-0000-4000-8000-00000000abcd/report.pdf")
 	repo := &mockRepo{
 		deleteFn: func(context.Context, string, string) error { return errRepo },

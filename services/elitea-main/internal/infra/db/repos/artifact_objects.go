@@ -9,6 +9,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -18,8 +19,8 @@ import (
 // holds. It is not a cache of object listings; S9's list endpoint reads the
 // backend directly via ObjectStore.List.
 type ObjectRow struct {
-	ID             int64
-	BucketID       int64
+	ID             objectids.ObjectID
+	BucketID       objectids.BucketID
 	Key            string
 	ByteLength     int64
 	MediaType      string
@@ -74,7 +75,7 @@ func projectStoragePolicyFromModel(row sqlcgen.EliteaStorageProjectStoragePolicy
 
 // NewObjectInput is the set of caller-supplied fields for UpsertObject.
 type NewObjectInput struct {
-	BucketID       int64
+	BucketID       objectids.BucketID
 	Key            string
 	ByteLength     int64
 	MediaType      string
@@ -94,12 +95,12 @@ type artifactObjectQueries interface {
 	ReserveArtifactObjectKey(context.Context, sqlcgen.ReserveArtifactObjectKeyParams) (int64, error)
 	ListArtifactObjects(context.Context, sqlcgen.ListArtifactObjectsParams) ([]sqlcgen.EliteaStorageObject, error)
 	DeleteArtifactObjects(context.Context, sqlcgen.DeleteArtifactObjectsParams) (int64, error)
-	SumArtifactBucketBytes(context.Context, int64) (int64, error)
-	CountArtifactBucketObjects(context.Context, int64) (int64, error)
+	SumArtifactBucketBytes(context.Context, objectids.BucketID) (int64, error)
+	CountArtifactBucketObjects(context.Context, objectids.BucketID) (int64, error)
 	SumArtifactProjectBytes(context.Context, objectids.ProjectID) (int64, error)
 	GetArtifactProjectStoragePolicy(context.Context, objectids.ProjectID) (sqlcgen.EliteaStorageProjectStoragePolicy, error)
 	ListExpiredArtifactObjects(context.Context, sqlcgen.ListExpiredArtifactObjectsParams) ([]sqlcgen.EliteaStorageObject, error)
-	DeleteArtifactObjectRows(context.Context, []int64) (int64, error)
+	DeleteArtifactObjectRows(context.Context, []pgtype.UUID) (int64, error)
 }
 
 // ArtifactObjectsRepository is the metadata store for elitea_storage.objects
@@ -161,7 +162,7 @@ func (r *ArtifactObjectsRepository) UpsertObject(ctx context.Context, input NewO
 // (bucket_id, key) index decides between two concurrent claims, so two
 // callers never both get one key. UpsertObject replaces the placeholder once
 // the bytes are stored; DeleteObjects releases a key whose write failed.
-func (r *ArtifactObjectsRepository) ReserveObjectKey(ctx context.Context, bucketID int64, key, mediaType string, expiresAt *time.Time) (bool, error) {
+func (r *ArtifactObjectsRepository) ReserveObjectKey(ctx context.Context, bucketID objectids.BucketID, key, mediaType string, expiresAt *time.Time) (bool, error) {
 	if mediaType == "" {
 		mediaType = "application/octet-stream"
 	}
@@ -181,7 +182,7 @@ func (r *ArtifactObjectsRepository) ReserveObjectKey(ctx context.Context, bucket
 // filtered by a literal key prefix. This is a metadata-table read, not the
 // primary object listing path — S9's list endpoint calls ObjectStore.List
 // against the physical backend directly.
-func (r *ArtifactObjectsRepository) ListObjects(ctx context.Context, bucketID int64, keyPrefix string) ([]ObjectRow, error) {
+func (r *ArtifactObjectsRepository) ListObjects(ctx context.Context, bucketID objectids.BucketID, keyPrefix string) ([]ObjectRow, error) {
 	rows, err := r.queries.ListArtifactObjects(ctx, sqlcgen.ListArtifactObjectsParams{
 		BucketID:  bucketID,
 		KeyPrefix: keyPrefix,
@@ -199,7 +200,7 @@ func (r *ArtifactObjectsRepository) ListObjects(ctx context.Context, bucketID in
 // DeleteObjects removes metadata rows for the given keys within one bucket.
 // It does not delete bytes from the physical backend — pair it with
 // ObjectStore.DeleteBatch (S1-S5), which does.
-func (r *ArtifactObjectsRepository) DeleteObjects(ctx context.Context, bucketID int64, keys []string) error {
+func (r *ArtifactObjectsRepository) DeleteObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -215,7 +216,7 @@ func (r *ArtifactObjectsRepository) DeleteObjects(ctx context.Context, bucketID 
 // DeleteObjectsCounted is DeleteObjects that also says how many rows went.
 // The runtime delete reads it to tell "deleted" from "there was nothing to
 // delete" from the delete itself, not from a check taken before it.
-func (r *ArtifactObjectsRepository) DeleteObjectsCounted(ctx context.Context, bucketID int64, keys []string) (int64, error) {
+func (r *ArtifactObjectsRepository) DeleteObjectsCounted(ctx context.Context, bucketID objectids.BucketID, keys []string) (int64, error) {
 	if len(keys) == 0 {
 		return 0, nil
 	}
@@ -232,7 +233,7 @@ func (r *ArtifactObjectsRepository) DeleteObjectsCounted(ctx context.Context, bu
 // SumBucketBytes is a single-bucket aggregate — it feeds one bucket's
 // size_bytes response field (S8). It does not compose into a project total;
 // see SumProjectBytes for that.
-func (r *ArtifactObjectsRepository) SumBucketBytes(ctx context.Context, bucketID int64) (int64, error) {
+func (r *ArtifactObjectsRepository) SumBucketBytes(ctx context.Context, bucketID objectids.BucketID) (int64, error) {
 	sum, err := r.queries.SumArtifactBucketBytes(ctx, bucketID)
 	if err != nil {
 		return 0, fmt.Errorf("sum artifact bucket bytes: %w", err)
@@ -240,7 +241,7 @@ func (r *ArtifactObjectsRepository) SumBucketBytes(ctx context.Context, bucketID
 	return sum, nil
 }
 
-func (r *ArtifactObjectsRepository) CountBucketObjects(ctx context.Context, bucketID int64) (int64, error) {
+func (r *ArtifactObjectsRepository) CountBucketObjects(ctx context.Context, bucketID objectids.BucketID) (int64, error) {
 	count, err := r.queries.CountArtifactBucketObjects(ctx, bucketID)
 	if err != nil {
 		return 0, fmt.Errorf("count artifact bucket objects: %w", err)
@@ -295,11 +296,11 @@ func (r *ArtifactObjectsRepository) ListExpiredObjects(ctx context.Context, olde
 // DeleteObjectRows deletes metadata rows by primary key, across buckets —
 // the retention sweeper (S14) has no request-bound bucket to scope
 // DeleteObjects by, so it deletes by the ids ListExpiredObjects returned.
-func (r *ArtifactObjectsRepository) DeleteObjectRows(ctx context.Context, ids []int64) error {
+func (r *ArtifactObjectsRepository) DeleteObjectRows(ctx context.Context, ids []objectids.ObjectID) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := r.queries.DeleteArtifactObjectRows(ctx, ids); err != nil {
+	if _, err := r.queries.DeleteArtifactObjectRows(ctx, objectids.PGs(ids)); err != nil {
 		return fmt.Errorf("delete artifact object rows: %w", err)
 	}
 	return nil

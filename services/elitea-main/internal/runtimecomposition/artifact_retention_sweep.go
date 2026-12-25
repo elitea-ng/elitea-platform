@@ -41,7 +41,7 @@ var errArtifactRetentionSweepInvalidOccurrence = errors.New("invalid artifact re
 // gauge.
 type artifactRetentionObjectsRepository interface {
 	ListExpiredObjects(ctx context.Context, olderThan time.Time, limit int32) ([]repos.ObjectRow, error)
-	DeleteObjectRows(ctx context.Context, ids []int64) error
+	DeleteObjectRows(ctx context.Context, ids []objectids.ObjectID) error
 	SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 }
 
@@ -49,9 +49,9 @@ type artifactRetentionObjectsRepository interface {
 // needs from ArtifactBucketsRepository. ListProjectIDsWithBuckets is S18's
 // addition, backing the per-project byte-usage gauge.
 type artifactRetentionBucketsRepository interface {
-	GetBucketByID(ctx context.Context, id int64) (repos.BucketRow, error)
+	GetBucketByID(ctx context.Context, id objectids.BucketID) (repos.BucketRow, error)
 	ListBucketsNeedingExpiryNotice(ctx context.Context, within time.Duration, limit int32) ([]repos.BucketRow, error)
-	MarkBucketNotified(ctx context.Context, bucketID int64) error
+	MarkBucketNotified(ctx context.Context, bucketID objectids.BucketID) error
 	ListProjectIDsWithBuckets(ctx context.Context) ([]objectids.ProjectID, error)
 }
 
@@ -59,7 +59,7 @@ type artifactRetentionBucketsRepository interface {
 // repos.ArtifactRetentionNotificationRepository satisfies it.
 type artifactRetentionNotifier interface {
 	ProjectOwnerUserID(ctx context.Context, projectID objectids.ProjectID) (objectids.UserID, error)
-	NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error
+	NotifyBucketExpiring(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID objectids.BucketID, expiresAt time.Time) error
 }
 
 // artifactRetentionGrantsRepository is the transfer-grant dependency slice
@@ -203,7 +203,7 @@ func (s *artifactRetentionSweep) cleanupStaleAttachmentChunks(ctx context.Contex
 // bucket cannot stall object retention behind it.
 func (s *artifactRetentionSweep) sweepExpiredGrants(ctx context.Context) error {
 	olderThan := time.Now().Add(-artifactRetentionGrantGrace)
-	bucketCache := map[int64]repos.BucketRow{}
+	bucketCache := map[objectids.BucketID]repos.BucketRow{}
 	var firstErr error
 	for i := 0; i < artifactRetentionSweepMaxBatchesPerTick; i++ {
 		claimed, err := s.grants.ClaimExpiredTransferGrants(ctx, olderThan, artifactRetentionSweepBatchSize)
@@ -231,7 +231,7 @@ func (s *artifactRetentionSweep) sweepExpiredGrants(ctx context.Context) error {
 func (s *artifactRetentionSweep) reclaimGrantBytes(
 	ctx context.Context,
 	grant repos.ExpiredTransferGrantRow,
-	bucketCache map[int64]repos.BucketRow,
+	bucketCache map[objectids.BucketID]repos.BucketRow,
 ) error {
 	if grant.Method != "PUT" {
 		return nil
@@ -297,7 +297,7 @@ func (s *artifactRetentionSweep) reclaimGrantBytes(
 // retried next tick.
 func (s *artifactRetentionSweep) sweepGrantStaging(ctx context.Context) error {
 	olderThan := time.Now().Add(-artifactRetentionGrantGrace)
-	bucketCache := map[int64]repos.BucketRow{}
+	bucketCache := map[objectids.BucketID]repos.BucketRow{}
 	var firstErr error
 	for i := 0; i < artifactRetentionSweepMaxBatchesPerTick; i++ {
 		staged, err := s.grants.ListExpiredGrantStaging(ctx, olderThan, artifactRetentionSweepBatchSize)
@@ -325,7 +325,7 @@ func (s *artifactRetentionSweep) sweepGrantStaging(ctx context.Context) error {
 func (s *artifactRetentionSweep) reclaimGrantStaging(
 	ctx context.Context,
 	grant repos.GrantStagingRow,
-	bucketCache map[int64]repos.BucketRow,
+	bucketCache map[objectids.BucketID]repos.BucketRow,
 ) error {
 	bucket, ok := bucketCache[grant.BucketID]
 	if !ok {
@@ -359,7 +359,7 @@ var _ schedulingapp.Handler = (*artifactRetentionSweep)(nil)
 // backlog is exhausted for this tick.
 func (s *artifactRetentionSweep) sweepExpiredObjects(ctx context.Context) error {
 	now := time.Now()
-	bucketCache := map[int64]repos.BucketRow{}
+	bucketCache := map[objectids.BucketID]repos.BucketRow{}
 	for i := 0; i < artifactRetentionSweepMaxBatchesPerTick; i++ {
 		expired, err := s.objects.ListExpiredObjects(ctx, now, artifactRetentionSweepBatchSize)
 		if err != nil {
@@ -394,9 +394,9 @@ func (s *artifactRetentionSweep) sweepExpiredObjects(ctx context.Context) error 
 func (s *artifactRetentionSweep) deleteExpiredBatch(
 	ctx context.Context,
 	expired []repos.ObjectRow,
-	bucketCache map[int64]repos.BucketRow,
+	bucketCache map[objectids.BucketID]repos.BucketRow,
 ) error {
-	byBucket := map[int64][]repos.ObjectRow{}
+	byBucket := map[objectids.BucketID][]repos.ObjectRow{}
 	for _, obj := range expired {
 		byBucket[obj.BucketID] = append(byBucket[obj.BucketID], obj)
 	}
@@ -429,7 +429,7 @@ func (s *artifactRetentionSweep) deleteExpiredBatch(
 }
 
 func (s *artifactRetentionSweep) deleteObjectRowsOnly(ctx context.Context, objs []repos.ObjectRow) error {
-	ids := make([]int64, 0, len(objs))
+	ids := make([]objectids.ObjectID, 0, len(objs))
 	for _, obj := range objs {
 		ids = append(ids, obj.ID)
 	}
@@ -456,7 +456,7 @@ func (s *artifactRetentionSweep) deleteExpiredBucketGroup(ctx context.Context, b
 		for _, key := range result.Deleted {
 			deletedKeys[key] = true
 		}
-		ids := make([]int64, 0, len(result.Deleted))
+		ids := make([]objectids.ObjectID, 0, len(result.Deleted))
 		for _, obj := range objs {
 			if deletedKeys[obj.Key] {
 				ids = append(ids, obj.ID)

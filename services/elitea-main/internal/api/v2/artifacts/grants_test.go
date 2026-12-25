@@ -834,7 +834,7 @@ func TestArtifactGrantCommitNonPutGrantReturns400(t *testing.T) {
 	if _, err := repo.CreateTransferGrant(t.Context(), repos.NewTransferGrantInput{
 		ID:          grantID,
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
-		BucketID:    1,
+		BucketID:    objectids.V4FromTestNumber[objectids.BucketID](1),
 		Key:         grantID,
 		Method:      "GET",
 		ContentType: "image/png",

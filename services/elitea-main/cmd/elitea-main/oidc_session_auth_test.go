@@ -111,7 +111,7 @@ func (s *notificationStoreStub) List(
 func (s *notificationStoreStub) Get(
 	context.Context,
 	objectids.UserID,
-	int64,
+	objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	s.calls++
 	return notificationapp.Notification{}, notificationapp.ErrNotificationNotFound
@@ -120,13 +120,13 @@ func (s *notificationStoreStub) Get(
 func (s *notificationStoreStub) MarkSeen(
 	context.Context,
 	objectids.UserID,
-	int64,
+	objectids.NotificationID,
 ) (notificationapp.Notification, error) {
 	s.calls++
 	return notificationapp.Notification{}, notificationapp.ErrNotificationNotFound
 }
 
-func (s *notificationStoreStub) Delete(context.Context, objectids.UserID, int64) error {
+func (s *notificationStoreStub) Delete(context.Context, objectids.UserID, objectids.NotificationID) error {
 	s.calls++
 	return notificationapp.ErrNotificationNotFound
 }
@@ -134,7 +134,7 @@ func (s *notificationStoreStub) Delete(context.Context, objectids.UserID, int64)
 func (s *notificationStoreStub) BulkSetSeen(
 	context.Context,
 	objectids.UserID,
-	[]int64,
+	[]objectids.NotificationID,
 	bool,
 	bool,
 ) (int64, error) {
@@ -142,7 +142,7 @@ func (s *notificationStoreStub) BulkSetSeen(
 	return 0, nil
 }
 
-func (s *notificationStoreStub) BulkDelete(context.Context, objectids.UserID, []int64) (int64, error) {
+func (s *notificationStoreStub) BulkDelete(context.Context, objectids.UserID, []objectids.NotificationID) (int64, error) {
 	s.calls++
 	return 0, nil
 }

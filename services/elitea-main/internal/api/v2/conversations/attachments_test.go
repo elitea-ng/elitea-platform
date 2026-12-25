@@ -33,8 +33,8 @@ type fakeAttachmentStore struct {
 	bucketName    string
 	maxFileBytes  *int64
 	retentionDays *int32
-	nextBucketID  int64
-	buckets       map[string]int64 // "projectID/name" -> id
+	nextBucketID  uint64
+	buckets       map[string]objectids.BucketID // "projectID/name" -> id
 	chunks        map[string][]conversations.AttachmentChunk
 	recorded      []recordedAttachmentObject
 	reserved      map[string]bool // "bucketID/key" claimed by ReserveAttachmentObject
@@ -45,7 +45,7 @@ type fakeAttachmentStore struct {
 }
 
 type recordedAttachmentObject struct {
-	BucketID   int64
+	BucketID   objectids.BucketID
 	Key        string
 	ByteLength int64
 	MediaType  string
@@ -54,7 +54,7 @@ type recordedAttachmentObject struct {
 
 func newFakeAttachmentStore() *fakeAttachmentStore {
 	return &fakeAttachmentStore{
-		buckets:  map[string]int64{},
+		buckets:  map[string]objectids.BucketID{},
 		chunks:   map[string][]conversations.AttachmentChunk{},
 		reserved: map[string]bool{},
 	}
@@ -64,24 +64,24 @@ func (f *fakeAttachmentStore) AttachmentPolicy(context.Context, objectids.Projec
 	return f.bucketName, f.maxFileBytes, f.retentionDays, nil
 }
 
-func (f *fakeAttachmentStore) RequireAttachmentBucket(_ context.Context, projectID objectids.ProjectID, bucketName string, _ int32) (int64, error) {
+func (f *fakeAttachmentStore) RequireAttachmentBucket(_ context.Context, projectID objectids.ProjectID, bucketName string, _ int32) (objectids.BucketID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.bucketErr != nil {
-		return 0, f.bucketErr
+		return objectids.BucketID{}, f.bucketErr
 	}
 	key := fmt.Sprintf("%s/%s", projectID, bucketName)
 	if id, ok := f.buckets[key]; ok {
 		return id, nil
 	}
 	f.nextBucketID++
-	f.buckets[key] = f.nextBucketID
-	return f.nextBucketID, nil
+	f.buckets[key] = objectids.V4FromTestNumber[objectids.BucketID](f.nextBucketID)
+	return f.buckets[key], nil
 }
 
 // ReserveAttachmentObject mirrors the unique (bucket_id, key) index: a key is
 // taken once a reservation or a recorded row holds it.
-func (f *fakeAttachmentStore) ReserveAttachmentObject(_ context.Context, bucketID int64, key, _ string, _ *time.Time) (bool, error) {
+func (f *fakeAttachmentStore) ReserveAttachmentObject(_ context.Context, bucketID objectids.BucketID, key, _ string, _ *time.Time) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	slot := fmt.Sprintf("%d/%s", bucketID, key)
@@ -97,7 +97,7 @@ func (f *fakeAttachmentStore) ReserveAttachmentObject(_ context.Context, bucketI
 	return true, nil
 }
 
-func (f *fakeAttachmentStore) RecordAttachmentObject(_ context.Context, bucketID int64, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
+func (f *fakeAttachmentStore) RecordAttachmentObject(_ context.Context, bucketID objectids.BucketID, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.recorded = append(f.recorded, recordedAttachmentObject{

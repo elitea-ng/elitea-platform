@@ -380,12 +380,16 @@ const (
 // (for messages: the message group id the legacy list spells as a string);
 // `uuid` is null only where the store never had one.
 //
+// Object holds the GUID of a removed notification, which the wire writes as both
+// `id` and `uuid`.
+//
 // A removed chat has no number: Chat holds its GUID, which the wire writes
 // as both `id` and `uuid` (clients that read `uuid` keep working). ID is then
 // zero and not written.
 type Tombstone struct {
 	ID        int64                    `json:"id"`
 	Chat      objectids.ConversationID `json:"-"`
+	Object    objectids.ObjectID       `json:"-"`
 	UUID      *string                  `json:"uuid"`
 	Reason    string                   `json:"reason"`
 	DeletedAt string                   `json:"deleted_at"`
@@ -402,6 +406,10 @@ func (t Tombstone) MarshalJSON() ([]byte, error) {
 	out := wire{ID: t.ID, UUID: t.UUID, Reason: t.Reason, DeletedAt: t.DeletedAt}
 	if !t.Chat.IsZero() {
 		text := t.Chat.String()
+		out.ID, out.UUID = text, &text
+	}
+	if !t.Object.IsZero() {
+		text := t.Object.String()
 		out.ID, out.UUID = text, &text
 	}
 	return json.Marshal(out)

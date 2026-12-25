@@ -240,8 +240,8 @@ WHERE execution_id = $1 AND generation = 1 AND event_type = 'index.ingest.comple
 	if err := pool.QueryRow(ctx, `
 SELECT project_id, user_id, meta
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	).Scan(
 		&notificationProjectID,
 		&notificationUserID,
@@ -271,8 +271,8 @@ WHERE uuid = $1::text::uuid`,
 	assertPostgresCount(t, ctx, pool, 1, `
 SELECT count(*)
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	)
 
 	settlements, err := NewSettlementsRepository(pool)

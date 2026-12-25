@@ -51,12 +51,12 @@ type Repository interface {
 	ListBuckets(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error)
 	GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
-	UpdateBucketRetention(ctx context.Context, id int64, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error)
-	SetBucketPinned(ctx context.Context, id int64, pinned bool) (repos.BucketRow, error)
-	UpdateBucketTags(ctx context.Context, id int64, tags json.RawMessage) (repos.BucketRow, error)
-	SoftDeleteBucket(ctx context.Context, id int64) error
-	SumBucketBytes(ctx context.Context, bucketID int64) (int64, error)
-	CountBucketObjects(ctx context.Context, bucketID int64) (int64, error)
+	UpdateBucketRetention(ctx context.Context, id objectids.BucketID, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error)
+	SetBucketPinned(ctx context.Context, id objectids.BucketID, pinned bool) (repos.BucketRow, error)
+	UpdateBucketTags(ctx context.Context, id objectids.BucketID, tags json.RawMessage) (repos.BucketRow, error)
+	SoftDeleteBucket(ctx context.Context, id objectids.BucketID) error
+	SumBucketBytes(ctx context.Context, bucketID objectids.BucketID) (int64, error)
+	CountBucketObjects(ctx context.Context, bucketID objectids.BucketID) (int64, error)
 	GetProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (repos.ProjectStoragePolicy, error)
 	// UpsertObject, DeleteObjects (metadata), and SumProjectBytes are S12's
 	// additions — the object-plane handlers (objects.go) had no metadata
@@ -64,11 +64,11 @@ type Repository interface {
 	// CountBucketObjects permanently zero for real uploads and made the
 	// project-quota check below meaningless without them.
 	UpsertObject(ctx context.Context, input repos.NewObjectInput) (repos.ObjectRow, error)
-	DeleteObjects(ctx context.Context, bucketID int64, keys []string) error
+	DeleteObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error
 	// ReserveObjectKey and ListObjects back MoveObject (#2015): the first
 	// claims the target name atomically, the second reads the source row.
-	ReserveObjectKey(ctx context.Context, bucketID int64, key, mediaType string, expiresAt *time.Time) (bool, error)
-	ListObjects(ctx context.Context, bucketID int64, keyPrefix string) ([]repos.ObjectRow, error)
+	ReserveObjectKey(ctx context.Context, bucketID objectids.BucketID, key, mediaType string, expiresAt *time.Time) (bool, error)
+	ListObjects(ctx context.Context, bucketID objectids.BucketID, keyPrefix string) ([]repos.ObjectRow, error)
 	SumProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	// CreateTransferGrant, GetTransferGrant, MarkTransferGrantConsumed, and
 	// GetBucketByID are S15's additions, backing grants.go. GetBucketByID
@@ -83,7 +83,7 @@ type Repository interface {
 	// writes the grant's final key and handed back if the commit fails.
 	ClaimTransferGrant(ctx context.Context, id string) (time.Time, error)
 	ReleaseTransferGrantClaim(ctx context.Context, id string, claimedAt time.Time) (bool, error)
-	GetBucketByID(ctx context.Context, id int64) (repos.BucketRow, error)
+	GetBucketByID(ctx context.Context, id objectids.BucketID) (repos.BucketRow, error)
 	// GetTransferGrantByID is S16's addition, backing multipart.go's
 	// ownership check — see its own doc comment in
 	// internal/infra/db/repos/artifact_transfer_grants.go for why the
@@ -595,7 +595,7 @@ func (h *Handler) UpdateBucket(w http.ResponseWriter, r *http.Request) {
 // artifactbootstrap.purgeObjects and runtimecomposition's
 // deleteExpiredBucketGroup are the two sibling copies of this loop. Both
 // already clean the metadata first. This copy now matches them.
-func (h *Handler) deleteAllObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID int64) error {
+func (h *Handler) deleteAllObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID objectids.BucketID) error {
 	var token string
 	for {
 		page, err := h.store.List(ctx, storage.ListQuery{Bucket: bucketRef, ContinuationToken: token})

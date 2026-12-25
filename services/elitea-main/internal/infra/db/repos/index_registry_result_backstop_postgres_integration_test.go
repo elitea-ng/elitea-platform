@@ -115,8 +115,8 @@ func (h registryProjectionHarness) projectSettled(frame outputapp.IndexIngestFra
 func (h registryProjectionHarness) notifications(frame outputapp.IndexIngestFrame) int {
 	h.t.Helper()
 	var count int
-	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.notifications WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID)).Scan(&count); err != nil {
+	if err := h.pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.notifications WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID)).Scan(&count); err != nil {
 		h.t.Fatalf("count notifications: %v", err)
 	}
 	return count
@@ -402,8 +402,8 @@ func TestIndexRegistryAppliesTheRunsDocumentsAndTotalsWithTheResult(t *testing.T
 
 	// The notification of a typed result still carries the run's own counts.
 	var meta []byte
-	if err := h.pool.QueryRow(ctx, `SELECT meta FROM centry.notifications WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID)).Scan(&meta); err != nil {
+	if err := h.pool.QueryRow(ctx, `SELECT meta FROM centry.notifications WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID)).Scan(&meta); err != nil {
 		t.Fatalf("load notification: %v", err)
 	}
 	var decoded map[string]any

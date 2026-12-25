@@ -46,7 +46,7 @@ func newArtifactRetentionSweepFixtureWithGrants(t *testing.T) (
 ) {
 	t.Helper()
 	objects := &artifactRetentionFakeObjectsRepo{}
-	buckets := &artifactRetentionFakeBucketsRepo{buckets: map[int64]repos.BucketRow{}, notFoundIDs: map[int64]bool{}}
+	buckets := &artifactRetentionFakeBucketsRepo{buckets: map[objectids.BucketID]repos.BucketRow{}, notFoundIDs: map[objectids.BucketID]bool{}}
 	notifier := &artifactRetentionFakeNotifier{ownerByProject: map[objectids.ProjectID]objectids.UserID{}}
 	grants := &artifactRetentionFakeGrantsRepo{}
 	store := &artifactRetentionFakeStore{existing: map[string]bool{}, failKeys: map[string]bool{}}
@@ -97,12 +97,12 @@ func TestArtifactRetentionSweepDeletesExpiredObjectsAcrossBucketsAndLeavesUnexpi
 	past := time.Now().Add(-time.Hour)
 	future := time.Now().Add(time.Hour)
 
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
-	buckets.seed(repos.BucketRow{ID: 2, ProjectID: objectids.ProjectIDFromTestNumber(200), Name: "tasks"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](2), ProjectID: objectids.ProjectIDFromTestNumber(200), Name: "tasks"})
 
-	objects.seed(repos.ObjectRow{ID: 10, BucketID: 1, Key: "old.png", ExpiresAt: &past})
-	objects.seed(repos.ObjectRow{ID: 11, BucketID: 1, Key: "fresh.png", ExpiresAt: &future})
-	objects.seed(repos.ObjectRow{ID: 12, BucketID: 2, Key: "old.bin", ExpiresAt: &past})
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](10), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: "old.png", ExpiresAt: &past})
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](11), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: "fresh.png", ExpiresAt: &future})
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](12), BucketID: objectids.V4FromTestNumber[objectids.BucketID](2), Key: "old.bin", ExpiresAt: &past})
 	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/old.png"] = true
 	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/fresh.png"] = true
 	store.existing["p/"+objectids.ProjectIDFromTestNumber(200).String()+"/b/tasks/o/old.bin"] = true
@@ -113,7 +113,7 @@ func TestArtifactRetentionSweepDeletesExpiredObjectsAcrossBucketsAndLeavesUnexpi
 	}
 
 	remaining := objects.snapshot()
-	if len(remaining) != 1 || remaining[0].ID != 11 {
+	if len(remaining) != 1 || remaining[0].ID != objectids.V4FromTestNumber[objectids.ObjectID](11) {
 		t.Fatalf("expected only the unexpired fresh.png to remain, got %+v", remaining)
 	}
 	if store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/old.png"] || store.existing["p/"+objectids.ProjectIDFromTestNumber(200).String()+"/b/tasks/o/old.bin"] {
@@ -127,12 +127,12 @@ func TestArtifactRetentionSweepDeletesExpiredObjectsAcrossBucketsAndLeavesUnexpi
 func TestArtifactRetentionSweepPaginatesAcrossMultipleBatches(t *testing.T) {
 	sweep, objects, buckets, _, store := newArtifactRetentionSweepFixture(t)
 	past := time.Now().Add(-time.Hour)
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
 
 	const n = int(artifactRetentionSweepBatchSize) + 137
 	for i := 0; i < n; i++ {
 		key := "bulk-" + string(rune('a'+i%26)) + "-" + itoa(i) + ".bin"
-		objects.seed(repos.ObjectRow{ID: int64(i + 1), BucketID: 1, Key: key, ExpiresAt: &past})
+		objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(i + 1)), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: key, ExpiresAt: &past})
 		store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/"+key] = true
 	}
 
@@ -155,9 +155,9 @@ func TestArtifactRetentionSweepPaginatesAcrossMultipleBatches(t *testing.T) {
 func TestArtifactRetentionSweepPreservesMetadataConsistencyOnPartialDeleteFailure(t *testing.T) {
 	sweep, objects, buckets, _, store := newArtifactRetentionSweepFixture(t)
 	past := time.Now().Add(-time.Hour)
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
-	objects.seed(repos.ObjectRow{ID: 10, BucketID: 1, Key: "ok.png", ExpiresAt: &past})
-	objects.seed(repos.ObjectRow{ID: 11, BucketID: 1, Key: "stuck.png", ExpiresAt: &past})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](10), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: "ok.png", ExpiresAt: &past})
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](11), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: "stuck.png", ExpiresAt: &past})
 	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/ok.png"] = true
 	store.existing["p/"+objectids.ProjectIDFromTestNumber(100).String()+"/b/reports/o/stuck.png"] = true
 	store.failKeys["stuck.png"] = true
@@ -182,8 +182,8 @@ func TestArtifactRetentionSweepPreservesMetadataConsistencyOnPartialDeleteFailur
 func TestArtifactRetentionSweepDeletesOrphanedMetadataForMissingBucket(t *testing.T) {
 	sweep, objects, buckets, _, store := newArtifactRetentionSweepFixture(t)
 	past := time.Now().Add(-time.Hour)
-	buckets.notFoundIDs[1] = true
-	objects.seed(repos.ObjectRow{ID: 10, BucketID: 1, Key: "orphan.png", ExpiresAt: &past})
+	buckets.notFoundIDs[objectids.V4FromTestNumber[objectids.BucketID](1)] = true
+	objects.seed(repos.ObjectRow{ID: objectids.V4FromTestNumber[objectids.ObjectID](10), BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: "orphan.png", ExpiresAt: &past})
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
 	if err != nil || outcome != schedulingapp.OutcomeLocalCompleted {
@@ -201,7 +201,7 @@ func TestArtifactRetentionSweepNotifiesExpiringBucketsAndMarksThemNotified(t *te
 	sweep, _, buckets, notifier, _ := newArtifactRetentionSweepFixture(t)
 	expiresAt := time.Now().Add(12 * time.Hour)
 	buckets.needingNotice = []repos.BucketRow{
-		{ID: 5, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports", ExpiresAt: &expiresAt},
+		{ID: objectids.V4FromTestNumber[objectids.BucketID](5), ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports", ExpiresAt: &expiresAt},
 	}
 	notifier.ownerByProject[objectids.ProjectIDFromTestNumber(100)] = objectids.UserIDFromTestNumber(777)
 
@@ -213,10 +213,10 @@ func TestArtifactRetentionSweepNotifiesExpiringBucketsAndMarksThemNotified(t *te
 		t.Fatalf("expected exactly 1 notify call, got %d", len(notifier.notifyCalls))
 	}
 	call := notifier.notifyCalls[0]
-	if call.projectID != objectids.ProjectIDFromTestNumber(100) || call.userID != objectids.UserIDFromTestNumber(777) || call.bucketID != 5 || !call.expiresAt.Equal(expiresAt) {
+	if call.projectID != objectids.ProjectIDFromTestNumber(100) || call.userID != objectids.UserIDFromTestNumber(777) || call.bucketID != objectids.V4FromTestNumber[objectids.BucketID](5) || !call.expiresAt.Equal(expiresAt) {
 		t.Fatalf("unexpected notify call: %+v", call)
 	}
-	if len(buckets.markedNotified) != 1 || buckets.markedNotified[0] != 5 {
+	if len(buckets.markedNotified) != 1 || buckets.markedNotified[0] != objectids.V4FromTestNumber[objectids.BucketID](5) {
 		t.Fatalf("expected bucket 5 to be marked notified, got %v", buckets.markedNotified)
 	}
 }
@@ -232,8 +232,8 @@ func TestArtifactRetentionSweepNotifiesExpiringBucketsAndMarksThemNotified(t *te
 // cannot see.
 func TestArtifactRetentionSweepUpdatesProjectByteUsageGaugeForEveryKnownProject(t *testing.T) {
 	sweep, objects, buckets, _, _ := newArtifactRetentionSweepFixture(t)
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
-	buckets.seed(repos.BucketRow{ID: 2, ProjectID: objectids.ProjectIDFromTestNumber(200), Name: "exports"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: objectids.ProjectIDFromTestNumber(100), Name: "reports"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](2), ProjectID: objectids.ProjectIDFromTestNumber(200), Name: "exports"})
 	objects.seedProjectBytes(objectids.ProjectIDFromTestNumber(100), 4096)
 	objects.seedProjectBytes(objectids.ProjectIDFromTestNumber(200), 8192)
 
@@ -324,7 +324,7 @@ func TestArtifactRetentionSweepRecordsTheActualByteTotalNotJustCallPresence(t *t
 	// unlike e.g. project_id=100/total=100 where a swap is invisible.
 	projectID := objectids.ProjectIDFromTestNumber(918_222_001)
 	const wantTotal = int64(55_667_788)
-	buckets.seed(repos.BucketRow{ID: 1, ProjectID: projectID, Name: "reports"})
+	buckets.seed(repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: projectID, Name: "reports"})
 	objects.seedProjectBytes(projectID, wantTotal)
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
@@ -423,11 +423,11 @@ func (r *artifactRetentionFakeObjectsRepo) ListExpiredObjects(_ context.Context,
 	return out, nil
 }
 
-func (r *artifactRetentionFakeObjectsRepo) DeleteObjectRows(_ context.Context, ids []int64) error {
+func (r *artifactRetentionFakeObjectsRepo) DeleteObjectRows(_ context.Context, ids []objectids.ObjectID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.deleteRowsCalls++
-	idSet := make(map[int64]bool, len(ids))
+	idSet := make(map[objectids.ObjectID]bool, len(ids))
 	for _, id := range ids {
 		idSet[id] = true
 	}
@@ -443,10 +443,10 @@ func (r *artifactRetentionFakeObjectsRepo) DeleteObjectRows(_ context.Context, i
 
 type artifactRetentionFakeBucketsRepo struct {
 	mu              sync.Mutex
-	buckets         map[int64]repos.BucketRow
-	notFoundIDs     map[int64]bool
+	buckets         map[objectids.BucketID]repos.BucketRow
+	notFoundIDs     map[objectids.BucketID]bool
 	needingNotice   []repos.BucketRow
-	markedNotified  []int64
+	markedNotified  []objectids.BucketID
 	listNoticeCalls int
 }
 
@@ -456,7 +456,7 @@ func (r *artifactRetentionFakeBucketsRepo) seed(bucket repos.BucketRow) {
 	r.buckets[bucket.ID] = bucket
 }
 
-func (r *artifactRetentionFakeBucketsRepo) GetBucketByID(_ context.Context, id int64) (repos.BucketRow, error) {
+func (r *artifactRetentionFakeBucketsRepo) GetBucketByID(_ context.Context, id objectids.BucketID) (repos.BucketRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.notFoundIDs[id] {
@@ -480,7 +480,7 @@ func (r *artifactRetentionFakeBucketsRepo) ListBucketsNeedingExpiryNotice(_ cont
 	return append([]repos.BucketRow(nil), out...), nil
 }
 
-func (r *artifactRetentionFakeBucketsRepo) MarkBucketNotified(_ context.Context, bucketID int64) error {
+func (r *artifactRetentionFakeBucketsRepo) MarkBucketNotified(_ context.Context, bucketID objectids.BucketID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.markedNotified = append(r.markedNotified, bucketID)
@@ -509,7 +509,7 @@ func (r *artifactRetentionFakeBucketsRepo) ListProjectIDsWithBuckets(_ context.C
 type artifactRetentionNotifyCall struct {
 	projectID objectids.ProjectID
 	userID    objectids.UserID
-	bucketID  int64
+	bucketID  objectids.BucketID
 	expiresAt time.Time
 }
 
@@ -525,7 +525,7 @@ func (n *artifactRetentionFakeNotifier) ProjectOwnerUserID(_ context.Context, pr
 	return n.ownerByProject[projectID], nil
 }
 
-func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID int64, expiresAt time.Time) error {
+func (n *artifactRetentionFakeNotifier) NotifyBucketExpiring(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucketID objectids.BucketID, expiresAt time.Time) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	n.notifyCalls = append(n.notifyCalls, artifactRetentionNotifyCall{projectID, userID, bucketID, expiresAt})
@@ -765,14 +765,14 @@ func TestArtifactRetentionSweepPropagatesAttachmentChunkCleanupFailure(t *testin
 // storage account with unbilled, unreclaimable data.
 func TestArtifactRetentionSweepReclaimsBytesBehindAnUncommittedGrant(t *testing.T) {
 	sweep, _, buckets, _, store, grants := newArtifactRetentionSweepFixtureWithGrants(t)
-	buckets.buckets[7] = repos.BucketRow{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
+	buckets.buckets[objectids.V4FromTestNumber[objectids.BucketID](7)] = repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](7), ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
 	uploadID := "upload-1"
 	grants.pending = []repos.ExpiredTransferGrantRow{
-		{ID: "grant-put", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "abandoned-put", Method: "PUT"},
-		{ID: "grant-multipart", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "abandoned-parts", Method: "PUT", UploadID: &uploadID},
+		{ID: "grant-put", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "abandoned-put", Method: "PUT"},
+		{ID: "grant-multipart", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "abandoned-parts", Method: "PUT", UploadID: &uploadID},
 		// A GET grant reserves no bytes: its key is a grant id nothing ever
 		// wrote to. Touching the store for one would be a wasted call.
-		{ID: "grant-get", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "read-only", Method: "GET"},
+		{ID: "grant-get", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "read-only", Method: "GET"},
 	}
 
 	before := time.Now()
@@ -804,11 +804,11 @@ func TestArtifactRetentionSweepReclaimsBytesBehindAnUncommittedGrant(t *testing.
 // bad bucket cannot stall the rest of the tick. The error still surfaces.
 func TestArtifactRetentionSweepContinuesPastOneUnreclaimableGrant(t *testing.T) {
 	sweep, _, buckets, _, store, grants := newArtifactRetentionSweepFixtureWithGrants(t)
-	buckets.buckets[7] = repos.BucketRow{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
+	buckets.buckets[objectids.V4FromTestNumber[objectids.BucketID](7)] = repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](7), ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
 	store.deleteErr = errors.New("simulated backend outage")
 	grants.pending = []repos.ExpiredTransferGrantRow{
-		{ID: "grant-a", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "first", Method: "PUT"},
-		{ID: "grant-b", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "second", Method: "PUT"},
+		{ID: "grant-a", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "first", Method: "PUT"},
+		{ID: "grant-b", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "second", Method: "PUT"},
 	}
 
 	if _, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now())); err == nil {
@@ -824,10 +824,10 @@ func TestArtifactRetentionSweepContinuesPastOneUnreclaimableGrant(t *testing.T) 
 // sweep tries to delete does not exist.
 func TestArtifactRetentionSweepTreatsAnUnusedGrantAsReclaimed(t *testing.T) {
 	sweep, _, buckets, _, store, grants := newArtifactRetentionSweepFixtureWithGrants(t)
-	buckets.buckets[7] = repos.BucketRow{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
+	buckets.buckets[objectids.V4FromTestNumber[objectids.BucketID](7)] = repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](7), ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
 	store.deleteErr = storage.ErrNotFound
 	grants.pending = []repos.ExpiredTransferGrantRow{
-		{ID: "grant-unused", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "never-uploaded", Method: "PUT"},
+		{ID: "grant-unused", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "never-uploaded", Method: "PUT"},
 	}
 
 	outcome, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now()))
@@ -842,8 +842,8 @@ func TestArtifactRetentionSweepTreatsAnUnusedGrantAsReclaimed(t *testing.T) {
 // has expired, and clears the marker only after the delete succeeded.
 func TestArtifactRetentionSweepReclaimsCommittedGrantStaging(t *testing.T) {
 	sweep, _, buckets, _, store, grants := newArtifactRetentionSweepFixtureWithGrants(t)
-	buckets.buckets[7] = repos.BucketRow{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
-	grants.staged = []repos.GrantStagingRow{{ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "grant-1.upload"}}
+	buckets.buckets[objectids.V4FromTestNumber[objectids.BucketID](7)] = repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](7), ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
+	grants.staged = []repos.GrantStagingRow{{ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "grant-1.upload"}}
 
 	store.deleteErr = errors.New("simulated backend outage")
 	before := time.Now()
@@ -876,9 +876,9 @@ func TestArtifactRetentionSweepReclaimsCommittedGrantStaging(t *testing.T) {
 // it. The claim reclaims both.
 func TestArtifactRetentionSweepReclaimsBothKeysOfAnUncommittedStagedGrant(t *testing.T) {
 	sweep, _, buckets, _, store, grants := newArtifactRetentionSweepFixtureWithGrants(t)
-	buckets.buckets[7] = repos.BucketRow{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
+	buckets.buckets[objectids.V4FromTestNumber[objectids.BucketID](7)] = repos.BucketRow{ID: objectids.V4FromTestNumber[objectids.BucketID](7), ProjectID: objectids.ProjectIDFromTestNumber(5), Name: "reports"}
 	grants.pending = []repos.ExpiredTransferGrantRow{
-		{ID: "grant-2", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: 7, Key: "grant-2.upload", Method: "PUT"},
+		{ID: "grant-2", ProjectID: objectids.ProjectIDFromTestNumber(5), BucketID: objectids.V4FromTestNumber[objectids.BucketID](7), Key: "grant-2.upload", Method: "PUT"},
 	}
 
 	if _, err := sweep.Execute(context.Background(), artifactRetentionOccurrence(time.Now())); err != nil {

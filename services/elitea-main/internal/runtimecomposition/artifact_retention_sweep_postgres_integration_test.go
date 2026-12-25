@@ -142,8 +142,8 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 	if err := json.Unmarshal(gotMeta, &meta); err != nil {
 		t.Fatalf("unmarshal notification meta: %v", err)
 	}
-	if int64(meta["bucket_id"].(float64)) != bucket.ID {
-		t.Errorf("notification meta bucket_id = %v, want %d", meta["bucket_id"], bucket.ID)
+	if meta["bucket_id"] != bucket.ID.String() {
+		t.Errorf("notification meta bucket_id = %v, want %s", meta["bucket_id"], bucket.ID)
 	}
 
 	// A second tick must not insert a duplicate notification — notified_at

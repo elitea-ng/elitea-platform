@@ -15,8 +15,7 @@ var ErrNotificationNotFound = errors.New("notification not found")
 // Notification preserves the current centry.notifications data contract. It is
 // intentionally generic: producers may use any event type and metadata shape.
 type Notification struct {
-	ID     int32
-	UUID   string
+	ID     objectids.NotificationID
 	IsSeen bool
 	// ProjectID is nil for a platform notification that no project owns
 	// (shared 0316, issue 2485).
@@ -43,11 +42,11 @@ type ListFilter struct {
 type Store interface {
 	Count(context.Context, objectids.UserID, ListFilter) (int64, error)
 	List(context.Context, objectids.UserID, ListFilter) ([]Notification, error)
-	Get(context.Context, objectids.UserID, int64) (Notification, error)
-	MarkSeen(context.Context, objectids.UserID, int64) (Notification, error)
-	Delete(context.Context, objectids.UserID, int64) error
-	BulkSetSeen(context.Context, objectids.UserID, []int64, bool, bool) (int64, error)
-	BulkDelete(context.Context, objectids.UserID, []int64) (int64, error)
+	Get(context.Context, objectids.UserID, objectids.NotificationID) (Notification, error)
+	MarkSeen(context.Context, objectids.UserID, objectids.NotificationID) (Notification, error)
+	Delete(context.Context, objectids.UserID, objectids.NotificationID) error
+	BulkSetSeen(context.Context, objectids.UserID, []objectids.NotificationID, bool, bool) (int64, error)
+	BulkDelete(context.Context, objectids.UserID, []objectids.NotificationID) (int64, error)
 }
 
 // Changes is one page of the caller's notification delta (`changes_since`,

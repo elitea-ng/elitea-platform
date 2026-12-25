@@ -36,8 +36,8 @@ func TestCurrentNotificationEventRepositoryProjectsCurrentPayload(t *testing.T) 
 	queries := &currentNotificationEventQueriesStub{
 		highWater: 11,
 		rows: []sqlcgen.ListCurrentNotificationEventsAfterRow{{
-			ID:        11,
-			Uuid:      "81816ebd-64de-4a55-815a-2d37471abf2e",
+			Seq:       11,
+			ID:        objectids.V4FromTestNumber[objectids.NotificationID](11),
 			ProjectID: testProjectRef(8),
 			UserID:    objectids.UserIDFromTestNumber(42),
 			Meta:      []byte(`{"message":"Index ready"}`),
@@ -60,7 +60,7 @@ func TestCurrentNotificationEventRepositoryProjectsCurrentPayload(t *testing.T) 
 	if queries.arg.UserID != objectids.UserIDFromTestNumber(42) || queries.arg.AfterCursor != 10 || queries.arg.PageLimit != 25 {
 		t.Fatalf("sqlc args = %+v", queries.arg)
 	}
-	if len(events) != 1 || events[0].Cursor != 11 || events[0].UserID != objectids.UserIDFromTestNumber(42) ||
+	if len(events) != 1 || events[0].Cursor != 11 || events[0].ID != objectids.V4FromTestNumber[objectids.NotificationID](11) || events[0].UserID != objectids.UserIDFromTestNumber(42) ||
 		(events[0].ProjectID == nil || *events[0].ProjectID != objectids.ProjectIDFromTestNumber(8)) || events[0].UpdatedAt == nil ||
 		!events[0].UpdatedAt.Equal(updatedAt) {
 		t.Fatalf("events = %+v", events)
@@ -97,8 +97,8 @@ func TestCurrentNotificationEventRepositoryRejectsInvalidBoundaries(t *testing.T
 func TestCurrentNotificationEventRepositoryRejectsCrossUserRows(t *testing.T) {
 	queries := &currentNotificationEventQueriesStub{
 		rows: []sqlcgen.ListCurrentNotificationEventsAfterRow{{
-			ID:        2,
-			Uuid:      "81816ebd-64de-4a55-815a-2d37471abf2e",
+			Seq:       2,
+			ID:        objectids.V4FromTestNumber[objectids.NotificationID](2),
 			ProjectID: testProjectRef(8),
 			UserID:    objectids.UserIDFromTestNumber(99),
 			Meta:      []byte(`{}`),

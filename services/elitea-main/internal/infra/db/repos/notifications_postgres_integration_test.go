@@ -46,14 +46,14 @@ INSERT INTO centry.notifications (
 		t.Fatalf("filtered rows=%+v error=%v", rows, err)
 	}
 
-	if _, err := repository.Get(ctx, objectids.UserIDFromTestNumber(99), int64(rows[0].ID)); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
+	if _, err := repository.Get(ctx, objectids.UserIDFromTestNumber(99), rows[0].ID); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
 		t.Fatalf("cross-user get error=%v, want not found", err)
 	}
-	marked, err := repository.MarkSeen(ctx, objectids.UserIDFromTestNumber(42), int64(rows[0].ID))
+	marked, err := repository.MarkSeen(ctx, objectids.UserIDFromTestNumber(42), rows[0].ID)
 	if err != nil || !marked.IsSeen || marked.UpdatedAt == nil {
 		t.Fatalf("marked notification=%+v error=%v", marked, err)
 	}
-	markedAgain, err := repository.MarkSeen(ctx, objectids.UserIDFromTestNumber(42), int64(rows[0].ID))
+	markedAgain, err := repository.MarkSeen(ctx, objectids.UserIDFromTestNumber(42), rows[0].ID)
 	if err != nil || markedAgain.UpdatedAt == nil || !markedAgain.UpdatedAt.Equal(*marked.UpdatedAt) {
 		t.Fatalf("idempotent mark changed timestamp: first=%+v second=%+v error=%v", marked, markedAgain, err)
 	}
@@ -69,11 +69,11 @@ INSERT INTO centry.notifications (
 		t.Fatalf("other user's unread count=(%d,%v), want (1,nil)", otherCount, err)
 	}
 
-	deleted, err := repository.BulkDelete(ctx, objectids.UserIDFromTestNumber(42), []int64{int64(rows[0].ID), 3})
+	deleted, err := repository.BulkDelete(ctx, objectids.UserIDFromTestNumber(42), []objectids.NotificationID{rows[0].ID, objectids.V4FromTestNumber[objectids.NotificationID](3)})
 	if err != nil || deleted != 1 {
 		t.Fatalf("user-scoped bulk delete=(%d,%v), want (1,nil)", deleted, err)
 	}
-	if err := repository.Delete(ctx, objectids.UserIDFromTestNumber(42), 3); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
+	if err := repository.Delete(ctx, objectids.UserIDFromTestNumber(42), objectids.V4FromTestNumber[objectids.NotificationID](3)); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
 		t.Fatalf("cross-user delete error=%v, want not found", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestCurrentNotificationRepositoryPostgresReadsAPlatformNotification(t *test
 
 	auditor, member := objectids.UserIDFromTestNumber(501), objectids.UserIDFromTestNumber(502)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
     ('20000000-0000-4000-8000-000000000001', FALSE, NULL, $1, '{"message":"A platform notice"}', 'security_signal', now(), now()),
     ('20000000-0000-4000-8000-000000000002', FALSE, '00000000-0000-0000-0000-000000000007', $2, '{"message":"A project notice"}', 'run_finished', now(), now())`,
 		auditor, member); err != nil {
@@ -126,7 +126,7 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	if err != nil || len(changes.Rows) != 1 || changes.Rows[0].ProjectID != nil {
 		t.Fatalf("auditor changes = %+v (%v), want the platform row", changes, err)
 	}
-	if marked, err := repository.MarkSeen(ctx, auditor, int64(rows[0].ID)); err != nil || !marked.IsSeen || marked.ProjectID != nil {
+	if marked, err := repository.MarkSeen(ctx, auditor, rows[0].ID); err != nil || !marked.IsSeen || marked.ProjectID != nil {
 		t.Fatalf("mark the platform row seen = %+v (%v)", marked, err)
 	}
 
@@ -138,10 +138,10 @@ SELECT count(*) FROM public.auth_core__project_user_role WHERE user_id = $1`, au
 	if err != nil || len(memberChanges.Rows) != 1 || memberChanges.Rows[0].ProjectID == nil {
 		t.Fatalf("member changes = %+v (%v), want only their project row", memberChanges, err)
 	}
-	if _, err := repository.Get(ctx, member, int64(rows[0].ID)); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
+	if _, err := repository.Get(ctx, member, rows[0].ID); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
 		t.Fatalf("member read of the auditor's platform row: %v, want not found", err)
 	}
-	if _, err := repository.Get(ctx, auditor, int64(memberRows[0].ID)); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
+	if _, err := repository.Get(ctx, auditor, memberRows[0].ID); !errors.Is(err, notificationapp.ErrNotificationNotFound) {
 		t.Fatalf("auditor read of the member's project row: %v, want not found", err)
 	}
 	// A project-filtered statement (the legacy fallback route's bulk update)
@@ -160,7 +160,7 @@ func TestCurrentNotificationRepositoryPostgresReadsALegacyProjectZeroRow(t *test
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ('20000000-0000-4000-8000-000000000003', FALSE, '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-000000000503', '{"message":"token"}', 'personal_access_token_expiring', now(), now())`); err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ type PublishPrecheck struct {
 
 // WorkspaceBucket is the project's hidden workspace bucket row.
 type WorkspaceBucket struct {
-	ID   int64
+	ID   objectids.BucketID
 	Name string
 }
 
@@ -53,7 +53,7 @@ type SegmentRow struct {
 type GrantRecord struct {
 	ID          string
 	ProjectID   objectids.ProjectID
-	BucketID    int64
+	BucketID    objectids.BucketID
 	Key         string
 	MaxBytes    int64
 	Digest      []byte
