@@ -1,0 +1,12 @@
+./internal/api/v2/deepwiki
+./internal/api/v2/delegationgrants
+./internal/api/v2/desktopops
+./internal/api/v2/desktopwire
+./internal/api/v2/discovery
+./internal/api/v2/drafts
+./internal/api/v2/entityfolders
+./internal/api/v2/evaluation
+./internal/api/v2/evaluation/runtimeplane
+./internal/api/v2/events
+./internal/api/v2/executions
+./internal/api/v2/httpactions
