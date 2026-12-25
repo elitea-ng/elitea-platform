@@ -52,7 +52,9 @@ func (s *fakeStore) Update(_ context.Context, _ objectids.ProjectID, _ objectids
 	s.saved = append(s.saved, template)
 	return domain.Stored{ID: objectids.ObjectIDFromTestNumber(1), Name: template.Name}, s.err
 }
-func (s *fakeStore) Delete(context.Context, objectids.ProjectID, objectids.ObjectID) error { return s.err }
+func (s *fakeStore) Delete(context.Context, objectids.ProjectID, objectids.ObjectID) error {
+	return s.err
+}
 
 func serve(store *fakeStore, method, path, body string) *httptest.ResponseRecorder {
 	handler := chattemplates.NewHandler(store, publicProject)
