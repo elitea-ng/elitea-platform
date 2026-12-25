@@ -345,6 +345,38 @@ test("an entry that the tip does not hold yet is printed and is not red", scenar
   assert.ok(after.stdout.includes("match nothing"), after.stdout);
 }));
 
+// The pull request that puts the lines back drops the entry that accepted their
+// removal. The tip lacks the lines until the merge, so only the merge can judge.
+test("a dropped entry is printed, and is red once merged without the lines", scenario((repo, root) => {
+  const list = "allow.txt";
+  staleSquashHistory(repo);
+  const accepted = "502 src/logout.ts  # accepted\n";
+  repo.commit({ "src/logout.ts": BEFORE_502, [list]: accepted }, "ci: accept the removal (#541)");
+  const base = repo.head;
+  const checkout = path.join(root, "work");
+  repo.git(["worktree", "add", "--detach", checkout, base]);
+  fs.writeFileSync(path.join(checkout, list), "");
+  const check = () => run([process.execPath, CHECKER, "--repo", checkout, "--tip", repo.head, "--limit", "10", "--allowlist", list]);
+
+  const before = check();
+  assert.equal(before.returncode, 0, before.stdout);
+  assert.ok(before.stdout.includes("dropped allowlist entries, judged once they are merged: 1"), before.stdout);
+
+  // Merged, and the lines are not back: now it is red.
+  repo.commit({ "src/logout.ts": BEFORE_502, [list]: "" }, "feat: drop the entry only (#542)");
+  const lost = check();
+  assert.equal(lost.returncode, 1, lost.stdout);
+  assert.ok(lost.stdout.includes("LOST WORK: 1 file(s)"), lost.stdout);
+
+  // Merged with the lines, and with the line that #516 added: green.
+  repo.head = base;
+  const both = `${AFTER_502}export const forget = () => window.localStorage.removeItem('el.auth.state');\n`;
+  repo.commit({ "src/logout.ts": both, [list]: "" }, "fix: put the lines back (#543)");
+  const back = check();
+  assert.equal(back.returncode, 0, back.stdout);
+  assert.ok(!back.stdout.includes("dropped allowlist entries"), back.stdout);
+}));
+
 test("an allowlist entry outside the window is ignored", scenario((repo, root) => {
   staleSquashHistory(repo);
   const allow = path.join(root, "allow.txt");

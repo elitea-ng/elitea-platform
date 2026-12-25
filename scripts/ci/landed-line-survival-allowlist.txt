@@ -6,6 +6,8 @@
 # silence a squash that lost a fix.
 # Add it in the pull request that removes the lines: the check prints an entry
 # that the trunk does not hold yet, and judges it from the merge on.
+# A pull request that puts the lines back drops its entry in the same way: the
+# check prints it, and reports the lines as lost if they are not back after the merge.
 634 services/elitea-main/internal/api/production_router.go  # #712 (P2.P9 cutover) deleted the vendored DeepWiki SPA that #634 introduced; its router mount went with it on purpose
 682 apps/elitea-web/package.json  # #765 reverted the @babel/plugin-transform-runtime 8.0.1 bump on purpose: it requires Babel 8 and npm ci stopped resolving
 682 apps/elitea-web/package-lock.json  # same revert (#765): the lock entries the bump added go with it

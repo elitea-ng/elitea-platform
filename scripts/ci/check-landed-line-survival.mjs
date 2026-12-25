@@ -728,7 +728,7 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
     process.stderr.write(`${error.message}\n`);
     return 1;
   }
-  const { faults, rewrites, auditedNumbers, walked, seen } = await audit(repo, tip, args.limit, allowlist);
+  const { faults: found, rewrites, auditedNumbers, walked, seen } = await audit(repo, tip, args.limit, allowlist);
 
   print(`tip            ${tip.slice(0, 8)} ${head(pyStrip(git(repo, "log", "-1", "--format=%s", tip)), 70)}`);
   print(`audited        ${walked} trunk commit(s), ${auditedNumbers.length} of them name a pull request`);
@@ -758,11 +758,24 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
   // printed and does not fail. From the merge on the tip holds it, and the rule
   // above applies. A list outside the repository (an absolute path) has no copy
   // at the tip, so each of its entries is judged at once.
+  //
+  // The other way round, an entry that the TIP holds and the list under review
+  // dropped accepts a removal that the pull request under review undoes: it
+  // puts the lines back and drops the entry in one merge. The tip lacks the
+  // lines until then, so the finding is printed and does not fail. From the
+  // merge on the tip does not hold the entry, so lines that are not back are
+  // a fault on the next run.
   const landed = args.allowlist.startsWith("/")
     ? allowlist
     : gitOk(repo, "cat-file", "-e", `${tip}:${args.allowlist}`)
       ? parseAllowlist(git(repo, "show", `${tip}:${args.allowlist}`), args.allowlist)
       : new Map();
+  const isDropped = (finding) => {
+    const key = allowKey(pyStr(finding.pullRequest), finding.path);
+    return landed.has(key) && !allowlist.has(key);
+  };
+  const dropped = found.filter(isDropped);
+  const faults = found.filter((finding) => !isDropped(finding));
   const pending = [];
   const stale = [];
   const audited = new Set(auditedNumbers);
@@ -798,6 +811,12 @@ export async function main(argv = process.argv.slice(2), out = (line) => process
     print();
     print(`new allowlist entries, judged once they are merged: ${pending.length}`);
     for (const raw of pending) print(`  ${raw}`);
+  }
+
+  if (dropped.length) {
+    print();
+    print(`dropped allowlist entries, judged once they are merged: ${dropped.length}`);
+    for (const finding of dropped) print(`  ${pyStr(finding.pullRequest)} ${finding.path}`);
   }
 
   if (stale.length) {
