@@ -118,8 +118,8 @@ func aad(reference string, binding Binding) []byte {
 }
 
 // aadFor lays the additional data out with the given values for the project and
-// the person: their numbers now, their GUIDs after the switch to GUIDs
-// (ADR-0068). The fields are
+// the person: their GUIDs, or their old numbers when the upgrade opens a
+// stored value (ADR-0068). The fields are
 // those of Binding, in its order; a test pins that the two forms agree.
 func aadFor(reference string, project, actor any, binding Binding) []byte {
 	data, _ := json.Marshal(struct {

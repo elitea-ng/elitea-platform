@@ -122,8 +122,8 @@ func tokenAAD(reference string, binding TokenBinding, expires time.Time) []byte 
 }
 
 // tokenAADFor lays the additional data out with the given values for the
-// project and the toolkit: their numbers now, their GUIDs after the switch to
-// GUIDs (ADR-0068). The fields are those of TokenBinding, in its order; a test
+// project and the toolkit: their GUIDs, and on the way there their old
+// numbers (the upgrade opens a stored value with them, ADR-0068). The fields are those of TokenBinding, in its order; a test
 // pins that the two forms agree.
 func tokenAADFor(reference string, project, actor, toolkit any, binding TokenBinding, expires time.Time) []byte {
 	type bound struct {

@@ -59,7 +59,7 @@ type DelegationAAD struct {
 func (a DelegationAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID) }
 
 // bytesFor lays the additional data out with the given value for the tenant
-// project: its number now, its GUID after the switch to GUIDs (ADR-0068).
+// project: its GUID, or its old number when the upgrade opens a stored value (ADR-0068).
 func (a DelegationAAD) bytesFor(project any) []byte {
 	encoded, _ := json.Marshal([]any{
 		"delegation", KeyLabel, project, a.DelegationID, a.TenantID, a.ObjectID,
@@ -82,7 +82,7 @@ type SignInAAD struct {
 func (a SignInAAD) bytes() []byte { return a.bytesFor(a.UserID) }
 
 // bytesFor lays the additional data out with the given value for the person: the
-// number now, the GUID after the switch to GUIDs (ADR-0068).
+// GUID, or the old number when the upgrade opens a stored value (ADR-0068).
 func (a SignInAAD) bytesFor(user any) []byte {
 	encoded, _ := json.Marshal([]any{
 		"signin", KeyLabel, a.AssertionID, a.SessionDigest[:], user, a.TenantID, a.ObjectID,

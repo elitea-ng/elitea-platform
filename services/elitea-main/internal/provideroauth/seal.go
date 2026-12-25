@@ -71,8 +71,8 @@ type GrantAAD struct {
 func (a GrantAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID, a.SubjectUserID) }
 
 // bytesFor lays the additional data out with the given values for the tenant
-// project and the person: their numbers now, their GUIDs after the switch to
-// GUIDs (ADR-0068).
+// project and the person: their GUIDs, and on the way there their old
+// numbers (the upgrade opens a stored value with them, ADR-0068).
 func (a GrantAAD) bytesFor(project, subject any) []byte {
 	encoded, _ := json.Marshal([]any{
 		"provider_grant", KeyLabel, string(a.purpose), project, a.GrantID, a.Provider,
@@ -101,8 +101,8 @@ type stateAAD struct {
 func (a stateAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID, a.UserID) }
 
 // bytesFor lays the additional data out with the given values for the tenant
-// project and the person: their numbers now, their GUIDs after the switch to
-// GUIDs (ADR-0068).
+// project and the person: their GUIDs, and on the way there their old
+// numbers (the upgrade opens a stored value with them, ADR-0068).
 func (a stateAAD) bytesFor(project, user any) []byte {
 	encoded, _ := json.Marshal([]any{
 		"consent_state", KeyLabel, a.StateDigest[:], a.Provider, project, user,
