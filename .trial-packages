@@ -1,0 +1,3 @@
+./cmd/elitea-migrate
+./internal/upgrade
+./internal/freshdb
