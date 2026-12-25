@@ -41,8 +41,7 @@ func (c *recordingToolkitChecker) CheckToolkit(_ context.Context, configType str
 func sealedToolkitCredentialRow() storedConfigurationRow {
 	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
-		id:         12,
-		uuid:       "22222222-2222-4222-8222-222222222222",
+		id:         objectids.ConfigurationIDFromTestNumber(12),
 		configType: "github",
 		data: map[string]any{
 			"base_url":     "https://api.github.com",

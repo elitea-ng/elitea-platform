@@ -28,7 +28,7 @@ type repoStub struct {
 	created     bool
 	err         error
 	pinned      []string
-	unpinned    []int64
+	unpinned    []objectids.ObjectID
 	listCalls   int
 	lastProject string
 	lastConv    string
@@ -61,15 +61,15 @@ func (stub *repoStub) List(_ context.Context, projectID, conversationID string) 
 func (stub *repoStub) PinSkill(_ context.Context, _ string, _ string, skillID objectids.SkillID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "skill")
 	id := skillID
-	return Pin{ID: 11, Kind: KindProject, SkillID: &id, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
+	return Pin{ID: objectids.ObjectIDFromTestNumber(11), Kind: KindProject, SkillID: &id, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
 }
 
 func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID int64, versionID objectids.SkillVersionID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "listing")
-	return Pin{ID: 12, Kind: KindListing, ListingID: &listingID, ListingVersionID: &versionID, Name: "Reviewer", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
+	return Pin{ID: objectids.ObjectIDFromTestNumber(12), Kind: KindListing, ListingID: &listingID, ListingVersionID: &versionID, Name: "Reviewer", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
 }
 
-func (stub *repoStub) Unpin(_ context.Context, _, _ string, pinID int64) error {
+func (stub *repoStub) Unpin(_ context.Context, _, _ string, pinID objectids.ObjectID) error {
 	stub.unpinned = append(stub.unpinned, pinID)
 	return stub.err
 }
@@ -96,7 +96,7 @@ func do(handler http.Handler, method, target, body string) *httptest.ResponseRec
 }
 
 func TestListAnswersThePinsAndTheLimit(t *testing.T) {
-	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}}
+	repo := &repoStub{pins: []Pin{{ID: objectids.ObjectIDFromTestNumber(1), Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}}
 	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
@@ -126,7 +126,7 @@ func TestReadingNeedsTheReadRuleAndWritingNeedsTheWriteRule(t *testing.T) {
 	if response := do(writeDenied, http.MethodPost, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), `{"skill_id": "`+skill4+`"}`); response.Code != http.StatusNotFound || len(repo.pinned) != 0 {
 		t.Fatalf("pin denied: status=%d pinned=%v", response.Code, repo.pinned)
 	}
-	if response := do(writeDenied, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/3", ""); response.Code != http.StatusNotFound || len(repo.unpinned) != 0 {
+	if response := do(writeDenied, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/00000000-0000-0000-0000-000000000003", ""); response.Code != http.StatusNotFound || len(repo.unpinned) != 0 {
 		t.Fatalf("unpin denied: status=%d unpinned=%v", response.Code, repo.unpinned)
 	}
 }
@@ -163,7 +163,7 @@ func TestPinningWhatIsPinnedAnswersTheExistingPinWithOK(t *testing.T) {
 		t.Fatalf("status = %d", response.Code)
 	}
 	var pin Pin
-	if err := json.Unmarshal(response.Body.Bytes(), &pin); err != nil || pin.ID != 11 || pin.SkillID == nil || *pin.SkillID != objectids.SkillIDFromTestNumber(4) {
+	if err := json.Unmarshal(response.Body.Bytes(), &pin); err != nil || pin.ID != objectids.ObjectIDFromTestNumber(11) || pin.SkillID == nil || *pin.SkillID != objectids.SkillIDFromTestNumber(4) {
 		t.Fatalf("pin = %s err=%v", response.Body.String(), err)
 	}
 }
@@ -181,15 +181,15 @@ func TestRepositoryRefusalsReachTheCaller(t *testing.T) {
 	}
 }
 
-func TestUnpinTakesAPositiveId(t *testing.T) {
+func TestUnpinOfAnIDThatIsNoGUIDIsAPinThatIsNotThere(t *testing.T) {
 	repo := &repoStub{}
 	handler := router(repo, allow, allow)
-	if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/3", ""); response.Code != http.StatusNoContent || len(repo.unpinned) != 1 || repo.unpinned[0] != 3 {
+	if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/00000000-0000-0000-0000-000000000003", ""); response.Code != http.StatusNoContent || len(repo.unpinned) != 1 || repo.unpinned[0] != objectids.ObjectIDFromTestNumber(3) {
 		t.Fatalf("unpin: status=%d unpinned=%v", response.Code, repo.unpinned)
 	}
-	for _, bad := range []string{"0", "-2", "x", "99999999999999999999"} {
-		if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/"+bad, ""); response.Code != http.StatusBadRequest {
-			t.Errorf("pin id %q: status = %d, want 400", bad, response.Code)
+	for _, bad := range []string{"3", "0", "-2", "x", "00000000-0000-0000-0000-000000000000"} {
+		if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/"+project5+"/"+testConversation.String()+"/"+bad, ""); response.Code != http.StatusNotFound || len(repo.unpinned) != 1 {
+			t.Errorf("pin id %q: status = %d, want 404", bad, response.Code)
 		}
 	}
 }
@@ -197,7 +197,7 @@ func TestUnpinTakesAPositiveId(t *testing.T) {
 // A setting that cannot be read does not fail the list: it answers off, what a
 // turn then applies (ADR-0050 amendment 3).
 func TestListAnswersOffWhenTheSettingCannotBeRead(t *testing.T) {
-	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}, settingErr: errors.New("relation does not exist")}
+	repo := &repoStub{pins: []Pin{{ID: objectids.ObjectIDFromTestNumber(1), Kind: KindProject, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}}, settingErr: errors.New("relation does not exist")}
 	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/"+project5+"/"+testConversation.String(), "")
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model_skills":false`) || !strings.Contains(response.Body.String(), "Triage") {
 		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())

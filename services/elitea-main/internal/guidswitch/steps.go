@@ -46,7 +46,7 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	}}}
 	for _, n := range projects {
 		units = append(units, Unit{Key: projectKey(n), Group: groupProject, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
-			return mapProject(ctx, tx, n)
+			return mapProject(ctx, tx, env.Plan, n)
 		}})
 	}
 	// The versions of the listings need the twins of every project in the map.
@@ -94,6 +94,9 @@ func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, erro
 		}
 		detail[name] = tag.RowsAffected()
 	}
+	if err := mapDeletedPeople(ctx, tx, plan.Shared, "", detail); err != nil {
+		return nil, err
+	}
 	// The project of the rows that have no project column, read now, while no
 	// column is converted.
 	for _, via := range distinctVias(plan) {
@@ -138,7 +141,7 @@ func distinctVias(plan *Plan) []ScopeVia {
 	return out
 }
 
-func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error) {
+func mapProject(ctx context.Context, tx pgx.Tx, plan *Plan, n int64) (map[string]any, error) {
 	schema, err := projectSchema(n)
 	if err != nil {
 		return nil, err
@@ -172,6 +175,12 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 	}
 	if deleted > 0 {
 		detail["deleted chats"] = deleted
+	}
+	if err := mapDeletedEvaluationObjects(ctx, tx, schema, n, detail); err != nil {
+		return nil, err
+	}
+	if err := mapDeletedPeople(ctx, tx, plan.Project, schema, detail); err != nil {
+		return nil, err
 	}
 	return detail, nil
 }

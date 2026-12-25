@@ -565,13 +565,15 @@ func RequestPath(pattern string, params map[string]string) string {
 }
 
 // placeholderGUID stands for every placeholder that names an object with a GUID
-// (a project, an agent, a version, a toolkit, a skill, a chat): a number would
+// (a project, an agent, a version, a toolkit, a skill, a chat, a configuration,
+// an action rule): a number would
 // be answered as an unknown object, before the route does its own work.
 const placeholderGUID = "00000000-0000-4000-8000-000000000001"
 
 var guidPlaceholders = map[string]bool{
 	"projectid": true, "project_id": true, "project": true, "applicationid": true,
 	"versionid": true, "conversationid": true, "skillid": true, "toolkitid": true,
+	"configid": true, "ruleid": true,
 }
 
 // guidIDRoutes are the routes whose {id} is a GUID. The {id} of the others is

@@ -186,15 +186,15 @@ func TestDeriveStatusFromTheFinishedRuns(t *testing.T) {
 		t.Fatalf("no run = %+v", none)
 	}
 	runs := []RunSummary{
-		{ID: 3, Mode: "history", Status: "errored", CreatedAt: *at(1), ErrorCode: "x"},
-		{ID: 2, Mode: "history", Status: "finished", Outcome: "warning", Headline: score(70), FinishedAt: at(25), CreatedAt: *at(26), Judged: 9},
-		{ID: 1, Mode: "history", Status: "finished", Outcome: "passed", Headline: score(82), FinishedAt: at(50), CreatedAt: *at(51)},
+		{ID: objectids.ObjectIDFromTestNumber(3), Mode: "history", Status: "errored", CreatedAt: *at(1), ErrorCode: "x"},
+		{ID: objectids.ObjectIDFromTestNumber(2), Mode: "history", Status: "finished", Outcome: "warning", Headline: score(70), FinishedAt: at(25), CreatedAt: *at(26), Judged: 9},
+		{ID: objectids.ObjectIDFromTestNumber(1), Mode: "history", Status: "finished", Outcome: "passed", Headline: score(82), FinishedAt: at(50), CreatedAt: *at(51)},
 	}
 	row := Derive(watched, runs)
-	if row.Status != StatusWarning || row.Score == nil || *row.Score != 70 || row.LastRun.ID != 3 {
+	if row.Status != StatusWarning || row.Score == nil || *row.Score != 70 || row.LastRun.ID != objectids.ObjectIDFromTestNumber(3) {
 		t.Fatalf("row = %+v", row)
 	}
-	if len(row.Trend) != 2 || row.Trend[0].RunID != 1 || row.Trend[1].RunID != 2 {
+	if len(row.Trend) != 2 || row.Trend[0].RunID != objectids.ObjectIDFromTestNumber(1) || row.Trend[1].RunID != objectids.ObjectIDFromTestNumber(2) {
 		t.Fatalf("the trend reads oldest first: %+v", row.Trend)
 	}
 	// A recorded reason of the last attempt wins over an older score.
@@ -204,7 +204,7 @@ func TestDeriveStatusFromTheFinishedRuns(t *testing.T) {
 	}
 	long := make([]RunSummary, 0, 30)
 	for i := 30; i > 0; i-- {
-		long = append(long, RunSummary{ID: int64(i), Status: "finished", Outcome: "passed", Headline: score(50), FinishedAt: at(i), CreatedAt: *at(i)})
+		long = append(long, RunSummary{ID: objectids.ObjectIDFromTestNumber(uint64(i)), Status: "finished", Outcome: "passed", Headline: score(50), FinishedAt: at(i), CreatedAt: *at(i)})
 	}
 	if row := Derive(Watched{}, long); len(row.Trend) != TrendLength {
 		t.Fatalf("trend length = %d", len(row.Trend))

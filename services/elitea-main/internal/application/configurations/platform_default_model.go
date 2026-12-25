@@ -161,7 +161,7 @@ type PlatformModelDefaultRowQuery struct {
 	// SharedOnly counts shared rows only.
 	SharedOnly bool
 	// ExcludeID leaves one row out: the row that is about to be deleted.
-	ExcludeID int32
+	ExcludeID objectids.ConfigurationID
 }
 
 // PlatformModelDefaultRows reads the model rows of a project.
@@ -175,8 +175,8 @@ type PlatformModelDefaultModelRow struct {
 	OwnerProjectID objectids.ProjectID
 	// RowID is the id of the row. A usage count reads it before the delete
 	// and does not count the row itself as a survivor. A release reads it
-	// after the delete, where it is 0.
-	RowID   int32
+	// after the delete, where it is empty.
+	RowID   objectids.ConfigurationID
 	Section CurrentModelSection
 	Name    string
 	Shared  bool
@@ -530,7 +530,7 @@ func (s *PlatformModelDefaultService) fansOut(row PlatformModelDefaultModelRow) 
 }
 
 func (s *PlatformModelDefaultService) validModelRow(row PlatformModelDefaultModelRow) bool {
-	return row.OwnerProjectID.Valid() && row.RowID >= 0 && IsSupportedCurrentModelSection(row.Section) && row.Name != ""
+	return row.OwnerProjectID.Valid() && IsSupportedCurrentModelSection(row.Section) && row.Name != ""
 }
 
 func (s *PlatformModelDefaultService) match(row PlatformModelDefaultModelRow) CurrentModelDefault {

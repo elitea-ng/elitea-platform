@@ -56,7 +56,7 @@ func TestStartThreadTurnStartsTheThreadsParticipantWithASystemOrigin(t *testing.
 		starter := &recordingStarter{}
 		turn := threadTurn()
 		turn.TriggerOrigin = executiondomain.TriggerOriginWebhook
-		turn.Run = &agentexecution.ThreadRun{TriggerID: 9}
+		turn.Run = &agentexecution.ThreadRun{TriggerID: objectids.ObjectIDFromTestNumber(9)}
 		turn.Grant = &unattended.Request{
 			GrantID: "stored", ChainRootExecutionID: root, Kind: "x", ContinueStepLimit: true,
 			ContinueToolCallCap: true, HookAsks: true, RemoteConfirmations: true, GoalCheck: true,
@@ -76,7 +76,7 @@ func TestStartThreadTurnStartsTheThreadsParticipantWithASystemOrigin(t *testing.
 			request := starter.applications[0]
 			if request.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) || request.UserInput != "Check the build." ||
 				request.TriggerOrigin != executiondomain.TriggerOriginWebhook || request.HandoffCompletion != nil ||
-				request.UnattendedContinuation != nil || request.ThreadRun == nil || request.ThreadRun.TriggerID != 9 {
+				request.UnattendedContinuation != nil || request.ThreadRun == nil || request.ThreadRun.TriggerID != objectids.ObjectIDFromTestNumber(9) {
 				t.Fatalf("agent request = %+v", request)
 			}
 			grant = request.Unattended
@@ -85,7 +85,7 @@ func TestStartThreadTurnStartsTheThreadsParticipantWithASystemOrigin(t *testing.
 				t.Fatal("a model thread did not start a model turn")
 			}
 			grant = starter.adhoc[0].Unattended
-			if run := starter.adhoc[0].ThreadRun; run == nil || run.TriggerID != 9 {
+			if run := starter.adhoc[0].ThreadRun; run == nil || run.TriggerID != objectids.ObjectIDFromTestNumber(9) {
 				t.Fatalf("model request run = %+v", run)
 			}
 		}

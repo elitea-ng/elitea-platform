@@ -295,7 +295,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 	}
 
 	updated := "2026-07-27T13:14:15.120000"
-	id := int32(19)
+	id := objectids.ConfigurationIDFromTestNumber(19)
 	chat := &currentChatReaderStub{result: CurrentChatConfig{
 		ChatMaxUploadCount:       json.Number("10"),
 		ChatMaxUploadSizeMB:      json.Number("150"),
@@ -335,7 +335,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 		},
 		{
 			path: "/api/v2/elitea_core/project_context/prompt_lib/" + testProject.String() + "/project-context",
-			want: `{"id":19,"content":"Context","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` + "\n",
+			want: `{"id":"00000000-0000-0000-0000-000000000019","content":"Context","enabled":true,"updated_at":"2026-07-27T13:14:15.120000"}` + "\n",
 		},
 	} {
 		response := httptest.NewRecorder()

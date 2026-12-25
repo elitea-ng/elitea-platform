@@ -292,10 +292,10 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `INSERT INTO configuration (
-    id, uuid, project_id, elitea_title, type, section, data, meta,
+    id, project_id, elitea_title, type, section, data, meta,
     shared, status_ok, source, author_id
 , created_at) VALUES (
-    2, '60000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
+    '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
     'project_context', 'project',
     '{"content":"Project instructions","enabled":true}'::jsonb,
     '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011'

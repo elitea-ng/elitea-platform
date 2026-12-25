@@ -309,7 +309,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0
 	}
 	reader := agentmonitoring.NewReader(tx, nil)
 	_, err = reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: 21, Now: time.Now(), Caps: platform.Caps,
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: objectids.ObjectIDFromTestNumber(21), Now: time.Now(), Caps: platform.Caps,
 	})
 	if code, _ := agentmonitoring.RefusalCode(err); code != faults.MonitoringCapsInvalid || reader.TextRows() != 0 {
 		t.Fatalf("a read ran with caps %+v: err %v rows %d", platform.Caps, err, reader.TextRows())

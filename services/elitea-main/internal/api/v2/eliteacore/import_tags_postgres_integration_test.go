@@ -97,9 +97,9 @@ func TestImportEchoReportsWhatItPersisted(t *testing.T) {
 			Agents []struct {
 				VersionDetails struct {
 					Tags []struct {
-						ID   int             `json:"id"`
-						Name string          `json:"name"`
-						Data json.RawMessage `json:"data"`
+						ID   objectids.ObjectID `json:"id"`
+						Name string             `json:"name"`
+						Data json.RawMessage    `json:"data"`
 					} `json:"tags"`
 					Variables []struct {
 						Name  string `json:"name"`
@@ -120,7 +120,7 @@ func TestImportEchoReportsWhatItPersisted(t *testing.T) {
 
 	gotTags := map[string]string{}
 	for _, tag := range details.Tags {
-		if tag.ID == 0 {
+		if !tag.ID.Valid() {
 			t.Errorf("version_details.tags[%q] carries no id, so the echo cannot name the row it wrote", tag.Name)
 		}
 		gotTags[tag.Name] = canonicalJSON(t, string(tag.Data))
@@ -257,9 +257,9 @@ func assertGetVersionTags(t *testing.T, pool *pgxpool.Pool, applicationID object
 
 	var answer struct {
 		Tags []struct {
-			ID   int             `json:"id"`
-			Name string          `json:"name"`
-			Data json.RawMessage `json:"data"`
+			ID   objectids.ObjectID `json:"id"`
+			Name string             `json:"name"`
+			Data json.RawMessage    `json:"data"`
 		} `json:"tags"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
@@ -267,7 +267,7 @@ func assertGetVersionTags(t *testing.T, pool *pgxpool.Pool, applicationID object
 	}
 	got := map[string]string{}
 	for _, tag := range answer.Tags {
-		if tag.ID == 0 {
+		if !tag.ID.Valid() {
 			t.Errorf("GET version_details.tags[%q] carries no id", tag.Name)
 		}
 		got[tag.Name] = canonicalJSON(t, string(tag.Data))

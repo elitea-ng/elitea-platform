@@ -186,7 +186,7 @@ func TestInternalSkillListFiltersBeforePaginationAndHidesFolderContentPostgres(t
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.social_folder_items VALUES(1,'skill',$1)`, seeded[2].id); err != nil {
 		t.Fatal(err)
 	}
-	var alpha, beta int64
+	var alpha, beta objectids.ObjectID
 	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.tags WHERE name='alpha'`).Scan(&alpha); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestInternalSkillListFiltersBeforePaginationAndHidesFolderContentPostgres(t
 		total   int
 		ids     []string
 	}{
-		{"tags across versions", map[string]any{"tags": fmt.Sprintf("%d,%d,%d", alpha, beta, alpha)}, 1, []string{seeded[0].id}},
+		{"tags across versions", map[string]any{"tags": fmt.Sprintf("%s,%s,%s", alpha, beta, alpha)}, 1, []string{seeded[0].id}},
 		{"version author and status", map[string]any{"author_id": "00000000-0000-0000-0000-000000000073", "statuses": "published,unknown"}, 2, []string{seeded[0].id, seeded[1].id}},
 		{"unknown status ignored", map[string]any{"statuses": "unknown"}, 2, []string{seeded[0].id, seeded[1].id}},
 		{"ids expand limit", map[string]any{"ids": seeded[0].id + "," + seeded[1].id, "limit": 1}, 2, []string{seeded[0].id, seeded[1].id}},

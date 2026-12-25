@@ -26,22 +26,22 @@ func (f *fakeStore) RunNowRefusal(context.Context, objectids.ProjectID, objectid
 	return f.refusal
 }
 
-func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64) (agentmonitoring.RunDetail, error) {
-	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != 9 {
+func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID objectids.ObjectID) (agentmonitoring.RunDetail, error) {
+	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != objectids.ObjectIDFromTestNumber(9) {
 		return agentmonitoring.RunDetail{}, agentmonitoring.ErrRunNotFound
 	}
 	score := 81.0
 	return agentmonitoring.RunDetail{
-		Run:   agentmonitoring.RunSummary{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, Judged: 1},
-		Turns: []agentmonitoring.TurnFigure{{ID: 31, Label: "User 1", Status: "ok", Score: &score, HasText: true}},
+		Run:   agentmonitoring.RunSummary{ID: objectids.ObjectIDFromTestNumber(9), Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, Judged: 1},
+		Turns: []agentmonitoring.TurnFigure{{ID: objectids.ObjectIDFromTestNumber(31), Label: "User 1", Status: "ok", Score: &score, HasText: true}},
 	}, nil
 }
 
-func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID int64, turnID int64, _ int64) (agentmonitoring.TurnText, error) {
-	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != 9 || turnID != 31 {
+func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, _ int64) (agentmonitoring.TurnText, error) {
+	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != objectids.ObjectIDFromTestNumber(9) || turnID != objectids.ObjectIDFromTestNumber(31) {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}
-	return agentmonitoring.TurnText{RunID: 9, TurnID: 31, ConversationUUID: "c-1", Rationale: secret}, nil
+	return agentmonitoring.TurnText{RunID: objectids.ObjectIDFromTestNumber(9), TurnID: objectids.ObjectIDFromTestNumber(31), ConversationUUID: "c-1", Rationale: secret}, nil
 }
 
 type fakeStarter struct {
@@ -89,7 +89,7 @@ func serveRuns(store *fakeStore, gate fakeGate, starter Starter, viewed Viewed) 
 
 const (
 	runBase  = "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs"
-	turnPath = runBase + "/9/turns/31"
+	turnPath = runBase + "/00000000-0000-0000-0000-000000000009/turns/00000000-0000-0000-0000-000000000031"
 )
 
 // A person without the evidence permission sees figures and no text: the run
@@ -100,7 +100,7 @@ func TestNoTextWithoutTheEvidencePermission(t *testing.T) {
 	session := auth.AuthenticationSourceSession
 
 	for _, role := range []string{"admin", "editor"} {
-		rec := call(router, http.MethodGet, runBase+"/9", role, session, "")
+		rec := call(router, http.MethodGet, runBase+"/00000000-0000-0000-0000-000000000009", role, session, "")
 		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), secret) || !strings.Contains(rec.Body.String(), `"has_text":true`) {
 			t.Fatalf("%s run figures: %d %s", role, rec.Code, rec.Body)
 		}
@@ -119,7 +119,7 @@ func TestNoTextWithoutTheEvidencePermission(t *testing.T) {
 		t.Fatalf("admin turn text: %d %s", rec.Code, rec.Body)
 	}
 	// The view is recorded with the viewer, the run and the conversation, no text.
-	if len(viewed.events) != 1 || viewed.events[0].Viewer != objectids.UserIDFromTestNumber(7) || viewed.events[0].RunID != 9 || viewed.events[0].ConversationUUID != "c-1" {
+	if len(viewed.events) != 1 || viewed.events[0].Viewer != objectids.UserIDFromTestNumber(7) || viewed.events[0].RunID != objectids.ObjectIDFromTestNumber(9) || viewed.events[0].ConversationUUID != "c-1" {
 		t.Fatalf("events = %+v", viewed.events)
 	}
 }
@@ -155,8 +155,8 @@ func TestARunIsReadOnlyThroughItsOwnAgent(t *testing.T) {
 	router := serveRuns(&fakeStore{}, enabledGate(), nil, &fakeViewed{})
 	session := auth.AuthenticationSourceSession
 	for _, path := range []string{
-		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/9", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/10",
-		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/9/turns/31", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/9/turns/32",
+		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/00000000-0000-0000-0000-000000000009", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/10",
+		"/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000006/runs/00000000-0000-0000-0000-000000000009/turns/00000000-0000-0000-0000-000000000031", "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring/agents/00000000-0000-0000-0000-000000000005/runs/00000000-0000-0000-0000-000000000009/turns/32",
 	} {
 		if rec := call(router, http.MethodGet, path, "admin", session, ""); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s = %d", path, rec.Code)
@@ -221,7 +221,7 @@ func TestRunNowRefusesARunInProgressAndARunTooSoonWithTheirOwnCodes(t *testing.T
 // given the request's cancellation, so it ends with its own end and not cut off
 // half way with its agent's one running slot held.
 func TestARunNowOutlivesItsRequest(t *testing.T) {
-	starter := &fakeStarter{result: agentmonitoring.Result{RunID: 4, Status: "finished", Outcome: "passed", Judged: 3}}
+	starter := &fakeStarter{result: agentmonitoring.Result{RunID: objectids.ObjectIDFromTestNumber(4), Status: "finished", Outcome: "passed", Judged: 3}}
 	router := serveRuns(&fakeStore{}, enabledGate(), starter, &fakeViewed{})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

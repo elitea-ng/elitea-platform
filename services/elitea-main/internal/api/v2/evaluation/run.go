@@ -264,7 +264,7 @@ type RunStartInput struct {
 	// run. Empty keeps the suite's, and a run with no suite is
 	// predict_blocking, so nothing changes silently.
 	ExecutionMode string `json:"execution_mode,omitempty"`
-	// UUID, when set, is the run's uuid. The scheduled evaluation derives it
+	// UUID, when set, is the run's id. The scheduled evaluation derives it
 	// from its attempt, so a run is found again after a restart and is never
 	// created twice. It is not part of the request body.
 	UUID string `json:"-"`
@@ -298,6 +298,9 @@ func (input RunStartInput) Validate() error {
 	if input.DatasetID == "" {
 		return apierr.BadRequest("dataset_id is required")
 	}
+	if !isObjectID(input.DatasetID) {
+		return apierr.BadRequest("dataset_id must be a dataset id")
+	}
 	if len(input.DimensionIDs) == 0 {
 		// NOT "run against every dimension in the library". A run costs one
 		// model call per (case, dimension), and a default of "all" turns an
@@ -306,6 +309,14 @@ func (input RunStartInput) Validate() error {
 	}
 	if len(input.DimensionIDs) > MaxDimensionsPerRun {
 		return apierr.BadRequest("a run may score against at most 5 dimensions")
+	}
+	for _, id := range input.DimensionIDs {
+		if !isObjectID(id) {
+			return apierr.BadRequest("dimension_ids must hold dimension ids")
+		}
+	}
+	if input.SuiteID != nil && *input.SuiteID != "" && !isObjectID(*input.SuiteID) {
+		return apierr.BadRequest("suite_id must be a suite id")
 	}
 	if input.TriggerType != RunTriggerOnDemand && input.TriggerType != RunTriggerOfflineBatch {
 		return apierr.BadRequest("trigger_type must be on_demand or offline_batch")
@@ -323,13 +334,19 @@ func (input RunStartInput) Validate() error {
 	return nil
 }
 
+// isObjectID reports whether the text of a request body is an object id. The id
+// of a row that does not exist passes here and is refused where it is read.
+func isObjectID(raw string) bool {
+	_, ok := objectids.Param[objectids.ObjectID](raw)
+	return ok
+}
+
 // RunListFilter narrows the run listing.
 type RunListFilter struct {
 	ApplicationID *objectids.ApplicationID
 	DatasetID     *string
 	Limit         int
-	// BeforeID keeps only runs with a smaller id than this one (runs started
-	// earlier), and ScoredOnly only runs that finished with a headline score.
+	// BeforeID keeps only runs started before this one, and ScoredOnly only runs that finished with a headline score.
 	// Together with Limit 1 they answer "the previous scored run" exactly,
 	// however long the history is.
 	BeforeID   *string

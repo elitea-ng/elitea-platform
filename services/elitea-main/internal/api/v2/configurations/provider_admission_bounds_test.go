@@ -1,7 +1,6 @@
 package configurations
 
 import (
-	"math"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -21,37 +20,36 @@ func TestConfigurationAdmissionSnapshotRefusesAnIDNoRowCanHold(t *testing.T) {
 		projectID int
 	}{
 		{name: "the nil project id", id: 7, projectID: 0},
-		{name: "a row id above the column", id: math.MaxInt32 + 1, projectID: 3},
-		{name: "a row id below the column", id: 0, projectID: 3},
+		{name: "the nil row id", id: 0, projectID: 3},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
 
 			snapshot, ok := configurationAdmissionSnapshot(
-				testCase.id, "u", objectids.ProjectIDFromTestNumber(uint64(testCase.projectID)), "t", "open_ai", "ai_credentials", nil, nil,
+				objectids.ConfigurationIDFromTestNumber(uint64(testCase.id)), objectids.ProjectIDFromTestNumber(uint64(testCase.projectID)), "t", "open_ai", "ai_credentials", nil, nil,
 			)
 			if ok {
-				t.Fatalf("id %d project %v was admitted as id %d project %v",
+				t.Fatalf("id %d project %v was admitted as id %s project %v",
 					testCase.id, testCase.projectID, snapshot.ID, snapshot.ProjectID)
 			}
 		})
 	}
 }
 
-// An id inside the column keeps its exact value, and the author is carried.
-func TestConfigurationAdmissionSnapshotKeepsAnIDTheColumnHolds(t *testing.T) {
+// The id and the author are carried.
+func TestConfigurationAdmissionSnapshotKeepsTheID(t *testing.T) {
 	t.Parallel()
 
 	author := objectids.UserIDFromTestNumber(11)
 	snapshot, ok := configurationAdmissionSnapshot(
-		math.MaxInt32, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
+		objectids.ConfigurationIDFromTestNumber(12), objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, &author,
 	)
 	if !ok {
-		t.Fatal("an id the column holds was refused")
+		t.Fatal("a valid id was refused")
 	}
-	if snapshot.ID != math.MaxInt32 || snapshot.ProjectID != objectids.ProjectIDFromTestNumber(3) {
-		t.Errorf("snapshot = (id %d, project %v), want (id %d, project 3)",
-			snapshot.ID, snapshot.ProjectID, int32(math.MaxInt32))
+	if snapshot.ID != objectids.ConfigurationIDFromTestNumber(12) || snapshot.ProjectID != objectids.ProjectIDFromTestNumber(3) {
+		t.Errorf("snapshot = (id %s, project %v), want id 12 of project 3",
+			snapshot.ID, snapshot.ProjectID)
 	}
 	if snapshot.AuthorID == nil || *snapshot.AuthorID != objectids.UserIDFromTestNumber(11) {
 		t.Errorf("author = %v, want 11", snapshot.AuthorID)
@@ -70,7 +68,7 @@ func TestConfigurationAdmissionSnapshotDropsAnAuthorThatIsNotSet(t *testing.T) {
 
 	for _, author := range []*objectids.UserID{nil, {}} {
 		snapshot, ok := configurationAdmissionSnapshot(
-			7, "u", objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, author,
+			objectids.ConfigurationIDFromTestNumber(7), objectids.ProjectIDFromTestNumber(3), "t", "open_ai", "ai_credentials", nil, author,
 		)
 		if !ok {
 			t.Fatalf("author %s dropped the whole admission decision", author)

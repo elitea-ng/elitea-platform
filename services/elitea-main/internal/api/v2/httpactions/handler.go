@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -54,10 +53,10 @@ const originRefused = "HTTP action rule origin does not resolve to a permitted d
 // Repository is the rule store (repos.HTTPActionRulesRepo).
 type Repository interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleRecord, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (repos.HTTPActionRuleRecord, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (repos.HTTPActionRuleRecord, error)
 	ListNames(ctx context.Context, projectID objectids.ProjectID) ([]repos.HTTPActionRuleName, error)
 	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error)
-	Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (repos.HTTPActionRuleRecord, error)
 }
 
 // Handler serves the five routes. A nil resolver refuses every route (403), a
@@ -136,7 +135,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, _, actorID, ok := h.admit(w, r, projectID)
+	rule, _, actorID, ok := h.admit(w, r, projectID, objectids.ObjectID{})
 	if !ok {
 		return
 	}
@@ -158,7 +157,7 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rule, revision, actorID, ok := h.admit(w, r, projectID)
+	rule, revision, actorID, ok := h.admit(w, r, projectID, ruleID)
 	if !ok {
 		return
 	}
@@ -179,23 +178,25 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
 // fields whose zero value is a meaningful choice, so an omitted one is refused
 // rather than read as false or 0.
 type writeRequest struct {
-	Name            string   `json:"name"`
-	Origin          string   `json:"origin"`
-	PathTemplate    string   `json:"path_template"`
-	Method          string   `json:"method"`
-	QueryNames      []string `json:"query_names"`
-	ConfigurationID *int32   `json:"configuration_id"`
-	Toolkit         string   `json:"toolkit"`
-	Tool            string   `json:"tool"`
-	OutputBucket    string   `json:"output_bucket"`
-	Replay          string   `json:"replay"`
-	Enabled         *bool    `json:"enabled"`
-	Revision        *int64   `json:"revision"`
+	Name         string   `json:"name"`
+	Origin       string   `json:"origin"`
+	PathTemplate string   `json:"path_template"`
+	Method       string   `json:"method"`
+	QueryNames   []string `json:"query_names"`
+	// ConfigurationID is empty when the field is absent and `null` for a rule
+	// without a credential, which are two different things (configuration).
+	ConfigurationID json.RawMessage `json:"configuration_id"`
+	Toolkit         string          `json:"toolkit"`
+	Tool            string          `json:"tool"`
+	OutputBucket    string          `json:"output_bucket"`
+	Replay          string          `json:"replay"`
+	Enabled         *bool           `json:"enabled"`
+	Revision        *int64          `json:"revision"`
 }
 
 // admit decodes, validates and egress-checks one write body, and names the
 // acting user. It writes the refusal itself.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (httpaction.Rule, *int64, objectids.UserID, bool) {
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, updateRuleID objectids.ObjectID) (httpaction.Rule, *int64, objectids.UserID, bool) {
 	user, _ := auth.UserFromContext(r.Context())
 	actorID, ok := user.OwningUserID()
 	if !ok {
@@ -215,16 +216,25 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		field   string
 		missing bool
 	}{
-		{"query_names", body.QueryNames == nil}, {"configuration_id", body.ConfigurationID == nil}, {"enabled", body.Enabled == nil},
+		{"query_names", body.QueryNames == nil}, {"configuration_id", len(body.ConfigurationID) == 0 && !updateRuleID.Valid()}, {"enabled", body.Enabled == nil},
 	} {
 		if required.missing {
 			apierr.Write(w, apierr.BadRequest("HTTP action rule "+required.field+" is required"))
 			return httpaction.Rule{}, nil, objectids.UserID{}, false
 		}
 	}
+	configurationID, err := h.configuration(r.Context(), projectID, updateRuleID, body.ConfigurationID)
+	if err != nil {
+		if errors.Is(err, errConfigurationID) {
+			apierr.Write(w, apierr.BadRequest(err.Error()))
+		} else {
+			h.fail(w, r, "update", err)
+		}
+		return httpaction.Rule{}, nil, objectids.UserID{}, false
+	}
 	rule := httpaction.Rule{
 		Name: body.Name, Origin: body.Origin, PathTemplate: body.PathTemplate, Method: body.Method,
-		QueryNames: body.QueryNames, ConfigurationID: *body.ConfigurationID, Toolkit: body.Toolkit, Tool: body.Tool,
+		QueryNames: body.QueryNames, ConfigurationID: configurationID, Toolkit: body.Toolkit, Tool: body.Tool,
 		OutputBucket: body.OutputBucket, Replay: body.Replay, Enabled: *body.Enabled,
 	}
 	rule.Normalize()
@@ -232,7 +242,7 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		apierr.Write(w, ruleRefusal(err))
 		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
-	if rule.ConfigurationID > 0 {
+	if rule.ConfigurationID != nil {
 		if h.resolver == nil {
 			apierr.Write(w, apierr.Forbidden("insufficient permissions"))
 			return httpaction.Rule{}, nil, objectids.UserID{}, false
@@ -253,6 +263,27 @@ func (h *Handler) admit(w http.ResponseWriter, r *http.Request, projectID object
 		return httpaction.Rule{}, nil, objectids.UserID{}, false
 	}
 	return rule, body.Revision, actorID, true
+}
+
+var errConfigurationID = errors.New("HTTP action rule configuration_id must be null (none) or a configuration id")
+
+// configuration reads configuration_id of a write. Null is a rule without a
+// credential. A rule keeps the configuration it has when an update leaves the
+// field out: leaving it out must never take the credential away. The revision
+// that the update names keeps the read and the write together.
+func (h *Handler) configuration(ctx context.Context, projectID objectids.ProjectID, updateRuleID objectids.ObjectID, value json.RawMessage) (*objectids.ConfigurationID, error) {
+	if len(value) == 0 {
+		stored, err := h.repo.Get(ctx, projectID, updateRuleID)
+		if err != nil {
+			return nil, err
+		}
+		return stored.ConfigurationID, nil
+	}
+	var id *objectids.ConfigurationID
+	if json.Unmarshal(value, &id) != nil {
+		return nil, errConfigurationID
+	}
+	return id, nil
 }
 
 func decode(w http.ResponseWriter, r *http.Request) (writeRequest, error) {
@@ -297,17 +328,12 @@ func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.Pro
 }
 
 // ruleIDFrom answers a malformed id exactly as a missing rule.
-func ruleIDFrom(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	ruleID, ok := positiveID(chi.URLParam(r, "ruleID"))
+func ruleIDFrom(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	ruleID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "ruleID"))
 	if !ok {
 		apierr.Write(w, apierr.NotFound(repos.ErrHTTPActionRuleNotFound.Error()))
 	}
 	return ruleID, ok
-}
-
-func positiveID(value string) (int64, bool) {
-	id, err := strconv.ParseInt(value, 10, 64)
-	return id, err == nil && id > 0 && strconv.FormatInt(id, 10) == value
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string, err error) {
@@ -332,7 +358,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, operation string,
 
 func annotate(ctx context.Context, record repos.HTTPActionRuleRecord) {
 	id, projectID := record.ID, record.ProjectID
-	audit.Annotate(ctx, audit.Annotation{EntityType: AuditEntityType, EntityID: &id, EntityName: record.Name, ProjectID: &projectID})
+	audit.Annotate(ctx, audit.Annotation{EntityType: AuditEntityType, EntityGUID: audit.GUID(id), EntityName: record.Name, ProjectID: &projectID})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

@@ -24,13 +24,13 @@ import (
 
 // resultOf writes a run and one result with a rationale for the response of
 // turn, and returns the result id.
-func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response objectids.MessageID) int {
-	var run int
+func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response objectids.MessageID) objectids.ObjectID {
+	var run objectids.ObjectID
 	// A run is made under the consent that is the newest when it starts.
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
 VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 1,
         (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
-	var id int
+	var id objectids.ObjectID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results
  (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid, text_digest,
   answering_version_id, label, status, score, rationale)
@@ -40,7 +40,7 @@ VALUES ($1, $2, $2::uuid,
 	return id
 }
 
-func (f *monitoringFixture) rationaleOf(id int) (text *string, erasedAt *time.Time, score float64) {
+func (f *monitoringFixture) rationaleOf(id objectids.ObjectID) (text *string, erasedAt *time.Time, score float64) {
 	f.t.Helper()
 	if err := f.pool.QueryRow(f.t.Context(), `SELECT rationale, rationale_erased_at, score FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id).
 		Scan(&text, &erasedAt, &score); err != nil {
@@ -65,7 +65,7 @@ func evidenceFixture(t *testing.T) (*monitoringFixture, *MonitoringEvidence, *Co
 // whole conversation, and a result of another conversation keeps its text.
 func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	f, _, conversations := evidenceFixture(t)
-	mk := func(user int) (conversation objectids.ConversationID, question, response objectids.MessageID, result int) {
+	mk := func(user int) (conversation objectids.ConversationID, question, response objectids.MessageID, result objectids.ObjectID) {
 		conversation = f.conversation(user, "elitea")
 		question, response = f.turn(monitoringTurn{conversation: conversation, user: user, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		return conversation, question, response, f.resultOf(conversation, question, response)
@@ -188,7 +188,7 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	if _, err := sweeperOverDatabase(t, f, store).Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	exists := func(id int) bool {
+	exists := func(id objectids.ObjectID) bool {
 		var n int
 		f.scan(&n, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id)
 		return n == 1
@@ -212,15 +212,15 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 // that names ids and codes and no content.
 func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
-	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: "history"}); err != nil {
+	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: objectids.ObjectIDFromTestNumber(12), Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: "history"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: objectids.UserIDFromTestNumber(9), ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
+	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: objectids.ObjectIDFromTestNumber(12), Viewer: objectids.UserIDFromTestNumber(9), ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
 		t.Fatal(err)
 	}
 	var dump string
 	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(o)::text, ' '), '') FROM elitea_runtime.security_audit_outbox o`)
-	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:00000000-0000-0000-0000-000000000009"} {
+	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:00000000-0000-0000-0000-000000000012", "user:00000000-0000-0000-0000-000000000009"} {
 		if !strings.Contains(dump, want) {
 			t.Fatalf("the audit chain lacks %q: %s", want, dump)
 		}
@@ -332,7 +332,7 @@ func storingWhileDeletingAndWithdrawing(t *testing.T, withdrawing bool) {
 	t.Helper()
 	f, store, conversations := evidenceFixture(t)
 	grantedBeforeTheTurns(f)
-	var run int
+	var run objectids.ObjectID
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
 VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
 
@@ -381,10 +381,10 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 				batch = append(batch, agentmonitoring.TurnResult{
 					ConversationID: s.conversation, ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
 					ResponseGroupUUID: s.resp, Digest: s.digest, AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: "ok", Score: &score,
-					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
+					DimensionScores: map[string]float64{evalID(4): 80}, Rationale: "masked reading",
 				})
 			}
-			if err := runs.RecordResults(ctx, projectOneV4Text, int64(run), batch); err != nil {
+			if err := runs.RecordResults(ctx, projectOneV4Text, run, batch); err != nil {
 				return err
 			}
 		}

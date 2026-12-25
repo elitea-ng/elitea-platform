@@ -191,7 +191,7 @@ func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunR
 		Reasons:      []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
 		PrincipalRef: userref.Ref(e.Actor),
 		ResourceType: "monitoring_run",
-		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+		ResourceID:   "monitoring_run:" + e.RunID.String(),
 	}.InProject(uuid.UUID(e.ProjectID)))
 }
 
@@ -200,10 +200,10 @@ func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunR
 func (m *MonitoringEvidence) TurnViewed(ctx context.Context, e agentmonitoring.TurnViewEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionTurnViewed, Effect: securityaudit.EffectAllow,
-		Reasons:      []string{"run:" + strconv.FormatInt(e.RunID, 10), "conversation:" + e.ConversationUUID},
+		Reasons:      []string{"run:" + e.RunID.String(), "conversation:" + e.ConversationUUID},
 		PrincipalRef: userref.Ref(e.Viewer),
 		ResourceType: "monitoring_turn",
-		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+		ResourceID:   "monitoring_run:" + e.RunID.String(),
 	}.InProject(uuid.UUID(e.ProjectID)))
 }
 

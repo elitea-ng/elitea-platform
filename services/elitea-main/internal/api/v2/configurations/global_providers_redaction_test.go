@@ -43,12 +43,12 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	pool := newCreateEchoPool(t)
 	ctx := context.Background()
 
-	var providerID, modelID int
+	var providerID, modelID objectids.ConfigurationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
+		VALUES ($1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
 			'ai_credentials', $2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
@@ -58,9 +58,9 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
+		VALUES ($1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
 			$2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
@@ -103,7 +103,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}{
 		{"/gateway/providers", true, "r03_marker_provider"},
 		{"/gateway/platform_models", true, "r03_marker_model"},
-		{fmt.Sprintf("/gateway/platform_models/%d/default_usage", modelID), false, ""},
+		{fmt.Sprintf("/gateway/platform_models/%s/default_usage", modelID), false, ""},
 		{"/gateway/default_model?section=llm", false, ""},
 	}
 	for _, read := range reads {
@@ -121,7 +121,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 
 	// The calls that use the stored credential are writes: refused.
 	for _, call := range []string{"check", "revalidate", "models"} {
-		target := fmt.Sprintf("/gateway/providers/%d/%s", providerID, call)
+		target := fmt.Sprintf("/gateway/providers/%s/%s", providerID, call)
 		if rec := serve(http.MethodPost, target); rec.Code != http.StatusForbidden {
 			t.Errorf("POST %s = %d, want 403 for a catalogue view holder", target, rec.Code)
 		}

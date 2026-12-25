@@ -780,7 +780,6 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 	}
 	entityID, _ := idArg(args["entity_id"])
 	versionID, _ := idArg(args["version_id"])
-	configID, _ := integerArg(args["entity_id"])
 	opName, _ := args["operation_id"].(string)
 	filePath, _ := args["file_path"].(string)
 	if filePath != "" && entityType != "skill" {
@@ -792,7 +791,7 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 	var err error
 	isConfiguration := entityType == "configuration" || entityType == "model"
 	if isConfiguration {
-		snapshot, status, err = h.readConfigurationState(ctx, projectID, actorID, configID)
+		snapshot, status, err = h.readConfigurationState(ctx, projectID, actorID, entityID)
 	} else {
 		snapshot, status, err = h.readBuilderState(ctx, projectID, actorID, entityType, entityID, versionID, opName)
 	}
@@ -808,7 +807,7 @@ func (h *Handler) executeBuilderRead(ctx context.Context, projectID objectids.Pr
 		"revision":    snapshot.Revision,
 	}
 	if isConfiguration {
-		resp["entity_id"] = configID
+		resp["entity_id"] = entityID
 	}
 	if snapshot.EntityID != nil {
 		resp["entity_id"] = *snapshot.EntityID
@@ -858,18 +857,16 @@ type builderStateSnapshot struct {
 	ErrorBody     map[string]any
 }
 
-// readConfigurationState reads a configuration or a model for builder_read. Its
-// id is the number of the configuration, which is not an object id: a
-// configuration keeps its number.
-func (h *Handler) readConfigurationState(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, configID int64) (builderStateSnapshot, int, error) {
-	if configID <= 0 {
+// readConfigurationState reads a configuration or a model for builder_read.
+func (h *Handler) readConfigurationState(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, configID objectids.ObjectID) (builderStateSnapshot, int, error) {
+	if !configID.Valid() {
 		return builderStateSnapshot{ErrorBody: map[string]any{"error": "entity_id is required"}}, http.StatusBadRequest, nil
 	}
 	if h.internalConfigurations == nil {
 		return builderStateSnapshot{}, 0, errors.New("internal configuration executor unavailable")
 	}
 	res, err := h.internalConfigurations.Execute(ctx, projectID, actorID, internalListConfigurations, map[string]any{
-		"ids":   strconv.FormatInt(configID, 10),
+		"ids":   configID.String(),
 		"limit": 1,
 	})
 	if err != nil {

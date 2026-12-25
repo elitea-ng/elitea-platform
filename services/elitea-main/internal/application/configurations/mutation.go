@@ -100,7 +100,7 @@ type CurrentConfigurationCreateRequest struct {
 // distinguish an omitted field from an invalid explicit null object.
 type CurrentConfigurationUpdateRequest struct {
 	ProjectID       objectids.ProjectID
-	ConfigurationID int32
+	ConfigurationID objectids.ConfigurationID
 	AuthorID        objectids.UserID
 	EliteaTitle     *string
 	LabelSet        bool
@@ -114,7 +114,7 @@ type CurrentConfigurationUpdateRequest struct {
 
 type CurrentConfigurationDeleteRequest struct {
 	ProjectID       objectids.ProjectID
-	ConfigurationID int32
+	ConfigurationID objectids.ConfigurationID
 	AuthorID        objectids.UserID
 }
 
@@ -217,18 +217,17 @@ const (
 // lifecycle reconcilers. Data is either absent or already sanitized to hidden-
 // secret references; arbitrary meta and status logs are intentionally excluded.
 type CurrentConfigurationLifecycleSnapshot struct {
-	ID          int32               `json:"id"`
-	UUID        string              `json:"uuid"`
-	ProjectID   objectids.ProjectID `json:"project_id"`
-	EliteaTitle string              `json:"elitea_title"`
-	Type        string              `json:"type"`
-	Section     string              `json:"section"`
-	Label       *string             `json:"label"`
-	Shared      bool                `json:"shared"`
-	StatusOK    bool                `json:"status_ok"`
-	Source      string              `json:"source"`
-	AuthorID    *objectids.UserID   `json:"author_id"`
-	Data        map[string]any      `json:"data,omitempty"`
+	ID          objectids.ConfigurationID `json:"id"`
+	ProjectID   objectids.ProjectID       `json:"project_id"`
+	EliteaTitle string                    `json:"elitea_title"`
+	Type        string                    `json:"type"`
+	Section     string                    `json:"section"`
+	Label       *string                   `json:"label"`
+	Shared      bool                      `json:"shared"`
+	StatusOK    bool                      `json:"status_ok"`
+	Source      string                    `json:"source"`
+	AuthorID    *objectids.UserID         `json:"author_id"`
+	Data        map[string]any            `json:"data,omitempty"`
 }
 
 type CurrentConfigurationLifecycleIntent struct {
@@ -244,10 +243,10 @@ type CurrentConfigurationLifecycleIntent struct {
 // hidden-secret changes and lifecycle intents use the same database transaction
 // as the row mutation.
 type CurrentConfigurationMutationStore interface {
-	GetForMutation(context.Context, int32) (CurrentConfiguration, error)
+	GetForMutation(context.Context, objectids.ConfigurationID) (CurrentConfiguration, error)
 	InsertConfiguration(context.Context, CurrentConfigurationCreate) (CurrentConfiguration, error)
 	ReplaceConfiguration(context.Context, CurrentConfigurationReplace) (CurrentConfiguration, error)
-	DeleteConfiguration(context.Context, int32) error
+	DeleteConfiguration(context.Context, objectids.ConfigurationID) error
 	PutHiddenSecrets(context.Context, []HiddenSecretMutation) error
 	AppendLifecycleIntent(context.Context, CurrentConfigurationLifecycleIntent) error
 }
@@ -337,9 +336,13 @@ func (s *CurrentConfigurationMutationService) Create(
 	if err != nil {
 		return CurrentConfiguration{}, err
 	}
-	configurationUUID, err := s.allocateUUID("configuration")
+	allocated, err := s.allocateUUID("configuration")
 	if err != nil {
 		return CurrentConfiguration{}, err
+	}
+	configurationID, err := objectids.ParseConfigurationID(allocated)
+	if err != nil {
+		return CurrentConfiguration{}, fmt.Errorf("generate configuration id: %w", err)
 	}
 	lifecycleID, err := s.allocateUUID("configuration lifecycle intent")
 	if err != nil {
@@ -348,7 +351,7 @@ func (s *CurrentConfigurationMutationService) Create(
 
 	authorID := request.AuthorID
 	input := CurrentConfigurationCreate{
-		UUID:        configurationUUID,
+		ID:          configurationID,
 		ProjectID:   request.ProjectID,
 		Label:       cloneCurrentString(request.Label),
 		EliteaTitle: title,
@@ -912,8 +915,8 @@ func validateCurrentMutationIdentity(ctx context.Context, projectID objectids.Pr
 	return ctx.Err()
 }
 
-func validateCurrentMutationRowIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID int32, authorID objectids.UserID) error {
-	if configurationID <= 0 {
+func validateCurrentMutationRowIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID, authorID objectids.UserID) error {
+	if !configurationID.Valid() {
 		return currentMutationFieldError(CurrentConfigurationMutationInvalid, "configuration_id")
 	}
 	return validateCurrentMutationIdentity(ctx, projectID, authorID)
@@ -1024,12 +1027,12 @@ func validCurrentConfigurationUUIDv4(value string) bool {
 	return true
 }
 
-func currentConfigurationHasIdentity(configuration CurrentConfiguration, projectID objectids.ProjectID, configurationID int32) bool {
-	return configuration.ID == configurationID && configuration.ProjectID == projectID && configuration.UUID != ""
+func currentConfigurationHasIdentity(configuration CurrentConfiguration, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) bool {
+	return configuration.ID == configurationID && configuration.ProjectID == projectID
 }
 
 func currentCreatedConfigurationMatches(configuration CurrentConfiguration, input CurrentConfigurationCreate) bool {
-	return configuration.ID > 0 && configuration.UUID == input.UUID && configuration.ProjectID == input.ProjectID &&
+	return configuration.ID.Valid() && configuration.ID == input.ID && configuration.ProjectID == input.ProjectID &&
 		configuration.EliteaTitle == input.EliteaTitle && configuration.Type == input.Type && configuration.Section == input.Section &&
 		configuration.Source == input.Source
 }
@@ -1038,7 +1041,7 @@ func currentReplacedConfigurationMatches(
 	configuration, existing CurrentConfiguration,
 	input CurrentConfigurationReplace,
 ) bool {
-	return configuration.ID == existing.ID && configuration.UUID == existing.UUID && configuration.ProjectID == input.ProjectID &&
+	return configuration.ID == existing.ID && configuration.ProjectID == input.ProjectID &&
 		configuration.Type == existing.Type && configuration.Section == existing.Section && configuration.Source == existing.Source &&
 		configuration.EliteaTitle == input.EliteaTitle
 }
@@ -1049,7 +1052,6 @@ func currentLifecycleSnapshot(
 ) *CurrentConfigurationLifecycleSnapshot {
 	return &CurrentConfigurationLifecycleSnapshot{
 		ID:          configuration.ID,
-		UUID:        configuration.UUID,
 		ProjectID:   configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle,
 		Type:        configuration.Type,

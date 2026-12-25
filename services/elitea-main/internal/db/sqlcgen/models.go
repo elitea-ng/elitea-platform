@@ -230,7 +230,8 @@ type CentryProjectQuotum struct {
 }
 
 type CentrySocialPin struct {
-	ID        int32                `db:"id" json:"id"`
+	ID        objectids.ObjectID   `db:"id" json:"id"`
+	Seq       int64                `db:"seq" json:"seq"`
 	Entity    string               `db:"entity" json:"entity"`
 	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
@@ -381,22 +382,22 @@ type ChatParticipantMapping struct {
 }
 
 type Configuration struct {
-	ID          int32               `db:"id" json:"id"`
-	Uuid        pgtype.UUID         `db:"uuid" json:"uuid"`
-	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	Label       *string             `db:"label" json:"label"`
-	EliteaTitle string              `db:"elitea_title" json:"elitea_title"`
-	Type        string              `db:"type" json:"type"`
-	Section     string              `db:"section" json:"section"`
-	Data        []byte              `db:"data" json:"data"`
-	Meta        []byte              `db:"meta" json:"meta"`
-	Shared      bool                `db:"shared" json:"shared"`
-	StatusOk    bool                `db:"status_ok" json:"status_ok"`
-	StatusLogs  *string             `db:"status_logs" json:"status_logs"`
-	Source      string              `db:"source" json:"source"`
-	AuthorID    *objectids.UserID   `db:"author_id" json:"author_id"`
-	CreatedAt   pgtype.Timestamp    `db:"created_at" json:"created_at"`
-	UpdatedAt   pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
+	ID          objectids.ConfigurationID `db:"id" json:"id"`
+	Seq         int64                     `db:"seq" json:"seq"`
+	ProjectID   objectids.ProjectID       `db:"project_id" json:"project_id"`
+	Label       *string                   `db:"label" json:"label"`
+	EliteaTitle string                    `db:"elitea_title" json:"elitea_title"`
+	Type        string                    `db:"type" json:"type"`
+	Section     string                    `db:"section" json:"section"`
+	Data        []byte                    `db:"data" json:"data"`
+	Meta        []byte                    `db:"meta" json:"meta"`
+	Shared      bool                      `db:"shared" json:"shared"`
+	StatusOk    bool                      `db:"status_ok" json:"status_ok"`
+	StatusLogs  *string                   `db:"status_logs" json:"status_logs"`
+	Source      string                    `db:"source" json:"source"`
+	AuthorID    *objectids.UserID         `db:"author_id" json:"author_id"`
+	CreatedAt   pgtype.Timestamp          `db:"created_at" json:"created_at"`
+	UpdatedAt   pgtype.Timestamp          `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaAuthAdminElevation struct {

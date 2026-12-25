@@ -86,7 +86,7 @@ func WithExternalConditionRecheck(rechecker ExternalConditionRechecker, enabled 
 // recheckLimiter is a fixed-window counter per trigger, per replica.
 type recheckLimiter struct {
 	mu      sync.Mutex
-	windows map[int64]recheckWindow
+	windows map[objectids.ObjectID]recheckWindow
 }
 
 type recheckWindow struct {
@@ -96,11 +96,11 @@ type recheckWindow struct {
 
 // allow counts one delivery of the trigger; false (and the time to wait) when
 // the window is full.
-func (l *recheckLimiter) allow(triggerID int64, now time.Time) (bool, time.Duration) {
+func (l *recheckLimiter) allow(triggerID objectids.ObjectID, now time.Time) (bool, time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.windows == nil {
-		l.windows = map[int64]recheckWindow{}
+		l.windows = map[objectids.ObjectID]recheckWindow{}
 	}
 	if len(l.windows) >= recheckLimiterMax {
 		for id, window := range l.windows {

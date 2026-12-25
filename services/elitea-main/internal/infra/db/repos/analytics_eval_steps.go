@@ -24,7 +24,7 @@ const stepFigures = `count(*)::bigint,
 // evaluationSteps reads the coverage, the tools and the health rows of the
 // steps. $1 is the project: a step of another project is never read.
 func evaluationSteps(
-	ctx context.Context, q analyticsQuerier, project objectids.ProjectID, schema string, run int64, found evalCaseRunSources,
+	ctx context.Context, q analyticsQuerier, project objectids.ProjectID, schema string, run objectids.ObjectID, found evalCaseRunSources,
 	into *analytics.EvaluationRunAnalytics,
 ) error {
 	if !found.caseRuns {

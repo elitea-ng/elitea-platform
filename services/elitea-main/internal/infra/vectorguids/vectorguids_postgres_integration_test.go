@@ -399,9 +399,10 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	status := w.status(t)
 	require.True(t, status.Equal, "%+v", status)
 	require.Zero(t, status.UnresolvedPoints)
-	// 8 groups, 5 points each: the toolkit index of project 7 is stamped in place,
-	// every other group is copied.
-	require.EqualValues(t, 40, status.Stamped)
+	// 6 groups, 5 points each: the toolkit index of project 7 is stamped in place,
+	// every other group is copied. The 2 groups of agent memory are not moved: the
+	// server embeds the entries again.
+	require.EqualValues(t, 30, status.Stamped)
 
 	after := w.store.snapshot()
 	for _, old := range before { // the old points are as they were, but the index
@@ -423,9 +424,7 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	for _, c := range copiesOf(after, p7, sourceInventory) {
 		require.Equal(t, inventoryNamespace(p7, w.toolkit12), c.ns)
 	}
-	for _, c := range copiesOf(after, p7, sourceAgent) {
-		require.Equal(t, agentMemoryNamespace(p7, w.agent21), c.ns)
-	}
+	require.Empty(t, copiesOf(after, p7, sourceAgent))
 	memory := copiesOf(after, p7, sourceMemory)
 	require.Len(t, memory, 10)
 	got := map[string]string{}
@@ -438,7 +437,7 @@ func TestAPassMovesEveryPointWithItsVectorAndLeavesTheOldOnesAlone(t *testing.T)
 	}, got)
 	// Project 8's graph and agent memory moved under project 8, and to nothing of project 7.
 	require.Len(t, copiesOf(after, p8, sourceInventory), 5)
-	require.Len(t, copiesOf(after, p8, sourceAgent), 5)
+	require.Empty(t, copiesOf(after, p8, sourceAgent))
 	for _, c := range copiesOf(after, p8, sourceInventory) {
 		require.NotEqual(t, inventoryNamespace(p7, w.toolkit12), c.ns)
 	}
@@ -581,7 +580,7 @@ func TestACutProjectListMovesEveryProject(t *testing.T) {
 	w.store.cut = true
 	require.NoError(t, w.job.Pass(context.Background()))
 	require.True(t, w.status(t).Equal)
-	require.NotEmpty(t, copiesOf(w.store.snapshot(), w.guid[8], sourceAgent))
+	require.NotEmpty(t, copiesOf(w.store.snapshot(), w.guid[8], sourceInventory))
 }
 
 func TestAProjectWithNoOldPointsCostsNoCall(t *testing.T) {
@@ -723,16 +722,18 @@ func TestTheCleanUpKeepsTheOldPointsOfASourceWithNoCopy(t *testing.T) {
 	w := newWorld(t)
 	w.seed(2)
 	w.mapTable(t)
-	// Nothing was moved: the old points are the only ones, and must stay.
+	// Nothing was moved: the old points are the only ones, and must stay. Only the
+	// memory of agents goes, because it is embedded again from its text.
 	err := NewCleaner(w.pool, w.store, nil).RemoveNumberKeys(context.Background())
 	require.ErrorIs(t, err, ErrKept)
 	old := 0
 	for _, p := range w.store.snapshot() {
+		require.NotEqual(t, sourceAgent, p.source)
 		if p.number != "" && p.source != sourceIndex {
 			old++
 		}
 	}
-	require.Equal(t, 14, old)
+	require.Equal(t, 10, old)
 }
 
 func TestTheCleanUpDeletesNothingWithoutTheMap(t *testing.T) {

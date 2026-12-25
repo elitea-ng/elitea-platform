@@ -32,11 +32,10 @@ func NewPostgresRows(db Querier) (*PostgresRows, error) {
 	return &PostgresRows{db: db}, nil
 }
 
-// credentialRowSQL reads one ai_credentials row by the gateway's own id
-// expression. %s is the quoted schema.
-const credentialRowSQL = `SELECT COALESCE(uuid::text, id::text), COALESCE(elitea_title, ''), COALESCE(type, ''), shared, data
+// credentialRowSQL reads one ai_credentials row by its id. %s is the quoted schema.
+const credentialRowSQL = `SELECT id::text, COALESCE(elitea_title, ''), COALESCE(type, ''), shared, data
 	FROM %s.configuration
-	WHERE section = 'ai_credentials' AND status_ok = true AND COALESCE(uuid::text, id::text) = $1`
+	WHERE section = 'ai_credentials' AND status_ok = true AND id = $1::uuid`
 
 // CredentialRow implements RowReader.
 func (p *PostgresRows) CredentialRow(ctx context.Context, owner objectids.ProjectID, configurationID string) (CredentialRow, error) {

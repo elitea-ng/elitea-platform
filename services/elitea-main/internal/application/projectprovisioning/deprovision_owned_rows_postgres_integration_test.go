@@ -186,11 +186,11 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_runtime.tool_call_records (project_id, source, source_ref, tool_name, started_at)
 		 VALUES ($1::uuid, 'agent_turn', 'ref-' || ($1::uuid)::text, 'search', now())`,
 		`INSERT INTO elitea_runtime.http_action_rules (project_id, name, origin, path_template, method, configuration_id, toolkit, tool, created_by, updated_by)
-		 VALUES ($1::uuid, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', 0, 'openapi', 'get_order', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
+		 VALUES ($1::uuid, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', '00000000-0000-0000-0000-000000000000', 'openapi', 'get_order', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.http_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
 		 SELECT id, 1, project_id, '00000000-0000-0000-0000-000000000001', 'create', '{}'::jsonb FROM elitea_runtime.http_action_rules WHERE project_id = $1::uuid`,
 		`INSERT INTO elitea_runtime.db_action_rules (project_id, name, configuration_id, dialect, database_name, mode, created_by, updated_by)
-		 VALUES ($1::uuid, 'warehouse.read', 1, 'postgres', 'analytics', 'read', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
+		 VALUES ($1::uuid, 'warehouse.read', '00000000-0000-0000-0000-000000000001', 'postgres', 'analytics', 'read', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.db_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
 		 SELECT id, 1, project_id, '00000000-0000-0000-0000-000000000001', 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::uuid`,
 		// An approval decision of the project (shared 0315: deleted in the
@@ -544,7 +544,7 @@ func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T)
 		}
 		projectID := created.ProjectID
 		schema := projectSchemaName(projectID)
-		var run int64
+		var run objectids.ObjectID
 		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
 VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 			t.Fatalf("seed the run: %v", err)

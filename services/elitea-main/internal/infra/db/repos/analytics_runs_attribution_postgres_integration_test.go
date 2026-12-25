@@ -111,13 +111,13 @@ func TestEvaluationRunRolesAddUpToTheTotal(t *testing.T) {
 	now := time.Now().UTC()
 
 	seedEvalRun(t, pool, 3, 4001, now.Add(-time.Minute))
-	plantRunCall(t, pool, 1, 7, "eval:3:case:21", now, "gpt-4o", 200, 100, 50)
-	plantRunCall(t, pool, 1, 7, "eval:3:judge:21", now, "gpt-4o", 200, 30, 5)
-	plantRunCallOnRoute(t, pool, 1, 7, "eval:3:judge:21", "/llm/v1/models", now, "gpt-4o", 200, 999, 999)
-	plantRunCallOnRoute(t, pool, 1, 7, "eval:3:case:21", "/llm/v1/messages/count_tokens", now, "gpt-4o", 200, 999, 999)
-	plantRunCall(t, pool, 1, 7, "eval:3:judge:21", now.Add(-time.Hour), "gpt-4o", 200, 999, 999)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "case", 21), now, "gpt-4o", 200, 100, 50)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "judge", 21), now, "gpt-4o", 200, 30, 5)
+	plantRunCallOnRoute(t, pool, 1, 7, evalCall(3, "judge", 21), "/llm/v1/models", now, "gpt-4o", 200, 999, 999)
+	plantRunCallOnRoute(t, pool, 1, 7, evalCall(3, "case", 21), "/llm/v1/messages/count_tokens", now, "gpt-4o", 200, 999, 999)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "judge", 21), now.Add(-time.Hour), "gpt-4o", 200, 999, 999)
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "3")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(3))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, 2, result.Totals.LLMCalls)
@@ -144,17 +144,17 @@ func TestEvaluationRunWithUnsignedCallsIsUnavailable(t *testing.T) {
 	// dimension_id is deliberately not a foreign key (tenant 0132).
 	_, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_results (run_id, dataset_case_id, dimension_id, status, native_score, normalized_score)
-VALUES (41, 21, 950, 'ok', 1, 100)`)
+VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000950', 'ok', 1, 100)`)
 	require.NoError(t, err, "seed result")
 
-	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "41")
+	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(41))
 	require.NoError(t, err)
 	require.False(t, unsigned.Available, "a run that scored an answer made calls; zero would be a lie")
 	require.Equal(t, analytics.UnavailableBeforeAttribution, unsigned.UnavailableReason)
 	require.Nil(t, unsigned.Totals)
 
 	// A run that scored nothing and made no call is a measured zero.
-	idle, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "42")
+	idle, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(42))
 	require.NoError(t, err)
 	require.True(t, idle.Available)
 	require.EqualValues(t, 0, idle.Totals.LLMCalls)
@@ -175,17 +175,17 @@ INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
 SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
-       'eval:51:case:' || lpad(n::text, 6, '0'), ''
+       'eval:00000000-0000-0000-0000-000000000051:case:00000000-0000-0000-0000-' || lpad(n::text, 12, '0'), ''
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "51")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(51))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, cases, result.Totals.LLMCalls)
 	require.Len(t, result.ByCase, evaluationCaseRowsLimit)
 	require.True(t, result.ByCaseTruncated)
-	require.Equal(t, "000001", result.ByCase[0].CaseID)
+	require.Equal(t, evalID(1), result.ByCase[0].CaseID)
 }
 
 /* ── the evaluation estimate over a straddling window ─────────────────── */
@@ -198,7 +198,7 @@ func TestCostEstimateMarksAStraddlingEvaluationWindowPartial(t *testing.T) {
 	router := costAttributionRouter(pool, now)
 
 	seedEvalRun(t, pool, 61, 4001, now.Add(-time.Minute))
-	plantRunCall(t, pool, 1, 7, "eval:61:case:21", now, "gpt-4o", 200, 1, 1)
+	plantRunCall(t, pool, 1, 7, evalCall(61, "case", 21), now, "gpt-4o", 200, 1, 1)
 
 	// The estimate window is the last hour; the boundary is in the middle.
 	since := now.Add(-30 * time.Minute).Truncate(time.Second)

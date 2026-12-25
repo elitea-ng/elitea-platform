@@ -368,7 +368,7 @@ func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier,
 		if tagName == "" {
 			continue
 		}
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name

@@ -416,7 +416,7 @@ func TestAnAgentWebhookRunsAnAgentAndAWebhookIsCountedByItsUUID(t *testing.T) {
 	}
 	var outcome string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT outcome FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY id DESC LIMIT 1`, homeSchema),
+		`SELECT outcome FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY seq DESC LIMIT 1`, homeSchema),
 		hook.id).Scan(&outcome); err != nil || outcome != "too_many_runs" {
 		t.Fatalf("last delivery outcome = %q (%v)", outcome, err)
 	}
@@ -440,7 +440,7 @@ func TestASignedWebhookAnswersARepeatedDeliveryWithTheFirstRun(t *testing.T) {
 		t.Fatalf("runs started = %d, want one for a signed delivery sent twice", h.start.count())
 	}
 	rows, err := h.pool.Query(context.Background(), fmt.Sprintf(
-		`SELECT outcome, signature_result, event FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY id`, homeSchema), hook.id)
+		`SELECT outcome, signature_result, event FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY seq`, homeSchema), hook.id)
 	if err != nil {
 		t.Fatal(err)
 	}

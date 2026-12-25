@@ -47,10 +47,11 @@ func newSealTestPool(t *testing.T) *pgxpool.Pool {
 	return database.Pool
 }
 
-func readSealTestRow(t *testing.T, pool *pgxpool.Pool, id int) map[string]any {
+// readSealTestRow reads the n-th row that the test wrote (from 1).
+func readSealTestRow(t *testing.T, pool *pgxpool.Pool, n int) map[string]any {
 	t.Helper()
 	var raw string
-	if err := pool.QueryRow(context.Background(), `SELECT data::text FROM `+sealSchema1+`.configuration WHERE id = $1`, id).Scan(&raw); err != nil {
+	if err := pool.QueryRow(context.Background(), `SELECT data::text FROM `+sealSchema1+`.configuration ORDER BY seq OFFSET $1 LIMIT 1`, n-1).Scan(&raw); err != nil {
 		t.Fatal(err)
 	}
 	var data map[string]any

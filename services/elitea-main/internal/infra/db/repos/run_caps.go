@@ -386,7 +386,7 @@ RETURNING id, granted_at, expires_at`,
 			PrincipalRef:  auditUserRef(request.ActorUserID.String()),
 			ActorFidelity: securityaudit.FidelityAttributed,
 			ExecutionID:   auditText(sourceExecution),
-			DecisionID:    strconv.FormatInt(grant.ID, 10),
+			DecisionID:    grant.ID.String(),
 			ResourceType:  "chat_message",
 			ResourceID:    request.MessageID,
 		}.InProject(uuid.UUID(request.ProjectID)))

@@ -20,7 +20,7 @@ import (
 func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	createdAt := time.Date(2026, time.July, 22, 10, 0, 0, 0, time.UTC)
 	dto := newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "elitea-pgvector", Type: "pgvector", Section: "vectorstorage",
 		CreatedAt: createdAt, Source: "system",
 	})
@@ -30,7 +30,7 @@ func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	}
 	text := string(payload)
 	for _, field := range []string{
-		`"id":9`, `"uuid":"00000000-0000-4000-8000-000000000009"`,
+		`"id":"00000000-0000-0000-0000-000000000009"`, `"uuid":"00000000-0000-0000-0000-000000000009"`,
 		`"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"elitea-pgvector"`, `"label":null`,
 		`"data":{}`, `"meta":{}`, `"status_logs":null`, `"author_id":null`,
 		`"created_at":"2026-07-22T10:00:00"`, `"updated_at":null`,
@@ -90,13 +90,13 @@ func TestConfigurationProjectIDAgreesBetweenListAndSingleRow(t *testing.T) {
 	const projectID = 2
 
 	reviewed, err := json.Marshal(newCurrentConfigurationDTO(configurationapp.CurrentConfiguration{
-		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(projectID), EliteaTitle: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	compatibility, err := json.Marshal(Configuration{
-		ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(projectID), Name: "vllm_creds", Type: "vllm", Section: "ai_credentials",
 	})
 	if err != nil {
 		t.Fatal(err)

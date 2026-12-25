@@ -143,7 +143,7 @@ type Criterion struct {
 // SuiteConfig is one gate suite of an agent.
 type SuiteConfig struct {
 	ApplicationID       objectids.ApplicationID `json:"application_id"`
-	DatasetID           int64                   `json:"dataset_id"`
+	DatasetID           objectids.ObjectID      `json:"dataset_id"`
 	Regression          bool                    `json:"regression"`
 	Criteria            []Criterion             `json:"criteria"`
 	ReevaluateEveryDays *int                    `json:"reevaluate_every_days"`
@@ -221,10 +221,10 @@ func (s SuiteConfig) DimensionIDs() []string {
 
 // GateRun is one evaluation run of a gate.
 type GateRun struct {
-	DatasetID            int64                           `json:"dataset_id"`
+	DatasetID            objectids.ObjectID              `json:"dataset_id"`
 	Role                 string                          `json:"role"`
 	ApplicationVersionID *objectids.ApplicationVersionID `json:"application_version_id"`
-	EvalRunID            int64                           `json:"eval_run_id"`
+	EvalRunID            objectids.ObjectID              `json:"eval_run_id"`
 	// Reused marks a baseline run that an earlier gate started.
 	Reused bool `json:"reused"`
 }
@@ -246,16 +246,16 @@ type RegressedCase struct {
 
 // GateFailure is one reason a gate failed.
 type GateFailure struct {
-	Code        string          `json:"code"`
-	DatasetID   int64           `json:"dataset_id,omitempty"`
-	Role        string          `json:"role,omitempty"`
-	EvalRunID   int64           `json:"eval_run_id,omitempty"`
-	DimensionID string          `json:"dimension_id,omitempty"`
-	Score       *float64        `json:"score,omitempty"`
-	Baseline    *float64        `json:"baseline,omitempty"`
-	Required    *float64        `json:"required,omitempty"`
-	Cases       []RegressedCase `json:"cases,omitempty"`
-	Message     string          `json:"message"`
+	Code        string             `json:"code"`
+	DatasetID   objectids.ObjectID `json:"dataset_id,omitzero"`
+	Role        string             `json:"role,omitempty"`
+	EvalRunID   objectids.ObjectID `json:"eval_run_id,omitzero"`
+	DimensionID string             `json:"dimension_id,omitempty"`
+	Score       *float64           `json:"score,omitempty"`
+	Baseline    *float64           `json:"baseline,omitempty"`
+	Required    *float64           `json:"required,omitempty"`
+	Cases       []RegressedCase    `json:"cases,omitempty"`
+	Message     string             `json:"message"`
 }
 
 // Criterion outcome statuses.
@@ -281,7 +281,7 @@ type CriterionOutcome struct {
 
 // SuiteOutcome is the result of one suite.
 type SuiteOutcome struct {
-	DatasetID  int64              `json:"dataset_id"`
+	DatasetID  objectids.ObjectID `json:"dataset_id"`
 	Regression bool               `json:"regression"`
 	Criteria   []CriterionOutcome `json:"criteria"`
 	// RegressedCases is the regression listing of the regression suite.

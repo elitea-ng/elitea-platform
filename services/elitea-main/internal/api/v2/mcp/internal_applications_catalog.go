@@ -268,7 +268,7 @@ func versionWriteSchema(includeInstructions bool) map[string]any {
 
 func versionTagSchema() map[string]any {
 	return objectSchema(map[string]any{
-		"id":   intProperty("Existing tag ID. The server resolves tags by name."),
+		"id":   guidProperty("Existing tag ID. The server resolves tags by name."),
 		"name": stringProperty("Tag name."),
 		"data": map[string]any{"type": "object", "description": "Optional JSON tag metadata."},
 	}, "name")

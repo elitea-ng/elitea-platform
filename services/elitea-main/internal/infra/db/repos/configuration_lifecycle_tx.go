@@ -31,17 +31,17 @@ func readConfigurationLifecycleSnapshot(
 	ctx context.Context,
 	tx pgx.Tx,
 	schema string,
-	id int64,
+	id objectids.ConfigurationID,
 	sanitize func(map[string]any) map[string]any,
 ) (*configurationapp.CurrentConfigurationLifecycleSnapshot, error) {
 	var snapshot configurationapp.CurrentConfigurationLifecycleSnapshot
 	var raw []byte
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT id::integer, uuid::text, project_id, COALESCE(elitea_title, ''), COALESCE(type, ''),
+SELECT id, project_id, COALESCE(elitea_title, ''), COALESCE(type, ''),
        COALESCE(section, ''), label,
        COALESCE(shared, false), COALESCE(status_ok, false), COALESCE(source, ''), author_id, data
 FROM %s.configuration WHERE id = $1`, schema), id).Scan(
-		&snapshot.ID, &snapshot.UUID, &snapshot.ProjectID, &snapshot.EliteaTitle, &snapshot.Type,
+		&snapshot.ID, &snapshot.ProjectID, &snapshot.EliteaTitle, &snapshot.Type,
 		&snapshot.Section, &snapshot.Label, &snapshot.Shared, &snapshot.StatusOK, &snapshot.Source,
 		&snapshot.AuthorID, &raw)
 	if err != nil {
@@ -94,7 +94,7 @@ func appendConfigurationLifecycleEventTx(
 	case before == nil && after != nil:
 		operation, identity = configurationapp.CurrentConfigurationCreated, after
 	case before != nil && after != nil:
-		if before.UUID != after.UUID || before.ProjectID != after.ProjectID {
+		if before.ID != after.ID || before.ProjectID != after.ProjectID {
 			return errors.New("configuration lifecycle: the snapshots name different rows")
 		}
 		operation, identity = configurationapp.CurrentConfigurationUpdated, after
@@ -103,7 +103,7 @@ func appendConfigurationLifecycleEventTx(
 	default:
 		return errors.New("configuration lifecycle: no snapshot")
 	}
-	if !identity.ProjectID.Valid() || !validCurrentPersistenceUUID(identity.UUID, false) {
+	if !identity.ProjectID.Valid() || !identity.ID.Valid() {
 		return errors.New("configuration lifecycle: the row has no valid identity")
 	}
 	eventID, err := uuid.NewRandom()
@@ -119,7 +119,7 @@ func appendConfigurationLifecycleEventTx(
 	digest := sha256.Sum256(snapshot)
 	queries := sqlcgen.New(tx)
 	revision, err := queries.GetLatestConfigurationLifecycleRevision(ctx, sqlcgen.GetLatestConfigurationLifecycleRevisionParams{
-		ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
+		ProjectID: identity.ProjectID, ConfigurationUuid: identity.ID.String(),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		revision = 0
@@ -130,7 +130,7 @@ func appendConfigurationLifecycleEventTx(
 		return errors.New("configuration lifecycle: the revision is exhausted")
 	}
 	if err := queries.InsertConfigurationLifecycleEvent(ctx, sqlcgen.InsertConfigurationLifecycleEventParams{
-		EventID: eventID.String(), ProjectID: identity.ProjectID, ConfigurationUuid: identity.UUID,
+		EventID: eventID.String(), ProjectID: identity.ProjectID, ConfigurationUuid: identity.ID.String(),
 		Revision: revision + 1, Operation: string(operation), ActorID: actorID,
 		SanitizedSnapshot: snapshot, SnapshotDigest: digest[:],
 	}); err != nil {

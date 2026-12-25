@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ type scheduledEvaluationFixture struct {
 	starter   *evaluation.RunStarter
 	clock     time.Time
 	newAgent  objectids.ApplicationVersionID // the version of agent 4
-	dataset4  int64
+	dataset4  objectids.ObjectID
 }
 
 func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
@@ -72,7 +71,7 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 }
 
 // suite marks a dataset as a gate suite; days 0 sets no period.
-func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, dataset int64, days int) {
+func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application int64, dataset objectids.ObjectID, days int) {
 	t.Helper()
 	actor, score := objectids.UserIDFromTestNumber(11), 50.0
 	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(application)), DatasetID: dataset, UpdatedBy: &actor,
@@ -129,7 +128,7 @@ func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int
 
 func (f *scheduledEvaluationFixture) finishRun(t *testing.T, id string) {
 	t.Helper()
-	run, err := strconv.ParseInt(id, 10, 64)
+	run, err := objectids.ParseObjectID(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +283,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	if *last.ApplicationVersionID != f.draft || last.TriggerType != evaluation.RunTriggerOfflineBatch {
 		t.Fatalf("scheduled run = %+v", last)
 	}
-	id, _ := strconv.ParseInt(last.ID, 10, 64)
+	id, _ := objectids.ParseObjectID(last.ID)
 	f.finish(t, id, map[string]float64{f.cases[0]: 1, f.cases[1]: 1})
 	f.pass(t, 5*time.Minute)
 
@@ -492,10 +491,10 @@ func TestScheduledEvaluationCanBeOffBeforeItsFirstPassPostgres(t *testing.T) {
 func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 	f := newScheduledEvaluationFixture(t)
 	for application := int64(100); application < 130; application++ {
-		f.suite(t, 1, application, application, 1)
+		f.suite(t, 1, application, objectids.ObjectIDFromTestNumber(uint64(application)), 1)
 	}
 	for project := int64(2); project <= 7; project++ {
-		f.suite(t, project, 500, 1, 1)
+		f.suite(t, project, 500, objectids.ObjectIDFromTestNumber(1), 1)
 	}
 	now := time.Now()
 	// round claims as a pass does and ends every claim, one hour later.

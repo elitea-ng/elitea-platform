@@ -643,12 +643,10 @@ func internalSkillIDFilter(arguments map[string]any, key string) ([]objectids.Sk
 	})
 }
 
-// internalSkillTagFilter reads a comma-separated list of tag ids, which stay
-// numbers.
-func internalSkillTagFilter(arguments map[string]any, key string) ([]int64, error) {
-	return internalSkillListFilter(arguments, key, "positive integer IDs", func(part string) (int64, bool) {
-		id, err := strconv.ParseInt(part, 10, 32)
-		return id, err == nil && id > 0
+// internalSkillTagFilter reads a comma-separated list of tag ids.
+func internalSkillTagFilter(arguments map[string]any, key string) ([]objectids.ObjectID, error) {
+	return internalSkillListFilter(arguments, key, "GUIDs", func(part string) (objectids.ObjectID, bool) {
+		return objectids.Param[objectids.ObjectID](part)
 	})
 }
 

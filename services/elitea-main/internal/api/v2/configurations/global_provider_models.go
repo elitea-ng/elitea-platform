@@ -104,7 +104,7 @@ func (h *Handler) ListGlobalProviderModels(w http.ResponseWriter, r *http.Reques
 // database standing in the way.
 func (h *Handler) writeStoredProviderModels(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return

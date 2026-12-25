@@ -260,7 +260,7 @@ func TestEachFacadePathMapsToItsProviderPath(t *testing.T) {
 		{
 			http.MethodPost,
 			"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
-			`{"configuration":{"parameters":{"code_toolkit":42}}}`,
+			`{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042"}}}`,
 			"/tools/Wikis/generate_wiki/invoke",
 		},
 		{
@@ -422,7 +422,7 @@ func TestAGeneratorMayStartAndCancel(t *testing.T) {
 
 	if response := call(t, generator, http.MethodPost,
 		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
-		`{"configuration":{"parameters":{"code_toolkit":42}}}`); response.Code != http.StatusOK {
+		`{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042"}}}`); response.Code != http.StatusOK {
 		t.Fatalf("start refused: %d %s", response.Code, response.Body.String())
 	}
 	if response := call(t, generator, http.MethodDelete,

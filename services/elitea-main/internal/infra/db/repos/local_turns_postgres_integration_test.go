@@ -143,7 +143,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 		t.Fatalf("upload without a setting row = %v, %v; want off", on, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000040008000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000040008000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-4000-8000-000000000001', 'Computer use', 'computer_use', 'computer_use', 'project_settings',
         '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::uuid, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
@@ -495,7 +495,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::uuid`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}

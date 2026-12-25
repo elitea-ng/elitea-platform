@@ -593,7 +593,7 @@ func (s *AgentProposals) SeedAgentMemory(ctx context.Context, projectID objectid
 			if err != nil {
 				continue
 			}
-			var id int64
+			var id objectids.ObjectID
 			if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.agent_memory_entries
     (application_id, kind, content, pinned, status, written_by_kind, written_by_user_id)
@@ -649,7 +649,7 @@ SELECT COALESCE((
 // MemoryEntriesForCopy reads the chosen ACTIVE entries of an agent that are
 // about nobody: an entry about a person stays with that person and the
 // agent it was written for. Entries not found are left out.
-func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) ([]CopiedMemory, error) {
+func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, ids []objectids.ObjectID) ([]CopiedMemory, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -659,9 +659,9 @@ func (s *AgentProposals) MemoryEntriesForCopy(ctx context.Context, projectID obj
 	}
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT kind, content, pinned FROM %s.agent_memory_entries
-WHERE application_id = $1 AND id = ANY($2) AND status = 'active' AND subject_user_id IS NULL
+WHERE application_id = $1 AND id = ANY($2::uuid[]) AND status = 'active' AND subject_user_id IS NULL
   AND kind <> 'cursor'
-ORDER BY id`, schema), applicationID, ids)
+ORDER BY seq`, schema), applicationID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("agent proposals: read the memory to copy: %w", err)
 	}

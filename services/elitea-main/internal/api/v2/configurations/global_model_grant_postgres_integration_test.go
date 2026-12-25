@@ -25,7 +25,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -40,10 +39,10 @@ var (
 
 // grantOfListedModel is the listing's report of one row's grant.
 type grantOfListedModel struct {
-	ID         int      `json:"id"`
-	Name       string   `json:"elitea_title"`
-	ShareScope string   `json:"share_scope"`
-	SharedWith []string `json:"shared_with"`
+	ID         objectids.ConfigurationID `json:"id"`
+	Name       string                    `json:"elitea_title"`
+	ShareScope string                    `json:"share_scope"`
+	SharedWith []string                  `json:"shared_with"`
 }
 
 // readModelGrant reads the listing and returns the grant of the row with this
@@ -181,7 +180,7 @@ func TestWithdrawingAGrantClearsTheProjectList(t *testing.T) {
 	// The edit the dialog makes: the stored object, with the changed fields
 	// over it — so the list is sent back exactly as it was read.
 	updated := platformLinkSend(t, router, http.MethodPut,
-		"/gateway/platform_models/"+strconv.Itoa(listed.ID), map[string]any{
+		"/gateway/platform_models/"+listed.ID.String(), map[string]any{
 			"elitea_title": model,
 			"data": map[string]any{
 				"name":           "autotest-withdrawn",

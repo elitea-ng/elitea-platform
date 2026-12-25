@@ -14,7 +14,7 @@ import (
 func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing.T) {
 	referrer := "https://elitea.example/app/chat"
 	executor := &scriptedExecutor{
-		rowResults: []scriptedRow{{values: []any{int64(73)}}},
+		rowResults: []scriptedRow{{values: []any{objectids.ObjectIDFromTestNumber(73)}}},
 	}
 	repository, err := newCurrentSocialFeedbacksRepository(executor)
 	if err != nil {
@@ -33,7 +33,7 @@ func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id != 73 || len(executor.rowCalls) != 1 {
+	if id != objectids.ObjectIDFromTestNumber(73) || len(executor.rowCalls) != 1 {
 		t.Fatalf("id=%d row_calls=%d", id, len(executor.rowCalls))
 	}
 	call := executor.rowCalls[0]
@@ -62,7 +62,7 @@ func TestCurrentSocialFeedbacksRepositoryPreservesOptionalReferrerAndErrors(t *t
 	executor := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: databaseFailure},
-			{values: []any{int64(0)}},
+			{values: []any{objectids.ObjectID{}}},
 		},
 	}
 	repository, err := newCurrentSocialFeedbacksRepository(executor)
@@ -161,13 +161,13 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 		page      FeedbackPage
 		wantOrder string
 	}{
-		{FeedbackPage{Limit: 10, SortBy: "id"}, "id ASC"},
-		{FeedbackPage{Limit: 10, SortBy: "id", Desc: true}, "id DESC"},
-		{FeedbackPage{Limit: 10, SortBy: "created_at"}, "created_at ASC, id ASC"},
-		{FeedbackPage{Limit: 10, SortBy: "created_at", Desc: true}, "created_at DESC, id DESC"},
+		{FeedbackPage{Limit: 10, SortBy: "id"}, "seq ASC"},
+		{FeedbackPage{Limit: 10, SortBy: "id", Desc: true}, "seq DESC"},
+		{FeedbackPage{Limit: 10, SortBy: "created_at"}, "created_at ASC, seq ASC"},
+		{FeedbackPage{Limit: 10, SortBy: "created_at", Desc: true}, "created_at DESC, seq DESC"},
 	} {
 		executor := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
-			true, int64(1), []byte(`[{"id":3,"user_id":"00000000-0000-0000-0000-000000000041","project_id":null,"referrer":null,` +
+			true, int64(1), []byte(`[{"id":"00000000-0000-0000-0000-000000000003","user_id":"00000000-0000-0000-0000-000000000041","project_id":null,"referrer":null,` +
 				`"description":"d","rating":4,"user_agent":null,"created_at":"2026-10-09T10:00:00.5"}]`),
 		}}}}
 		repository, err := newCurrentSocialFeedbacksRepository(executor)
@@ -178,7 +178,7 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 		if err != nil {
 			t.Fatal(err)
 		}
-		if list.Total != 1 || len(list.Rows) != 1 || list.Rows[0].ID != 3 || list.Rows[0].ProjectID != nil {
+		if list.Total != 1 || len(list.Rows) != 1 || list.Rows[0].ID != objectids.ObjectIDFromTestNumber(3) || list.Rows[0].ProjectID != nil {
 			t.Fatalf("list=%#v", list)
 		}
 		if len(executor.rowCalls) != 1 {

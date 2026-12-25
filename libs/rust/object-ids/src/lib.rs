@@ -295,6 +295,16 @@ object_id!(
     "no configuration"
 );
 object_id!(
+    /// The id of an HTTP or a database action rule. The nil GUID is no rule.
+    ActionRuleId,
+    "no rule"
+);
+object_id!(
+    /// The id of an entry of an agent's memory. The nil GUID is no entry.
+    AgentMemoryEntryId,
+    "no memory entry"
+);
+object_id!(
     /// The id of a release of an agent. The nil GUID is no release.
     ReleaseId,
     "no release"

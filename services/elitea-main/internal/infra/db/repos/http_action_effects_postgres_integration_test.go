@@ -27,15 +27,17 @@ const (
 	httpWorldExecution = "0123456789abcdef0123456789abcdef"
 	httpWorldClaim     = "00000000000000000000000000000011"
 	httpWorldClaim2    = "00000000000000000000000000000012"
-	httpWorldConfig    = int32(77)
 )
 
-var httpWorldActor = objectids.UserIDFromTestNumber(11)
+var (
+	httpWorldActor  = objectids.UserIDFromTestNumber(11)
+	httpWorldConfig = objectids.ConfigurationIDFromTestNumber(77)
+)
 
 type httpWorld struct {
 	*effectsWorld
 	repo     *HTTPActionRepository
-	ruleID   int64
+	ruleID   objectids.ObjectID
 	template app.NodeTemplate
 }
 
@@ -57,8 +59,8 @@ func newHTTPWorld(t *testing.T, method string) *httpWorld {
 	}
 	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, 'configurations.configuration.details')`, g7Project(1), editor)
 	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000011', $2)`, g7Project(1), editor)
-	w.exec(`INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000077','00000000-0000-0000-0000-000000000001','http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC')`, httpWorldConfig)
+	w.exec(`INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ($1,'00000000-0000-0000-0000-000000000001','http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC')`, httpWorldConfig)
 	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_runtime.http_action_rules (project_id,name,origin,path_template,method,query_names,configuration_id,toolkit,tool,output_bucket,replay,enabled,created_by,updated_by)
 VALUES ('00000000-0000-0000-0000-000000000001','tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'tracker','item','http-results','never',TRUE,'00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000011') RETURNING id`, method, httpWorldConfig).Scan(&w.ruleID); err != nil {
 		t.Fatal(err)

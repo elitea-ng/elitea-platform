@@ -97,14 +97,14 @@ func (executor *handlerInternalConfigurationExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodPost, nil, body, params, executor.handler.Create)
 	case internalGetConfiguration:
-		configID, err := requiredNumberArgument(arguments, "config_id")
+		configID, err := requiredIDArgument(arguments, "config_id")
 		if err != nil {
 			return internalConfigurationBadRequest(err.Error())
 		}
 		params["configID"] = configID
 		return invokeInternalHandler(ctx, http.MethodGet, nil, nil, params, executor.handler.Get)
 	case internalUpdateConfiguration:
-		configID, err := requiredNumberArgument(arguments, "config_id")
+		configID, err := requiredIDArgument(arguments, "config_id")
 		if err != nil {
 			return internalConfigurationBadRequest(err.Error())
 		}

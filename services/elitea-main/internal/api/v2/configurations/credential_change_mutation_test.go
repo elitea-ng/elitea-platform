@@ -49,7 +49,7 @@ func configurationIDOf(owner objectids.ProjectID, configurationID string) string
 
 // sectionReader answers one row of a fixed section, so the delete path can
 // tell a credential row from another before it removes it.
-type sectionReader struct{ section, uuid string }
+type sectionReader struct{ section string }
 
 func (sectionReader) List(
 	context.Context, configurationapp.CurrentConfigurationListRequest,
@@ -57,9 +57,9 @@ func (sectionReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r sectionReader) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{
-		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section, UUID: r.uuid,
+		ID: id, ProjectID: projectID, Type: "open_ai", Section: r.section,
 	}, nil
 }
 
@@ -83,7 +83,7 @@ func credentialChangeRoute(
 	return route.WithCredentialChanges(changes)
 }
 
-// An update of an ai_credentials row announces the row by its uuid after the
+// An update of an ai_credentials row announces the row by its id after the
 // write; an update of a model row announces a models change (issue #3501);
 // an update of another section announces nothing.
 func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
@@ -96,7 +96,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		mutator := &currentConfigurationMutatorStub{
 			update: func(context.Context, configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
 				return configurationapp.CurrentConfiguration{
-					ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+					ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 					EliteaTitle: "openai", Type: "open_ai", Section: tc.section,
 					Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 				}, nil
@@ -104,7 +104,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		}
 		route := credentialChangeRoute(t, mutator, currentMutationReader{}, handler.CurrentConfigurationUpdatePermission, changes)
 		response := httptest.NewRecorder()
-		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", `{"shared":true}`))
+		route.ServeHTTP(response, currentMutationRequest(http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", `{"shared":true}`))
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: status %d body %s", tc.section, response.Code, response.Body.String())
 		}
@@ -115,7 +115,7 @@ func TestCurrentConfigurationUpdateAnnouncesACredentialRow(t *testing.T) {
 		if tc.models == 1 && changes.models[0] != objectids.ProjectIDFromTestNumber(7) {
 			t.Fatalf("%s: models change of %v, want project 7", tc.section, changes.models)
 		}
-		if tc.want == 1 && changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/00000000-0000-4000-8000-000000000009" {
+		if tc.want == 1 && changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/00000000-0000-0000-0000-000000000009" {
 			t.Fatalf("announced %q", changes.rows[0])
 		}
 	}
@@ -138,20 +138,18 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	route := credentialChangeRoute(t, mutator, reader, handler.CurrentConfigurationDeletePermission, changes)
 
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", ""))
 	if response.Code == http.StatusNoContent || len(changes.rows) != 0 {
 		t.Fatalf("a failed delete answered %d and announced %v", response.Code, changes.rows)
 	}
 
 	fail = false
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", ""))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status %d", response.Code)
 	}
-	// A row without a uuid is named by its numeric id, the gateway's
-	// COALESCE(uuid::text, id::text).
-	if len(changes.rows) != 1 || changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/9" {
+	if len(changes.rows) != 1 || changes.rows[0] != objectids.ProjectIDFromTestNumber(7).String()+"/00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("announced %v, want project 7 and row 9", changes.rows)
 	}
 
@@ -159,7 +157,7 @@ func TestCurrentConfigurationDeleteAnnouncesACredentialRowAfterTheDelete(t *test
 	models := &recordedChanges{}
 	route = credentialChangeRoute(t, mutator, sectionReader{section: "llm"}, handler.CurrentConfigurationDeletePermission, models)
 	response = httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", ""))
 	if response.Code != http.StatusNoContent || len(models.models) != 1 || models.models[0] != objectids.ProjectIDFromTestNumber(7) || len(models.rows) != 0 {
 		t.Fatalf("model delete: status %d models %v rows %v", response.Code, models.models, models.rows)
 	}
@@ -173,7 +171,7 @@ func TestCurrentConfigurationMutationWithoutNotifier(t *testing.T) {
 	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(handler.CurrentConfigurationDeletePermission, objectids.UserIDFromTestNumber(42)))
 	route = route.WithCredentialChanges(nil)
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))
+	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", ""))
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("status %d", response.Code)
 	}

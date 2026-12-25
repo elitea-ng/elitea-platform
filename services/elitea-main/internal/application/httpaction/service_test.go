@@ -90,7 +90,7 @@ type fakeCredentials struct {
 	last    http.Header
 }
 
-func (f *fakeCredentials) Resolve(context.Context, Admission, int32) (Credential, error) {
+func (f *fakeCredentials) Resolve(context.Context, Admission, objectids.ConfigurationID) (Credential, error) {
 	f.calls++
 	f.last = f.headers.Clone()
 	f.headers = f.last
@@ -142,7 +142,7 @@ func newHarness(t *testing.T, method, request string) *serviceHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := Rule{ID: 4, ProjectID: objectids.ProjectIDFromTestNumber(9), Revision: 2, Name: "tracker.item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: method, ConfigurationID: 7, Toolkit: "tracker", Tool: "item", OutputBucket: "http-results", Enabled: true}
+	rule := Rule{ID: objectids.ObjectIDFromTestNumber(4), ProjectID: objectids.ProjectIDFromTestNumber(9), Revision: 2, Name: "tracker.item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: method, ConfigurationID: testConfiguration(7), Toolkit: "tracker", Tool: "item", OutputBucket: "http-results", Enabled: true}
 	rule.Normalize()
 	h := &serviceHarness{
 		admit:       &fakeAdmitter{admission: Admission{ExecutionID: "exec", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(9), ActorID: objectids.UserIDFromTestNumber(5), ClaimID: "claim", LeaseEpoch: 1, Deadline: time.Now().Add(time.Minute), Template: node.Template, Tools: allowTools(true)}},

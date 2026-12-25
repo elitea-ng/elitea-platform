@@ -1776,7 +1776,7 @@ func (h *Handler) versionTagsOrEmpty(ctx context.Context, schema, versionID stri
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var id int
+		var id objectids.ObjectID
 		var name, dataText string
 		if err := rows.Scan(&id, &name, &dataText); err != nil {
 			slog.ErrorContext(ctx, "could not scan a tag of a version",
@@ -1868,7 +1868,7 @@ func (h *Handler) replaceVersionTags(ctx context.Context, projectID, versionID s
 			}
 			dataJSON = encoded
 		}
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -2549,7 +2549,7 @@ func isForkedFromMeta(meta map[string]any) bool {
 // ApplicationVariableDetailedModel types `value` as a non-optional str.
 func (h *Handler) versionVariables(ctx context.Context, schema, versionID string) ([]map[string]any, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, name, COALESCE(value, '')
+		SELECT name, COALESCE(value, '')
 		FROM %s.application_variables
 		WHERE application_version_id = $1
 		ORDER BY id`, schema), versionID)
@@ -2560,13 +2560,11 @@ func (h *Handler) versionVariables(ctx context.Context, schema, versionID string
 
 	variables := make([]map[string]any, 0)
 	for rows.Next() {
-		var variableID int
 		var variableName, variableValue string
-		if err := rows.Scan(&variableID, &variableName, &variableValue); err != nil {
+		if err := rows.Scan(&variableName, &variableValue); err != nil {
 			return nil, apierr.Internal("could not read the version variables")
 		}
 		variables = append(variables, map[string]any{
-			"id":    variableID,
 			"name":  variableName,
 			"value": variableValue,
 		})
@@ -2668,17 +2666,17 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		private, _ := ref["private"].(bool)
 
 		// Look up configuration by elitea_title
-		var configID int
-		var configUUID, configType, configProjectID string
+		var configID objectids.ConfigurationID
+		var configType, configProjectID string
 		var configData []byte
 		var configShared bool
 
 		err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-			SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+			SELECT id, type, project_id, data, shared
 			FROM %s.configuration
 			WHERE elitea_title = $1
 			LIMIT 1`, schema), title).Scan(
-			&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+			&configID, &configType, &configProjectID, &configData, &configShared,
 		)
 		if err != nil {
 			// Try shared configs if private lookup fails
@@ -2686,11 +2684,11 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 				continue
 			}
 			err = h.pool.QueryRow(ctx, fmt.Sprintf(`
-				SELECT id, COALESCE(uuid::text, ''), type, project_id, data, shared
+				SELECT id, type, project_id, data, shared
 				FROM %s.configuration
 				WHERE elitea_title = $1 AND shared = true
 				LIMIT 1`, schema), title).Scan(
-				&configID, &configUUID, &configType, &configProjectID, &configData, &configShared,
+				&configID, &configType, &configProjectID, &configData, &configShared,
 			)
 			if err != nil {
 				continue
@@ -2722,7 +2720,7 @@ func (h *Handler) expandToolSettings(ctx context.Context, schema, projectID stri
 		expandedConfig := make(map[string]any)
 		expandedConfig["private"] = private
 		expandedConfig["elitea_title"] = title
-		expandedConfig["configuration_uuid"] = configUUID
+		expandedConfig["configuration_uuid"] = configID.String()
 		expandedConfig["configuration_project_id"] = configProjectID
 		expandedConfig["configuration_type"] = configType
 		for dk, dv := range data {

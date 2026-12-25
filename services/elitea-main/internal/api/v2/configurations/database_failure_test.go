@@ -52,7 +52,7 @@ func TestADatabaseFailureIsNeverReportedAsAnEmptyProject(t *testing.T) {
 		{"models", http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		{"types", http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		// A failed delete is not an absent row.
-		{"delete", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", http.StatusInternalServerError},
+		{"delete", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", http.StatusInternalServerError},
 	}
 	router := failingConfigurationRouter(t)
 	for _, testCase := range cases {

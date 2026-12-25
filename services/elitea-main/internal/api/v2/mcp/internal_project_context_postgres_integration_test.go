@@ -12,11 +12,11 @@ import (
 )
 
 type projectContextResponse struct {
-	ID                    *int64  `json:"id"`
-	Content               string  `json:"content"`
-	Enabled               bool    `json:"enabled"`
-	ActivationDescription *string `json:"activation_description"`
-	UpdatedAt             *string `json:"updated_at"`
+	ID                    *objectids.ConfigurationID `json:"id"`
+	Content               string                     `json:"content"`
+	Enabled               bool                       `json:"enabled"`
+	ActivationDescription *string                    `json:"activation_description"`
+	UpdatedAt             *string                    `json:"updated_at"`
 }
 
 func TestInternalProjectContextLifecycleMatchesCurrentBuilderContract(t *testing.T) {

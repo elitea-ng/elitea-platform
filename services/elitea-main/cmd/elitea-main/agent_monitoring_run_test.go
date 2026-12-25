@@ -77,10 +77,10 @@ func TestTheJudgeMapsABudgetRefusalAndAGuardrailBlock(t *testing.T) {
 
 func TestOnlyScorableDimensionsAreUsedAndTargetsAreMovedOntoTheJudgesScale(t *testing.T) {
 	target := 4.0
-	dimension := v2evaluation.Dimension{ID: "7", Name: "Helpful", Description: "r", AllowedEngines: []string{v2evaluation.EngineAI},
+	dimension := v2evaluation.Dimension{ID: objectids.ObjectIDFromTestNumber(7).String(), Name: "Helpful", Description: "r", AllowedEngines: []string{v2evaluation.EngineAI},
 		Polarity: v2evaluation.PolarityHigherBetter, ScaleMin: 1, ScaleMax: 5}
 	run, ok := monitoringDimension(dimension, normalizedTarget(dimension, target))
-	if !ok || run.ID != 7 || run.Target != 75 || run.Rubric != "r" {
+	if !ok || run.ID != objectids.ObjectIDFromTestNumber(7) || run.Target != 75 || run.Rubric != "r" {
 		t.Fatalf("run = %+v ok = %v", run, ok)
 	}
 	for name, mutate := range map[string]func(*v2evaluation.Dimension){

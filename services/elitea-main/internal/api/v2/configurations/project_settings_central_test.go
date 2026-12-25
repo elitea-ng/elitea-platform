@@ -99,7 +99,7 @@ func settingsDo(t *testing.T, router http.Handler, method, path string, body any
 
 var (
 	settingsList   = fmt.Sprintf("/api/v2/configurations/configurations/%s", globalScopeProject.String())
-	settingsRowFmt = "/api/v2/configurations/configuration/%s/%d"
+	settingsRowFmt = "/api/v2/configurations/configuration/%s/%s"
 )
 
 func cloudExecutorBody(enabled bool) map[string]any {
@@ -222,7 +222,7 @@ func TestTheAllowlistNamesTheGuardedSettings(t *testing.T) {
 
 /* ── saves (a migrated database) ───────────────────────────────────────── */
 
-func createCloudExecutor(t *testing.T, router http.Handler) int {
+func createCloudExecutor(t *testing.T, router http.Handler) objectids.ConfigurationID {
 	t.Helper()
 	created := settingsDo(t, router, http.MethodPost, settingsList, cloudExecutorBody(false))
 	if created.Code != http.StatusCreated && created.Code != http.StatusOK {
@@ -232,11 +232,11 @@ func createCloudExecutor(t *testing.T, router http.Handler) int {
 	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	id, ok := body["id"].(float64)
+	id, ok := parseConfigurationID(body["id"])
 	if !ok {
 		t.Fatalf("the create answered no id: %s", created.Body.String())
 	}
-	return int(id)
+	return id
 }
 
 // The project administrator changes a guarded setting of a project it is not

@@ -62,7 +62,7 @@ SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE s
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source
-FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
+FROM %s.skill_trust WHERE skill_id = $1 ORDER BY trusted_at, id`, schema), skillID)
 	if err != nil {
 		return skilltrust.Status{}, "", fmt.Errorf("skill trust: read history: %w", err)
 	}

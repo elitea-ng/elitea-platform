@@ -1134,10 +1134,10 @@ func removeProjectEgressEntry(ctx context.Context, tx pgx.Tx, projectID objectid
 	if err != nil {
 		return ErrTrimItemNotFound
 	}
-	var id int64
+	var id objectids.ConfigurationID
 	var raw []byte
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT id, data FROM %s.configuration WHERE type = 'worker_egress' ORDER BY id LIMIT 1 FOR UPDATE`, schema)).Scan(&id, &raw)
+SELECT id, data FROM %s.configuration WHERE type = 'worker_egress' ORDER BY seq LIMIT 1 FOR UPDATE`, schema)).Scan(&id, &raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrTrimItemNotFound
 	}

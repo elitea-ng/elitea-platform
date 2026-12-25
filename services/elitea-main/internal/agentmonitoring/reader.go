@@ -41,7 +41,7 @@ type Request struct {
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	// RunID seeds the sampler: the same run id gives the same sample.
-	RunID int64
+	RunID objectids.ObjectID
 	// Now is the time of the read; the look-back window ends here.
 	Now time.Time
 	// Caps are the caps the project runs under (Tighten of the platform's).
@@ -110,7 +110,7 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 	if err := req.Caps.Validate(); err != nil {
 		return Sample{}, err
 	}
-	if !req.ApplicationID.Valid() || !req.VersionID.Valid() || req.RunID <= 0 || req.Now.IsZero() {
+	if !req.ApplicationID.Valid() || !req.VersionID.Valid() || !req.RunID.Valid() || req.Now.IsZero() {
 		return Sample{}, errors.New("agent monitoring: the request names no agent, version, run or time")
 	}
 

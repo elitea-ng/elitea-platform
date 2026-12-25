@@ -466,7 +466,7 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 		if !schemaOK {
 			return
 		}
-		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' LIMIT 1`, s)
+		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' ORDER BY seq LIMIT 1`, s)
 		var data []byte
 		if err := h.pool.QueryRow(ctx, q).Scan(&data); err == nil && len(data) > 0 {
 			var dbSettings map[string]any
@@ -1163,7 +1163,7 @@ func (h *Handler) ChatConfig(w http.ResponseWriter, r *http.Request) {
 		SELECT elitea_title, type, data
 		FROM %s.configuration
 		WHERE section = 'llm' AND status_ok = true
-		ORDER BY created_at`, s)
+		ORDER BY created_at, seq`, s)
 
 	rows, err := h.pool.Query(ctx, q)
 
@@ -4856,7 +4856,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						})
 						continue
 					}
-					var tagID int
+					var tagID objectids.ObjectID
 					// Upsert tag
 					if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 						INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -73,7 +74,7 @@ func TestGlobalProviderChangesWithoutAStoredRowNameEveryKey(t *testing.T) {
 func TestTheRewriteAppliesTheTokenRule(t *testing.T) {
 	token := func(body string) (*httptest.ResponseRecorder, bool) {
 		recorder := httptest.NewRecorder()
-		request := providerRequest(http.MethodPut, "/7", body)
+		request := providerRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000007", body)
 		request = request.WithContext(adminaccess.ContextWithTokenCaller(request.Context(),
 			adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped}))
 		_, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false)
@@ -116,19 +117,19 @@ func TestTheStoredRowGuardRefusesARowThatChanged(t *testing.T) {
 	read := map[string]any{"api_base": "http://a.invalid"}
 	ctx := withStoredRowGuard(context.Background(), storedRowGuard{configType: "open_ai", data: read})
 	if failure, err := checkStoredRowGuard(ctx,
-		guardTx{configType: "open_ai", data: `{"api_base":"http://a.invalid"}`}, `"p_1"`, "00000000-0000-0000-0000-000000000007"); failure != nil || err != nil {
+		guardTx{configType: "open_ai", data: `{"api_base":"http://a.invalid"}`}, `"p_1"`, objectids.ConfigurationIDFromTestNumber(7)); failure != nil || err != nil {
 		t.Fatalf("the same row = %+v, %v", failure, err)
 	}
 	for _, tx := range []guardTx{
 		{configType: "open_ai", data: `{"api_base":"http://moved.invalid"}`},
 		{configType: "azure_openai", data: `{"api_base":"http://a.invalid"}`},
 	} {
-		failure, err := checkStoredRowGuard(ctx, tx, `"p_1"`, "00000000-0000-0000-0000-000000000007")
+		failure, err := checkStoredRowGuard(ctx, tx, `"p_1"`, objectids.ConfigurationIDFromTestNumber(7))
 		if err != nil || failure == nil || failure.status != http.StatusConflict {
 			t.Errorf("a changed row %+v = %+v, %v; want 409", tx, failure, err)
 		}
 	}
-	if failure, err := checkStoredRowGuard(context.Background(), guardTx{}, `"p_1"`, "00000000-0000-0000-0000-000000000007"); failure != nil || err != nil {
+	if failure, err := checkStoredRowGuard(context.Background(), guardTx{}, `"p_1"`, objectids.ConfigurationIDFromTestNumber(7)); failure != nil || err != nil {
 		t.Fatalf("no guard = %+v, %v", failure, err)
 	}
 }

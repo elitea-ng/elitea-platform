@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -175,11 +174,11 @@ var ErrAgentMemorySubjectOptedOut = errors.New("the person opted out of this age
 // AgentMemorySink is the tenant side (repos.AgentMemory).
 type AgentMemorySink interface {
 	ResolveAgentMemoryRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, target AgentMemoryTarget) (AgentMemoryRun, error)
-	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (int64, error)
+	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (objectids.ObjectID, error)
 	ActiveAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentmemory.Candidate, error)
 	// ForgetAgentMemory deletes one entry of the run's agent, unless it is
 	// about a person not in present. It answers false for no such entry.
-	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID int64) (bool, error)
+	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID objectids.ObjectID) (bool, error)
 }
 
 // RuntimeAgentMemoryService serves the three memory routes.
@@ -280,7 +279,7 @@ func (service *RuntimeAgentMemoryService) Remember(ctx context.Context, claim Co
 	return RuntimeAgentMemoryRemembered{
 		SchemaVersion: RuntimeAgentMemoryRememberSchemaVersion,
 		ProjectID:     run.ProjectID,
-		EntryID:       strconv.FormatInt(id, 10),
+		EntryID:       id.String(),
 		Status:        string(status),
 	}, nil
 }
@@ -325,7 +324,7 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 			}
 		}
 		entries = append(entries, RuntimeAgentMemoryEntry{
-			EntryID: strconv.FormatInt(entry.ID, 10), Kind: string(entry.Kind),
+			EntryID: entry.ID.String(), Kind: string(entry.Kind),
 			Content: entry.Content, AboutUser: about, Pinned: entry.Pinned,
 		})
 	}
@@ -343,8 +342,8 @@ func (service *RuntimeAgentMemoryService) Forget(ctx context.Context, claim Cont
 	if err != nil {
 		return RuntimeAgentMemoryForgotten{}, err
 	}
-	entryID, err := strconv.ParseInt(request.EntryID, 10, 64)
-	if err != nil || entryID <= 0 {
+	entryID, ok := objectids.Param[objectids.ObjectID](request.EntryID)
+	if !ok {
 		return RuntimeAgentMemoryForgotten{}, ErrContentRejected
 	}
 	run, err := service.run(ctx, claim, target)

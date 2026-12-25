@@ -130,15 +130,15 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 		predicates = append(predicates, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.skill_versions filtered WHERE filtered.skill_id=sk.id AND filtered.status::text=ANY(%s::text[]))", s, bind(params.Statuses)))
 	}
 	if len(params.TagIDs) > 0 {
-		unique := make([]int64, 0, len(params.TagIDs))
-		seen := map[int64]bool{}
+		unique := make([]objectids.ObjectID, 0, len(params.TagIDs))
+		seen := map[objectids.ObjectID]bool{}
 		for _, id := range params.TagIDs {
 			if !seen[id] {
 				seen[id] = true
 				unique = append(unique, id)
 			}
 		}
-		predicates = append(predicates, fmt.Sprintf("(SELECT COUNT(DISTINCT linked.tag_id) FROM %s.skill_versions filtered JOIN %s.skill_version_tag_association linked ON linked.version_id=filtered.id WHERE filtered.skill_id=sk.id AND linked.tag_id=ANY(%s::bigint[]))=%s", s, s, bind(unique), bind(len(unique))))
+		predicates = append(predicates, fmt.Sprintf("(SELECT COUNT(DISTINCT linked.tag_id) FROM %s.skill_versions filtered JOIN %s.skill_version_tag_association linked ON linked.version_id=filtered.id WHERE filtered.skill_id=sk.id AND linked.tag_id=ANY(%s::uuid[]))=%s", s, s, bind(unique), bind(len(unique))))
 	}
 	access, err := foldervisibility.Resolve(ctx, r.pool, s)
 	if err != nil {
@@ -853,7 +853,7 @@ func replaceVersionTags(ctx context.Context, tx pgx.Tx, schema string, versionID
 		}
 		seen[tagName] = true
 
-		var tagID int
+		var tagID objectids.ObjectID
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name

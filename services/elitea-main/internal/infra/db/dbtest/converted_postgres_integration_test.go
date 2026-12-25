@@ -177,8 +177,8 @@ func TestSeedHelpersReturnTypedIDs(t *testing.T) {
 	chat := db.SeedChat(t, other, ChatSeed{Name: "c"})
 	configuration := db.SeedConfiguration(t, DefaultProject, ConfigurationSeed{})
 	user := db.SeedUser(t, "seed@example.com", "Seed")
-	if !toolkit.Valid() || !skill.ID.Valid() || !skill.VersionID.Valid() || !chat.Valid() || configuration.ID == 0 || !configuration.UUID.Valid() || !user.Valid() || user == DefaultUserID {
-		t.Fatalf("seed results: %s %+v %s %+v %s", toolkit, skill, chat, configuration, user)
+	if !toolkit.Valid() || !skill.ID.Valid() || !skill.VersionID.Valid() || !chat.Valid() || !configuration.Valid() || !user.Valid() || user == DefaultUserID {
+		t.Fatalf("seed results: %s %+v %s %s %s", toolkit, skill, chat, configuration, user)
 	}
 	var n int
 	if err := db.Pool.QueryRow(context.Background(), `

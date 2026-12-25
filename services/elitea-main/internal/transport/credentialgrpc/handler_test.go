@@ -374,9 +374,9 @@ func TestTheHandlerResolvesWhatTheStoredRowNames(t *testing.T) {
 
 func TestRefusalCodes(t *testing.T) {
 	f := newFixture(t)
-	f.rows.rows[rowKey{callerProject, "8"}] = CredentialRow{ConfigurationID: "8", Data: []byte(`{"api_key":"{{secret.absent}}"}`)}
-	f.rows.rows[rowKey{callerProject, "9"}] = CredentialRow{ConfigurationID: "9", Data: []byte(`{"api_key":"sk-literal"}`)}
-	got := f.resolve(t, ref(callerProject, "12"), ref(callerProject, "8"), ref(callerProject, "9"))
+	f.rows.rows[rowKey{callerProject, "00000000-0000-0000-0000-000000000008"}] = CredentialRow{ConfigurationID: "00000000-0000-0000-0000-000000000008", Data: []byte(`{"api_key":"{{secret.absent}}"}`)}
+	f.rows.rows[rowKey{callerProject, "00000000-0000-0000-0000-000000000009"}] = CredentialRow{ConfigurationID: "00000000-0000-0000-0000-000000000009", Data: []byte(`{"api_key":"sk-literal"}`)}
+	got := f.resolve(t, ref(callerProject, "00000000-0000-0000-0000-000000000012"), ref(callerProject, "00000000-0000-0000-0000-000000000008"), ref(callerProject, "00000000-0000-0000-0000-000000000009"))
 	if got[0].GetRefusal() != refusalNotFound {
 		t.Errorf("absent row = %v", got[0])
 	}
@@ -515,7 +515,7 @@ func equalLoads(got, want []objectids.ProjectID) bool {
 // The counter is labelled by outcome only: no project, row or field value.
 func TestTheCounterCarriesTheOutcomeOnly(t *testing.T) {
 	f := newFixture(t)
-	f.resolve(t, ref(callerProject, rowOwn), ref(otherProject, rowOther), ref(callerProject, "12"))
+	f.resolve(t, ref(callerProject, rowOwn), ref(otherProject, rowOther), ref(callerProject, "00000000-0000-0000-0000-000000000012"))
 	_, _ = f.server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
 		Grant: "forged", Credentials: []*gatewayv1.ProviderCredentialRef{ref(callerProject, rowOwn)},
 	})

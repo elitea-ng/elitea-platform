@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -33,7 +32,7 @@ func NewEvalDimensionsRepo(pool *pgxpool.Pool) *EvalDimensionsRepo {
 // step.
 const dimensionColumns = `
 	id::text,
-	COALESCE(uuid::text, ''),
+	id::text,
 	name,
 	COALESCE(description, ''),
 	tier,
@@ -112,7 +111,7 @@ func (r *EvalDimensionsRepo) List(
 		WHERE tier = $1
 		   OR ($2::boolean AND tier = $3)
 		   OR (tier = $4 AND application_id IS NOT NULL AND application_id = $5::uuid)
-		ORDER BY name ASC, id ASC`, dimensionColumns, s)
+		ORDER BY name ASC, created_at ASC, id ASC`, dimensionColumns, s)
 
 	rows, err := r.pool.Query(ctx, q,
 		evaluation.TierProject,
@@ -212,9 +211,9 @@ func (r *EvalDimensionsRepo) Update(
 	if err != nil {
 		return evaluation.Dimension{}, err
 	}
-	id, err := strconv.Atoi(dimensionID)
+	id, err := parseEvalID(dimensionID, "dimension")
 	if err != nil {
-		return evaluation.Dimension{}, apierr.BadRequest("dimension id must be an integer")
+		return evaluation.Dimension{}, err
 	}
 
 	var updated evaluation.Dimension
@@ -293,9 +292,9 @@ func (r *EvalDimensionsRepo) Delete(ctx context.Context, projectID, dimensionID 
 	if err != nil {
 		return err
 	}
-	id, err := strconv.Atoi(dimensionID)
+	id, err := parseEvalID(dimensionID, "dimension")
 	if err != nil {
-		return apierr.BadRequest("dimension id must be an integer")
+		return err
 	}
 
 	tag, err := r.pool.Exec(ctx, fmt.Sprintf(

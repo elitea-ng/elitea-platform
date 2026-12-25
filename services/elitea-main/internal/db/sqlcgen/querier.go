@@ -173,7 +173,7 @@ type Querier interface {
 	DeleteArtifactObjects(ctx context.Context, arg DeleteArtifactObjectsParams) (int64, error)
 	DeleteAttachmentChunks(ctx context.Context, arg DeleteAttachmentChunksParams) (int64, error)
 	DeleteCurrentAgentProvisionalText(ctx context.Context, arg DeleteCurrentAgentProvisionalTextParams) error
-	DeleteCurrentConfiguration(ctx context.Context, arg DeleteCurrentConfigurationParams) (int32, error)
+	DeleteCurrentConfiguration(ctx context.Context, arg DeleteCurrentConfigurationParams) (objectids.ConfigurationID, error)
 	DeleteCurrentNotification(ctx context.Context, arg DeleteCurrentNotificationParams) (int64, error)
 	DeletePATByID(ctx context.Context, id objectids.TokenID) (int64, error)
 	// Reclaims chunk rows for a chunked upload that was abandoned before its
@@ -297,8 +297,8 @@ type Querier interface {
 	// visible. A no_access override hides both toolkit and MCP folder item kinds.
 	GetCurrentMCPToolkitVisibleToActor(ctx context.Context, arg GetCurrentMCPToolkitVisibleToActorParams) (EliteaTool, error)
 	// Raw data is intentional: the Go adapter performs type-safe, redacted
-	// decoding before applying section-specific response shaping. ID order gives
-	// duplicate candidates a deterministic baseline order.
+	// decoding before applying section-specific response shaping. The order of
+	// creation gives duplicate candidates a deterministic baseline order.
 	GetCurrentModelCatalogBounds(ctx context.Context, arg GetCurrentModelCatalogBoundsParams) (GetCurrentModelCatalogBoundsRow, error)
 	GetCurrentNotification(ctx context.Context, arg GetCurrentNotificationParams) (GetCurrentNotificationRow, error)
 	GetCurrentTenantSchema(ctx context.Context) (string, error)

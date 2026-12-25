@@ -240,8 +240,8 @@ VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, NULLIF($6, ''), $
 
 // ConfigurationSeed describes a configuration row of a project.
 type ConfigurationSeed struct {
-	// UUID is the uuid of the row; zero lets the database choose one.
-	UUID objectids.ObjectID
+	// ID is the id of the row; zero lets the database choose one.
+	ID objectids.ConfigurationID
 	// Title is the unique title ("configuration" by default), Type "x", Section
 	// "credentials". Label is shown to people (empty: none).
 	Title, Type, Section, Label string
@@ -251,15 +251,8 @@ type ConfigurationSeed struct {
 	AuthorID objectids.UserID
 }
 
-// Configuration is a seeded configuration. Its id stays a number; the uuid is
-// what pins name.
-type Configuration struct {
-	ID   int64
-	UUID objectids.ObjectID
-}
-
 // SeedConfiguration adds a configuration to a project.
-func (d *Database) SeedConfiguration(t testing.TB, project objectids.ProjectID, seed ConfigurationSeed) Configuration {
+func (d *Database) SeedConfiguration(t testing.TB, project objectids.ProjectID, seed ConfigurationSeed) objectids.ConfigurationID {
 	t.Helper()
 	for field, value := range map[*string]string{&seed.Title: "configuration", &seed.Type: "x", &seed.Section: "credentials"} {
 		if *field == "" {
@@ -274,12 +267,12 @@ func (d *Database) SeedConfiguration(t testing.TB, project objectids.ProjectID, 
 	}
 	ctx, cancel := seedContext()
 	defer cancel()
-	var configuration Configuration
+	var id objectids.ConfigurationID
 	if err := d.Pool.QueryRow(ctx, fmt.Sprintf(
-		`INSERT INTO %s.configuration (uuid, project_id, elitea_title, type, section, data, shared, author_id, label, created_at)
-VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), (now() AT TIME ZONE 'utc')) RETURNING id, uuid`, d.Schema(project)),
-		optional(seed.UUID), project, seed.Title, seed.Type, seed.Section, seed.Data, seed.Shared, seed.AuthorID, seed.Label).Scan(&configuration.ID, &configuration.UUID); err != nil {
+		`INSERT INTO %s.configuration (id, project_id, elitea_title, type, section, data, shared, author_id, label, created_at)
+VALUES (COALESCE($1::uuid, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, NULLIF($9, ''), (now() AT TIME ZONE 'utc')) RETURNING id`, d.Schema(project)),
+		optional(seed.ID), project, seed.Title, seed.Type, seed.Section, seed.Data, seed.Shared, seed.AuthorID, seed.Label).Scan(&id); err != nil {
 		t.Fatalf("dbtest: seed configuration %s: %v", seed.Title, err)
 	}
-	return configuration
+	return id
 }

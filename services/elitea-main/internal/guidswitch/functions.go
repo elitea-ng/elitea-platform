@@ -54,6 +54,7 @@ var functionRewrites = map[string][]rewrite{
 	"p_*.agent_memory_vector_journal": {
 		{`'^p_[1-9][0-9]{0,8}$'`, guidSchemaPattern},
 		{`v_project bigint;`, `v_project uuid;`},
+		{`v_entry bigint;`, `v_entry uuid;`},
 		{`v_agent bigint;`, `v_agent uuid;`},
 		{`substr(TG_TABLE_SCHEMA, 3)::bigint`, `substr(TG_TABLE_SCHEMA, 3)::uuid`},
 	},

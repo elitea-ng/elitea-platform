@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
-	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -24,7 +22,7 @@ func (h *Handler) MicrosoftLoginCredentials() microsoftlogin.Credentials {
 
 type microsoftLoginCredentials struct{ handler *Handler }
 
-// Load reads the credential by its uuid in the project's schema. A credential of
+// Load reads the credential by its id in the project's schema. A credential of
 // another project names no row in this schema, so it is not found.
 func (c microsoftLoginCredentials) Load(ctx context.Context, projectID objectids.ProjectID, credentialID string) (microsoftlogin.Credential, error) {
 	h := c.handler
@@ -32,16 +30,15 @@ func (c microsoftLoginCredentials) Load(ctx context.Context, projectID objectids
 	if err != nil {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}
-	// Only the uuid addresses a credential here; a numeric id would also match the
-	// serial column, which no client of this flow holds.
-	if _, numeric := strconv.Atoi(credentialID); numeric == nil {
+	id, ok := objectids.Param[objectids.ConfigurationID](credentialID)
+	if !ok {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}
-	row, found, err := h.loadStoredConfigurationRow(ctx, schema, credentialID)
+	row, found, err := h.loadStoredConfigurationRow(ctx, schema, id)
 	if err != nil {
 		return microsoftlogin.Credential{}, err
 	}
-	if !found || !strings.EqualFold(row.uuid, credentialID) {
+	if !found {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}
 	if _, known := microsoftauth.For(row.configType); !known {
@@ -50,8 +47,8 @@ func (c microsoftLoginCredentials) Load(ctx context.Context, projectID objectids
 	if h.storedResolver == nil {
 		return microsoftlogin.Credential{}, errors.New("the stored credential resolver is not composed")
 	}
-	resolution, ok := storedResolutionFor(projectID.String(), row)
-	if !ok {
+	resolution, resolvable := storedResolutionFor(projectID.String(), row)
+	if !resolvable {
 		return microsoftlogin.Credential{}, microsoftlogin.ErrCredentialNotFound
 	}
 	resolved, err := h.storedResolver.ResolveStoredConfiguration(ctx, resolution)
@@ -60,5 +57,5 @@ func (c microsoftLoginCredentials) Load(ctx context.Context, projectID objectids
 		slog.WarnContext(ctx, "microsoft login: the credential did not resolve", "type", row.configType, "project_id", projectID)
 		return microsoftlogin.Credential{}, errors.New("the credential did not resolve")
 	}
-	return microsoftlogin.Credential{ID: row.uuid, Type: row.configType, Data: resolved}, nil
+	return microsoftlogin.Credential{ID: row.id.String(), Type: row.configType, Data: resolved}, nil
 }

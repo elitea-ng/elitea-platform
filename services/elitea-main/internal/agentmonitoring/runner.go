@@ -108,7 +108,7 @@ type RunRequest struct {
 	// is not made if a newer one exists when it is about to start, so two
 	// servers that both found the agent due make one run between them. Nil for
 	// a person's start.
-	AfterRunID *int64
+	AfterRunID *objectids.ObjectID
 }
 
 // ReaderSession is a tenant-bound reader for one read.
@@ -132,9 +132,9 @@ type RunStore interface {
 	// agent already has a running run.
 	StartRun(ctx context.Context, run NewRun) (StartedRun, error)
 	// AddResults records the masked results of a batch.
-	AddResults(ctx context.Context, projectID objectids.ProjectID, runID int64, results []TurnResult) error
+	AddResults(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, results []TurnResult) error
 	// FinishRun records the end of the run.
-	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end RunEnd) error
+	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, end RunEnd) error
 	// SetReason records why an agent was not evaluated, or clears the reason
 	// when it is "".
 	SetReason(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, reason string) error
@@ -162,12 +162,12 @@ type NewRun struct {
 	// room than this left is spent (ErrDailyCap), not a run of too few turns.
 	Min int
 	// AfterRunID is RunRequest.AfterRunID.
-	AfterRunID *int64
+	AfterRunID *objectids.ObjectID
 }
 
 // StartedRun is a run that has started: its id, and the turns it may judge.
 type StartedRun struct {
-	ID       int64
+	ID       objectids.ObjectID
 	Reserved int
 }
 
@@ -215,7 +215,7 @@ type Result struct {
 	// why (A1.6).
 	Fallback       string
 	FallbackReason string
-	RunID          int64
+	RunID          objectids.ObjectID
 	Status         string
 	Outcome        string
 	Judged         int
@@ -376,7 +376,7 @@ func (r *Runner) Run(ctx context.Context, req RunRequest) (Result, error) {
 }
 
 // scoreTurns judges the turns in batches and ends the run.
-func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, turns []Turn, counts Counts) (Result, error) {
+func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID objectids.ObjectID, turns []Turn, counts Counts) (Result, error) {
 	sums := make([]float64, len(req.Dimensions))
 	n := make([]int, len(req.Dimensions))
 	judged, guardrail := 0, 0
@@ -467,7 +467,7 @@ func (r *Runner) scoreTurns(ctx context.Context, req RunRequest, runID int64, tu
 
 // endRun records the end of a run that read nothing (or stopped early) and
 // reports it.
-func (r *Runner) endRun(ctx context.Context, req RunRequest, runID int64, end RunEnd) (Result, error) {
+func (r *Runner) endRun(ctx context.Context, req RunRequest, runID objectids.ObjectID, end RunEnd) (Result, error) {
 	fin, cancel := finishContext(ctx)
 	defer cancel()
 	if err := r.store.FinishRun(fin, req.ProjectID, runID, end); err != nil {

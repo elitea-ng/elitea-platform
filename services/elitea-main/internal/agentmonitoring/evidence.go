@@ -14,7 +14,7 @@ import (
 // content (ADR-0040 A1.7).
 type RunReadEvent struct {
 	ProjectID objectids.ProjectID
-	RunID     int64
+	RunID     objectids.ObjectID
 	Actor     objectids.UserID
 	ConsentID int64
 	Mode      string
@@ -23,7 +23,7 @@ type RunReadEvent struct {
 // TurnViewEvent is what the audit of a person opening a cited turn names.
 type TurnViewEvent struct {
 	ProjectID        objectids.ProjectID
-	RunID            int64
+	RunID            objectids.ObjectID
 	Viewer           objectids.UserID
 	ConversationUUID string
 }

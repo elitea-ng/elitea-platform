@@ -17,8 +17,8 @@ import (
 
 func buildValidDBActionSnapshot() dbaction.FrozenSnapshot {
 	rule := dbaction.Rule{
-		ID: 5, ProjectID: objectids.ProjectIDFromTestNumber(1), Revision: 1, Name: "warehouse.read",
-		ConfigurationID: 12, Dialect: dbaction.DialectPostgres, DatabaseName: "analytics",
+		ID: objectids.ObjectIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(1), Revision: 1, Name: "warehouse.read",
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(12), Dialect: dbaction.DialectPostgres, DatabaseName: "analytics",
 		Mode: dbaction.ModeRead, Enabled: true,
 	}
 	rule.Normalize()

@@ -15,7 +15,7 @@ import (
 func humanLibraryDimension() Dimension {
 	target := 4.0
 	return Dimension{
-		ID: "7", Name: "Tone", AllowedEngines: []string{EngineHuman},
+		ID: oid(7), Name: "Tone", AllowedEngines: []string{EngineHuman},
 		ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5,
 		Polarity: PolarityHigherBetter, DefaultWeight: 1,
 		DefaultTarget: &target, DefaultTargetOperator: ">=",
@@ -26,11 +26,11 @@ func humanLibraryDimension() Dimension {
 func humanRun() (*fakeRunRepo, Run) {
 	repo, run := twoCaseRun()
 	run.Snapshot.Dimensions = map[string]SnapshotDimension{
-		"7": {Name: "Tone", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter},
+		oid(7): {Name: "Tone", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter},
 	}
 	target := 4.0
 	run.Snapshot.Bindings = []SnapshotBinding{{
-		DimensionID: "7", Engine: EngineHuman, Weight: 1, Target: &target, TargetOperator: ">=",
+		DimensionID: oid(7), Engine: EngineHuman, Weight: 1, Target: &target, TargetOperator: ">=",
 	}}
 	repo.seedRun(run)
 	return repo, run
@@ -46,7 +46,7 @@ func TestRunStartBindsAHumanOnlyDimensionToTheHumanEngine(t *testing.T) {
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{humanLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["7"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000007"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -88,12 +88,12 @@ func TestOrchestratorLeavesAHumanBindingPending(t *testing.T) {
 	judge := &scriptedJudge{}
 	completer := &stubCompleter{answer: "an answer"}
 	NewOrchestrator(repo, judge, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if judge.calls != 0 {
 		t.Errorf("the judge was called %d times for a human dimension", judge.calls)
 	}
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s), want finished", run.Status, run.Error)
 	}
@@ -121,11 +121,11 @@ func TestResumedRunDoesNotRescoreAPendingHumanCase(t *testing.T) {
 
 	repo, _ := humanRun()
 	repo.results = map[string]RunResult{
-		"1/11/7": {RunID: "1", DatasetCaseID: "11", DimensionID: "7", Status: ResultStatusPendingHuman},
+		oid(1) + "/" + oid(11) + "/" + oid(7): {RunID: oid(1), DatasetCaseID: oid(11), DimensionID: oid(7), Status: ResultStatusPendingHuman},
 	}
 	completer := &stubCompleter{answer: "an answer"}
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if len(completer.requests) != 1 {
 		t.Errorf("the agent was called %d times, want once (case 12 only)", len(completer.requests))
@@ -136,7 +136,7 @@ func TestPrepareHumanScore(t *testing.T) {
 	t.Parallel()
 
 	_, run := humanRun()
-	good := HumanScoreInput{DatasetCaseID: "11", DimensionID: "7", Score: 4, Note: "  warm  "}
+	good := HumanScoreInput{DatasetCaseID: oid(11), DimensionID: oid(7), Score: 4, Note: "  warm  "}
 	write, err := PrepareHumanScore(run, good)
 	if err != nil {
 		t.Fatalf("a valid score was refused: %v", err)
@@ -147,12 +147,12 @@ func TestPrepareHumanScore(t *testing.T) {
 	}
 
 	cases := map[string]HumanScoreInput{
-		"above the scale":       {DatasetCaseID: "11", DimensionID: "7", Score: 6},
-		"below the scale":       {DatasetCaseID: "11", DimensionID: "7", Score: 0},
-		"a case not in the run": {DatasetCaseID: "99", DimensionID: "7", Score: 3},
-		"a dimension not in it": {DatasetCaseID: "11", DimensionID: "8", Score: 3},
-		"no case":               {DimensionID: "7", Score: 3},
-		"note too long":         {DatasetCaseID: "11", DimensionID: "7", Score: 3, Note: strings.Repeat("x", MaxHumanNoteLength+1)},
+		"above the scale":       {DatasetCaseID: oid(11), DimensionID: oid(7), Score: 6},
+		"below the scale":       {DatasetCaseID: oid(11), DimensionID: oid(7), Score: 0},
+		"a case not in the run": {DatasetCaseID: oid(99), DimensionID: oid(7), Score: 3},
+		"a dimension not in it": {DatasetCaseID: oid(11), DimensionID: oid(8), Score: 3},
+		"no case":               {DimensionID: oid(7), Score: 3},
+		"note too long":         {DatasetCaseID: oid(11), DimensionID: oid(7), Score: 3, Note: strings.Repeat("x", MaxHumanNoteLength+1)},
 	}
 	for name, input := range cases {
 		if _, err := PrepareHumanScore(run, input); err == nil {
@@ -162,7 +162,7 @@ func TestPrepareHumanScore(t *testing.T) {
 
 	// An AI-scored dimension is not scored by a person.
 	_, aiRun := twoCaseRun()
-	if _, err := PrepareHumanScore(aiRun, HumanScoreInput{DatasetCaseID: "11", DimensionID: "3", Score: 3}); err == nil ||
+	if _, err := PrepareHumanScore(aiRun, HumanScoreInput{DatasetCaseID: oid(11), DimensionID: oid(3), Score: 3}); err == nil ||
 		!strings.Contains(err.Error(), "not by a human") {
 		t.Errorf("ai binding: %v", err)
 	}
@@ -172,14 +172,14 @@ func TestPrepareHumanScoreBinaryAcceptsZeroAndOneOnly(t *testing.T) {
 	t.Parallel()
 
 	_, run := humanRun()
-	run.Snapshot.Dimensions["7"] = SnapshotDimension{Name: "Safe", ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter}
+	run.Snapshot.Dimensions[oid(7)] = SnapshotDimension{Name: "Safe", ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter}
 	run.Snapshot.Bindings[0].Target = nil
 	for _, score := range []float64{0, 1} {
-		if _, err := PrepareHumanScore(run, HumanScoreInput{DatasetCaseID: "11", DimensionID: "7", Score: score}); err != nil {
+		if _, err := PrepareHumanScore(run, HumanScoreInput{DatasetCaseID: oid(11), DimensionID: oid(7), Score: score}); err != nil {
 			t.Errorf("%v refused: %v", score, err)
 		}
 	}
-	if _, err := PrepareHumanScore(run, HumanScoreInput{DatasetCaseID: "11", DimensionID: "7", Score: 0.5}); err == nil {
+	if _, err := PrepareHumanScore(run, HumanScoreInput{DatasetCaseID: oid(11), DimensionID: oid(7), Score: 0.5}); err == nil {
 		t.Error("0.5 accepted on a binary dimension")
 	}
 }
@@ -218,12 +218,12 @@ func TestHumanScoreCreateStoresTheNormalisedScoreAgainstTheSnapshot(t *testing.T
 	repo, _ := humanRun()
 	headline := 75.0
 	scores := &fakeHumanScores{recorded: HumanScoreRecorded{
-		Score: HumanScore{ID: "1", NativeScore: 4}, HeadlineScore: &headline,
+		Score: HumanScore{ID: oid(1), NativeScore: 4}, HeadlineScore: &headline,
 	}}
 	router := humanRouter(repo, scores)
 
-	response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1",
-		`{"dataset_case_id":"11","dimension_id":"7","score":4,"note":"warm"}`)
+	response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001",
+		`{"dataset_case_id":"00000000-0000-0000-0000-000000000011","dimension_id":"00000000-0000-0000-0000-000000000007","score":4,"note":"warm"}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("code = %d: %s", response.Code, response.Body.String())
 	}
@@ -231,7 +231,7 @@ func TestHumanScoreCreateStoresTheNormalisedScoreAgainstTheSnapshot(t *testing.T
 		t.Fatalf("repository got %d writes", len(scores.written))
 	}
 	write := scores.written[0]
-	if write.RunID != "1" || write.NormalizedScore != 75 || write.Note != "warm" || write.TargetMet == nil || !*write.TargetMet {
+	if write.RunID != oid(1) || write.NormalizedScore != 75 || write.Note != "warm" || write.TargetMet == nil || !*write.TargetMet {
 		t.Errorf("write = %+v", write)
 	}
 	var body HumanScoreRecorded
@@ -251,16 +251,16 @@ func TestHumanScoreCreateRefusesWhatTheSnapshotRefuses(t *testing.T) {
 	router := humanRouter(repo, scores)
 
 	for name, body := range map[string]string{
-		"out of scale":  `{"dataset_case_id":"11","dimension_id":"7","score":9}`,
-		"unknown field": `{"dataset_case_id":"11","dimension_id":"7","score":3,"rating":1}`,
-		"wrong case":    `{"dataset_case_id":"77","dimension_id":"7","score":3}`,
+		"out of scale":  `{"dataset_case_id":"00000000-0000-0000-0000-000000000011","dimension_id":"00000000-0000-0000-0000-000000000007","score":9}`,
+		"unknown field": `{"dataset_case_id":"00000000-0000-0000-0000-000000000011","dimension_id":"00000000-0000-0000-0000-000000000007","score":3,"rating":1}`,
+		"wrong case":    `{"dataset_case_id":"00000000-0000-0000-0000-000000000077","dimension_id":"00000000-0000-0000-0000-000000000007","score":3}`,
 	} {
-		if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1", body); response.Code != http.StatusBadRequest {
+		if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", body); response.Code != http.StatusBadRequest {
 			t.Errorf("%s: code = %d, want 400: %s", name, response.Code, response.Body.String())
 		}
 	}
-	if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/404",
-		`{"dataset_case_id":"11","dimension_id":"7","score":3}`); response.Code == http.StatusCreated {
+	if response := call(t, router, http.MethodPost, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000404",
+		`{"dataset_case_id":"00000000-0000-0000-0000-000000000011","dimension_id":"00000000-0000-0000-0000-000000000007","score":3}`); response.Code == http.StatusCreated {
 		t.Errorf("a score was recorded against a run that does not exist")
 	}
 	if len(scores.written) != 0 {
@@ -272,8 +272,8 @@ func TestHumanScoreListAnswersRowsEnvelope(t *testing.T) {
 	t.Parallel()
 
 	repo, _ := humanRun()
-	scores := &fakeHumanScores{stored: []HumanScore{{ID: "1", Note: "first"}, {ID: "2", Note: "second"}}}
-	response := call(t, humanRouter(repo, scores), http.MethodGet, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
+	scores := &fakeHumanScores{stored: []HumanScore{{ID: oid(1), Note: "first"}, {ID: oid(2), Note: "second"}}}
+	response := call(t, humanRouter(repo, scores), http.MethodGet, "/eval_human_scores/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusOK {
 		t.Fatalf("code = %d", response.Code)
 	}
@@ -304,21 +304,21 @@ func TestResumedPartlyFinishedCaseKeepsAReviewersScore(t *testing.T) {
 	t.Parallel()
 
 	repo, run := humanRun()
-	run.Snapshot.Dimensions["3"] = SnapshotDimension{Name: "Helpfulness", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter}
-	run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: "3", Engine: EngineAI, Weight: 1})
+	run.Snapshot.Dimensions[oid(3)] = SnapshotDimension{Name: "Helpfulness", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter}
+	run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: oid(3), Engine: EngineAI, Weight: 1})
 	repo.seedRun(run)
 	native, normalized := 4.0, 75.0
 	repo.results = map[string]RunResult{
 		// Case 11: the human dimension was scored by a reviewer; the AI one is not stored yet.
-		"1/11/7": {RunID: "1", DatasetCaseID: "11", DimensionID: "7", Status: ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
+		oid(1) + "/" + oid(11) + "/" + oid(7): {RunID: oid(1), DatasetCaseID: oid(11), DimensionID: oid(7), Status: ResultStatusOK, NativeScore: &native, NormalizedScore: &normalized,
 			Verdict: map[string]any{"scored_by": "human"}},
 	}
 	judge := &scriptedJudge{}
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "an answer"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID == "11" && result.DimensionID == "7" &&
+		if result.DatasetCaseID == oid(11) && result.DimensionID == oid(7) &&
 			(result.Status != ResultStatusOK || result.NativeScore == nil || *result.NativeScore != 4) {
 			t.Fatalf("the reviewer's score was overwritten: %+v", result)
 		}

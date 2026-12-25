@@ -1,5 +1,5 @@
 // Package vectorguids moves the points of the vector store to the GUID keys of
-// ADR-0068, with their vectors. Nothing is embedded again.
+// ADR-0068, with their vectors. Only the memory of agents is embedded again.
 //
 // # What changes in a point
 //
@@ -14,7 +14,8 @@
 //	               registry's index id, which holds no number)
 //	deepwiki       copied under UUIDv5("<project guid>/<wiki id>")
 //	inventory      copied under UUIDv5("<project guid>/<toolkit guid>")
-//	agent_memory   copied under UUIDv5("<project guid>/<agent guid>")
+//	agent_memory   not moved: the id of the entry is part of its key and becomes a
+//	               GUID, so the conversion queues the entries to be embedded again
 //	memory         copied under the v5 hash of the toolkit GUID and its label
 //
 // A point of personal memory also holds its person's number, in the owner

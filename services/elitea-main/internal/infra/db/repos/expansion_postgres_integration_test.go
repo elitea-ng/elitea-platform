@@ -139,8 +139,8 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 
 CREATE SCHEMA p_00000000000000000000000000000007;
 CREATE TABLE p_00000000000000000000000000000007.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
     project_id UUID NOT NULL,
     label VARCHAR,
     elitea_title VARCHAR NOT NULL UNIQUE,
@@ -157,7 +157,7 @@ CREATE TABLE p_00000000000000000000000000000007.configuration (
     updated_at TIMESTAMP
 );
 INSERT INTO p_00000000000000000000000000000007.configuration (
-    uuid, project_id, elitea_title, type, section, data, meta, shared,
+    id, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES (
     '00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000007', 'github_exact',
@@ -168,7 +168,7 @@ INSERT INTO p_00000000000000000000000000000007.configuration (
 CREATE SCHEMA p_00000000000000000000000000000041;
 CREATE TABLE p_00000000000000000000000000000041.configuration (LIKE p_00000000000000000000000000000007.configuration INCLUDING ALL);
 INSERT INTO p_00000000000000000000000000000041.configuration (
-    uuid, project_id, elitea_title, type, section, data, meta, shared,
+    id, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES
     ('00000000-0000-0000-0000-000000004101', '00000000-0000-0000-0000-000000000041', 'public_shared',

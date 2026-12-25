@@ -183,7 +183,7 @@ func (r *CurrentRuntimeEntityBuilderRepository) ReadRuntimeProjectContext(
 	tenantSchema := schema(projectID.String())
 	var data []byte
 	err := r.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT data FROM %s.configuration WHERE type = 'project_context' LIMIT 1`, tenantSchema,
+		`SELECT data FROM %s.configuration WHERE type = 'project_context' ORDER BY seq LIMIT 1`, tenantSchema,
 	)).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return storage.RuntimeProjectContextRecord{}, nil

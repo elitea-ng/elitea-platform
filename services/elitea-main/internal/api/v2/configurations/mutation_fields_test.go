@@ -85,34 +85,6 @@ func TestSectionForDerivesFromTheRegistryWhenTheBodyOmitsIt(t *testing.T) {
 	}
 }
 
-// POST returns both `id` and `uuid`; matching on `id` alone made every
-// detail/update/delete call carrying the uuid 404 (#131).
-func TestConfigurationIDColumnMatchesNumericIDsAndUUIDs(t *testing.T) {
-	cases := []struct {
-		configID string
-		want     string
-	}{
-		{configID: "22", want: "id"},
-		{configID: "0", want: "id"},
-		{configID: "-3", want: "id"},
-		{configID: "4df27bfc-d74f-4b29-a334-ae8341aaf895", want: "uuid::text"},
-		{configID: "", want: "uuid::text"},
-		{configID: "22abc", want: "uuid::text"},
-		// Outside the 32-bit id column: no row has it, so the route answers
-		// 404 instead of a PostgreSQL range error (500).
-		{configID: "2147483647", want: "id"},
-		{configID: "2147483648", want: "uuid::text"},
-		{configID: "99999999999", want: "uuid::text"},
-	}
-	for _, testCase := range cases {
-		t.Run(testCase.configID, func(t *testing.T) {
-			if got := configurationIDColumn(testCase.configID); got != testCase.want {
-				t.Errorf("configurationIDColumn(%q) = %q, want %q", testCase.configID, got, testCase.want)
-			}
-		})
-	}
-}
-
 // COALESCE($n, column) can only preserve a stored value if the parameter is
 // actually NULL; strVal's "" overwrote the column on every update.
 func TestNullableStrValPreservesOmittedColumns(t *testing.T) {

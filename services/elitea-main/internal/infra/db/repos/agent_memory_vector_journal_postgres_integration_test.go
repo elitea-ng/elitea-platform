@@ -38,14 +38,14 @@ func TestAgentMemoryVectorJournal_TheTriggerJournalsEveryChangeTheIndexCanSee(t 
 			project, application).Scan(&count))
 		return count
 	}
-	insert := func(kind, content, status string) int64 {
-		var id int64
+	insert := func(kind, content, status string) objectids.ObjectID {
+		var id objectids.ObjectID
 		require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, status).Scan(&id))
 		return id
 	}
-	generation := func(id int64) int64 {
+	generation := func(id objectids.ObjectID) int64 {
 		var value int64
 		require.NoError(t, pool.QueryRow(ctx,
 			`SELECT generation FROM centry.agent_memory_vector_journal WHERE project_id = $1 AND entry_id = $2`,
@@ -63,7 +63,7 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	require.Equal(t, 1, rowsFor())
 	jobs, err := journal.Claim(ctx, 1000, time.Minute)
 	require.NoError(t, err)
-	var mine []int64
+	var mine []objectids.ObjectID
 	for _, job := range jobs {
 		if job.ApplicationID == application {
 			require.Equal(t, project, job.ProjectID)
@@ -72,7 +72,7 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 			mine = append(mine, job.EntryID)
 		}
 	}
-	require.Equal(t, []int64{active}, mine)
+	require.Equal(t, []objectids.ObjectID{active}, mine)
 
 	// A claimed row is leased: a second claim does not take it again.
 	again, err := journal.Claim(ctx, 1000, time.Minute)
@@ -82,7 +82,7 @@ VALUES ($1, $2, $3, $4, 'agent') RETURNING id`, application, kind, content, stat
 	}
 
 	// The entry as the index must hold it.
-	entries, err := journal.Entries(ctx, project, []int64{active, pending})
+	entries, err := journal.Entries(ctx, project, []objectids.ObjectID{active, pending})
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 	require.Equal(t, "deploys run on friday", entries[active].Content)
@@ -122,7 +122,7 @@ SELECT last_error, next_attempt_at <= now() FROM centry.agent_memory_vector_jour
 	_, err = pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.agent_memory_entries SET status = 'archived' WHERE id = $1`, active)
 	require.NoError(t, err)
 	require.Equal(t, int64(3), generation(active))
-	entries, err = journal.Entries(ctx, project, []int64{active})
+	entries, err = journal.Entries(ctx, project, []objectids.ObjectID{active})
 	require.NoError(t, err)
 	require.Empty(t, entries, "an archived entry must not be embedded")
 	_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.agent_memory_entries WHERE id = $1`, active)
@@ -137,7 +137,7 @@ SELECT last_error, next_attempt_at <= now() FROM centry.agent_memory_vector_jour
 	// The insert wrote generation 1 and the delete reopened it.
 	require.Equal(t, int64(2), generation(first))
 	require.Equal(t, int64(2), generation(second))
-	entries, err = journal.Entries(ctx, project, []int64{first, second})
+	entries, err = journal.Entries(ctx, project, []objectids.ObjectID{first, second})
 	require.NoError(t, err)
 	require.Empty(t, entries, "a deleted entry is no entry")
 }
@@ -166,7 +166,7 @@ func TestAgentMemoryVectorJournal_ANewModelQueuesTheProjectsEntriesAgain(t *test
 	journal, err := NewAgentMemoryVectorJournal(pool)
 	require.NoError(t, err)
 
-	var id int64
+	var id objectids.ObjectID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, status, written_by_kind)
 VALUES ($1, 'fact', 'one', 'active', 'agent') RETURNING id`, application).Scan(&id))

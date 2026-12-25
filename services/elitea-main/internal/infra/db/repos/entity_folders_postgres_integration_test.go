@@ -180,14 +180,14 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	}
 	// An entity of another kind, a folder of another kind and a missing entity are all 404.
 	for name, err := range map[string]error{
-		"pipeline as agent":  move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
-		"agent as pipeline":  move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
-		"mcp as toolkit":     move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
-		"toolkit as mcp":     move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
-		"agent into skill":   move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
-		"missing entity":     move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
-		"missing folder":     move(entityfolders.KindSkill, entityTestOID(601), strPtr("9999")),
-		"non-numeric folder": move(entityfolders.KindSkill, entityTestOID(601), strPtr("abc")),
+		"pipeline as agent": move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
+		"agent as pipeline": move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
+		"mcp as toolkit":    move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
+		"toolkit as mcp":    move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
+		"agent into skill":  move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
+		"missing entity":    move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
+		"missing folder":    move(entityfolders.KindSkill, entityTestOID(601), strPtr("00000000-0000-0000-0000-000000009999")),
+		"folder of no GUID": move(entityfolders.KindSkill, entityTestOID(601), strPtr("1")),
 	} {
 		if apiStatus(err) != 404 {
 			t.Errorf("%s: status %d, err %v", name, apiStatus(err), err)
@@ -307,9 +307,11 @@ func TestApplicationsRepoPostgres_ListFiltersByProjectFolder(t *testing.T) {
 	if total, names := list(applications.ListRequest{AgentsType: "classic"}); total != 3 {
 		t.Fatalf("no folder filter: %d %v", total, names)
 	}
-	_, err = apps.List(ctx, applications.ListRequest{ProjectID: entityTestProject, FolderID: "1; DROP TABLE x"})
-	if apiStatus(err) != 400 {
-		t.Fatalf("bad folder id: status %d err %v", apiStatus(err), err)
+	// A text that is not a GUID names no folder.
+	for _, folder := range []string{"1", "1; DROP TABLE x"} {
+		if total, names := list(applications.ListRequest{FolderID: folder}); total != 0 {
+			t.Fatalf("folder %q: %d %v", folder, total, names)
+		}
 	}
 }
 

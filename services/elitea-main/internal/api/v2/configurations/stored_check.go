@@ -51,9 +51,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"sync"
 
 	"github.com/go-chi/chi/v5"
@@ -131,8 +129,7 @@ const storedConnectionCheckUnavailableMessage = "Connection checking is not avai
 // storedConfigurationRow is the part of a configuration row a stored check
 // reads. It deliberately holds no status column: this file writes none.
 type storedConfigurationRow struct {
-	id         int
-	uuid       string
+	id         objectids.ConfigurationID
 	configType string
 	data       map[string]any
 	authorID   *objectids.UserID
@@ -149,7 +146,7 @@ type storedConfigurationRow struct {
 // project simply is not in the table this statement reads.
 func (h *Handler) CheckStoredConnection(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	configID := chi.URLParam(r, "configID")
+	configID := configurationPathID(r)
 	schema, schemaOK := tenantSchema(w, projectID)
 	if !schemaOK {
 		return
@@ -198,7 +195,7 @@ func storedConnectionCheckBody(result ConnectionCheckResult) map[string]any {
 
 // storedConnectionCheckBatchRequest is the batch body. The web app sends the
 // ids of the rows currently on screen, so the field is a list of the same
-// `{configID}` values the single route takes: an integer id or a uuid.
+// `{configID}` values the single route takes.
 type storedConnectionCheckBatchRequest struct {
 	ConfigurationIDs []any `json:"configuration_ids"`
 }
@@ -279,7 +276,7 @@ func (h *Handler) checkStoredBatchItem(
 	ctx context.Context,
 	projectID string,
 	requested any,
-	rows map[string]storedConfigurationRow,
+	rows map[objectids.ConfigurationID]storedConfigurationRow,
 ) map[string]any {
 	key, ok := storedConfigurationRowKey(requested)
 	if !ok {
@@ -401,20 +398,20 @@ func (h *Handler) checkStoredRow(
 func (h *Handler) loadStoredConfigurationRow(
 	ctx context.Context,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (storedConfigurationRow, bool, error) {
 	if h.pool == nil {
 		return storedConfigurationRow{}, false, errConfigurationStoreUnavailable
 	}
 	query := fmt.Sprintf(
-		`SELECT id, COALESCE(uuid::text, ''), type, data, author_id
-		 FROM %s.configuration WHERE %s = $1`,
-		schema, configurationIDColumn(configID))
+		`SELECT id, type, data, author_id
+		 FROM %s.configuration WHERE id = $1`,
+		schema)
 
 	var row storedConfigurationRow
 	var data []byte
 	if err := h.pool.QueryRow(ctx, query, configID).Scan(
-		&row.id, &row.uuid, &row.configType, &data, &row.authorID,
+		&row.id, &row.configType, &data, &row.authorID,
 	); err != nil {
 		// A missing row and a failed statement are NOT the same answer. The
 		// first is a 404; the second must not read as one, or a saturated pool
@@ -434,13 +431,13 @@ func (h *Handler) loadStoredConfigurationRow(
 }
 
 // loadStoredConfigurationRows reads every requested row in one statement, and
-// keys them by BOTH forms a caller may address them with.
+// keys them by id.
 func (h *Handler) loadStoredConfigurationRows(
 	ctx context.Context,
 	schema string,
 	requested []any,
-) (map[string]storedConfigurationRow, error) {
-	rows := make(map[string]storedConfigurationRow, len(requested))
+) (map[objectids.ConfigurationID]storedConfigurationRow, error) {
+	rows := make(map[objectids.ConfigurationID]storedConfigurationRow, len(requested))
 	if len(requested) == 0 {
 		return rows, nil
 	}
@@ -448,36 +445,25 @@ func (h *Handler) loadStoredConfigurationRows(
 		return nil, errConfigurationStoreUnavailable
 	}
 
-	numeric := make([]int32, 0, len(requested))
-	textual := make([]string, 0, len(requested))
+	ids := make([]objectids.ConfigurationID, 0, len(requested))
 	for _, item := range requested {
-		key, ok := storedConfigurationRowKey(item)
-		if !ok {
-			continue
+		if id, ok := storedConfigurationRowKey(item); ok {
+			ids = append(ids, id)
 		}
-		if id, err := strconv.Atoi(key); err == nil {
-			if id <= 0 || id > math.MaxInt32 {
-				continue
-			}
-			numeric = append(numeric, int32(id))
-			continue
-		}
-		textual = append(textual, key)
 	}
-	if len(numeric) == 0 && len(textual) == 0 {
+	if len(ids) == 0 {
 		return rows, nil
 	}
 
-	// Both predicates compare TEXT or INTEGER against a bound array, so no
-	// caller value reaches the statement text — only the schema name does, and
+	// The predicate compares the id against a bound array, so no caller value reaches the statement text — only the schema name does, and
 	// tenantSchema quoted it with SQL rules (#543).
 	query := fmt.Sprintf(
-		`SELECT id, COALESCE(uuid::text, ''), type, data, author_id
+		`SELECT id, type, data, author_id
 		 FROM %s.configuration
-		 WHERE id = ANY($1::integer[]) OR uuid::text = ANY($2::text[])
-		 LIMIT $3`,
+		 WHERE id = ANY($1::uuid[])
+		 LIMIT $2`,
 		schema)
-	result, err := h.pool.Query(ctx, query, numeric, textual, maxBatchConnectionChecks)
+	result, err := h.pool.Query(ctx, query, ids, maxBatchConnectionChecks)
 	if err != nil {
 		return nil, err
 	}
@@ -486,7 +472,7 @@ func (h *Handler) loadStoredConfigurationRows(
 	for result.Next() {
 		var row storedConfigurationRow
 		var data []byte
-		if err := result.Scan(&row.id, &row.uuid, &row.configType, &data, &row.authorID); err != nil {
+		if err := result.Scan(&row.id, &row.configType, &data, &row.authorID); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(data, &row.data); err != nil {
@@ -495,10 +481,7 @@ func (h *Handler) loadStoredConfigurationRows(
 		if row.data == nil {
 			row.data = map[string]any{}
 		}
-		rows[strconv.Itoa(row.id)] = row
-		if row.uuid != "" {
-			rows[row.uuid] = row
-		}
+		rows[row.id] = row
 	}
 	// rows.Err() decides whether this is a complete answer. Without it a result
 	// set that failed part way through reads as "those rows do not exist", and
@@ -509,28 +492,15 @@ func (h *Handler) loadStoredConfigurationRows(
 	return rows, nil
 }
 
-// storedConfigurationRowKey renders one requested id as the string form the
-// row map is keyed by.
-//
-// The JSON body may carry either form the URL takes: an integer id or a uuid
-// string. A JSON number decodes as float64, so an integral one is rendered
-// without its ".0"; anything else — a fraction, a bool, an object — names no
-// row and is reported as not found rather than silently skipped.
-func storedConfigurationRowKey(requested any) (string, bool) {
-	switch value := requested.(type) {
-	case string:
-		if value == "" || len(value) > maxConfigurationFilterLength {
-			return "", false
-		}
-		return value, true
-	case float64:
-		if value <= 0 || value > math.MaxInt32 || math.Trunc(value) != value {
-			return "", false
-		}
-		return strconv.Itoa(int(value)), true
-	default:
-		return "", false
+// storedConfigurationRowKey reads one requested id. The JSON body carries the
+// GUID that the URL takes. Anything else (a number, a bool, an object, other
+// text) names no row and is reported as not found rather than silently skipped.
+func storedConfigurationRowKey(requested any) (objectids.ConfigurationID, bool) {
+	text, ok := requested.(string)
+	if !ok {
+		return objectids.ConfigurationID{}, false
 	}
+	return objectids.Param[objectids.ConfigurationID](text)
 }
 
 // checkStoredToolkitRow resolves a saved TOOLKIT credential and probes it.

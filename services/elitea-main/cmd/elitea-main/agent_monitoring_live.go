@@ -3,10 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -53,23 +50,14 @@ var _ monitoringSuites = (*repos.ScheduledEvaluations)(nil)
 var _ monitoringStarters = (*repos.MonitoringRunStore)(nil)
 var _ agentmonitoring.Evaluations = monitoringEvaluations{}
 
-// rowID narrows a user id to the int that the evaluation contract uses. The id
-// column behind it is a 32-bit integer, so a larger value names no row.
-func rowID(what string, id int64) (int, error) {
-	if id < 1 || id > math.MaxInt32 {
-		return 0, fmt.Errorf("agent monitoring: the %s id is out of range", what)
-	}
-	return int(id), nil
-}
-
 func (e monitoringEvaluations) Source(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, probes []string) (string, error) {
 	suites, err := e.suites.ListSuites(ctx, projectID, applicationID)
 	if err != nil {
 		return "", err
 	}
 	for _, suite := range suites {
-		if !suite.DatasetMissing && suite.DatasetID > 0 {
-			return strconv.FormatInt(suite.DatasetID, 10), nil
+		if !suite.DatasetMissing && suite.DatasetID.Valid() {
+			return suite.DatasetID.String(), nil
 		}
 	}
 	starters, err := e.runStore.ConversationStarters(ctx, projectID, versionID)
@@ -166,7 +154,7 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	input := v2evaluation.RunStartInput{
 		DatasetID: start.DatasetID, ApplicationID: &start.ApplicationID, ApplicationVersionID: &start.VersionID, DimensionIDs: ids,
 		TriggerType: v2evaluation.RunTriggerOfflineBatch, ExecutionMode: v2evaluation.ExecutionModePredictBlocking,
-		UUID: start.UUID,
+		UUID: start.EvalRunID.String(),
 	}
 	input.Normalize()
 	if err := input.Validate(); err != nil {
@@ -200,15 +188,15 @@ func (e monitoringEvaluations) Outcome(ctx context.Context, projectID objectids.
 	default:
 		return out, nil
 	}
-	sums, counts := map[int64]float64{}, map[int64]int{}
+	sums, counts := map[objectids.ObjectID]float64{}, map[objectids.ObjectID]int{}
 	for offset := 0; ; {
 		page, total, err := e.runs.ListResults(ctx, project, evalRunID, v2evaluation.ResultPage{Limit: 200, Offset: offset})
 		if err != nil {
 			return agentmonitoring.EvalOutcome{}, err
 		}
 		for _, result := range page {
-			id, err := strconv.ParseInt(result.DimensionID, 10, 64)
-			if err != nil || result.Status != v2evaluation.ResultStatusOK || result.NormalizedScore == nil {
+			id, ok := objectids.Param[objectids.ObjectID](result.DimensionID)
+			if !ok || result.Status != v2evaluation.ResultStatusOK || result.NormalizedScore == nil {
 				continue
 			}
 			sums[id] += *result.NormalizedScore
@@ -219,7 +207,7 @@ func (e monitoringEvaluations) Outcome(ctx context.Context, projectID objectids.
 			break
 		}
 	}
-	out.Means = make(map[int64]float64, len(sums))
+	out.Means = make(map[objectids.ObjectID]float64, len(sums))
 	for id, sum := range sums {
 		out.Means[id] = sum / float64(counts[id])
 	}

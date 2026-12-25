@@ -216,7 +216,7 @@ type storeStub struct{ requests []OverrideRequest }
 
 func (s *storeStub) GrantRunCapOverride(_ context.Context, request OverrideRequest) (OverrideGrant, error) {
 	s.requests = append(s.requests, request)
-	return OverrideGrant{ID: 1, Cap: "max_tool_calls"}, nil
+	return OverrideGrant{ID: objectids.ObjectIDFromTestNumber(1), Cap: "max_tool_calls"}, nil
 }
 
 func TestOverrideServiceValidatesAndStampsTheGate(t *testing.T) {

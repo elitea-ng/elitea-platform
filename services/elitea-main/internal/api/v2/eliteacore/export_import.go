@@ -701,7 +701,7 @@ func (h *Handler) exportedSkillVersionTags(
 		FROM %s.skill_version_tag_association AS association
 		JOIN %s.tags AS tag ON tag.id = association.tag_id
 		WHERE association.version_id = ANY($1)
-		ORDER BY association.version_id, tag.id`, schema, schema), versionIDs)
+		ORDER BY association.version_id, tag.seq`, schema, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("query the tags of the attached skills of %q: %w", schema, err)
 	}
@@ -871,7 +871,7 @@ func (h *Handler) importVersionTags(
 			dataJSON = encoded
 		}
 
-		var tagID int
+		var tagID objectids.ObjectID
 		var storedData string
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)

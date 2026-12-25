@@ -27,10 +27,10 @@ func TestASavedConfigurationKeepsItsValueWithItsAddress(t *testing.T) {
 		"data": map[string]any{"base_url": one, "access_token": "typed-value-1"},
 	})
 	var row struct {
-		ID   int            `json:"id"`
-		Data map[string]any `json:"data"`
+		ID   objectids.ConfigurationID `json:"id"`
+		Data map[string]any            `json:"data"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == 0 {
+	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == (objectids.ConfigurationID{}) {
 		t.Fatalf("create answered %d: %s", created.Code, created.Body)
 	}
 	var saved string
@@ -102,7 +102,7 @@ func TestAPlatformProviderKeepsItsKeyWithItsAddress(t *testing.T) {
 				}
 			}
 			before := storedProviderData(t, pool, id)
-			path := fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id)
+			path := fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id)
 			for name, body := range map[string]map[string]any{
 				"address":          {"data": map[string]any{"api_base": two}},
 				"address and type": {"type": "open_ai", "data": map[string]any{"api_base": two}},
@@ -163,7 +163,7 @@ func TestAPlatformProviderOfAnOlderReleaseMoves(t *testing.T) {
 			`UPDATE %s.configuration SET data = $2::jsonb WHERE id = $1`, schemaOf(storedCheckProject)), id, test.data); err != nil {
 			t.Fatal(err)
 		}
-		path := fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id)
+		path := fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id)
 		moved := map[string]any{"api_base": "https://two.example.test"}
 		answer := adminProviderDo(t, router, http.MethodPut, path, map[string]any{"data": moved})
 		if refused := strings.Contains(answer.Body.String(), `"field":"data.api_key"`); refused != test.refused {
@@ -186,7 +186,7 @@ func TestAKeylessProviderMovesWithoutAKey(t *testing.T) {
 		"elitea_title": "keyless", "type": "ai_dial",
 		"data": map[string]any{"api_base": "https://one.example.test", "api_key": "typed-value-1"},
 	})
-	path := fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id)
+	path := fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id)
 	for _, address := range []string{"https://two.example.test", "https://three.example.test"} {
 		answer := adminProviderDo(t, router, http.MethodPut, path, map[string]any{
 			"data": map[string]any{"api_base": address, "auth_mode": "workload_identity"}})

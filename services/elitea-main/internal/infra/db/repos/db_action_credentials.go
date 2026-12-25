@@ -180,11 +180,11 @@ func sqlConfigurationFreeze(
 	ctx context.Context,
 	tx sqlExecutor,
 	projectID objectids.ProjectID, actorID, ruleUpdatedBy objectids.UserID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 	dialect string,
 ) (map[string]any, error) {
 	executor, ok := tx.(pgxExecutor)
-	if !ok || !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
+	if !ok || !projectID.Valid() || !actorID.Valid() || !configurationID.Valid() {
 		return nil, dbaction.ErrPolicyDenied
 	}
 	result, err := legacyrbac.NewTransactionResolver(executor.queryer).ResolvePermissions(
@@ -215,14 +215,13 @@ func sqlConfigurationFreeze(
 
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
 	var (
-		uuid   string
 		kind   string
 		data   string
 		shared bool
 		author *objectids.UserID
 	)
-	err = tx.QueryRow(ctx, `SELECT uuid::text, type, data::text, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2`,
-		configurationID, projectID).Scan(&uuid, &kind, &data, &shared, &author)
+	err = tx.QueryRow(ctx, `SELECT type, data::text, shared, author_id FROM `+table+` WHERE id = $1 AND project_id = $2`,
+		configurationID, projectID).Scan(&kind, &data, &shared, &author)
 	if isContextErr(ctx, err) {
 		return nil, contextErr(ctx, err)
 	}
@@ -237,7 +236,7 @@ func sqlConfigurationFreeze(
 		return nil, dbaction.ErrUnavailable
 	}
 	privateAllowed := author != nil && *author == actorID && ruleUpdatedBy.Valid() && *author == ruleUpdatedBy
-	if kind != "sql" || (!shared && author != nil && !privateAllowed) || len(data) > maxDBConfigurationData || !validFrozenUUID(uuid) {
+	if kind != "sql" || (!shared && author != nil && !privateAllowed) || len(data) > maxDBConfigurationData {
 		return nil, dbaction.ErrPolicyDenied
 	}
 	parsed, err := decodeSQLConfigurationJSON([]byte(data))
@@ -257,7 +256,7 @@ func sqlConfigurationFreeze(
 	}
 	return map[string]any{
 		configurationapp.CurrentFrozenConfigurationMarker: true,
-		"configuration_uuid":                              uuid,
+		"configuration_uuid":                              configurationID.String(),
 		"configuration_project_id":                        projectID.String(),
 		"configuration_type":                              "sql",
 		"host":                                            host,

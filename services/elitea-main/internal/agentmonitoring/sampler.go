@@ -57,7 +57,7 @@ type candidate struct {
 // then a round-robin across users in an order seeded by the run id, cut to the
 // per-user cap and to MaxTurnsPerAgent. It returns the picked turns and the
 // users in round-robin order (the label of a user is its place in that order).
-func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate, users []objectids.UserID, counts Counts) {
+func sample(candidates []candidate, caps Caps, runID objectids.ObjectID) (picked []candidate, users []objectids.UserID, counts Counts) {
 	counts.Eligible = len(candidates)
 
 	ordered := slices.Clone(candidates)
@@ -122,10 +122,10 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	return picked, users, counts
 }
 
-func seededHash(seed int64, user objectids.UserID) uint64 {
-	var buf [24]byte
-	binary.BigEndian.PutUint64(buf[:8], uint64(seed))
-	copy(buf[8:], user[:])
+func seededHash(seed objectids.ObjectID, user objectids.UserID) uint64 {
+	var buf [32]byte
+	copy(buf[:16], seed[:])
+	copy(buf[16:], user[:])
 	sum := sha256.Sum256(buf[:])
 	return binary.BigEndian.Uint64(sum[:8])
 }

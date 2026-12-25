@@ -41,6 +41,8 @@ const GO_TYPES = {
   scope: 'ScopeID',
   group: 'GroupID',
   token: 'TokenID',
+  configuration: 'ConfigurationID',
+  project_folder: 'FolderID',
   scim_client: 'ScimClientID',
   scim_group_binding: 'ScimGroupID',
   message_group: 'MessageID',
@@ -52,7 +54,7 @@ const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 // Tables that hold objects: the id is the GUID, and the old uuid column goes.
 const OBJECT_TABLES = new Set([
   'chat_conversations', 'applications', 'application_versions', 'elitea_tools', 'skills', 'skill_versions',
-  'centry.project', 'elitea_chat.agent_teams',
+  'centry.project', 'elitea_chat.agent_teams', 'configuration', 'centry.social_pins',
   'chat_participants', 'chat_conversation_folders', 'chat_message_group', 'chat_message_items', 'chat_message_trace_step',
   'chat_message_feedback', 'chat_canvas_versions', 'chat_message_context_view_frames',
 ]);

@@ -63,7 +63,7 @@ func runtimeRun(limits *RunLimits) (*recordingRepo, RunRef) {
 	run.ExecutionMode = ExecutionModeRuntimePlane
 	run.Snapshot.Limits = limits
 	repo.seedRun(run)
-	return &recordingRepo{fakeRunRepo: repo}, RunRef{ProjectID: "1", RunID: "1"}
+	return &recordingRepo{fakeRunRepo: repo}, RunRef{ProjectID: "1", RunID: oid(1)}
 }
 
 func executeRun(repo RunRepository, judge Judge, completer Completer, runner AgentRunner, ref RunRef) {
@@ -90,7 +90,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeCompleted, Output: "Go is a language", Steps: []AgentStep{
+		oid(11): {Outcome: AgentOutcomeCompleted, Output: "Go is a language", Steps: []AgentStep{
 			{Seq: 1, Kind: StepKindModelCall, DurationMs: 40},
 			{Seq: 2, Kind: StepKindToolCall, Name: "search", ToolkitID: "wiki", DurationMs: 90, Output: "result text"},
 			{Seq: 3, Kind: StepKindModelCall, DurationMs: 30},
@@ -101,7 +101,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 
 	executeRun(repo, judge, completer, runner, ref)
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (error %q), want finished", run.Status, run.Error)
 	}
@@ -118,18 +118,18 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 	if first.TimeLimit != DefaultCaseTimeLimit || first.StepLimit != 0 || !first.KeepToolOutputs {
 		t.Errorf("a run with no suite got limits %v / %d / %v", first.TimeLimit, first.StepLimit, first.KeepToolOutputs)
 	}
-	if len(repo.recorded) != 2 || repo.recorded[0][2] != "exec-11" {
+	if len(repo.recorded) != 2 || repo.recorded[0][2] != "exec-"+oid(11) {
 		t.Errorf("the cases' executions were recorded as %v", repo.recorded)
 	}
 
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID != "11" {
+		if result.DatasetCaseID != oid(11) {
 			continue
 		}
 		if result.Evidence["output"] != "Go is a language" {
 			t.Errorf("the judged answer was %v, want the run's final output", result.Evidence["output"])
 		}
-		if result.Evidence["execution_id"] != "exec-11" || result.Evidence["execution_mode"] != ExecutionModeRuntimePlane {
+		if result.Evidence["execution_id"] != "exec-"+oid(11) || result.Evidence["execution_mode"] != ExecutionModeRuntimePlane {
 			t.Errorf("the evidence does not name the agent run: %v", result.Evidence)
 		}
 		trajectory := trajectoryOf(t, result)
@@ -146,7 +146,7 @@ func TestRuntimePlaneRunsCasesThroughTheRunnerNotTheCompleter(t *testing.T) {
 	}
 	// A case whose verdicts were not read has no guardrail figures, which is not zero.
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID == "12" && result.Evidence["guardrail"] != nil {
+		if result.DatasetCaseID == oid(12) && result.Evidence["guardrail"] != nil {
 			t.Errorf("a case whose verdicts were not read has guardrail figures: %v", result.Evidence["guardrail"])
 		}
 	}
@@ -161,7 +161,7 @@ func TestPredictBlockingRunIgnoresTheRunner(t *testing.T) {
 	runner := &fakeAgentRunner{}
 	completer := &stubCompleter{answer: "an answer"}
 
-	executeRun(repo, &scriptedJudge{}, completer, runner, RunRef{ProjectID: "1", RunID: "1"})
+	executeRun(repo, &scriptedJudge{}, completer, runner, RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if len(runner.requests) != 0 || len(completer.requests) != 2 {
 		t.Fatalf("runner calls = %d, completer calls = %d; want 0 and 2", len(runner.requests), len(completer.requests))
@@ -174,7 +174,7 @@ func TestRuntimePlaneWithoutARunnerErrorsTheRunWithAReason(t *testing.T) {
 	repo, ref := runtimeRun(nil)
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{answer: "x"}, nil, ref)
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusErrored || !strings.Contains(run.Error, "no agent runtime") {
 		t.Fatalf("status = %q, error = %q; want errored naming the missing runtime", run.Status, run.Error)
 	}
@@ -207,19 +207,19 @@ func TestRuntimePlaneTimeoutStoresATimeoutResult(t *testing.T) {
 
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeTimedOut, Steps: []AgentStep{{Seq: 1, Kind: StepKindModelCall}}},
+		oid(11): {Outcome: AgentOutcomeTimedOut, Steps: []AgentStep{{Seq: 1, Kind: StepKindModelCall}}},
 	}}
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 4}}}
 
 	executeRun(repo, judge, &stubCompleter{}, runner, ref)
 
-	if run := repo.run("1"); run.Status != RunStatusFinished {
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished: one slow case must not error the run", run.Status)
 	}
 	var timedOut, scored int
 	for _, result := range repo.storedResults() {
 		switch result.DatasetCaseID {
-		case "11":
+		case oid(11):
 			timedOut++
 			if result.Status != ResultStatusError || result.Evidence["agent_timed_out"] != true {
 				t.Errorf("the slow case stored status %q with evidence %v", result.Status, result.Evidence)
@@ -227,7 +227,7 @@ func TestRuntimePlaneTimeoutStoresATimeoutResult(t *testing.T) {
 			if result.NativeScore != nil {
 				t.Error("a timed-out case was scored")
 			}
-		case "12":
+		case oid(12):
 			scored++
 			if result.Status != ResultStatusOK {
 				t.Errorf("the next case stored status %q", result.Status)
@@ -247,13 +247,13 @@ func TestRuntimePlaneStepLimitStoresAnErrorNamingTheLimit(t *testing.T) {
 		OnRunLimit: RunLimitActionStop, ExecutionMode: ExecutionModeRuntimePlane, StepLimitPerCase: &steps,
 	})
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeStepLimit},
+		oid(11): {Outcome: AgentOutcomeStepLimit},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID != "11" {
+		if result.DatasetCaseID != oid(11) {
 			continue
 		}
 		message, _ := result.Evidence["error"].(string)
@@ -272,14 +272,14 @@ func TestRuntimePlaneFailuresAreCaseErrors(t *testing.T) {
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{
 		results: map[string]AgentRunResult{
-			"11": {Outcome: AgentOutcomePaused, Failure: "the agent paused for human approval"},
+			oid(11): {Outcome: AgentOutcomePaused, Failure: "the agent paused for human approval"},
 		},
-		errs: map[string]error{"12": errors.New("the agent could not be started")},
+		errs: map[string]error{oid(12): errors.New("the agent could not be started")},
 	}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
-	if run := repo.run("1"); run.Status != RunStatusFinished {
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished", run.Status)
 	}
 	reasons := map[string]string{}
@@ -289,7 +289,7 @@ func TestRuntimePlaneFailuresAreCaseErrors(t *testing.T) {
 		}
 		reasons[result.DatasetCaseID], _ = result.Evidence["error"].(string)
 	}
-	if !strings.Contains(reasons["11"], "paused for human approval") || !strings.Contains(reasons["12"], "could not be started") {
+	if !strings.Contains(reasons[oid(11)], "paused for human approval") || !strings.Contains(reasons[oid(12)], "could not be started") {
 		t.Fatalf("reasons = %v", reasons)
 	}
 }
@@ -471,9 +471,9 @@ func (f *failingRepo) SaveResult(ctx context.Context, project string, result Run
 }
 
 func twoBindings(repo *recordingRepo) {
-	run := repo.run("1")
-	run.Snapshot.Dimensions["4"] = run.Snapshot.Dimensions["3"]
-	run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: "4", Engine: EngineAI, Weight: 1, OrderIndex: 1})
+	run := repo.run(oid(1))
+	run.Snapshot.Dimensions[oid(4)] = run.Snapshot.Dimensions[oid(3)]
+	run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{DimensionID: oid(4), Engine: EngineAI, Weight: 1, OrderIndex: 1})
 	repo.seedRun(run)
 }
 
@@ -485,14 +485,14 @@ func TestRuntimePlaneStoresTheTrajectoryOncePerCase(t *testing.T) {
 	repo, ref := runtimeRun(nil)
 	twoBindings(repo)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeCompleted, Output: "a", Steps: []AgentStep{{Seq: 1, Kind: StepKindModelCall}}},
+		oid(11): {Outcome: AgentOutcomeCompleted, Output: "a", Steps: []AgentStep{{Seq: 1, Kind: StepKindModelCall}}},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
 	var holders, refs int
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID != "11" {
+		if result.DatasetCaseID != oid(11) {
 			continue
 		}
 		if _, ok := result.Evidence["trajectory"]; ok {
@@ -507,7 +507,7 @@ func TestRuntimePlaneStoresTheTrajectoryOncePerCase(t *testing.T) {
 	}
 	// Case 12 recorded no steps: no trajectory at all, not an empty one.
 	for _, result := range repo.storedResults() {
-		if result.DatasetCaseID == "12" && (result.Evidence["trajectory"] != nil || result.Evidence["trajectory_ref"] != nil) {
+		if result.DatasetCaseID == oid(12) && (result.Evidence["trajectory"] != nil || result.Evidence["trajectory_ref"] != nil) {
 			t.Fatalf("a case with no step evidence carries a trajectory: %v", result.Evidence)
 		}
 	}
@@ -524,18 +524,18 @@ func TestRuntimePlaneStoreFailureIsVisible(t *testing.T) {
 
 	executeRun(failing, &scriptedJudge{}, &stubCompleter{}, &fakeAgentRunner{}, ref)
 
-	if run := repo.run("1"); run.Status != RunStatusErrored || !strings.Contains(run.Error, "could not be stored") {
+	if run := repo.run(oid(1)); run.Status != RunStatusErrored || !strings.Contains(run.Error, "could not be stored") {
 		t.Fatalf("status %q error %q, want errored naming the lost results", run.Status, run.Error)
 	}
 
 	// One bad cell: the fallback error row is stored and the run finishes.
 	repo2, ref2 := runtimeRun(nil)
 	partial := &failingRepo{recordingRepo: repo2, badOutput: "bad"}
-	runner := &fakeAgentRunner{results: map[string]AgentRunResult{"11": {Outcome: AgentOutcomeCompleted, Output: "bad"}}}
+	runner := &fakeAgentRunner{results: map[string]AgentRunResult{oid(11): {Outcome: AgentOutcomeCompleted, Output: "bad"}}}
 	executeRun(partial, &scriptedJudge{}, &stubCompleter{}, runner, ref2)
 	var fallback bool
 	for _, result := range repo2.storedResults() {
-		if result.DatasetCaseID == "11" && result.Status == ResultStatusError && result.Evidence["store_failed"] == true {
+		if result.DatasetCaseID == oid(11) && result.Status == ResultStatusError && result.Evidence["store_failed"] == true {
 			fallback = true
 		}
 	}
@@ -556,14 +556,14 @@ func TestRuntimePlaneWithoutAnAuthorErrorsTheRunOnce(t *testing.T) {
 	t.Parallel()
 
 	repo, ref := runtimeRun(nil)
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	run.CreatedBy = nil
 	repo.seedRun(run)
 	runner := &fakeAgentRunner{}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
 
-	if got := repo.run("1"); got.Status != RunStatusErrored || !strings.Contains(got.Error, "author") {
+	if got := repo.run(oid(1)); got.Status != RunStatusErrored || !strings.Contains(got.Error, "author") {
 		t.Fatalf("status %q error %q", got.Status, got.Error)
 	}
 	if len(runner.requests) != 0 {
@@ -684,9 +684,9 @@ func TestRuntimePlaneCountsATypedGuardrailStopWithoutVerdictRows(t *testing.T) {
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
 		// The typed code, and no verdict read (nil: the store was empty or late).
-		"11": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: A content guardrail blocked this request.", FailureCode: FailureCodeGuardrailBlocked},
+		oid(11): {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: A content guardrail blocked this request.", FailureCode: FailureCodeGuardrailBlocked},
 		// The typed code and the verdict already read: counted once, not twice.
-		"12": {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked, GuardrailOutcomes: map[string]int{"blocked": 1}},
+		oid(12): {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked, GuardrailOutcomes: map[string]int{"blocked": 1}},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
@@ -717,8 +717,8 @@ func TestRuntimePlaneKeepsAGenericFailureWithoutTheTypedCode(t *testing.T) {
 
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.", GuardrailOutcomes: map[string]int{}},
-		"12": {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: boom"},
+		oid(11): {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.", GuardrailOutcomes: map[string]int{}},
+		oid(12): {Outcome: AgentOutcomeFailed, Failure: "the agent run failed: boom"},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
@@ -742,8 +742,8 @@ func TestRuntimePlaneTypedStopKeepsWhatWasReadAndMarksTheRestUnread(t *testing.T
 
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked, GuardrailOutcomes: map[string]int{"masked": 1}},
-		"12": {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked},
+		oid(11): {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked, GuardrailOutcomes: map[string]int{"masked": 1}},
+		oid(12): {Outcome: AgentOutcomeFailed, Failure: "x", FailureCode: FailureCodeGuardrailBlocked},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
@@ -751,11 +751,11 @@ func TestRuntimePlaneTypedStopKeepsWhatWasReadAndMarksTheRestUnread(t *testing.T
 	for _, result := range repo.storedResults() {
 		guardrail, _ := result.Evidence["guardrail"].(map[string]any)
 		switch result.DatasetCaseID {
-		case "11":
+		case oid(11):
 			if guardrail["masked"] != 1 || guardrail["blocked"] != 1 || guardrail["events"] != 2 {
 				t.Errorf("read masked verdict lost or block not added: %v", guardrail)
 			}
-		case "12":
+		case oid(12):
 			if guardrail["blocked"] != 1 {
 				t.Errorf("block not counted: %v", guardrail)
 			}
@@ -778,12 +778,12 @@ func TestRuntimePlaneNamesTheGuardrailThatStoppedACase(t *testing.T) {
 	repo, ref := runtimeRun(nil)
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
 		// The true single-request block: no steps, rejection code, a refusal.
-		"11": {
+		oid(11): {
 			Outcome: AgentOutcomeFailed, Failure: "the agent run failed: The model service rejected this request.",
 			FailureCode: "MODEL_REQUEST_REJECTED", GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStage: "input",
 		},
 		// A multi-step agent: an earlier block, then a failure of another kind.
-		"12": {
+		oid(12): {
 			Outcome: AgentOutcomeFailed, Failure: "the agent run failed: tool broke", FailureCode: "TOOL_FAILED",
 			Steps:             []AgentStep{{Seq: 1, Kind: StepKindModelCall}},
 			GuardrailOutcomes: map[string]int{"blocked": 1}, GuardrailRefusalStage: "input",
@@ -796,14 +796,14 @@ func TestRuntimePlaneNamesTheGuardrailThatStoppedACase(t *testing.T) {
 		message, _ := result.Evidence["error"].(string)
 		guardrail, _ := result.Evidence["guardrail"].(map[string]any)
 		switch result.DatasetCaseID {
-		case "11":
+		case oid(11):
 			if message != "the case was stopped by the input guardrail; the agent was not run" {
 				t.Errorf("blocked case reads %q", message)
 			}
 			if guardrail["blocked"] != 1 || result.Evidence["guardrail_stopped"] != true {
 				t.Errorf("the block is not counted or marked: %v", result.Evidence)
 			}
-		case "12":
+		case oid(12):
 			if !strings.Contains(message, "tool broke") || strings.Contains(message, "was not run") || result.Evidence["guardrail_stopped"] != nil {
 				t.Errorf("an unrelated failure was relabelled: %q / %v", message, result.Evidence)
 			}

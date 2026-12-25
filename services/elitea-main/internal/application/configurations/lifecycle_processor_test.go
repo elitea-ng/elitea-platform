@@ -125,7 +125,7 @@ func currentLifecycleTestEvent(t *testing.T, eventID string, attempt int) Curren
 		Operation: CurrentConfigurationCreated,
 		ActorID:   objectids.UserIDFromTestNumber(13),
 		After: &CurrentConfigurationLifecycleSnapshot{
-			ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
+			ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 			EliteaTitle: "title", Type: "open_ai", Section: "ai_credentials",
 			StatusOK: false, Source: CurrentConfigurationSourceUser,
 		},
@@ -135,7 +135,7 @@ func currentLifecycleTestEvent(t *testing.T, eventID string, attempt int) Curren
 		t.Fatal(err)
 	}
 	return CurrentConfigurationLifecycleEvent{
-		EventID: eventID, ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationUUID: "configuration-uuid",
+		EventID: eventID, ProjectID: objectids.ProjectIDFromTestNumber(7), ConfigurationUUID: "00000000-0000-0000-0000-000000000009",
 		Revision: 1, Operation: CurrentConfigurationCreated, ActorID: objectids.UserIDFromTestNumber(13),
 		Snapshot: snapshot, SnapshotDigest: sha256.Sum256(snapshot), AttemptCount: attempt,
 		LeaseToken: "lease-1",

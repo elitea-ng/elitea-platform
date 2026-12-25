@@ -113,7 +113,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		created++
 		payload := map[string]any{
 			"name": fmt.Sprintf("matrix_%03d", created), "origin": "https://api.example.com", "path_template": "/v1/items/{id}",
-			"method": "GET", "query_names": []string{}, "configuration_id": 0, "toolkit": "openapi", "tool": "get_item", "enabled": true,
+			"method": "GET", "query_names": []string{}, "configuration_id": nil, "toolkit": "openapi", "tool": "get_item", "enabled": true,
 		}
 		if revision > 0 {
 			payload["revision"] = revision
@@ -138,10 +138,10 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		t.Fatalf("the admin's create answered %d: %s", status, response)
 	}
 	var rule struct {
-		ID       int64 `json:"id"`
-		Revision int64 `json:"revision"`
+		ID       objectids.ObjectID `json:"id"`
+		Revision int64              `json:"revision"`
 	}
-	if err := json.Unmarshal([]byte(response), &rule); err != nil || rule.ID <= 0 {
+	if err := json.Unmarshal([]byte(response), &rule); err != nil || !rule.ID.Valid() {
 		t.Fatalf("create response %s: %v", response, err)
 	}
 	revision := func() int64 {
@@ -168,8 +168,8 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	routes := []route{
 		{"list", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
 		{"create", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
-		{"get", http.MethodGet, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
-		{"update", http.MethodPut, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
+		{"get", http.MethodGet, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%s", rule.ID), false},
+		{"update", http.MethodPut, fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%s", rule.ID), false},
 		{"rule names", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rule-names", true},
 	}
 	checked := 0
@@ -225,7 +225,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		strings.Contains(response, "matrix_") {
 		t.Fatalf("the foreign admin's own rule names answered %d: %s", status, response)
 	}
-	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
+	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%s", rule.ID)
 	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, crossProject, "")
 	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {

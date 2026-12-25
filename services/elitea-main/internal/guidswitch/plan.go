@@ -22,9 +22,7 @@ const (
 	KindSkill        = "skill"
 	KindSkillVersion = "skill_version"
 	KindTeam         = "agent_team"
-	// KindConfiguration is a configuration of a project. Its id stays a number
-	// (the table has its own uuid column); the kind exists so that a pin of a
-	// configuration can be rewritten to that uuid (decision 6).
+	// KindConfiguration is a configuration of a project (a credential, a model).
 	KindConfiguration  = "configuration"
 	sharedProjectTable = "centry.project"
 	sharedTeamTable    = "elitea_chat.agent_teams"

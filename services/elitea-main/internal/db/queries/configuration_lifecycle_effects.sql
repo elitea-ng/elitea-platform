@@ -6,8 +6,7 @@
 UPDATE configuration
 SET status_ok = sqlc.arg(status_ok)::boolean
 WHERE project_id = sqlc.arg(project_id)
-  AND id = sqlc.arg(configuration_id)::integer
-  AND uuid = sqlc.arg(configuration_uuid)::text::uuid;
+  AND id = sqlc.arg(configuration_id);
 
 -- name: ListCurrentConfigurationRenameToolkits :many
 WITH candidate AS MATERIALIZED (

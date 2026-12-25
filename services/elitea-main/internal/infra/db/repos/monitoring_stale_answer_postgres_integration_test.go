@@ -60,7 +60,7 @@ WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_ba
 
 type stalenessFixture struct {
 	pool                        *pgxpool.Pool
-	run                         int64
+	run                         objectids.ObjectID
 	conversationID              objectids.ConversationID
 	conversationUUID            string
 	judged                      [32]byte
@@ -101,7 +101,7 @@ VALUES ('00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-0000000
 			ConversationID: f.conversationID, ConversationUUID: f.conversationUUID,
 			QuestionGroupUUID: regenCanvasQuestion, ResponseGroupUUID: regenCanvasResponse,
 			Digest: f.judged, AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Label: "User 1", Status: agentmonitoring.StatusOK,
-			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "about the old answer",
+			Score: &score, DimensionScores: map[string]float64{evalID(5): 80}, Rationale: "about the old answer",
 		}})
 	}
 	f.rationaleErasedAndScoreKept = func() (*string, bool, float64) {
@@ -222,7 +222,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 		tn.result = agentmonitoring.TurnResult{
 			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, "p_00000000000040008000000000000001", qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK,
-			Score: &score, DimensionScores: map[string]float64{"5": 80}, Rationale: "masked reading",
+			Score: &score, DimensionScores: map[string]float64{evalID(5): 80}, Rationale: "masked reading",
 		}
 		results = append(results, tn.result)
 	}
@@ -230,7 +230,7 @@ func TestAResultForAnEditedTurnKeepsNoTextAndAnUntouchedOneKeepsIt(t *testing.T)
 SELECT i.id FROM p_00000000000040008000000000000001.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[0].questionGroup)
 	f.exec(`UPDATE p_00000000000040008000000000000001.chat_messages_text SET content = 'A, edited' WHERE id IN (
 SELECT i.id FROM p_00000000000040008000000000000001.chat_message_items i WHERE i.message_group_id = $1 AND i.item_type = 'text_message')`, turns[1].responseGroup)
-	if err := runs.AddResults(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row.ID, results); err != nil {
+	if err := runs.AddResults(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row, results); err != nil {
 		t.Fatal(err)
 	}
 	for _, tn := range turns {

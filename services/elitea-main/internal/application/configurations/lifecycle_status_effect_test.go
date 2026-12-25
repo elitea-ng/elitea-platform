@@ -20,10 +20,9 @@ func TestCurrentConfigurationLifecycleStatusEffectUsesExactFenceAndTreatsMissing
 		t.Fatalf("SetCurrentConfigurationLifecycleStatus() error = %v", err)
 	}
 	if repository.calls != 1 || repository.target != (CurrentConfigurationLifecycleStatusTarget{
-		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ConfigurationID:   19,
-		ConfigurationUUID: "configuration-uuid",
-		StatusOK:          true,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(19),
+		StatusOK:        true,
 	}) {
 		t.Fatalf("repository call = %d, target = %#v", repository.calls, repository.target)
 	}
@@ -61,7 +60,7 @@ func TestCurrentConfigurationLifecycleStatusEffectRejectsInvalidDependenciesAndU
 		t.Fatalf("NewCurrentConfigurationLifecycleStatusEffect() error = %v", err)
 	}
 	invalid := currentLifecycleStatusTestUpdate()
-	invalid.ConfigurationUUID = ""
+	invalid.ConfigurationID = objectids.ConfigurationID{}
 	if err := effect.SetCurrentConfigurationLifecycleStatus(context.Background(), invalid); !errors.Is(err, ErrInvalidCurrentConfigurationLifecycleInternalEffect) {
 		t.Fatalf("invalid update error = %v", err)
 	}
@@ -72,14 +71,13 @@ func TestCurrentConfigurationLifecycleStatusEffectRejectsInvalidDependenciesAndU
 
 func currentLifecycleStatusTestUpdate() CurrentConfigurationLifecycleStatusUpdate {
 	return CurrentConfigurationLifecycleStatusUpdate{
-		EffectID:          "event-1:status:healthy",
-		EventID:           "event-1",
-		Revision:          4,
-		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ConfigurationID:   19,
-		ConfigurationUUID: "configuration-uuid",
-		StatusOK:          true,
-		SafeCode:          "LITELLM_RECONCILED",
+		EffectID:        "event-1:status:healthy",
+		EventID:         "event-1",
+		Revision:        4,
+		ProjectID:       objectids.ProjectIDFromTestNumber(7),
+		ConfigurationID: objectids.ConfigurationIDFromTestNumber(19),
+		StatusOK:        true,
+		SafeCode:        "LITELLM_RECONCILED",
 	}
 }
 

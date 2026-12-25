@@ -23,7 +23,9 @@ import (
 // currentMutationReader answers the stored type of a row by its id, and
 // not found for an id it does not name: the mutation route reads the stored
 // type for the guarded-type rule and the central branch (#3024).
-type currentMutationReader struct{ types map[int32]string }
+type currentMutationReader struct {
+	types map[objectids.ConfigurationID]string
+}
 
 func (currentMutationReader) List(
 	context.Context, configurationapp.CurrentConfigurationListRequest,
@@ -31,7 +33,7 @@ func (currentMutationReader) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (r currentMutationReader) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (r currentMutationReader) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	typeName, ok := r.types[id]
 	if !ok {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
@@ -153,7 +155,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 				t.Fatalf("create data was not preserved for the mutation service: %#v", request.Data)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Label: &label, Type: "github", Section: "credentials",
 				Data: map[string]any{"username": "octocat", "password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Shared: true, StatusOK: true, Source: "user",
@@ -182,7 +184,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 		t.Fatalf("status=%d mutator_calls=%d permission_calls=%d body=%s", response.Code, mutator.calls, permissionCalls, response.Body.String())
 	}
 	for _, fragment := range []string{
-		`"id":9`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
+		`"id":"00000000-0000-0000-0000-000000000009"`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
 		`"type":"github"`, `"section":"credentials"`, `"password":"{{secret.configuration.9.password}}"`,
 		`"status_ok":true`, `"source":"user"`, `"author_id":"00000000-0000-0000-0000-000000000042"`, `"is_pinned":false`,
 	} {
@@ -211,7 +213,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 						t.Fatalf("label = %q, want nil", *request.Label)
 					}
 					return configurationapp.CurrentConfiguration{
-						ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+						ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 						EliteaTitle: "team_github", Type: "github", Section: "credentials",
 						Data: map[string]any{}, Meta: map[string]any{}, Source: "user",
 						CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -238,7 +240,7 @@ func TestCurrentConfigurationCreatePreservesCurrentNullableLabel(t *testing.T) {
 func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		update: func(_ context.Context, request configurationapp.CurrentConfigurationUpdateRequest) (configurationapp.CurrentConfiguration, error) {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != objectids.ConfigurationIDFromTestNumber(9) || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected trusted identities: %+v", request)
 			}
 			if request.EliteaTitle != nil || !request.LabelSet || request.Label != nil ||
@@ -247,7 +249,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 				t.Fatalf("PUT presence was not preserved: %+v", request)
 			}
 			return configurationapp.CurrentConfiguration{
-				ID: 9, UUID: "00000000-0000-4000-8000-000000000009", ProjectID: objectids.ProjectIDFromTestNumber(7),
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 				EliteaTitle: "team_github", Type: "github", Section: "credentials",
 				Data: map[string]any{"password": "{{secret.configuration.9.password}}"},
 				Meta: map[string]any{}, Source: "user", CreatedAt: time.Date(2026, time.July, 22, 12, 0, 0, 0, time.UTC),
@@ -261,7 +263,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodPut,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 		`{"label":null,"data":null,"meta":{},"shared":false}`,
 	))
 
@@ -277,7 +279,7 @@ func TestCurrentConfigurationUpdatePreservesPublicFieldPresence(t *testing.T) {
 func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{
 		delete: func(_ context.Context, request configurationapp.CurrentConfigurationDeleteRequest) error {
-			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != 9 || request.AuthorID != objectids.UserIDFromTestNumber(42) {
+			if request.ProjectID != objectids.ProjectIDFromTestNumber(7) || request.ConfigurationID != objectids.ConfigurationIDFromTestNumber(9) || request.AuthorID != objectids.UserIDFromTestNumber(42) {
 				t.Fatalf("unexpected delete request: %+v", request)
 			}
 			return nil
@@ -290,7 +292,7 @@ func TestCurrentConfigurationDeleteReturnsExactNoContentContract(t *testing.T) {
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(
 		http.MethodDelete,
-		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+		"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 		"",
 	))
 
@@ -339,7 +341,7 @@ func TestCurrentConfigurationMutationRejectsUntrustedTopLevelFields(t *testing.T
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 				`{"`+field+`":"caller-owned"}`,
 			))
 			assertCurrentMutationError(t, response, http.StatusBadRequest, "field is not allowed", field)
@@ -467,7 +469,7 @@ func TestCurrentConfigurationMutationMapsSafeServiceErrors(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentMutationRequest(
 				http.MethodPut,
-				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9",
+				"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009",
 				`{}`,
 			))
 			assertCurrentMutationError(t, response, test.wantStatus, test.wantError, test.wantField)

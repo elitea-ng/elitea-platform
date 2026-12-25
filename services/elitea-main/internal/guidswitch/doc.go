@@ -307,7 +307,8 @@
 //   - remove-row: the row is deleted;
 //   - set-empty: a scalar becomes NULL (the column must allow it, else the run
 //     stops with the column named), an array becomes empty, a JSON value
-//     becomes null;
+//     becomes null. A person who is gone and whom a column must name (NOT NULL,
+//     with the check "the id is positive") gets a GUID of the kind deleted_user;
 //   - remove-element: the element leaves its array;
 //   - none: the run stops and names the column, the number and the number of
 //     rows. This is the "number left at a known path" rule;

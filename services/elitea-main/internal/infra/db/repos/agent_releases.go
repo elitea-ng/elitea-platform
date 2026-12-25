@@ -470,7 +470,7 @@ func readConfigurationsByTitle(ctx context.Context, tx sqlExecutor, projectID ob
 		return nil
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-SELECT DISTINCT ON (elitea_title) elitea_title, uuid::text, project_id, COALESCE(data::text, 'null')
+SELECT DISTINCT ON (elitea_title) elitea_title, id::text, project_id, COALESCE(data::text, 'null')
 FROM %s.configuration
 WHERE project_id = $1 AND elitea_title = ANY($2::text[]) AND (NOT $3::boolean OR shared = true)
 ORDER BY elitea_title`, schemaName), projectID, titles, sharedOnly)

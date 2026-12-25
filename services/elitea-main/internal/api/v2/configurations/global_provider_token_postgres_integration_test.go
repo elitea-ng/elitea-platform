@@ -11,12 +11,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -40,7 +40,7 @@ func providerTokenRouter(pool *pgxpool.Pool) chi.Router {
 	return r
 }
 
-func storedGlobalProviderAPIBase(t *testing.T, pool *pgxpool.Pool, id int) string {
+func storedGlobalProviderAPIBase(t *testing.T, pool *pgxpool.Pool, id objectids.ConfigurationID) string {
 	t.Helper()
 	var apiBase string
 	if err := pool.QueryRow(t.Context(), fmt.Sprintf(
@@ -61,12 +61,12 @@ func TestAScopedTokenIsRefusedAGlobalProviderRouteChangeOnly(t *testing.T) {
 		t.Fatalf("POST = %d: %s", created.Code, created.Body.String())
 	}
 	var row struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == 0 {
+	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == (objectids.ConfigurationID{}) {
 		t.Fatalf("decode the created provider %s: %v", created.Body.String(), err)
 	}
-	target := "/gateway/providers/" + strconv.Itoa(row.ID)
+	target := "/gateway/providers/" + row.ID.String()
 	token := providerTokenRouter(pool)
 
 	// The settings outcome: a label, and a body that restates the stored

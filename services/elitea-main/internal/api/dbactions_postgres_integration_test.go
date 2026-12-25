@@ -43,10 +43,10 @@ func TestDBActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
 	defer cancel()
 
 	// Seed a shared SQL configuration in project 1 so valid creates succeed.
-	const sqlConfigID = 741
+	sqlConfigID := objectids.ConfigurationIDFromTestNumber(741)
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000741','00000000-0000-0000-0000-000000000001','matrix_sql','sql','credentials',
+INSERT INTO p_00000000000000000000000000000001.configuration (id,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
+VALUES ($1,'00000000-0000-0000-0000-000000000001','matrix_sql','sql','credentials',
  '{"host":"warehouse.example.com","port":5432,"username":"etl","password":"{{secret.PASS}}"}'::jsonb,
  '{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000017301',now() AT TIME ZONE 'UTC')`, sqlConfigID); err != nil {
 		t.Fatal(err)
@@ -133,10 +133,10 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		t.Fatalf("admin create answered %d: %s", status, response)
 	}
 	var rule struct {
-		ID       int64 `json:"id"`
-		Revision int64 `json:"revision"`
+		ID       objectids.ObjectID `json:"id"`
+		Revision int64              `json:"revision"`
 	}
-	if err := json.Unmarshal([]byte(response), &rule); err != nil || rule.ID <= 0 {
+	if err := json.Unmarshal([]byte(response), &rule); err != nil || !rule.ID.Valid() {
 		t.Fatalf("create response %s: %v", response, err)
 	}
 	revision := func() int64 {
@@ -162,8 +162,8 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}{
 		{"list", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
 		{"create", http.MethodPost, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", false},
-		{"get", http.MethodGet, fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
-		{"update", http.MethodPut, fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%d", rule.ID), false},
+		{"get", http.MethodGet, fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%s", rule.ID), false},
+		{"update", http.MethodPut, fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules/%s", rule.ID), false},
 		{"rule names", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rule-names", true},
 	}
 	checked := 0
@@ -217,7 +217,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		strings.Contains(response, "db_matrix_") {
 		t.Fatalf("foreign admin rule names answered %d: %s", status, response)
 	}
-	crossProject := fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
+	crossProject := fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%s", rule.ID)
 	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, crossProject, "")
 	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {

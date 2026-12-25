@@ -78,8 +78,7 @@ func storedCheckHandler(opts ...Option) *Handler {
 func sealedCredentialRow() storedConfigurationRow {
 	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
-		id:         11,
-		uuid:       "11111111-1111-4111-8111-111111111111",
+		id:         objectids.ConfigurationIDFromTestNumber(11),
 		configType: "open_ai",
 		data: map[string]any{
 			"api_base": "https://api.openai.com/v1",
@@ -339,16 +338,16 @@ func TestAStoredCheckRefusesAProjectIDOutsideTheColumn(t *testing.T) {
 
 /* ── the batch shapes ──────────────────────────────────────────────────── */
 
-// The batch keys rows by either form the caller may address them with, and
-// refuses anything that names no row at all.
-func TestStoredConfigurationRowKeyAcceptsBothAddressForms(t *testing.T) {
+// The batch keys rows by the GUID the caller sent and refuses anything else.
+func TestStoredConfigurationRowKeyAcceptsAGUIDOnly(t *testing.T) {
 	for name, testCase := range map[string]struct {
 		requested any
-		want      string
+		want      objectids.ConfigurationID
 		ok        bool
 	}{
-		"integer id":    {requested: float64(11), want: "11", ok: true},
-		"uuid":          {requested: "11111111-1111-4111-8111-111111111111", want: "11111111-1111-4111-8111-111111111111", ok: true},
+		"number":        {requested: float64(11)},
+		"digits":        {requested: "11"},
+		"uuid":          {requested: "00000000-0000-0000-0000-000000000011", want: objectids.ConfigurationIDFromTestNumber(11), ok: true},
 		"fraction":      {requested: 1.5},
 		"zero":          {requested: float64(0)},
 		"negative":      {requested: float64(-3)},
@@ -365,7 +364,7 @@ func TestStoredConfigurationRowKeyAcceptsBothAddressForms(t *testing.T) {
 				t.Fatalf("ok = %v, want %v", ok, testCase.ok)
 			}
 			if ok && got != testCase.want {
-				t.Fatalf("key = %q, want %q", got, testCase.want)
+				t.Fatalf("key = %s, want %s", got, testCase.want)
 			}
 		})
 	}

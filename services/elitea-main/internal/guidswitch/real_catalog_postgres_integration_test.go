@@ -227,7 +227,8 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	const cfg5, cfg3 = "c0000000-0000-4000-8000-000000000005", "c0000000-0000-4000-8000-000000000003"
 	// A kind that the row names: the number 2 of an application, the number 1 of a toolkit.
 	require.ElementsMatch(t, []string{app2p1, tool1p1, cfg5}, column(t, pool, q(`SELECT entity_id::text FROM $S.social_pins ORDER BY entity_id::text`)), "a pin of a configuration holds the uuid of the configuration; the pin of a missing agent is removed")
-	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations keep their numbers and uuids")
+	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations are all there")
+	require.Equal(t, []string{cfg3, cfg5}, column(t, pool, q(`SELECT id::text FROM $S.configuration ORDER BY seq`)), "the id is the GUID, and seq keeps the order of the numbers")
 	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
 	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
 	// The participant of an agent has the GUID in its metadata; so has the user. Agent 1 exists in both projects: the participant names project 2, so

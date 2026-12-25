@@ -25,20 +25,20 @@ func TestEvaluationRunTablesAddUpAndReadTheSteps(t *testing.T) {
 	}
 	plantModelPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	seedEvalRun(t, pool, 1, 4001, at.Add(-time.Minute))
-	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = 1`, at.Add(time.Minute))
+	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET finished_at = $1 WHERE id = '00000000-0000-0000-0000-000000000001'`, at.Add(time.Minute))
 	runs := &EvalRunsRepo{pool: pool}
-	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "21", "exec-a", ""))
-	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", "1", "22", "exec-b", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", evalID(1), evalID(21), "exec-a", ""))
+	require.NoError(t, runs.RecordCaseRun(ctx, "00000000-0000-0000-0000-000000000001", evalID(1), evalID(22), "exec-b", ""))
 
 	plantRunCall(t, pool, 1, 7, "exec-a", at, "gpt-4o", 200, 100, 50)
 	plantRunCall(t, pool, 1, 8, "exec-a", at, "no-price", 200, 40, 4)
-	plantRunCall(t, pool, 1, 7, "eval:1:judge:21", at, "gpt-4o", 200, 30, 5)
+	plantRunCall(t, pool, 1, 7, evalCall(1, "judge", 21), at, "gpt-4o", 200, 30, 5)
 	plantRunCall(t, pool, 1, 7, "exec-a", at, "", 403, 0, 0)
 	exec(`UPDATE gateway.llm_request_logs SET cache_read_tokens = 60, cache_write_tokens = 10 WHERE prompt_tokens = 100`)
 	exec(`UPDATE gateway.llm_request_logs SET user_id = NULL WHERE prompt_tokens = 30`)
 	plantLedgerRow(t, pool, "exec-a", "gpt-4o", "llm", at, 100, 50, "0.00300000")
 	plantLedgerRow(t, pool, "exec-a", "no-price", "llm", at, 40, 4, "0.00000100")
-	plantLedgerRow(t, pool, "eval:1:judge:21", "gpt-4o", "llm", at, 30, 5, "0.00000070")
+	plantLedgerRow(t, pool, evalCall(1, "judge", 21), "gpt-4o", "llm", at, 30, 5, "0.00000070")
 
 	step := func(executionID string, seq int, kind, summary string) {
 		t.Helper()
@@ -54,7 +54,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-00000
 	step("exec-other", 1, "tool_call", `{}`)
 	exec(`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ('exec-a', '00000000-0000-0000-0000-000000000001')`)
 
-	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
+	result, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(1))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, 60, result.Totals.CacheReadTokens)
@@ -99,9 +99,9 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-00000
 	require.Equal(t, analytics.EvaluationEventFigures{EventType: "retrieval", Total: 1, AvgDurationMS: 200}, result.Health[3])
 
 	// A run the request log no longer covers keeps its tools.
-	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = 1`)
+	exec(`UPDATE p_00000000000000000000000000000001.eval_runs SET created_at = now() - interval '200 days', finished_at = now() - interval '199 days' WHERE id = $1::uuid`, evalID(1))
 	exec(`UPDATE elitea_runtime.schema_migrations SET applied_at = now() - interval '300 days'`)
-	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "1")
+	pruned, err := NewAnalyticsRepo(pool).GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(1))
 	require.NoError(t, err)
 	require.Equal(t, analytics.UnavailableLogPruned, pruned.UnavailableReason)
 	require.Nil(t, pruned.Totals)

@@ -89,7 +89,7 @@ func TestEntityFolderRoutesAskEachKindForItsOwnPermission(t *testing.T) {
 			{http.MethodPost, base, `{"name":"A"}`, perms.create},
 			{http.MethodPut, base + "/3", `{"name":"B"}`, perms.update},
 			{http.MethodDelete, base + "/3", "", perms.update},
-			{http.MethodPut, base + "/items/00000000-0000-0000-0000-000000000005", `{"folder_id":"3"}`, perms.update},
+			{http.MethodPut, base + "/items/00000000-0000-0000-0000-000000000005", `{"folder_id":"00000000-0000-0000-0000-000000000003"}`, perms.update},
 		} {
 			asked = nil
 			rec := serveEntityFolder(router, tc.method, tc.path, tc.body)

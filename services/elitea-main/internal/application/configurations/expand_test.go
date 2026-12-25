@@ -160,7 +160,7 @@ func TestCurrentExpansionPreservesProjectPrecedence(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			scope := &currentExpansionScopeStub{publicID: 1, personalID: 99}
+			scope := &currentExpansionScopeStub{publicID: objectids.ProjectIDFromTestNumber(1), personalID: objectids.ProjectIDFromTestNumber(99)}
 			finder := &currentExpansionFinderStub{rows: test.rows}
 			service, err := NewCurrentExpansionService(scope, finder, &currentExpansionUnsecreterStub{})
 			if err != nil {
@@ -478,8 +478,8 @@ type currentExpansionLookup struct {
 }
 
 type currentExpansionScopeStub struct {
-	publicID      int32
-	personalID    int32
+	publicID      objectids.ProjectID
+	personalID    objectids.ProjectID
 	publicErr     error
 	personalErr   error
 	publicCalls   int
@@ -488,12 +488,12 @@ type currentExpansionScopeStub struct {
 
 func (s *currentExpansionScopeStub) PublicProjectID(context.Context) (objectids.ProjectID, error) {
 	s.publicCalls++
-	return objectids.ProjectIDFromTestNumber(uint64(s.publicID)), s.publicErr
+	return s.publicID, s.publicErr
 }
 
 func (s *currentExpansionScopeStub) PersonalProjectID(context.Context, objectids.UserID) (objectids.ProjectID, error) {
 	s.personalCalls++
-	return objectids.ProjectIDFromTestNumber(uint64(s.personalID)), s.personalErr
+	return s.personalID, s.personalErr
 }
 
 type currentExpansionFinderStub struct {
@@ -546,7 +546,7 @@ func newCurrentExpansionTestService(
 ) *CurrentExpansionService {
 	t.Helper()
 	service, err := NewCurrentExpansionService(
-		&currentExpansionScopeStub{publicID: 1, personalID: 99},
+		&currentExpansionScopeStub{publicID: objectids.ProjectIDFromTestNumber(1), personalID: objectids.ProjectIDFromTestNumber(99)},
 		finder,
 		unsecreter,
 	)

@@ -504,7 +504,7 @@ func (guardedSettingRows) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: GuardedSettingType}, nil
 }
 

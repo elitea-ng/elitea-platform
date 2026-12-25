@@ -66,13 +66,17 @@ const httpActionRuleColumns = `id, project_id, revision, name, origin, path_temp
 func scanHTTPActionRuleRaw(row sqlRow) (HTTPActionRuleRecord, error) {
 	var record HTTPActionRuleRecord
 	rule := &record.Rule
+	var configurationID objectids.ConfigurationID
 	if err := row.Scan(&rule.ID, &rule.ProjectID, &rule.Revision, &rule.Name, &rule.Origin, &rule.PathTemplate,
-		&rule.Method, &rule.QueryNames, &rule.ConfigurationID, &rule.Toolkit, &rule.Tool, &rule.OutputBucket,
+		&rule.Method, &rule.QueryNames, &configurationID, &rule.Toolkit, &rule.Tool, &rule.OutputBucket,
 		&rule.Replay, &rule.Enabled, &rule.UpdatedBy, &record.CreatedAt, &record.UpdatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return HTTPActionRuleRecord{}, ErrHTTPActionRuleNotFound
 		}
 		return HTTPActionRuleRecord{}, err
+	}
+	if configurationID.Valid() {
+		rule.ConfigurationID = &configurationID
 	}
 	rule.SchemaVersion = httpaction.RuleSchema
 	if rule.QueryNames == nil {
@@ -81,13 +85,22 @@ func scanHTTPActionRuleRaw(row sqlRow) (HTTPActionRuleRecord, error) {
 	return record, nil
 }
 
+// httpRuleConfigurationColumn is the value of the column configuration_id, which
+// is not NULL: the empty GUID is a rule without a credential.
+func httpRuleConfigurationColumn(id *objectids.ConfigurationID) objectids.ConfigurationID {
+	if id == nil {
+		return objectids.ConfigurationID{}
+	}
+	return *id
+}
+
 func scanHTTPActionRule(row sqlRow) (HTTPActionRuleRecord, error) {
 	record, err := scanHTTPActionRuleRaw(row)
 	if err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
 	if err := record.Validate(); err != nil {
-		return HTTPActionRuleRecord{}, fmt.Errorf("%w: rule %d: %v", ErrHTTPActionRuleStoredInvalid, record.ID, err)
+		return HTTPActionRuleRecord{}, fmt.Errorf("%w: rule %s: %v", ErrHTTPActionRuleStoredInvalid, record.ID, err)
 	}
 	return record, nil
 }
@@ -137,7 +150,7 @@ WHERE project_id = $1 ORDER BY name LIMIT $2`, projectID, httpaction.MaxRulesPer
 }
 
 // Get returns one rule of the project.
-func (r *HTTPActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID int64) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Get(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (HTTPActionRuleRecord, error) {
 	record, err := scanHTTPActionRule(r.store.QueryRow(ctx, `SELECT `+httpActionRuleColumns+`
 FROM elitea_runtime.http_action_rules WHERE project_id = $1 AND id = $2`, projectID, ruleID))
 	if err != nil {
@@ -177,8 +190,8 @@ func (r *HTTPActionRulesRepo) Create(ctx context.Context, projectID objectids.Pr
 	}
 	var created HTTPActionRuleRecord
 	err := r.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
-		if rule.ConfigurationID > 0 {
-			if err := checkHTTPActionRuleConfiguration(ctx, tx, projectID, actorID, rule.ConfigurationID); err != nil {
+		if rule.ConfigurationID != nil {
+			if err := checkHTTPActionRuleConfiguration(ctx, tx, projectID, actorID, *rule.ConfigurationID); err != nil {
 				return err
 			}
 		}
@@ -198,7 +211,7 @@ INSERT INTO elitea_runtime.http_action_rules
   replay, enabled, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12, $13, $13)
 RETURNING `+httpActionRuleColumns,
-			projectID, rule.Name, rule.Origin, rule.PathTemplate, rule.Method, rule.QueryNames, rule.ConfigurationID,
+			projectID, rule.Name, rule.Origin, rule.PathTemplate, rule.Method, rule.QueryNames, httpRuleConfigurationColumn(rule.ConfigurationID),
 			rule.Toolkit, rule.Tool, rule.OutputBucket, rule.Replay, rule.Enabled, actorID))
 		if err != nil {
 			return err
@@ -214,14 +227,14 @@ RETURNING `+httpActionRuleColumns,
 
 // Update replaces every field of the rule when its stored revision equals
 // expectedRevision, and moves the revision on by one.
-func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
+func (r *HTTPActionRulesRepo) Update(ctx context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule httpaction.Rule, expectedRevision int64) (HTTPActionRuleRecord, error) {
 	if err := checkHTTPActionRuleWrite(projectID, actorID, &rule); err != nil {
 		return HTTPActionRuleRecord{}, err
 	}
 	var updated HTTPActionRuleRecord
 	err := r.store.WithinTx(ctx, pgx.TxOptions{}, func(tx sqlExecutor) error {
-		if rule.ConfigurationID > 0 {
-			if err := checkHTTPActionRuleConfiguration(ctx, tx, projectID, actorID, rule.ConfigurationID); err != nil {
+		if rule.ConfigurationID != nil {
+			if err := checkHTTPActionRuleConfiguration(ctx, tx, projectID, actorID, *rule.ConfigurationID); err != nil {
 				return err
 			}
 		}
@@ -233,7 +246,7 @@ UPDATE elitea_runtime.http_action_rules SET
 WHERE project_id = $1 AND id = $2 AND revision = $15
 RETURNING `+httpActionRuleColumns,
 			projectID, ruleID, rule.Name, rule.Origin, rule.PathTemplate, rule.Method, rule.QueryNames,
-			rule.ConfigurationID, rule.Toolkit, rule.Tool, rule.OutputBucket, rule.Replay, rule.Enabled, actorID,
+			httpRuleConfigurationColumn(rule.ConfigurationID), rule.Toolkit, rule.Tool, rule.OutputBucket, rule.Replay, rule.Enabled, actorID,
 			expectedRevision))
 		if errors.Is(err, ErrHTTPActionRuleNotFound) {
 			var exists bool
@@ -258,8 +271,8 @@ RETURNING `+httpActionRuleColumns,
 	return updated, nil
 }
 
-func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, configurationID int32) error {
-	if !projectID.Valid() || !actorID.Valid() || configurationID <= 0 {
+func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, configurationID objectids.ConfigurationID) error {
+	if !projectID.Valid() || !actorID.Valid() || !configurationID.Valid() {
 		return ErrHTTPActionRuleConfigurationInvalid
 	}
 	table := tenantschema.QuoteOrInvalid(projectID.String()) + ".configuration"
@@ -289,7 +302,7 @@ func checkHTTPActionRuleConfiguration(ctx context.Context, tx sqlExecutor, proje
 
 func checkHTTPActionRuleWrite(projectID objectids.ProjectID, actorID objectids.UserID, rule *httpaction.Rule) error {
 	if !projectID.Valid() || !actorID.Valid() {
-		return errors.New("http action rules: project and actor ids must be positive")
+		return errors.New("http action rules: project and actor ids are required")
 	}
 	rule.Normalize()
 	return rule.Validate()

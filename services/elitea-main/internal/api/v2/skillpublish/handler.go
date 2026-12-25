@@ -378,7 +378,7 @@ func applyTags(ctx context.Context, tx queryExecer, schema string, versionID obj
 		}
 		seen[name] = true
 
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name

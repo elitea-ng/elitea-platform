@@ -389,11 +389,11 @@ fn typed_param_binding_enforces_exact_types_bounds_and_injection_safety() {
 )]
 fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
     let policy_digest = compute_rule_policy_digest(
-        7,
+        ActionRuleId::from_test_number(7),
         ProjectId::from_test_number(42),
         3,
         "warehouse.load",
-        11,
+        ConfigurationId::from_test_number(11),
         DbActionDialect::Postgres,
         "warehouse",
         DbActionMode::Write,
@@ -404,10 +404,10 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
         ApplicationVersionId::from_test_number(200),
         ProjectId::from_test_number(42),
         "warehouse.load",
-        7,
+        ActionRuleId::from_test_number(7),
         3,
         &policy_digest,
-        11,
+        ConfigurationId::from_test_number(11),
     );
     let sentinel_pw = "SENTINEL_DB_SECRET_991122";
     let snapshot_json = json!({
@@ -417,13 +417,13 @@ fn frozen_snapshot_verifies_digests_redacts_secrets_and_rejects_tampering() {
         "version_id": ApplicationVersionId::from_test_number(200).to_string(),
         "rules": [{
             "name": "warehouse.load",
-            "rule_id": 7,
+            "rule_id": ActionRuleId::from_test_number(7).to_string(),
             "revision": 3,
             "dialect": "postgres",
             "database_name": "warehouse",
             "mode": "write",
             "marker_table": "etl.elitea_effects",
-            "configuration_id": 11,
+            "configuration_id": ConfigurationId::from_test_number(11).to_string(),
             "sql_configuration": {
                 "host": "db.example.com",
                 "port": 5432,

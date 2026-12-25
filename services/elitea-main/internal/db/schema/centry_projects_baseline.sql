@@ -70,7 +70,8 @@ CREATE TABLE centry.statistic (
 );
 
 CREATE TABLE centry.social_pins (
-    id serial PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq bigserial NOT NULL,
     entity varchar NOT NULL,
     user_id uuid NOT NULL,
     project_id uuid,

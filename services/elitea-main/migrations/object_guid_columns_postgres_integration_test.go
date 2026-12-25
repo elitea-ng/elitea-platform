@@ -79,7 +79,6 @@ var internalRows = map[string]string{
 	"project.chat_sync_tombstones":                        "journal",
 	"project.entity_skill_mapping":                        "join row, has seq",
 	"project.entity_tool_mapping":                         "join row, has seq",
-	"project.index_meta":                                  "internal index record",
 	"project.project_proactivity_settings":                "singleton setting",
 }
 
@@ -186,7 +185,7 @@ var seqTables = []string{
 	"project.chat_participants", "project.chat_participant_mapping", "project.entity_tool_mapping",
 	"project.entity_skill_mapping", "project.chat_canvas_versions", "project.chat_message_context_view_frames",
 	"project.configuration", "project.eval_runs", "project.eval_case_runs", "project.eval_dataset_cases",
-	"project.eval_results", "project.monitoring_runs", "project.agent_memory_entries",
+	"project.eval_results", "project.eval_human_scores", "project.monitoring_runs", "project.monitoring_turn_results", "project.agent_memory_entries",
 	"project.personal_memory_entries", "project.delegation_grants",
 }
 

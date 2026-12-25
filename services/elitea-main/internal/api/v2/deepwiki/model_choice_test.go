@@ -33,7 +33,7 @@ func askBody(model string) string {
 	if model != "" {
 		question += `,"llm_model":"` + model + `","llm_settings":{"model_name":"` + model + `","max_tokens":4096}`
 	}
-	return `{"configuration":{"parameters":{"code_toolkit":42,"llm_model":"gpt-4o",` +
+	return `{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042","llm_model":"gpt-4o",` +
 		`"repository":"octocat/hello","active_branch":"main"}},"parameters":{` + question + `}}`
 }
 

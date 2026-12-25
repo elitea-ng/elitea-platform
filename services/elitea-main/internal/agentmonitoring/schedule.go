@@ -41,7 +41,7 @@ var ErrNoPlan = errors.New("agent monitoring: the agent has no version or no dim
 
 // LastRun is the newest monitoring run of an agent in one mode.
 type LastRun struct {
-	ID        int64
+	ID        objectids.ObjectID
 	VersionID objectids.ApplicationVersionID
 	StartedAt time.Time
 }
@@ -244,7 +244,8 @@ func (s *Scheduler) start(ctx context.Context, folders *folderAccess, target Tar
 	if err != nil || !due {
 		return false, err
 	}
-	seen := int64(0)
+	// The nil GUID is "no run seen": any run that is there now is newer.
+	var seen objectids.ObjectID
 	if last != nil {
 		seen = last.ID
 	}
@@ -289,7 +290,7 @@ func (s *Scheduler) eligibleActor(ctx context.Context, folders *folderAccess, ta
 	return objectids.UserID{}, nil
 }
 
-func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, target Target, trigger string, after *int64) (Result, error) {
+func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, target Target, trigger string, after *objectids.ObjectID) (Result, error) {
 	actor, err := s.eligibleActor(ctx, folders, target)
 	if err != nil {
 		return Result{}, err
@@ -322,7 +323,7 @@ func (s *Scheduler) runPlanned(ctx context.Context, folders *folderAccess, targe
 
 // live starts the Live run of an agent in Live mode. Without a Live source the
 // agent is not evaluated with no_live_source, which says so honestly.
-func (s *Scheduler) live(ctx context.Context, target Target, plan Plan, trigger string, after *int64) (Result, error) {
+func (s *Scheduler) live(ctx context.Context, target Target, plan Plan, trigger string, after *objectids.ObjectID) (Result, error) {
 	started, err := s.runner.StartLive(ctx, RunRequest{
 		ProjectID: target.ProjectID, ApplicationID: target.ApplicationID, VersionID: plan.VersionID,
 		Mode: ModeLive, Trigger: trigger, Actor: target.Actor, Dimensions: plan.Dimensions, AfterRunID: after,

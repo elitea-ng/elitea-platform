@@ -34,12 +34,12 @@ func (s *targetStore) Target(_ context.Context, a repos.MandateAttachment) (runm
 	if a.Origin == runmandate.OriginPipelineTrigger {
 		// A trigger has no cron and no stored input.
 		return runmandate.Target{
-			Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "5", ApplicationVersionID: a.VersionID,
+			Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "00000000-0000-0000-0000-000000000005", ApplicationVersionID: a.VersionID,
 		}, nil
 	}
 	input := "scheduled"
 	return runmandate.Target{
-		Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "3",
+		Origin: a.Origin, TenantProjectID: a.ProjectID, ResourceID: "00000000-0000-0000-0000-000000000003",
 		ApplicationVersionID: a.VersionID, Cron: "0 * * * *", Input: &input,
 	}, nil
 }
@@ -91,7 +91,7 @@ func call(t *testing.T, server http.Handler, method, path, body string) (int, ma
 func TestAttachAcceptsAnUnattendedMandateOfTheTenant(t *testing.T) {
 	server, store, _ := newServer(t)
 	status, body := call(t, server, http.MethodPut, "/pipeline_schedules/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000011", `{"mandate_id":"auto"}`)
-	if status != http.StatusOK || body["mandate_id"] != "auto" || body["origin"] != "pipeline_schedule" || store.attached["3"] != "auto" {
+	if status != http.StatusOK || body["mandate_id"] != "auto" || body["origin"] != "pipeline_schedule" || store.attached["00000000-0000-0000-0000-000000000003"] != "auto" {
 		t.Fatalf("status=%d body=%v attached=%v", status, body, store.attached)
 	}
 	status, body = call(t, server, http.MethodDelete, "/pipeline_schedules/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000011", "")
@@ -144,7 +144,7 @@ func TestAttachRefusesACronScopedMandateOnATrigger(t *testing.T) {
 		t.Fatalf("status=%d body=%v attached=%v", status, body, store.attached)
 	}
 	status, body = call(t, server, http.MethodPut, "/pipeline_triggers/00000000-0000-0000-0000-000000000005/00000000-0000-0000-0000-000000000011", `{"mandate_id":"auto"}`)
-	if status != http.StatusOK || store.attached["5"] != "auto" {
+	if status != http.StatusOK || store.attached["00000000-0000-0000-0000-000000000005"] != "auto" {
 		t.Fatalf("unscoped: status=%d body=%v", status, body)
 	}
 }

@@ -30,7 +30,7 @@ type currentConfigurationMutationQueries interface {
 	LockCurrentConfigurationForMutation(context.Context, sqlcgen.LockCurrentConfigurationForMutationParams) (sqlcgen.LockCurrentConfigurationForMutationRow, error)
 	InsertCurrentConfiguration(context.Context, sqlcgen.InsertCurrentConfigurationParams) (sqlcgen.InsertCurrentConfigurationRow, error)
 	ReplaceCurrentConfiguration(context.Context, sqlcgen.ReplaceCurrentConfigurationParams) (sqlcgen.ReplaceCurrentConfigurationRow, error)
-	DeleteCurrentConfiguration(context.Context, sqlcgen.DeleteCurrentConfigurationParams) (int32, error)
+	DeleteCurrentConfiguration(context.Context, sqlcgen.DeleteCurrentConfigurationParams) (objectids.ConfigurationID, error)
 	GetLatestConfigurationLifecycleRevision(context.Context, sqlcgen.GetLatestConfigurationLifecycleRevisionParams) (int64, error)
 	InsertConfigurationLifecycleEvent(context.Context, sqlcgen.InsertConfigurationLifecycleEventParams) error
 }
@@ -147,7 +147,7 @@ func (r *CurrentConfigurationMutationRepository) withinCurrentConfigurationMutat
 			vault:      vault,
 			ring:       r.ring,
 			active:     true,
-			locked:     make(map[int32]configurationapp.CurrentConfiguration),
+			locked:     make(map[objectids.ConfigurationID]configurationapp.CurrentConfiguration),
 			secretFree: secretFree,
 		}
 		defer store.destroy()
@@ -203,7 +203,7 @@ type currentConfigurationMutationStore struct {
 	// secretFree refuses every hidden secret (WithinSecretFreeConfigurationMutation).
 	secretFree bool
 
-	locked            map[int32]configurationapp.CurrentConfiguration
+	locked            map[objectids.ConfigurationID]configurationapp.CurrentConfiguration
 	rowOperation      configurationapp.CurrentConfigurationLifecycleOperation
 	rowConfiguration  configurationapp.CurrentConfiguration
 	rowMutationCount  int
@@ -214,12 +214,12 @@ type currentConfigurationMutationStore struct {
 
 func (s *currentConfigurationMutationStore) GetForMutation(
 	ctx context.Context,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 ) (configurationapp.CurrentConfiguration, error) {
 	if err := s.validate(ctx); err != nil {
 		return configurationapp.CurrentConfiguration{}, err
 	}
-	if configurationID <= 0 || s.rowMutationCount != 0 {
+	if !configurationID.Valid() || s.rowMutationCount != 0 {
 		return configurationapp.CurrentConfiguration{}, ErrInvalidCurrentConfigurationTransaction
 	}
 	row, err := s.queries.LockCurrentConfigurationForMutation(ctx, sqlcgen.LockCurrentConfigurationForMutationParams{
@@ -255,7 +255,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 		return configurationapp.CurrentConfiguration{}, ErrInvalidCurrentConfigurationTransaction
 	}
 	row, err := s.queries.InsertCurrentConfiguration(ctx, sqlcgen.InsertCurrentConfigurationParams{
-		ConfigurationUuid: input.UUID,
+		ConfigurationID:   input.ID,
 		ProjectID:         input.ProjectID,
 		Label:             input.Label,
 		EliteaTitle:       input.EliteaTitle,
@@ -273,7 +273,7 @@ func (s *currentConfigurationMutationStore) InsertConfiguration(
 		return configurationapp.CurrentConfiguration{}, currentConfigurationWriteError(ctx, err, false)
 	}
 	configuration, err := mapCurrentConfiguration(sqlcgen.GetCurrentConfigurationRow(row))
-	if err != nil || configuration.ProjectID != s.projectID || configuration.UUID != input.UUID {
+	if err != nil || configuration.ProjectID != s.projectID || configuration.ID != input.ID {
 		return configurationapp.CurrentConfiguration{}, ErrCurrentConfigurationMutationUnavailable
 	}
 	s.recordRowMutation(configurationapp.CurrentConfigurationCreated, configuration)
@@ -310,19 +310,19 @@ func (s *currentConfigurationMutationStore) ReplaceConfiguration(
 		return configurationapp.CurrentConfiguration{}, currentConfigurationWriteError(ctx, err, true)
 	}
 	configuration, err := mapCurrentConfiguration(sqlcgen.GetCurrentConfigurationRow(row))
-	if err != nil || configuration.ProjectID != s.projectID || configuration.ID != locked.ID || configuration.UUID != locked.UUID {
+	if err != nil || configuration.ProjectID != s.projectID || configuration.ID != locked.ID {
 		return configurationapp.CurrentConfiguration{}, ErrCurrentConfigurationMutationUnavailable
 	}
 	s.recordRowMutation(configurationapp.CurrentConfigurationUpdated, configuration)
 	return cloneCurrentConfigurationForPersistence(configuration), nil
 }
 
-func (s *currentConfigurationMutationStore) DeleteConfiguration(ctx context.Context, configurationID int32) error {
+func (s *currentConfigurationMutationStore) DeleteConfiguration(ctx context.Context, configurationID objectids.ConfigurationID) error {
 	locked, ok := s.locked[configurationID]
 	if err := s.validate(ctx); err != nil {
 		return err
 	}
-	if s.rowMutationCount != 0 || configurationID <= 0 || !ok {
+	if s.rowMutationCount != 0 || !configurationID.Valid() || !ok {
 		return ErrInvalidCurrentConfigurationTransaction
 	}
 	deletedID, err := s.queries.DeleteCurrentConfiguration(ctx, sqlcgen.DeleteCurrentConfigurationParams{
@@ -458,11 +458,11 @@ func (s *currentConfigurationMutationStore) validateIntent(
 		return "", ErrInvalidCurrentConfigurationTransaction
 	}
 	row := s.rowConfiguration
-	if !validCurrentPersistenceUUID(row.UUID, false) || row.ProjectID != s.projectID || row.ID <= 0 {
+	if !row.ID.Valid() || row.ProjectID != s.projectID {
 		return "", ErrCurrentConfigurationMutationUnavailable
 	}
 	sameIdentity := func(snapshot *configurationapp.CurrentConfigurationLifecycleSnapshot) bool {
-		return snapshot != nil && snapshot.ID == row.ID && snapshot.UUID == row.UUID &&
+		return snapshot != nil && snapshot.ID == row.ID &&
 			snapshot.ProjectID == row.ProjectID && snapshot.Type == row.Type &&
 			snapshot.Section == row.Section && snapshot.Source == row.Source
 	}
@@ -485,7 +485,7 @@ func (s *currentConfigurationMutationStore) validateIntent(
 	default:
 		return "", ErrInvalidCurrentConfigurationTransaction
 	}
-	return row.UUID, nil
+	return row.ID.String(), nil
 }
 
 func (s *currentConfigurationMutationStore) recordRowMutation(

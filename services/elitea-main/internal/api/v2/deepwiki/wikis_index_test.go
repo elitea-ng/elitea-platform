@@ -2,7 +2,6 @@ package deepwiki_test
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -14,12 +13,12 @@ import (
 
 func indexRewriter(t *testing.T) (*deepwiki.InvokeRewriter, *countingUnsecreter, *recordingMinter) {
 	t.Helper()
-	resolver, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
+	resolver, unsecreter := testResolver(t, map[objectids.ConfigurationID]configurationapp.CurrentConfiguration{
+		objectids.ConfigurationIDFromTestNumber(42): githubToolkit(objectids.ConfigurationIDFromTestNumber(42), objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}, "github.com,api.github.com")
 	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
 		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{
-			"code_toolkit": json.Number("42"), "repository": "octocat/hello", "active_branch": "trunk"}),
+			"code_toolkit": objectids.ConfigurationIDFromTestNumber(42).String(), "repository": "octocat/hello", "active_branch": "trunk"}),
 	}}
 	minter := &recordingMinter{}
 	rewriter, err := deepwiki.NewInvokeRewriter(resolver, toolkits, minter, time.Hour)

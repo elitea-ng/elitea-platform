@@ -152,7 +152,8 @@ func (h *Handler) IndexMetaDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	indexMetaID := chi.URLParam(r, "indexMetaID")
+	// A text that is no GUID names no index: it stays the nil GUID.
+	indexMetaID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "indexMetaID"))
 	ctx := r.Context()
 
 	tx, err := h.pool.Begin(ctx)
@@ -171,7 +172,7 @@ func (h *Handler) IndexMetaDelete(w http.ResponseWriter, r *http.Request) {
 	).Scan(&indexName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeJSON(w, http.StatusNotFound, map[string]any{
-			"ok": false, "error": fmt.Sprintf("index_meta %s not found", indexMetaID),
+			"ok": false, "error": fmt.Sprintf("index_meta %s not found", chi.URLParam(r, "indexMetaID")),
 		})
 		return
 	}
@@ -450,7 +451,7 @@ func (h *Handler) IndexCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var rowID int64
+	var rowID objectids.ObjectID
 	var status string
 	var storedTaskID string
 	err = tx.QueryRow(ctx, fmt.Sprintf(`

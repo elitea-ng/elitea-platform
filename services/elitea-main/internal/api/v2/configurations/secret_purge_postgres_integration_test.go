@@ -22,6 +22,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
@@ -46,7 +47,7 @@ func purgeVaultHolds(t *testing.T, pool *pgxpool.Pool, name string) bool {
 
 // purgeStoredSecretName returns the hidden-secret name the row's api_key
 // references.
-func purgeStoredSecretName(t *testing.T, pool *pgxpool.Pool, id int) string {
+func purgeStoredSecretName(t *testing.T, pool *pgxpool.Pool, id objectids.ConfigurationID) string {
 	t.Helper()
 	var reference string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
@@ -80,8 +81,8 @@ func purgeDo(t *testing.T, router http.Handler, method, target string, body any)
 	return recorder
 }
 
-func purgeConfigurationPath(id int) string {
-	return fmt.Sprintf("/api/v2/configurations/configuration/%s/%d", storedCheckProject.String(), id)
+func purgeConfigurationPath(id objectids.ConfigurationID) string {
+	return fmt.Sprintf("/api/v2/configurations/configuration/%s/%s", storedCheckProject.String(), id)
 }
 
 func TestDeletingAConfigurationPurgesItsHiddenSecret(t *testing.T) {

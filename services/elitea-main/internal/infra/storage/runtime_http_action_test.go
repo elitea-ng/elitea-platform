@@ -62,7 +62,7 @@ func (nopHTTPDeps) Begin(context.Context, app.Admission, app.Invocation, app.Int
 	return app.Receipt{}, false, app.ErrUnauthorized
 }
 func (nopHTTPDeps) Commit(context.Context, app.Admission, app.Receipt) error { return nil }
-func (nopHTTPDeps) Resolve(context.Context, app.Admission, int32) (app.Credential, error) {
+func (nopHTTPDeps) Resolve(context.Context, app.Admission, objectids.ConfigurationID) (app.Credential, error) {
 	return app.Credential{}, app.ErrUnauthorized
 }
 

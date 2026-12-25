@@ -66,15 +66,15 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 		if err != nil {
 			t.Fatalf("create s3 configuration: %v", err)
 		}
-		if created.ID <= 0 {
+		if !created.ID.Valid() {
 			t.Fatalf("created configuration=%#v", created)
 		}
 
 		var storedType, storedTitle string
 		var storedData map[string]any
 		if err := pool.QueryRow(ctx,
-			"SELECT type, elitea_title, data FROM "+configuration+" WHERE uuid = $1",
-			created.UUID,
+			"SELECT type, elitea_title, data FROM "+configuration+" WHERE id = $1",
+			created.ID,
 		).Scan(&storedType, &storedTitle, &storedData); err != nil {
 			t.Fatalf("read persisted s3 configuration: %v", err)
 		}
@@ -108,8 +108,8 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 
 		var storedData map[string]any
 		if err := pool.QueryRow(ctx,
-			"SELECT data FROM "+configuration+" WHERE uuid = $1",
-			created.UUID,
+			"SELECT data FROM "+configuration+" WHERE id = $1",
+			created.ID,
 		).Scan(&storedData); err != nil {
 			t.Fatalf("read persisted s3_api_credentials configuration: %v", err)
 		}

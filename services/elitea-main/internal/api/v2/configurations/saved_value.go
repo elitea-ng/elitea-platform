@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
@@ -37,7 +38,7 @@ func refuseSavedValueOfAnotherRow(data map[string]any) *configurationWriteFailur
 // refuseMovedSavedValue judges an update against the stored row, under its
 // lock: the submitted data, or the stored data when only the type changes.
 func (h *Handler) refuseMovedSavedValue(
-	ctx context.Context, tx pgx.Tx, body map[string]any, schema, configID string,
+	ctx context.Context, tx pgx.Tx, body map[string]any, schema string, configID objectids.ConfigurationID,
 ) (*configurationWriteFailure, error) {
 	raw, hasData := body["data"]
 	requestedType := strVal(body, "type")
@@ -47,8 +48,8 @@ func (h *Handler) refuseMovedSavedValue(
 	var storedType string
 	var encoded []byte
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT type, COALESCE(data, '{}'::jsonb) FROM %s.configuration WHERE %s = $1 FOR UPDATE`,
-		schema, configurationIDColumn(configID)), configID).Scan(&storedType, &encoded); err != nil {
+		`SELECT type, COALESCE(data, '{}'::jsonb) FROM %s.configuration WHERE id = $1 FOR UPDATE`,
+		schema), configID).Scan(&storedType, &encoded); err != nil {
 		return nil, err
 	}
 	var stored map[string]any

@@ -82,7 +82,7 @@ func TestEvalHumanScoreHeadlineFollowsTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "weighted per case")
 
 	older := fixture.startTwoDimensionRun(t, heavy, light)
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::uuid`, older.ID)
 	require.NoError(t, err)
 	got = score(older)
 	require.NotNil(t, got)
@@ -180,7 +180,7 @@ func TestEvalFinishRunStoresTheHeadlineByTheRunsRule(t *testing.T) {
 	require.Equal(t, 75.0, *got, "a run started now finishes with the weighted headline")
 
 	older := start()
-	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::int`, older.ID)
+	_, err := fixture.pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.eval_runs SET snapshot = snapshot - 'headline_rule' WHERE id = $1::uuid`, older.ID)
 	require.NoError(t, err)
 	got = finish(older)
 	require.NotNil(t, got)

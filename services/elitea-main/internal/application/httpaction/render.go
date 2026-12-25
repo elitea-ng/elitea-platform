@@ -232,8 +232,8 @@ func RenderDecoded(rule Rule, node NodeTemplate, inputs Inputs) (Rendered, error
 		url += "?" + query
 	}
 	wire := map[string]any{"method": rule.Method, "url": url}
-	if rule.ConfigurationID > 0 {
-		wire["credential"] = map[string]any{"configuration_id": ruleNumber(int64(rule.ConfigurationID))}
+	if rule.ConfigurationID != nil {
+		wire["credential"] = map[string]any{"configuration_id": rule.ConfigurationID.String()}
 	}
 	if len(headers) > 0 {
 		list := make([]any, len(headers))

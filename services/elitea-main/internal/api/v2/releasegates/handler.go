@@ -59,7 +59,7 @@ const gateListLimit = 50
 type Gates interface {
 	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error)
 	PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error)
-	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
+	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID) (bool, error)
 	ListGates(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]releasegate.GateResult, error)
 	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (releasegate.GateResult, error)
 }
@@ -172,8 +172,9 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	datasetID, ok := pathID(w, r, "datasetID", "invalid dataset id")
+	datasetID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "datasetID"))
 	if !ok {
+		writeError(r.Context(), w, releasegate.ErrDatasetNotFound)
 		return
 	}
 	var body SuiteRequest
@@ -231,7 +232,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 // Loosens) of an agent whose tier needs an approved change request, unless
 // the caller holds the governance role: 403 governance_role_required.
 // Adding a suite or tightening one stays open to the author.
-func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, next *releasegate.SuiteConfig) bool {
+func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID, next *releasegate.SuiteConfig) bool {
 	if h.governor == nil {
 		return true
 	}
@@ -285,12 +286,11 @@ const AuditActionSuiteUpdated = "agent.gate_suite.updated"
 
 // annotateSuite names the suite edit in the request's audit event (the
 // /release_gate_suites/ audited surface).
-func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, change string) {
-	dataset := datasetID
+func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID, change string) {
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite", EntityID: &dataset,
+		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite",
 		EntityGUID: audit.GUID(applicationID),
-		EntityName: "dataset:" + strconv.FormatInt(datasetID, 10) + " " + change,
+		EntityName: "dataset:" + datasetID.String() + " " + change,
 		ProjectID:  &projectID,
 	})
 }

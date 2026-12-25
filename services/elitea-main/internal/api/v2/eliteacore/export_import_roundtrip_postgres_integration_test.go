@@ -491,7 +491,7 @@ VALUES ($1, $2, 'application', $3, $4::jsonb, now() AT TIME ZONE 'UTC')`,
 	roundTripExec(t, pool, `
 INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ($1, 'first', 'value', now() AT TIME ZONE 'UTC')`, seed.versionID)
-	var tagID int
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ('seeded tag', '{}'::jsonb) RETURNING id`).Scan(&tagID); err != nil {
 		t.Fatalf("seed tag: %v", err)

@@ -1,5 +1,7 @@
 package guidswitch
 
+import "strings"
+
 // DefaultReplacements are the definitions that cannot come back as they were,
 // because they compute with the digits of an id. The key is "kind:table:name";
 // {schema} is the schema of the table. A check that only says "the id is
@@ -33,6 +35,18 @@ func DefaultReplacements() map[string]string {
          OR (floor_question_id IS NOT NULL
              AND floor_position >= 0 AND floor_position < cardinality(floor_targets)
              AND floor_targets[floor_position + 1] = target_participant_id)))`,
+	}
+	// The lists of evaluation read the rows in the order they were made (seq), where
+	// they read the number before.
+	for name, definition := range map[string]string{
+		"eval_dataset_cases:eval_dataset_cases_dataset_idx": "(dataset_id, order_index, seq)",
+		"eval_runs:eval_runs_listing_idx":                   "(application_id, dataset_id, seq DESC)",
+		"eval_results:eval_results_run_case_idx":            "(run_id, dataset_case_id, seq)",
+		"eval_human_scores:eval_human_scores_run_idx":       "(run_id, dataset_case_id, dimension_id, seq)",
+		"monitoring_runs:monitoring_runs_agent_idx":         "(application_id, seq DESC)",
+	} {
+		table, index, _ := strings.Cut(name, ":")
+		replacements["index:"+name] = `CREATE INDEX ` + index + ` ON {schema}.` + table + ` ` + definition
 	}
 	// The ids of the poller of Inventory sources are text, and a check tests them for
 	// digits. After the switch they are GUIDs; the cursor of the scan is a GUID or

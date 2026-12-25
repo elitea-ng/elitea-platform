@@ -51,22 +51,22 @@ func seedGrantedCatalogueModels(t *testing.T, pool *pgxpool.Pool) {
 	dbtest.On(pool).CreateProject(t, grantedCatalogueProject, "project 3")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES
-    (11, '00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000001', 'Granted to all',
+    ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'Granted to all',
      'grant_all', 'llm_model', 'llm',
      '{"name":"grant-all","share_scope":"all"}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (12, '00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000001', 'Granted to nobody',
+    ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'Granted to nobody',
      'grant_none', 'llm_model', 'llm',
      '{"name":"grant-none","share_scope":"none","shared_with":[]}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (13, '00000000-0000-0000-0000-000000000113', '00000000-0000-0000-0000-000000000001', 'Granted to project 3',
+    ('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000001', 'Granted to project 3',
      'grant_three', 'llm_model', 'llm',
      '{"name":"grant-three","share_scope":"projects","shared_with":["00000000-0000-0000-0000-000000000003"]}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC'),
-    (14, '00000000-0000-0000-0000-000000000114', '00000000-0000-0000-0000-000000000001', 'Written before the grant existed',
+    ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000001', 'Written before the grant existed',
      'grant_absent', 'llm_model', 'llm',
      '{"name":"grant-absent"}'::jsonb,
      '{}'::jsonb, true, true, 'test', now() AT TIME ZONE 'UTC');`); err != nil {
@@ -195,10 +195,10 @@ func TestAnOwnRowIsNeverFilteredByAGrant(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.configuration (
-    id, uuid, project_id, label, elitea_title, type, section, data, meta,
+    id, project_id, label, elitea_title, type, section, data, meta,
     shared, status_ok, source
 , created_at) VALUES (
-    21, '00000000-0000-0000-0000-000000000221', '00000000-0000-0000-0000-000000000002', 'Own row carrying a grant',
+    '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000002', 'Own row carrying a grant',
     'project_two_own_scoped', 'llm_model', 'llm',
     '{"name":"own-scoped","share_scope":"none"}'::jsonb,
     '{}'::jsonb, false, true, 'test'

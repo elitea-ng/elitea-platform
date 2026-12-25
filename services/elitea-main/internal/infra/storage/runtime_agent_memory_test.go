@@ -19,7 +19,7 @@ type fakeAgentMemorySink struct {
 	active     []agentmemory.Candidate
 	insertErr  error
 	resolveErr error
-	forgotten  []int64
+	forgotten  []objectids.ObjectID
 	lastTarget AgentMemoryTarget
 }
 
@@ -31,19 +31,19 @@ func (f *fakeAgentMemorySink) ResolveAgentMemoryRun(_ context.Context, _ objecti
 	return f.run, nil
 }
 
-func (f *fakeAgentMemorySink) InsertAgentMemory(_ context.Context, _ AgentMemoryRun, write AgentMemoryWrite) (int64, error) {
+func (f *fakeAgentMemorySink) InsertAgentMemory(_ context.Context, _ AgentMemoryRun, write AgentMemoryWrite) (objectids.ObjectID, error) {
 	if f.insertErr != nil {
-		return 0, f.insertErr
+		return objectids.ObjectID{}, f.insertErr
 	}
 	f.writes = append(f.writes, write)
-	return int64(len(f.writes)), nil
+	return objectids.ObjectIDFromTestNumber(uint64(len(f.writes))), nil
 }
 
 func (f *fakeAgentMemorySink) ActiveAgentMemory(context.Context, objectids.ProjectID, objectids.ApplicationID) ([]agentmemory.Candidate, error) {
 	return f.active, nil
 }
 
-func (f *fakeAgentMemorySink) ForgetAgentMemory(_ context.Context, _ AgentMemoryRun, entryID int64) (bool, error) {
+func (f *fakeAgentMemorySink) ForgetAgentMemory(_ context.Context, _ AgentMemoryRun, entryID objectids.ObjectID) (bool, error) {
 	f.forgotten = append(f.forgotten, entryID)
 	return true, nil
 }
@@ -145,9 +145,9 @@ func TestRuntimeAgentMemoryRememberRefusals(t *testing.T) {
 func TestRuntimeAgentMemoryRecallHonoursPresence(t *testing.T) {
 	now := time.Now()
 	sink := &fakeAgentMemorySink{run: attendedRun(), active: []agentmemory.Candidate{
-		{ID: 1, Kind: agentmemory.KindFact, Content: "uses pnpm", UpdatedAt: now},
-		{ID: 2, Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: objectids.UserIDFromTestNumber(3), UpdatedAt: now},
-		{ID: 3, Kind: agentmemory.KindPreference, Content: "Lee wants prose", SubjectUserID: objectids.UserIDFromTestNumber(9), UpdatedAt: now},
+		{ID: objectids.ObjectIDFromTestNumber(1), Kind: agentmemory.KindFact, Content: "uses pnpm", UpdatedAt: now},
+		{ID: objectids.ObjectIDFromTestNumber(2), Kind: agentmemory.KindPreference, Content: "Dana wants bullets", SubjectUserID: objectids.UserIDFromTestNumber(3), UpdatedAt: now},
+		{ID: objectids.ObjectIDFromTestNumber(3), Kind: agentmemory.KindPreference, Content: "Lee wants prose", SubjectUserID: objectids.UserIDFromTestNumber(9), UpdatedAt: now},
 	}}
 	got, err := agentMemoryService(t, sink, "c-1").Recall(context.Background(), ContentClaim{ExecutionID: "e-1"}, RuntimeAgentMemoryRecallRequest{Query: "wants"})
 	if err != nil {
@@ -157,7 +157,7 @@ func TestRuntimeAgentMemoryRecallHonoursPresence(t *testing.T) {
 	for _, entry := range got.Entries {
 		ids[entry.EntryID] = entry.AboutUser
 	}
-	if _, absent := ids["3"]; absent || ids["2"] != "Dana" || len(ids) != 2 {
+	if _, absent := ids["00000000-0000-0000-0000-000000000003"]; absent || ids["00000000-0000-0000-0000-000000000002"] != "Dana" || len(ids) != 2 {
 		t.Fatalf("recall: %+v", got.Entries)
 	}
 	if _, err := agentMemoryService(t, sink, "c-1").Recall(context.Background(), ContentClaim{}, RuntimeAgentMemoryRecallRequest{Limit: agentmemory.MaxRecallEntries + 1}); !errors.Is(err, ErrContentRejected) {
@@ -169,12 +169,12 @@ func TestRuntimeAgentMemoryForgetNeedsWrites(t *testing.T) {
 	run := attendedRun()
 	run.Settings.Write = agentmemory.WriteOff
 	sink := &fakeAgentMemorySink{run: run}
-	if _, err := agentMemoryService(t, sink, "c-1").Forget(context.Background(), ContentClaim{}, RuntimeAgentMemoryForgetRequest{EntryID: "5"}); !errors.Is(err, ErrContentRejected) || len(sink.forgotten) != 0 {
+	if _, err := agentMemoryService(t, sink, "c-1").Forget(context.Background(), ContentClaim{}, RuntimeAgentMemoryForgetRequest{EntryID: "00000000-0000-0000-0000-000000000005"}); !errors.Is(err, ErrContentRejected) || len(sink.forgotten) != 0 {
 		t.Fatalf("forget with writes off: %v %v", err, sink.forgotten)
 	}
 	sink = &fakeAgentMemorySink{run: attendedRun()}
-	got, err := agentMemoryService(t, sink, "c-1").Forget(context.Background(), ContentClaim{}, RuntimeAgentMemoryForgetRequest{EntryID: "5"})
-	if err != nil || !got.Forgotten || sink.forgotten[0] != 5 {
+	got, err := agentMemoryService(t, sink, "c-1").Forget(context.Background(), ContentClaim{}, RuntimeAgentMemoryForgetRequest{EntryID: "00000000-0000-0000-0000-000000000005"})
+	if err != nil || !got.Forgotten || sink.forgotten[0] != objectids.ObjectIDFromTestNumber(5) {
 		t.Fatalf("forget: %+v %v", got, err)
 	}
 	if _, err := agentMemoryService(t, sink, "c-1").Forget(context.Background(), ContentClaim{}, RuntimeAgentMemoryForgetRequest{EntryID: "x"}); !errors.Is(err, ErrContentRejected) {
@@ -208,7 +208,7 @@ func TestRuntimeAgentMemoryNestedTargetValidationAndSkew(t *testing.T) {
 			t.Fatalf("recall %s: want ErrContentRejected, got %v", tc.name, err)
 		}
 		if _, err := svc.Forget(ctx, claim, RuntimeAgentMemoryForgetRequest{
-			EntryID: "5", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
+			EntryID: "00000000-0000-0000-0000-000000000005", TargetApplicationID: tc.app, TargetVersionID: tc.ver,
 		}); !errors.Is(err, ErrContentRejected) {
 			t.Fatalf("forget %s: want ErrContentRejected, got %v", tc.name, err)
 		}

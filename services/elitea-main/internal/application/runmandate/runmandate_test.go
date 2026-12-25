@@ -23,7 +23,7 @@ var (
 func scheduleTarget(cron, input string) runmandate.Target {
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant,
-		ResourceID: "3", ApplicationVersionID: version11, Cron: cron, Input: &input,
+		ResourceID: "00000000-0000-0000-0000-000000000003", ApplicationVersionID: version11, Cron: cron, Input: &input,
 	}
 }
 
@@ -91,7 +91,7 @@ func TestAdmitRefusals(t *testing.T) {
 			s.Kinds = []string{"delegated_background"}
 		}},
 		{name: "another version", id: "auto", code: runmandate.CodeMandateBindingMismatch,
-			target: runmandate.Target{Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant, ResourceID: "3", ApplicationVersionID: version12}},
+			target: runmandate.Target{Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000003", ApplicationVersionID: version12}},
 		{name: "out of scope", id: "auto", code: runmandate.CodeMandateScopeMismatch, change: func(s *runmandatetest.Store) {
 			s.Update("auto", func(m *mandate.Mandate) { m.ResourceScopes = []string{runmandate.CronScope("30 2 * * *")} })
 		}},
@@ -176,10 +176,10 @@ func TestCoversCronAndInputScopes(t *testing.T) {
 // at attach and at fire.
 func TestScopedMandateFailsClosedOnAMissingDimension(t *testing.T) {
 	trigger := runmandate.Target{
-		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: tenant, ResourceID: "5", ApplicationVersionID: version11,
+		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000005", ApplicationVersionID: version11,
 	}
 	index := runmandate.Target{
-		Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "12:docs",
+		Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000012:docs",
 		Crons: []string{"0 * * * *", "30 2 * * *"},
 	}
 	cases := []struct {
@@ -195,7 +195,7 @@ func TestScopedMandateFailsClosedOnAMissingDimension(t *testing.T) {
 		{"index with one cron out of scope", []string{runmandate.CronScope("0 * * * *")}, index, runmandate.ErrScopeMismatch},
 		{"index with every cron in scope", []string{runmandate.CronScope("0 * * * *"), runmandate.CronScope("30 2 * * *")}, index, nil},
 		{"cron-scoped index with no schedule", []string{runmandate.CronScope("0 * * * *")},
-			runmandate.Target{Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "12:docs"}, runmandate.ErrScopeMismatch},
+			runmandate.Target{Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000012:docs"}, runmandate.ErrScopeMismatch},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

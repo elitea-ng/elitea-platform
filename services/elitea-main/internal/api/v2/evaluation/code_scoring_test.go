@@ -247,13 +247,13 @@ func codeRun() (*fakeRunRepo, Run) {
 	repo, run := twoCaseRun()
 	author := objectids.UserIDFromTestNumber(7)
 	run.CreatedBy = &author
-	run.Snapshot.Dimensions["8"] = SnapshotDimension{
+	run.Snapshot.Dimensions[oid(8)] = SnapshotDimension{
 		Name: "Marker", ScaleType: ScaleContinuous, ScaleMin: 0, ScaleMax: 100, Polarity: PolarityHigherBetter,
 		Code: `result = 100.0 if "Ref" in str(output) else 0.0`, ReturnContract: ReturnContractNumber,
 	}
 	target := 70.0
 	run.Snapshot.Bindings = append(run.Snapshot.Bindings,
-		SnapshotBinding{DimensionID: "8", Engine: EngineCode, Weight: 1, Target: &target, TargetOperator: ">=", OrderIndex: 1})
+		SnapshotBinding{DimensionID: oid(8), Engine: EngineCode, Weight: 1, Target: &target, TargetOperator: ">=", OrderIndex: 1})
 	repo.seedRun(run)
 	return repo, run
 }
@@ -277,14 +277,14 @@ func TestOrchestratorScoresACodeDimensionBesideAnAIOne(t *testing.T) {
 	judge := &scriptedJudge{}
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "Paris. Ref: EVL4-1"}, quietLogger()).
 		WithCodeExecutor(code, 1, time.Minute).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s)", run.Status, run.Error)
 	}
-	for _, caseID := range []string{"11", "12"} {
-		stored, found := result(repo, caseID, "8")
+	for _, caseID := range []string{oid(11), oid(12)} {
+		stored, found := result(repo, caseID, oid(8))
 		if !found || stored.Status != ResultStatusOK || stored.NativeScore == nil || *stored.NativeScore != 100 ||
 			stored.NormalizedScore == nil || *stored.NormalizedScore != 100 {
 			t.Fatalf("case %s code result = %+v, want ok 100 / 100", caseID, stored)
@@ -295,7 +295,7 @@ func TestOrchestratorScoresACodeDimensionBesideAnAIOne(t *testing.T) {
 		if stored.Evidence["code_execution_id"] != "ex-1" {
 			t.Errorf("case %s: the evidence does not name the sandbox execution", caseID)
 		}
-		if _, judged := result(repo, caseID, "3"); !judged {
+		if _, judged := result(repo, caseID, oid(3)); !judged {
 			t.Errorf("case %s: the AI dimension was not scored", caseID)
 		}
 	}
@@ -319,19 +319,19 @@ func TestACodeFailureAffectsOnlyThatCellAndDimension(t *testing.T) {
 
 	repo, _ := codeRun()
 	code := &scriptedCode{respond: func(request CodeRequest) (CodeExecution, error) {
-		if request.CaseID == "11" {
+		if request.CaseID == oid(11) {
 			return CodeExecution{Report: `{"status":"raised","detail":"Traceback: ZeroDivisionError","stdout":"seen"}`}, nil
 		}
 		return CodeExecution{Report: okReport("int", "100")}, nil
 	}}
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "an answer"}, quietLogger()).
 		WithCodeExecutor(code, 1, time.Minute).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if run := repo.run("1"); run.Status != RunStatusFinished {
+	if run := repo.run(oid(1)); run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (%s): a failing validation must not fail the run", run.Status, run.Error)
 	}
-	failed, _ := result(repo, "11", "8")
+	failed, _ := result(repo, oid(11), oid(8))
 	if failed.Status != ResultStatusError || failed.NativeScore != nil {
 		t.Fatalf("failed cell = %+v, want an error with no score", failed)
 	}
@@ -341,7 +341,7 @@ func TestACodeFailureAffectsOnlyThatCellAndDimension(t *testing.T) {
 	if !strings.Contains(failed.Verdict["detail"].(string), "ZeroDivisionError") || failed.Verdict["stdout"] != "seen" {
 		t.Errorf("the traceback and the stdout are not on the verdict: %v", failed.Verdict)
 	}
-	for _, other := range []struct{ caseID, dimension string }{{"11", "3"}, {"12", "3"}, {"12", "8"}} {
+	for _, other := range []struct{ caseID, dimension string }{{oid(11), oid(3)}, {oid(12), oid(3)}, {oid(12), oid(8)}} {
 		stored, found := result(repo, other.caseID, other.dimension)
 		if !found || stored.Status != ResultStatusOK {
 			t.Errorf("case %s dimension %s = %+v, want ok", other.caseID, other.dimension, stored)
@@ -358,9 +358,9 @@ func TestACodeResultOutOfScaleIsAnErrorAndIsNotClamped(t *testing.T) {
 	}}
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
 		WithCodeExecutor(code, 1, time.Minute).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	stored, _ := result(repo, "11", "8")
+	stored, _ := result(repo, oid(11), oid(8))
 	if stored.Status != ResultStatusError || stored.NativeScore != nil || stored.NormalizedScore != nil {
 		t.Fatalf("cell = %+v, want an error and no score", stored)
 	}
@@ -379,13 +379,13 @@ func TestACodeTimeoutIsThatCellsErrorAndTheOthersScore(t *testing.T) {
 	}}
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
 		WithCodeExecutor(code, 1, time.Minute).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	stored, _ := result(repo, "11", "8")
+	stored, _ := result(repo, oid(11), oid(8))
 	if stored.Status != ResultStatusError || stored.Verdict["code"] != string(faults.EvaluationCodeTimeout) {
 		t.Fatalf("cell = %+v, want a timeout error", stored)
 	}
-	if judged, _ := result(repo, "11", "3"); judged.Status != ResultStatusOK {
+	if judged, _ := result(repo, oid(11), oid(3)); judged.Status != ResultStatusOK {
 		t.Errorf("the AI dimension of the same case = %+v, want ok", judged)
 	}
 }
@@ -403,14 +403,14 @@ func TestAnExecutorThatNeverAnswersIsEndedAtTheTimeLimit(t *testing.T) {
 	})
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
 		WithCodeExecutor(blocking, 1, 30*time.Millisecond).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	stored, _ := result(repo, "12", "8")
+	stored, _ := result(repo, oid(12), oid(8))
 	if stored.Status != ResultStatusError || stored.Verdict["code"] != string(faults.EvaluationCodeTimeout) {
 		t.Fatalf("cell = %+v, want a timeout error", stored)
 	}
-	if repo.run("1").Status != RunStatusFinished {
-		t.Errorf("status = %q, want the run finished", repo.run("1").Status)
+	if repo.run(oid(1)).Status != RunStatusFinished {
+		t.Errorf("status = %q, want the run finished", repo.run(oid(1)).Status)
 	}
 }
 
@@ -436,8 +436,8 @@ func TestASandboxFailureIsAnExecutionError(t *testing.T) {
 			code := executorFunc(func(context.Context, CodeRequest) (CodeExecution, error) { return response() })
 			NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
 				WithCodeExecutor(code, 1, time.Minute).
-				Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
-			stored, _ := result(repo, "11", "8")
+				Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
+			stored, _ := result(repo, oid(11), oid(8))
 			want := string(faults.EvaluationCodeExecutionFailed)
 			if name == "no sandbox" {
 				want = string(faults.EvaluationCodeSandboxUnavailable)
@@ -445,7 +445,7 @@ func TestASandboxFailureIsAnExecutionError(t *testing.T) {
 			if stored.Status != ResultStatusError || stored.Verdict["code"] != want {
 				t.Fatalf("cell = %+v, want an error coded %s", stored, want)
 			}
-			if judged, _ := result(repo, "11", "3"); judged.Status != ResultStatusOK {
+			if judged, _ := result(repo, oid(11), oid(3)); judged.Status != ResultStatusOK {
 				t.Errorf("the AI dimension = %+v, want ok", judged)
 			}
 		})
@@ -471,7 +471,7 @@ func TestCancellingARunStopsThePendingValidation(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 		close(done)
 	}()
 	select {
@@ -479,18 +479,18 @@ func TestCancellingARunStopsThePendingValidation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the validation never started")
 	}
-	_, _ = repo.CancelRun(context.Background(), "1", "1")
-	orchestrator.Cancel(RunRef{ProjectID: "1", RunID: "1"})
+	_, _ = repo.CancelRun(context.Background(), "1", oid(1))
+	orchestrator.Cancel(RunRef{ProjectID: "1", RunID: oid(1)})
 	select {
 	case <-stopped:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the pending validation was not stopped by the cancel")
 	}
 	<-done
-	if repo.run("1").Status != RunStatusCancelled {
-		t.Errorf("status = %q, want cancelled", repo.run("1").Status)
+	if repo.run(oid(1)).Status != RunStatusCancelled {
+		t.Errorf("status = %q, want cancelled", repo.run(oid(1)).Status)
 	}
-	if stored, found := result(repo, "11", "8"); found {
+	if stored, found := result(repo, oid(11), oid(8)); found {
 		t.Errorf("a cancelled validation stored a result: %+v", stored)
 	}
 }
@@ -521,8 +521,8 @@ func TestCodeValidationsAreBoundedInFlight(t *testing.T) {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			if _, _, err := orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: "1"}, objectids.UserIDFromTestNumber(7).String(),
-				DatasetCase{ID: "11", Input: "q"}, SnapshotBinding{DimensionID: "8", Engine: EngineCode}, dimension, "answer"); err != nil {
+			if _, _, err := orchestrator.runCode(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)}, objectids.UserIDFromTestNumber(7).String(),
+				DatasetCase{ID: oid(11), Input: "q"}, SnapshotBinding{DimensionID: oid(8), Engine: EngineCode}, dimension, "answer"); err != nil {
 				failures.Add(1)
 			}
 		}()
@@ -555,17 +555,17 @@ func TestWithoutASandboxTheCaseNamesTheReasonAndOthersScore(t *testing.T) {
 	})
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
 		WithCodeExecutor(code, 1, time.Minute).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	if called {
 		t.Error("the sandbox was called although the deployment has none")
 	}
-	stored, _ := result(repo, "11", "8")
+	stored, _ := result(repo, oid(11), oid(8))
 	if stored.Status != ResultStatusError || stored.Verdict["code"] != string(faults.EvaluationCodeSandboxUnavailable) ||
 		stored.Verdict["error"] != ReasonNoCodeSandbox {
 		t.Fatalf("cell = %+v, want the no-sandbox reason", stored)
 	}
-	if judged, _ := result(repo, "11", "3"); judged.Status != ResultStatusOK {
+	if judged, _ := result(repo, oid(11), oid(3)); judged.Status != ResultStatusOK {
 		t.Errorf("the AI dimension = %+v, want ok", judged)
 	}
 }
@@ -581,7 +581,7 @@ func (e *codeEnqueuer) CodeScoringUnavailable() string { return e.unavailable }
 
 func codeLibraryDimension() Dimension {
 	return Dimension{
-		ID: "8", Name: "Marker", AllowedEngines: []string{EngineCode},
+		ID: oid(8), Name: "Marker", AllowedEngines: []string{EngineCode},
 		ScaleType: ScaleContinuous, ScaleMin: 0, ScaleMax: 100, Polarity: PolarityHigherBetter,
 		Code: `result = 100.0`, ReturnContract: ReturnContractNumber, DefaultWeight: 1,
 	}
@@ -595,7 +595,7 @@ func TestRunStartBindsACodeDimensionToTheCodeEngineAndHidesItsCode(t *testing.T)
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["8"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000008"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -610,7 +610,7 @@ func TestRunStartBindsACodeDimensionToTheCodeEngineAndHidesItsCode(t *testing.T)
 		t.Fatalf("bindings = %+v, want one code binding", created.Snapshot.Bindings)
 	}
 	// What the run was frozen with: the code and its contract, in the stored row.
-	frozen := repo.run(created.ID).Snapshot.Dimensions["8"]
+	frozen := repo.run(created.ID).Snapshot.Dimensions[oid(8)]
 	if frozen.Code != `result = 100.0` || frozen.ReturnContract != ReturnContractNumber {
 		t.Errorf("frozen = %+v, want the code and the contract frozen", frozen)
 	}
@@ -627,7 +627,7 @@ func TestRunStartRefusesACodeDimensionWithTheReasonWhenThereIsNoSandbox(t *testi
 	router := runRouter(t, repo, dimensionLibrary{rows: []Dimension{codeLibraryDimension()}}, queue)
 
 	response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["8"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000008"]}`)
 	if response.Code != http.StatusNotImplemented {
 		t.Fatalf("code = %d, want 501: %s", response.Code, response.Body.String())
 	}
@@ -654,7 +654,7 @@ func TestScorecardListsAGapOnlyForACodeRunOnADeploymentWithoutTheSandbox(t *test
 			t.Parallel()
 			repo, _ := codeRun()
 			router := runRouter(t, repo, dimensionLibrary{}, &codeEnqueuer{unavailable: scenario.unavailable})
-			response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
+			response := call(t, router, http.MethodGet, "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "")
 			var body struct {
 				Unavailable []capabilityGap `json:"unavailable"`
 			}
@@ -677,7 +677,7 @@ func TestRunResponsesNeverCarryAValidationScript(t *testing.T) {
 
 	repo, _ := codeRun()
 	router := runRouter(t, repo, dimensionLibrary{}, &codeEnqueuer{})
-	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/1", "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1"} {
+	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001"} {
 		response := call(t, router, http.MethodGet, path, "")
 		if strings.Contains(response.Body.String(), `"code":"result`) || strings.Contains(response.Body.String(), `Ref`) {
 			t.Errorf("%s carries the validation script: %s", path, response.Body.String())

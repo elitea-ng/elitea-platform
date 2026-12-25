@@ -30,7 +30,7 @@ func (r *recordingRepo) List(_ context.Context, _ string, filter evaluation.List
 }
 
 func (r *recordingRepo) Create(_ context.Context, _ string, d evaluation.Dimension) (evaluation.Dimension, error) {
-	d.ID = "1"
+	d.ID = oid(1)
 	r.stored = append(r.stored, d)
 	return d, nil
 }
@@ -283,7 +283,7 @@ func TestDeleteAnswersNoContent(t *testing.T) {
 	router := newTestRouter(repo)
 	do(t, router, http.MethodPost, "/eval_dimensions/prompt_lib/00000000-0000-0000-0000-000000000001", validBody)
 
-	response := do(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/1", "")
+	response := do(t, router, http.MethodDelete, "/eval_dimension/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "")
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("expected 204, got %d: %s", response.Code, response.Body.String())
 	}

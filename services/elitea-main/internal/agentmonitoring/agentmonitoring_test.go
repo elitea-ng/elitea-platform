@@ -73,7 +73,7 @@ func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
 }
 
 func request(caps Caps) Request {
-	return Request{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: 11, Now: testNow, Caps: caps}
+	return Request{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: objectids.ObjectIDFromTestNumber(11), Now: testNow, Caps: caps}
 }
 
 func TestReadFailsClosedWithoutConsent(t *testing.T) {
@@ -189,8 +189,8 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	caps.MaxTurnsPerAgent = 12
 	caps.MaxUserSharePercent = 25 // user cap 3
 
-	first, users1, counts := sample(cands, caps, 5)
-	second, users2, _ := sample(cands, caps, 5)
+	first, users1, counts := sample(cands, caps, objectids.ObjectIDFromTestNumber(5))
+	second, users2, _ := sample(cands, caps, objectids.ObjectIDFromTestNumber(5))
 	if !reflect.DeepEqual(first, second) || !reflect.DeepEqual(users1, users2) {
 		t.Fatal("the same run id gave another sample")
 	}
@@ -209,7 +209,7 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	if len(first) != 12 || counts.Sampled != 12 {
 		t.Fatalf("sampled %d, want 12", len(first))
 	}
-	other, _, _ := sample(cands, caps, 6)
+	other, _, _ := sample(cands, caps, objectids.ObjectIDFromTestNumber(6))
 	if reflect.DeepEqual(first, other) && len(users1) > 3 {
 		t.Log("two run ids gave the same sample; allowed, but unlikely")
 	}
@@ -222,7 +222,7 @@ func TestSamplerCapsOneConversation(t *testing.T) {
 		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(1), responseGroupID: objectids.MessageIDFromTestNumber(uint64(i + 1)),
 			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(uint64(i + 1))})
 	}
-	picked, _, counts := sample(cands, DefaultCaps(), 1)
+	picked, _, counts := sample(cands, DefaultCaps(), objectids.ObjectIDFromTestNumber(1))
 	if len(picked) != 3 || counts.AfterConversationCap != 3 {
 		t.Fatalf("picked %d, counts %+v", len(picked), counts)
 	}
@@ -380,7 +380,7 @@ func TestSeededValuesNeverReachTheJudgeTheResultOrTheLog(t *testing.T) {
 	scorer := NewScorer(judge)
 	var surfaces []string
 	for _, turn := range sample.Turns {
-		result, err := scorer.Score(t.Context(), Dimension{ID: 5, Name: "Helpfulness", Rubric: "Does it help?"}, turn)
+		result, err := scorer.Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(5), Name: "Helpfulness", Rubric: "Does it help?"}, turn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -414,7 +414,7 @@ func TestAnUnparseableJudgeAnswerStoresNoText(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			result, err := NewScorer(&captureJudge{answer: answer}).Score(t.Context(), Dimension{ID: 1, Name: "d"}, turn)
+			result, err := NewScorer(&captureJudge{answer: answer}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1), Name: "d"}, turn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -431,12 +431,12 @@ func TestAnUnparseableJudgeAnswerStoresNoText(t *testing.T) {
 
 func TestAGuardrailBlockSkipsTheTurn(t *testing.T) {
 	t.Parallel()
-	result, err := NewScorer(&captureJudge{err: ErrGuardrailBlocked}).Score(t.Context(), Dimension{ID: 1}, Turn{Label: "User 1"})
+	result, err := NewScorer(&captureJudge{err: ErrGuardrailBlocked}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1)}, Turn{Label: "User 1"})
 	if err != nil || result.Status != StatusSkipped || result.Reason != "guardrail_blocked" {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
 	failure := errors.New("gateway down")
-	if _, err := NewScorer(&captureJudge{err: failure}).Score(t.Context(), Dimension{ID: 1}, Turn{}); !errors.Is(err, failure) {
+	if _, err := NewScorer(&captureJudge{err: failure}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1)}, Turn{}); !errors.Is(err, failure) {
 		t.Fatalf("err = %v", err)
 	}
 }

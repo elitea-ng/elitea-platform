@@ -26,7 +26,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerCredentialTypes(t *testin
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			currentLifecycleEffectsRequireSuccess(t, result, err)
 			if got, want := recorder.callSnapshot(), []string{
-				"status:false", "resolve:configuration-uuid", "status:true",
+				"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 			}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("calls = %#v, want %#v", got, want)
 			}
@@ -36,7 +36,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerCredentialTypes(t *testin
 			resolution := recorder.resolutions[0]
 			if resolution.EffectID != "event-1:provider:resolve" || resolution.Revision != 4 ||
 				resolution.ProjectID != objectids.ProjectIDFromTestNumber(7) || resolution.Section != "ai_credentials" ||
-				resolution.ConfigurationUUID != "configuration-uuid" ||
+				resolution.ConfigurationUUID != "00000000-0000-0000-0000-000000000009" ||
 				resolution.Configuration.Type != credentialType {
 				t.Fatalf("resolution = %#v", resolution)
 			}
@@ -64,7 +64,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerModelSections(t *testing.
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			currentLifecycleEffectsRequireSuccess(t, result, err)
 			if got, want := recorder.callSnapshot(), []string{
-				"status:false", "resolve:configuration-uuid", "status:true",
+				"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 			}; !reflect.DeepEqual(got, want) {
 				t.Fatalf("calls = %#v, want %#v", got, want)
 			}
@@ -72,7 +72,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerModelSections(t *testing.
 				t.Fatalf("resolutions = %#v", recorder.resolutions)
 			}
 			resolution := recorder.resolutions[0]
-			if resolution.ConfigurationUUID != "configuration-uuid" || resolution.Section != section ||
+			if resolution.ConfigurationUUID != "00000000-0000-0000-0000-000000000009" || resolution.Section != section ||
 				resolution.Configuration.Data["secret"] != "{{secret.hidden}}" {
 				t.Fatalf("resolution = %#v", resolution)
 			}
@@ -200,7 +200,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerAppliesProjectPolicy(t *t
 		result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 		currentLifecycleEffectsRequireSuccess(t, result, err)
 		if got, want := recorder.callSnapshot(), []string{
-			"status:false", "resolve:configuration-uuid", "status:true",
+			"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true",
 		}; !reflect.DeepEqual(got, want) {
 			t.Fatalf("calls = %#v, want %#v", got, want)
 		}
@@ -294,7 +294,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerUpdateOrder(t *testing.T)
 	currentLifecycleEffectsRequireSuccess(t, result, err)
 	if got, want := recorder.callSnapshot(), []string{
 		"status:false",
-		"resolve:configuration-uuid",
+		"resolve:00000000-0000-0000-0000-000000000009",
 		"rename:Before:After",
 		"status:true",
 	}; !reflect.DeepEqual(got, want) {
@@ -414,12 +414,12 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerReturnsOnlySafeFailureCod
 			wantCalls: []string{"status:false"},
 		},
 		{
-			name: "resolution", failCall: "resolve:configuration-uuid", wantCode: currentLifecycleProviderResolutionFailed,
+			name: "resolution", failCall: "resolve:00000000-0000-0000-0000-000000000009", wantCode: currentLifecycleProviderResolutionFailed,
 			build: func() (CurrentConfigurationLifecycleEvent, CurrentConfigurationLifecycleIntent) {
 				after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 				return currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			},
-			wantCalls: []string{"status:false", "resolve:configuration-uuid"},
+			wantCalls: []string{"status:false", "resolve:00000000-0000-0000-0000-000000000009"},
 		},
 		{
 			name: "rename", failCall: "rename:Before:After", wantCode: currentLifecycleRenameFailedCode,
@@ -446,7 +446,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerReturnsOnlySafeFailureCod
 				after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
 				return currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			},
-			wantCalls: []string{"status:false", "resolve:configuration-uuid", "status:true"},
+			wantCalls: []string{"status:false", "resolve:00000000-0000-0000-0000-000000000009", "status:true"},
 		},
 	}
 	for _, test := range tests {
@@ -486,7 +486,7 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerPreservesCancellation(t *
 
 	t.Run("dependency deadline", func(t *testing.T) {
 		recorder := &currentLifecycleEffectsRecorder{failures: map[string]error{
-			"resolve:configuration-uuid": fmt.Errorf("secret payload: %w", context.DeadlineExceeded),
+			"resolve:00000000-0000-0000-0000-000000000009": fmt.Errorf("secret payload: %w", context.DeadlineExceeded),
 		}}
 		reconciler := currentLifecycleEffectsTestReconciler(t, recorder, true, objectids.ProjectIDFromTestNumber(1))
 		after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
@@ -579,10 +579,10 @@ func TestCurrentConfigurationLifecycleEffectsReconcilerSupportsConcurrentCalls(t
 		go func() {
 			defer group.Done()
 			after := currentLifecycleEffectsTestSnapshot("open_ai", "ai_credentials", "Credential")
-			after.UUID = fmt.Sprintf("configuration-%d", index)
+			after.ID = objectids.ConfigurationIDFromTestNumber(uint64(index + 1))
 			event, intent := currentLifecycleEffectsTestIntent(CurrentConfigurationCreated, nil, &after)
 			event.EventID = fmt.Sprintf("event-%d", index)
-			event.ConfigurationUUID = after.UUID
+			event.ConfigurationUUID = after.ID.String()
 			intent.ID = event.EventID
 			result, err := reconciler.ReconcileCurrentConfigurationLifecycle(context.Background(), event, intent)
 			if err != nil || result.Disposition != CurrentConfigurationLifecycleReconciled {
@@ -626,7 +626,7 @@ func currentLifecycleEffectsTestSnapshot(
 ) CurrentConfigurationLifecycleSnapshot {
 	authorID := objectids.UserIDFromTestNumber(13)
 	return CurrentConfigurationLifecycleSnapshot{
-		ID: 9, UUID: "configuration-uuid", ProjectID: objectids.ProjectIDFromTestNumber(7),
+		ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: title, Type: typeName, Section: section,
 		StatusOK: true, Source: CurrentConfigurationSourceUser, AuthorID: &authorID,
 		Data: map[string]any{},
@@ -653,7 +653,7 @@ func currentLifecycleEffectsTestIntent(
 		snapshot = after
 	}
 	event := CurrentConfigurationLifecycleEvent{
-		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.UUID,
+		EventID: "event-1", ProjectID: snapshot.ProjectID, ConfigurationUUID: snapshot.ID.String(),
 		Revision: 4, Operation: operation, ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 	}
 	return event, CurrentConfigurationLifecycleIntent{

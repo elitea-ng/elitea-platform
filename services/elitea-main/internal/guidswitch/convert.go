@@ -105,7 +105,8 @@ func (c *Column) baseScopeSQL(ctx sqlCtx, self string) string {
 	return pgx.Identifier{c.ScopeCol}.Sanitize()
 }
 
-// convertTable converts the columns of one table.
+// convertTable converts the columns of one table, with the triggers off that
+// withoutSyncTriggers names.
 func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema string, project int64) (map[string]any, error) {
 	qualified := t.Qualified(schema)
 	if exists, err := tableExists(ctx, tx, qualified); err != nil || !exists {
@@ -124,10 +125,15 @@ func convertTable(ctx context.Context, tx pgx.Tx, env *Env, t *Table, schema str
 // of the old schema, and a rewrite of a JSON key in a message group would fire
 // them against a chat table that is a uuid by then. The clients read all chats
 // again after the switch, so nothing is lost by it.
+//
+// Two guards are off for the same time: one refuses a change of a release gate,
+// and one a change of a human score. The switch only writes the same ids in their
+// new form, in the transaction that turns the guard on again.
 func withoutSyncTriggers(ctx context.Context, tx pgx.Tx, qualified string, change func() error) error {
 	rows, err := tx.Query(ctx, `
 SELECT tgname FROM pg_trigger
- WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' AND tgname LIKE 'chat\_sync\_%'`, qualified)
+ WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O'
+   AND (tgname LIKE 'chat\_sync\_%' OR tgname IN ('release_gates_guard', 'eval_human_scores_no_update'))`, qualified)
 	if err != nil {
 		return err
 	}
@@ -207,6 +213,9 @@ func convertTableColumns(ctx context.Context, tx pgx.Tx, env *Env, t *Table, sch
 			using := c.guidSQL(sc, ident)
 			if c.Class == ClassArray {
 				using = c.guidsSQL(sc, ident)
+			}
+			if c.namesPeopleForGood(notNull) {
+				using = fmt.Sprintf(`COALESCE(%s, %s)`, using, deletedPersonSQL(ident))
 			}
 			if notNull && c.Class == ClassScalar {
 				// 0 means "no object". A column that cannot be NULL gets the empty GUID.
@@ -297,12 +306,11 @@ func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
 			return err
 		}
 	}
-	// Two updates: the numbers move over each other, and seq has a unique index.
-	for _, statement := range []string{
-		fmt.Sprintf(`UPDATE %s SET seq = -%s::bigint WHERE seq IS DISTINCT FROM %s`, qualified, ident, ident),
-		fmt.Sprintf(`UPDATE %s SET seq = -seq WHERE seq < 0 AND seq = -%s::bigint`, qualified, ident),
-	} {
-		if _, err := tx.Exec(ctx, statement); err != nil {
+	// seq can have a unique index, which PostgreSQL checks row by row. A row whose
+	// seq is not its number first gets the negative number, which no row has, so the
+	// second statement never meets the number of a row that has not moved yet.
+	for _, value := range []string{"-" + ident, ident} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, value, ident)); err != nil {
 			return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
 		}
 	}
@@ -386,6 +394,9 @@ func handleOrphans(ctx context.Context, tx pgx.Tx, qualified string, c *Column, 
 		// 0 is "no object" (the platform, all versions): it becomes NULL and is not
 		// a number without an object.
 		cond = fmt.Sprintf(`%[1]s IS NOT NULL AND %[1]s <> 0 AND %[2]s IS NULL`, ident, c.guidSQL(sc, ident))
+		if c.namesPeopleForGood(notNull) {
+			cond += ` AND ` + deletedPersonSQL(ident) + ` IS NULL`
+		}
 	}
 	var orphans int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s`, qualified, cond)).Scan(&orphans); err != nil {

@@ -71,18 +71,9 @@ func (req *ListRequest) ValidateList() error {
 		return apierr.BadRequest("agents_type must be all, classic, or pipeline")
 	}
 	// `folder_id` is a project folder of the agents or pipelines list
-	// (tenant/0247). A folder id is a plain decimal row id.
-	if req.FolderID != "" {
-		req.FolderID = strings.TrimSpace(req.FolderID)
-		for _, c := range req.FolderID {
-			if c < '0' || c > '9' {
-				return apierr.BadRequest("folder_id must be a folder id")
-			}
-		}
-		if req.FolderID == "" || len(req.FolderID) > 9 {
-			return apierr.BadRequest("folder_id must be a folder id")
-		}
-	}
+	// (tenant/0247). A text that is not a
+	// GUID names no folder, so the list is empty, as for an unknown folder.
+	req.FolderID = strings.TrimSpace(req.FolderID)
 	if req.SortBy == "" {
 		req.SortBy = "created_at"
 	}

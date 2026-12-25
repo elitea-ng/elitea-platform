@@ -40,8 +40,8 @@ func internalDraftTool(operation internalDraftOperation) Tool {
 	switch operation {
 	case internalDraftSkill:
 		tool.permission = "models.applications.skills.create"
-		properties["skill_id"] = intProperty("Stored skill ID. Supply it together with version_id for an edit draft.")
-		properties["version_id"] = intProperty("Stored version ID within the selected skill.")
+		properties["skill_id"] = guidProperty("Stored skill ID. Supply it together with version_id for an edit draft.")
+		properties["version_id"] = guidProperty("Stored version ID within the selected skill.")
 	case internalDraftProjectContext:
 		tool.permission = "models.project_context.edit"
 		properties["current_project_background"] = nullableBoundedProjectContextString("Existing project background to revise.", 2500)

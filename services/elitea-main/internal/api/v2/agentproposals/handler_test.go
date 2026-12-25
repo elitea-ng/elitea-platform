@@ -60,7 +60,7 @@ func (f *fakeStore) IsForkOfBy(context.Context, objectids.ProjectID, objectids.A
 	return !f.notFork, nil
 }
 
-func (f *fakeStore) MemoryEntriesForCopy(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ []int64) ([]repos.CopiedMemory, error) {
+func (f *fakeStore) MemoryEntriesForCopy(_ context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, _ []objectids.ObjectID) ([]repos.CopiedMemory, error) {
 	f.copyFrom = [2]string{projectID.String(), applicationID.String()}
 	return []repos.CopiedMemory{{Kind: "fact", Content: "uses Go"}}, nil
 }
@@ -147,7 +147,7 @@ func TestMarkCreatedSeedsOnlyTheKeptSeedsIntoTheNewAgent(t *testing.T) {
 }
 
 func TestCopyMemoryOnlyFromTheCallersPersonalAgent(t *testing.T) {
-	body := `{"source_project_id":"00000000-0000-0000-0000-000000000003","source_application_id":"00000000-0000-0000-0000-000000000009","entry_ids":[1]}`
+	body := `{"source_project_id":"00000000-0000-0000-0000-000000000003","source_application_id":"00000000-0000-0000-0000-000000000009","entry_ids":["00000000-0000-0000-0000-000000000001"]}`
 	path := "/agent_copy_memory/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000042"
 	if got := serve(t, &fakeStore{}, true, nil, 5, http.MethodPost, path, body); got.Code != http.StatusForbidden {
 		t.Fatalf("a source that is not the caller's personal project: %d", got.Code)

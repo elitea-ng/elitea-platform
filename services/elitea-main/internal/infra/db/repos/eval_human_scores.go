@@ -39,8 +39,10 @@ func scanHumanScore(row pgx.Row) (evaluation.HumanScore, error) {
 	return score, nil
 }
 
-// ListHumanScores answers every score of the run, oldest first, so the history
-// of a re-scored case reads in order and the last row is the one in force.
+// ListHumanScores answers every score of the run by case and dimension, oldest
+// first, so the history of a re-scored case reads in order and its last row is the
+// one in force. The cases are in the order of the dataset. The ids are GUIDs and
+// only keep the rows of one deleted case together.
 func (r *EvalRunsRepo) ListHumanScores(ctx context.Context, projectID, runID string) ([]evaluation.HumanScore, error) {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
@@ -52,9 +54,10 @@ func (r *EvalRunsRepo) ListHumanScores(ctx context.Context, projectID, runID str
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 		SELECT `+humanScoreColumns+`
-		FROM %s.eval_human_scores
+		FROM %[1]s.eval_human_scores AS score
 		WHERE run_id = $1
-		ORDER BY dataset_case_id, dimension_id, id`, schema), id)
+		ORDER BY (SELECT c.seq FROM %[1]s.eval_dataset_cases AS c WHERE c.id = score.dataset_case_id), dataset_case_id,
+		         (SELECT d.created_at FROM %[1]s.eval_dimensions AS d WHERE d.id = score.dimension_id), dimension_id, seq`, schema), id)
 	if err != nil {
 		return nil, fmt.Errorf("eval human scores: list: %w", err)
 	}

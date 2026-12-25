@@ -309,7 +309,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	}
 	// The run's approval snapshot goes with the start, for the admission
 	// to write behind the CLOUD_IDLE fence: the schedule's own action.
-	if run := turn.Run; run == nil || run.ScheduleID == 0 || run.TriggerID != 0 || run.Policy == nil ||
+	if run := turn.Run; run == nil || run.ScheduleID.IsZero() || run.TriggerID.Valid() || run.Policy == nil ||
 		run.Policy.OnApprovalRequired != "skip" || run.Policy.OwnerUserID != ownerUserID ||
 		run.Policy.VersionID != versionID {
 		t.Fatalf("run = %+v", turn.Run)
@@ -423,7 +423,7 @@ func TestAThreadTriggerStartsATurnAndAnswers409WhenBusy(t *testing.T) {
 	turn := threads.turns[0]
 	if turn.Prompt != "Triage the alert.\n\ndisk full on db-2" || turn.TriggerOrigin != executiondomain.TriggerOriginWebhook ||
 		turn.ActorUserID != ownerUserID || turn.Grant == nil || !turn.Grant.GoalCheck ||
-		turn.Run == nil || turn.Run.TriggerID == 0 || turn.Run.ScheduleID != 0 {
+		turn.Run == nil || turn.Run.TriggerID.IsZero() || turn.Run.ScheduleID.Valid() {
 		t.Fatalf("turn = %+v", turn)
 	}
 	if h.start.count() != 0 {
@@ -483,12 +483,12 @@ func TestARotationKeepsTheThreadTarget(t *testing.T) {
 
 // seedTriggerQuestions writes n questions of the thread that the trigger
 // started (the `trigger_id` meta its admission stamps), created now.
-func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID int64, n int) {
+func seedTriggerQuestions(t *testing.T, h *harness, thread string, triggerID objectids.ObjectID, n int) {
 	t.Helper()
 	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group (id, conversation_id, author_participant_id, is_streaming, meta, created_at)
 SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
-       jsonb_build_object('trigger_id', $2::bigint), now() AT TIME ZONE 'UTC'
+       jsonb_build_object('trigger_id', $2::uuid), now() AT TIME ZONE 'UTC'
   FROM %[1]s.chat_conversations AS conversation
   JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conversation.id
  CROSS JOIN generate_series(1, $3)
@@ -497,9 +497,9 @@ SELECT gen_random_uuid(), conversation.id, mapping.participant_id, FALSE,
 	}
 }
 
-func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) int64 {
+func triggerIDOf(t *testing.T, h *harness, versionID objectids.ApplicationVersionID) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT id FROM %s.pipeline_triggers WHERE version_id = $1`, homeSchema), versionID).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -520,7 +520,7 @@ func TestAThreadTriggerHasTheAgentRunLimit(t *testing.T) {
 	// 29 started turns in the window: the 30th call is admitted.
 	seedTriggerQuestions(t, h, thread, triggerID, 29)
 	// Another trigger's turns do not count.
-	seedTriggerQuestions(t, h, thread, triggerID+1000, 10)
+	seedTriggerQuestions(t, h, thread, objectids.ObjectIDFromTestNumber(1000), 10)
 	if response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), "", bearer); response.Code != http.StatusAccepted {
 		t.Fatalf("under the limit: status = %d, body = %s", response.Code, response.Body.String())
 	}

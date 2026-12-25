@@ -42,7 +42,7 @@ func TestPostgresMemoriesRepoRecallReservesNewestMemoryAfterPreviousTurn(t *test
 		if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.personal_memory_entries
 SET created_at = now() - make_interval(mins => $2)
-WHERE id = $1::bigint`, created.ID, minutesAgo); err != nil {
+WHERE id = $1::uuid`, created.ID, minutesAgo); err != nil {
 			t.Fatalf("date memory %q: %v", content, err)
 		}
 		return created.ID
@@ -116,7 +116,7 @@ VALUES (gen_random_uuid(), $1, $2, (now() AT TIME ZONE 'UTC') - make_interval(mi
 
 	// A disabled newest memory is never reserved.
 	disabledID := seedAt(user, "Disabled newest memory.", 0)
-	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.personal_memory_entries SET enabled = FALSE WHERE id = $1::bigint`, disabledID); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.personal_memory_entries SET enabled = FALSE WHERE id = $1::uuid`, disabledID); err != nil {
 		t.Fatalf("disable memory: %v", err)
 	}
 	afterDisable, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, userID, input)

@@ -120,7 +120,7 @@ func cloudSwitchLastActor(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	var actor objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT outbox.actor_id FROM elitea_runtime.configuration_lifecycle_outbox AS outbox
-JOIN p_00000000000000000000000000000002.configuration AS row ON row.uuid = outbox.configuration_uuid
+JOIN p_00000000000000000000000000000002.configuration AS row ON row.id = outbox.configuration_uuid
 WHERE row.type = 'cloud_executor' ORDER BY outbox.revision DESC LIMIT 1`).Scan(&actor); err != nil {
 		t.Fatalf("read the lifecycle outbox: %v", err)
 	}

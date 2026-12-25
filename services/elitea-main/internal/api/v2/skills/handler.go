@@ -227,7 +227,7 @@ type ListParams struct {
 	Limit     int
 	Offset    int
 	IDs       []objectids.SkillID
-	TagIDs    []int64
+	TagIDs    []objectids.ObjectID
 	AuthorID  objectids.UserID
 	Statuses  []string
 	Page      int

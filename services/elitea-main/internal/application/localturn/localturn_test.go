@@ -42,18 +42,18 @@ func TestBoundReportCutsAndCounts(t *testing.T) {
 }
 
 func TestBoundReportKeepsMemoryIDs(t *testing.T) {
-	report := LocalWorkReport{MemoriesSaved: []int64{7, 0, -3, 9}, MemoriesDeleted: make([]int64, 0, MaxReportedMemoryIDs+5)}
-	for i := int64(1); i <= MaxReportedMemoryIDs+5; i++ {
-		report.MemoriesDeleted = append(report.MemoriesDeleted, i)
+	report := LocalWorkReport{MemoriesSaved: []objectids.ObjectID{objectids.ObjectIDFromTestNumber(7), {}, objectids.ObjectIDFromTestNumber(9)}, MemoriesDeleted: make([]objectids.ObjectID, 0, MaxReportedMemoryIDs+5)}
+	for i := uint64(1); i <= MaxReportedMemoryIDs+5; i++ {
+		report.MemoriesDeleted = append(report.MemoriesDeleted, objectids.ObjectIDFromTestNumber(i))
 	}
 	got := boundReport(report)
-	if !reflect.DeepEqual(got.MemoriesSaved, []int64{7, 9}) || got.MemoriesSavedTotal != 4 {
+	if !reflect.DeepEqual(got.MemoriesSaved, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(7), objectids.ObjectIDFromTestNumber(9)}) || got.MemoriesSavedTotal != 3 {
 		t.Fatalf("saved = %v (total %d)", got.MemoriesSaved, got.MemoriesSavedTotal)
 	}
 	if len(got.MemoriesDeleted) != MaxReportedMemoryIDs || got.MemoriesDeletedTotal != MaxReportedMemoryIDs+5 {
 		t.Fatalf("deleted = %d (total %d)", len(got.MemoriesDeleted), got.MemoriesDeletedTotal)
 	}
-	if action := commitAuditAction(got); !strings.Contains(action, "memories 4 saved 205 deleted") {
+	if action := commitAuditAction(got); !strings.Contains(action, "memories 3 saved 205 deleted") {
 		t.Fatalf("audit action = %q", action)
 	}
 	// A report without memory ids digests as it did before the fields existed.

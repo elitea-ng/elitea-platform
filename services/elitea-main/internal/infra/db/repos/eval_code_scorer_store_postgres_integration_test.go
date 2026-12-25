@@ -157,7 +157,7 @@ func TestTheScorerApplicationIsNobodysToListEditRunOrDelete(t *testing.T) {
 	// The ids that arrive in a body, not a path: an evaluation run of the
 	// scorer, attaching it as a tool, delegating to it, and the router's guard.
 	runs := NewEvalRunsRepo(repo.pool)
-	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: "1", ApplicationID: new(appID)})
+	_, err = runs.CreateRun(ctx, testProjectID, evaluation.Run{DatasetID: evalID(1), ApplicationID: new(appID)})
 	require.Equal(t, 404, apiStatus(err), "an evaluation run of the scorer: %v", err)
 
 	source := NewCompositionSource(repo.pool, "p_00000000000000000000000000000001")

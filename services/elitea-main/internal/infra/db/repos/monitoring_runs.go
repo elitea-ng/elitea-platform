@@ -37,12 +37,12 @@ type MonitoringRunStart struct {
 
 // CreateRun writes the run row in status running and returns its id. The id
 // seeds the sampler of that run.
-func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start MonitoringRunStart) (int64, error) {
+func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start MonitoringRunStart) (objectids.ObjectID, error) {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
-	var id int64
+	var id objectids.ObjectID
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
                                 consent_id, created_by, started_at)
@@ -51,7 +51,7 @@ RETURNING id`, schema),
 		start.ApplicationID, start.ApplicationVersionID, start.Mode, start.Trigger,
 		start.ConsentID, start.CreatedBy).Scan(&id)
 	if err != nil {
-		return 0, fmt.Errorf("monitoring runs: create the run: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("monitoring runs: create the run: %w", err)
 	}
 	return id, nil
 }
@@ -64,7 +64,7 @@ RETURNING id`, schema),
 // a result that was not stored yet. The groups still there are locked FOR SHARE
 // until the commit, so a delete that comes next waits and then erases what this
 // call stored, and one that came first has already removed the group.
-func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, runID int64, results []agentmonitoring.TurnResult) error {
+func (r *MonitoringRuns) RecordResults(ctx context.Context, projectID string, runID objectids.ObjectID, results []agentmonitoring.TurnResult) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -194,7 +194,7 @@ type MonitoringRunEnd struct {
 // transaction it clears the reason of an attempt before it. A reason recorded
 // since the run started (the consent was withdrawn, another start was refused)
 // is newer than this run and stays.
-func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID int64, end MonitoringRunEnd) error {
+func (r *MonitoringRuns) FinishRun(ctx context.Context, projectID string, runID objectids.ObjectID, end MonitoringRunEnd) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -241,7 +241,7 @@ WHERE tenant_project_id = $1::uuid AND application_id = $2
 
 // requireRunning fails unless the run exists and still runs: a late retry
 // cannot add results to a run that has ended.
-func (r *MonitoringRuns) requireRunning(ctx context.Context, schema string, runID int64) error {
+func (r *MonitoringRuns) requireRunning(ctx context.Context, schema string, runID objectids.ObjectID) error {
 	var running bool
 	err := r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT status = 'running' FROM %s.monitoring_runs WHERE id = $1`, schema), runID).Scan(&running)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !running) {

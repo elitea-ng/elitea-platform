@@ -169,7 +169,7 @@ func (h *Handler) overrideStoredType(r *http.Request) (string, error) {
 	if err != nil {
 		return "", nil
 	}
-	return h.storedConfigurationType(r.Context(), schema, chi.URLParam(r, "configID"))
+	return h.storedConfigurationType(r.Context(), schema, configurationPathID(r))
 }
 
 // overrideBodyType reads the body's `type`, within the handler's own bound,

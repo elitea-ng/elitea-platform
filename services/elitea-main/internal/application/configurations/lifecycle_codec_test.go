@@ -16,8 +16,7 @@ func TestCurrentConfigurationLifecycleCodecRoundTripsDurableEnvelope(t *testing.
 		Operation: CurrentConfigurationCreated,
 		ActorID:   authorID,
 		After: &CurrentConfigurationLifecycleSnapshot{
-			ID:          13,
-			UUID:        "761da3f9-8aee-41ea-a9a5-dcaf09cb433f",
+			ID:          objectids.ConfigurationIDFromTestNumber(13),
 			ProjectID:   objectids.ProjectIDFromTestNumber(2),
 			EliteaTitle: "pov_go_github",
 			Type:        "github",
@@ -77,7 +76,7 @@ func TestCurrentConfigurationLifecycleCodecPreservesDataAvailability(t *testing.
 				Operation: CurrentConfigurationCreated,
 				ActorID:   objectids.UserIDFromTestNumber(3),
 				After: &CurrentConfigurationLifecycleSnapshot{
-					ID: 13, UUID: "configuration", ProjectID: objectids.ProjectIDFromTestNumber(2),
+					ID: objectids.ConfigurationIDFromTestNumber(13), ProjectID: objectids.ProjectIDFromTestNumber(2),
 					EliteaTitle: "title", Type: "github", Section: "credentials",
 					Source: CurrentConfigurationSourceUser, Data: data,
 				},

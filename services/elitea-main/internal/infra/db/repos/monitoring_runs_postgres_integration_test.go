@@ -61,7 +61,7 @@ func runnerOverDatabase(t *testing.T, f *monitoringFixture, judge agentmonitorin
 func monitoringRunRequest(trigger string) agentmonitoring.RunRequest {
 	return agentmonitoring.RunRequest{
 		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: agentmonitoring.ModeHistory, Trigger: trigger, Actor: objectids.UserIDFromTestNumber(7),
-		Dimensions: []agentmonitoring.RunDimension{{Dimension: agentmonitoring.Dimension{ID: 5, Name: "Helpful", Rubric: "r"}, Target: 70}},
+		Dimensions: []agentmonitoring.RunDimension{{Dimension: agentmonitoring.Dimension{ID: objectids.ObjectIDFromTestNumber(5), Name: "Helpful", Rubric: "r"}, Target: 70}},
 	}
 }
 
@@ -365,7 +365,7 @@ func TestTwoServersStartingTheSameAgentRunItOnce(t *testing.T) {
 	// Both servers decided from the same state (no run yet), and the first one
 	// finishes its whole run before the second one gets to start: the second
 	// must still not start another.
-	none := int64(0)
+	var none objectids.ObjectID
 	request := monitoringRunRequest(agentmonitoring.TriggerScheduled)
 	request.AfterRunID = &none
 	one, err := first.Run(t.Context(), request)
@@ -451,27 +451,27 @@ func TestALiveMonitoringRunIsStartedLinkedAndSettled(t *testing.T) {
 		ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "hybrid", Trigger: "scheduled", Actor: objectids.UserIDFromTestNumber(7),
 		Fallback: "live", Reason: agentmonitoring.ReasonConsentMissing,
 	})
-	if err != nil || row.ID == 0 || row.UUID == "" {
+	if err != nil || !row.Valid() {
 		t.Fatalf("row = %+v err = %v", row, err)
 	}
 	if _, err := runs.StartLive(t.Context(), agentmonitoring.NewLiveRun{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "hybrid", Trigger: "scheduled"}); !errors.Is(err, agentmonitoring.ErrRunInProgress) {
 		t.Fatalf("a second running run: err = %v", err)
 	}
-	if err := runs.Link(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row.ID, "55"); err != nil {
+	if err := runs.Link(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row, evalID(55)); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := runs.Pending(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1))
-	if err != nil || len(pending) != 1 || pending[0].EvalRunID != "55" || pending[0].Mode != "hybrid" || pending[0].VersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
+	if err != nil || len(pending) != 1 || pending[0].EvalRunID != evalID(55) || pending[0].Mode != "hybrid" || pending[0].VersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
 		t.Fatalf("pending = %+v err = %v", pending, err)
 	}
 	headline := 82.5
-	if err := runs.FinishRun(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row.ID, agentmonitoring.RunEnd{Status: "finished", Outcome: "passed", Headline: &headline}); err != nil {
+	if err := runs.FinishRun(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row, agentmonitoring.RunEnd{Status: "finished", Outcome: "passed", Headline: &headline}); err != nil {
 		t.Fatal(err)
 	}
 	var fallback, reason, outcome string
-	f.scan(&fallback, `SELECT fallback FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row.ID)
-	f.scan(&reason, `SELECT reason FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row.ID)
-	f.scan(&outcome, `SELECT outcome FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row.ID)
+	f.scan(&fallback, `SELECT fallback FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row)
+	f.scan(&reason, `SELECT reason FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row)
+	f.scan(&outcome, `SELECT outcome FROM p_00000000000040008000000000000001.monitoring_runs WHERE id = $1`, row)
 	if fallback != "live" || reason != agentmonitoring.ReasonConsentMissing || outcome != "passed" {
 		t.Fatalf("fallback %q reason %q outcome %q", fallback, reason, outcome)
 	}
@@ -501,42 +501,42 @@ func TestRunFiguresCarryNoTextAndTheTextIsReadOnlyThroughItsOwnAgent(t *testing.
 	}
 	const text = "masked reading of one turn"
 	// The run was made under consent 3; that is the consent that counts below.
-	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_runs SET consent_id = 3 WHERE id = $1`, row.ID)
-	var turnID int64
+	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_runs SET consent_id = 3 WHERE id = $1`, row)
+	var turnID objectids.ObjectID
 	f.scan(&turnID, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results (run_id, conversation_id, conversation_uuid, question_group_uuid,
   response_group_uuid, text_digest, answering_version_id, label, status, score, rationale)
-VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, $2) RETURNING id`, row.ID, text)
+VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, $2) RETURNING id`, row, text)
 
-	detail, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID)
+	detail, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row)
 	if err != nil || len(detail.Turns) != 1 || !detail.Turns[0].HasText || detail.Turns[0].Label != "User 1" {
 		t.Fatalf("detail = %+v err = %v", detail, err)
 	}
 	if fmt.Sprintf("%+v", detail) != strings.ReplaceAll(fmt.Sprintf("%+v", detail), text, "") {
 		t.Fatalf("the figures carry the text: %+v", detail)
 	}
-	got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3)
+	got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row, turnID, 3)
 	if err != nil || got.Rationale != text {
 		t.Fatalf("text = %+v err = %v", got, err)
 	}
 	for name, call := range map[string]func() error{
 		"another agent's run": func() error {
-			_, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row.ID)
+			_, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row)
 			return err
 		},
 		"another agent's turn": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row.ID, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(4), row, turnID, 3)
 			return err
 		},
 		"another project": func() error {
-			_, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row.ID)
+			_, err := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row)
 			return err
 		},
 		"another project's turn": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](2), objectids.ApplicationIDFromTestNumber(3), row, turnID, 3)
 			return err
 		},
 		"a turn of another run": func() error {
-			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID+99, turnID, 3)
+			_, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), objectids.ObjectIDFromTestNumber(99), turnID, 3)
 			return err
 		},
 	} {
@@ -547,15 +547,15 @@ VALUES ($1, '00000000-0000-0000-0000-000000000001', gen_random_uuid(), gen_rando
 	// A consent that was withdrawn and granted again is a new consent: the text
 	// of a run made under the old one is not served, whatever the sweeper has
 	// done yet.
-	if _, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 4); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
+	if _, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row, turnID, 4); !errors.Is(err, agentmonitoring.ErrRunNotFound) {
 		t.Fatalf("the text of a run under an earlier consent was served: err = %v", err)
 	}
 	// Erased text reads as nothing.
 	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET rationale = NULL, rationale_erased_at = now()`)
-	if got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID, turnID, 3); err != nil || got.Rationale != "" {
+	if got, err := watch.TurnText(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row, turnID, 3); err != nil || got.Rationale != "" {
 		t.Fatalf("erased text = %+v err = %v", got, err)
 	}
-	if detail, _ := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row.ID); detail.Turns[0].HasText {
+	if detail, _ := watch.RunDetail(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), row); detail.Turns[0].HasText {
 		t.Fatal("an erased turn still says it has text")
 	}
 }
@@ -588,7 +588,7 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 		results = append(results, agentmonitoring.TurnResult{
 			ConversationID: conversation, ConversationUUID: cUUID, QuestionGroupUUID: qUUID, ResponseGroupUUID: rUUID,
 			Digest: digestsNow(t, f.pool, "p_00000000000040008000000000000001", qUUID, rUUID), AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: agentmonitoring.StatusOK, Score: &score,
-			DimensionScores: map[string]float64{"5": 80}, Rationale: "The answer named a person.",
+			DimensionScores: map[string]float64{evalID(5): 80}, Rationale: "The answer named a person.",
 		})
 		ids = append(ids, conversation)
 	}
@@ -596,7 +596,7 @@ func TestAResultForATurnDeletedMidRunIsStoredWithoutItsText(t *testing.T) {
 	if _, err := conversations.Delete(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1).String(), ids[0].String()); err != nil {
 		t.Fatal(err)
 	}
-	if err := runs.AddResults(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row.ID, results); err != nil {
+	if err := runs.AddResults(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), row, results); err != nil {
 		t.Fatal(err)
 	}
 	var kept, erased, total int
