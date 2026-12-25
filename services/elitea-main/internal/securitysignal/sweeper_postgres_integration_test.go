@@ -419,11 +419,15 @@ func TestSweeperFailingWindowDoesNotStarveNewerOnes(t *testing.T) {
 	if res := mustSweep(t, s); res.Summarized != 1 {
 		t.Fatalf("second sweep: %+v, want the window behind the failed one", res)
 	}
-	if w := windowClosure(t, pool, windows[1]); !w.closed || w.summaryID == nil {
-		t.Fatalf("the newer window: %+v", w)
+	// The windows end at one time and their ids are GUIDs, so either may be first.
+	closed := 0
+	for _, id := range windows {
+		if w := windowClosure(t, pool, id); w.closed && w.summaryID != nil {
+			closed++
+		}
 	}
-	if w := windowClosure(t, pool, windows[0]); w.closed {
-		t.Fatal("the failed window closed inside its backoff")
+	if closed != 1 {
+		t.Fatalf("%d windows closed, want 1: the failed one waits for its backoff", closed)
 	}
 }
 

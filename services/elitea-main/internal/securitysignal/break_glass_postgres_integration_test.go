@@ -100,10 +100,11 @@ SELECT canonical FROM elitea_runtime.security_signals WHERE signal_type = ANY($1
 	return out
 }
 
+// windowCounts are the counts of the windows, the lowest first.
 func windowCounts(t *testing.T, pool *pgxpool.Pool, signalType string) []int64 {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT count FROM elitea_runtime.security_signal_windows WHERE signal_type = $1 ORDER BY id`, signalType)
+SELECT count FROM elitea_runtime.security_signal_windows WHERE signal_type = $1 ORDER BY count`, signalType)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +206,7 @@ func TestADeniedRequestGivesARefusedSignal(t *testing.T) {
 	if got = signalsOf(t, pool, TypeBreakGlassRefused); len(got) != 2 {
 		t.Fatalf("%d rows after a second denial of one requester in a minute, want 2", len(got))
 	}
-	if counts := windowCounts(t, pool, TypeBreakGlassRefused); len(counts) != 2 || counts[1] != 1 {
+	if counts := windowCounts(t, pool, TypeBreakGlassRefused); len(counts) != 2 || counts[0] != 0 || counts[1] != 1 {
 		t.Fatalf("window counts %v, want the second requester's window counting 1", counts)
 	}
 }

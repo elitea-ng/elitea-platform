@@ -17,6 +17,9 @@ import (
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 )
 
+// signalRelease is the release of the agent run.
+const signalRelease = "00000000-0000-4000-8000-000000000008"
+
 // seedSignalAgentRun adds the agent admission row (the agent signalAgent, release
 // 8) and the run head with its conversation to a seedSignalClaim
 // execution, and returns the conversation.
@@ -130,9 +133,9 @@ SELECT signal_type,
 			t.Fatalf("%s stored twice: equal signals must coalesce", signalType)
 		}
 		got[signalType] = disposition
-		if attribution != "resolved" || target != signalAgent.String() || release != "8" || conversationID != conversation {
-			t.Fatalf("%s: attribution %q target %q release %q conversation %q, want resolved %s 8 %s",
-				signalType, attribution, target, release, conversationID, signalAgent, conversation)
+		if attribution != "resolved" || target != signalAgent.String() || release != signalRelease || conversationID != conversation {
+			t.Fatalf("%s: attribution %q target %q release %q conversation %q, want resolved %s %s %s",
+				signalType, attribution, target, release, conversationID, signalAgent, signalRelease, conversation)
 		}
 	}
 	if err := rows.Err(); err != nil {
