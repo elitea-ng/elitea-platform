@@ -1,0 +1,6 @@
+./internal/api/v2/eliteacore
+./internal/api/v2/projects
+./internal/api/v2/entitlements
+./internal/api/v2/projectinfo
+./internal/api/v2/projectauditexport
+./internal/api/v2/projectcloudexecutor
