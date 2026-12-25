@@ -275,7 +275,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	// without an approval by another administrator.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source, resume_requires)
-VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', NULL, 'breaker', 'two_person')`); err != nil {
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', '00000000-0000-0000-0000-000000000000', 'breaker', 'two_person')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

@@ -81,7 +81,7 @@ VALUES ($1, $2, gen_random_uuid(), 1, 1, $3, 'user:00000000-0000-0000-0000-00000
 		require.Equal(t, result.Totals.TotalTokens, sum.TotalTokens, name)
 		require.Equal(t, result.Totals.CacheReadTokens, sum.CacheReadTokens, name)
 	}
-	require.Equal(t, map[string]bool{"7": true, "8": true, "": true}, names)
+	require.Equal(t, map[string]bool{"00000000-0000-0000-0000-000000000007": true, "00000000-0000-0000-0000-000000000008": true, "": true}, names)
 	require.Equal(t, faults.EvaluationCostUnknown, states["no-price"], "a model with no price does not cost zero")
 	require.Equal(t, faults.EvaluationCostSettled, states["gpt-4o"])
 	require.Equal(t, faults.EvaluationCostUnknown, result.Settlement.State)

@@ -79,7 +79,7 @@ RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversati
 	for _, participant := range []struct {
 		entity string
 		meta   string
-	}{{"user", `{"id": ` + user.String() + `}`}, {"dummy", `{}`}} {
+	}{{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`}} {
 		var id int
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)

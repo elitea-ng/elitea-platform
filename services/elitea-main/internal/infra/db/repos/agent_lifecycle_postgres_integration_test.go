@@ -147,14 +147,14 @@ RETURNING id`).Scan(&changeID); err != nil {
 	}
 	insert := `INSERT INTO elitea_lifecycle.change_request_approvals (change_request_id, proposed_by, approver_id)
 VALUES ($1, $2, $3)`
-	_, err := pool.Exec(t.Context(), insert, changeID, 7, 7)
+	_, err := pool.Exec(t.Context(), insert, changeID, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(7))
 	requirePgCode(t, err, "23514", "the proposer approving their own request")
-	_, err = pool.Exec(t.Context(), insert, changeID, 8, 7)
+	_, err = pool.Exec(t.Context(), insert, changeID, objectids.UserIDFromTestNumber(8), objectids.UserIDFromTestNumber(7))
 	requirePgCode(t, err, "23503", "an approval that names a forged proposer")
-	if _, err := pool.Exec(t.Context(), insert, changeID, 7, 8); err != nil {
+	if _, err := pool.Exec(t.Context(), insert, changeID, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8)); err != nil {
 		t.Fatalf("an approval by another user: %v", err)
 	}
-	_, err = pool.Exec(t.Context(), insert, changeID, 7, 8)
+	_, err = pool.Exec(t.Context(), insert, changeID, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(8))
 	requirePgCode(t, err, "23505", "a second approval by the same approver")
 }
 

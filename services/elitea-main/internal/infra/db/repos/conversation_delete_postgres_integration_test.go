@@ -52,8 +52,8 @@ SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversatio
 // cannot pass by accident: with one shared id, a DeleteMessage that skipped the
 // author rule entirely would look identical to one that applied it.
 const (
-	conversationAuthorID = "7"
-	otherUserID          = "8"
+	conversationAuthorID = "00000000-0000-0000-0000-000000000007"
+	otherUserID          = "00000000-0000-0000-0000-000000000008"
 )
 
 // seedConversationWithParticipant writes a conversation, a participant mapped

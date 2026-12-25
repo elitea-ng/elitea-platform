@@ -38,7 +38,7 @@ func TestCodeDebugReservationReadsExactVisitWhileRetainingRetryHistory(t *testin
 	repository := new(CodeDebugArtifactsRepository)
 	key := strings.Repeat("4", 64) + ".json"
 	for _, state := range []string{"staging", "committed"} {
-		tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, state, int64(11)}}}}
+		tx := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{raw, key, state, objectids.UserIDFromTestNumber(11)}}}}
 		upload, err := repository.readCodeDebugReservation(context.Background(), codeDebugTransactionFixture{tx}, claim, auth, a)
 		if err != nil || upload.ObjectKey != key || upload.Admission.OriginalVisit != a.OriginalVisit {
 			t.Fatal("same original visit failed to reconcile", err)

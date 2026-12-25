@@ -739,7 +739,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t,
 		tx,
 		"20000000-0000-4000-8000-000000000032",
-		11,
+		objectids.UserIDFromTestNumber(11),
 		objectids.ProjectIDFromTestNumber(1).String(),
 	)
 	resolve.QuestionID = mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032")
@@ -1126,7 +1126,7 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 	// visible text. The current WebSocket regeneration path ignores that item;
 	// typed regeneration must accept the same stored shape while attachments and
 	// canvases remain outside this focused contract.
-	insertPostgresSupportContext(t, tx, questionID, 11, objectids.ProjectIDFromTestNumber(1).String())
+	insertPostgresSupportContext(t, tx, questionID, objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(1).String())
 	pending, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
@@ -2011,7 +2011,7 @@ func insertPostgresSupportContext(
 	t *testing.T,
 	tx pgx.Tx,
 	questionID string,
-	userID int64,
+	userID objectids.UserID,
 	projectID string,
 ) {
 	t.Helper()
