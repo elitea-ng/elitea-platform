@@ -1,0 +1,8 @@
+./internal/domain/projectskills
+./internal/infra/db/repos
+./internal/transport/internaltoolgrpc
+./internal/api/v2/skills
+./internal/application/agentexecution
+./internal/api/v2/eliteacore
+./cmd/elitea-main
+./internal/transport
