@@ -149,6 +149,12 @@ pub enum RuntimeFailureKind {
     /// #3667: a package the Code node resolves differs from the integrity
     /// its author's package lock pins; preparation refused it.
     CodePackageLockMismatch,
+    /// #4666: the code has an import the native Node.js runtime does not
+    /// support; refused before any preparation job started.
+    CodeImportRefused,
+    /// #4666: the code names a package the native Node.js runtime cannot
+    /// install; refused before any preparation job started.
+    CodePackageRefused,
     /// W3-1: a fresh Code attempt refused before dispatch, because the run's
     /// remaining time is shorter than the Code timeout plus the observation
     /// margin. Nothing started; not retryable (the same deadline gives the
@@ -774,7 +780,7 @@ pub fn build_agent_terminal_output_frame(
             {
                 error.safe_message = super::model_detail::with_model(&error.safe_message, &model);
             }
-            // #4243, #4245: what the pipeline's author has to correct.
+            // #4243, #4245, #4666: what the pipeline's author has to correct.
             if is_pipeline_authoring_failure(kind)
                 && let Some(detail) = super::pipeline_detail::take(&verified.command().execution_id)
             {
@@ -1089,6 +1095,12 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         {
             RuntimeFailureKind::CodePackageLockMismatch
         }
+        Some(code) if code == elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str() => {
+            RuntimeFailureKind::CodeImportRefused
+        }
+        Some(code) if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str() => {
+            RuntimeFailureKind::CodePackageRefused
+        }
         Some(CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE) => {
             RuntimeFailureKind::CodeDeadlineInsufficient
         }
@@ -1190,7 +1202,9 @@ impl RuntimeFailureKind {
             // ---- added after the FU-299 baseline: a baseline fallback each.
             Self::CodeDeadlineInsufficient
             | Self::CodePackageNotAllowed
-            | Self::CodePackageLockMismatch => Some(Self::PipelineCodeFailed),
+            | Self::CodePackageLockMismatch
+            | Self::CodeImportRefused
+            | Self::CodePackageRefused => Some(Self::PipelineCodeFailed),
             Self::FanoutDeadlineInsufficient => Some(Self::PipelineToolFailed),
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
@@ -1269,6 +1283,16 @@ pub(crate) const CODE_PACKAGE_NOT_ALLOWED_MESSAGE: &str = "The Code node did not
 /// Registered text of [`RuntimeFailureKind::CodePackageLockMismatch`] (#3667); Main holds the
 /// same text.
 pub(crate) const CODE_PACKAGE_LOCK_MISMATCH_MESSAGE: &str = "The Code node did not run because a package it resolves differs from the integrity its package lock pins.";
+
+/// Registered text of [`RuntimeFailureKind::CodeImportRefused`] (#4666). Main
+/// holds the same text (`outputapp.CodeImportRefusedSentence`) and admits one
+/// line after it (`pipeline_detail::SEPARATOR`).
+pub(crate) const CODE_IMPORT_REFUSED_MESSAGE: &str = "The Code node did not run because its code has an import that the Node.js runtime does not support.";
+
+/// Registered text of [`RuntimeFailureKind::CodePackageRefused`] (#4666). Main
+/// holds the same text (`outputapp.CodePackageRefusedSentence`) and admits one
+/// line after it.
+pub(crate) const CODE_PACKAGE_REFUSED_MESSAGE: &str = "The Code node did not run because its code names a package that the Node.js runtime cannot install.";
 
 /// Registered text of [`RuntimeFailureKind::CodeDeadlineInsufficient`]; Main holds the same text.
 pub(crate) const CODE_DEADLINE_INSUFFICIENT_MESSAGE: &str =
@@ -1494,6 +1518,16 @@ pub(crate) fn runtime_error_policy(
             CODE_PACKAGE_LOCK_MISMATCH_MESSAGE,
             false,
         ),
+        RuntimeFailureKind::CodeImportRefused => (
+            RuntimeErrorCodeV1::PipelineCodeFailed,
+            CODE_IMPORT_REFUSED_MESSAGE,
+            false,
+        ),
+        RuntimeFailureKind::CodePackageRefused => (
+            RuntimeErrorCodeV1::PipelineCodeFailed,
+            CODE_PACKAGE_REFUSED_MESSAGE,
+            false,
+        ),
         RuntimeFailureKind::CodePreparationUnconfirmed => (
             RuntimeErrorCodeV1::PipelineCodeFailed,
             "Code dependency preparation could not be confirmed. The preparation job was not restarted. Later nodes did not run. Ask your administrator to reconcile the existing attempt before retrying. Share the support reference.",
@@ -1716,6 +1750,8 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::CodePreparationUnconfirmed,
     RuntimeFailureKind::CodePackageNotAllowed,
     RuntimeFailureKind::CodePackageLockMismatch,
+    RuntimeFailureKind::CodeImportRefused,
+    RuntimeFailureKind::CodePackageRefused,
     RuntimeFailureKind::CodeDeadlineInsufficient,
     RuntimeFailureKind::DependencyUnavailable,
     RuntimeFailureKind::DeadlineExceeded,
@@ -1782,16 +1818,21 @@ fn is_unreadable_with_model(error: &RuntimeErrorV1) -> bool {
 const fn is_pipeline_authoring_failure(kind: RuntimeFailureKind) -> bool {
     matches!(
         kind,
-        RuntimeFailureKind::PipelinePromptLimit | RuntimeFailureKind::PipelineDefinitionInvalid
+        RuntimeFailureKind::PipelinePromptLimit
+            | RuntimeFailureKind::PipelineDefinitionInvalid
+            | RuntimeFailureKind::CodeImportRefused
+            | RuntimeFailureKind::CodePackageRefused
     )
 }
 
 /// The authoring failure `error` is, when it is that registered failure
-/// followed by its line (#4243, #4245), as Main admits it.
+/// followed by its line (#4243, #4245, #4666), as Main admits it.
 fn pipeline_failure_with_detail(error: &RuntimeErrorV1) -> Option<RuntimeFailureKind> {
     [
         RuntimeFailureKind::PipelinePromptLimit,
         RuntimeFailureKind::PipelineDefinitionInvalid,
+        RuntimeFailureKind::CodeImportRefused,
+        RuntimeFailureKind::CodePackageRefused,
     ]
     .into_iter()
     .find(|kind| {
@@ -3031,7 +3072,7 @@ mod deadline_admission_failure_tests {
         }
     }
 
-    /// #3667: both package refusals keep their readable registered text
+    /// #3667, #4666: the package and import refusals keep their readable registered text
     /// under `PIPELINE_CODE_FAILED`.
     #[test]
     fn code_package_refusals_keep_their_readable_registered_text() {
@@ -3045,6 +3086,16 @@ mod deadline_admission_failure_tests {
                 elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str(),
                 RuntimeFailureKind::CodePackageLockMismatch,
                 CODE_PACKAGE_LOCK_MISMATCH_MESSAGE,
+            ),
+            (
+                elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str(),
+                RuntimeFailureKind::CodeImportRefused,
+                CODE_IMPORT_REFUSED_MESSAGE,
+            ),
+            (
+                elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str(),
+                RuntimeFailureKind::CodePackageRefused,
+                CODE_PACKAGE_REFUSED_MESSAGE,
             ),
         ] {
             assert_eq!(model_failure(Some(upstream)), kind);
@@ -3167,6 +3218,14 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::PipelineCodeFailed,
             ),
             (
+                RuntimeFailureKind::CodeImportRefused,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
+            (
+                RuntimeFailureKind::CodePackageRefused,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
+            (
                 RuntimeFailureKind::ModelResponseUnreadable,
                 RuntimeFailureKind::ModelResponseInvalid,
             ),
@@ -3202,6 +3261,8 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::RecoveryFrontierAgentStep
                     | RuntimeFailureKind::CodePackageNotAllowed
                     | RuntimeFailureKind::CodePackageLockMismatch
+                    | RuntimeFailureKind::CodeImportRefused
+                    | RuntimeFailureKind::CodePackageRefused
                     | RuntimeFailureKind::ModelResponseUnreadable
                     | RuntimeFailureKind::ModelGuardrailBlocked
                     | RuntimeFailureKind::PipelinePromptLimit
@@ -3389,6 +3450,14 @@ mod model_response_unreadable_tests {
             (
                 RuntimeFailureKind::PipelineDefinitionInvalid,
                 RuntimeFailureKind::InvalidInput,
+            ),
+            (
+                RuntimeFailureKind::CodeImportRefused,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
+            (
+                RuntimeFailureKind::CodePackageRefused,
+                RuntimeFailureKind::PipelineCodeFailed,
             ),
         ] {
             let registered = runtime_error(kind);

@@ -1,0 +1,363 @@
+{
+ "properties": {
+  "apiVersion": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "node.k8s.io/v1"
+   ]
+  },
+  "handler": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "kind": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "RuntimeClass"
+   ]
+  },
+  "metadata": {
+   "properties": {
+    "annotations": {
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "creationTimestamp": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "deletionGracePeriodSeconds": {
+     "format": "int64",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "deletionTimestamp": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "finalizers": {
+     "items": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "set",
+     "x-kubernetes-patch-strategy": "merge"
+    },
+    "generateName": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "generation": {
+     "format": "int64",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "labels": {
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "managedFields": {
+     "items": {
+      "properties": {
+       "apiVersion": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "fieldsType": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "fieldsV1": {
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "manager": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "operation": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "subresource": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "time": {
+        "format": "date-time",
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "atomic"
+    },
+    "name": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "namespace": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "ownerReferences": {
+     "items": {
+      "properties": {
+       "apiVersion": {
+        "type": "string"
+       },
+       "blockOwnerDeletion": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "controller": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "kind": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "uid": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "apiVersion",
+       "kind",
+       "name",
+       "uid"
+      ],
+      "type": [
+       "object",
+       "null"
+      ],
+      "x-kubernetes-map-type": "atomic",
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-map-keys": [
+      "uid"
+     ],
+     "x-kubernetes-list-type": "map",
+     "x-kubernetes-patch-merge-key": "uid",
+     "x-kubernetes-patch-strategy": "merge"
+    },
+    "resourceVersion": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "selfLink": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "uid": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  },
+  "overhead": {
+   "properties": {
+    "podFixed": {
+     "additionalProperties": {
+      "oneOf": [
+       {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       {
+        "type": [
+         "number",
+         "null"
+        ]
+       }
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ]
+    }
+   },
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  },
+  "scheduling": {
+   "properties": {
+    "nodeSelector": {
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ],
+     "x-kubernetes-map-type": "atomic"
+    },
+    "tolerations": {
+     "items": {
+      "properties": {
+       "effect": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "key": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "operator": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "tolerationSeconds": {
+        "format": "int64",
+        "type": [
+         "integer",
+         "null"
+        ]
+       },
+       "value": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "atomic"
+    }
+   },
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "handler"
+ ],
+ "type": "object",
+ "x-kubernetes-group-version-kind": [
+  {
+   "group": "node.k8s.io",
+   "kind": "RuntimeClass",
+   "version": "v1"
+  }
+ ],
+ "additionalProperties": false,
+ "$schema": "http://json-schema.org/schema#"
+}

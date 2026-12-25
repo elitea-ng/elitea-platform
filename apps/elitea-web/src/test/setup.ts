@@ -21,6 +21,7 @@ import '@testing-library/jest-dom/vitest';
 // environment already provides working storage.
 import { installWebStorageShim } from '@/shared/lib/webstorage.testshim';
 
+import { registerEveryCatalogue, takeMissingKeys } from './catalogues';
 import { handlers } from './msw/handlers/index';
 import { testTimeout } from './timeouts';
 
@@ -38,6 +39,8 @@ import { testTimeout } from './timeouts';
 configure({ asyncUtilTimeout: testTimeout(5_000) });
 
 const shimmedStorages = installWebStorageShim();
+
+registerEveryCatalogue();
 
 /**
  * jsdom ships no `ResizeObserver`, and several components create one
@@ -141,6 +144,14 @@ afterEach(() => {
     } catch {
       // An environment whose storage accessor throws has nothing to leak.
     }
+  }
+});
+
+// Last, so a failure here cannot skip the clean-up above.
+afterEach(() => {
+  const missing = takeMissingKeys();
+  if (missing.length > 0) {
+    throw new Error(`No English catalogue holds: ${missing.join(', ')}. Run \`node scripts/i18n-backfill.mjs\`; write a computed key out as a literal \`t()\` call.`);
   }
 });
 

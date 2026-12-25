@@ -87,6 +87,8 @@ COPY libs/go/objectids ./libs/go/objectids
 COPY libs/go/secretstrength ./libs/go/secretstrength
 # The vault master key ring (issue 2956).
 COPY libs/go/vaultkey ./libs/go/vaultkey
+# The format of encrypted objects (ADR-0063).
+COPY libs/go/objcrypt ./libs/go/objcrypt
 # The guardrail outcome vocabulary, shared with the LLM gateway (issue 2487).
 COPY libs/go/guardrailoutcome ./libs/go/guardrailoutcome
 # The tenant schema names (issue 4463).
