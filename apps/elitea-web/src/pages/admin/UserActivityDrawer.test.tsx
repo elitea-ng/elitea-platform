@@ -98,7 +98,7 @@ afterEach(() => {
 
 describe('Admin › Users › activity drawer', () => {
   it('names the user it was opened for', async () => {
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
     expect(await screen.findByText('Ada (ID: 11)')).toBeInTheDocument();
   });
@@ -106,7 +106,7 @@ describe('Admin › Users › activity drawer', () => {
   it('is a dialog named by its heading, and Close and Escape close it', async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={onClose} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={onClose} />);
 
     const dialog = await screen.findByRole('dialog', { name: 'User activity' });
     expect(within(dialog).getByRole('heading', { level: 2, name: 'User activity' })).toBeInTheDocument();
@@ -119,7 +119,7 @@ describe('Admin › Users › activity drawer', () => {
 
   it('Refresh in the header reads the listing and the heatmap again', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
     await screen.findByText(getListAuditTracesResponseMock().rows[0]!.user_email!);
     const before = auditUrls().length;
 
@@ -135,7 +135,7 @@ describe('Admin › Users › activity drawer', () => {
     // System accounts carry an email and an empty name. The reference rendered
     // them as "  (ID: 7)".
     renderAdminRoute(
-      <UserActivityDrawer user={{ ...person(7, 'Svc'), name: '' }} onClose={() => {}} />,
+      <UserActivityDrawer user={{ ...person('00000007-0000-4000-8001-000000000000', 'Svc'), name: '' }} onClose={() => {}} />,
     );
 
     expect(await screen.findByText('svc@example.com (ID: 7)')).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe('Admin › Users › activity drawer', () => {
     // ADR-0058 E10.4a: the audit trail holds administrative and security
     // actions, not chats or model calls, so an ordinary user's drawer is
     // usually empty. It must say so rather than look like "did nothing".
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
     const scope = await screen.findByTestId('user-activity-scope');
     expect(scope).toHaveTextContent('Administrative and security-relevant actions by this user.');
@@ -159,7 +159,7 @@ describe('Admin › Users › activity drawer', () => {
   });
 
   it('scopes EVERY audit query to that user', async () => {
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
     await screen.findByText('Ada (ID: 11)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
@@ -171,14 +171,14 @@ describe('Admin › Users › activity drawer', () => {
   });
 
   it('renders trace rows from the shared audit endpoint', async () => {
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
     expect(await screen.findByText(getListAuditTracesResponseMock().rows[0]!.user_email!)).toBeInTheDocument();
   });
 
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
     await screen.findByText('Ada (ID: 11)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -206,10 +206,10 @@ describe('Admin › Users › activity drawer', () => {
     // `renderAdminRoute` mounted, which is not what the page does — it swaps
     // the `user` prop while everything above stays put.
     function SwitchableDrawer() {
-      const [current, setCurrent] = useState(person(11, 'Ada'));
+      const [current, setCurrent] = useState(person('00000011-0000-4000-8001-000000000000', 'Ada'));
       return (
         <>
-          <button type="button" onClick={() => setCurrent(person(12, 'Bo'))}>
+          <button type="button" onClick={() => setCurrent(person('00000012-0000-4000-8001-000000000000', 'Bo'))}>
             switch
           </button>
           <UserActivityDrawer user={current} onClose={() => {}} />
@@ -244,7 +244,7 @@ describe('Admin › Users › activity drawer', () => {
         HttpResponse.json({ error: 'failed to query audit traces' }, { status: 500 }),
       ),
     );
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
     expect(await screen.findByText('Failed to load this user’s activity.')).toBeInTheDocument();
   });
@@ -253,7 +253,7 @@ describe('Admin › Users › activity drawer', () => {
     // ADR-0058 E10.4b: chats and model calls are not audit rows, so an
     // ordinary user's table is empty. The strip still shows what they used.
     server.use(getListAuditTracesMockHandler({ rows: [], total: 0 }));
-    renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
     const strip = await screen.findByTestId('user-activity-summary');
     const [firstDay] = getGetUserActivitySummaryResponseMock().days;
@@ -285,7 +285,7 @@ describe('Admin › Users › activity drawer', () => {
 
   it('says so when the user made no model calls, and reports a failed summary', async () => {
     server.use(getGetUserActivitySummaryMockHandler({ days: [] }));
-    const first = renderAdminRoute(<UserActivityDrawer user={person(11, 'Ada')} onClose={() => {}} />);
+    const first = renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
     expect(await screen.findByText('No model calls in this range.')).toBeInTheDocument();
     first.unmount();
 
@@ -294,7 +294,7 @@ describe('Admin › Users › activity drawer', () => {
         HttpResponse.json({ error: 'failed to query user activity summary' }, { status: 500 }),
       ),
     );
-    const second = renderAdminRoute(<UserActivityDrawer user={person(12, 'Bo')} onClose={() => {}} />);
+    const second = renderAdminRoute(<UserActivityDrawer user={person('00000012-0000-4000-8001-000000000000', 'Bo')} onClose={() => {}} />);
     expect(await screen.findByText('Failed to load the activity summary.')).toBeInTheDocument();
     second.unmount();
 
@@ -304,7 +304,7 @@ describe('Admin › Users › activity drawer', () => {
         HttpResponse.json({ code: 'audit.activity_user_not_found' }, { status: 404 }),
       ),
     );
-    const third = renderAdminRoute(<UserActivityDrawer user={person(13, 'Cy')} onClose={() => {}} />);
+    const third = renderAdminRoute(<UserActivityDrawer user={person('00000013-0000-4000-8001-000000000000', 'Cy')} onClose={() => {}} />);
     expect(await screen.findByText('This account no longer exists. Reload the Users page.')).toBeInTheDocument();
     third.unmount();
 
@@ -314,7 +314,7 @@ describe('Admin › Users › activity drawer', () => {
         HttpResponse.json({ code: 'audit.activity_source_absent' }, { status: 501 }),
       ),
     );
-    renderAdminRoute(<UserActivityDrawer user={person(14, 'Di')} onClose={() => {}} />);
+    renderAdminRoute(<UserActivityDrawer user={person('00000014-0000-4000-8001-000000000000', 'Di')} onClose={() => {}} />);
     expect(
       await screen.findByText('The activity summary is not available on this deployment: it has no gateway request log.'),
     ).toBeInTheDocument();

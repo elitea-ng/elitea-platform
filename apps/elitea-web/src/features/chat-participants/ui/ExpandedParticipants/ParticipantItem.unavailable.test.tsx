@@ -77,17 +77,17 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
   });
 
   it('shows the reason on an attached inventory_search toolkit', async () => {
-    renderItem(toolkitParticipant(3, 'Code graph', 'inventory_search'));
+    renderItem(toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search'));
     expect(await screen.findByText(REASON)).toBeInTheDocument();
   });
 
   it('shows no warning on a toolkit the catalogue offers', async () => {
-    renderItem(toolkitParticipant(4, 'Repo', 'github'));
+    renderItem(toolkitParticipant('00000004-0000-4000-8001-000000000000', 'Repo', 'github'));
     expect(await screen.findByText('Repo')).toBeInTheDocument();
     expect(screen.queryByText(REASON)).not.toBeInTheDocument();
   });
   it('keeps an attached unavailable toolkit removable', async () => {
-    renderItem(toolkitParticipant(3, 'Code graph', 'inventory_search'), () => {});
+    renderItem(toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search'), () => {});
     const reason = await screen.findByText(REASON);
     fireEvent.mouseEnter(reason.closest('[class*="MuiBox-root"]')!.parentElement!);
     expect(await screen.findByRole('button', { name: /remove/i })).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('chat participant list — toolkits the agent worker cannot run (#3982)
           theme={theme}
           defaultMode={DEFAULT_COLOR_SCHEME}
         >
-          <CollapsedParticipantsList participants={[toolkitParticipant(3, 'Code graph', 'inventory_search')]} />
+          <CollapsedParticipantsList participants={[toolkitParticipant('00000003-0000-4000-8001-000000000000', 'Code graph', 'inventory_search')]} />
         </ThemeProvider>
       </QueryClientProvider>,
     );

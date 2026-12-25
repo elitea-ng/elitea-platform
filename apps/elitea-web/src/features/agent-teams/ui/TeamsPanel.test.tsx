@@ -11,6 +11,7 @@ import { renderWithQueryAndTheme } from '@/test/renderWithQueryAndTheme';
 
 import { SaveAsTeamDialog } from './SaveAsTeamDialog';
 import { TeamsPanel, type TeamsPanelProps } from './TeamsPanel';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const TEAMS = `${BASE}/elitea_core/agent_teams/prompt_lib/:projectId`;
@@ -100,7 +101,7 @@ describe('TeamsPanel', () => {
         expect(params.has('offset')).toBe(false);
         const after = params.get('after_id');
         cursors.push(after === null ? '-' : `${params.get('after_name')} / ${after}`);
-        const rows = after === null ? Array.from({ length: 200 }, (_, i) => row(i + 1)) : [row(201)];
+        const rows = after === null ? Array.from({ length: 200 }, (_, i) => row(guid(i + 1))) : [row('00000201-0000-4000-8001-000000000000')];
         return HttpResponse.json({ rows, total: 201 });
       }),
     );
@@ -121,7 +122,7 @@ describe('TeamsPanel', () => {
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');
         cursors.push(after ?? '-');
-        return HttpResponse.json({ rows: Array.from({ length: 200 }, (_, i) => row(i + 1)), total: 200 });
+        return HttpResponse.json({ rows: Array.from({ length: 200 }, (_, i) => row(guid(i + 1))), total: 200 });
       }),
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
@@ -137,7 +138,7 @@ describe('TeamsPanel', () => {
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');
         // A page that repeats the last team held (a rename between pages).
-        const rows = after === null ? Array.from({ length: 200 }, (_, i) => row(i + 1)) : [row(200), row(201)];
+        const rows = after === null ? Array.from({ length: 200 }, (_, i) => row(guid(i + 1))) : [row('00000200-0000-4000-8001-000000000000'), row('00000201-0000-4000-8001-000000000000')];
         return HttpResponse.json({ rows, total: 202 });
       }),
     );

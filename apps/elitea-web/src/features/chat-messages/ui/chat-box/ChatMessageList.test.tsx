@@ -183,7 +183,7 @@ function renderList(chatHistory: readonly ChatMessage[], userId: string, assista
 
 describe('ChatMessageList question-edit eligibility', () => {
   it("offers the edit control on the reader's OWN reloaded question (author id a number in the payload, current author id a string)", () => {
-    const chatHistory = buildPersistedTranscript(6);
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
     // normalise turned the numeric entity_meta.id into a string on the message.
     expect(chatHistory[0]?.userId).toBe('6');
     // useGetCurrentAuthor states the id as a string.
@@ -192,13 +192,13 @@ describe('ChatMessageList question-edit eligibility', () => {
   });
 
   it('withholds the edit control when the question was authored by SOMEONE ELSE', () => {
-    const chatHistory = buildPersistedTranscript(7);
+    const chatHistory = buildPersistedTranscript('00000007-0000-4000-8001-000000000000');
     renderList(chatHistory, '6');
     expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
   });
 
   it('still offers the edit control when the current author id arrives as a NUMBER (string-vs-number robustness)', () => {
-    const chatHistory = buildPersistedTranscript(6);
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
     // The /social/author envelope is unvalidated; a bare `===` against the
     // string message.userId would fail on a numeric id, so this pins the
     // String()-normalised comparison.
@@ -213,7 +213,7 @@ describe('ChatMessageList question-edit eligibility', () => {
     // failed outright — arrives here as the empty string, never `undefined`.
     // Gating on `userId === undefined` alone made the hatch unreachable and
     // silently refused the reader both controls on their own message.
-    const chatHistory = buildPersistedTranscript(6);
+    const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
     renderList(chatHistory, '');
     expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
     // The AI answer's delete goes through `canDeleteAiMessage`, i.e. the
@@ -241,7 +241,7 @@ describe('ChatMessageList question-edit eligibility', () => {
  */
 describe('ChatMessageList question side', () => {
   it("draws the reader's own question on the right under the reader's name, and the answer under the assistant's", () => {
-    renderList(buildPersistedTranscript(6), '6', { name: 'Support agent', readerName: 'Alice Reader' });
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '6', { name: 'Support agent', readerName: 'Alice Reader' });
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-end' });
     const [own, answer] = screen.getAllByTestId('chat-message-author');
     expect(own).toHaveTextContent('Alice Reader');
@@ -256,13 +256,13 @@ describe('ChatMessageList question side', () => {
   });
 
   it("falls back to 'You' for a stated-own question when the reader's name is unknown", () => {
-    renderList(buildPersistedTranscript(6), '6', {});
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '6', {});
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('You');
   });
 
 
   it("draws someone else's question on the left under their name", () => {
-    renderList(buildPersistedTranscript(7), '6');
+    renderList(buildPersistedTranscript('00000007-0000-4000-8001-000000000000'), '6');
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-start' });
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('Reader');
   });

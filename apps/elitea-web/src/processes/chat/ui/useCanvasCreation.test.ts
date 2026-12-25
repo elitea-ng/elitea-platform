@@ -36,28 +36,28 @@ describe('findGroup', () => {
 
 describe('findSelectedItem', () => {
   it('picks the item that actually holds the words, not the first text item', () => {
-    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'before the block'), textItem(3, 'after the block')] };
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem('00000001-0000-4000-8001-000000000000', 'before the block'), textItem('00000003-0000-4000-8001-000000000000', 'after the block')] };
     expect(findSelectedItem(group, 'after', undefined)?.id).toBe(3);
   });
 
   it('uses the row id only to break a tie between two items that both hold them', () => {
-    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'the same words'), textItem(3, 'the same words')] };
-    expect(findSelectedItem(group, 'same words', 3)?.id).toBe(3);
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem('00000001-0000-4000-8001-000000000000', 'the same words'), textItem('00000003-0000-4000-8001-000000000000', 'the same words')] };
+    expect(findSelectedItem(group, 'same words', '00000003-0000-4000-8001-000000000000')?.id).toBe(3);
     // …and an id that no longer names one of them does not veto the match: an
     // earlier create rewrites the very item a transcript row was rendered from.
-    expect(findSelectedItem(group, 'same words', 99)?.id).toBe(1);
+    expect(findSelectedItem(group, 'same words', '00000099-0000-4000-8001-000000000000')?.id).toBe(1);
   });
 
   it('ignores a canvas item, which the create route cannot split', () => {
     const group = {
       id: '00000901-0000-4000-8001-000000000000',
-      message_items: [{ id: '00000002-0000-4000-8001-000000000000', item_type: 'canvas_message', item_details: { content: 'carve me' } }, textItem(3, 'not here')],
+      message_items: [{ id: '00000002-0000-4000-8001-000000000000', item_type: 'canvas_message', item_details: { content: 'carve me' } }, textItem('00000003-0000-4000-8001-000000000000', 'not here')],
     };
     expect(findSelectedItem(group, 'carve me', undefined)).toBeUndefined();
   });
 
   it('answers nothing for an empty selection', () => {
-    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem(1, 'anything')] };
+    const group = { id: '00000901-0000-4000-8001-000000000000', message_items: [textItem('00000001-0000-4000-8001-000000000000', 'anything')] };
     expect(findSelectedItem(group, '   ', undefined)).toBeUndefined();
   });
 });

@@ -20,11 +20,11 @@ describe('the Skills section of the conversation panel', () => {
         { entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
       ],
     });
-    expect(names(9)).toBe('Alex');
-    expect(names(4)).toBe('Dana');
-    expect(names(5)).toBeUndefined();
-    expect(names(6)).toBeUndefined();
-    expect(names(99)).toBeUndefined();
-    expect(personNameOf(undefined)(1)).toBeUndefined();
+    expect(names('00000009-0000-4000-8001-000000000000')).toBe('Alex');
+    expect(names('00000004-0000-4000-8001-000000000000')).toBe('Dana');
+    expect(names('00000005-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(names('00000006-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(names('00000099-0000-4000-8001-000000000000')).toBeUndefined();
+    expect(personNameOf(undefined)('00000001-0000-4000-8001-000000000000')).toBeUndefined();
   });
 });

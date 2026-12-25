@@ -47,7 +47,7 @@ afterEach(() => {
 
 describe('agent rows (issue 3067)', () => {
   it('animates only the active agent of a three-agent thread and labels every one', () => {
-    const rows = agentRowViews(AGENTS, STATES, 1, false);
+    const rows = agentRowViews(AGENTS, STATES, '00000001-0000-4000-8001-000000000000', false);
     expect(rows.map((row) => row.motion)).toEqual(['still', 'working', 'still']);
     expect(rows.map((row) => row.label)).toEqual(['Waiting for CI Doctor', 'Running cargo', 'Thinking']);
     expect(rows.map((row) => row.isLead)).toEqual([true, false, false]);
@@ -90,25 +90,25 @@ describe('the live region (issue 3067)', () => {
   it('announces a change once for a burst of identical frames, and at most once per agent per second', () => {
     let now = 10_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
-    const { rerender } = render(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Running cargo')]} />);
+    const { rerender } = render(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Running cargo')]} />);
     const region = screen.getByTestId('agent-state-announcer');
     expect(region).toHaveAttribute('aria-live', 'polite');
     expect(region).toHaveTextContent('CI Doctor: Running cargo');
 
     // The same state again, and again: nothing new to say.
-    rerender(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Running cargo')]} />);
-    rerender(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Running cargo')]} />);
+    rerender(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Running cargo')]} />);
+    rerender(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Running cargo')]} />);
     expect(region).toHaveTextContent('CI Doctor: Running cargo');
 
     // A change inside the second is not read out.
     now += ANNOUNCE_INTERVAL_MS / 2;
-    rerender(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Thinking')]} />);
+    rerender(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Thinking')]} />);
     expect(region).toHaveTextContent('CI Doctor: Running cargo');
 
     // After it, the next change is.
     now += ANNOUNCE_INTERVAL_MS;
     act(() => {
-      rerender(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Writing')]} />);
+      rerender(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Writing')]} />);
     });
     expect(region).toHaveTextContent('CI Doctor: Writing');
   });
@@ -116,10 +116,10 @@ describe('the live region (issue 3067)', () => {
   it('says a change it held back once the second is over, so the final state is never lost', () => {
     vi.useFakeTimers({ now: 20_000 });
     try {
-      const { rerender } = render(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Thinking')]} />);
+      const { rerender } = render(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Thinking')]} />);
       const region = screen.getByTestId('agent-state-announcer');
       act(() => { vi.advanceTimersByTime(300); });
-      rerender(<AgentStateAnnouncer rows={[row(2, 'CI Doctor', 'Running cargo')]} />);
+      rerender(<AgentStateAnnouncer rows={[row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Running cargo')]} />);
       expect(region).toHaveTextContent('CI Doctor: Thinking');
       act(() => { vi.advanceTimersByTime(ANNOUNCE_INTERVAL_MS); });
       expect(region).toHaveTextContent('CI Doctor: Running cargo');
@@ -129,7 +129,7 @@ describe('the live region (issue 3067)', () => {
   });
 
   it('reads the changes of several agents at once as one line', () => {
-    const rows = [row(2, 'CI Doctor', 'Running cargo'), row(3, 'Mira', 'Thinking')];
+    const rows = [row('00000002-0000-4000-8001-000000000000', 'CI Doctor', 'Running cargo'), row('00000003-0000-4000-8001-000000000000', 'Mira', 'Thinking')];
     expect(announcements(rows, new Map(), 5_000).lines).toEqual(['CI Doctor: Running cargo', 'Mira: Thinking']);
   });
 });

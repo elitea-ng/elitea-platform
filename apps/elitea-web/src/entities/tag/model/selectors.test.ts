@@ -7,12 +7,12 @@ const tag = (id: string, name: string): Tag => ({ id, name, data: null });
 
 describe('sortTagsByName', () => {
   it('sorts case-insensitively', () => {
-    const tags = [tag(1, 'zebra'), tag(2, 'Apple'), tag(3, 'banana')];
+    const tags = [tag('00000001-0000-4000-8001-000000000000', 'zebra'), tag('00000002-0000-4000-8001-000000000000', 'Apple'), tag('00000003-0000-4000-8001-000000000000', 'banana')];
     expect(sortTagsByName(tags).map((t) => t.name)).toEqual(['Apple', 'banana', 'zebra']);
   });
 
   it('does not mutate the input array', () => {
-    const tags = [tag(1, 'b'), tag(2, 'a')];
+    const tags = [tag('00000001-0000-4000-8001-000000000000', 'b'), tag('00000002-0000-4000-8001-000000000000', 'a')];
     const copy = [...tags];
     sortTagsByName(tags);
     expect(tags).toEqual(copy);
@@ -25,25 +25,25 @@ describe('sortTagsByName', () => {
 
 describe('dedupeTagsById', () => {
   it('keeps the first occurrence of each id', () => {
-    const tags = [tag(1, 'first'), tag(2, 'other'), tag(1, 'duplicate')];
-    expect(dedupeTagsById(tags)).toEqual([tag(1, 'first'), tag(2, 'other')]);
+    const tags = [tag('00000001-0000-4000-8001-000000000000', 'first'), tag('00000002-0000-4000-8001-000000000000', 'other'), tag('00000001-0000-4000-8001-000000000000', 'duplicate')];
+    expect(dedupeTagsById(tags)).toEqual([tag('00000001-0000-4000-8001-000000000000', 'first'), tag('00000002-0000-4000-8001-000000000000', 'other')]);
   });
 
   it('is a no-op when every id is unique', () => {
-    const tags = [tag(1, 'a'), tag(2, 'b')];
+    const tags = [tag('00000001-0000-4000-8001-000000000000', 'a'), tag('00000002-0000-4000-8001-000000000000', 'b')];
     expect(dedupeTagsById(tags)).toEqual(tags);
   });
 });
 
 describe('dedupeTagsByName', () => {
   it('keeps the first occurrence of each name, distinct from id-based dedupe', () => {
-    const tags = [tag(1, 'shared'), tag(2, 'shared'), tag(3, 'unique')];
-    expect(dedupeTagsByName(tags)).toEqual([tag(1, 'shared'), tag(3, 'unique')]);
+    const tags = [tag('00000001-0000-4000-8001-000000000000', 'shared'), tag('00000002-0000-4000-8001-000000000000', 'shared'), tag('00000003-0000-4000-8001-000000000000', 'unique')];
+    expect(dedupeTagsByName(tags)).toEqual([tag('00000001-0000-4000-8001-000000000000', 'shared'), tag('00000003-0000-4000-8001-000000000000', 'unique')]);
   });
 });
 
 describe('filterTagsByQuery', () => {
-  const tags = [tag(1, 'Python'), tag(2, 'python-lib'), tag(3, 'Go')];
+  const tags = [tag('00000001-0000-4000-8001-000000000000', 'Python'), tag('00000002-0000-4000-8001-000000000000', 'python-lib'), tag('00000003-0000-4000-8001-000000000000', 'Go')];
 
   it('matches case-insensitive substrings', () => {
     expect(filterTagsByQuery(tags, 'PY').map((t) => t.id)).toEqual([1, 2]);
@@ -60,10 +60,10 @@ describe('filterTagsByQuery', () => {
 
 describe('tagLabel', () => {
   it('returns the name when non-blank', () => {
-    expect(tagLabel(tag(1, 'ml'))).toBe('ml');
+    expect(tagLabel(tag('00000001-0000-4000-8001-000000000000', 'ml'))).toBe('ml');
   });
 
   it('falls back to #id when the name is blank', () => {
-    expect(tagLabel(tag(7, '   '))).toBe('#7');
+    expect(tagLabel(tag('00000007-0000-4000-8001-000000000000', '   '))).toBe('#7');
   });
 });

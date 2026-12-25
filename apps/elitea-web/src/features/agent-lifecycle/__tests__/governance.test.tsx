@@ -58,7 +58,7 @@ const CHANGE: AgentChangeRequest = {
   version_name: 'v2',
   category: 'Development',
   summary: 'Adds the refund policy.',
-  proposed_by: 4,
+  proposed_by: '00000004-0000-4000-8001-000000000000',
   self_approved: false,
   required_approvals: 1,
   required_governance_approvals: 0,

@@ -41,7 +41,7 @@ describe('keptModels', () => {
   it('takes the recorded turns not shown live, then this visit’s, oldest first', () => {
     const view = (participantId: string, model: TurnModel) => ({ phase: null, items: [], approvals: [], agent: { name: '', participantId, executor: 'local' as const, position: 0, targets: 1 }, model });
     const records = turnModelRecords(
-      { turnId: 't3', view: view(12, chosen('now')), earlier: [{ turnId: 't2', view: view(11, chosen('earlier')) }] },
+      { turnId: 't3', view: view('00000012-0000-4000-8001-000000000000', chosen('now')), earlier: [{ turnId: 't2', view: view('00000011-0000-4000-8001-000000000000', chosen('earlier')) }] },
       [{ turnId: 't1', participantId: '00000011-0000-4000-8001-000000000000', model: chosen('old') }, { turnId: 't2', participantId: '00000011-0000-4000-8001-000000000000', model: chosen('stale copy') }],
     );
     expect(records.map((record) => record.model?.name)).toEqual(['old', 'earlier', 'now']);

@@ -40,7 +40,7 @@ function mount(canEdit: boolean) {
 }
 
 beforeEach(() => {
-  held = [template(1, 'Support', true), template(2, 'Release')];
+  held = [template('00000001-0000-4000-8001-000000000000', 'Support', true), template('00000002-0000-4000-8001-000000000000', 'Release')];
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(LIST, () => HttpResponse.json({ items: held, total: held.length, limit: 5 })),

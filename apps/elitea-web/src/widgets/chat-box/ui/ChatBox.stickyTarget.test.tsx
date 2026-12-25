@@ -49,10 +49,10 @@ function group(id: string, fields: Partial<MessageGroupWire> & { readonly conten
     message_items: [{ id, item_details: { content: fields.content } }], ...fields };
 }
 const HISTORY = [
-  group(1, { role: 'user', author_participant_id: '900', sent_to_id: '901', content: 'hi A' }),
-  group(2, { role: 'assistant', author_participant_id: '901', reply_to_id: '900', content: 'A here' }),
-  group(3, { role: 'user', author_participant_id: '900', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
-  group(4, { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '900', content: 'B here' }),
+  group('00000001-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '900', sent_to_id: '901', content: 'hi A' }),
+  group('00000002-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '901', reply_to_id: '900', content: 'A here' }),
+  group('00000003-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '900', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
+  group('00000004-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '900', content: 'B here' }),
 ];
 const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
 

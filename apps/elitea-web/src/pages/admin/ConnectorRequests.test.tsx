@@ -32,7 +32,7 @@ const ROW: ConnectorRequest = {
   justification: 'Support triage',
   state: 'submitted',
   origin: 'user',
-  requested_by: 11,
+  requested_by: '00000011-0000-4000-8001-000000000000',
   created_by: null,
   requester_name: 'Alice',
   requester_email: 'alice@example.com',

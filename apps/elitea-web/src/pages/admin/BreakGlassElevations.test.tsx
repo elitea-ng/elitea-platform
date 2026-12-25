@@ -21,6 +21,7 @@ import { testTimeout } from '@/test/timeouts';
 import type { AdminConsoleAction } from './api/adminConsoleApi';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
+import { guid } from '@/test/guid';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const BASE = '*/api/v2/admin/access';
@@ -63,10 +64,10 @@ function serveLedger(reads: string[]): void {
       reads.push(url.search);
       if (url.searchParams.get('awaiting_review') === 'true') {
         const offset = Number(url.searchParams.get('offset') ?? 0);
-        const rows = Array.from({ length: 25 }, (_, i) => reviewed(i + 1)).slice(offset, offset + 20);
+        const rows = Array.from({ length: 25 }, (_, i) => reviewed(guid(i + 1))).slice(offset, offset + 20);
         return HttpResponse.json({ rows, total: 25 });
       }
-      return HttpResponse.json({ rows: [reviewed(101), reviewed(102), reviewed(103)], total: 3 });
+      return HttpResponse.json({ rows: [reviewed('00000101-0000-4000-8001-000000000000'), reviewed('00000102-0000-4000-8001-000000000000'), reviewed('00000103-0000-4000-8001-000000000000')], total: 3 });
     }),
     http.get(`${BASE}/reverts`, () => HttpResponse.json({ rows: [], total: 0 })),
   );

@@ -220,7 +220,7 @@ describe('createHostFetch', () => {
     const unread = await fetch('https://h.example/a');
     expect(registered[0]).toMatchObject({ id: 61, target: unread.body });
     // The garbage collector found the stream unreachable:
-    collect?.(61);
+    collect?.('00000061-0000-4000-8001-000000000000');
     expect(h.cancels).toEqual([61]);
 
     const read = await fetch('https://h.example/b');

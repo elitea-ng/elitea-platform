@@ -28,7 +28,7 @@ import { useChatBoxState } from './hooks/useChatBoxState';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const IDLE = { participants: [], total: 0, isLoading: false, isFetching: false, isError: false, error: undefined };
 const agentRow = (id: string, name: string) => ({ label: name, participantType: 'application', isPublic: false, data: { id, name } });
-const SCRIBES = [agentRow(11, 'Val Scribe One'), agentRow(12, 'Val Scribe Two'), agentRow(13, 'Val Scribe Three')];
+const SCRIBES = [agentRow('00000011-0000-4000-8001-000000000000', 'Val Scribe One'), agentRow('00000012-0000-4000-8001-000000000000', 'Val Scribe Two'), agentRow('00000013-0000-4000-8001-000000000000', 'Val Scribe Three')];
 
 const onSend = vi.fn();
 const onAddParticipant = vi.fn();

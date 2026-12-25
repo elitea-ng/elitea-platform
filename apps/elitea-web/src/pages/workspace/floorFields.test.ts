@@ -111,14 +111,14 @@ describe('executorFixes', () => {
   ];
 
   it('rewrites a kept mapping whose executor the person changed, keeping its other settings', () => {
-    expect(executorFixes(participants, [agent(77, true), agent(88, false)])).toEqual([
+    expect(executorFixes(participants, [agent('00000077-0000-4000-8001-000000000000', true), agent('00000088-0000-4000-8001-000000000000', false)])).toEqual([
       { participantId: '00000077-0000-4000-8001-000000000000', settings: { version_id: '00000001-0000-4000-8001-000000000000', agent_type: 'openai', executor: 'cloud' } },
       { participantId: '00000088-0000-4000-8001-000000000000', settings: { version_id: '00000001-0000-4000-8001-000000000000' } },
     ]);
   });
 
   it('leaves a mapping that already says where the agent runs, and one the detail does not list', () => {
-    expect(executorFixes(participants, [agent(77, false), agent(88, true), agent(99, true)])).toEqual([]);
+    expect(executorFixes(participants, [agent('00000077-0000-4000-8001-000000000000', false), agent('00000088-0000-4000-8001-000000000000', true), agent('00000099-0000-4000-8001-000000000000', true)])).toEqual([]);
   });
 });
 
@@ -148,14 +148,14 @@ describe('cloudLeadOf (#1929)', () => {
   const lead = (id: string) => ({ floor: { policy: 'lead', lead_participant_id: id } });
 
   it('names a cloud lead, and a local agent to address instead', () => {
-    expect(cloudLeadOf({ agents: [coder, reviewer], meta: lead(88) })).toEqual({ lead: reviewer, local: coder });
-    expect(cloudLeadOf({ agents: [reviewer, { ...reviewer, participantId: '00000099-0000-4000-8001-000000000000', cloud: true }], meta: lead(88) })).toEqual({ lead: reviewer, local: undefined });
+    expect(cloudLeadOf({ agents: [coder, reviewer], meta: lead('00000088-0000-4000-8001-000000000000') })).toEqual({ lead: reviewer, local: coder });
+    expect(cloudLeadOf({ agents: [reviewer, { ...reviewer, participantId: '00000099-0000-4000-8001-000000000000', cloud: true }], meta: lead('00000088-0000-4000-8001-000000000000') })).toEqual({ lead: reviewer, local: undefined });
   });
 
   it('says nothing for a local lead, no lead, one agent or an unread thread', () => {
-    expect(cloudLeadOf({ agents: [coder, reviewer], meta: lead(77) })).toBeUndefined();
+    expect(cloudLeadOf({ agents: [coder, reviewer], meta: lead('00000077-0000-4000-8001-000000000000') })).toBeUndefined();
     expect(cloudLeadOf({ agents: [coder, reviewer], meta: { floor: { policy: 'addressed' } } })).toBeUndefined();
-    expect(cloudLeadOf({ agents: [reviewer], meta: lead(88) })).toBeUndefined();
+    expect(cloudLeadOf({ agents: [reviewer], meta: lead('00000088-0000-4000-8001-000000000000') })).toBeUndefined();
     expect(cloudLeadOf(undefined)).toBeUndefined();
   });
 });

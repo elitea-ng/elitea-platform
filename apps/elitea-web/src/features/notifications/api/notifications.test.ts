@@ -115,7 +115,7 @@ describe('API-168 readNotification (no baseline UI call site — implemented for
         return HttpResponse.json({});
       }),
     );
-    await readNotification('00000007-0000-4000-8001-000000000000', 42);
+    await readNotification('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(sink[0]?.method).toBe('PUT');
     expect(sink[0]?.body).toBe('');
   });
@@ -131,7 +131,7 @@ describe('API-169 deleteNotification (no baseline UI call site — implemented f
         return HttpResponse.json({});
       }),
     );
-    await deleteNotification('00000007-0000-4000-8001-000000000000', 42);
+    await deleteNotification('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(sink[0]?.method).toBe('DELETE');
   });
 });

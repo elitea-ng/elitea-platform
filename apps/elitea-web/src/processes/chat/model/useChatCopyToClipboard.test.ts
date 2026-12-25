@@ -22,7 +22,7 @@ describe('useChatCopyToClipboard', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await expect(result.current(1)).resolves.toBe(true);
+    await expect(result.current('00000001-0000-4000-8001-000000000000')).resolves.toBe(true);
     expect(writeText).toHaveBeenCalledWith('plain text');
   });
 
@@ -31,7 +31,7 @@ describe('useChatCopyToClipboard', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await result.current(2);
+    await result.current('00000002-0000-4000-8001-000000000000');
     expect(writeText).toHaveBeenCalledWith('first\nsecond');
   });
 
@@ -40,13 +40,13 @@ describe('useChatCopyToClipboard', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await result.current(3);
+    await result.current('00000003-0000-4000-8001-000000000000');
     expect(writeText).toHaveBeenCalledWith(JSON.stringify({ message: 'boom' }));
   });
 
   it('resolves false when the message id is not found', async () => {
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await expect(result.current(999)).resolves.toBe(false);
+    await expect(result.current('00000999-0000-4000-8001-000000000000')).resolves.toBe(false);
   });
 
   it('resolves false for a message with no content/exception/message_items', async () => {
@@ -54,13 +54,13 @@ describe('useChatCopyToClipboard', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await expect(result.current(4)).resolves.toBe(true);
+    await expect(result.current('00000004-0000-4000-8001-000000000000')).resolves.toBe(true);
     expect(writeText).toHaveBeenCalledWith('');
   });
 
   it('resolves false when chatHistory is undefined', async () => {
     const { result } = renderHook(() => useChatCopyToClipboard(undefined));
-    await expect(result.current(1)).resolves.toBe(false);
+    await expect(result.current('00000001-0000-4000-8001-000000000000')).resolves.toBe(false);
   });
 
   it('falls back to item_details.content when item.content is an empty string', async () => {
@@ -68,7 +68,7 @@ describe('useChatCopyToClipboard', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
 
     const { result } = renderHook(() => useChatCopyToClipboard(HISTORY));
-    await result.current(5);
+    await result.current('00000005-0000-4000-8001-000000000000');
     expect(writeText).toHaveBeenCalledWith('fallback text');
   });
 });

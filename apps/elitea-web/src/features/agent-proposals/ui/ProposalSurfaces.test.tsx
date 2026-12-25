@@ -92,7 +92,7 @@ describe('ProposalCards', () => {
 
 describe('CopyToProjectButton', () => {
   it('keeps memory about a person, a pending note and a cursor out of the picker', () => {
-    const rows = [memoryRow(1), memoryRow(2, { subject_user_id: '00000007-0000-4000-8001-000000000000' }), memoryRow(3, { status: 'pending' }), memoryRow(4, { kind: 'cursor' })];
+    const rows = [memoryRow('00000001-0000-4000-8001-000000000000'), memoryRow('00000002-0000-4000-8001-000000000000', { subject_user_id: '00000007-0000-4000-8001-000000000000' }), memoryRow('00000003-0000-4000-8001-000000000000', { status: 'pending' }), memoryRow('00000004-0000-4000-8001-000000000000', { kind: 'cursor' })];
     expect(copyableEntries(rows as never).map((row) => row.id)).toEqual([1]);
   });
 
@@ -101,7 +101,7 @@ describe('CopyToProjectButton', () => {
     let copyBody: unknown;
     let copyPath: string | undefined;
     server.use(
-      http.get(MEMORY, () => HttpResponse.json({ rows: [memoryRow(1), memoryRow(2)], total: 2, people: {}, can_manage: true, can_delete: true, can_approve: true, opted_out: false })),
+      http.get(MEMORY, () => HttpResponse.json({ rows: [memoryRow('00000001-0000-4000-8001-000000000000'), memoryRow('00000002-0000-4000-8001-000000000000')], total: 2, people: {}, can_manage: true, can_delete: true, can_approve: true, opted_out: false })),
       http.get(EXPORT, () => HttpResponse.json({ ok: true, applications: [{ name: 'Mira' }], toolkits: [] })),
       http.post(FORK, ({ params }) => {
         forkedInto = String(params['projectId']);

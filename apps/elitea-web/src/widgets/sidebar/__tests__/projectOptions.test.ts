@@ -12,17 +12,17 @@ function project(id: string, name: string): Project {
 
 describe('orderedProjectOptions', () => {
   it('pins the public project first, then sorts the rest alphabetically', () => {
-    const projects = [project(3, 'Zulu'), project(11, 'Public'), project(2, 'Alpha'), project(5, 'mango')];
+    const projects = [project('00000003-0000-4000-8001-000000000000', 'Zulu'), project('00000011-0000-4000-8001-000000000000', 'Public'), project('00000002-0000-4000-8001-000000000000', 'Alpha'), project('00000005-0000-4000-8001-000000000000', 'mango')];
     const ordered = orderedProjectOptions(projects, guid(11));
     expect(ordered.map((p) => p.name)).toEqual(['Public', 'Alpha', 'mango', 'Zulu']);
   });
 
   it('uses user-facing names and pins the personal project after the public project', () => {
     const projects = [
-      project(7, 'Zulu'),
-      project(2, 'project_user_00000003-0000-4000-8001-000000000000'),
-      project(1, 'promptlib_public'),
-      project(4, 'Alpha'),
+      project('00000007-0000-4000-8001-000000000000', 'Zulu'),
+      project('00000002-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000'),
+      project('00000001-0000-4000-8001-000000000000', 'promptlib_public'),
+      project('00000004-0000-4000-8001-000000000000', 'Alpha'),
     ];
     const ordered = orderedProjectOptions(projects, guid(1), guid(2));
     expect(ordered.map((p) => [p.id, p.name])).toEqual([
@@ -42,7 +42,7 @@ describe('orderedProjectOptions', () => {
    * switcher's name is read.
    */
   it('keeps the real name of a personal-project id that addresses an ordinary project', () => {
-    const projects = [project(3, 'Zulu'), project(1, 'Default Project')];
+    const projects = [project('00000003-0000-4000-8001-000000000000', 'Zulu'), project('00000001-0000-4000-8001-000000000000', 'Default Project')];
     const ordered = orderedProjectOptions(projects, guid(99), guid(1));
     // Still pinned — the ordering half of the old behaviour is unchanged.
     expect(ordered.map((p) => [p.id, p.name])).toEqual([
@@ -52,7 +52,7 @@ describe('orderedProjectOptions', () => {
   });
 
   it('keeps the real name of a public project id that addresses an ordinary project', () => {
-    const projects = [project(3, 'Zulu'), project(1, 'Default Project')];
+    const projects = [project('00000003-0000-4000-8001-000000000000', 'Zulu'), project('00000001-0000-4000-8001-000000000000', 'Default Project')];
     const ordered = orderedProjectOptions(projects, guid(1));
     expect(ordered.map((p) => [p.id, p.name])).toEqual([
       [guid(1), 'Default Project'],
@@ -61,19 +61,19 @@ describe('orderedProjectOptions', () => {
   });
 
   it('substitutes the reserved names only when the row actually carries them', () => {
-    const projects = [project(2, 'project_user_00000003-0000-4000-8001-000000000000'), project(1, 'promptlib_public')];
+    const projects = [project('00000002-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000'), project('00000001-0000-4000-8001-000000000000', 'promptlib_public')];
     const ordered = orderedProjectOptions(projects, guid(1), guid(2));
     expect(ordered.map((p) => p.name)).toEqual(['Public', 'Private']);
   });
 
   it('does not infer a personal project from its storage-name pattern', () => {
-    const projects = [project(2, 'project_user_00000003-0000-4000-8001-000000000000'), project(1, 'promptlib_public')];
+    const projects = [project('00000002-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000'), project('00000001-0000-4000-8001-000000000000', 'promptlib_public')];
     const ordered = orderedProjectOptions(projects, guid(1));
     expect(ordered.map((p) => p.name)).toEqual(['Public', 'project_user_00000003-0000-4000-8001-000000000000']);
   });
 
   it('is a pure alphabetical sort when no project matches the public id', () => {
-    const projects = [project(3, 'Zulu'), project(2, 'Alpha')];
+    const projects = [project('00000003-0000-4000-8001-000000000000', 'Zulu'), project('00000002-0000-4000-8001-000000000000', 'Alpha')];
     const ordered = orderedProjectOptions(projects, guid(999));
     expect(ordered.map((p) => p.name)).toEqual(['Alpha', 'Zulu']);
   });
@@ -83,7 +83,7 @@ describe('orderedProjectOptions', () => {
   });
 
   it('matches the public project by its id', () => {
-    const projects = [project(11, 'Public'), project(1, 'A')];
+    const projects = [project('00000011-0000-4000-8001-000000000000', 'Public'), project('00000001-0000-4000-8001-000000000000', 'A')];
     expect(orderedProjectOptions(projects, guid(11)).map((p) => p.name)).toEqual(['Public', 'A']);
   });
 });

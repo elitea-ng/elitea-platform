@@ -407,8 +407,8 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         // are the ones this test is about.
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 22 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 2), total: 22 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 22 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
         return HttpResponse.json({ rows: [], total: 22 });
       }),
     );
@@ -441,8 +441,8 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         const offset = url.searchParams.get('offset');
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 25 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 5), total: 25 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 25 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
         return HttpResponse.json({ rows: [], total: 25 });
       }),
     );

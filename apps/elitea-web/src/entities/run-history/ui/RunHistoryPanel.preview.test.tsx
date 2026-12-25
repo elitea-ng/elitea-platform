@@ -55,8 +55,8 @@ function install(listCalls: URLSearchParams[]): void {
       listCalls.push(query);
       return HttpResponse.json(
         query.get('hidden') === 'only'
-          ? { total: 1, rows: [row(2, '2026-11-12T17:00:00.000000')] }
-          : { total: 1, rows: [row(1, '2026-11-12T16:30:11.816831')] },
+          ? { total: 1, rows: [row('00000002-0000-4000-8001-000000000000', '2026-11-12T17:00:00.000000')] }
+          : { total: 1, rows: [row('00000001-0000-4000-8001-000000000000', '2026-11-12T16:30:11.816831')] },
       );
     }),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) =>

@@ -32,6 +32,7 @@ import { useSendPrompt } from './useSendPrompt';
 import WorkspaceSessionPage from './WorkspaceSessionPage';
 import WorkspacesPage from './WorkspacesPage';
 import { testTimeout } from '@/test/timeouts';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
@@ -1807,7 +1808,7 @@ describe('WorkspaceSessionPage', () => {
           pages.push(page);
           // A full first page, then a short second one holding the skill asked for.
           // bulk-000 shares its id with the agent's "style": the /help rows are keyed by source too.
-          const items = page === '1' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? 7 : 100 + i, `bulk-${String(i).padStart(3, '0')}`)) : [row(300, 'last-page')];
+          const items = page === '1' ? Array.from({ length: 100 }, (_, i) => row(i === 0 ? '00000007-0000-4000-8001-000000000000' : guid(100 + i), `bulk-${String(i).padStart(3, '0')}`)) : [row('00000300-0000-4000-8001-000000000000', 'last-page')];
           return HttpResponse.json({ items, total: 101, page: Number(page), page_size: 100, total_pages: 2 });
         }),
       );

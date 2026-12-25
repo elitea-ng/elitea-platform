@@ -80,9 +80,9 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     const first = 'fo1_be57b086cd1499d9c53730cfdca6c5131ca600f314029f50b4293b7528316bef';
     const second = `fo1_${'9'.repeat(64)}`;
     const again = (row: TraceStepRow, id: string): TraceStepRow => JSON.parse(JSON.stringify(row).replaceAll(first, second).replace(`"id":${String(row.id)}`, `"id":${String(id)}`)) as TraceStepRow;
-    const wrapper = traceRows.find((row) => row.id === 570)!;
-    const inner = traceRows.find((row) => row.id === 573)!;
-    const steps = [wrapper, again(wrapper, 970), inner, again(inner, 973)];
+    const wrapper = traceRows.find((row) => row.id === '00000570-0000-4000-8001-000000000000')!;
+    const inner = traceRows.find((row) => row.id === '00000573-0000-4000-8001-000000000000')!;
+    const steps = [wrapper, again(wrapper, '00000970-0000-4000-8001-000000000000'), inner, again(inner, '00000973-0000-4000-8001-000000000000')];
     const twoListing = groupTraceStepsByMessageGroup(steps.filter((row) => row.kind === 'tool_call'));
     const answer = convertMessagesToChatHistory(transcript({ ...reference, steps }), [], undefined, twoListing)
       .find((message) => message.role === 'assistant');
@@ -93,6 +93,6 @@ describe('a reloaded turn keeps its members\' thinking', () => {
 
   it('restores coordinator thinking steps even when there is no member thinking', () => {
     const own = { ...reference, steps: traceRows.filter((row) => row.kind === 'tool_call' || !row.parent_agent_name) };
-    expect(answerActions(own).some((action) => (action as { traceStepId?: string }).traceStepId === 579)).toBe(true);
+    expect(answerActions(own).some((action) => (action as { traceStepId?: string }).traceStepId === '00000579-0000-4000-8001-000000000000')).toBe(true);
   });
 });

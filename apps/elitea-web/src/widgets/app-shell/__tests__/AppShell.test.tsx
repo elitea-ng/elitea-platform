@@ -58,7 +58,7 @@ function projectRow(id: string, name: string) {
  * about the substitution has to serve the name the substitution exists for.
  */
 function reservedNamePersonalProjectHandler() {
-  return getListProjectsMockHandler([projectRow(11, 'Public'), projectRow(2, 'project_user_00000003-0000-4000-8001-000000000000')]);
+  return getListProjectsMockHandler([projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000')]);
 }
 
 /**
@@ -87,7 +87,7 @@ function warmQueryClient(): QueryClient {
     headers: new Headers(),
   });
   client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
-    data: [projectRow(11, 'Public'), projectRow(2, 'Acme'), projectRow(99, 'project_user_00000003-0000-4000-8001-000000000000')],
+    data: [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme'), projectRow('00000099-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000')],
     status: 200,
     headers: new Headers(),
   });
@@ -498,7 +498,7 @@ describe('AppShell', () => {
     server.use(
       http.get('*/projects/project/default/:publicProjectId', () => {
         projectCalls += 1;
-        return HttpResponse.json(projectCalls === 1 ? [] : [projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+        return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),
       http.get('*/auth/permissions/prompt_lib/:projectId', () => {
         permissionCalls += 1;
@@ -576,7 +576,7 @@ describe('AppShell', () => {
         }),
         http.get('*/projects/project/default/:publicProjectId', () => {
           projectCalls += 1;
-          return HttpResponse.json(projectCalls === 1 ? [] : [projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+          return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
         }),
         http.get('*/auth/permissions/prompt_lib/:projectId', () => {
           permissionCalls += 1;
@@ -625,7 +625,7 @@ describe('AppShell', () => {
     server.use(
       http.get('*/projects/project/default/:publicProjectId', () => {
         projectCalls += 1;
-        return HttpResponse.json([projectRow(11, 'Public'), projectRow(2, 'Acme')]);
+        return HttpResponse.json([projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),
       getPermissionListMockHandler([{ name: 'models.chat.folders.get', enabled: true }]),
       authorHandler('00000002-0000-4000-8001-000000000000'),

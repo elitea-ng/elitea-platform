@@ -10,8 +10,8 @@ describe('readAgentContexts', () => {
         { participant_id: '00000009-0000-4000-8001-000000000000', current_tokens: 9000, max_tokens: 200000, idle_compacted: true, active: false },
       ],
     });
-    expect(meters.get(7)).toMatchObject({ percentage: 50, active: true, idleCompacted: false, tokensDisplay: '64 000 / 128 000' });
-    expect(meters.get(9)).toMatchObject({ percentage: 5, idleCompacted: true, active: false });
+    expect(meters.get('00000007-0000-4000-8001-000000000000')).toMatchObject({ percentage: 50, active: true, idleCompacted: false, tokensDisplay: '64 000 / 128 000' });
+    expect(meters.get('00000009-0000-4000-8001-000000000000')).toMatchObject({ percentage: 5, idleCompacted: true, active: false });
   });
 
   it('leaves out what it cannot read and caps an over-budget meter', () => {
@@ -24,7 +24,7 @@ describe('readAgentContexts', () => {
       ],
     });
     expect([...meters.keys()]).toEqual([5]);
-    expect(meters.get(5)?.percentage).toBe(100);
+    expect(meters.get('00000005-0000-4000-8001-000000000000')?.percentage).toBe(100);
     expect(readAgentContexts({}).size).toBe(0);
     expect(readAgentContexts(undefined).size).toBe(0);
   });

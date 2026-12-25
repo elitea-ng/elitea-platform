@@ -88,7 +88,7 @@ afterEach(() => {
 
 describe('ReclaimRequestToast', () => {
   it('shows the request and, on Take back, opens the thread and asks its page to take it back', async () => {
-    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
+    const served = serve([reclaim('00000005-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
 
@@ -103,7 +103,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('finds the thread by the UUID the notification carries', async () => {
-    serve([reclaim(6, UUID.toUpperCase())]);
+    serve([reclaim('00000006-0000-4000-8001-000000000000', UUID.toUpperCase())]);
     const user = userEvent.setup();
     const { run } = mount();
     await user.click(await screen.findByRole('button', { name: 'Take back' }));
@@ -112,7 +112,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('is dismissed without taking anything back', async () => {
-    const served = serve([reclaim(5, '00000077-0000-4000-8001-000000000000')]);
+    const served = serve([reclaim('00000005-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000')]);
     const user = userEvent.setup();
     const { run } = mount();
     await screen.findByTestId('reclaim-request-toast');
@@ -124,7 +124,7 @@ describe('ReclaimRequestToast', () => {
   });
 
   it('shows nothing for a thread this computer does not hold', async () => {
-    serve([reclaim(5, 'some-other-conversation')]);
+    serve([reclaim('00000005-0000-4000-8001-000000000000', 'some-other-conversation')]);
     mount();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByTestId('reclaim-request-toast')).toBeNull();

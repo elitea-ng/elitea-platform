@@ -65,12 +65,12 @@ describe('targetForAddressed', () => {
   const toDoctor = resolvedTarget(doctor);
 
   it('keeps the composer target when it is one of the addressees', () => {
-    expect(targetForAddressed(toDoctor, participants, [12, 13])).toBe(toDoctor);
+    expect(targetForAddressed(toDoctor, participants, ['00000012-0000-4000-8001-000000000000', '00000013-0000-4000-8001-000000000000'])).toBe(toDoctor);
   });
 
   it('sends to the first addressee when the target is not addressed', () => {
-    expect(targetForAddressed(toDoctor, participants, [12])).toEqual({ participant: mira, participantId: '00000012-0000-4000-8001-000000000000' });
-    expect(targetForAddressed(NO_TARGET, participants, [13])).toEqual(toDoctor);
+    expect(targetForAddressed(toDoctor, participants, ['00000012-0000-4000-8001-000000000000'])).toEqual({ participant: mira, participantId: '00000012-0000-4000-8001-000000000000' });
+    expect(targetForAddressed(NO_TARGET, participants, ['00000013-0000-4000-8001-000000000000'])).toEqual(toDoctor);
   });
 
   it('keeps the target when nothing is addressed', () => {

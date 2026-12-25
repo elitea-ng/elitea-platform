@@ -28,14 +28,14 @@ describe('convertTime', () => {
 
 describe('isParticipant', () => {
   it('matches across the two id spellings that really coexist on the wire', () => {
-    expect(isParticipant(7, '00000007-0000-4000-8001-000000000000')).toBe(true);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
     expect(isParticipant('00000007-0000-4000-8001-000000000000', 7)).toBe(true);
-    expect(isParticipant(7, 7)).toBe(true);
     expect(isParticipant('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000')).toBe(true);
   });
 
   it('does not match two different ids that merely stringify alike-ish', () => {
-    expect(isParticipant(7, 70)).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', 70)).toBe(false);
     expect(isParticipant('00000007-0000-4000-8001-000000000000', ' 7')).toBe(false);
   });
 
@@ -46,8 +46,8 @@ describe('isParticipant', () => {
     // the playback path, let a `playerInfo` with no `firstUserMessage` caption
     // an unresolved author as the player.
     expect(isParticipant(undefined, undefined)).toBe(false);
-    expect(isParticipant(undefined, 7)).toBe(false);
-    expect(isParticipant(7, undefined)).toBe(false);
+    expect(isParticipant(undefined, '00000007-0000-4000-8001-000000000000')).toBe(false);
+    expect(isParticipant('00000007-0000-4000-8001-000000000000', undefined)).toBe(false);
   });
 });
 

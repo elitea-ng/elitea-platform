@@ -66,7 +66,7 @@ describe('a team thread is created with its lead', () => {
       ),
     );
     const edits: unknown[] = [];
-    const meta = await writeThreadLead('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000', 88, (params) => {
+    const meta = await writeThreadLead('00000042-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000', (params) => {
       edits.push(params);
       return Promise.resolve();
     });
@@ -97,18 +97,18 @@ describe('cloudRoute: a cloud work thread routes as the chat does', () => {
   const lead = { floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } };
 
   it('an unaddressed message goes to the lead', () => {
-    expect(cloudRoute('carry on', participants, lead, 77)).toEqual({ participant_id: '00000088-0000-4000-8001-000000000000' });
+    expect(cloudRoute('carry on', participants, lead, '00000077-0000-4000-8001-000000000000')).toEqual({ participant_id: '00000088-0000-4000-8001-000000000000' });
   });
 
   it('a message naming agents is addressed to them, the first named answering first', () => {
-    expect(cloudRoute('@Coder fix it, then @Reviewer check it', participants, lead, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000', addressed_to: ['00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000'] });
+    expect(cloudRoute('@Coder fix it, then @Reviewer check it', participants, lead, '00000077-0000-4000-8001-000000000000')).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000', addressed_to: ['00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000'] });
   });
 
   it('with no lead an unaddressed message goes to the thread\'s agent', () => {
-    expect(cloudRoute('carry on', participants, {}, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
+    expect(cloudRoute('carry on', participants, {}, '00000077-0000-4000-8001-000000000000')).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
   });
 
   it('one agent: as before, no address', () => {
-    expect(cloudRoute('@Coder carry on', participants.slice(0, 2), lead, 77)).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
+    expect(cloudRoute('@Coder carry on', participants.slice(0, 2), lead, '00000077-0000-4000-8001-000000000000')).toEqual({ participant_id: '00000077-0000-4000-8001-000000000000' });
   });
 });

@@ -138,11 +138,11 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     await waitFor(() => expect(within(tab).getAllByTestId('participant-avatar')).toHaveLength(3));
     const avatarOf = (id: string) => within(tab).getAllByTestId('participant-avatar').find((node) => node.getAttribute('data-participant-id') === String(id));
     // On the deployment's origin (#3132): the page is served from another one here.
-    expect(avatarOf(11)?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
-    expect(avatarOf(12)?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
+    expect(avatarOf('00000011-0000-4000-8001-000000000000')?.querySelector('img')?.getAttribute('src')).toBe(`https://elitea.example${media('ab', 'png')}`);
+    expect(avatarOf('00000012-0000-4000-8001-000000000000')?.querySelector('img')?.getAttribute('src')).toBe('https://elitea.example/icons/00000042-0000-4000-8001-000000000000/reviewer.png');
     // The agent with neither has the shared avatar too (its brand mark), so its live state animates (#3145).
-    expect(avatarOf(14)?.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();
-    expect(avatarOf(14)?.querySelector('img')).toBeNull();
+    expect(avatarOf('00000014-0000-4000-8001-000000000000')?.querySelector('[data-testid="chat-message-avatar"]')).not.toBeNull();
+    expect(avatarOf('00000014-0000-4000-8001-000000000000')?.querySelector('img')).toBeNull();
     expect(within(tab).queryByText('D')).toBeNull();
     // The right side keeps the chips and the menu, with no second avatar.
     for (const controls of within(tab).getAllByTestId('participant-lead')) {
@@ -155,7 +155,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     serve([coder], { local_work: { folder_name: 'repo' } });
     mount();
     const tab = await screen.findByTestId('side-panel-tab-participants');
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('participant-lead-make')).toBeNull();
     expect(screen.getByTestId('participant-address')).toBeInTheDocument();
     expect(screen.queryByTestId('side-panel-tab-team')).toBeNull();
@@ -165,13 +165,13 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
   it('makes another agent the lead keeping the other meta keys, and clears it', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-lead-make'));
     await waitFor(() => expect(calls.meta).toHaveLength(1));
     expect(calls.meta[0]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25, floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } } });
 
     // The lead is Reviewer now: its menu clears it.
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-lead-clear'));
     await waitFor(() => expect(calls.meta).toHaveLength(2));
     expect(calls.meta[1]).toEqual({ meta: { local_work: { folder_name: 'repo' }, steps_limit: 25 } });
@@ -180,7 +180,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
   it('runs an agent in the cloud with its whole entity_settings', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-run-cloud'));
     await waitFor(() => expect(calls.settings).toEqual([{ id: '00000011-0000-4000-8001-000000000000', body: { version_id: '00000009-0000-4000-8001-000000000000', executor: 'cloud' } }]));
   });
@@ -188,7 +188,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
   it('clears the lead before it removes the lead from the thread', async () => {
     const calls = serve([coder, reviewer]);
     mount();
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-remove'));
     await waitFor(() => expect(calls.deleted).toEqual(['00000011-0000-4000-8001-000000000000']));
     expect(calls.order).toEqual(['meta', 'delete']);
@@ -199,7 +199,7 @@ describe("a Local work thread's Participants tab (issue 3055)", () => {
     serve([coder, reviewer]);
     const onAddress = vi.fn();
     mount(onAddress);
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-address'));
     expect(onAddress).toHaveBeenCalledWith('Reviewer');
   });
@@ -231,11 +231,11 @@ describe('each agent\'s model in the thread (#3145)', () => {
     await waitFor(() => expect(screen.getAllByTestId('participant-model-badge')).toHaveLength(1));
     expect(screen.getByTestId('participant-model-badge')).toHaveTextContent('gpt-5');
     expect(screen.getByTestId('participant-model-badge')).toHaveAccessibleName('Model in this thread: gpt-5');
-    await openMenu(11);
+    await openMenu('00000011-0000-4000-8001-000000000000');
     fireEvent.click(await screen.findByTestId('participant-model'));
     expect(edit).toHaveBeenCalledWith('00000005-0000-4000-8001-000000000000');
     // Reviewer runs in the cloud, on its own version's model.
-    await openMenu(12);
+    await openMenu('00000012-0000-4000-8001-000000000000');
     expect(screen.queryByTestId('participant-model')).toBeNull();
     // Thread settings has its place in the tab, above the project instructions.
     expect(screen.getByRole('heading', { name: 'Thread settings', hidden: true })).toBeInTheDocument();

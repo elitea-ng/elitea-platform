@@ -45,7 +45,7 @@ describe('useConversationLead', () => {
     );
     expect(result.current.leadParticipantId).toBe(0);
 
-    await act(async () => { await result.current.setLead(13); });
+    await act(async () => { await result.current.setLead('00000013-0000-4000-8001-000000000000'); });
     expect(bodies[0]).toEqual({ meta: { steps_limit: 25, internal_tools: ['planner'], floor: { policy: 'lead', lead_participant_id: '00000013-0000-4000-8001-000000000000' } } });
     expect(result.current.leadParticipantId).toBe('00000013-0000-4000-8001-000000000000');
 
@@ -70,7 +70,7 @@ describe('AgentLeadControl', () => {
   }
 
   it('makes a non-lead agent the lead', () => {
-    const onSetLead = renderControl(12, 13);
+    const onSetLead = renderControl('00000012-0000-4000-8001-000000000000', 13);
     expect(screen.queryByTestId('participant-lead-badge')).toBeNull();
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     fireEvent.click(screen.getByTestId('participant-lead-make'));
@@ -78,7 +78,7 @@ describe('AgentLeadControl', () => {
   });
 
   it('badges the lead and clears it', () => {
-    const onSetLead = renderControl(13, 13);
+    const onSetLead = renderControl('00000013-0000-4000-8001-000000000000', 13);
     expect(screen.getByTestId('participant-lead-badge')).toHaveTextContent('Lead');
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     fireEvent.click(screen.getByTestId('participant-lead-clear'));
@@ -98,7 +98,7 @@ describe('AgentLeadControl', () => {
   });
 
   it('offers no model item without a conversation', () => {
-    renderControl(12, 13);
+    renderControl('00000012-0000-4000-8001-000000000000', 13);
     fireEvent.click(screen.getByTestId('participant-lead-menu'));
     expect(screen.queryByTestId('participant-model')).toBeNull();
   });

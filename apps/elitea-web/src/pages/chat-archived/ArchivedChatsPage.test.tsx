@@ -65,8 +65,8 @@ beforeEach(() => {
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, ({ request }) => {
       archivedParam = new URL(request.url).searchParams.get('archived');
       const rows = [
-        row(61, 'Old sprint retro', { archived_by: { id: '00000004-0000-4000-8001-000000000000', name: 'Ana Ruiz' }, archived_at: hoursAgo(5) }),
-        row(62, 'Spike: socket.io removal', { archived_by: { id: '00000003-0000-4000-8001-000000000000', name: '' }, archived_at: hoursAgo(50) }),
+        row('00000061-0000-4000-8001-000000000000', 'Old sprint retro', { archived_by: { id: '00000004-0000-4000-8001-000000000000', name: 'Ana Ruiz' }, archived_at: hoursAgo(5) }),
+        row('00000062-0000-4000-8001-000000000000', 'Spike: socket.io removal', { archived_by: { id: '00000003-0000-4000-8001-000000000000', name: '' }, archived_at: hoursAgo(50) }),
       ].filter((candidate) => !unarchived.includes(String(candidate.id)));
       return HttpResponse.json({ rows, total: rows.length });
     }),

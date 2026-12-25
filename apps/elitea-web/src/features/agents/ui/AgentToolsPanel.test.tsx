@@ -304,7 +304,7 @@ describe('AgentToolsPanel', () => {
     });
     const previewed: unknown[] = [];
     server.use(
-      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge(5, '00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000'), edge(6, '00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000')] })),
+      http.get('*/elitea_core/delegation_grants/prompt_lib/:projectId/:applicationId', () => HttpResponse.json({ grants: [edge('00000005-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000', '00000070-0000-4000-8001-000000000000'), edge('00000006-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000', '00000090-0000-4000-8001-000000000000')] })),
       getGetApplicationMockHandler({
         id: '00000009-0000-4000-8001-000000000000', name: 'DB specialist', description: '', icon: '', owner_id: 'user-1', created_at: '2026-01-01T00:00:00Z', versions: [],
         version_details: { id: '00000090-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [], meta: {} },

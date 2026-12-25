@@ -52,13 +52,13 @@ describe('saveBucketPermissions', () => {
       HttpResponse.json({ error: { code: 'Forbidden', message: 'no' } }, { status: 403 })));
     // `eliteaFetch` rejects on a non-2xx answer; the message names the status,
     // which is what the caller logs.
-    await expect(saveBucketPermissions('00000007-0000-4000-8001-000000000000', 11, {})).rejects.toThrow(/403/);
+    await expect(saveBucketPermissions('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000', {})).rejects.toThrow(/403/);
   });
 
   it('resolves on a stored write', async () => {
     server.use(http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ user_id: '00000011-0000-4000-8001-000000000000', bucket_permissions: {} })));
-    await expect(saveBucketPermissions('00000007-0000-4000-8001-000000000000', 11, {})).resolves.toBeUndefined();
+    await expect(saveBucketPermissions('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000', {})).resolves.toBeUndefined();
   });
 });
 
@@ -66,12 +66,12 @@ describe('removeBucketPermission', () => {
   it('throws when the exception was not there', async () => {
     server.use(http.delete(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ error: { code: 'NotFound', message: 'no' } }, { status: 404 })));
-    await expect(removeBucketPermission('00000007-0000-4000-8001-000000000000', 11, 'reports')).rejects.toThrow(/404/);
+    await expect(removeBucketPermission('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000', 'reports')).rejects.toThrow(/404/);
   });
 
   it('resolves on a 204', async () => {
     server.use(http.delete(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
       new HttpResponse(null, { status: 204 })));
-    await expect(removeBucketPermission('00000007-0000-4000-8001-000000000000', 11, 'reports')).resolves.toBeUndefined();
+    await expect(removeBucketPermission('00000007-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000', 'reports')).resolves.toBeUndefined();
   });
 });

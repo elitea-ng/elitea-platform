@@ -54,7 +54,7 @@ function serve(credentialTitles: readonly string[]): void {
     http.get(`${BASE}/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     http.get(`${BASE}/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
-        rows: [toolkitRecord(3, 'broken-github', 'qa_gone'), toolkitRecord(4, 'working-github', 'qa_kept')],
+        rows: [toolkitRecord('00000003-0000-4000-8001-000000000000', 'broken-github', 'qa_gone'), toolkitRecord('00000004-0000-4000-8001-000000000000', 'working-github', 'qa_kept')],
         total: 2,
       }),
     ),
@@ -92,7 +92,7 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
 
   it('names the missing credential on the broken toolkit only, with a link to the toolkit', async () => {
     serve(['qa_kept']);
-    renderPanel([toolkitRow(3, 'broken-github'), toolkitRow(4, 'working-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github'), toolkitRow('00000004-0000-4000-8001-000000000000', 'working-github')]);
 
     expect(await screen.findByText(/Credential qa_gone is not found\./)).toBeInTheDocument();
     expect(screen.getByText(/Check the toolkit/)).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
 
   it('shows no warning once the credential exists', async () => {
     serve(['qa_kept', 'qa_gone']);
-    renderPanel([toolkitRow(3, 'broken-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github')]);
 
     expect(await screen.findByText('broken-github')).toBeInTheDocument();
     // Let the credential read settle before asserting the absence.
@@ -133,7 +133,7 @@ describe('Participants panel — a project with more credentials than one page (
         return HttpResponse.json({ items, total: 501, shared: { items: [], total: 0 } });
       }),
     );
-    renderPanel([toolkitRow(3, 'broken-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github')]);
 
     expect(await screen.findByText('broken-github')).toBeInTheDocument();
     await new Promise((resolve) => {

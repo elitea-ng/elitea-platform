@@ -240,7 +240,7 @@ describe('CompareVersionsButton', () => {
   it('issue 3467: labels an attached toolkit "Toolkit" and a sub-agent "Agent", and pairs the toolkit across versions', async () => {
     const user = userEvent.setup();
     const toolkitRow = (id: string) => ({ id, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' });
-    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow(301)] });
+    serveVersion('00000001-0000-4000-8001-000000000000', { id: '1', application_id: '00000042-0000-4000-8001-000000000000', name: 'latest', status: 'draft', instructions: 'a', tools: [toolkitRow('00000301-0000-4000-8001-000000000000')] });
     serveVersion('00000002-0000-4000-8001-000000000000', {
       id: '2',
       application_id: '00000042-0000-4000-8001-000000000000',
@@ -248,7 +248,7 @@ describe('CompareVersionsButton', () => {
       status: 'draft',
       instructions: 'a',
       tools: [
-        toolkitRow(302),
+        toolkitRow('00000302-0000-4000-8001-000000000000'),
         { id: 211, name: 'QA5-cmp-sub', type: 'application', settings: { application_id: '00000211-0000-4000-8001-000000000000', application_version_id: '00000009-0000-4000-8001-000000000000' } },
       ],
     });

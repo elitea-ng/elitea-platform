@@ -132,13 +132,13 @@ afterEach(() => {
 
 describe('Admin › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     expect(await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that project', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
     await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
@@ -150,14 +150,14 @@ describe('Admin › Projects › activity drawer', () => {
   });
 
   it('renders trace rows from the shared audit endpoint', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     // The root action of the example's legal hold trace.
     expect(await screen.findByText('legal_hold.create')).toBeInTheDocument();
   });
 
   it('shades the per-member squares from the activity counts', async () => {
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     const strip = await screen.findByTestId('project-user-activity');
     // One square per MEMBER, labelled with that member's count — so the strip
@@ -170,7 +170,7 @@ describe('Admin › Projects › activity drawer', () => {
 
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
     await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -198,10 +198,10 @@ describe('Admin › Projects › activity drawer', () => {
     // `renderAdminRoute` mounted, which is not what the page does — it swaps
     // the `project` prop while everything above stays put.
     function SwitchableDrawer() {
-      const [current, setCurrent] = useState(project(41, 'atlas'));
+      const [current, setCurrent] = useState(project('00000041-0000-4000-8001-000000000000', 'atlas'));
       return (
         <>
-          <button type="button" onClick={() => setCurrent(project(42, 'borealis'))}>
+          <button type="button" onClick={() => setCurrent(project('00000042-0000-4000-8001-000000000000', 'borealis'))}>
             switch
           </button>
           <ProjectActivityDrawer project={current} onClose={() => {}} />
@@ -234,7 +234,7 @@ describe('Admin › Projects › activity drawer', () => {
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     expect(
       await screen.findByText('Failed to load this project’s activity.'),
@@ -247,7 +247,7 @@ describe('Admin › Projects › activity drawer', () => {
         HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
-    renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
+    renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
     // The reference has no error branch here at all, so a 500 renders as
     // "No users found" — a fact about the project rather than about the request.

@@ -13,6 +13,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '../../test/setup';
 
 import { ConversationSkillsSection, type ConversationSkillsSectionProps } from './ConversationSkillsSection';
+import { guid } from '@/test/guid';
 
 interface Pin {
   id: string;
@@ -72,7 +73,7 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
       const body = (await request.json()) as { skill_id: string };
       backend.posted.push(body);
       if (backend.pinStatus !== 201) return HttpResponse.json({ error: 'nope' }, { status: backend.pinStatus });
-      const created = pin(backend.pins.length + 20, `Skill ${body.skill_id}`, { skill_id: body.skill_id });
+      const created = pin(guid(backend.pins.length + 20), `Skill ${body.skill_id}`, { skill_id: body.skill_id });
       backend.pins.push(created);
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -122,9 +123,9 @@ describe('ConversationSkillsSection', () => {
   it('lists the pins apart from the participants, with who pinned them, a Marketplace label and an untrusted badge', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
-      pin(1, 'Triage'),
-      pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin('00000001-0000-4000-8001-000000000000', 'Triage'),
+      pin('00000002-0000-4000-8001-000000000000', 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
+      pin('00000003-0000-4000-8001-000000000000', 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });
 
@@ -146,8 +147,8 @@ describe('ConversationSkillsSection', () => {
     const user = userEvent.setup();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
-      pin(2, 'Forked', { trust: { state: 'untrusted' } }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin('00000002-0000-4000-8001-000000000000', 'Forked', { trust: { state: 'untrusted' } }),
+      pin('00000003-0000-4000-8001-000000000000', 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount();
 
@@ -163,7 +164,7 @@ describe('ConversationSkillsSection', () => {
 
   it('says a pin is not applied for the caller when they cannot read the skill', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'Triage'), pin(2, 'Hidden', { available: false })]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage'), pin('00000002-0000-4000-8001-000000000000', 'Hidden', { available: false })]);
     mount();
     expect(await screen.findByTestId('conversation-skill-unavailable-2')).toHaveTextContent('Not applied for you');
     expect(screen.queryByTestId('conversation-skill-unavailable-1')).not.toBeInTheDocument();
@@ -185,7 +186,7 @@ describe('ConversationSkillsSection', () => {
 
   it('adds a project skill that is not pinned yet and shows the new list', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage')]);
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')]);
     mount();
     const user = userEvent.setup();
 
@@ -202,7 +203,7 @@ describe('ConversationSkillsSection', () => {
 
   it('removes a pin', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage'), pin(2, 'Release notes')]);
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage'), pin('00000002-0000-4000-8001-000000000000', 'Release notes')]);
     mount();
     const user = userEvent.setup();
 
@@ -214,7 +215,7 @@ describe('ConversationSkillsSection', () => {
 
   it('stops offering Add at five skills', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'A'), pin(2, 'B'), pin(3, 'C'), pin(4, 'D'), pin(5, 'E')]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'A'), pin('00000002-0000-4000-8001-000000000000', 'B'), pin('00000003-0000-4000-8001-000000000000', 'C'), pin('00000004-0000-4000-8001-000000000000', 'D'), pin('00000005-0000-4000-8001-000000000000', 'E')]);
     mount();
     await screen.findByText('Skills (5)');
     expect(screen.getByTestId('conversation-skills-add')).toBeDisabled();
@@ -222,7 +223,7 @@ describe('ConversationSkillsSection', () => {
 
   it('gives the server\'s refusal in words: five skills, or a skill the caller cannot use', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage')], { pinStatus: 409 });
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')], { pinStatus: 409 });
     mount();
     const user = userEvent.setup();
     await user.click(await screen.findByTestId('conversation-skills-add'));
@@ -239,7 +240,7 @@ describe('ConversationSkillsSection', () => {
 
   it('only lists for a reader who may not write to the conversation', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'Triage')]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')]);
     mount({ readOnly: true });
     await screen.findByText('Triage');
     expect(screen.queryByTestId('conversation-skills-add')).not.toBeInTheDocument();

@@ -43,14 +43,14 @@ beforeEach(() => {
       const url = new URL(request.url);
       if (url.searchParams.has('date_group') || url.searchParams.has('folder_id')) {
         pageReads.push(url);
-        return HttpResponse.json({ conversations: [row(99)], total: 3 });
+        return HttpResponse.json({ conversations: [row('00000099-0000-4000-8001-000000000000')], total: 3 });
       }
       listingReads.push(url);
       return HttpResponse.json({
         pinned: { conversations: [] },
-        date_groups: [{ name: 'Today', total: 3, offset: 2, conversations: [row(1), row(2)] }],
+        date_groups: [{ name: 'Today', total: 3, offset: 2, conversations: [row('00000001-0000-4000-8001-000000000000'), row('00000002-0000-4000-8001-000000000000')] }],
         folders: [
-          { id: '11', name: 'Mine', owner_id: '00000003-0000-4000-8001-000000000000', total: 3, offset: 2, conversations: [row(4), row(5)] },
+          { id: '11', name: 'Mine', owner_id: '00000003-0000-4000-8001-000000000000', total: 3, offset: 2, conversations: [row('00000004-0000-4000-8001-000000000000'), row('00000005-0000-4000-8001-000000000000')] },
           { id: '12', name: 'Theirs', owner_id: '00000008-0000-4000-8001-000000000000', conversations: [] },
           { id: '13', name: 'Nobody', conversations: [] },
         ],
@@ -112,7 +112,7 @@ describe('useConversationRail', () => {
         pageReads.push(url);
         const offset = Number(url.searchParams.get('offset'));
         const limit = Number(url.searchParams.get('limit'));
-        return HttpResponse.json({ conversations: [row(2), row(3)].slice(offset, offset + limit), total: 2 });
+        return HttpResponse.json({ conversations: [row('00000002-0000-4000-8001-000000000000'), row('00000003-0000-4000-8001-000000000000')].slice(offset, offset + limit), total: 2 });
       }),
     );
     const { result } = renderHook(() => useConversationRail({ projectId: '00000007-0000-4000-8001-000000000000' }), { wrapper });

@@ -41,12 +41,12 @@ function group(id: string, fields: Partial<MessageGroupWire> & { readonly role: 
 }
 
 const GROUPS: MessageGroupWire[] = [
-  group(1, { role: 'user', author_participant_id: '00000001-0000-4000-8001-000000000000', author_kind: 'human', content: '@Mira @CI Doctor is the release ready?' }),
-  group(2, { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'Checking with CI Doctor.' }),
-  group(3, { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000003-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
-  group(4, { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000002-0000-4000-8001-000000000000', '00000004-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
-  group(5, { role: 'assistant', author_participant_id: '5', author_kind: 'system', cause: 'system', content: 'The agents reached their turn limit for this message.' }),
-  group(6, { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'It is ready.' }),
+  group('00000001-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '00000001-0000-4000-8001-000000000000', author_kind: 'human', content: '@Mira @CI Doctor is the release ready?' }),
+  group('00000002-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'Checking with CI Doctor.' }),
+  group('00000003-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000002-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000003-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'Why is e2e red?' }),
+  group('00000004-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000002-0000-4000-8001-000000000000', '00000004-0000-4000-8001-000000000000'], visibility: 'side', cause: 'agent_mention', content: 'A flaky wait; fixed.' }),
+  group('00000005-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '5', author_kind: 'system', cause: 'system', content: 'The agents reached their turn limit for this message.' }),
+  group('00000006-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000003-0000-4000-8001-000000000000', author_kind: 'agent', addressed_to: ['00000001-0000-4000-8001-000000000000'], content: 'It is ready.' }),
 ];
 
 function transcript() {

@@ -331,7 +331,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       content: 'Done',
       createdAt: AT,
       isPipeline: true,
-      toolActions: buildActionsFromRows(restoredSteps, 80),
+      toolActions: buildActionsFromRows(restoredSteps, '00000080-0000-4000-8001-000000000000'),
     };
 
     const runs = buildTranscriptRuns([msg], { isPipelineConversation: true });
@@ -345,9 +345,9 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     expect(emptyAnalyst?.briefTraceStep).toEqual({ traceStepId: '00000204-0000-4000-8001-000000000000', traceMessageGroupId: '00000080-0000-4000-8001-000000000000' });
 
     const loader = vi.fn<TraceStepLoader>(async (stepId) => {
-      if (stepId === 202) return { toolInputs: { task: '<script>x</script>Inspect Gold table' }, output: '' };
-      if (stepId === 203) return { toolInputs: { code_arg: 'must-not-become-brief' }, output: '{"out":1}' };
-      if (stepId === 205) return { toolInputs: { text: 'mcp-arg' }, output: 'gra-pcm' };
+      if (stepId === '00000202-0000-4000-8001-000000000000') return { toolInputs: { task: '<script>x</script>Inspect Gold table' }, output: '' };
+      if (stepId === '00000203-0000-4000-8001-000000000000') return { toolInputs: { code_arg: 'must-not-become-brief' }, output: '{"out":1}' };
+      if (stepId === '00000205-0000-4000-8001-000000000000') return { toolInputs: { text: 'mcp-arg' }, output: 'gra-pcm' };
       return { toolInputs: {}, output: '' };
     });
 
