@@ -19,7 +19,7 @@ CREATE TABLE configuration (
     status_ok boolean NOT NULL,
     status_logs text,
     source varchar NOT NULL,
-    author_id integer,
+    author_id uuid,
     created_at timestamp NOT NULL DEFAULT now(),
     updated_at timestamp
 );

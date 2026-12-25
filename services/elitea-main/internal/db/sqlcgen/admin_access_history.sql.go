@@ -8,6 +8,7 @@ package sqlcgen
 import (
 	"context"
 
+	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -137,7 +138,7 @@ type ListAccessHistoryAccessReviewsParams struct {
 type ListAccessHistoryAccessReviewsRow struct {
 	ID             int64              `db:"id" json:"id"`
 	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID         *int32             `db:"user_id" json:"user_id"`
+	UserID         *objectids.UserID  `db:"user_id" json:"user_id"`
 	ActorName      *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
 	ActorLabel     *string            `db:"actor_label" json:"actor_label"`
@@ -226,7 +227,7 @@ type ListAccessHistoryCentralOverridesParams struct {
 type ListAccessHistoryCentralOverridesRow struct {
 	ID             int64              `db:"id" json:"id"`
 	Timestamp      pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID         *int32             `db:"user_id" json:"user_id"`
+	UserID         *objectids.UserID  `db:"user_id" json:"user_id"`
 	ActorName      *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail     *string            `db:"actor_email" json:"actor_email"`
 	UserEmail      *string            `db:"user_email" json:"user_email"`
@@ -335,13 +336,13 @@ type ListAccessHistoryElevationsParams struct {
 
 type ListAccessHistoryElevationsRow struct {
 	ID              pgtype.UUID        `db:"id" json:"id"`
-	UserID          int64              `db:"user_id" json:"user_id"`
+	UserID          objectids.UserID   `db:"user_id" json:"user_id"`
 	UserName        *string            `db:"user_name" json:"user_name"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
-	RequesterUserID int64              `db:"requester_user_id" json:"requester_user_id"`
+	RequesterUserID objectids.UserID   `db:"requester_user_id" json:"requester_user_id"`
 	RequesterName   *string            `db:"requester_name" json:"requester_name"`
 	RequesterEmail  *string            `db:"requester_email" json:"requester_email"`
-	ApproverUserID  *int64             `db:"approver_user_id" json:"approver_user_id"`
+	ApproverUserID  *objectids.UserID  `db:"approver_user_id" json:"approver_user_id"`
 	ApproverName    *string            `db:"approver_name" json:"approver_name"`
 	ApproverEmail   *string            `db:"approver_email" json:"approver_email"`
 	Level           *string            `db:"level" json:"level"`
@@ -449,13 +450,13 @@ type ListAccessHistoryRoleGrantsParams struct {
 
 type ListAccessHistoryRoleGrantsRow struct {
 	ID          int64              `db:"id" json:"id"`
-	UserID      int32              `db:"user_id" json:"user_id"`
+	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
 	UserName    *string            `db:"user_name" json:"user_name"`
 	UserEmail   *string            `db:"user_email" json:"user_email"`
 	RoleName    string             `db:"role_name" json:"role_name"`
 	RoleMode    string             `db:"role_mode" json:"role_mode"`
 	Action      string             `db:"action" json:"action"`
-	ActorUserID *int32             `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID *objectids.UserID  `db:"actor_user_id" json:"actor_user_id"`
 	ActorName   *string            `db:"actor_name" json:"actor_name"`
 	ActorEmail  *string            `db:"actor_email" json:"actor_email"`
 	OccurredAt  pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`

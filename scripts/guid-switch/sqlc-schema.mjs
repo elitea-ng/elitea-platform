@@ -35,6 +35,7 @@ const GO_TYPES = {
   skill: 'SkillID',
   skill_version: 'SkillVersionID',
   agent_team: 'AgentTeamID',
+  user: 'UserID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
