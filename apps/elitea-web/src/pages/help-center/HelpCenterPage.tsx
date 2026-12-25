@@ -105,10 +105,10 @@ const introSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
   display: 'flex',
   flexDirection: 'column',
   alignItems: 'center',
-  gap: '0.5rem',
+  gap: 1,
   textAlign: 'center',
-  py: '1rem',
-  color: t.vars.palette.text.secondary,
+  py: 2,
+  color: t.vars.palette.role.text,
   width: '100%',
 });
 
@@ -117,13 +117,13 @@ const gridSx: SxProps<Theme> = {
   // `min(100%, …)` lets one card shrink to a phone-width column instead of
   // overflowing the page horizontally.
   gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 23.75rem), 31.25rem))',
-  gap: '1rem',
+  gap: 2,
   justifyContent: 'center',
 };
 
 /** Links use the brand `signal` colour; the underline shows on hover only (`underline="hover"`). */
 const linkSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
-  color: t.vars.palette.text.link,
+  color: t.vars.palette.role.signal,
   cursor: 'pointer',
   alignSelf: 'flex-start',
   textDecorationColor: 'currentColor',
@@ -135,7 +135,7 @@ const linkSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
 });
 
 const linkUndefinedSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
-  color: t.vars.palette.text.primary,
+  color: t.vars.palette.role.textMuted,
   display: 'block',
   fontStyle: 'italic',
 });
@@ -149,7 +149,7 @@ const linkRowSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
 
 /** "Latest" chip — a neutral outlined pill: hairline border, muted text, no fill. */
 const badgeSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
-  color: t.vars.palette.text.primary,
+  color: t.vars.palette.role.textMuted,
   backgroundColor: 'transparent',
   border: `0.0625rem solid ${t.vars.palette.border.cardsOutlines}`,
   borderRadius: t.vars.shape.radiusPill,
@@ -160,7 +160,7 @@ const badgeSx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
 
 /** Empty-state copy: muted text, so that it does not look like a link. */
 const emptySx: SxProps<Theme> = (t: Theme): SystemStyleObject<Theme> => ({
-  color: t.vars.palette.text.primary,
+  color: t.vars.palette.role.textMuted,
 });
 
 /**

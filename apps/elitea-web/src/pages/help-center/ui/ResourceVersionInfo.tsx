@@ -64,7 +64,7 @@ const infoIconSx: SxProps<Theme> = {
   alignItems: 'center',
   flexShrink: 0,
   cursor: 'pointer',
-  color: (t: Theme) => t.vars.palette.text.primary,
+  color: (t: Theme) => t.vars.palette.role.textMuted,
 };
 
 const infoIconSvgSx: SxProps<Theme> = {
@@ -76,13 +76,13 @@ const infoIconSvgSx: SxProps<Theme> = {
 const tooltipContentSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
   padding: '0.125rem',
 };
 
 const tooltipRowSx: SxProps<Theme> = {
   display: 'flex',
-  gap: '0.25rem',
+  gap: 0.5,
   alignItems: 'baseline',
 };
 
@@ -98,19 +98,13 @@ const ResourceVersionInfo = memo(({ versionLabel = '', components = [] }: Resour
 
   return (
     <Box sx={headerSx}>
-      <Typography
-        variant="headingMedium"
-        color="text.secondary"
-      >
+      <Typography variant="headingMedium">
         {t('pages.helpCenter.title', 'Help Center')}
       </Typography>
       <Box sx={headerRightSx}>
         {hasVersion && (
           <Box sx={headerVersionInfoSx}>
-            <Typography
-              variant="bodyMedium"
-              color="text.secondary"
-            >
+            <Typography variant="bodyMedium">
               {versionInfoText}
             </Typography>
             <Tooltip
