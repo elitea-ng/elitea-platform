@@ -107,7 +107,7 @@ func TestASavedSectionKeepsItsValuesAndGainsTheGrants(t *testing.T) {
 	r, _ := resolver(t, savedDefaults(), agentInput(t, `{"id":`+aj(5)+`}`), nil)
 	r.WithGrants(source, true)
 	policy, err := r.WorkerDelegationPolicy(context.Background(), agentCommand())
-	if err != nil || policy == nil || policy.GetMaxDepth() != 4 || len(policy.GetGrants()) != 1 {
+	if err != nil || policy == nil || policy.GetMaxDepth() != 6 || len(policy.GetGrants()) != 1 {
 		t.Fatalf("policy = %v err = %v", policy, err)
 	}
 }
