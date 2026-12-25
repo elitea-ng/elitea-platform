@@ -58,14 +58,15 @@ async fn app_rig(script: &Arc<Script>, app_id: &str) -> Rig {
     Rig { tools, client }
 }
 
-/// The App is installed on `repository` (installation `installation`),
+/// The App is installed on `repository` (installation `installation`, on
+/// selected repositories: the only kind another repository is used from),
 /// which mints `token`.
 fn install(script: &Script, repository: &str, installation: u64, token: &str) {
     script.json_at(
         "GET",
         &format!("/repos/{repository}/installation"),
         200,
-        json!({"id": installation}),
+        json!({"id": installation, "repository_selection": "selected"}),
     );
     script.json_at(
         "POST",
