@@ -153,8 +153,8 @@ func useTheWebhookColumns(t *testing.T, pool *pgxpool.Pool, schema string) {
 	t.Helper()
 	exec(t, pool, `
 INSERT INTO `+schema+`.inbound_webhooks (id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by)
-SELECT gen_random_uuid(), 'hook', v.application_id, v.id, 'pipeline', u.id, 'secret-name', decode(repeat('00', 32), 'hex'), u.id
-  FROM `+schema+`.application_versions AS v, public.auth_core__user AS u LIMIT 1`)
+SELECT gen_random_uuid(), 'hook', gen_random_uuid(), gen_random_uuid(), 'pipeline', u.id, 'secret-name', decode(repeat('00', 32), 'hex'), u.id
+  FROM public.auth_core__user AS u LIMIT 1`)
 	exec(t, pool, `
 UPDATE `+schema+`.inbound_webhooks
    SET owner_change_previous_state = state, state = 'pending_acceptance',
