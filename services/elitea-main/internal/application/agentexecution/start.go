@@ -322,6 +322,13 @@ type CurrentApplicationStartOutcome struct {
 	CommandID         string
 	ResponseMessageID string
 	Created           bool
+	// VersionID is the version the run executes: for a release run the version
+	// row the release was published as, else the version of the target.
+	// ReleaseID is the release the run executes, zero for none (ADR-0040
+	// decision 2). An unattended entry point records both on its own run
+	// record (ADR-0069 decision 8).
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
 }
 
 type CurrentApplicationStartService struct {
@@ -680,6 +687,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,
+		VersionID: bindingVersionID(target.Release, target.ApplicationVersionID),
+		ReleaseID: releaseID(target.Release),
 	}, nil
 }
 

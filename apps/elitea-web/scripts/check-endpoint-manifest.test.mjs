@@ -1125,7 +1125,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // imported agent is checked against) and executePlatformMcpTool (the tool call of a platform MCP server, which
 // is no saved toolkit and so has no toolkit id in the path). Both have a server handler and a documented
 // reason in v2.yaml; the web calls neither through the manifest, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 743;
+// 743 -> 750 (issues 4554 and 4555, 2026-12-25): the delivery list and the sample run of an inbound webhook, and
+// the read, request, accept, decline and cancel of a change of its owner. No screen calls them yet (issue 4589).
+const GENERATED_OPERATION_COUNT = 750;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

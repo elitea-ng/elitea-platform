@@ -20,6 +20,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
 // ErrNotFound is "no such row", distinguished from a database that would not
@@ -99,6 +100,9 @@ type triggerRow struct {
 	PreviousTokenHash  []byte
 	PreviousSecretName string
 	PreviousValidUntil *time.Time
+	// Limits are the limits a webhook sets for itself; the zero value takes
+	// the platform defaults (ADR-0069 decision 11).
+	Limits platformconfig.WebhookOverrides
 }
 
 // scheduleRow is one `pipeline_schedules` row.

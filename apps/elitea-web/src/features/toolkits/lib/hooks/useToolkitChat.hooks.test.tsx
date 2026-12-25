@@ -993,6 +993,31 @@ describe('useToolkitChat', () => {
       expect(client.getEmitted('chat_predict')).toHaveLength(0);
     });
 
+    it('after a reload follows the event stream of the running index run, and starts no second run (#1454)', async () => {
+      let starts = 0;
+      server.use(
+        http.post(START_PATH, () => {
+          starts += 1;
+          return HttpResponse.json({ task_id: 'exec-2' });
+        }),
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/proj-1/conv-99`, () =>
+          HttpResponse.json({
+            message_groups: [{ id: '00000001-0000-4000-8001-000000000000', uuid: 'u1', author_participant_id: 'user-1', content: 'recovered question', created_at: '2024-01-01 00:00:00', sent_to_id: 'toolkit-1' }],
+            participants: [{ id: 'user-1', entity_name: 'user', meta: { user_name: 'Alice' } }],
+          }),
+        ),
+      );
+      const client = createTestSocketClient();
+      const index = { id: 'idx-1', metadata: { state: 'in_progress', conversation_id: 'conv-99', task_id: 'exec-1' } };
+      const { box } = renderToolkitChat(baseParams({ modes: [], index }), client);
+
+      await waitFor(() => expect(sse.getOpen()).toHaveLength(1), { timeout: 3000 });
+      expect(sse.getSources()[0]?.url).toBe(`${BASE}/executions/proj-1/exec-1/events`);
+      expect(box.current?.isRunning).toBe(true);
+      expect(starts).toBe(0);
+      expect(client.getEmitted('chat_predict')).toHaveLength(0);
+    });
+
     it('routes execution.node_event frames through the same chat reducer the socket path feeds', async () => {
       server.use(http.post(START_PATH, () => HttpResponse.json({ task_id: 'exec-1' })));
       const { box } = renderToolkitChat(baseParams({ modes: [] }));

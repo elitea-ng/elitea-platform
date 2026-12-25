@@ -89,6 +89,14 @@ type secretChange struct {
 	Supplied string
 	// Resume moves a suspended webhook to active with the new secret.
 	Resume bool
+	// NewOwner, when valid, makes a change of owner of this replacement
+	// (webhook_owner.go): the owner changes, the approval setting goes back to
+	// notify_and_wait, the webhook becomes active and any request ends, all in
+	// the one write that replaces the secret. The overlap is zero.
+	NewOwner objectids.UserID
+	// RequirePending says the change is an acceptance: the webhook must wait
+	// for NewOwner to accept.
+	RequirePending bool
 }
 
 // platformMakesSecret reports whether the platform can make the secret of the
@@ -290,12 +298,19 @@ UPDATE %s.inbound_webhooks
        previous_secret_name = $3::varchar,
        previous_secret_hash = CASE WHEN $3::varchar IS NULL THEN NULL ELSE $4::bytea END,
        previous_valid_until = CASE WHEN $3::varchar IS NULL THEN NULL ELSE now() + make_interval(secs => $5::double precision) END,
-       state = CASE WHEN $6 THEN 'active' ELSE state END,
-       suspended_at = CASE WHEN $6 THEN NULL ELSE suspended_at END,
-       suspended_reason = CASE WHEN $6 THEN NULL ELSE suspended_reason END
+       state = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN 'active' ELSE state END,
+       suspended_at = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN NULL ELSE suspended_at END,
+       suspended_reason = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN NULL ELSE suspended_reason END,
+       owner_id = COALESCE($7::uuid, owner_id),
+       on_approval_required = CASE WHEN $7::uuid IS NULL THEN on_approval_required ELSE 'notify_and_wait' END,
+       pending_owner_id = CASE WHEN $7::uuid IS NULL THEN pending_owner_id ELSE NULL END,
+       owner_change_requested_by = CASE WHEN $7::uuid IS NULL THEN owner_change_requested_by ELSE NULL END,
+       owner_change_requested_at = CASE WHEN $7::uuid IS NULL THEN owner_change_requested_at ELSE NULL END,
+       owner_change_previous_state = CASE WHEN $7::uuid IS NULL THEN owner_change_previous_state ELSE NULL END
  WHERE id = $1::uuid
 RETURNING %s`, schema, webhookColumns),
-			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume))
+			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume,
+			newOwnerOrNil(change.NewOwner)))
 		return readErr
 	})
 	if err != nil {
@@ -308,6 +323,9 @@ RETURNING %s`, schema, webhookColumns),
 // checkReplaceable refuses a replacement the state or a running rotation does
 // not allow.
 func checkReplaceable(hook webhookRow, change secretChange) error {
+	if change.NewOwner.Valid() {
+		return checkOwnerChange(hook, change)
+	}
 	switch hook.State {
 	case webhookStateActive, webhookStatePaused:
 		if change.Resume {
@@ -324,6 +342,23 @@ func checkReplaceable(hook webhookRow, change secretChange) error {
 		return errRotationInProgress
 	}
 	return nil
+}
+
+// checkOwnerChange refuses a change of owner the state does not allow: an
+// acceptance needs the webhook to wait for exactly this member, and an
+// administrator's own take needs a webhook that is not revoked and not waiting.
+func checkOwnerChange(hook webhookRow, change secretChange) error {
+	if change.RequirePending {
+		if hook.State != webhookStatePendingAcceptance || hook.PendingOwnerID == nil || *hook.PendingOwnerID != change.NewOwner {
+			return errWebhookState{state: hook.State}
+		}
+		return nil
+	}
+	switch hook.State {
+	case webhookStateActive, webhookStatePaused, webhookStateSuspended:
+		return nil
+	}
+	return errWebhookState{state: hook.State}
 }
 
 // nextSecret is the new secret and its digest: the one the sender made, or one
@@ -550,3 +585,11 @@ func (job *WebhookSecretSweepJob) Execute(
 }
 
 var _ schedulingapp.Handler = (*WebhookSecretSweepJob)(nil)
+
+// newOwnerOrNil writes "no change of owner" as NULL, never as the nil id.
+func newOwnerOrNil(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}

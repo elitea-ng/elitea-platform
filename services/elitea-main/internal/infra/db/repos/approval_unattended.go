@@ -149,7 +149,24 @@ const (
 	rootPauseWaits rootPauseOutcome = iota
 	// rootPauseFailed ends the response with approval_required_unattended.
 	rootPauseFailed
+	// rootPauseFailedWaitLimit is the same end, for a webhook run that would
+	// wait while the webhook already has as many waiting runs as it may.
+	rootPauseFailedWaitLimit
 )
+
+// ended reports that the response ends with approval_required_unattended
+// instead of the pause.
+func (outcome rootPauseOutcome) ended() bool {
+	return outcome == rootPauseFailed || outcome == rootPauseFailedWaitLimit
+}
+
+// failureMessage is what the ended response says.
+func (outcome rootPauseOutcome) failureMessage() string {
+	if outcome == rootPauseFailedWaitLimit {
+		return approvalWaitLimitMessage
+	}
+	return approvalFailedMessage
+}
 
 // projectRootApprovalPause records the pause rows of a root HITL pause on the
 // terminal transaction, and applies the run's unattended action. mixed is a
@@ -209,6 +226,18 @@ func projectRootApprovalPause(
 		// notify and nobody to continue as: it fails.
 		action = platformconfig.OnApprovalRequiredFail
 	}
+	// A webhook that already has as many runs waiting as it may does not get
+	// another one (webhook limit, approval_webhook_wait_cap.go).
+	capped := false
+	if action == platformconfig.OnApprovalRequiredNotifyAndWait {
+		if capped, err = webhookWaitCapReached(ctx, tx, projectID, expected.ExecutionID,
+			expected.ClientStreamID); err != nil {
+			return rootPauseWaits, err
+		}
+		if capped {
+			action = platformconfig.OnApprovalRequiredFail
+		}
+	}
 	switch action {
 	case platformconfig.OnApprovalRequiredSkip:
 		for _, entry := range entries {
@@ -238,6 +267,9 @@ func projectRootApprovalPause(
 				return rootPauseWaits, err
 			}
 		}
+		if capped {
+			return rootPauseFailedWaitLimit, nil
+		}
 		return rootPauseFailed, nil
 	}
 }
@@ -246,7 +278,7 @@ func projectRootApprovalPause(
 // error instead of the pause: nothing can answer it.
 func finalizeUnattendedApprovalFailure(
 	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, threadID string, invokedSkills []byte,
-	skipped json.RawMessage,
+	skipped json.RawMessage, message string,
 ) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
@@ -261,7 +293,7 @@ SET is_streaming = FALSE,
         || CASE WHEN jsonb_typeof($6::jsonb) = 'object'
             THEN jsonb_build_object('skipped_capabilities', $6::jsonb) ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $1`, messageGroupID, threadID, approvalFailedMessage, ApprovalRequiredUnattendedCode,
+WHERE id = $1`, messageGroupID, threadID, message, ApprovalRequiredUnattendedCode,
 		string(invokedSkills), string(cloneJSONOrDefault(skipped, []byte("null"))))
 	if err != nil || tag.RowsAffected() != 1 {
 		return fmt.Errorf("end the unattended response that needs an approval: %w", terminalWriteError(err))
@@ -403,6 +435,16 @@ func projectInterruptApprovalRaise(
 	refusal := skipRefusal(actions)
 	if (action == platformconfig.OnApprovalRequiredSkip && refusal == "") || !canKeepUnattendedIntent(entry, policy) {
 		action = platformconfig.OnApprovalRequiredFail
+	}
+	capped := false
+	if action == platformconfig.OnApprovalRequiredNotifyAndWait {
+		if capped, err = webhookWaitCapReached(ctx, tx, input.ProjectID, input.ExecutionID,
+			conversationUUID); err != nil {
+			return err
+		}
+		if capped {
+			action = platformconfig.OnApprovalRequiredFail
+		}
 	}
 	switch action {
 	case platformconfig.OnApprovalRequiredNotifyAndWait:

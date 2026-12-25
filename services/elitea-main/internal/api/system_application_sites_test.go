@@ -40,6 +40,10 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/api/v2/mcp/internal_applications_version.go":   1,
 	"internal/api/v2/mcp/pipeline_draft_execute.go":          1,
 	"internal/api/v2/pipelinetriggers/run.go":                1,
+	// The name of the agent a webhook is bound to, for the member who must
+	// accept it. A webhook is made through resolveRunTarget, which is reviewed
+	// above, so it cannot name the scorer.
+	"internal/api/v2/pipelinetriggers/webhook_owner_view.go": 1,
 	"internal/api/v2/skillpublish/attach.go":                 2,
 	"internal/api/v2/supportassistant/store.go":              1,
 	// The test seed inserts the agent a test names. It reads and updates no

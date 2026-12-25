@@ -186,15 +186,103 @@ What it does and does not do:
 
 ## Inbound webhooks
 
+The delivery list, the run with a sample, the limits of a webhook and the change of owner are available through the API now. The screens for them follow. The routes are listed below.
+
 An inbound webhook is a named address that runs one agent version when a sender calls it. A version can hold many webhooks, for example one for the monitor and one for the build, and each has its own secret that you can rotate on its own.
 
 - **Address.** A new webhook is addressed by its GUID: `/api/v2/hooks/<id>`, and `/api/v2/hooks/<id>/github` or `/gitlab` for a provider preset. The id is part of the address and does not change when you rotate the secret or move the webhook to another version.
-- **Owner.** The owner is the person who created the webhook. A run uses the owner's authority, so the owner must hold the right to run the agent. This is checked when you create the webhook, and again on every delivery. Only the owner changes, pauses, rotates or revokes a webhook.
+- **Owner.** The owner is the person who created the webhook. A run uses the owner's authority, so the owner must hold the right to run the agent. This is checked when you create the webhook, and again on every delivery. Only the owner changes, rotates or revokes a webhook. A project administrator can also pause it, set its limits and change its owner (see below).
 - **Secret.** The secret is shown once, in the answer to create, rotate, regenerate, or the resume of a suspended webhook. It is never in a read or a list.
-- **States.** A webhook is active, paused, suspended or revoked (a fifth state, pending acceptance, is reserved for a later change of owner and is not used yet). You see only your own webhooks, in the project list and in the version list. Delete is a revoke: the record stays, the address stops working at once, and the name is free again. The platform then removes the secrets from its credential store; if that store cannot be reached at that moment, it keeps trying until the secrets are gone. Each list shows at most 500 webhooks, newest first. When there are more, the answer has `truncated: true`; revoke webhooks you no longer use, or list one version.
+- **States.** A webhook is active, paused, suspended or revoked (and pending acceptance, while a new owner has not yet accepted). You see your own webhooks, and the ones that wait for you to accept, in the project list and in the version list. A project administrator sees all of them. Delete is a revoke: the record stays, the address stops working at once, and the name is free again. The platform then removes the secrets from its credential store; if that store cannot be reached at that moment, it keeps trying until the secrets are gone. Each list shows at most 500 webhooks, newest first. When there are more, the answer has `truncated: true`; revoke webhooks you no longer use, or list one version.
 - **Unknown addresses.** The hook route answers every unknown address in the same way. A revoked, paused or suspended webhook, a wrong secret, a wrong provider suffix and an id that never existed all get the one answer.
 
-Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate` and `:regenerate`.
+Routes, all under `/api/v2/projects/{project_id}`: `POST application_versions/{version_id}/inbound_webhooks` to create, `GET` on the same path to list a version, `GET inbound_webhooks` for your own, and `GET`, `PATCH` and `DELETE inbound_webhooks/{id}`. The actions are `POST inbound_webhooks/{id}:pause`, `:resume`, `:move_to_version`, `:rotate`, `:regenerate` and `:run_with_sample`. `GET inbound_webhooks/{id}/deliveries` is the delivery list.
+
+### Limits on the runs of a webhook
+
+A webhook, for an agent or for a pipeline, has four limits. A call over a limit is not run.
+
+| Limit | Default | What happens past it |
+| --- | --- | --- |
+| Runs in flight, per webhook | 4 | `429` with `Retry-After` |
+| Runs started in 10 minutes, per webhook | 30 | `429` with `Retry-After` |
+| Runs in flight, per project (all its webhooks) | 10 | `429` with `Retry-After` |
+| Runs that wait for an approval, per webhook | 10 | The next run that would wait ends as failed, with a message that says why |
+
+A run that waits for an approval is not a run in flight: it counts against the fourth limit only. The sender gets `Retry-After` of 60 seconds with each `429`, and a `429` is a normal answer that a sender can retry, so it is not an error of the webhook.
+
+The first, second and fourth limits have a default and a ceiling that an administrator sets (see the approvals section in [Runtime safety](/admin/enterprise-controls/runtime-safety)). The owner can lower any of them for one webhook: send `max_in_flight`, `max_per_window` or `max_waiting_approval` in the `PATCH`, and send `null` to take the default again. The read of a webhook shows its own values, and `null` means the default. A value never passes the ceiling.
+
+Two webhooks on one version can have different limits, because each limit belongs to one webhook.
+
+**The check is not a lock.** It reads the transcript of the runs, so it needs no counter that can drift. Deliveries that arrive in the same instant can each pass it, and a webhook can briefly go a little over its limit. Use the limits to keep a sender from filling the project, not as an exact count.
+
+A pipeline webhook had no limit before. A sender that called a pipeline webhook more than 4 times in a row while the runs were still going, or more than 30 times in 10 minutes, now gets `429`.
+
+### The version and the release of a run
+
+The `202` answer of a call names the `version_id` the run executes. When the run executes a release, it also has a `release_id`. The same two values are in the delivery record of the call.
+
+### The delivery list
+
+`GET inbound_webhooks/{id}/deliveries` lists the last 100 deliveries of the last 30 days, newest first. A row holds metadata only:
+
+| Field | Meaning |
+| --- | --- |
+| `received_at`, `http_status` | When the call came and what it was answered |
+| `outcome` | `accepted`, `duplicate`, `ignored`, `refused`, `refused_owner_access`, `too_many_runs` or `start_failed` |
+| `event`, `sender_delivery_id` | The event name and the id the sender gave the delivery. They are labels for a person; the platform never uses them as a key |
+| `body_bytes` | The size of the body. The body itself is not kept |
+| `execution_id`, `version_id`, `release_id` | The run, the version it executed and the release, when it executed one |
+| `signature_result` | `verified` for a signed delivery, `not_signed` for a bearer one |
+
+Only a delivery that showed the right secret is listed. A call with a wrong secret, or to an unknown address, leaves no row, so a flood of those cannot push real deliveries out of the list.
+
+The run keeps the body of a delivery in its transcript as it arrived, inside a block that tells the agent to treat it as data from an outside system. The content controls of the platform (the AI disclosure marker, the platform preamble and the read-untrusted-then-act approval rule) do not remove anything from that body. Do not send a secret in the body of a delivery.
+
+### The replay set
+
+A signed delivery that was admitted is remembered for 72 hours, and a copy of it is answered with the first run and starts no second run. The set is kept under the id of the webhook and not under its secret, so a rotation or a regeneration does not empty it: the same signed body is still a repeat after the secret changes.
+
+### Run with a sample
+
+`POST inbound_webhooks/{id}:run_with_sample` runs the webhook once with a body you type, so you can try it without the sender. The request has a `body` (what the sender would post) and, for a webhook with an event filter, an `event`. The whole request may hold at most 512 KB.
+
+The run goes through the same admission as a delivery, with the same limits and the same approval action, and it is labelled "Webhook (sample)". It runs as you, and you must be able to run the agent. It never uses the identity of the owner, and it never uses a grant. It is not a delivery: it needs no secret, it writes no row of the delivery list, and it does not touch the replay set.
+
+### Who sees and manages a webhook
+
+A member sees the webhooks they own, and the ones that wait for them to accept. A project administrator holds the permission `models.applications.webhooks.manage` and sees every webhook of the project. The list of an administrator can be narrowed with `owner_id`. A project role that was made with its own permission list needs this permission added by hand.
+
+With the permission an administrator can:
+
+- pause another member's webhook;
+- set the limits of a webhook, also above the platform default and up to the ceiling;
+- change the owner of a webhook, and resume a suspended webhook;
+- cancel a request to change an owner.
+
+An administrator cannot change the name, the filters or the secret of a webhook that is not theirs, and cannot revoke it. The owner of a webhook has no right to give it to another member.
+
+### Change the owner
+
+A webhook runs with the authority of its owner, so nobody gets a webhook without saying yes.
+
+1. An administrator calls `POST inbound_webhooks/{id}:change_owner` with the `owner_id` of a member who may run the agent. The webhook goes to `pending_acceptance`. **It runs for nobody while it waits**, the old owner included. The request does not expire. The list shows how long it has waited.
+2. The new owner reads what they would take: `GET inbound_webhooks/{id}/owner_change` shows the agent or pipeline, the version, the toolkits, the connections of the new owner that do not work, the filters and the last deliveries.
+3. The new owner calls `:accept_owner` or `:decline_owner`. The administrator can call `:cancel_owner_change`.
+
+When the change takes effect, four things happen together:
+
+- every connection of the version is checked for the new owner, and a connection that does not work stops the change;
+- the approval setting goes back to the platform default, which pauses and asks;
+- every grant of the webhook is void;
+- the secret is replaced at once, with no overlap, and shown once to the new owner. The address stays. The sender must get the new secret.
+
+When an administrator makes themself the owner, no acceptance is needed: the change takes effect at once and the answer holds the new secret. An administrator who resumes a suspended webhook of another member does the same.
+
+A decline or a cancel returns the webhook to the state it had, when the former owner can still run the agent. If not, the webhook is suspended. Nothing is replaced. A suspended webhook does not run again when its owner regains access: it must be resumed.
+
+Each step is in the audit log: asked, accepted, declined, cancelled, and the new secret.
 
 ### Before a webhook is made
 
