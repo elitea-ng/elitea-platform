@@ -366,9 +366,9 @@ func (h *Handler) restoreAfterOwnerRequest(
 		}
 		restored, err = scanWebhook(tx.QueryRow(ctx, fmt.Sprintf(`
 UPDATE %s.inbound_webhooks
-   SET state = $2,
-       suspended_at = CASE WHEN $2 = 'suspended' THEN now() ELSE NULL END,
-       suspended_reason = CASE WHEN $2 = 'suspended' THEN $3::varchar ELSE NULL END,
+   SET state = $2::varchar,
+       suspended_at = CASE WHEN $2::varchar = 'suspended' THEN now() ELSE NULL END,
+       suspended_reason = CASE WHEN $2::varchar = 'suspended' THEN $3::varchar ELSE NULL END,
        pending_owner_id = NULL, owner_change_requested_by = NULL,
        owner_change_requested_at = NULL, owner_change_previous_state = NULL
  WHERE id = $1::uuid

@@ -16,6 +16,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -424,20 +425,60 @@ func TestAnAdministratorSeesEveryWebhookAndPausesAnothersButChangesNothingElse(t
 	}
 }
 
+// annotatedAs serves one request as one member with an annotation slot, as the
+// audit middleware does, and returns the action the handler wrote there.
+func (o *ownerHarness) annotatedAs(t *testing.T, user objectids.UserID, method, target, body string) string {
+	t.Helper()
+	inner := o.router
+	var slot *audit.AnnotationSlot
+	defer func() { o.router = inner }()
+	outer := chi.NewRouter()
+	outer.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, s := audit.ContextWithAnnotationSlot(r.Context())
+			slot = s
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	})
+	outer.Handle("/*", inner)
+	o.router = outer
+	response := o.as(t, user, method, target, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("%s %s = %d, body = %s", method, target, response.Code, response.Body.String())
+	}
+	annotation, ok := slot.Read()
+	if !ok {
+		t.Fatalf("%s %s wrote no annotation", method, target)
+	}
+	return annotation.Action
+}
+
 func TestEveryStepOfAChangeIsAnAuditEvent(t *testing.T) {
 	o := newOwnerHarness(t)
 	hook := o.seed(t)
-	o.as(t, administrator, http.MethodPost, hookPath(hook.id)+":change_owner", ownerBodyOf(newcomer))
-	o.as(t, newcomer, http.MethodPost, hookPath(hook.id)+":accept_owner", "")
-	seen := map[string]bool{}
-	for _, event := range o.recorder.all() {
-		seen[event.Action] = true
+	path := hookPath(hook.id)
+	steps := []struct {
+		user         objectids.UserID
+		suffix, body string
+		action       string
+	}{
+		{administrator, ":change_owner", ownerBodyOf(newcomer), "inbound_webhook.owner_change_requested"},
+		{newcomer, ":decline_owner", "", "inbound_webhook.owner_change_declined"},
+		{administrator, ":change_owner", ownerBodyOf(newcomer), "inbound_webhook.owner_change_requested"},
+		{administrator, ":cancel_owner_change", "", "inbound_webhook.owner_change_cancelled"},
+		{administrator, ":change_owner", ownerBodyOf(newcomer), "inbound_webhook.owner_change_requested"},
+		{newcomer, ":accept_owner", "", "inbound_webhook.owner_change_accepted"},
 	}
-	for _, want := range []string{
-		"inbound_webhook.owner_change_requested", "inbound_webhook.owner_change_accepted", "inbound_webhook.regenerate",
-	} {
-		if !seen[want] {
-			t.Fatalf("no audit event %q; seen %v", want, seen)
+	for _, step := range steps {
+		if got := o.annotatedAs(t, step.user, http.MethodPost, path+step.suffix, step.body); got != step.action {
+			t.Errorf("%s: action = %q, want %q", step.suffix, got, step.action)
 		}
+	}
+	regenerated := false
+	for _, event := range o.recorder.all() {
+		regenerated = regenerated || event.Action == "inbound_webhook.regenerate"
+	}
+	if !regenerated {
+		t.Fatal("an accepted change wrote no regenerate event")
 	}
 }
