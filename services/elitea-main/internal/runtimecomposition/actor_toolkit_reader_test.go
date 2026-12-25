@@ -12,7 +12,7 @@ import (
 
 type actorReaderStub struct {
 	project objectids.ProjectID
-	actor   int32
+	actor   objectids.UserID
 	toolkit objectids.ToolkitID
 	visible bool
 }
@@ -20,7 +20,7 @@ type actorReaderStub struct {
 func (s *actorReaderStub) GetCurrentToolkit(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (indexing.CurrentToolkitSnapshot, bool, error) {
 	panic("project-only read used")
 }
-func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
+func (s *actorReaderStub) GetCurrentMCPToolkit(_ context.Context, project objectids.ProjectID, actor objectids.UserID, toolkit objectids.ToolkitID) (toolkitexecution.CurrentMCPToolkitSnapshot, bool, error) {
 	s.project = project
 	s.actor = actor
 	s.toolkit = toolkit
@@ -34,7 +34,7 @@ func TestActorToolkitReaderUsesFolderScopedRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		result, found, err := reader.GetCurrentToolkit(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19))
-		if err != nil || found != visible || stub.project != objectids.ProjectIDFromTestNumber(7) || stub.actor != 42 || stub.toolkit != objectids.ToolkitIDFromTestNumber(19) {
+		if err != nil || found != visible || stub.project != objectids.ProjectIDFromTestNumber(7) || stub.actor != objectids.UserIDFromTestNumber(42) || stub.toolkit != objectids.ToolkitIDFromTestNumber(19) {
 			t.Fatal("actor scope changed")
 		}
 		if visible && result.ID != objectids.ToolkitIDFromTestNumber(19) {

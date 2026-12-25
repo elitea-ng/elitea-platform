@@ -20,7 +20,7 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 	queries := &scriptedCurrentIndexSchedulePatchQueries{
 		rowResults: []scriptedRow{{values: []any{
 			[]byte(`{"pgvector_configuration":{"private":true},"untouched":17}`),
-			[]byte(`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"5":{"enabled":false}}},"wiki":{"marker":"keep"}}}`),
+			[]byte(`{"root":"keep","large_id":9007199254740993,"indexes_meta":{"docs":{"title":"Docs","schedules":{"00000000-0000-0000-0000-000000000005":{"enabled":false}}},"wiki":{"marker":"keep"}}}`),
 		}}},
 		updateRows: []int64{1},
 	}
@@ -83,13 +83,13 @@ func TestCurrentIndexSchedulePatchRepositoryLocksAndMutatesOnlyTargetSchedule(t 
 		t.Fatalf("target index fields were changed: %#v", docs)
 	}
 	schedules := docs["schedules"].(map[string]any)
-	if _, present := schedules["5"]; !present {
+	if _, present := schedules["00000000-0000-0000-0000-000000000005"]; !present {
 		t.Fatalf("existing schedule was removed: %#v", schedules)
 	}
-	added := schedules["11"].(map[string]any)
+	added := schedules["00000000-0000-0000-0000-000000000011"].(map[string]any)
 	if added["cron"] != "0 3 * * *" ||
 		added["enabled"] != true ||
-		added["created_by"] != json.Number("11") ||
+		added["created_by"] != "00000000-0000-0000-0000-000000000011" ||
 		added["timezone"] != "Europe/Kyiv" {
 		t.Fatalf("added schedule=%#v", added)
 	}

@@ -55,16 +55,16 @@ INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, ent
 	}
 }
 
-func driftNotifications(t *testing.T, pool *pgxpool.Pool, eventType string) map[int64]int {
+func driftNotifications(t *testing.T, pool *pgxpool.Pool, eventType string) map[objectids.UserID]int {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `SELECT user_id FROM centry.notifications WHERE event_type = $1`, eventType)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	out := map[int64]int{}
+	out := map[objectids.UserID]int{}
 	for rows.Next() {
-		var user int64
+		var user objectids.UserID
 		if err := rows.Scan(&user); err != nil {
 			t.Fatal(err)
 		}
@@ -134,7 +134,7 @@ func TestDriftWiderCalleeMarksStaleAndNotifiesOnceAndReapprovalRestores(t *testi
 	if !stale.State.Consumable() || stale.Digest != grant.Digest {
 		t.Fatalf("a stale grant still covers what it recorded: %+v", stale)
 	}
-	if got := driftNotifications(t, pool, dg.NotifyStale); got[7] != 1 || got[8] != 1 || got[12] != 1 || len(got) != 3 {
+	if got := driftNotifications(t, pool, dg.NotifyStale); got[objectids.UserIDFromTestNumber(7)] != 1 || got[objectids.UserIDFromTestNumber(8)] != 1 || got[objectids.UserIDFromTestNumber(12)] != 1 || len(got) != 3 {
 		t.Fatalf("one notification per person: %+v", got)
 	}
 
@@ -249,7 +249,7 @@ func TestClosureGrowthNotifiesWithoutChangingState(t *testing.T) {
 	if got, _ := store.Get(ctx, pn(1), grant.ID); got.State != dg.StateApproved {
 		t.Fatalf("closure growth changes no state: %+v", got)
 	}
-	if got := driftNotifications(t, pool, dg.NotifyClosureGrew); got[7] != 1 || got[8] != 1 {
+	if got := driftNotifications(t, pool, dg.NotifyClosureGrew); got[objectids.UserIDFromTestNumber(7)] != 1 || got[objectids.UserIDFromTestNumber(8)] != 1 {
 		t.Fatalf("closure notifications: %+v", got)
 	}
 	// Once per closure: a second check says nothing.

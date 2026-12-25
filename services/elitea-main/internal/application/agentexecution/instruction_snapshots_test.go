@@ -31,7 +31,7 @@ func TestCurrentInstructionSnapshotFreezesSourceAndPreservesSkillProjection(t *t
 	frozen, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"project_context":{"content":"forged"},"skills":[{"skill_id":"00000000-0000-0000-0000-000000000003","skill_version_id":"00000000-0000-0000-0000-000000000004","name":"Build","instructions":"Use tests"}]}`)})
 	require.NoError(t, err)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), reader.projectID)
-	require.Equal(t, int32(11), reader.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), reader.actorID)
 	version, err := decodeCurrentApplicationVersion(frozen)
 	require.NoError(t, err)
 	snapshot, err := currentFrozenProjectContext(version)

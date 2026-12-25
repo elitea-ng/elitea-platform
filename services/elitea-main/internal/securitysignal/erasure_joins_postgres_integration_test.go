@@ -44,11 +44,11 @@ type signalJoin struct {
 
 var signalJoins = []signalJoin{
 	{"gateway.llm_request_logs", `
-SELECT l.user_id::bigint FROM elitea_runtime.security_signals s
+SELECT l.user_id FROM elitea_runtime.security_signals s
   JOIN gateway.llm_request_logs l ON l.event_id::text = s.event_id::text
  WHERE s.id = $1`},
 	{"gateway.guardrail_verdicts", `
-SELECT v.user_id::bigint FROM elitea_runtime.security_signals s
+SELECT v.user_id FROM elitea_runtime.security_signals s
   JOIN gateway.guardrail_verdicts v ON v.event_id::text = s.event_id::text
  WHERE s.id = $1`},
 	{"elitea_runtime.run_step_heads", `

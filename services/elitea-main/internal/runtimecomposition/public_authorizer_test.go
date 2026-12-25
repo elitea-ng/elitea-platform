@@ -199,7 +199,7 @@ func TestPublicAuthorizerBindsAllowlistedExecutionEventsToProjectionProject(t *t
 		t.Fatalf("execution authorization params = %+v calls=%d", store.outputParams, store.calls)
 	}
 	if permissions.calls != 1 ||
-		permissions.principal.ID != "17" ||
+		permissions.principal.ID != "00000000-0000-0000-0000-000000000017" ||
 		permissions.mode != auth.PermissionModeDefault ||
 		permissions.projectID != project42 {
 		t.Fatalf("permission resolution mismatch: %+v", permissions)
@@ -306,7 +306,7 @@ func TestPublicAuthorizerBindsAgentEventsToTheExecutionObserver(t *testing.T) {
 		if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-of-another-user"); !errors.Is(err, executionapi.ErrExecutionEventsForbidden) {
 			t.Fatalf("capability %s: a member who may not observe the execution got %v", capabilityID, err)
 		}
-		if observers.calls != 1 || observers.project != objectids.ProjectIDFromTestNumber(42) || observers.executionID != "execution-of-another-user" || observers.principal.ID != "17" {
+		if observers.calls != 1 || observers.project != objectids.ProjectIDFromTestNumber(42) || observers.executionID != "execution-of-another-user" || observers.principal.ID != "00000000-0000-0000-0000-000000000017" {
 			t.Fatalf("capability %s: observer asked %+v", capabilityID, observers)
 		}
 		observers.allowed = true

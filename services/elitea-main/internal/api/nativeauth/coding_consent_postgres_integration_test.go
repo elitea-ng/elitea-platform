@@ -85,7 +85,7 @@ func (f *codingFixture) personalProject(id int64) {
 	f.t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'project_user_' || $3::text, $2::bigint, '{}', true)`, gid(id), f.userID(), f.person.UserID); err != nil {
+		VALUES ($1::uuid, 'project_user_' || $3::text, $2::uuid, '{}', true)`, gid(id), f.userID(), f.person.UserID); err != nil {
 		f.t.Fatalf("seed the personal project: %v", err)
 	}
 	f.role(id, f.userID(), "admin")

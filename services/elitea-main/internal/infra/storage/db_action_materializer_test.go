@@ -371,7 +371,7 @@ nodes:
 	// 1. Authorized saved child with capture enabled: forged snapshots stripped BEFORE
 	//    digest & capture, captured bytes are strictly pre-secret and db_action_snapshot-free,
 	//    then db_action_snapshot is frozen and materialized for the claimed Worker.
-	svc := makeService(objectids.ProjectIDFromTestNumber(1), "7", loader, true)
+	svc := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7).String(), loader, true)
 	result, err := svc.Resolve(context.Background(), ContentClaim{ExecutionID: "0123456789abcdef0123456789abcdef", Generation: 1}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41))
 	if err != nil {
 		t.Fatalf("Resolve saved child DB pipeline: %v", err)
@@ -392,15 +392,15 @@ nodes:
 	}
 
 	// 2. Without WithDBActionRules, a saved child pipeline with DB nodes fails closed.
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), "7", nil, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7).String(), nil, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal when DBActionRules is nil")
 	}
 
 	// 3. Unauthorized actor / foreign project rule load fails closed.
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(2), "7", loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(7).String(), loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal for foreign project")
 	}
-	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), "99", loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
+	if _, err := makeService(objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(99).String(), loader, true).Resolve(context.Background(), ContentClaim{}, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41)); err == nil {
 		t.Fatal("expected fail-closed refusal for unauthorized actor")
 	}
 }

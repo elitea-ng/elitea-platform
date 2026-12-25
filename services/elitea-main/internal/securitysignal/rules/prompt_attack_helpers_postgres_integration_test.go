@@ -34,7 +34,7 @@ type gatewaySignal struct {
 	Detector    map[string]string   `json:"detector"`
 	Labels      []string            `json:"labels"`
 	ProjectID   objectids.ProjectID `json:"project_id"`
-	UserID      objectids.UserID    `json:"user_id"`
+	UserID      objectids.UserID    `json:"user_id,omitzero"`
 	ExecutionID string              `json:"execution_id"`
 	// ApplicationID is the agent (E5.13b's secret rule groups by it).
 	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`

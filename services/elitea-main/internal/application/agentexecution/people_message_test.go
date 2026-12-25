@@ -88,7 +88,7 @@ func TestPostPeopleMessageStoresTheMessageAndNotifiesThePeople(t *testing.T) {
 		t.Fatalf("stored = %+v", store.posted)
 	}
 	var meta struct {
-		Mentioned []int64 `json:"mentioned_user_ids"`
+		Mentioned []objectids.UserID `json:"mentioned_user_ids"`
 	}
 	if err := json.Unmarshal(store.posted[0].Meta, &meta); err != nil || len(meta.Mentioned) != 2 {
 		t.Fatalf("meta = %s (%v)", store.posted[0].Meta, err)

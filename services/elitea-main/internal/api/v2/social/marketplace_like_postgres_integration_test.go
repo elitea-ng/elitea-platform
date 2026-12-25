@@ -74,7 +74,7 @@ func likeRows(t *testing.T, pool *pgxpool.Pool, schema, entity string, entityID 
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM `+schema+`.social_likes WHERE entity_name = $1 AND entity_id = $2 AND user_id = $3::integer`,
+		`SELECT count(*) FROM `+schema+`.social_likes WHERE entity_name = $1 AND entity_id = $2 AND user_id = $3::uuid`,
 		entity, objectids.ObjectIDFromTestNumber(entityID), user).Scan(&n); err != nil {
 		t.Fatal(err)
 	}

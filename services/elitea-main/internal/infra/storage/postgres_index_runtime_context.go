@@ -251,7 +251,7 @@ const agentRuntimeContextCapabilityFilter = `
 // index_ingest_jobs does, and an arm here that reads it.
 const toolkitCallToolInteractiveJob = `
           j.capability_id = 'toolkit.call_tool.v1'
-          AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND j.actor_id <> '00000000-0000-0000-0000-000000000000'
           AND j.principal_ref = j.actor_id`
 
 // AuthorizeRuntimeContextForWorkload is AuthorizeRuntimeContext for a caller

@@ -56,7 +56,7 @@ func httpActionRuleContext(t *testing.T) context.Context {
 func auditRows(t *testing.T, pool *pgxpool.Pool, ruleID int64) []struct {
 	revision int64
 	action   string
-	actor    int64
+	actor    objectids.UserID
 	rule     httpaction.Rule
 } {
 	t.Helper()
@@ -70,14 +70,14 @@ WHERE rule_id = $1 ORDER BY revision`, ruleID)
 	var out []struct {
 		revision int64
 		action   string
-		actor    int64
+		actor    objectids.UserID
 		rule     httpaction.Rule
 	}
 	for rows.Next() {
 		var row struct {
 			revision int64
 			action   string
-			actor    int64
+			actor    objectids.UserID
 			rule     httpaction.Rule
 		}
 		var body []byte
@@ -143,23 +143,23 @@ func TestHTTPActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	if updated.Revision != 2 || updated.Enabled || updated.Method != "POST" || !updated.UpdatedAt.After(second.UpdatedAt) {
 		t.Fatalf("updated rule = %+v", updated)
 	}
-	var updatedBy, createdBy int64
+	var updatedBy, createdBy objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT created_by, updated_by FROM elitea_runtime.http_action_rules WHERE id = $1`,
 		second.ID).Scan(&createdBy, &updatedBy); err != nil {
 		t.Fatal(err)
 	}
-	if createdBy != 7 || updatedBy != 9 {
-		t.Fatalf("created_by=%d updated_by=%d", createdBy, updatedBy)
+	if createdBy != objectids.UserIDFromTestNumber(7) || updatedBy != objectids.UserIDFromTestNumber(9) {
+		t.Fatalf("created_by=%s updated_by=%s", createdBy, updatedBy)
 	}
 
 	audit := auditRows(t, pool, second.ID)
 	if len(audit) != 2 {
 		t.Fatalf("audit rows = %d, want one per write", len(audit))
 	}
-	if audit[0].revision != 1 || audit[0].action != "create" || audit[0].actor != 7 || audit[0].rule.Method != "GET" {
+	if audit[0].revision != 1 || audit[0].action != "create" || audit[0].actor != objectids.UserIDFromTestNumber(7) || audit[0].rule.Method != "GET" {
 		t.Fatalf("create audit = %+v", audit[0])
 	}
-	if audit[1].revision != 2 || audit[1].action != "update" || audit[1].actor != 9 ||
+	if audit[1].revision != 2 || audit[1].action != "update" || audit[1].actor != objectids.UserIDFromTestNumber(9) ||
 		audit[1].rule.Method != "POST" || audit[1].rule.Enabled || audit[1].rule.Revision != 2 {
 		t.Fatalf("update audit = %+v", audit[1])
 	}

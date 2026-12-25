@@ -409,7 +409,7 @@ func TestFailingStartDoesNotHoldBackTheNextSignals(t *testing.T) {
 	f.bind(`{"throttle_user": {}}`)
 	if _, err := f.pool.Exec(context.Background(), `
 CREATE FUNCTION pg_temp_refuse_one() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN IF NEW.target_user_id = `+blocked.String()+` THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$;
+BEGIN IF NEW.target_user_id = '`+blocked.String()+`'::uuid THEN RAISE EXCEPTION 'refused'; END IF; RETURN NEW; END $$;
 CREATE TRIGGER refuse_one BEFORE INSERT ON elitea_runtime.security_signal_responses
     FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse_one();`); err != nil {
 		t.Fatal(err)

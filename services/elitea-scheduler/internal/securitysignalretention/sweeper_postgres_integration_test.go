@@ -322,7 +322,7 @@ func TestSweepRemovesExpiredEpochsAndNoCurrentOne(t *testing.T) {
 	ctx := context.Background()
 
 	var maxDays *int
-	var updatedBy *int64
+	var updatedBy *string
 	if err := pool.QueryRow(ctx, `
 SELECT max_age_days, updated_by FROM elitea_runtime.retention_policy
  WHERE data_class = 'security_signal' AND scope = 'platform'`).Scan(&maxDays, &updatedBy); err != nil {
@@ -427,7 +427,7 @@ func TestSavedKeepForeverDeletesNothing(t *testing.T) {
 	insertEpoch(t, pool, "3", 1, 4, ago(3000))
 	setHead(t, pool, "3", 2, 0, nil)
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.retention_policy SET max_age_days = NULL, updated_by = 1
+UPDATE elitea_runtime.retention_policy SET max_age_days = NULL, updated_by = '00000000-0000-0000-0000-000000000001'
  WHERE data_class = 'security_signal' AND scope = 'platform'`); err != nil {
 		t.Fatal(err)
 	}
@@ -492,7 +492,7 @@ func TestPolicyLengthenedBetweenBatchesStopsTheDeletion(t *testing.T) {
 		t.Fatalf("first batch: %+v %v", stats, err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.retention_policy SET max_age_days = 1000, updated_by = 1
+UPDATE elitea_runtime.retention_policy SET max_age_days = 1000, updated_by = '00000000-0000-0000-0000-000000000001'
  WHERE data_class = 'security_signal' AND scope = 'platform'`); err != nil {
 		t.Fatal(err)
 	}

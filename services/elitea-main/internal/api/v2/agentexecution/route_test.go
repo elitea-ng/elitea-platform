@@ -773,7 +773,7 @@ func currentStartAuthConfig() apimw.AuthConfig {
 			_ context.Context,
 			user auth.User,
 		) (auth.User, error) {
-			if user.ID != "11" {
+			if user.ID != "00000000-0000-0000-0000-000000000011" {
 				return auth.User{}, errors.New("unexpected user")
 			}
 			return user, nil

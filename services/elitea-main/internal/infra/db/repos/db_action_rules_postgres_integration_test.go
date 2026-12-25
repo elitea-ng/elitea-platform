@@ -69,7 +69,7 @@ func dbActionRuleContext(t *testing.T) context.Context {
 func dbAuditRows(t *testing.T, pool *pgxpool.Pool, ruleID int64) []struct {
 	revision int64
 	action   string
-	actor    int64
+	actor    objectids.UserID
 	rule     dbaction.Rule
 } {
 	t.Helper()
@@ -83,14 +83,14 @@ WHERE rule_id = $1 ORDER BY revision`, ruleID)
 	var out []struct {
 		revision int64
 		action   string
-		actor    int64
+		actor    objectids.UserID
 		rule     dbaction.Rule
 	}
 	for rows.Next() {
 		var row struct {
 			revision int64
 			action   string
-			actor    int64
+			actor    objectids.UserID
 			rule     dbaction.Rule
 		}
 		var body []byte
@@ -163,10 +163,10 @@ func TestDBActionRulesRepoPostgres_CreateListGetUpdateAndAudit(t *testing.T) {
 	if len(audit) != 2 {
 		t.Fatalf("audit rows = %d, want 2", len(audit))
 	}
-	if audit[0].revision != 1 || audit[0].action != "create" || audit[0].actor != 7 || audit[0].rule.Mode != dbaction.ModeRead {
+	if audit[0].revision != 1 || audit[0].action != "create" || audit[0].actor != objectids.UserIDFromTestNumber(7) || audit[0].rule.Mode != dbaction.ModeRead {
 		t.Fatalf("create audit = %+v", audit[0])
 	}
-	if audit[1].revision != 2 || audit[1].action != "update" || audit[1].actor != 9 || audit[1].rule.MarkerTable != "public.etl_markers" || audit[1].rule.Enabled {
+	if audit[1].revision != 2 || audit[1].action != "update" || audit[1].actor != objectids.UserIDFromTestNumber(9) || audit[1].rule.MarkerTable != "public.etl_markers" || audit[1].rule.Enabled {
 		t.Fatalf("update audit = %+v", audit[1])
 	}
 }

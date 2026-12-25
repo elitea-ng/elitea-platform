@@ -219,7 +219,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'security_auditor' AND mo
 		t.Fatalf("fan out = %d, %v", taken, err)
 	}
 	rows, err := pool.Query(ctx, `
-SELECT d.payload::text, d.urgency, s.user_id::bigint FROM elitea_runtime.web_push_deliveries AS d
+SELECT d.payload::text, d.urgency, s.user_id FROM elitea_runtime.web_push_deliveries AS d
   JOIN centry.push_subscriptions AS s ON s.id = d.subscription_id ORDER BY d.notification_id`)
 	if err != nil {
 		t.Fatal(err)

@@ -90,7 +90,7 @@ func TestGovernedRunTokenIsARunToken(t *testing.T) {
 			require.Equal(t, runtoken.Binding{
 				ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1",
 				FenceToken: bytes.Repeat([]byte{1}, sha256.Size),
-				ProjectID:  objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.V4FromTestNumber[objectids.TokenID](901),
+				ProjectID:  objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.TokenIDFromTestNumber(901),
 			}, binding)
 		})
 	}

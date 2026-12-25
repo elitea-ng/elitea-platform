@@ -109,7 +109,7 @@ func TestArtifactRoutesActOnTheClaimsProjectAndActor(t *testing.T) {
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), listed.ProjectID)
 	require.Len(t, listed.Files, 1)
 	require.Equal(t, "2026-09-20T10:00:00Z", listed.Files[0].ModifiedAt)
-	require.Equal(t, int64(11), source.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 	require.True(t, source.recursive)
 
 	read := artifactCall[RuntimeArtifactReadContext](
@@ -132,7 +132,7 @@ func TestArtifactRoutesActOnTheClaimsProjectAndActor(t *testing.T) {
 	require.Equal(t, RuntimeArtifactDeleteSchemaVersion, deleted.SchemaVersion)
 	require.True(t, deleted.Deleted)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-	require.Equal(t, int64(11), source.actorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 }
 
 // A file past the agent-path cap comes back as a MEASUREMENT with a 200, not
@@ -358,7 +358,7 @@ func TestArtifactListWithoutABucketListsTheClaimsConversationInTheProjectsBucket
 		require.Equal(t, "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1/", source.prefix,
 			"the claim's conversation, not the request's prefix")
 		require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-		require.Equal(t, int64(11), source.actorID)
+		require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID)
 		require.Equal(t, int32(500), source.limit)
 	}
 }
@@ -505,7 +505,7 @@ func TestArtifactReadsAdmitAToolRunAndWritesStayAgentOnly(t *testing.T) {
 	read := artifactCall[RuntimeArtifactReadContext](t, server, "read", `{"bucket":"agent-artifacts","name":"one.txt"}`)
 	require.Equal(t, "data", read.Content)
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), source.projectID)
-	require.Equal(t, int64(11), source.actorID, "the run's own user, through the bucket access list")
+	require.Equal(t, objectids.UserIDFromTestNumber(11), source.actorID, "the run's own user, through the bucket access list")
 
 	for operation, body := range map[string]string{
 		"write":  `{"bucket":"agent-artifacts","name":"one.txt","content":"x"}`,

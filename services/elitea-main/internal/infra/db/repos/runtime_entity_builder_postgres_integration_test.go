@@ -20,7 +20,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 	require.NoError(t, err)
 	require.True(t, created.Created)
 	require.NotEmpty(t, created.SkillID)
-	assertRuntimeSkillAuthor(t, ctx, repo, created.SkillID, 11, "Initial instructions")
+	assertRuntimeSkillAuthor(t, ctx, repo, created.SkillID, objectids.UserIDFromTestNumber(11), "Initial instructions")
 
 	// An update keeps the original authors and existing version tags.
 	_, err = pool.Exec(ctx, `
@@ -33,7 +33,7 @@ func TestRuntimeEntityBuilderPostgresSkillCreateAndUpdateKeepOwnerAndAuthorSepar
 	require.NoError(t, err)
 	require.False(t, updated.Created)
 	require.Equal(t, created.SkillID, updated.SkillID)
-	assertRuntimeSkillAuthor(t, ctx, repo, updated.SkillID, 11, "Updated instructions")
+	assertRuntimeSkillAuthor(t, ctx, repo, updated.SkillID, objectids.UserIDFromTestNumber(11), "Updated instructions")
 	var count int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.skills WHERE name = 'Runtime Skill'`).Scan(&count))
 	require.Equal(t, 1, count)
@@ -51,12 +51,12 @@ func assertRuntimeSkillAuthor(
 	ctx context.Context,
 	repo *CurrentRuntimeEntityBuilderRepository,
 	skillID string,
-	authorID int64,
+	authorID objectids.UserID,
 	instructions string,
 ) {
 	t.Helper()
 	var owner objectids.ProjectID
-	var skillAuthor, versionAuthor int64
+	var skillAuthor, versionAuthor objectids.UserID
 	var storedInstructions string
 	require.NoError(t, repo.pool.QueryRow(ctx, `
 		SELECT sk.owner_id, sk.author_id, sv.author_id, sv.instructions

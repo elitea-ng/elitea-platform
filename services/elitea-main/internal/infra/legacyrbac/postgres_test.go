@@ -164,14 +164,14 @@ func TestPostgresResolverLegacyCompatibility(t *testing.T) {
 
 	if _, err := tx.Exec(ctx, `
 CREATE SCHEMA centry;
-CREATE TABLE public.auth_core__user (id bigint PRIMARY KEY, suspended boolean NOT NULL, last_login timestamp without time zone);
-CREATE TABLE public.auth_core__token (id bigint PRIMARY KEY, user_id bigint NOT NULL, expires timestamp without time zone);
-CREATE TABLE public.auth_core__role (id bigint PRIMARY KEY, name text NOT NULL, mode text NOT NULL);
-CREATE TABLE public.auth_core__role_permission (id bigint PRIMARY KEY, role_id bigint NOT NULL, permission text NOT NULL);
-CREATE TABLE public.auth_core__user_role (id bigint PRIMARY KEY, user_id bigint NOT NULL, role_id bigint NOT NULL);
-CREATE TABLE public.auth_core__project_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
-CREATE TABLE public.auth_core__project_role_permission (id bigint PRIMARY KEY, project_id uuid NOT NULL, role_id bigint NOT NULL, permission text NOT NULL);
-CREATE TABLE public.auth_core__project_user_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, user_id bigint NOT NULL, role_id bigint NOT NULL);
+CREATE TABLE public.auth_core__user (id uuid PRIMARY KEY, suspended boolean NOT NULL, last_login timestamp without time zone);
+CREATE TABLE public.auth_core__token (id uuid PRIMARY KEY, user_id uuid NOT NULL, expires timestamp without time zone);
+CREATE TABLE public.auth_core__role (id uuid PRIMARY KEY, name text NOT NULL, mode text NOT NULL);
+CREATE TABLE public.auth_core__role_permission (id bigint PRIMARY KEY, role_id uuid NOT NULL, permission text NOT NULL);
+CREATE TABLE public.auth_core__user_role (id bigint PRIMARY KEY, user_id uuid NOT NULL, role_id uuid NOT NULL);
+CREATE TABLE public.auth_core__project_role (id uuid PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
+CREATE TABLE public.auth_core__project_role_permission (id bigint PRIMARY KEY, project_id uuid NOT NULL, role_id uuid NOT NULL, permission text NOT NULL);
+CREATE TABLE public.auth_core__project_user_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, user_id uuid NOT NULL, role_id uuid NOT NULL);
 CREATE TABLE centry.project (id uuid PRIMARY KEY, suspended boolean NOT NULL);
 
 INSERT INTO public.auth_core__user (id, suspended) VALUES ('00000000-0000-0000-0000-000000000001', false), ('00000000-0000-0000-0000-000000000002', true);

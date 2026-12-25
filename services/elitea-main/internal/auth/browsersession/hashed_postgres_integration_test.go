@@ -294,9 +294,9 @@ func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
 		VALUES ($1, '00000000-0000-0000-0000-000000000008', 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
 		t.Fatalf("a previous-release insert after the rollback: %v", err)
 	}
-	var userID int64
-	if err := pool.QueryRow(ctx, `SELECT user_id FROM elitea_auth.browser_sessions WHERE id = $1`, id).Scan(&userID); err != nil || userID != 8 {
-		t.Fatalf("the previous release reads its own row = %d, %v", userID, err)
+	var userID objectids.UserID
+	if err := pool.QueryRow(ctx, `SELECT user_id FROM elitea_auth.browser_sessions WHERE id = $1`, id).Scan(&userID); err != nil || userID != objectids.UserIDFromTestNumber(8) {
+		t.Fatalf("the previous release reads its own row = %s, %v", userID, err)
 	}
 	var stale int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = '00000000-0000-0000-0000-000000000007' AND id_hash IS NOT NULL`).Scan(&stale); err != nil || stale != 1 {

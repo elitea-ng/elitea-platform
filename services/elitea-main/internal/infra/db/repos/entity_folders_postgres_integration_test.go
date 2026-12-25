@@ -74,7 +74,7 @@ func TestEntityFoldersRepoPostgres_CreateRenameReorderAndKindScoping(t *testing.
 	if second.Position != first.Position+folders.PositionGap {
 		t.Fatalf("positions %d then %d", first.Position, second.Position)
 	}
-	if first.CreatedBy != "1" {
+	if first.CreatedBy != "00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("created_by = %q", first.CreatedBy)
 	}
 	items, err := repo.List(ctx, entityTestProject, entityfolders.KindSkill)

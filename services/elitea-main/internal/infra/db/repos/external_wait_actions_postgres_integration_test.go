@@ -135,7 +135,7 @@ func (h *actionHarness) addParticipant(user int64) {
 	h.exec(h.sql(`
 WITH participant AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint, 'user_name', 'Pat Participant')) RETURNING id)
+  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid, 'user_name', 'Pat Participant')) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`), h.conversationID, user)
 }
@@ -314,18 +314,18 @@ AND event::text LIKE '%resumed_by:person%' AND event::text LIKE '%person:8%'`); 
 	}
 	var line struct {
 		Resumes []struct {
-			WaitID                 string `json:"wait_id"`
-			Status                 string `json:"status"`
-			ResumedBy              string `json:"resumed_by"`
-			PersonID               int64  `json:"person_id"`
-			ContinuedAutomatically bool   `json:"continued_automatically"`
+			WaitID                 string           `json:"wait_id"`
+			Status                 string           `json:"status"`
+			ResumedBy              string           `json:"resumed_by"`
+			PersonID               objectids.UserID `json:"person_id"`
+			ContinuedAutomatically bool             `json:"continued_automatically"`
 			Counts                 struct {
 				Pending int `json:"pending"`
 			} `json:"counts"`
 		} `json:"external_wait_resumes"`
 	}
 	if err := json.Unmarshal([]byte(meta), &line); err != nil || len(line.Resumes) != 1 || line.Resumes[0].WaitID != waitID ||
-		line.Resumes[0].Status != "resumed_early" || line.Resumes[0].ResumedBy != "person" || line.Resumes[0].PersonID != 8 ||
+		line.Resumes[0].Status != "resumed_early" || line.Resumes[0].ResumedBy != "person" || line.Resumes[0].PersonID != objectids.UserIDFromTestNumber(8) ||
 		line.Resumes[0].ContinuedAutomatically || line.Resumes[0].Counts.Pending != 1 {
 		t.Fatalf("meta = %s (%v)", meta, err)
 	}

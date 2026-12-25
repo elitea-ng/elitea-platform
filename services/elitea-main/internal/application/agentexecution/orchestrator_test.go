@@ -378,7 +378,7 @@ func (s orchestratorSkillsRepoStub) ResolveCurrentProjectSkills(_ context.Contex
 	return nil, ErrProjectSkillUnknown
 }
 
-func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ int64, _ int) ([]CurrentProjectSkill, error) {
+func (s orchestratorSkillsRepoStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ int) ([]CurrentProjectSkill, error) {
 	return s.visible, nil
 }
 

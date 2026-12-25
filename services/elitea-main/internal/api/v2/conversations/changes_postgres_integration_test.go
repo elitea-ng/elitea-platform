@@ -51,7 +51,7 @@ func seedChat(t *testing.T, pool *pgxpool.Pool, name string, private bool, autho
 	for _, user := range users {
 		if _, err := pool.Exec(ctx, `WITH participant AS (
 			INSERT INTO p_00000000000000000000000000000001.chat_participants (entity_name, entity_meta)
-			VALUES ('user', jsonb_build_object('id', $1::integer)) RETURNING id)
+			VALUES ('user', jsonb_build_object('id', $1::uuid)) RETURNING id)
 			INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 			SELECT $2, id, now() AT TIME ZONE 'UTC' FROM participant`, user, id); err != nil {
 			t.Fatal(err)
@@ -417,7 +417,7 @@ func setProjectAdmin(t *testing.T, pool *pgxpool.Pool, user int, admin bool) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::uuid, 'user' || $1::integer::text || '@example.test', 'user')
+		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1::uuid, 'user' || $1::text || '@example.test', 'user')
 		ON CONFLICT (id) DO NOTHING`, user); err != nil {
 		t.Fatal(err)
 	}

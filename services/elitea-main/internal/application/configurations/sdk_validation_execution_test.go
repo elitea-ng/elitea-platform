@@ -47,7 +47,7 @@ func TestCurrentSDKValidationExecutionUsesActualBundleAndWaitsForProjectionAndSe
 		t.Fatalf("candidate was not bound to actual admitted bundle: candidate=%+v bundle=%+v", candidates.staged, jobs.request.InputBundle)
 	}
 	if candidates.staged.RevisionID != "candidate-revision" || candidates.staged.SettingsEntryVersion != "candidate-revision" ||
-		candidates.staged.CreatedBy != "13" || candidates.staged.ProjectID != objectids.ProjectIDFromTestNumber(7) {
+		candidates.staged.CreatedBy != "00000000-0000-0000-0000-000000000013" || candidates.staged.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("candidate identity = %+v", candidates.staged)
 	}
 	if bundles.revisionID != candidates.staged.RevisionID || bundles.entryID != contracts.contract.SettingsEntryID ||

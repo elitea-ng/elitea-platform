@@ -544,7 +544,7 @@ func TestSkillsRepoPostgres_GetResolvesVersionAuthorFromUserTable(t *testing.T) 
 		if v.Author == nil {
 			t.Fatalf("version %q carries no author; the join did not reach public.auth_core__user", v.Name)
 		}
-		if v.Author.ID != "1" || v.Author.Email != "author@example.com" || v.Author.Name != "Version Author" {
+		if v.Author.ID != "00000000-0000-0000-0000-000000000001" || v.Author.Email != "author@example.com" || v.Author.Name != "Version Author" {
 			t.Fatalf("version %q author = %+v, want {1 author@example.com Version Author}", v.Name, *v.Author)
 		}
 	}

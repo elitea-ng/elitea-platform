@@ -445,8 +445,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	if s, ok := txTrustRestricted.lastQueryArgs[0].(string); !ok || s != pn(90119).String() {
 		t.Fatalf("expected args[0] string %q, got %T (%#v)", pn(90119).String(), txTrustRestricted.lastQueryArgs[0], txTrustRestricted.lastQueryArgs[0])
 	}
-	if id, ok := txTrustRestricted.lastQueryArgs[1].(int64); !ok || id != 11 {
-		t.Fatalf("expected args[1] int64 11, got %T (%#v)", txTrustRestricted.lastQueryArgs[1], txTrustRestricted.lastQueryArgs[1])
+	if id, ok := txTrustRestricted.lastQueryArgs[1].(objectids.UserID); !ok || id != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("expected args[1] user 11, got %T (%#v)", txTrustRestricted.lastQueryArgs[1], txTrustRestricted.lastQueryArgs[1])
 	}
 	if !strings.Contains(txTrustRestricted.lastQuerySQL, "access.user_id = $2") {
 		t.Fatalf("expected access.user_id = $2 when hasTrust=true, got %s", txTrustRestricted.lastQuerySQL)
@@ -460,8 +460,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	if len(txNoTrustRestricted.lastQueryArgs) != 1 {
 		t.Fatalf("expected len(args)==1 when hasTrust=false & FolderRestrictions=true, got %d (%#v)", len(txNoTrustRestricted.lastQueryArgs), txNoTrustRestricted.lastQueryArgs)
 	}
-	if actorArg, ok := txNoTrustRestricted.lastQueryArgs[0].(int64); !ok || actorArg != 11 {
-		t.Fatalf("expected args[0] int64(11), got %T (%#v)", txNoTrustRestricted.lastQueryArgs[0], txNoTrustRestricted.lastQueryArgs[0])
+	if actorArg, ok := txNoTrustRestricted.lastQueryArgs[0].(objectids.UserID); !ok || actorArg != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("expected args[0] user 11, got %T (%#v)", txNoTrustRestricted.lastQueryArgs[0], txNoTrustRestricted.lastQueryArgs[0])
 	}
 	if !strings.Contains(txNoTrustRestricted.lastQuerySQL, "access.user_id = $1") || strings.Contains(txNoTrustRestricted.lastQuerySQL, "$2") {
 		t.Fatalf("expected access.user_id = $1 with no $2, got %s", txNoTrustRestricted.lastQuerySQL)

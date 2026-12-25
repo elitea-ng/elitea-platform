@@ -21,7 +21,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,23 +77,23 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 }
 
 // token inserts a token row of owner with access and scopes and returns its id.
-func (f credentialFixture) token(t *testing.T, owner int, access string, scopes ...string) string {
+func (f credentialFixture) token(t *testing.T, owner uint64, access string, scopes ...string) string {
 	t.Helper()
 	if scopes == nil {
 		scopes = []string{}
 	}
-	var id int
+	var id objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access, admin_scopes)
 VALUES (gen_random_uuid()::text, $1, 'credential-kind', $2, $3) RETURNING id`,
-		owner, access, scopes).Scan(&id); err != nil {
+		objectids.UserIDFromTestNumber(owner), access, scopes).Scan(&id); err != nil {
 		t.Fatalf("seed a %s token of user %d: %v", access, owner, err)
 	}
-	return strconv.Itoa(id)
+	return id.String()
 }
 
-func credentialPrincipal(kind auth.CredentialKind, owner int, tokenID string) auth.User {
-	id := strconv.Itoa(owner)
+func credentialPrincipal(kind auth.CredentialKind, owner uint64, tokenID string) auth.User {
+	id := objectids.UserIDFromTestNumber(owner).String()
 	authType := "token"
 	if tokenID == "" {
 		authType = "session"
@@ -185,12 +184,12 @@ func TestANativeSessionKeepsOnlyTheNativeClientNames(t *testing.T) {
 	f := newCredentialFixture(t)
 	// The device anchor: a token row with no uuid (ADR-0025), `none` as 0265
 	// leaves it. The native rule does not read admin_access.
-	var anchor int
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__token (user_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'device') RETURNING id`).Scan(&anchor); err != nil {
 		t.Fatalf("seed the device anchor: %v", err)
 	}
-	principal := credentialPrincipal(auth.CredentialKindNative, 1, strconv.Itoa(anchor))
+	principal := credentialPrincipal(auth.CredentialKindNative, 1, anchor.String())
 	principal.NativeClientID = "desktop"
 	wantSet(t, "a native session of an admin", f.administration(t, principal).Permissions,
 		[]string{adminaccess.PlatformMaintenanceManage, adminaccess.RuntimeAdminPublishedAgents})

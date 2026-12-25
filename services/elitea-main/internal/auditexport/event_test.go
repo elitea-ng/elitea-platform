@@ -189,7 +189,7 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 func TestAuditRowMapperFields(t *testing.T) {
 	at := time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
 	event := FromAuditRow(AuditRow{ID: 7, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api", Action: " GET /x ", IsError: true})
-	if event.Outcome != OutcomeFailure || event.Actor.Type != "user" || event.Actor.ID != "7" || event.Action != "GET /x" {
+	if event.Outcome != OutcomeFailure || event.Actor.Type != "user" || event.Actor.ID != "00000000-0000-0000-0000-000000000007" || event.Action != "GET /x" {
 		t.Fatalf("event = %+v", event)
 	}
 	if event.OCSF == nil || event.OCSF.ClassUID != securityaudit.OCSFClassAPIActivity {

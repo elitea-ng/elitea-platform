@@ -45,7 +45,7 @@ func TestPostgresRuntimeContextRequiresExactActiveClaimSessionAndFence(t *testin
 			"WHEN j.capability_id = 'toolkit.call_tool.v1' THEN 'user'",
 			// ...and only for a job in the interactive shape: a user id as
 			// actor, repeated as principal (no detail row exists to join).
-			"AND j.actor_id ~ '^[1-9][0-9]{0,18}$'",
+			"AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND j.actor_id <> '00000000-0000-0000-0000-000000000000'",
 			"AND j.principal_ref = j.actor_id",
 		} {
 			require.Contains(t, query, predicate)

@@ -27,7 +27,7 @@ func insertAuditAsApp(t *testing.T, ctx context.Context, d twoRoleDatabase, at t
 	t.Helper()
 	var id int64
 	if err := d.app.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action, user_id, user_email)
+INSERT INTO centry.audit_events (timestamp, event_type, action, user_guid, user_email)
 VALUES ($1, 'admin_task', $2, $3, $4) RETURNING id`, at, action, userID, email).Scan(&id); err != nil {
 		t.Fatalf("insert audit row %q as the app role: %v", action, err)
 	}
@@ -46,7 +46,8 @@ func requireAppendOnly(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 		"DELETE FROM elitea_runtime.audit_events_chain_forms",
 		"DELETE FROM elitea_runtime.audit_events_chain_erasures",
 		"DELETE FROM elitea_runtime.audit_events_erasure_pending",
-		"INSERT INTO elitea_runtime.audit_events_erasure_pending (user_id) VALUES ('00000000-0000-0000-0000-000000000042')",
+		"INSERT INTO elitea_runtime.audit_events_erasure_pending (user_id) VALUES (42)",
+		"INSERT INTO elitea_runtime.audit_events_erasure_pending_guid (user_guid) VALUES ('00000000-0000-0000-0000-000000000042')",
 	} {
 		requireRefused(t, ctx, d.app, statement)
 	}
@@ -84,7 +85,7 @@ SELECT count(*) FROM elitea_runtime.audit_events_chain WHERE audit_id = ANY ($1)
 
 	t.Run("cannot call the owner functions it was not granted", func(t *testing.T) {
 		for _, statement := range []string{
-			"SELECT elitea_runtime.audit_events_erase_rows(ARRAY[1::bigint], ARRAY['x@example.test'])",
+			"SELECT elitea_runtime.audit_events_erase_rows(ARRAY['00000000-0000-0000-0000-000000000001'::uuid], ARRAY['x@example.test'])",
 			"SELECT elitea_runtime.audit_tables_append_only('" + d.appRole + "')",
 			"SELECT elitea_runtime.grant_app_role_dml('" + d.appRole + "')",
 		} {

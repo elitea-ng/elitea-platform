@@ -18,7 +18,7 @@ import (
 )
 
 type lifecycleRow struct {
-	userID         *int64
+	userID         *objectids.UserID
 	createdAt      *time.Time
 	endedAt        *time.Time
 	endReason      *string
@@ -58,7 +58,7 @@ func TestPostgresStoreWritesTheFormSessionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	if row := readLifecycleRow(t, pool, preLogin); row.userID != nil {
-		t.Fatalf("a pre-login row names person %d", *row.userID)
+		t.Fatalf("a pre-login row names person %s", *row.userID)
 	}
 
 	signedIn, err := store.RotateAndReplace(ctx, preLogin, completedState(now.Add(time.Hour)))
@@ -66,7 +66,7 @@ func TestPostgresStoreWritesTheFormSessionLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := readLifecycleRow(t, pool, signedIn)
-	if started.userID == nil || *started.userID != 42 || started.createdAt == nil ||
+	if started.userID == nil || *started.userID != objectids.UserIDFromTestNumber(42) || started.createdAt == nil ||
 		started.startAuditedAt != nil || started.endedAt != nil {
 		t.Fatalf("signed-in row = %+v, want person 42, a sign-in time, a start owed and no end", started)
 	}

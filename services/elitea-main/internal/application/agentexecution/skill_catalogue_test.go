@@ -20,8 +20,8 @@ import (
 // skills, and the catalogue lists visible per person.
 type catalogueSkillsStub struct {
 	skills  map[objectids.SkillID]CurrentProjectSkill
-	visible map[int64][]CurrentProjectSkill
-	asked   []int64
+	visible map[objectids.UserID][]CurrentProjectSkill
+	asked   []objectids.UserID
 }
 
 func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, _ objectids.ProjectID, ids []objectids.SkillID) ([]CurrentProjectSkill, error) {
@@ -36,7 +36,7 @@ func (stub *catalogueSkillsStub) ResolveCurrentProjectSkills(_ context.Context, 
 	return out, nil
 }
 
-func (stub *catalogueSkillsStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, person int64, _ int) ([]CurrentProjectSkill, error) {
+func (stub *catalogueSkillsStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, person objectids.UserID, _ int) ([]CurrentProjectSkill, error) {
 	stub.asked = append(stub.asked, person)
 	return stub.visible[person], nil
 }
@@ -50,10 +50,10 @@ func catalogueStore() *catalogueSkillsStub {
 	pinned := projectSkill(14, "Pinned", "Pinned steps")
 	return &catalogueSkillsStub{
 		skills: map[objectids.SkillID]CurrentProjectSkill{objectids.SkillIDFromTestNumber(14): pinned},
-		visible: map[int64][]CurrentProjectSkill{
+		visible: map[objectids.UserID][]CurrentProjectSkill{
 			// The caller (11) reads all four; another person (55) reads one.
-			11: {deploy, hidden, foreign, pinned},
-			55: {projectSkill(21, "OnlyFor55", "steps")},
+			objectids.UserIDFromTestNumber(11): {deploy, hidden, foreign, pinned},
+			objectids.UserIDFromTestNumber(55): {projectSkill(21, "OnlyFor55", "steps")},
 		},
 	}
 }
@@ -177,7 +177,7 @@ func TestAMandatedTurnListsTheMandateHoldersSkills(t *testing.T) {
 	if got := catalogueNames(t, admissions.requests[0].Input.GetAttachedSkills()); len(got) != 1 || got[0] != "OnlyFor55" {
 		t.Fatalf("catalogue = %v", got)
 	}
-	if len(store.asked) != 1 || store.asked[0] != 55 {
+	if len(store.asked) != 1 || store.asked[0] != objectids.UserIDFromTestNumber(55) {
 		t.Fatalf("listed for %v, want the mandate holder 55", store.asked)
 	}
 	// A mandate that acts for nobody gets no catalogue.
@@ -290,7 +290,7 @@ func (s *windowListerStub) ResolveCurrentProjectSkills(context.Context, objectid
 	return nil, nil
 }
 
-func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ int64, limit int) ([]CurrentProjectSkill, error) {
+func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, limit int) ([]CurrentProjectSkill, error) {
 	s.limit = limit
 	return s.rows, nil
 }

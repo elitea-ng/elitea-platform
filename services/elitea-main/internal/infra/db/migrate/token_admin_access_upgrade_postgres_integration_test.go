@@ -29,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -232,6 +233,7 @@ func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID any, role string) 
 func createPAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) sqlcgen.CreatePATForActiveUserRow {
 	t.Helper()
 	row, err := sqlcgen.New(pool).CreatePATForActiveUser(context.Background(), sqlcgen.CreatePATForActiveUserParams{
+		ID:     pgtype.UUID{Bytes: uuid.New(), Valid: true},
 		UserID: userID,
 		Name:   &name,
 	})

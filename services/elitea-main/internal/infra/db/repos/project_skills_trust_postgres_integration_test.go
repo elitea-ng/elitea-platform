@@ -170,10 +170,10 @@ func TestTrustingAnEditedForeignBaseRecordsTheCallerOnce(t *testing.T) {
 	if got := resolveTrust(t, repo, 821); got[objectids.SkillIDFromTestNumber(821)] {
 		t.Fatal("text a member of the project saved must be trusted")
 	}
-	var by int
+	var by objectids.UserID
 	var source string
-	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000000821' AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != 7 || source != "user" {
-		t.Fatalf("trust row: by=%d source=%q err=%v", by, source, err)
+	if err := pool.QueryRow(context.Background(), `SELECT trusted_by, source FROM p_00000000000000000000000000000001.skill_trust WHERE skill_id = '00000000-0000-0000-0000-000000000821' AND revoked_at IS NULL`).Scan(&by, &source); err != nil || by != objectids.UserIDFromTestNumber(7) || source != "user" {
+		t.Fatalf("trust row: by=%s source=%q err=%v", by, source, err)
 	}
 	// The same text again adds no second active row.
 	edit("821", "Edited steps")

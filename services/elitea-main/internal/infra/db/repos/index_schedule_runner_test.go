@@ -23,7 +23,7 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 		toolkits: []sqlcgen.ListCurrentIndexScheduleToolkitsRow{{
 			ID:   objectids.ToolkitIDFromTestNumber(19),
 			Type: "github",
-			IndexesMeta: []byte(`{"docs":{"schedules":{"11":{
+			IndexesMeta: []byte(`{"docs":{"schedules":{"00000000-0000-0000-0000-000000000011":{
 				"cron":"0 3 * * *","enabled":true,"created_by":"00000000-0000-0000-0000-000000000011",
 				"timezone":"UTC","last_run":"2026-07-27T03:00:00+00:00"
 			}}}}`),

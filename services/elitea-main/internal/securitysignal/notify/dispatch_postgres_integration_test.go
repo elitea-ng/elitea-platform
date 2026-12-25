@@ -108,7 +108,7 @@ type bellRow struct {
 func bellRows(t *testing.T, pool *pgxpool.Pool, where string, args ...any) []bellRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id::bigint, project_id, meta::text FROM centry.notifications
+SELECT user_id, project_id, meta::text FROM centry.notifications
  WHERE event_type = 'security_signal' AND `+where+` ORDER BY id`, args...)
 	if err != nil {
 		t.Fatal(err)

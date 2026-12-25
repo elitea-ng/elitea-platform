@@ -75,7 +75,7 @@ func (s *stack) role(projectID, userID int64, name string) {
 	}
 	if _, err := s.pool.Exec(ctx, `
 		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-		SELECT $1::uuid, $2::bigint, id FROM public.auth_core__project_role WHERE project_id = $1::uuid AND name = $3::text`,
+		SELECT $1::uuid, $2::uuid, id FROM public.auth_core__project_role WHERE project_id = $1::uuid AND name = $3::text`,
 		gid(projectID), userID, name); err != nil {
 		s.t.Fatalf("seed membership: %v", err)
 	}

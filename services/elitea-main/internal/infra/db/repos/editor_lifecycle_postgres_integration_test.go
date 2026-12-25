@@ -199,7 +199,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 	t.Run("atomic_scope_immutable_identity_and_saved_version", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
 		c := f.create(t, f.first.ID)
-		if c.CreatedBy != "1" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
+		if c.CreatedBy != "00000000-0000-0000-0000-000000000001" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
 			t.Fatalf("invalid atomic scope: %+v", c)
 		}
 		before := editorLifecycleSnapshot(t, pool)

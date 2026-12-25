@@ -81,7 +81,7 @@ func archiveRoute(t *testing.T, pool *pgxpool.Pool, method, caller, conversation
 }
 
 type archiveRow struct {
-	by int64
+	by objectids.UserID
 	at time.Time
 }
 
@@ -108,15 +108,19 @@ func readArchive(t *testing.T, pool *pgxpool.Pool, id string) []archiveRow {
 }
 
 // archivedBy reads a list row's `archived_by` as (id, name).
-func archivedBy(t *testing.T, row map[string]any) (int64, string) {
+func archivedBy(t *testing.T, row map[string]any) (objectids.UserID, string) {
 	t.Helper()
 	by, ok := row["archived_by"].(map[string]any)
 	if !ok {
 		t.Fatalf("row %v has no archived_by object", row)
 	}
-	id, _ := by["id"].(float64)
+	text, _ := by["id"].(string)
+	id, err := objectids.ParseUserID(text)
+	if err != nil {
+		t.Fatalf("archived_by id %v: %v", by["id"], err)
+	}
 	name, _ := by["name"].(string)
-	return int64(id), name
+	return id, name
 }
 
 // seedArchiveChats makes user 7's private conversation and a public one
@@ -155,7 +159,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 	only := mustArchiveList(t, pool, "8", url.Values{"archived": {"only"}})
 	if row := pinSyncRow(only, public); row == nil {
 		t.Fatalf("user 8's archived list = %+v, want the public row", only.Rows)
-	} else if id, name := archivedBy(t, row); id != 7 || name != "Pin user" {
+	} else if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Pin user" {
 		t.Fatalf("archived_by = (%d, %q), want (7, \"Pin user\")", id, name)
 	}
 	if _, err := pool.Exec(context.Background(), `ALTER TABLE public.auth_core__user ADD COLUMN IF NOT EXISTS name text;
@@ -176,7 +180,7 @@ func TestConversationArchiveIsSharedByTheProjectAndNamesTheArchiver(t *testing.T
 		if only.Total != 1 || len(only.Rows) != 1 || row == nil || row["is_archived"] != true || row["is_pinned"] != true {
 			t.Fatalf("user %s's archived=only = %+v, want the public row archived and still pinned", member, only)
 		}
-		if id, name := archivedBy(t, row); id != 7 || name != "Alice" {
+		if id, name := archivedBy(t, row); id != objectids.UserIDFromTestNumber(7) || name != "Alice" {
 			t.Fatalf("user %s reads archived_by (%d, %q), want (7, Alice)", member, id, name)
 		}
 		if at, err := time.Parse(time.RFC3339Nano, row["archived_at"].(string)); err != nil || time.Since(at) > time.Minute {
@@ -227,7 +231,7 @@ func TestConversationArchiveIsIdempotentAndStampsOnlyAChange(t *testing.T) {
 	}
 	first := readArchive(t, pool, public)
 	stamped := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", public)
-	if len(first) != 1 || first[0].by != 7 || !stamped.After(before) {
+	if len(first) != 1 || first[0].by != objectids.UserIDFromTestNumber(7) || !stamped.After(before) {
 		t.Fatalf("archive rows %v, sync_at %v -> %v: want one row by 7 and a new stamp", first, before, stamped)
 	}
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", public, 30*time.Second)
@@ -304,7 +308,7 @@ func TestConversationArchiveOfAnInvisibleConversationIs404(t *testing.T) {
 	if code, _ := archiveRoute(t, pool, http.MethodDelete, "9", privateID); code != http.StatusNotFound {
 		t.Fatalf("DELETE as user 9 answered %d, want 404", code)
 	}
-	if rows := readArchive(t, pool, private); len(rows) != 1 || rows[0].by != 7 {
+	if rows := readArchive(t, pool, private); len(rows) != 1 || rows[0].by != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("a refused unarchive changed the archive: %v", rows)
 	}
 	if after := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", private); !after.Equal(before) {
@@ -346,7 +350,7 @@ func TestConversationArchiveReachesEveryMemberThroughTheDelta(t *testing.T) {
 		if r == nil || r["is_archived"] != true {
 			t.Fatalf("user %s's delta = %+v, want the public row with is_archived true", caller, page.Rows)
 		}
-		if id, _ := archivedBy(t, r); id != 7 {
+		if id, _ := archivedBy(t, r); id != objectids.UserIDFromTestNumber(7) {
 			t.Fatalf("user %s's delta names archiver %d, want 7", caller, id)
 		}
 		if len(page.Tombstones) != 0 {

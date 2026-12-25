@@ -34,7 +34,7 @@ INSERT INTO elitea_runtime.security_signal_subjects (user_id, surrogate) VALUES 
 }
 
 // placeHold writes an active hold as Main's retention repository does.
-func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID int64, userID objectids.UserID) int64 {
+func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentID int64, userID objectids.UserID) string {
 	t.Helper()
 	null := func(n int64) any {
 		if n == 0 {
@@ -48,10 +48,10 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 		}
 		return u
 	}
-	var id int64
+	var id string
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, user_guid, reason, created_by)
-VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, scope, null(projectID), null(agentID), nullUser(userID)).Scan(&id); err != nil {
+VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id::text`, scope, null(projectID), null(agentID), nullUser(userID)).Scan(&id); err != nil {
 		t.Fatalf("place %s hold: %v", scope, err)
 	}
 	return id
@@ -59,21 +59,21 @@ VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RET
 
 // placeProjectHold writes an active project hold of a project after the switch:
 // the project is named by its GUID (shared 0432).
-func placeProjectHold(t *testing.T, pool *pgxpool.Pool, project string) int64 {
+func placeProjectHold(t *testing.T, pool *pgxpool.Pool, project string) string {
 	t.Helper()
-	var id int64
+	var id string
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
-VALUES ('project', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, project).Scan(&id); err != nil {
+VALUES ('project', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id::text`, project).Scan(&id); err != nil {
 		t.Fatalf("place project hold: %v", err)
 	}
 	return id
 }
 
-func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
+func releaseHold(t *testing.T, pool *pgxpool.Pool, id string) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id = $1`, id); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id::text = $1`, id); err != nil {
 		t.Fatalf("release hold: %v", err)
 	}
 }
@@ -200,7 +200,7 @@ func TestHoldPlacedBetweenBatchesStopsTheDeletion(t *testing.T) {
 	ctx := context.Background()
 	insertEpochKeyed(t, pool, "31", 1, 10, ago(500), []holdKey{{seq: 1, column: "agent_id", value: int64(77)}})
 	setHead(t, pool, "31", 2, 0, nil)
-	var hold int64
+	var hold string
 	store := &pinAfterFirstCommit{Pool: pool, place: func() { hold = placeHold(t, pool, "agent", 31, 77, objectids.UserID{}) }}
 	s, err := New(store, openGate, retentionpolicy.NewPlatformReader(pool, retentionpolicy.ClassSecuritySignal), Config{BatchSize: 4}, nil)
 	if err != nil {

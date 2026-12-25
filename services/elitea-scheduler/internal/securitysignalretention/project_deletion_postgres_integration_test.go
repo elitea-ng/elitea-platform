@@ -34,7 +34,7 @@ func newProjectDB(t *testing.T, skip ...string) *pgxpool.Pool {
 	_, pool := newLedgerDBWith(t, migrationFiles)
 	if _, err := pool.Exec(context.Background(), `
 CREATE SCHEMA IF NOT EXISTS centry;
-CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY)`); err != nil {
+CREATE TABLE IF NOT EXISTS centry.project (id bigint PRIMARY KEY, name text)`); err != nil {
 		t.Fatalf("project stand-in: %v", err)
 	}
 	for _, name := range projectDeletionFiles {

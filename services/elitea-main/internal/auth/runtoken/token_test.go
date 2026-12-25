@@ -188,7 +188,7 @@ func TestValidatorFollowsTheLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if user.ID != "9" || user.UserID != "00000000-0000-0000-0000-000000000009" || user.TokenID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "token" || binding.ProjectID != objectids.ProjectIDFromTestNumber(42) {
+	if user.ID != "00000000-0000-0000-0000-000000000009" || user.UserID != "00000000-0000-0000-0000-000000000009" || user.TokenID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "token" || binding.ProjectID != objectids.ProjectIDFromTestNumber(42) {
 		t.Fatalf("principal = %+v binding = %+v, want the actor's token principal", user, binding)
 	}
 

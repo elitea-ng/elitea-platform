@@ -20,11 +20,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// The migrations come first: they make number columns, and the baselines are the
+// converted tables. newNativePool adds the key between them after the retype.
 var schemaFiles = []string{
-	"../../../elitea-main/internal/db/schema/auth_core_baseline.sql",
-	"../../../elitea-main/internal/db/schema/elitea_identity_baseline.sql",
 	"../../../elitea-main/migrations/shared/0141_native_auth.sql",
 	"../../../elitea-main/migrations/shared/0333_native_device_assembler_keys.sql",
+	"../../../elitea-main/internal/db/schema/auth_core_baseline.sql",
+	"../../../elitea-main/internal/db/schema/elitea_identity_baseline.sql",
 }
 
 func newNativePool(t *testing.T) *pgxpool.Pool {
@@ -68,6 +70,10 @@ func newNativePool(t *testing.T) *pgxpool.Pool {
 	}
 	// The server runs on the converted catalog: project ids are GUIDs.
 	if err := testpg.RetypeIDColumns(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_auth.native_sessions ADD CONSTRAINT native_sessions_token_id_fkey
+		FOREIGN KEY (token_id) REFERENCES public.auth_core__token (id) ON DELETE SET NULL`); err != nil {
 		t.Fatal(err)
 	}
 	return pool

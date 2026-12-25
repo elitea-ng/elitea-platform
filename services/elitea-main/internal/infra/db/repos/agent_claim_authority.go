@@ -58,7 +58,7 @@ WHERE c.claim_id = $1 AND c.execution_id = $2 AND c.generation = $3 AND c.worklo
  AND ws.issued_at <= clock_timestamp() AND ws.expires_at > clock_timestamp() AND ws.revoked_at IS NULL
  AND j.state = 'RUNNING' AND j.desired_state = ANY($7::text[])
  AND j.tenant_id = j.resource_project_id::text AND j.projection_project_id = j.resource_project_id
- AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+ AND j.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND j.actor_id <> '00000000-0000-0000-0000-000000000000'
  AND j.capability_id IN ('agent.execute.application.v1', 'agent.execute.adhoc.v1') AND binding.capability_id = j.capability_id
  AND command.retired_at IS NULL AND command.authority_granted_at IS NOT NULL AND command.deadline > clock_timestamp()
  AND NOT EXISTS (SELECT 1 FROM elitea_runtime.output_inbox terminal

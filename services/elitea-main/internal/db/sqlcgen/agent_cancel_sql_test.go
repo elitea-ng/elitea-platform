@@ -10,7 +10,7 @@ func TestCurrentAgentCancelSQLFencesTerminalJobsAndPreservesCurrentProjection(t 
 		"job.desired_state IN ('RUNNING', 'SUSPENDED')",
 		"'PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING'",
 		"OR job.desired_state = 'CANCELLED'",
-		"conversation.author_id = $3::bigint",
+		"conversation.author_id = $3::uuid",
 		"question_author.entity_meta ->> 'id'",
 	} {
 		if !strings.Contains(cancelCurrentAgentExecution, fragment) {

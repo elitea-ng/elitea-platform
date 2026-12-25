@@ -187,12 +187,12 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 		t.Fatalf("expected one actor lookup for the execution, got %+v", execBatch.rowCalls)
 	}
 	// Every call in the batch is attributed to the person who started the turn.
-	actors, _ := execBatch.execCalls[1].args[10].([]*int64)
+	actors, _ := execBatch.execCalls[1].args[10].([]*objectids.UserID)
 	if len(actors) != 10 {
 		t.Fatalf("expected 10 actor ids in the batch, got %d", len(actors))
 	}
 	for i, actor := range actors {
-		if actor == nil || *actor != 42 {
+		if actor == nil || *actor != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("tool call %d: actor = %v, want 42", i, actor)
 		}
 	}

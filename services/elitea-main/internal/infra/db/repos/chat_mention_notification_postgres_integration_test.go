@@ -78,7 +78,7 @@ ORDER BY user_id`, projectID)
 
 	seen := 0
 	for written.Next() {
-		var userID int64
+		var userID objectids.UserID
 		var eventType, metaText string
 		var isSeen bool
 		if err := written.Scan(&userID, &eventType, &isSeen, &metaText); err != nil {

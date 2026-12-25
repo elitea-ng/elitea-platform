@@ -22,7 +22,6 @@ package legacyrbac_test
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -152,7 +151,7 @@ func (f elevationFixture) standing(t *testing.T, principal auth.User) auth.Permi
 // token seeds a token row of the holder and returns its id.
 func (f elevationFixture) token(t *testing.T, access string, withUUID bool) string {
 	t.Helper()
-	var id int
+	var id objectids.TokenID
 	query := `INSERT INTO public.auth_core__token (uuid, user_id, name, admin_access)
 		VALUES (gen_random_uuid()::text, $1, 'r21b', $2) RETURNING id`
 	if !withUUID {
@@ -162,7 +161,7 @@ func (f elevationFixture) token(t *testing.T, access string, withUUID bool) stri
 	if err := f.pool.QueryRow(t.Context(), query, f.holder, access).Scan(&id); err != nil {
 		t.Fatalf("seed a token of the holder: %v", err)
 	}
-	return strconv.Itoa(id)
+	return id.String()
 }
 
 // noElevation fails when a resolution carries anything from an elevation.

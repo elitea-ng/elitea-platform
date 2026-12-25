@@ -85,7 +85,7 @@ func TestCurrentIndexSchedulePatchRepositoryPostgresTenantAndConcurrentParity(t 
 	if !ok ||
 		credentials["private"] != true ||
 		credentials["elitea_title"] != "personal-github" ||
-		projectSchedule["created_by"] != json.Number("11") {
+		projectSchedule["created_by"] != "00000000-0000-0000-0000-000000000011" {
 		t.Fatalf("public project private creator credential drifted: %#v", projectSchedule)
 	}
 
@@ -140,7 +140,7 @@ SET settings = '{"pgvector_configuration":{"private":false},"keep":1}'::jsonb,
     meta = '{
       "root":"project-one",
       "indexes_meta":{
-        "docs":{"title":"Docs","schedules":{"5":{"enabled":false}}},
+        "docs":{"title":"Docs","schedules":{"00000000-0000-0000-0000-000000000005":{"enabled":false}}},
         "wiki":{"title":"Wiki","schedules":{}}
       }
     }'::jsonb

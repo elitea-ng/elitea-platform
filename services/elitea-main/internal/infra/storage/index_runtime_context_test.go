@@ -299,7 +299,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "noncanonical actor",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorUser,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "0900", Initiator: runtimeContextInitiatorUser,
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),

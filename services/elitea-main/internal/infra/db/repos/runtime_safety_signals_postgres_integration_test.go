@@ -161,7 +161,7 @@ func TestPostgresApprovalRejectionGivesOneSignal(t *testing.T) {
 	if s.ProjectGUID != objectids.V4FromTestNumber[objectids.ProjectID](1).String() || s.Signal.Disposition != securitysignal.DispositionRejected || s.Signal.Origin != securitysignal.OriginServer {
 		t.Fatalf("signal = %+v", s)
 	}
-	if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == "42" || s.Actor.Role != "subject" {
+	if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == "00000000-0000-0000-0000-000000000042" || s.Actor.Role != "subject" {
 		t.Fatalf("actor %+v: want the person's surrogate", s.Actor)
 	}
 	for prefix, want := range map[string]string{

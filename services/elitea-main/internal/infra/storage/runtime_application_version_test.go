@@ -630,7 +630,7 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 			"llm_settings":          map[string]any{"model_name": "model", "temperature": 0.2},
 			"meta":                  map[string]any{},
 			"conversation_starters": []any{}, "pipeline_settings": map[string]any{},
-			"author_id": 11, "tools": []any{}, "skills": []any{}, "tags": []any{}, "variables": []any{},
+			"author_id": "00000000-0000-0000-0000-000000000011", "tools": []any{}, "skills": []any{}, "tags": []any{}, "variables": []any{},
 		}
 		if edit != nil {
 			edit(details)

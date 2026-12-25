@@ -31,7 +31,7 @@ func TestCurrentQuestionMetaCarriesMentions(t *testing.T) {
 		t.Fatalf("meta = %v", meta)
 	}
 	ids, _ := meta["mentioned_user_ids"].([]any)
-	if len(ids) != 2 || ids[0] != float64(12) || ids[1] != float64(99) {
+	if len(ids) != 2 || ids[0] != "00000000-0000-0000-0000-000000000012" || ids[1] != "00000000-0000-0000-0000-000000000099" {
 		t.Fatalf("mentioned_user_ids = %v, want [12 99] in the order tagged", meta["mentioned_user_ids"])
 	}
 }
@@ -64,7 +64,7 @@ func TestCurrentApplicationStartStoresMentionsOnTheQuestion(t *testing.T) {
 	}
 	meta := decodeQuestionMeta(t, admissions.requests[0].CurrentTurn.QuestionMeta)
 	ids, _ := meta["mentioned_user_ids"].([]any)
-	if len(ids) != 2 || ids[0] != float64(12) || ids[1] != float64(13) || meta["interaction_uuid"] != request.InteractionUUID {
+	if len(ids) != 2 || ids[0] != "00000000-0000-0000-0000-000000000012" || ids[1] != "00000000-0000-0000-0000-000000000013" || meta["interaction_uuid"] != request.InteractionUUID {
 		t.Fatalf("question meta = %v, want the mentions and the interaction uuid", meta)
 	}
 	if _, present := meta["mentions_everyone"]; present {

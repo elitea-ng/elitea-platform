@@ -2027,7 +2027,7 @@ WITH context_item AS (
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
 SELECT context_item.id,
-       jsonb_build_object('user_id', $2::bigint, 'project_id', $3::text),
+       jsonb_build_object('user_id', $2::uuid, 'project_id', $3::text),
        'support_assistant_context'
 FROM context_item`, questionID, userID, projectID); err != nil {
 		t.Fatal(err)

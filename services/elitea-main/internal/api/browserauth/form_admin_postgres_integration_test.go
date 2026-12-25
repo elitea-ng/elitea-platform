@@ -49,7 +49,7 @@ func localSignIns(t *testing.T, db sealedDB, userID int64) int {
 SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1
   AND event -> 'data' -> 'elevation' ->> 'action' = $2
-  AND (event -> 'data' -> 'elevation' ->> 'user_id')::bigint = $3`,
+  AND (event -> 'data' -> 'elevation' ->> 'user_id')::uuid = $3`,
 		string(securityaudit.TypeAdminElevation), string(securityaudit.ElevationLocalAdminSignin), userID)
 }
 
@@ -85,7 +85,7 @@ FROM elitea_runtime.security_audit_outbox WHERE event -> 'data' -> 'elevation' -
 		t.Fatal(err)
 	}
 	if err := db.pool.QueryRow(context.Background(), `
-SELECT 'browser_session:' || ref FROM elitea_auth.form_sessions WHERE (convert_from(record, 'UTF8')::jsonb ->> 'user_id')::bigint = $1`,
+SELECT 'browser_session:' || ref FROM elitea_auth.form_sessions WHERE (convert_from(record, 'UTF8')::jsonb ->> 'user_id')::uuid = $1`,
 		userID).Scan(&want); err != nil {
 		t.Fatal(err)
 	}

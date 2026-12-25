@@ -630,7 +630,8 @@ func projectOwnedDeletes() []referencingDelete {
 			admit: `SELECT set_config('elitea.approval_ledger_delete', 'project:' || ($1::uuid)::text, true)`,
 			statement: `DELETE FROM elitea_runtime.approval_ledger AS l
 WHERE l.project_id = $1
-  AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)`,
+  AND NOT elitea_runtime.approval_ledger_held(l.project_id, l.execution_id, l.actor_user_id)
+  AND NOT elitea_runtime.approval_ledger_user_held(l.actor_user_guid)`,
 		},
 		{
 			// The project's consent to score agents from chat history (shared

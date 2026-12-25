@@ -351,7 +351,7 @@ func TestEntitlements_ExportIsAudited(t *testing.T) {
 		}
 	}
 	rows, err := pool.Query(ctx, `
-SELECT COALESCE(user_id, 0), COALESCE(user_email, '') || '/' || COALESCE(actor_label, ''), action, entity_type, entity_name, http_route
+SELECT COALESCE(user_guid, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(user_email, '') || '/' || COALESCE(actor_label, ''), action, entity_type, entity_name, http_route
 FROM centry.audit_events WHERE entity_type = 'entitlements' ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)

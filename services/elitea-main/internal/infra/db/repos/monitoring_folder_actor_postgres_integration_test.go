@@ -66,10 +66,10 @@ func TestAScheduledRunActsForAPersonWhoCanStillOpenTheFolderOrEndsWithTheReason(
 	if _, err := scheduler.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	var createdBy int64
+	var createdBy objectids.UserID
 	f.scan(&createdBy, `SELECT created_by FROM p_00000000000040008000000000000001.monitoring_runs WHERE application_id = '00000000-0000-0000-0000-000000000003' ORDER BY id DESC LIMIT 1`)
-	if createdBy != 8 || len(judge.billing) == 0 {
-		t.Fatalf("the run acted for %d with %d judge calls, want person 8", createdBy, len(judge.billing))
+	if createdBy != objectids.UserIDFromTestNumber(8) || len(judge.billing) == 0 {
+		t.Fatalf("the run acted for %s with %d judge calls, want person 8", createdBy, len(judge.billing))
 	}
 	for _, billing := range judge.billing {
 		if billing.Actor != objectids.UserIDFromTestNumber(8) {

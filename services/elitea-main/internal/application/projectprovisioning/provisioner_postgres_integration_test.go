@@ -180,7 +180,7 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	var (
 		createSuccess bool
 		name          string
-		ownerID       int64
+		ownerID       objectids.UserID
 		plugins       []string
 	)
 	if err := pool.QueryRow(ctx,
@@ -192,8 +192,8 @@ ON CONFLICT (name, mode) DO NOTHING`); err != nil {
 	if !createSuccess {
 		t.Error("create_success = false after a successful provision; every reader that filters on it would ignore this project")
 	}
-	if name != "Acceptance Project" || ownerID != 1 {
-		t.Errorf("project row = (%q, owner %d), want (%q, owner 1)", name, ownerID, "Acceptance Project")
+	if name != "Acceptance Project" || ownerID != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("project row = (%q, owner %s), want (%q, owner 1)", name, ownerID, "Acceptance Project")
 	}
 	if !equalStrings([]string{"configuration", "models"}, plugins) {
 		t.Errorf("plugins = %v, want [configuration models]", plugins)

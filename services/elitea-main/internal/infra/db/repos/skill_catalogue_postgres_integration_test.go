@@ -30,9 +30,9 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 	if resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid); err != nil || !resolved.CatalogueOff {
 		t.Fatalf("a turn of the conversation: %+v err=%v", resolved, err)
 	}
-	var updatedBy int64
-	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != 7 {
-		t.Fatalf("updated_by = %d err=%v", updatedBy, err)
+	var updatedBy objectids.UserID
+	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("updated_by = %s err=%v", updatedBy, err)
 	}
 	if _, err := f.repo.SetModelSkills(f.ctx, pinProject, f.conversation, true); err != nil {
 		t.Fatal(err)

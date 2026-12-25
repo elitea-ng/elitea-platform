@@ -62,7 +62,7 @@ VALUES ($1::uuid, $5::uuid, $6::uuid, $7::uuid, $2, 'dedicated_agent', $3::uuid,
 	for _, m := range []struct {
 		id, kind string
 		subject  any
-	}{{unattendedBackground, "delegated_background", int64(5)}, {unattendedAutonomous, "autonomous", nil}} {
+	}{{unattendedBackground, "delegated_background", objectids.UserIDFromTestNumber(5)}, {unattendedAutonomous, "autonomous", nil}} {
 		exec(`
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
@@ -113,14 +113,14 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	}
 
 	// A delegated_background schedule: the subject is the mandate's.
-	ref, err := admit("unattended-background", "5", securitycontext.RunAuthority{
+	ref, err := admit("unattended-background", "00000000-0000-0000-0000-000000000005", securitycontext.RunAuthority{
 		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: objectids.UserIDFromTestNumber(5),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := read("unattended-background", ref); got.MandateID != unattendedBackground || got.MandateEpoch != 3 ||
-		got.SubjectPrincipalRef != "5" || got.AgentBindingID != unattendedBinding {
+		got.SubjectPrincipalRef != "00000000-0000-0000-0000-000000000005" || got.AgentBindingID != unattendedBinding {
 		t.Fatalf("background context: %+v", got)
 	}
 
@@ -128,7 +128,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 	// though the attributed actor is the trigger's creator. Inference would
 	// have bound no mandate to a user run.
 	caller := securitycontext.Caller{AuthenticationSource: "pipeline_trigger.bearer", CallingApplicationID: "pipeline_trigger:9"}
-	ref, err = admit("unattended-autonomous", "41", securitycontext.RunAuthority{
+	ref, err = admit("unattended-autonomous", "00000000-0000-0000-0000-000000000041", securitycontext.RunAuthority{
 		MandateID: unattendedAutonomous, MandateEpoch: 3, Caller: caller,
 	})
 	if err != nil {
@@ -173,7 +173,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 		t.Fatalf("stale fire-time epoch: %v", err)
 	}
 	// A subject the mandate does not name refuses it too.
-	if _, err := admit("unattended-subject", "6", securitycontext.RunAuthority{
+	if _, err := admit("unattended-subject", "00000000-0000-0000-0000-000000000006", securitycontext.RunAuthority{
 		MandateID: unattendedBackground, MandateEpoch: 3, SubjectUserID: objectids.UserIDFromTestNumber(6),
 	}); !errors.Is(err, ErrRunAuthorityNotUsable) {
 		t.Fatalf("another subject: %v", err)

@@ -224,7 +224,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		JOIN %[1]q.chat_participants AS author_participant
 		  ON author_participant.id = author_mapping.participant_id
 		 AND author_participant.entity_name = 'user'
-		 AND (author_participant.entity_meta ->> 'id')::bigint = $2
+		 AND (author_participant.entity_meta ->> 'id')::uuid = $2
 		JOIN %[1]q.chat_participant_mapping AS target_mapping
 		  ON target_mapping.conversation_id = conversation.id
 		 AND target_mapping.participant_id = $3

@@ -108,7 +108,7 @@ func TestPostgresContentAuthorizationRequiresInputReadAudience(t *testing.T) {
 		return contentRowFunc(func(dest ...any) error {
 			require.Len(t, dest, 8)
 			*dest[0].(*string) = "42"
-			*dest[1].(*string) = "17"
+			*dest[1].(*string) = "00000000-0000-0000-0000-000000000017"
 			*dest[2].(*string) = "bundle-1"
 			*dest[3].(*string) = "index.ingest.v1"
 			*dest[4].(*string) = "index.toolkit_configuration"

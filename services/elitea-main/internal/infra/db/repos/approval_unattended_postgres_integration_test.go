@@ -9,6 +9,8 @@ package repos
 import (
 	"slices"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // setPlatformUnattendedDefault saves approvals.unattended_default. The
@@ -48,7 +50,7 @@ func TestUnattendedFanOutSkipNamesThePlatformAsTheDecider(t *testing.T) {
 	h.makeUnattended(response, "schedule")
 	h.setRunPolicy("skip")
 	key, _ := h.raiseLedgered(response)
-	var decidedBy *int64
+	var decidedBy *objectids.UserID
 	var system bool
 	if err := h.pool.QueryRow(t.Context(), `SELECT decided_by, decided_by_system FROM elitea_runtime.execution_interrupts
 WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&decidedBy, &system); err != nil {
@@ -57,7 +59,7 @@ WHERE root_response_id = $1::uuid AND interrupt_key = $2`, response, key).Scan(&
 	if decidedBy != nil || !system {
 		t.Fatalf("card decided_by=%v decided_by_system=%v, want the platform", decidedBy, system)
 	}
-	var actor *int64
+	var actor *objectids.UserID
 	var systemActor bool
 	if err := h.pool.QueryRow(t.Context(), `SELECT actor_id, system_actor FROM elitea_runtime.execution_interrupt_audit
 WHERE root_response_id = $1::uuid AND interrupt_key = $2 AND transition = 'DECIDED'`, response, key).

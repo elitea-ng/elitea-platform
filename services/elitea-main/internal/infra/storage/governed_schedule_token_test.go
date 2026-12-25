@@ -66,7 +66,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 		}),
 		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			actorIssueCalls++
-			require.Equal(t, int64(900), actorID)
+			require.Equal(t, objectids.UserIDFromTestNumber(900), actorID)
 			return "actor.pat.signature", nil
 		}),
 		projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {

@@ -368,7 +368,7 @@ VALUES ($1, 'running', '00000000-0000-0000-0000-000000000042') RETURNING id`, da
 	if !row.Cancellable {
 		t.Error("a running evaluation was not offered a cancel")
 	}
-	if row.Principal != "42" {
+	if row.Principal != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("principal = %q, want 42", row.Principal)
 	}
 }

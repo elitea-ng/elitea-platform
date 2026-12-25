@@ -212,10 +212,10 @@ func TestReplaceReviewerWithSurrogate(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE public.review_fixture (
     id bigserial PRIMARY KEY,
-    reviewer_user_id bigint,
+    reviewer_user_id uuid,
     reviewer_surrogate uuid
 );
-INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (5002), (5001)`); err != nil {
+INSERT INTO public.review_fixture (reviewer_user_id) VALUES ('00000000-0000-0000-0000-000000005001'), ('00000000-0000-0000-0000-000000005001'), ('00000000-0000-0000-0000-000000005002'), ('00000000-0000-0000-0000-000000005001')`); err != nil {
 		t.Fatal(err)
 	}
 	table := ReviewerColumns{Schema: "public", Table: "review_fixture", UserIDColumn: "reviewer_user_id", SurrogateColumn: "reviewer_surrogate"}
@@ -236,7 +236,7 @@ INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (500
 		t.Fatal(err)
 	}
 	type review struct {
-		user      *int64
+		user      *objectids.UserID
 		surrogate *string
 	}
 	var got []review
@@ -252,7 +252,7 @@ INSERT INTO public.review_fixture (reviewer_user_id) VALUES (5001), (5001), (500
 	}
 	for i, r := range got {
 		if i == 2 {
-			if r.user == nil || *r.user != 5002 || r.surrogate != nil {
+			if r.user == nil || *r.user != objectids.UserIDFromTestNumber(5002) || r.surrogate != nil {
 				t.Fatalf("another user's row changed: %+v", r)
 			}
 			continue

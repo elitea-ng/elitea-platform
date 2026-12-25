@@ -68,7 +68,7 @@ func TestCurrentAdhocStartNotifiesEveryoneButTheSender(t *testing.T) {
 	for _, row := range writer.rows {
 		recipients = append(recipients, row.UserID)
 	}
-	if fmt.Sprint(recipients) != "[12 13]" {
+	if fmt.Sprint(recipients) != "[00000000-0000-0000-0000-000000000012 00000000-0000-0000-0000-000000000013]" {
 		t.Fatalf("@everyone notified %v, want [12 13]", recipients)
 	}
 }

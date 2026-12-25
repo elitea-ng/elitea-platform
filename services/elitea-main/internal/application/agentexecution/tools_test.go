@@ -444,7 +444,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
 func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings(t *testing.T) {
 	tool := map[string]any{
 		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
-		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
 			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
@@ -461,7 +461,7 @@ func TestFreezeCurrentStoredApplicationReferenceRejectsCredentialBearingSettings
 func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegistry(t *testing.T) {
 	tool := map[string]any{
 		"id": objectids.ApplicationIDFromTestNumber(44).String(), "name": "nested-agent", "description": nil,
-		"author_id": json.Number("11"), "toolkit_name": "nested-agent",
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "toolkit_name": "nested-agent",
 		"agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{
 			"application_id": objectids.ApplicationIDFromTestNumber(3).String(), "application_version_id": objectids.ApplicationVersionIDFromTestNumber(4).String(),
@@ -500,7 +500,7 @@ func TestFreezeCurrentStoredApplicationReferencePreservesCompactNestedSkillRegis
 func TestCurrentApplicationToolSnapshotRejectsUnsupportedApplicationReferences(t *testing.T) {
 	base := map[string]any{
 		"type": "application", "name": "child", "description": "",
-		"author_id": json.Number("11"), "participant_id": json.Number("29"),
+		"author_id": objectids.UserIDFromTestNumber(11).String(), "participant_id": json.Number("29"),
 		"project_id": objectids.ProjectIDFromTestNumber(7).String(), "id": nil, "toolkit_name": "child",
 		"agent_type": "openai", "created_at": "2026-08-04T10:00:00Z",
 		"settings": map[string]any{

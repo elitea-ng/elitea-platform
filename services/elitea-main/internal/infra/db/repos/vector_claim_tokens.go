@@ -171,7 +171,7 @@ WITH live AS (
     FROM live
     WHERE live.capability_id = ANY ($6::text[])
       AND live.resource_project_id <> '00000000-0000-0000-0000-000000000000'::uuid
-      AND live.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      AND live.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' AND live.actor_id <> '00000000-0000-0000-0000-000000000000'
       AND live.expires_at > clock_timestamp() + interval '1 second'
 ), revoked AS (
     -- A live claim whose execution no longer qualifies must not keep an

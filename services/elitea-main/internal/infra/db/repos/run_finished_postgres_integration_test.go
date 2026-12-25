@@ -306,11 +306,11 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-
 	if len(rows) != 1 || rows[0].Outcome != runfinished.OutcomeCompleted || rows[0].ConversationUUID != conversation {
 		t.Fatalf("schedule rows = %+v", rows)
 	}
-	var owner int64
+	var owner objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT user_id FROM centry.notifications WHERE meta ->> 'chain_root_execution_id' = $1`, scheduled).Scan(&owner); err != nil ||
-		owner != 4706 {
-		t.Fatalf("owner = %d, %v", owner, err)
+		owner != objectids.UserIDFromTestNumber(4706) {
+		t.Fatalf("owner = %s, %v", owner, err)
 	}
 	if rows := runFinishedRows(t, pool, attended); len(rows) != 0 {
 		t.Fatalf("attended rows = %+v", rows)

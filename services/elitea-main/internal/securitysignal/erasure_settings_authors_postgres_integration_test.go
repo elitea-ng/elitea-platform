@@ -182,7 +182,7 @@ VALUES ($2, 'access.authz_denied', '', 'critical', $1)`, victim, testProjectOf(6
 	if code := deleteThroughAdmin(t, pool, nil, caller, victim); code != http.StatusOK {
 		t.Fatalf("bulk delete status %d", code)
 	}
-	var author *int64
+	var author *objectids.UserID
 	var severity string
 	if err := pool.QueryRow(ctx, `SELECT severity, updated_by FROM elitea_runtime.security_signal_project_settings
  WHERE project_id = $1 AND signal_type = 'access.authz_denied'`, testProjectOf(63)).Scan(&severity, &author); err != nil {

@@ -207,7 +207,7 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	// Idempotent, and never back: a repeat and an older message keep it.
 	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || again.Unread || again.ReadAt != first || *again.LastReadMessageID != answer {
-		t.Fatalf("an older read = %+v, %v; want the marker of %d at %d", again, err, first, answer)
+		t.Fatalf("an older read = %+v, %v; want the marker of %s at %d", again, err, first, answer)
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversation_reads WHERE conversation_id = $1`, c.id).Scan(&rows); err != nil || rows != 1 {

@@ -121,7 +121,7 @@ func actorPATRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool, userID 
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL
-FROM public.auth_core__token WHERE user_id = $1 ORDER BY id`, userID)
+FROM public.auth_core__token WHERE user_id = $1 ORDER BY lookup_no`, userID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -149,7 +149,7 @@ func (s stubHiddenMemoryToolkits) HiddenToolkits(_ context.Context, _ objectids.
 	return s.hidden, s.err
 }
 
-func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ objectids.ProjectID, _ int64, _ []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
+func (s stubHiddenMemoryToolkits) HiddenApplications(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
 	return s.hiddenApps, s.appErr
 }
 

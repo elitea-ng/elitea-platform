@@ -80,8 +80,8 @@ func TestDiagnoseNonParticipantProducesUniformRefusal(t *testing.T) {
 		codeForCall: func(_ string, args []any) (string, error) {
 			// Both nonexistent conversation and same-project non-participant map to conversation_missing.
 			conv := args[0].(pgtype.UUID)
-			actor := args[1].(int64)
-			if conv == nonexistentConv || (conv == otherConv && actor == 999) {
+			actor := args[1].(objectids.UserID)
+			if conv == nonexistentConv || (conv == otherConv && actor == objectids.UserIDFromTestNumber(999)) {
 				return string(agentexecutionapp.RefusalConversationMissing), nil
 			}
 			return "unknown", nil
@@ -101,8 +101,8 @@ func TestDiagnoseNonParticipantProducesUniformRefusal(t *testing.T) {
 	regenExec := &stubDiagnoseExecutor{
 		codeForCall: func(_ string, args []any) (string, error) {
 			resp := args[0].(pgtype.UUID)
-			actor := args[1].(int64)
-			if resp == nonexistentConv || (resp == otherConv && actor == 999) {
+			actor := args[1].(objectids.UserID)
+			if resp == nonexistentConv || (resp == otherConv && actor == objectids.UserIDFromTestNumber(999)) {
 				return string(agentexecutionapp.RefusalResponseMissing), nil
 			}
 			return "unknown", nil

@@ -309,7 +309,7 @@ func (f *fixture) responses() []response.View {
 // governanceRows counts the governance entries that name userID.
 func (f *fixture) governanceRows(userID objectids.UserID) int {
 	return f.count(`SELECT count(*) FROM gateway.governance_config
-	                 WHERE type = 'rate_limit' AND data->'scope'->'user_ids' @> to_jsonb(ARRAY[$1::bigint])`, userID)
+	                 WHERE type = 'rate_limit' AND data->'scope'->'user_ids' @> to_jsonb(ARRAY[$1::uuid])`, userID)
 }
 
 // restrictionSignals counts the resource.user_restricted signals by
