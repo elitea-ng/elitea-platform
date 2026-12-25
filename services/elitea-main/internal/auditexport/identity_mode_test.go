@@ -244,9 +244,9 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 }
 
 func TestKeyRotationNeedsAPseudonymousSink(t *testing.T) {
-	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
+	db := &fakeIdentityDB{record: SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
 	svc := mustIdentityService(t, IdentityService{DB: db, Keys: FilePseudonymKeyStore{Keys: fixedPseudonymKeys{}}, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
-	if _, err := svc.RotatePseudonymKey(context.Background(), "s1", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "why"); !errors.Is(err, ErrNotPseudonymous) {
+	if _, err := svc.RotatePseudonymKey(context.Background(), "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "why"); !errors.Is(err, ErrNotPseudonymous) {
 		t.Fatalf("rotating an identified sink: %v", err)
 	}
 	if db.committed {
@@ -272,21 +272,21 @@ func TestFileKeyStoreFromAnUnpinnedSink(t *testing.T) {
 }
 
 func TestIdentityModeChangeRefusesBadInput(t *testing.T) {
-	db := &fakeIdentityDB{record: SinkRecord{ID: "s1", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
+	db := &fakeIdentityDB{record: SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", Name: "siem-eu", Origin: SinkOriginOperator, Mode: IdentityIdentified}}
 	svc := mustIdentityService(t, IdentityService{DB: db, Appender: &recordingAppender{}, AdminAudit: &recordingRecorder{}})
 	ctx := context.Background()
-	if _, err := svc.SetIdentityMode(ctx, "s1", "anonymous", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrInvalidIdentityMode) {
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", "anonymous", IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrInvalidIdentityMode) {
 		t.Fatalf("a mode outside the set: %v", err)
 	}
-	if _, err := svc.SetIdentityMode(ctx, "s1", IdentityPseudonymous, IdentityActor{}, ""); !errors.Is(err, ErrNoActor) {
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e51", IdentityPseudonymous, IdentityActor{}, ""); !errors.Is(err, ErrNoActor) {
 		t.Fatalf("no actor: %v", err)
 	}
 	if _, err := svc.SetIdentityMode(ctx, "nope", IdentityPseudonymous, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, ""); !errors.Is(err, ErrSinkNotFound) {
 		t.Fatalf("an unknown sink: %v", err)
 	}
 	// A project sink above its default ceiling is refused.
-	db.record = SinkRecord{ID: "p1", Name: "team_siem", Origin: SinkOriginProject, ProjectID: sinkProject, Mode: IdentityPseudonymous}
-	if _, err := svc.SetIdentityMode(ctx, "p1", IdentityIdentified, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "needed"); !errors.Is(err, ErrAboveProjectCeiling) {
+	db.record = SinkRecord{ID: "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e52", Name: "team_siem", Origin: SinkOriginProject, ProjectID: sinkProject, Mode: IdentityPseudonymous}
+	if _, err := svc.SetIdentityMode(ctx, "6b0f3c2e-1a2b-4c3d-8e9f-0a1b2c3d4e52", IdentityIdentified, IdentityActor{UserID: objectids.UserIDFromTestNumber(7)}, "needed"); !errors.Is(err, ErrAboveProjectCeiling) {
 		t.Fatalf("a project sink above its ceiling: %v", err)
 	}
 	if db.committed {
