@@ -118,6 +118,8 @@ mod gcp_tests;
 #[cfg(test)]
 mod github_checks_tests;
 #[cfg(test)]
+mod github_issue_comments_tests;
+#[cfg(test)]
 mod github_listing_tests;
 #[cfg(test)]
 mod github_tests;

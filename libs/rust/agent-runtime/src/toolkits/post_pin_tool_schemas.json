@@ -704,6 +704,74 @@
    }
   },
   "github": {
+   "get_files_from_directory": {
+    "properties": {
+     "directory_path": {
+      "description": "The path of the directory, e.g. `src/my_dir`",
+      "title": "Directory Path",
+      "type": "string"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "directory_path"
+    ],
+    "title": "DirectoryPath",
+    "type": "object"
+   },
+   "get_issue": {
+    "properties": {
+     "comments_offset": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 0,
+      "description": "How many comments to skip before the returned window. Use the value named in a previous response's comments_note to read the rest of a long thread.",
+      "minimum": 0,
+      "title": "Comments Offset"
+     },
+     "issue_number": {
+      "description": "The issue number as a int, e.g. `42`",
+      "title": "Issue Number",
+      "type": "integer"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "issue_number"
+    ],
+    "title": "GetIssue",
+    "type": "object"
+   },
    "get_issues": {
     "properties": {
      "repo_name": {
@@ -812,6 +880,44 @@
      }
     },
     "title": "ListBranchesInput",
+    "type": "object"
+   },
+   "list_files_in_bot_branch": {
+    "properties": {
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "NoInput",
+    "type": "object"
+   },
+   "list_files_in_main_branch": {
+    "properties": {
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "NoInput",
     "type": "object"
    },
    "list_open_pull_requests": {
