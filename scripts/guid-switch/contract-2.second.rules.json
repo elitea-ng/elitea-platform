@@ -517,12 +517,6 @@
       "why": "the row that joins a version and a toolkit; the toolkit is `tool_id`, and the row has no object of its own"
     },
     {
-      "name": "id",
-      "pointer": "^#/components/schemas/ProjectQuota/properties/id$",
-      "decision": "stay",
-      "why": "the one quota row of a project; the project is `project_id`, and the row has no object of its own"
-    },
-    {
       "name": "proposed_by",
       "pointer": "^#/components/schemas/(CredentialUseGrant|CredentialGovernanceChange|AgentIdentityBinding|Mandate|CredentialReference|ExternalAgentIdentity)/",
       "decision": "stay",
