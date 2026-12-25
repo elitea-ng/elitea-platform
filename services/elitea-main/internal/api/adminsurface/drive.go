@@ -188,8 +188,7 @@ type Options struct {
 	// the default body.
 	Variants map[string][]Variant
 	// Params overrides a path placeholder by name. The defaults: {mode} is
-	// "administration", a placeholder that names an object with a GUID (project,
-	// agent, version, toolkit, skill, chat) is a fixed GUID, every other
+	// "administration", a placeholder whose name ends in id is a fixed GUID, every other
 	// placeholder is "1", a trailing * is "x".
 	Params map[string]string
 	// Authenticate adds the synthetic principal's credential to a request.
@@ -557,36 +556,20 @@ func (d driver) run(route Route, variant Variant, grant func(int) []string) outc
 }
 
 // RequestPath answers the path Drive and Send request for pattern: params
-// first, then {mode} as "administration", the placeholders of GUID objects as a
-// fixed GUID, every other placeholder "1" and a
-// trailing * "x".
+// first, then {mode} as "administration", the placeholders of objects as a
+// fixed GUID, every other placeholder "1" and a trailing * "x".
 func RequestPath(pattern string, params map[string]string) string {
 	return driver{}.path(pattern, params)
 }
 
-// placeholderGUID stands for every placeholder that names an object with a GUID
-// (a project, an agent, a version, a toolkit, a skill, a chat, a configuration,
-// an action rule): a number would
-// be answered as an unknown object, before the route does its own work.
+// placeholderGUID stands for every placeholder that names an object: a number
+// would be answered as an unknown object, before the route does its own work.
 const placeholderGUID = "00000000-0000-4000-8000-000000000001"
 
-var guidPlaceholders = map[string]bool{
-	"projectid": true, "project_id": true, "project": true, "applicationid": true,
-	"versionid": true, "conversationid": true, "skillid": true, "toolkitid": true,
-	"configid": true, "ruleid": true,
-}
-
-// guidIDRoutes are the routes whose {id} is a GUID. The {id} of the others is
-// still a number.
-var guidIDRoutes = []string{"/api/v2/admin/scim_clients/", "/api/v2/admin/scim_group_bindings/"}
-
-func isGUIDPlaceholder(pattern, name string) bool {
-	if guidPlaceholders[strings.ToLower(name)] {
-		return true
-	}
-	return name == "id" && slices.ContainsFunc(guidIDRoutes, func(prefix string) bool {
-		return strings.HasPrefix(pattern, prefix)
-	})
+// isGUIDPlaceholder says that a placeholder names an object. Every object has a
+// GUID (ADR-0068), and the name of its placeholder ends in id.
+func isGUIDPlaceholder(name string) bool {
+	return name == "project" || strings.HasSuffix(strings.ToLower(name), "id")
 }
 
 var placeholder = regexp.MustCompile(`\{([^}:]+)(:[^}]*)?\}`)
@@ -603,7 +586,7 @@ func (d driver) path(pattern string, params map[string]string) string {
 		if name == "mode" {
 			return auth.PermissionModeAdministration
 		}
-		if isGUIDPlaceholder(pattern, name) {
+		if isGUIDPlaceholder(name) {
 			return placeholderGUID
 		}
 		return "1"

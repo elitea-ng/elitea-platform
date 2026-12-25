@@ -36,7 +36,7 @@ func TestWriteBatch_BindsTheExecutionID(t *testing.T) {
 	store := NewStore(db)
 
 	if err := store.WriteBatch(context.Background(), []Record{{
-		ProjectID: "00000000-0000-0000-0000-000000000042", UserID: "7", Route: "/llm/v1/chat/completions",
+		ProjectID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-4000-8000-000000000007", Route: "/llm/v1/chat/completions",
 		Method: "POST", Status: 200, ExecutionID: "exec-9",
 	}}); err != nil {
 		t.Fatal(err)
