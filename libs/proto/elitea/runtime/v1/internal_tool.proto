@@ -220,6 +220,17 @@ message AdmitDelegatedLaunchRequestV1 {
   string version_id = 18;
   repeated string active_ancestor_ids = 19;
   uint32 current_depth = 8;
+  // Optional claim/lineage binding fields required to mint an immutable
+  // execution_delegated_launches receipt for orchestrator_launch scopes.
+  // Mixed-version behavior: callers omitting claim_id/fence_token receive no
+  // receipt (empty launch_id) and cannot register an orchestrator_launch scope.
+  string claim_id = 20;
+  bytes fence_token = 21;
+  string parent_launch_id = 22;
+  string call_id = 23;
+  string batch_event_id = 24;
+  uint32 ordinal = 25;
+  string arguments_sha256 = 26;
   reserved 9 to 15;
   reserved 1, 5, 6, 7;
 }
@@ -238,6 +249,13 @@ message AdmitDelegatedLaunchResponseV1 {
   bytes grant_json = 9;
   repeated string required_toolkit_types = 10;
   repeated string required_data_classes = 11;
+  // Durable receipt metadata minted only when verified against a live claim,
+  // active workload session, RUNNING job, and atomically captured definition.
+  // Callers observing an empty launch_id must fail closed for orchestrator_launch.
+  string launch_id = 18;
+  string launch_digest_sha256 = 19;
+  string definition_sha256 = 20;
+  uint32 admitted_depth = 21;
   reserved 12 to 15;
   reserved 4, 5;
 }

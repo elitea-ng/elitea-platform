@@ -1214,6 +1214,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if orchCapErr != nil {
 			return nil, fmt.Errorf("construct orchestrator capabilities repository: %w", orchCapErr)
 		}
+		if codeSources != nil {
+			orchestratorCapRepo.WithAllowedPurposes(codeSources.AllowedPurposes())
+		}
 		agentStart.WithOrchestratorCapabilities(orchestratorCapRepo)
 		orchestratorCapabilities, orchCapErr = agentexecutionapp.NewOrchestratorCapabilityService(orchestratorCapRepo)
 		if orchCapErr != nil {

@@ -2034,7 +2034,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// objects 0435 left out, the erasure of the events of removed people by GUID
 	// and the order columns of the release tables (ADR-0068, issues 4682 and
 	// 4683). No permission.
-	require.EqualValues(t, 437, Head(shared))
+	//
+	// 439: shared/0439_execution_delegated_launches.sql, immutable Main-owned
+	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
+	// backing the orchestrator_launch saved-child scope family (Track D1a).
+	// No permission.
+	require.EqualValues(t, 439, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

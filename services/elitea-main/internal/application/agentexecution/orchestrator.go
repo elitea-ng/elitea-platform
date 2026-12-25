@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -291,6 +292,14 @@ type AdmitDelegatedLaunchRequest struct {
 	VersionID         objectids.ObjectID
 	ActiveAncestorIDs []objectids.ApplicationID
 	CurrentDepth      uint32
+	ClaimID           string
+	FenceToken        []byte
+	PeerCertificate   *x509.Certificate
+	ParentLaunchID    string
+	CallID            string
+	BatchEventID      string
+	Ordinal           uint32
+	ArgumentsSHA256   string
 }
 
 // AdmitDelegatedLaunchOutcome describes whether the launch is admitted or refused.
@@ -306,6 +315,11 @@ type AdmitDelegatedLaunchOutcome struct {
 	GrantJSON             []byte
 	RequiredToolkitTypes  []string
 	RequiredDataClasses   []string
+	LaunchID              string
+	LaunchDigestSHA256    string
+	DefinitionSHA256      string
+	AdmittedDepth         uint32
+	AllowedPurposes       []string
 }
 
 // OrchestratorCapabilityBackend backs SearchCapabilities, DescribeCapability,
