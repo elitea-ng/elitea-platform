@@ -1,0 +1,8 @@
+./cmd/elitea-main
+./cmd/elitea-migrate
+./cmd/cutover-ctl
+./cmd/elitea-key-bootstrap
+./cmd/elitea-runtime-material
+./cmd/elitea-auth-validate
+./cmd/elitea-auth-material
+./cmd/elitea-admission-ctl
