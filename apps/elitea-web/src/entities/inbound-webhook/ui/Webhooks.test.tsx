@@ -237,7 +237,7 @@ describe('create', () => {
     const dialog = await screen.findByTestId('inbound-webhook-create-dialog');
     await userEvent.type(within(dialog).getByTestId('inbound-webhook-name'), 'Alerts');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Create webhook' }));
-    expect(await within(dialog).findByTestId('inbound-webhook-connections')).toHaveTextContent('github (tool 5): A person must sign in to use it');
+    expect(await within(dialog).findByTestId('inbound-webhook-connections')).toHaveTextContent('github (tool 00000005…): A person must sign in to use it');
     expect(screen.queryByTestId('inbound-webhook-secret-dialog')).not.toBeInTheDocument();
   });
 

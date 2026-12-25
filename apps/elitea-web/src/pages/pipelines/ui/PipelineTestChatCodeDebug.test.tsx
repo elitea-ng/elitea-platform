@@ -31,10 +31,10 @@ const question = 'code-debug-generation-ui-20261005';
 const executionId = 'cf9ad06c51f3951e37a0ec38eeaa1ea2';
 const artifactName = 'b90f6f0bea803692a23ea0db342d579f069664d178500056cf0edbeda8e13d09.json';
 const user = { id: '00000006-0000-4000-8001-000000000000', name: 'Code test user', avatar: '' };
-const participant = { id: '901', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' },
+const participant = { id: '00000901-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000143-0000-4000-8001-000000000000', project_id: '00000002-0000-4000-8001-000000000000' },
   entity_settings: { version_id: '00000164-0000-4000-8001-000000000000', agent_type: 'pipeline' } };
 const conversation = { id: start['stream_id'] as string, uuid: start['stream_id'] as string, name: 'Code pipeline', source: 'conversation', is_private: true,
-  participants: [{ id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } }, participant] };
+  participants: [{ id: '00000900-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } }, participant] };
 let registry: TestEventSourceRegistry;
 let admissions: number;
 let artifactReads: number;
@@ -84,7 +84,7 @@ afterEach(() => {
 });
 
 function renderChat(mode: 'editor' | 'main' | 'reload') {
-  const groups = mode === 'reload' ? [{ id: '00000051-0000-4000-8001-000000000000', uuid: start['message_id'] as string, author_participant_id: '901', role: 'assistant',
+  const groups = mode === 'reload' ? [{ id: '00000051-0000-4000-8001-000000000000', uuid: start['message_id'] as string, author_participant_id: '00000901-0000-4000-8001-000000000000', role: 'assistant',
     created_at: start['created_at'] as string, content: finalText, is_streaming: false, meta: {},
     message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: finalText } }] }] : [];
   return renderPipelinesRoute(mode === 'editor'

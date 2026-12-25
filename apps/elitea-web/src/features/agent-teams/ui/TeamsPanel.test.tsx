@@ -94,7 +94,7 @@ describe('TeamsPanel', () => {
   it('pages past the first 200 teams by the last team held, not by offset', async () => {
     grant('models.teams.list');
     const cursors: string[] = [];
-    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${Number(id.slice(0, 8))}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const params = new URL(request.url).searchParams;
@@ -107,17 +107,17 @@ describe('TeamsPanel', () => {
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
     expect(await screen.findByTestId('agent-teams-count')).toHaveTextContent('Showing 200 of 201 teams');
-    expect(screen.queryByTestId('agent-team-name-201')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-team-name-00000201-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('agent-teams-more'));
-    expect(await screen.findByTestId('agent-team-name-201')).toHaveTextContent('Team 201');
+    expect(await screen.findByTestId('agent-team-name-00000201-0000-4000-8001-000000000000')).toHaveTextContent('Team 201');
     expect(screen.queryByTestId('agent-teams-more')).not.toBeInTheDocument();
-    expect(cursors).toEqual(['-', 'Team 200 / 200']);
+    expect(cursors).toEqual(['-', 'Team 200 / 00000200-0000-4000-8001-000000000000']);
   });
 
   it('stops at the total, not at a short page: a full last page ends the walk', async () => {
     grant('models.teams.list');
     const cursors: string[] = [];
-    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${Number(id.slice(0, 8))}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');
@@ -126,14 +126,14 @@ describe('TeamsPanel', () => {
       }),
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
-    expect(await screen.findByTestId('agent-team-name-200')).toBeInTheDocument();
+    expect(await screen.findByTestId('agent-team-name-00000200-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-teams-more')).not.toBeInTheDocument();
     expect(cursors).toEqual(['-']);
   });
 
   it('shows a team the next page repeats once', async () => {
     grant('models.teams.list');
-    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${id}` });
+    const row = (id: string) => ({ ...TEAM_ROW, id, name: `Team ${Number(id.slice(0, 8))}` });
     server.use(
       http.get(TEAMS, ({ request }) => {
         const after = new URL(request.url).searchParams.get('after_id');
@@ -144,8 +144,8 @@ describe('TeamsPanel', () => {
     );
     renderWithQueryAndTheme(<Panel onStarted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId('agent-teams-more'));
-    expect(await screen.findByTestId('agent-team-name-201')).toBeInTheDocument();
-    expect(screen.getAllByTestId('agent-team-name-200')).toHaveLength(1);
+    expect(await screen.findByTestId('agent-team-name-00000201-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-team-name-00000200-0000-4000-8001-000000000000')).toHaveLength(1);
   });
 
   it('offers no more when every team is shown', async () => {
@@ -169,7 +169,7 @@ describe('TeamsPanel', () => {
     const onStarted = vi.fn();
     renderWithQueryAndTheme(<Panel onStarted={onStarted} />);
     await userEvent.click(await screen.findByTestId('agent-team-start-00000003-0000-4000-8001-000000000000'));
-    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: '77' })));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(expect.objectContaining({ id: '00000077-0000-4000-8001-000000000000' })));
     expect(started).toBe('00000003-0000-4000-8001-000000000000');
   });
 

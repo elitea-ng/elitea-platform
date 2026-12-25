@@ -79,13 +79,12 @@ describe('targetForAddressed', () => {
 });
 
 describe('resolvedTarget (issue 1859)', () => {
-  it('reads a positive id once, from a number or its decimal string', () => {
-    expect(resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }).participantId).toBe('00000013-0000-4000-8001-000000000000');
+  it('reads the GUID of the row', () => {
     expect(resolvedTarget({ id: '00000013-0000-4000-8001-000000000000' }).participantId).toBe('00000013-0000-4000-8001-000000000000');
   });
 
-  it('gives a zero, negative or non-numeric id no participant id, but keeps the row', () => {
-    for (const id of [0, '0', -4, 'abc', '', null, undefined, 1.5]) {
+  it('gives an old number, or text that is no GUID, no participant id, but keeps the row', () => {
+    for (const id of [0, '0', 13, '13', -4, 'abc', '', null, undefined, 1.5]) {
       const row = { id, entity_name: 'application' };
       expect(resolvedTarget(row)).toEqual({ participant: row, participantId: undefined });
     }

@@ -64,12 +64,12 @@ describe('Access › Administrators › managed by a group', () => {
     await mountAdmin('/access');
 
     const line = await screen.findByTestId(`admin-access-managed-${KIM.user_id}-llm_manager`);
-    expect(line).toHaveTextContent('LLM manager: managed by the group “LLM Managers” (binding 7).');
+    expect(line).toHaveTextContent('LLM manager: managed by the group “LLM Managers” (binding 00000007…).');
     const cell = screen.getByTestId(`admin-access-holder-roles-${KIM.user_id}`);
     await user.click(within(cell).getByRole('combobox', { name: 'Administration roles' }));
     const option = await screen.findByTestId('admin-role-option-llm_manager');
     expect(option).toHaveAttribute('aria-disabled', 'true');
-    expect(option).toHaveTextContent('Given by the identity provider group “LLM Managers” (binding 7).');
+    expect(option).toHaveTextContent('Given by the identity provider group “LLM Managers” (binding 00000007…).');
     // A role no group gives stays removable.
     expect(screen.getByTestId('admin-role-option-security_auditor')).not.toHaveAttribute('aria-disabled');
   }, T);

@@ -512,14 +512,14 @@ describe('the recent list', () => {
     input = await openPalette();
     const recent = await screen.findByTestId('admin-palette-group-recent');
     expect(within(recent).getByRole('option', { name: /^Audit/ })).toBeInTheDocument();
-    expect(window.localStorage.getItem('el.admin.palette.recent.7')).toContain('page:audit-trail');
-    expect(window.localStorage.getItem('el.admin.palette.recent.8')).toBeNull();
+    expect(window.localStorage.getItem('el.admin.palette.recent.00000007-0000-4000-8001-000000000000')).toContain('page:audit-trail');
+    expect(window.localStorage.getItem('el.admin.palette.recent.00000008-0000-4000-8001-000000000000')).toBeNull();
     expect(input).toHaveValue('');
   });
 
   it('leaves out a recent row the document no longer opens', async () => {
     window.localStorage.setItem(
-      'el.admin.palette.recent.7',
+      'el.admin.palette.recent.00000007-0000-4000-8001-000000000000',
       JSON.stringify([{ key: 'page:users', group: 'pages', label: 'Users', gate: 'users', target: { to: '/users' } }]),
     );
     await mountAdmin(personaOf(['security']));

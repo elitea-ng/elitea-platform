@@ -17,6 +17,7 @@ import { resetConfigForTests } from "@/shared/config/get-config";
 import { server } from "@/test/setup";
 
 import { renderPipelinesRoute } from "../__tests__/testRouter";
+import { guid } from "@/test/guid";
 import { resetPipelineTestConversationsForTests } from "../lib/usePipelineTestConversation";
 import { PipelineTestChat } from "./PipelineTestChat";
 
@@ -27,14 +28,14 @@ const IDENTITY = {
   versionId: '00000007-0000-4000-8001-000000000000',
   agentType: "pipeline",
 };
-const USER = { id: "6", name: "Test user" };
+const USER = { id: "00000006-0000-4000-8001-000000000000", name: "Test user" };
 const globals = globalThis as unknown as Record<string, unknown>;
 let streams: TestEventSourceRegistry;
 let scrollIntoView: PropertyDescriptor | undefined;
 
 function context(index: number): Record<string, unknown> {
   return {
-    id: String(500 + index),
+    id: guid(500 + index),
     uuid: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
     name: "Saved pipeline",
     source: "editor_test",
@@ -43,16 +44,16 @@ function context(index: number): Record<string, unknown> {
       is_hidden: true,
       editor_test: {
         revision: 1,
-        actor_id: "6",
+        actor_id: "00000006-0000-4000-8001-000000000000",
         project_id: '00000009-0000-4000-8001-000000000000',
         application_id: '00000042-0000-4000-8001-000000000000',
         application_version_id: '00000007-0000-4000-8001-000000000000',
       },
     },
     participants: [
-      { id: "900", entity_name: "user", entity_meta: { id: "6" } },
+      { id: "00000900-0000-4000-8001-000000000000", entity_name: "user", entity_meta: { id: "00000006-0000-4000-8001-000000000000" } },
       {
-        id: String(900 + index),
+        id: guid(900 + index),
         entity_name: "application",
         entity_meta: { id: "00000042-0000-4000-8001-000000000000", project_id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: "pipeline" },

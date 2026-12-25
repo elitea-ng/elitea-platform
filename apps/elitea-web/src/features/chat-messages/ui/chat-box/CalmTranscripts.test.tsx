@@ -108,7 +108,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const burstBtn = screen.getByRole('button', { name: /Thought for 2s/ });
     await user.click(burstBtn);
 
-    await waitFor(() => expect(loader).toHaveBeenCalledWith(901, 44));
+    await waitFor(() => expect(loader).toHaveBeenCalledWith('00000901-0000-4000-8001-000000000000', '00000044-0000-4000-8001-000000000000'));
     const body = screen.getByTestId('chat-thought-burst-body');
     expect(body).toHaveTextContent('<script>alert(1)</script>');
     expect(body).toHaveTextContent('Safe reasoning');

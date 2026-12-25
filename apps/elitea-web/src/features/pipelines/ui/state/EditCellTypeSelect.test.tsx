@@ -49,7 +49,7 @@ function TestGrid(): React.ReactElement {
       rows={rows}
       columns={columns}
       editMode="cell"
-      cellModesModel={{ 1: { type: { mode: GridCellModes.Edit } } }}
+      cellModesModel={{ '00000001-0000-4000-8001-000000000000': { type: { mode: GridCellModes.Edit } } }}
       hideFooter
     />
   );

@@ -69,6 +69,7 @@ export function hasId(id: string | null | undefined): id is string {
 
 /** sameId compares two ids. A missing id or empty text is the same as nothing, and never equal. */
 export function sameId(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (a === null || a === undefined || a === '' || b === null || b === undefined || b === '') return false;
+  // An unchecked answer can hold a number here: that is no id.
+  if (typeof a !== 'string' || typeof b !== 'string' || a === '') return false;
   return a.toLowerCase() === b.toLowerCase();
 }

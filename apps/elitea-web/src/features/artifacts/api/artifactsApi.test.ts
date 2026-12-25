@@ -173,7 +173,7 @@ describe('artifacts API', () => {
 
   it('rejects a project id that is not a GUID (an old number too) rather than building a bad URL', async () => {
     await expect(createArtifactBucket('not-a-guid', 'docs')).rejects.toThrow('not a GUID');
-    await expect(createArtifactBucket('00000001-0000-4000-8001-000000000000', 'docs')).rejects.toThrow('not a GUID');
+    await expect(createArtifactBucket('1', 'docs')).rejects.toThrow('not a GUID');
     await expect(renameArtifact('7', 'docs', 'a', 'b')).rejects.toThrow('not a GUID');
     expect(createBucket).not.toHaveBeenCalled();
     expect(generatedArtifacts.moveObject).not.toHaveBeenCalled();

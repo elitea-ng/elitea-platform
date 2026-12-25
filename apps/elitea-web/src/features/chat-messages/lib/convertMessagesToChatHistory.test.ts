@@ -335,7 +335,7 @@ describe('persisted assistant authors', () => {
     { id: '00000002-0000-4000-8001-000000000000', uuid: 'beta-answer', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic answer', created_at: '2026-01-01T12:00:01Z' },
   ] as unknown as readonly MessageGroupWire[];
 
-  it('restores two different pipeline authors across numeric and string ids', () => {
+  it('restores two different pipeline authors by their participant ids', () => {
     const history = convertMessagesToChatHistory(messages, participants);
     expect(history.map((message) => message.authorName)).toEqual(['Pipeline Alpha', 'Pipeline Beta']);
     expect(history[0]?.failureCode).toBe('PIPELINE_CODE_FAILED');

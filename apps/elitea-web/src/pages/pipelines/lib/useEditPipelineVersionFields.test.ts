@@ -61,10 +61,10 @@ describe('useEditPipelineVersionFields', () => {
   });
 
   /** `tags.name` is NOT NULL, so a nameless entry cannot be stored and has no label to show. */
-  it('drops a nameless tag and fills a missing tag id with 0', () => {
+  it('drops a nameless tag and gives a tag without an id a client id', () => {
     const odd = { ...VERSION, tags: [{ name: null }, { name: 'ops' }] } as unknown as ApplicationVersionDetail;
     expect(renderHook(() => useEditPipelineVersionFields(odd)).result.current.fields.tags).toEqual([
-      { id: 0, name: 'ops', data: null },
+      { id: 'new:ops', name: 'ops', data: null },
     ]);
   });
 

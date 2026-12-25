@@ -34,7 +34,7 @@ it('keeps messages readable and exposes a retryable trace read failure', async (
 });
 
 
-it('uses the numeric message-page identity when the chat route uses a UUID', async () => {
+it('uses the conversation id of the message page, not the uuid of the chat route', async () => {
   let calls = 0;
   server.use(http.get(path, () => {
     calls += 1;

@@ -52,8 +52,8 @@ describe('ProposalsInboxButton', () => {
     renderWithProviders(<ProposalsInboxButton projectId={'00000001-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-proposals-inbox'));
     expect(screen.getByTestId('agent-proposals-inbox')).toHaveTextContent('Proposals (1)');
-    expect(screen.getByTestId('agent-proposal-row-5')).toHaveTextContent('From Mira');
-    await userEvent.click(screen.getByTestId('agent-proposal-review-5'));
+    expect(screen.getByTestId('agent-proposal-row-00000005-0000-4000-8001-000000000000')).toHaveTextContent('From Mira');
+    await userEvent.click(screen.getByTestId('agent-proposal-review-00000005-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-proposal-review')).toBeInTheDocument();
   });
 
@@ -72,12 +72,12 @@ describe('ProposalsInboxButton', () => {
 });
 
 describe('ProposalCards', () => {
-  const call = { id: 'call-1', name: 'propose_agent', status: 'complete', toolOutputs: JSON.stringify({ status: 'proposed', proposal_id: '5', message: '' }) };
+  const call = { id: 'call-1', name: 'propose_agent', status: 'complete', toolOutputs: JSON.stringify({ status: 'proposed', proposal_id: '00000005-0000-4000-8001-000000000000', message: '' }) };
 
   it('shows the proposal as the server holds it now', async () => {
     server.use(http.get(ONE, () => HttpResponse.json(proposalFixture({ status: 'created' }))));
     renderWithProviders(<ProposalCards toolActions={[call]} projectId={'00000001-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />);
-    const card = await screen.findByTestId('agent-proposal-card-5');
+    const card = await screen.findByTestId('agent-proposal-card-00000005-0000-4000-8001-000000000000');
     expect(card).toHaveAttribute('data-state', 'created');
     expect(card).toHaveTextContent('Mira proposes saving a sub-agent as a new agent: Ada (created)');
     expect(screen.queryByTestId('agent-proposal-card-5-review')).not.toBeInTheDocument();
@@ -86,14 +86,14 @@ describe('ProposalCards', () => {
   it('has no card for a refused call', () => {
     const refused = { ...call, toolOutputs: { status: 'proposal_limit', message: 'three open' } };
     renderWithProviders(<ProposalCards toolActions={[refused]} projectId={'00000001-0000-4000-8001-000000000000'} agentName="Mira" useStepBody={noBody} />);
-    expect(screen.queryByTestId('agent-proposal-card-5')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-proposal-card-00000005-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 });
 
 describe('CopyToProjectButton', () => {
   it('keeps memory about a person, a pending note and a cursor out of the picker', () => {
     const rows = [memoryRow('00000001-0000-4000-8001-000000000000'), memoryRow('00000002-0000-4000-8001-000000000000', { subject_user_id: '00000007-0000-4000-8001-000000000000' }), memoryRow('00000003-0000-4000-8001-000000000000', { status: 'pending' }), memoryRow('00000004-0000-4000-8001-000000000000', { kind: 'cursor' })];
-    expect(copyableEntries(rows as never).map((row) => row.id)).toEqual([1]);
+    expect(copyableEntries(rows as never).map((row) => row.id)).toEqual(['00000001-0000-4000-8001-000000000000']);
   });
 
   it('forks the agent, then copies only the picked memory into the copy', async () => {

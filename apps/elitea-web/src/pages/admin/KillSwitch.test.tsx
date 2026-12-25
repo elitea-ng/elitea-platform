@@ -74,7 +74,7 @@ beforeEach(() => {
         rows = [approved];
         return HttpResponse.json(approved, { status: 202 });
       }
-      if (id === '12:resume' && rows[0]?.resume_requires === 'two_person') {
+      if (id === '00000012-0000-4000-8001-000000000000:resume' && rows[0]?.resume_requires === 'two_person') {
         return HttpResponse.json({ error: 'no', code: 'resume_forbidden' }, { status: 403 });
       }
       rows = rows.filter((row) => `${row.id}:resume` !== id);
@@ -100,7 +100,7 @@ describe('AdminKillSwitch', () => {
     await user.click(within(row).getByRole('button', { name: 'Resume' }));
 
     await waitFor(() => {
-      expect(resumes).toEqual(['12:resume']);
+      expect(resumes).toEqual(['00000012-0000-4000-8001-000000000000:resume']);
     });
     expect(await screen.findByText('No suspension is active. Every run is admitted.')).toBeInTheDocument();
   });
@@ -128,7 +128,7 @@ describe('AdminKillSwitch', () => {
     expect(await screen.findByTestId('kill-switch-info')).toHaveTextContent(
       'A different platform administrator must resume this suspension',
     );
-    expect(await screen.findByTestId('kill-switch-approved-00000014-0000-4000-8001-000000000000')).toHaveTextContent('Approved by user 3');
+    expect(await screen.findByTestId('kill-switch-approved-00000014-0000-4000-8001-000000000000')).toHaveTextContent('Approved by user 00000003…');
   });
 });
 

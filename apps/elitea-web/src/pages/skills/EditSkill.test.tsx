@@ -256,7 +256,7 @@ describe('EditSkill', () => {
     await waitFor(() => expect(created).toMatchObject({ name: 'v3', source_version_id: '00000012-0000-4000-8001-000000000000' }));
   });
 
-  it('sends no source for a version id that is not numeric', async () => {
+  it('sends no source for a version id that is no GUID', async () => {
     const user = userEvent.setup();
     let created: Record<string, unknown> = {};
     server.use(

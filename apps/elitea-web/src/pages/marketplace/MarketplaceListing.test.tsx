@@ -70,7 +70,7 @@ const LISTING: MarketplaceListingSummary = {
   description: 'Drafts release notes from merged pull requests.',
   category: 'Development',
   tags: ['github'],
-  publisher: { id: '3', name: 'Dana Owner' },
+  publisher: { id: '00000003-0000-4000-8001-000000000000', name: 'Dana Owner' },
   tier: 'medium',
   current_version: { id: '00000311-0000-4000-8001-000000000000', name: 'v2.3', published_at: '2026-10-30T09:00:00Z' },
   hires: 12,
@@ -93,8 +93,8 @@ function detailOf(overrides: Partial<MarketplaceListingDetail> = {}): Marketplac
     soul_summary: '',
     versions: [
       version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current', { release_notes: 'Adds a release tool.' }),
-      version('300', 'v2.0', 'deprecated', { release_notes: 'First release.', requirements: NO_REQUIREMENTS }),
-      version('250', 'v1.0', 'yanked', { state_reason: 'It leaked a token.' }),
+      version('00000300-0000-4000-8001-000000000000', 'v2.0', 'deprecated', { release_notes: 'First release.', requirements: NO_REQUIREMENTS }),
+      version('00000250-0000-4000-8001-000000000000', 'v1.0', 'yanked', { state_reason: 'It leaked a token.' }),
     ],
     can_manage: false,
     can_moderate: false,
@@ -161,7 +161,7 @@ function mockListing(
       return HttpResponse.json({ rows: [], total: 0 });
     }),
     http.get('/api/v2/elitea_core/marketplace_listing/prompt_lib/:projectId/:listingId', ({ params }) => {
-      if (params['listingId'] !== '7') return HttpResponse.json({ error: 'not found' }, { status: 404 });
+      if (params['listingId'] !== '00000007-0000-4000-8001-000000000000') return HttpResponse.json({ error: 'not found' }, { status: 404 });
       return HttpResponse.json(detail);
     }),
     http.get('/api/v2/elitea_core/marketplace_feedback/prompt_lib/:projectId/:listingId', () =>
@@ -171,7 +171,7 @@ function mockListing(
       HttpResponse.json({
         rows: [
           { id: '00000012-0000-4000-8001-000000000000', type: 'github', name: 'GitHub (release bot)' },
-          { id: '13', type: 'jira', name: 'Jira' },
+          { id: '00000013-0000-4000-8001-000000000000', type: 'jira', name: 'Jira' },
         ],
         total: 2,
       }),
@@ -187,7 +187,7 @@ function mockListing(
           mode: 'install',
           tools_enabled: false,
           awaiting_approval: true,
-          change_request_id: '5',
+          change_request_id: '00000005-0000-4000-8001-000000000000',
         },
         { status: 201 },
       );
@@ -306,8 +306,8 @@ describe('MarketplaceListing', () => {
 
     // Versions, newest first, each with its state as TEXT, notes and digest.
     expect(screen.getByTestId('marketplace-version-state-00000311-0000-4000-8001-000000000000')).toHaveTextContent('State: current');
-    expect(screen.getByTestId('marketplace-version-state-300')).toHaveTextContent('State: deprecated');
-    expect(screen.getByTestId('marketplace-version-state-250')).toHaveTextContent('State: yanked');
+    expect(screen.getByTestId('marketplace-version-state-00000300-0000-4000-8001-000000000000')).toHaveTextContent('State: deprecated');
+    expect(screen.getByTestId('marketplace-version-state-00000250-0000-4000-8001-000000000000')).toHaveTextContent('State: yanked');
     expect(screen.getByText('Adds a release tool.')).toBeInTheDocument();
     expect(screen.getByText('It leaked a token.')).toBeInTheDocument();
     expect(screen.getAllByText('Digest abcdef01').length).toBeGreaterThan(0);
@@ -375,8 +375,8 @@ describe('MarketplaceListing', () => {
     await user.click(within(confirm).getByRole('button', { name: 'Deprecate' }));
     await waitFor(() => expect(stateBodies).toEqual([{ version: '00000311-0000-4000-8001-000000000000', state: 'deprecated', reason: 'Use v2.4' }]));
     // A yanked version can only be restored.
-    expect(screen.getByTestId('marketplace-version-available-250')).toBeInTheDocument();
-    expect(screen.queryByTestId('marketplace-version-yanked-250')).not.toBeInTheDocument();
+    expect(screen.getByTestId('marketplace-version-available-00000250-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('marketplace-version-yanked-00000250-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('gives an administrator Yank, Feature and Delist but not Deprecate', async () => {
@@ -573,7 +573,7 @@ describe('a skill listing', () => {
         listing: skill,
         versions: [
           version('00000006-0000-4000-8001-000000000000', 'v1.1', 'current', { requirements: NO_REQUIREMENTS }),
-          version('5', 'v1.0', 'yanked', { requirements: NO_REQUIREMENTS }),
+          version('00000005-0000-4000-8001-000000000000', 'v1.0', 'yanked', { requirements: NO_REQUIREMENTS }),
         ],
       }),
       ['models.applications.fork.post'],
@@ -830,7 +830,7 @@ describe('Use in a chat and Add to a conversation on a skill listing (A1.4)', ()
     configureGeneratedClient({ baseUrl: '/api/v2' });
     const { calls } = mockSkillListing();
     const hostPin = vi.fn(() => Promise.resolve());
-    registerLocalThreadPinFinder((conversationId) => Promise.resolve(conversationId === '32' ? hostPin : null));
+    registerLocalThreadPinFinder((conversationId) => Promise.resolve(conversationId === '00000032-0000-4000-8001-000000000000' ? hostPin : null));
     mount('/marketplace/skills/00000007-0000-4000-8001-000000000000');
 
     await userEvent.setup().click(await screen.findByTestId('marketplace-use-skill'));
@@ -966,8 +966,8 @@ describe('moderator restore and double submit', () => {
     mockListing(detailOf({ can_moderate: true }));
     mount('/marketplace/agents/00000007-0000-4000-8001-000000000000');
 
-    expect(await screen.findByTestId('marketplace-version-available-250')).toBeInTheDocument();
-    expect(screen.queryByTestId('marketplace-version-available-300')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('marketplace-version-available-00000250-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.queryByTestId('marketplace-version-available-00000300-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('sends one request however often Deprecate is confirmed while it is in flight', async () => {
@@ -1031,7 +1031,7 @@ describe('the hire wizard state', () => {
   });
 
   it('forgets the bindings when another version is picked, and a refusal when the person goes back', async () => {
-    const other = version('300', 'v2.0', 'available', { requirements: REQUIREMENTS });
+    const other = version('00000300-0000-4000-8001-000000000000', 'v2.0', 'available', { requirements: REQUIREMENTS });
     const { user, wizard } = await openAt(detailOf({ versions: [version('00000311-0000-4000-8001-000000000000', 'v2.3', 'current'), other] }));
     server.use(
       http.post('/api/v2/elitea_core/marketplace_hire/prompt_lib/:projectId', () =>
@@ -1080,8 +1080,8 @@ describe('the hire wizard state', () => {
       http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () =>
         HttpResponse.json({
           rows: [
-            { id: '13', type: 'jira', name: 'Jira' },
-            { id: '14', type: 'application', name: 'Sub agent' },
+            { id: '00000013-0000-4000-8001-000000000000', type: 'jira', name: 'Jira' },
+            { id: '00000014-0000-4000-8001-000000000000', type: 'application', name: 'Sub agent' },
           ],
           total: 2,
         }),

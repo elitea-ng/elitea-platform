@@ -184,7 +184,7 @@ describe('ActionView', () => {
     await vi.waitFor(() => {
       expect(screen.getByTestId('chat-tool-action')).toHaveTextContent('file_not_found');
     });
-    expect(load).toHaveBeenCalledWith(7, 77);
+    expect(load).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', '00000077-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByTestId('chat-tool-action'));
     expect(screen.getByTestId('chat-tool-action-panel')).toHaveTextContent('file_not_found');

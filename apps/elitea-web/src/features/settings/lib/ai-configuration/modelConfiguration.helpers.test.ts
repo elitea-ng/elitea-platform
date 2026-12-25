@@ -75,9 +75,9 @@ describe('getModelCapabilities', () => {
     expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Chat', 'Function Calling']);
   });
 
-  it('compares the two project ids as text, because elitea-main sends a number', () => {
-    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: '00000007-0000-4000-8001-000000000000' }]);
-    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
+  it('takes a model whose project id is an old number as no model of the project', () => {
+    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: 7 as never }]);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual([]);
   });
 
   it('reports nothing for a model with no capability set, so the section stays hidden', () => {

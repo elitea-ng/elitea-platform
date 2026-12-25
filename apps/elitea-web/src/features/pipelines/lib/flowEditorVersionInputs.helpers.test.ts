@@ -34,7 +34,7 @@ describe('toPipelineToolEntries', () => {
     expect(toPipelineToolEntries([])).toEqual([]);
   });
 
-  it('maps a VersionToolRef-shaped entry using its top-level fields (numeric id -> string)', () => {
+  it('maps a VersionToolRef-shaped entry using its top-level fields (the id is text)', () => {
     const entry = only(toPipelineToolEntries([{ id: '00000042-0000-4000-8001-000000000000', type: 'toolkit', name: 'search', entity_type: 'toolkit', selected_tools: ['a', 'b'] }]));
     expect(entry).toEqual({
       id: '00000042-0000-4000-8001-000000000000',
@@ -111,7 +111,7 @@ describe('toPipelineToolEntries', () => {
     expect(entry.tools).toEqual(['x', { name: 'y' }]);
   });
 
-  it('preserves boolean online and positive numeric application_id / application_version_id, ignoring invalid values (a negative number, empty text)', () => {
+  it('preserves boolean online and the GUIDs of application_id / application_version_id, ignoring invalid values (a number, empty text)', () => {
     const mcpEntry = only(toPipelineToolEntries([
       { id: '00000010-0000-4000-8001-000000000000', type: 'mcp', name: 'OfflineMCP', online: false },
     ]));
@@ -123,7 +123,7 @@ describe('toPipelineToolEntries', () => {
     expect(agentEntry.settings).toEqual({ application_id: '00000042-0000-4000-8001-000000000000', application_version_id: '00000007-0000-4000-8001-000000000000' });
 
     const invalidEntry = only(toPipelineToolEntries([
-      { id: '00000012-0000-4000-8001-000000000000', online: 'yes', settings: { application_id: -1, application_version_id: '' } },
+      { id: '00000012-0000-4000-8001-000000000000', online: 'yes', settings: { application_id: 42, application_version_id: '' } },
     ]));
     expect(invalidEntry.online).toBeUndefined();
     expect(invalidEntry.settings).toBeUndefined();

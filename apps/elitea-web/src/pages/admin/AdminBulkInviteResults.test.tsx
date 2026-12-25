@@ -76,15 +76,15 @@ describe('BulkInviteResults', () => {
         project_name: '',
         status: 'error',
         outcome: 'unknown_user',
-        msg: 'no platform user with id 4242',
+        msg: 'no platform user with id 00004242-0000-4000-8001-000000000000',
       },
     ]);
 
     // A blank cell would read as a rendering fault rather than as the refusal
     // the chip beside it states.
     const table = within(screen.getByTestId('bulk-invite-results'));
-    expect(table.getByText('id 4242')).toBeInTheDocument();
-    expect(table.getByText('id 00009191-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(table.getByText('id 00004242…')).toBeInTheDocument();
+    expect(table.getByText('id 00009191…')).toBeInTheDocument();
   });
 
   it('renders nothing at all for an empty report, rather than an empty table', () => {

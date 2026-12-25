@@ -35,21 +35,10 @@ describe('getChatUserSettings', () => {
     expect(getChatUserSettings(undefined, 'u1')).toBeUndefined();
   });
 
-  /**
-   * DEFECT: the predicate was `p.entity_meta?.id === userId`, a strict compare
-   * between a NUMBER and a STRING. Every producer writes `entity_meta.id` as a
-   * JSON number (`useChatBoxSend.ts` writes `Number(userId)`; the legacy
-   * pydantic model declares `id: int`), and every caller passes `userId` as a
-   * string (`/social/author` answers `{"id":"5"}`). So `5 === '5'` was false
-   * for every row. The lookup always returned undefined. The conversation
-   * opened on the project default model instead of the saved one.
-   *
-   * EVIDENCE: the old case above passes only because it feeds
-   * `entity_meta: { id: 'u1' }` — a string no producer ever writes.
-   */
-  it('matches a numeric participant id against a string user id', () => {
-    const conversation = { participants: [{ entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }] };
-    expect(getChatUserSettings(conversation, '00000005-0000-4000-8001-000000000000')).toEqual({ model_name: 'gpt-4' });
+  // An id is GUID text. A row that still holds a number names nobody.
+  it('does not match a participant whose id is an old number', () => {
+    const conversation = { participants: [{ entity_name: 'user', entity_meta: { id: 5 }, entity_settings: { llm_settings: { model_name: 'gpt-4' } } }] };
+    expect(getChatUserSettings(conversation as never, '00000005-0000-4000-8001-000000000000')).toBeUndefined();
   });
 
   it('does not match a participant with no id while the user id is still unknown', () => {
@@ -74,8 +63,7 @@ describe('setUserLLmSettings', () => {
     expect(setUserLLmSettings(undefined, 'u1', {})).toEqual([]);
   });
 
-  /** Same number-versus-string defect as `getChatUserSettings` — the write predicate was identical. */
-  it('merges onto a participant whose id is a number', () => {
+  it('merges onto the participant named by its GUID', () => {
     const participants = [{ entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { model_name: 'old' } } }];
     const result = setUserLLmSettings(participants, '00000005-0000-4000-8001-000000000000', { temperature: 0.5 });
     expect(result[0]?.entity_settings?.llm_settings).toEqual({ model_name: 'old', temperature: 0.5 });

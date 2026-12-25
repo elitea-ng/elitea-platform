@@ -71,7 +71,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     const coordinator = (actions: readonly SubAgentGroupable[]) => actions.filter((action) => getSubAgentName(action as never) === '');
     const withPersisted = coordinator(answerActions(reference));
     const withoutPersisted = coordinator(answerActions(undefined));
-    expect(withPersisted.map((action) => (action as { traceStepId?: string }).traceStepId)).toEqual([579]);
+    expect(withPersisted.map((action) => (action as { traceStepId?: string }).traceStepId)).toEqual([guid(579)]);
     expect(withoutPersisted).toEqual([]);
   });
 
@@ -80,7 +80,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     // again, under a second member call id, interleaved with the first.
     const first = 'fo1_be57b086cd1499d9c53730cfdca6c5131ca600f314029f50b4293b7528316bef';
     const second = `fo1_${'9'.repeat(64)}`;
-    const again = (row: TraceStepRow, id: string): TraceStepRow => JSON.parse(JSON.stringify(row).replaceAll(first, second).replace(`"id":${String(row.id)}`, `"id":${String(id)}`)) as TraceStepRow;
+    const again = (row: TraceStepRow, id: string): TraceStepRow => JSON.parse(JSON.stringify(row).replaceAll(first, second).replace(`"id":"${row.id}"`, `"id":"${id}"`)) as TraceStepRow;
     const wrapper = traceRows.find((row) => row.id === '00000570-0000-4000-8001-000000000000')!;
     const inner = traceRows.find((row) => row.id === '00000573-0000-4000-8001-000000000000')!;
     const steps = [wrapper, again(wrapper, '00000970-0000-4000-8001-000000000000'), inner, again(inner, '00000973-0000-4000-8001-000000000000')];
@@ -89,7 +89,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
       .find((message) => message.role === 'assistant');
     const blocks = tiers((answer?.toolActions ?? []) as SubAgentGroupable[]);
     expect(blocks.map((block) => block.actions.map((action) => (action as { traceStepId?: string }).traceStepId)))
-      .toEqual([[570, 573], [970, 973]]);
+      .toEqual([[guid(570), guid(573)], [guid(970), guid(973)]]);
   });
 
   it('restores coordinator thinking steps even when there is no member thinking', () => {

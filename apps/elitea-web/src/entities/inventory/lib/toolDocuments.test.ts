@@ -67,7 +67,7 @@ describe('readEntity', () => {
     expect(readEntity({ id: 'a' })).toMatchObject({ type: '', layer: '', sourceToolkit: '', filePath: '' });
   });
 
-  it('reads a numeric id as text, because ids are compared as strings', () => {
+  it('reads the id as text', () => {
     expect(readEntity({ id: '00009010-0000-4000-8001-000000000000', name: false })).toMatchObject({ id: '00009010-0000-4000-8001-000000000000', name: 'false' });
   });
 

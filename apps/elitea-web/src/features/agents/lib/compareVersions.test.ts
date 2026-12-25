@@ -97,7 +97,7 @@ describe('matchDependencies', () => {
   it('pairs shared dependencies and leaves one side null for the unique ones', () => {
     const rows = matchDependencies(left, right);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ key: 'toolkit:1' });
+    expect(rows[0]).toMatchObject({ key: 'toolkit:00000001-0000-4000-8001-000000000000' });
     expect(rows[0]?.left?.name).toBe('jira');
     expect(rows[0]?.right?.name).toBe('jira');
     expect(rows[1]?.right).toBeNull();
@@ -106,7 +106,7 @@ describe('matchDependencies', () => {
 
   it('keys on entityType too — the same id under two types is two dependencies', () => {
     const rows = matchDependencies([{ id: '00000001-0000-4000-8001-000000000000', name: 'a', entityType: 'toolkit' }], [{ id: '00000001-0000-4000-8001-000000000000', name: 'b', entityType: 'skill' }]);
-    expect(rows.map((row) => row.key)).toEqual(['toolkit:1', 'skill:1']);
+    expect(rows.map((row) => row.key)).toEqual(['toolkit:00000001-0000-4000-8001-000000000000', 'skill:00000001-0000-4000-8001-000000000000']);
   });
 
   it('returns nothing when neither version attaches anything', () => {
@@ -121,7 +121,7 @@ describe('sortVersionsNewestFirst', () => {
       { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-03-01T00:00:00Z' },
       { id: '00000003-0000-4000-8001-000000000000', created_at: '2026-02-01T00:00:00Z' },
     ]);
-    expect(sorted.map((version) => version.id)).toEqual([2, 3, 1]);
+    expect(sorted.map((version) => version.id)).toEqual(['00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000']);
   });
 
   /** An unparseable date must not poison the comparator with NaN. */
@@ -138,6 +138,6 @@ describe('sortVersionsNewestFirst', () => {
   it('does not mutate the input', () => {
     const input = [{ id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z' }, { id: '00000002-0000-4000-8001-000000000000', created_at: '2026-03-01T00:00:00Z' }];
     sortVersionsNewestFirst(input);
-    expect(input.map((version) => version.id)).toEqual([1, 2]);
+    expect(input.map((version) => version.id)).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
   });
 });

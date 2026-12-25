@@ -86,7 +86,7 @@ describe('push worker: push', () => {
 
   it('opens no chat for a push that names its project by an old number', async () => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: '00000125-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
+    await push({ type: 'run_finished', notification_id: '00000125-0000-4000-8001-000000000000', project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', expect.objectContaining({ data: { url: SCOPE } }));
   });
 
@@ -128,7 +128,7 @@ describe('push worker: push', () => {
     await push({ title: 'Critical security signal', severity: 'critical', link: '/settings/notifications?notification=00000041-0000-4000-8001-000000000000' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Critical security signal', {
       body: 'Open your notifications to see it.',
-      tag: 'elitea-security-signal-41',
+      tag: 'elitea-security-signal-00000041-0000-4000-8001-000000000000',
       data: { url: `${SCOPE}settings/notifications?notification=00000041-0000-4000-8001-000000000000` },
     });
   });

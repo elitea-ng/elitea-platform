@@ -119,19 +119,19 @@ describe('ArchivedChatsPage', () => {
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
     await waitFor(() => expect(screen.queryByText('Old sprint retro')).not.toBeInTheDocument());
-    expect(unarchived).toEqual(['61']);
+    expect(unarchived).toEqual(['00000061-0000-4000-8001-000000000000']);
     expect(screen.getByText('Spike: socket.io removal')).toBeInTheDocument();
   });
 
   it('brings a Local work thread archived on the desktop back to its folder', async () => {
-    archiveLocalThread('61');
-    archiveLocalThread('99');
+    archiveLocalThread('00000061-0000-4000-8001-000000000000');
+    archiveLocalThread('00000099-0000-4000-8001-000000000000');
     const user = userEvent.setup();
     mount();
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
-    await waitFor(() => expect(unarchived).toEqual(['61']));
-    await waitFor(() => expect([...archivedThreadIds()]).toEqual(['99']));
+    await waitFor(() => expect(unarchived).toEqual(['00000061-0000-4000-8001-000000000000']));
+    await waitFor(() => expect([...archivedThreadIds()]).toEqual(['00000099-0000-4000-8001-000000000000']));
   });
 
   it('offers no Unarchive without the archive right (the server would answer 403)', async () => {
@@ -155,12 +155,12 @@ describe('ArchivedChatsPage', () => {
 
   it('keeps a Local work thread hidden when the unarchive fails', async () => {
     unarchiveStatus = 500;
-    archiveLocalThread('61');
+    archiveLocalThread('00000061-0000-4000-8001-000000000000');
     const user = userEvent.setup();
     mount();
     await screen.findByText('Old sprint retro');
     await user.click(within(rowOf('Old sprint retro')).getByTestId('archived-conversation-unarchive'));
     expect(await screen.findByText('Failed to unarchive the conversation')).toBeInTheDocument();
-    expect(archivedThreadIds().has('61')).toBe(true);
+    expect(archivedThreadIds().has('00000061-0000-4000-8001-000000000000')).toBe(true);
   });
 });

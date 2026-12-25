@@ -298,7 +298,7 @@ describe('buildStartBody', () => {
     expect(modelSettings?.['steps_limit']).toBeUndefined();
   });
 
-  it('encodes project_id as a number, which the route decodes into int64', () => {
+  it('sends project_id and participant_id as GUID text', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000007-0000-4000-8001-000000000000' });
     expect(body?.['project_id']).toBe('00000001-0000-4000-8001-000000000000');
     expect(body?.['participant_id']).toBe('00000007-0000-4000-8001-000000000000');
@@ -313,17 +313,14 @@ describe('buildStartBody', () => {
    * ordinary message and notified nobody. The server half has parsed
    * `user_ids` at the TOP level of the body since #977.
    */
-  it('carries the composer @mentions as top-level numeric user_ids', () => {
+  it('carries the composer @mentions as top-level user_ids', () => {
     const body = buildStartBody({
       ...commonBody,
-      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['11', '12'] },
+      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] },
       isApplicationTurn: true,
       participantId: '00000042-0000-4000-8001-000000000000',
     });
-    // NUMBERS: `parseMentionedUserIDs` unmarshals into []int64 and answers 400
-    // for a list of strings, so forwarding the composer's own spelling would
-    // have cost the whole turn rather than the mention.
-    expect(body?.['user_ids']).toEqual([11, 12]);
+    expect(body?.['user_ids']).toEqual(['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']);
     expect(body?.['is_mentioning_everyone']).toBeUndefined();
   });
 
@@ -332,7 +329,7 @@ describe('buildStartBody', () => {
       ...commonBody,
       payload: {
         question: 'hi', question_id: 'q-1',
-        isSendingToUser: true, userIds: ['11'], isMentioningEveryone: true,
+        isSendingToUser: true, userIds: ['00000011-0000-4000-8001-000000000000'], isMentioningEveryone: true,
       },
       isApplicationTurn: true,
       participantId: '00000042-0000-4000-8001-000000000000',
@@ -343,11 +340,11 @@ describe('buildStartBody', () => {
   it('drops an id that cannot name a user rather than failing the turn with it', () => {
     const body = buildStartBody({
       ...commonBody,
-      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['0', 'abc', '11', '11'] },
+      payload: { question: 'hi', question_id: 'q-1', isSendingToUser: true, userIds: ['0', 'abc', '11', '00000011-0000-4000-8001-000000000000', '00000011-0000-4000-8001-000000000000'] },
       isApplicationTurn: true,
       participantId: '00000042-0000-4000-8001-000000000000',
     });
-    expect(body?.['user_ids']).toEqual([11]);
+    expect(body?.['user_ids']).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
   it('emits no mention keys for an ordinary message', () => {

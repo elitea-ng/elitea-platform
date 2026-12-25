@@ -44,7 +44,7 @@ it('folds each of several steps, fetching only the one opened', async () => {
   let requests = 0;
   server.use(http.get('/api/v2/elitea_core/message_trace/prompt_lib/00000002-0000-4000-8001-000000000000/:id', ({ params }) => {
     requests++;
-    return HttpResponse.json({ id: Number(params['id']), message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: `output ${String(params['id'])}`, is_error: false });
+    return HttpResponse.json({ id: params['id'], message_group_id: '00005820-0000-4000-8001-000000000000', kind: 'tool_call', tool_output: `output ${String(params['id'])}`, is_error: false });
   }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   renderWithTheme(<QueryClientProvider client={client}><PersistedMessageTrace value={{ projectId: '00000002-0000-4000-8001-000000000000', conversationId: '00000543-0000-4000-8001-000000000000', messageGroupId: '00005820-0000-4000-8001-000000000000', failed: false, steps: [
@@ -55,7 +55,7 @@ it('folds each of several steps, fetching only the one opened', async () => {
   await user.click(screen.getByRole('button', { name: 'Execution details' }));
   expect(requests).toBe(0);
   await user.click(screen.getByRole('button', { name: 'second' }));
-  await waitFor(() => expect(screen.getByText('output 2')).toBeVisible());
+  await waitFor(() => expect(screen.getByText('output 00000002-0000-4000-8001-000000000000')).toBeVisible());
   expect(requests).toBe(1);
 });
 

@@ -34,7 +34,7 @@ describe('toPlusMenuItem', () => {
     });
   });
 
-  it('normalises numeric ids and preserves the row project', () => {
+  it('keeps the ids and preserves the row project', () => {
     const item = { label: 'Untitled', participantType: 'toolkit' as const, isPublic: false, data: { id: '00000099-0000-4000-8001-000000000000' } };
 
     expect(toPlusMenuItem(item, undefined)).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Untitled', participantType: 'toolkit' });

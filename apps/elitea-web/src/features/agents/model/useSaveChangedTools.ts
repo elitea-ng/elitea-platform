@@ -104,7 +104,7 @@ export function getChangedTools(
     const originalSelectedTools = selectedToolsOf(originalTool);
 
     if (selectedToolsChanged(currentSelectedTools, originalSelectedTools)) {
-      result.push({ index, toolId: idOrNone(currentTool.id), currentSelectedTools, originalSelectedTools, toolData: currentTool });
+      result.push({ index, toolId: idOrNone(currentTool.tool_id), currentSelectedTools, originalSelectedTools, toolData: currentTool });
     }
   });
   return result;

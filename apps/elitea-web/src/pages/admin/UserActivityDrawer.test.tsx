@@ -100,7 +100,7 @@ describe('Admin › Users › activity drawer', () => {
   it('names the user it was opened for', async () => {
     renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
 
-    expect(await screen.findByText('Ada (ID: 11)')).toBeInTheDocument();
+    expect(await screen.findByText('Ada (ID: 00000011…)')).toBeInTheDocument();
   });
 
   it('is a dialog named by its heading, and Close and Escape close it', async () => {
@@ -138,7 +138,7 @@ describe('Admin › Users › activity drawer', () => {
       <UserActivityDrawer user={{ ...person('00000007-0000-4000-8001-000000000000', 'Svc'), name: '' }} onClose={() => {}} />,
     );
 
-    expect(await screen.findByText('svc@example.com (ID: 7)')).toBeInTheDocument();
+    expect(await screen.findByText('svc@example.com (ID: 00000007…)')).toBeInTheDocument();
   });
 
   it('states what it covers, links to the docs, and names the searched fields', async () => {
@@ -160,7 +160,7 @@ describe('Admin › Users › activity drawer', () => {
 
   it('scopes EVERY audit query to that user', async () => {
     renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
-    await screen.findByText('Ada (ID: 11)');
+    await screen.findByText('Ada (ID: 00000011…)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
     // differently from the table below it is a lie about the same data.
@@ -179,7 +179,7 @@ describe('Admin › Users › activity drawer', () => {
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<UserActivityDrawer user={person('00000011-0000-4000-8001-000000000000', 'Ada')} onClose={() => {}} />);
-    await screen.findByText('Ada (ID: 11)');
+    await screen.findByText('Ada (ID: 00000011…)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
 
@@ -219,7 +219,7 @@ describe('Admin › Users › activity drawer', () => {
 
     const user = userEvent.setup();
     renderAdminRoute(<SwitchableDrawer />);
-    await screen.findByText('Ada (ID: 11)');
+    await screen.findByText('Ada (ID: 00000011…)');
 
     // Leave the first user on the Spans view.
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
@@ -231,7 +231,7 @@ describe('Admin › Users › activity drawer', () => {
     // the switch control is outside the accessibility tree while it is open.
     await user.click(screen.getByRole('button', { name: 'switch', hidden: true }));
 
-    expect(await screen.findByText('Bo (ID: 12)')).toBeInTheDocument();
+    expect(await screen.findByText('Bo (ID: 00000012…)')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Traces' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() =>
       expect(auditUrls().some((url) => url.includes('user_id=12'))).toBe(true),
@@ -266,7 +266,7 @@ describe('Admin › Users › activity drawer', () => {
     expect(link).toHaveTextContent(`Runs that called a model: ${firstDay!.runs_with_model_calls}`);
     const href = new URL(link.getAttribute('href')!, 'https://elitea.example');
     expect(href.pathname).toBe('/app/settings/analytics');
-    expect(href.searchParams.get('user_id')).toBe('11');
+    expect(href.searchParams.get('user_id')).toBe('00000011-0000-4000-8001-000000000000');
     expect(href.searchParams.get('date_from')).toBe(`${firstDay!.date}T00:00:00.000Z`);
     expect(href.searchParams.get('date_to')).toBe(`${firstDay!.date}T23:59:59.999Z`);
     expect(within(strip).getAllByTestId('user-activity-summary-day')).toHaveLength(
@@ -277,7 +277,7 @@ describe('Admin › Users › activity drawer', () => {
     // The summary is asked for this user over the drawer's own window.
     const summaryUrl = requestedUrls.find((url) => url.includes('/user_activity_summary/'));
     const query = new URL(summaryUrl!).searchParams;
-    expect(query.get('user_id')).toBe('11');
+    expect(query.get('user_id')).toBe('00000011-0000-4000-8001-000000000000');
     // Widened to whole UTC days, the unit the counts are in.
     expect(query.get('date_from')).toMatch(/T00:00:00\.000Z$/);
     expect(query.get('date_to')).toMatch(/T00:00:00\.000Z$/);

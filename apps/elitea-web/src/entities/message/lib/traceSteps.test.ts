@@ -130,7 +130,7 @@ describe('normaliseAssistantMessage with persisted trace steps', () => {
     const merged = withMemberThinkingSteps(stepsFor('00001121-0000-4000-8001-000000000000'), {
       steps: [coordinatorThinking, ROWS[2], coordinatorThinking],
     });
-    expect(merged?.thinkingSteps.map((s) => s.trace_step_id)).toEqual([13, 99]);
+    expect(merged?.thinkingSteps.map((s) => s.trace_step_id)).toEqual(['00000013-0000-4000-8001-000000000000', '00000099-0000-4000-8001-000000000000']);
 
     const message = normaliseAssistantMessage(group({}), [], undefined, merged);
     const erroredTool = (message.toolActions ?? []).find((action) => action.traceStepId === 12);

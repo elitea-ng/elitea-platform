@@ -50,8 +50,8 @@ describe('a team thread is created with its lead', () => {
 
   it('writes the lead in a thread it creates or completes, never on a later send', () => {
     const created = { lead: true, conversationId: '', applicationId: '00000006-0000-4000-8001-000000000000' };
-    expect(teamLeadOf(created, [reviewer, coder])).toBe(88);
-    expect(teamLeadOf({ ...created, conversationId: '00000077-0000-4000-8001-000000000000', completeSetup: true }, [reviewer, coder])).toBe(88);
+    expect(teamLeadOf(created, [reviewer, coder])).toBe('00000088-0000-4000-8001-000000000000');
+    expect(teamLeadOf({ ...created, conversationId: '00000077-0000-4000-8001-000000000000', completeSetup: true }, [reviewer, coder])).toBe('00000088-0000-4000-8001-000000000000');
     expect(teamLeadOf({ ...created, conversationId: '00000077-0000-4000-8001-000000000000' }, [reviewer, coder])).toBeUndefined();
     expect(teamLeadOf({ ...created, lead: false }, [reviewer, coder])).toBeUndefined();
     // One agent answers anyway; an add that did not answer the composer's agent first names no lead.

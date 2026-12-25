@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 describe('model selection with the Main catalogue wire shape', () => {
-  it('retains the fresh-chat default when the catalogue project identity is numeric', async () => {
+  it('retains the fresh-chat default when the catalogue names the project', async () => {
     server.use(http.get(`${BASE}/configurations/models/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({
       items: [{ name: 'E2E-MOCK-MODEL', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
       default_model_name: 'E2E-MOCK-MODEL',
@@ -43,7 +43,7 @@ describe('model selection with the Main catalogue wire shape', () => {
     await waitFor(() => expect(result.current.selectedLlmModel?.name).toBe('E2E-MOCK-MODEL'));
   });
 
-  it('refuses a same-named model from a different numeric project', async () => {
+  it('refuses a same-named model from a different project', async () => {
     server.use(http.get(`${BASE}/configurations/models/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({
       items: [{ name: 'E2E-MOCK-MODEL', project_id: '00000001-0000-4000-8001-000000000000', default: true }],
     })));

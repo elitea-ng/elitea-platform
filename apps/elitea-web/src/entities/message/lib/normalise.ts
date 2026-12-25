@@ -1,6 +1,7 @@
 import { sameId } from '@elitea/client-core/ids';
 import { ChatParticipantType } from '@/shared/lib/chat';
 import { ROLES } from '@/shared/lib/enums';
+import { shortId } from '@/shared/ui/IdText';
 
 import type { AssistantMessage, UserMessage } from '../model/types';
 import { buildAuthorizationActions } from './authorizationActions';
@@ -95,7 +96,7 @@ function getMessageAuthorName(user: MessageAuthorWire | undefined, statesAnAutho
   if (!user) return statesAnAuthor ? 'User No Longer Available' : '';
   if (user.meta?.user_name) return user.meta.user_name;
   if (user.entity_meta?.email) return user.entity_meta.email;
-  if (user.entity_meta?.id) return `User ${user.entity_meta.id}`;
+  if (user.entity_meta?.id) return `User ${shortId(user.entity_meta.id)}`;
   return 'User No Longer Available';
 }
 

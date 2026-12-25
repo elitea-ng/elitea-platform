@@ -1,3 +1,4 @@
+import { guid } from '@/test/guid';
 import { describe, expect, it } from 'vitest';
 
 import { convertTime, isParticipant, normaliseAssistantMessage, normaliseUserMessage } from './normalise';
@@ -136,7 +137,7 @@ describe('normaliseUserMessage', () => {
   it.each([
     { desc: 'user_name present', user: { id: 'u1', meta: { user_name: 'Alice' } }, expected: 'Alice' },
     { desc: 'no user_name, falls back to entity_meta.email', user: { id: 'u1', entity_meta: { email: 'a@x.com' } }, expected: 'a@x.com' },
-    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }, expected: 'User 42' },
+    { desc: 'no name/email, falls back to entity_meta.id', user: { id: 'u1', entity_meta: { id: '00000042-0000-4000-8001-000000000000' } }, expected: 'User 00000042…' },
     { desc: 'user has nothing usable', user: { id: 'u1' }, expected: 'User No Longer Available' },
     { desc: 'user not found at all', user: undefined, expected: 'User No Longer Available' },
   ])('resolves the author name: $desc', ({ user, expected }) => {
@@ -272,9 +273,10 @@ describe('normaliseAssistantMessage', () => {
     expect('isLoading' in result).toBe(false);
   });
 
-  it('sorts message_items by numeric id ascending, unlike the unsorted user path', () => {
-    const group: MessageGroupWire = { ...baseGroup, message_items: [{ id: '00000003-0000-4000-8001-000000000000' }, { id: '00000001-0000-4000-8001-000000000000' }, { id: '00000002-0000-4000-8001-000000000000' }] };
-    expect(normaliseAssistantMessage(group, [], undefined).messageItems).toEqual([{ id: '00000001-0000-4000-8001-000000000000' }, { id: '00000002-0000-4000-8001-000000000000' }, { id: '00000003-0000-4000-8001-000000000000' }]);
+  it('sorts message_items by order_index, never by id, unlike the unsorted user path', () => {
+    const items = [guid(1), guid(3), guid(2)].map((id, index) => ({ id, order_index: 2 - index }));
+    const group: MessageGroupWire = { ...baseGroup, message_items: items };
+    expect(normaliseAssistantMessage(group, [], undefined).messageItems?.map((item) => (item as { id: string }).id)).toEqual([guid(2), guid(3), guid(1)]);
   });
 
   it('resolves questionId to the sibling question row uuid (matching that row\'s own converted id)', () => {
@@ -284,7 +286,7 @@ describe('normaliseAssistantMessage', () => {
     expect(result.questionId).toBe('q-uuid');
   });
 
-  it('falls back to the stringified numeric id when the sibling question row has no uuid', () => {
+  it('falls back to the row id when the sibling question row has no uuid', () => {
     const question: MessageGroupWire = { id: '00000010-0000-4000-8001-000000000000', uuid: '', content: 'q', created_at: '2026-01-01 12:00:00' };
     const answer: MessageGroupWire = { ...baseGroup, reply_to_id: '00000010-0000-4000-8001-000000000000' };
     expect(normaliseAssistantMessage(answer, [question, answer], undefined).questionId).toBe('00000010-0000-4000-8001-000000000000');

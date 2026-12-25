@@ -23,7 +23,7 @@ import { guid } from '@/test/guid';
 
 const identity = {
   revision: 1 as const,
-  actor_id: "1",
+  actor_id: guid(1),
   project_id: '00000001-0000-4000-8001-000000000000',
   application_id: '00000009-0000-4000-8001-000000000000',
   application_version_id: '00000012-0000-4000-8001-000000000000',
@@ -390,7 +390,7 @@ describe("editor Test receipt History", () => {
   it.each([
     { application_version_id: '00000013-0000-4000-8001-000000000000' },
     { project_id: '00000002-0000-4000-8001-000000000000' },
-    { actor_id: "999" },
+    { actor_id: guid(999) },
   ])(
     "rejects changed Test scope %j instead of rendering its durable runs",
     async (changed) => {

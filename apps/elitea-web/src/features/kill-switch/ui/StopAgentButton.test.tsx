@@ -89,7 +89,7 @@ describe('StopAgentButton', () => {
 
     await user.click(screen.getByRole('button', { name: 'Resume agent' }));
     await waitFor(() => {
-      expect(resumes).toEqual(['3:resume']);
+      expect(resumes).toEqual(['00000003-0000-4000-8001-000000000000:resume']);
     });
     expect(await screen.findByTestId('stop-agent-button')).toBeInTheDocument();
   });

@@ -46,7 +46,7 @@ describe('filterTagsByQuery', () => {
   const tags = [tag('00000001-0000-4000-8001-000000000000', 'Python'), tag('00000002-0000-4000-8001-000000000000', 'python-lib'), tag('00000003-0000-4000-8001-000000000000', 'Go')];
 
   it('matches case-insensitive substrings', () => {
-    expect(filterTagsByQuery(tags, 'PY').map((t) => t.id)).toEqual([1, 2]);
+    expect(filterTagsByQuery(tags, 'PY').map((t) => t.id)).toEqual(['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000']);
   });
 
   it('returns every tag for a blank query', () => {
@@ -64,6 +64,6 @@ describe('tagLabel', () => {
   });
 
   it('falls back to #id when the name is blank', () => {
-    expect(tagLabel(tag('00000007-0000-4000-8001-000000000000', '   '))).toBe('#7');
+    expect(tagLabel(tag('00000007-0000-4000-8001-000000000000', '   '))).toBe('#00000007…');
   });
 });

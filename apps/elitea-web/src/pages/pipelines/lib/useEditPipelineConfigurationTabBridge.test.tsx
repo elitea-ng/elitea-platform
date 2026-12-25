@@ -20,7 +20,7 @@ const VERSION = {
   variables: [{ name: 'x', value: '1' }],
   tools: [{ type: 'toolkit', name: 'github' }],
   llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
-  meta: { icon_meta: { id: 9 }, internal_tools: ['attachments'] },
+  meta: { icon_meta: { id: '00000009-0000-4000-8001-000000000000' }, internal_tools: ['attachments'] },
 } as unknown as ApplicationVersionDetail;
 
 const ATTACHED: readonly unknown[] = [{ type: 'toolkit', name: 'github' }];

@@ -106,7 +106,7 @@ describe('AdminRetention - policies', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Maximum (days): LLM gateway request log')).toHaveValue('92');
     const overrides = screen.getByRole('table', { name: 'Project overrides' });
-    expect(within(overrides).getByText('00000004-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(within(overrides).getByText('00000004…')).toBeInTheDocument();
     expect(within(overrides).getByText('30')).toBeInTheDocument();
   });
 
@@ -200,7 +200,7 @@ describe('AdminRetention - legal holds', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('combobox'));
     await user.click(await screen.findByRole('option', { name: 'User' }));
-    await user.type(within(dialog).getByLabelText('User id'), '42');
+    await user.type(within(dialog).getByLabelText('User id'), '00000042-0000-4000-8001-000000000000');
     await user.type(within(dialog).getByLabelText('Reason'), 'matter 8');
     await user.click(within(dialog).getByRole('button', { name: 'Place hold' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
@@ -213,7 +213,7 @@ describe('AdminRetention - legal holds', () => {
     renderAdminRoute(<AdminRetention />);
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
     const row = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
-    expect(within(row).getByText('User 42')).toBeInTheDocument();
+    expect(within(row).getByText('User 00000042…')).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Release' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/resumes on the next retention sweep/)).toBeInTheDocument();

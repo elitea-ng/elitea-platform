@@ -125,8 +125,8 @@ describe('Admin › Users › Bulk invite', () => {
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]).toEqual({
-      users: [11],
-      projects: [7, 8],
+      users: ['00000011-0000-4000-8001-000000000000'],
+      projects: ['00000007-0000-4000-8001-000000000000', '00000008-0000-4000-8001-000000000000'],
       role: 'editor',
       reason_code: 'incident',
       reason: 'ticket 42',

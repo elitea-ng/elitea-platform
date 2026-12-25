@@ -3,6 +3,7 @@
  * its address. How an address becomes an open chat (an older link, a number, a
  * link of another project) is `routes/__tests__/chatAddress.test.tsx`.
  */
+import { guid } from '@/test/guid';
 import type { ReactNode } from 'react';
 
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
@@ -46,13 +47,11 @@ describe('findActiveParticipantById', () => {
     expect(findActiveParticipantById(participants, '26')).toEqual(participants[2]);
   });
 
-  it.each([
-    { rowId: 135, storedId: '00000135-0000-4000-8001-000000000000' },
-    { rowId: '00000135-0000-4000-8001-000000000000', storedId: '00000135-0000-4000-8001-000000000000' },
-  ])('restores the selected pipeline across id spellings: $rowId/$storedId', ({ rowId, storedId }) => {
-    const roster = [{ id: rowId, entity_name: 'application' }, { id: '00000136-0000-4000-8001-000000000000', entity_name: 'application' }];
-    expect(findActiveParticipantById(roster, storedId)).toBe(roster[0]);
-    expect(findActiveParticipantById(roster, '137')).toBeUndefined();
+  it('restores the selected pipeline, and a row with an old number for an id is no match', () => {
+    const roster = [{ id: 135, entity_name: 'application' }, { id: guid(135), entity_name: 'application' }];
+    expect(findActiveParticipantById(roster, guid(135))).toBe(roster[1]);
+    expect(findActiveParticipantById(roster, '135')).toBeUndefined();
+    expect(findActiveParticipantById(roster, guid(137))).toBeUndefined();
   });
 
   it('does not restore a toolkit across id spellings', () => {

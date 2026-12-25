@@ -101,16 +101,16 @@ describe('the notification routes editor', () => {
   it('lists the routes and offers no delete for the default route', async () => {
     serveRoutes([DEFAULT, AUDITORS]);
     await openRoutes();
-    expect(screen.getByTestId('security-route-row-1')).toHaveTextContent('Default security route');
-    expect(screen.getByTestId('security-route-row-1')).toHaveTextContent('Holders of security.signals.view');
-    expect(screen.queryByTestId('security-route-delete-1')).toBeNull();
+    expect(screen.getByTestId(`security-route-row-${DEFAULT.id}`)).toHaveTextContent('Default security route');
+    expect(screen.getByTestId(`security-route-row-${DEFAULT.id}`)).toHaveTextContent('Holders of security.signals.view');
+    expect(screen.queryByTestId(`security-route-delete-${DEFAULT.id}`)).toBeNull();
     expect(screen.getByTestId('security-route-delete-00000007-0000-4000-8001-000000000000')).toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('refuses a change to the default route that would leave a floor type unrouted, and sends nothing', async () => {
     const sent = serveRoutes([DEFAULT]);
     await openRoutes();
-    fireEvent.click(screen.getByTestId('security-route-edit-1'));
+    fireEvent.click(screen.getByTestId(`security-route-edit-${DEFAULT.id}`));
     const dialog = await screen.findByTestId('security-route-form');
     expect(within(dialog).getByTestId('security-route-default-note')).toBeInTheDocument();
     const save = confirmOf(dialog, 'Save route');
@@ -134,7 +134,7 @@ describe('the notification routes editor', () => {
   it('accepts widening the default route without a warning', async () => {
     const sent = serveRoutes([DEFAULT]);
     await openRoutes();
-    fireEvent.click(screen.getByTestId('security-route-edit-1'));
+    fireEvent.click(screen.getByTestId(`security-route-edit-${DEFAULT.id}`));
     const dialog = await screen.findByTestId('security-route-form');
     change('security-route-severity', 'medium');
     fireEvent.click(screen.getByTestId('security-route-channel-web-push'));
@@ -208,7 +208,7 @@ describe('the notification routes editor', () => {
     serveRoutes([DEFAULT, AUDITORS]);
     const routes = await openRoutes();
     expect(within(routes).queryByTestId('security-route-new')).toBeNull();
-    expect(within(routes).queryByTestId('security-route-edit-1')).toBeNull();
+    expect(within(routes).queryByTestId(`security-route-edit-${DEFAULT.id}`)).toBeNull();
     expect(within(routes).queryByTestId('security-route-delete-00000007-0000-4000-8001-000000000000')).toBeNull();
   }, testTimeout(30_000));
 

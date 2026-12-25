@@ -485,7 +485,7 @@ describe('AgentVersionControls — delete version', () => {
     // `replacement_version_id` on the SAME call — not the old
     // batch-replace-then-delete pair, which repointed the wrong rows.
     expect(requests[0]?.path).toContain('/00000009-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000');
-    expect(requests[0]?.search).toContain('replacement_version_id=1');
+    expect(requests[0]?.search).toContain('replacement_version_id=00000001-0000-4000-8001-000000000000');
     await waitFor(() => expect(onVersionDeleted).toHaveBeenCalledTimes(1));
   });
 

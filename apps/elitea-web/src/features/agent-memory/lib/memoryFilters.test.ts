@@ -27,7 +27,7 @@ describe('filtersToParams', () => {
     });
   });
 
-  it('drops a person id that is not a positive integer', () => {
+  it('drops a person id that is no GUID', () => {
     expect(filtersToParams({ ...EMPTY_MEMORY_FILTERS, personId: '0' }, 0)).toEqual({ limit: 50 });
     expect(filtersToParams({ ...EMPTY_MEMORY_FILTERS, personId: 'x' }, 0)).toEqual({ limit: 50 });
   });

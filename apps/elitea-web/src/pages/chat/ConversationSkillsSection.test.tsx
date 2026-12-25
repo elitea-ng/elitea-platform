@@ -36,7 +36,7 @@ function pin(id: string, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
-    skill_id: id.replace(/^00000/, '00001'),
+    skill_id: skillGuid(Number(id.slice(0, 8)) + 100),
     name,
     description: '',
     trust: { state: 'trusted' },
@@ -132,11 +132,11 @@ describe('ConversationSkillsSection', () => {
     const section = await screen.findByTestId('conversation-skills');
     expect(await within(section).findByText('Triage')).toBeInTheDocument();
     expect(within(section).getByText('Skills (3)')).toBeInTheDocument();
-    expect(within(section).getByTestId('conversation-skill-pinned-by-1')).toHaveTextContent('Pinned by you');
-    expect(within(section).getByTestId('conversation-skill-pinned-by-2')).toHaveTextContent('Pinned by Alex');
-    expect(within(section).getByTestId('conversation-skill-untrusted-2')).toHaveTextContent('Untrusted');
-    expect(within(section).getByTestId('conversation-skill-untrusted-3')).toBeInTheDocument();
-    expect(within(section).queryByTestId('conversation-skill-untrusted-1')).not.toBeInTheDocument();
+    expect(within(section).getByTestId('conversation-skill-pinned-by-00000001-0000-4000-8001-000000000000')).toHaveTextContent('Pinned by you');
+    expect(within(section).getByTestId('conversation-skill-pinned-by-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Pinned by Alex');
+    expect(within(section).getByTestId('conversation-skill-untrusted-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Untrusted');
+    expect(within(section).getByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(within(section).queryByTestId('conversation-skill-untrusted-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(within(section).getByText('Marketplace v1.2')).toBeInTheDocument();
   });
 
@@ -153,12 +153,12 @@ describe('ConversationSkillsSection', () => {
     mount();
 
     const section = await screen.findByTestId('conversation-skills');
-    await user.hover(await within(section).findByTestId('conversation-skill-untrusted-3'));
+    await user.hover(await within(section).findByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('A Marketplace listing always runs untrusted in a chat, your own listing too.');
-    await user.unhover(within(section).getByTestId('conversation-skill-untrusted-3'));
+    await user.unhover(within(section).getByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000'));
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 
-    await user.hover(within(section).getByTestId('conversation-skill-untrusted-2'));
+    await user.hover(within(section).getByTestId('conversation-skill-untrusted-00000002-0000-4000-8001-000000000000'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Written in another project.');
   });
 
@@ -166,8 +166,8 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage'), pin('00000002-0000-4000-8001-000000000000', 'Hidden', { available: false })]);
     mount();
-    expect(await screen.findByTestId('conversation-skill-unavailable-2')).toHaveTextContent('Not applied for you');
-    expect(screen.queryByTestId('conversation-skill-unavailable-1')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('conversation-skill-unavailable-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Not applied for you');
+    expect(screen.queryByTestId('conversation-skill-unavailable-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('shows no section for a conversation that is not saved yet', () => {
@@ -208,7 +208,7 @@ describe('ConversationSkillsSection', () => {
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Remove Triage from this conversation' }));
-    await waitFor(() => expect(backend.deleted).toEqual(['1']));
+    await waitFor(() => expect(backend.deleted).toEqual(['00000001-0000-4000-8001-000000000000']));
     expect(await screen.findByText('Skills (1)')).toBeInTheDocument();
     expect(screen.queryByText('Triage')).not.toBeInTheDocument();
   });
@@ -244,7 +244,7 @@ describe('ConversationSkillsSection', () => {
     mount({ readOnly: true });
     await screen.findByText('Triage');
     expect(screen.queryByTestId('conversation-skills-add')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('conversation-skill-remove-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('conversation-skill-remove-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   // ADR-0050 amendment 3, decision 3: the conversation's "Let the model use project skills", on by default.

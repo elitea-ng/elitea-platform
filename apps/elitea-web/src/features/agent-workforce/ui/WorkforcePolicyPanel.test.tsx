@@ -181,7 +181,7 @@ describe('WorkforcePolicyPanel', () => {
     const record = mock(policy(), [action({ can_undo: false })]);
     renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-action-keep-00000012-0000-4000-8001-000000000000'));
-    await waitFor(() => expect(record.decided).toContain('12:keep'));
+    await waitFor(() => expect(record.decided).toContain('00000012-0000-4000-8001-000000000000:keep'));
     expect(screen.queryByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
@@ -199,7 +199,7 @@ describe('WorkforcePolicyPanel', () => {
     const record = mock(policy(), [action(), action({ id: '00000013-0000-4000-8001-000000000000', kind: 'auto_dismiss', rule: 'unused', stage: 'retire', status: 'pending', can_undo: false, can_object: true })]);
     renderWithQueryAndTheme(<WorkforcePolicyPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     await userEvent.click(await screen.findByTestId('agent-workforce-action-undo-00000012-0000-4000-8001-000000000000'));
-    await waitFor(() => expect(record.decided).toContain('12:undo'));
+    await waitFor(() => expect(record.decided).toContain('00000012-0000-4000-8001-000000000000:undo'));
     expect(screen.queryByTestId('agent-workforce-action-object-00000012-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-workforce-action-keep-00000013-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId('agent-workforce-action-object-00000013-0000-4000-8001-000000000000'));

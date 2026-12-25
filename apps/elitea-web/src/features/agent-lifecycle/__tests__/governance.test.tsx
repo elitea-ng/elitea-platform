@@ -195,7 +195,7 @@ describe('Publish of a governed agent', () => {
     await user.click(screen.getByTestId('request-publish-submit'));
 
     expect(await screen.findByTestId('request-publish-outcome')).toHaveTextContent(
-      'Change request #41 is Submitted. It needs 1 approval(s)',
+      'Change request #00000041… is Submitted. It needs 1 approval(s)',
     );
     expect(calls[0]?.body).toEqual({
       kind: 'release',

@@ -110,7 +110,7 @@ describe('API-168 readNotification (no baseline UI call site — implemented for
     setup();
     const { sink } = capture();
     server.use(
-      http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/42`, async ({ request }) => {
+      http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         sink.push({ method: request.method, url: request.url, body: await request.text() });
         return HttpResponse.json({});
       }),
@@ -126,7 +126,7 @@ describe('API-169 deleteNotification (no baseline UI call site — implemented f
     setup();
     const { sink } = capture();
     server.use(
-      http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/42`, ({ request }) => {
+      http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, ({ request }) => {
         sink.push({ method: request.method, url: request.url, body: null });
         return HttpResponse.json({});
       }),

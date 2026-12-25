@@ -32,16 +32,16 @@ const humanDimension = { name: 'Tone', scale_type: 'ordinal', scale_min: 1, scal
 
 function run(overrides: Record<string, unknown> = {}) {
   return {
-    id: '9',
-    dataset_id: '5',
+    id: '00000009-0000-4000-8001-000000000000',
+    dataset_id: '00000005-0000-4000-8001-000000000000',
     status: 'finished',
     execution_mode: 'predict_blocking',
     progress: { done: 1, total: 1 },
     headline_score: null,
     snapshot: {
-      cases: [{ id: '11', order_index: 0 }],
-      dimensions: { '7': humanDimension },
-      bindings: [{ dimension_id: '7', engine: 'human', weight: 1, target_operator: '', order_index: 0 }],
+      cases: [{ id: '00000011-0000-4000-8001-000000000000', order_index: 0 }],
+      dimensions: { '00000007-0000-4000-8001-000000000000': humanDimension },
+      bindings: [{ dimension_id: '00000007-0000-4000-8001-000000000000', engine: 'human', weight: 1, target_operator: '', order_index: 0 }],
     },
     ...overrides,
   };
@@ -49,10 +49,10 @@ function run(overrides: Record<string, unknown> = {}) {
 
 function pendingResult() {
   return {
-    id: '1',
-    run_id: '9',
-    dataset_case_id: '11',
-    dimension_id: '7',
+    id: '00000001-0000-4000-8001-000000000000',
+    run_id: '00000009-0000-4000-8001-000000000000',
+    dataset_case_id: '00000011-0000-4000-8001-000000000000',
+    dimension_id: '00000007-0000-4000-8001-000000000000',
     status: 'pending_human',
     native_score: null,
     normalized_score: null,
@@ -105,7 +105,7 @@ describe('human scores on the scorecard', () => {
         sent = await request.json();
         return HttpResponse.json(
           {
-            human_score: { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000003-0000-4000-8001-000000000000' },
+            human_score: { id: '00000001-0000-4000-8001-000000000000', run_id: '00000009-0000-4000-8001-000000000000', dataset_case_id: '00000011-0000-4000-8001-000000000000', dimension_id: '00000007-0000-4000-8001-000000000000', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000003-0000-4000-8001-000000000000' },
             result: { ...pendingResult(), status: 'ok', native_score: 4, normalized_score: 75 },
             headline_score: 75,
           },
@@ -115,17 +115,17 @@ describe('human scores on the scorecard', () => {
     );
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
-    const row = await screen.findByTestId('scorecard-result-1');
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
+    const row = await screen.findByTestId('scorecard-result-00000001-0000-4000-8001-000000000000');
     expect(row).toHaveTextContent('Waiting for a human score');
     // Not a zero: a pending result has no score yet.
     expect(row).not.toHaveTextContent('0 / 100');
 
     await userEvent.type(screen.getByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '4');
-    await userEvent.type(screen.getByTestId('human-score-note-11-7'), 'warm');
-    await userEvent.click(screen.getByTestId('human-score-save-11-7'));
+    await userEvent.type(screen.getByTestId('human-score-note-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), 'warm');
+    await userEvent.click(screen.getByTestId('human-score-save-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'));
 
-    await waitFor(() => expect(sent).toEqual({ dataset_case_id: '11', dimension_id: '7', score: 4, note: 'warm' }));
+    await waitFor(() => expect(sent).toEqual({ dataset_case_id: '00000011-0000-4000-8001-000000000000', dimension_id: '00000007-0000-4000-8001-000000000000', score: 4, note: 'warm' }));
   });
 
   it('refuses a score outside the dimension scale before sending it', async () => {
@@ -140,11 +140,11 @@ describe('human scores on the scorecard', () => {
     );
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
     await userEvent.type(await screen.findByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '9');
 
-    expect(screen.getByTestId('human-score-11-7')).toHaveTextContent('Score between 1 and 5.');
-    expect(screen.getByTestId('human-score-save-11-7')).toBeDisabled();
+    expect(screen.getByTestId('human-score-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).toHaveTextContent('Score between 1 and 5.');
+    expect(screen.getByTestId('human-score-save-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).toBeDisabled();
     expect(posted).toBe(false);
   });
 
@@ -153,17 +153,17 @@ describe('human scores on the scorecard', () => {
     mockReads({
       results: [{ ...pendingResult(), status: 'ok', native_score: 4, normalized_score: 75, verdict: { score: 4, scored_by: 'human' } }],
       scores: [
-        { id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 3, normalized_score: 50, note: 'first', reviewer_id: '00000003-0000-4000-8001-000000000000' },
-        { id: '2', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000004-0000-4000-8001-000000000000' },
+        { id: '00000001-0000-4000-8001-000000000000', run_id: '00000009-0000-4000-8001-000000000000', dataset_case_id: '00000011-0000-4000-8001-000000000000', dimension_id: '00000007-0000-4000-8001-000000000000', native_score: 3, normalized_score: 50, note: 'first', reviewer_id: '00000003-0000-4000-8001-000000000000' },
+        { id: '00000002-0000-4000-8001-000000000000', run_id: '00000009-0000-4000-8001-000000000000', dataset_case_id: '00000011-0000-4000-8001-000000000000', dimension_id: '00000007-0000-4000-8001-000000000000', native_score: 4, normalized_score: 75, note: 'warm', reviewer_id: '00000004-0000-4000-8001-000000000000' },
       ],
     });
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
 
     // The newest score is the one in force.
-    expect(await screen.findByTestId('human-score-latest')).toHaveTextContent('Scored 4 by reviewer 4: warm');
-    expect(screen.getByTestId('human-score-save-11-7')).toHaveTextContent('Re-score');
+    expect(await screen.findByTestId('human-score-latest')).toHaveTextContent('Scored 4 by reviewer 00000004…: warm');
+    expect(screen.getByTestId('human-score-save-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).toHaveTextContent('Re-score');
   });
 
   it('says a human-scored result is scored even without the right to read the score history', async () => {
@@ -173,20 +173,20 @@ describe('human scores on the scorecard', () => {
     });
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
 
     expect(await screen.findByTestId('human-score-latest')).toHaveTextContent('Scored by a reviewer.');
-    expect(screen.getByTestId('human-score-11-7')).not.toHaveTextContent('Waiting');
+    expect(screen.getByTestId('human-score-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).not.toHaveTextContent('Waiting');
   });
 
   it('shows the score but no control to someone who may only read', async () => {
     mockPermissions(READ);
     mockReads({
-      scores: [{ id: '1', run_id: '9', dataset_case_id: '11', dimension_id: '7', native_score: 4, normalized_score: 75, note: '', reviewer_id: '00000003-0000-4000-8001-000000000000' }],
+      scores: [{ id: '00000001-0000-4000-8001-000000000000', run_id: '00000009-0000-4000-8001-000000000000', dataset_case_id: '00000011-0000-4000-8001-000000000000', dimension_id: '00000007-0000-4000-8001-000000000000', native_score: 4, normalized_score: 75, note: '', reviewer_id: '00000003-0000-4000-8001-000000000000' }],
     });
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
 
     expect(await screen.findByTestId('human-score-latest')).toBeInTheDocument();
     expect(screen.queryByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).not.toBeInTheDocument();
@@ -202,9 +202,9 @@ describe('human scores on the scorecard', () => {
     );
     renderView();
 
-    await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
+    await userEvent.click(await screen.findByTestId('evaluation-run-open-00000009-0000-4000-8001-000000000000'));
     await userEvent.type(await screen.findByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '3');
-    await userEvent.click(screen.getByTestId('human-score-save-11-7'));
+    await userEvent.click(screen.getByTestId('human-score-save-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'));
 
     expect(await screen.findByText('that result was scored by the judge, not by a human')).toBeInTheDocument();
   });
@@ -228,7 +228,7 @@ describe('run limits', () => {
     server.use(
       http.post(`${BASE}/elitea_core/eval_suites/prompt_lib/:projectId`, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ ...suite, ...(sent as object), id: '5' }, { status: 201 });
+        return HttpResponse.json({ ...suite, ...(sent as object), id: '00000005-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderView();
@@ -293,7 +293,7 @@ describe('run limits', () => {
     server.use(
       http.get(`${BASE}/elitea_core/eval_datasets/prompt_lib/:projectId`, () =>
         HttpResponse.json({
-          rows: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
+          rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
           total: 1,
         }),
       ),
@@ -328,7 +328,7 @@ describe('run limits', () => {
     await userEvent.click(screen.getByTestId('run-start'));
 
     await waitFor(() =>
-      expect(sent).toMatchObject({ dataset_id: '5', dimension_ids: ['00000003-0000-4000-8001-000000000000'], suite_id: '00000004-0000-4000-8001-000000000000' }),
+      expect(sent).toMatchObject({ dataset_id: '00000005-0000-4000-8001-000000000000', dimension_ids: ['00000003-0000-4000-8001-000000000000'], suite_id: '00000004-0000-4000-8001-000000000000' }),
     );
   });
 
@@ -342,7 +342,7 @@ describe('run limits', () => {
       ),
       http.get(`${BASE}/elitea_core/eval_datasets/prompt_lib/:projectId`, () =>
         HttpResponse.json({
-          rows: [{ id: '5', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
+          rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Support', description: '', application_id: null, is_shared: false, case_count: 2, active_case_count: 2 }],
           total: 1,
         }),
       ),
@@ -396,6 +396,6 @@ describe('run limits', () => {
     mockReads({ runs: [run({ status: 'errored', limit_reached: 'tokens', error: 'the run stopped' })] });
     renderView();
 
-    expect(await screen.findByTestId('evaluation-run-limit-9')).toHaveTextContent('Run token limit reached');
+    expect(await screen.findByTestId('evaluation-run-limit-00000009-0000-4000-8001-000000000000')).toHaveTextContent('Run token limit reached');
   });
 });

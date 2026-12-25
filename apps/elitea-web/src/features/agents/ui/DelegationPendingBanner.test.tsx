@@ -32,7 +32,7 @@ describe('DelegationPendingBanner', () => {
     render(<DelegationPendingBanner grants={[grant({ id: '00000001-0000-4000-8001-000000000000', legacy: true }), grant({ id: '00000002-0000-4000-8001-000000000000', legacy: true, callee_application_id: '00000032-0000-4000-8001-000000000000' })]} />);
     const banner = screen.getByTestId('delegation-pending-banner');
     expect(banner).toHaveTextContent('2 delegations from before this release await review');
-    expect(banner).toHaveAttribute('data-legacy', '00000002-0000-4000-8001-000000000000');
+    expect(banner).toHaveAttribute('data-legacy', '2');
   });
 
   it('counts a mix of pending grants without calling them all legacy', () => {

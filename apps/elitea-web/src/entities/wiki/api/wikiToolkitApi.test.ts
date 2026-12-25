@@ -44,11 +44,11 @@ describe('fetchWikiToolkit', () => {
   });
 
   it('FOLLOWS code_toolkit, because that is where the repository actually lives', async () => {
-    // The wiki toolkit names an integer; the github toolkit holds the repo.
+    // The wiki toolkit names a toolkit id; the github toolkit holds the repo.
     // Not following it filters the wiki list against the wrong repository,
     // which renders as "you have no wikis" rather than as an error.
     const seen = serveToolkits({
-      '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: { code_toolkit: 9, llm_model: 'gpt-5' } },
+      '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', type: 'wikis', settings: { code_toolkit: '00000009-0000-4000-8001-000000000000', llm_model: 'gpt-5' } },
       '00000009-0000-4000-8001-000000000000': { id: '00000009-0000-4000-8001-000000000000', type: 'github', settings: { repository: 'acme/service', branch: 'main' } },
     });
 
@@ -57,7 +57,7 @@ describe('fetchWikiToolkit', () => {
     expect(context.identity?.repository).toBe('acme/service');
     // The WIKI toolkit's settings are what comes back, not the code toolkit's:
     // llm_model and max_tokens belong to the wiki and drive every invocation.
-    expect(context.settings).toMatchObject({ code_toolkit: 9, llm_model: 'gpt-5' });
+    expect(context.settings).toMatchObject({ code_toolkit: '00000009-0000-4000-8001-000000000000', llm_model: 'gpt-5' });
   });
 
   it('falls back to the wiki toolkit when the reference cannot be followed', async () => {
@@ -146,7 +146,7 @@ describe('listWikiToolkits', () => {
     server.use(
       http.get(LIST_ROUTE, () => HttpResponse.json({ rows: [{ id: '00000042-0000-4000-8001-000000000000', type: 'wikis' }] })),
     );
-    await expect(listWikiToolkits('7')).resolves.toEqual([{ id: '00000042-0000-4000-8001-000000000000', name: '42' }]);
+    await expect(listWikiToolkits('7')).resolves.toEqual([{ id: '00000042-0000-4000-8001-000000000000', name: '00000042-0000-4000-8001-000000000000' }]);
   });
 
   it('drops a row with no id, which has no address to offer', async () => {

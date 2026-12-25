@@ -82,11 +82,11 @@ describe('the chat stream', () => {
 
     expect(history.current).toEqual([{ ...initial[0], authorParticipantId: '00000004-0000-4000-8001-000000000000' }]);
     expect(history.current[0]?.content).toBe('');
-    expect(useAgentAvatarStore.getState().byConversation['uuid-1']?.[4]?.state).toBe('thinking');
+    expect(useAgentAvatarStore.getState().byConversation['uuid-1']?.['00000004-0000-4000-8001-000000000000']?.state).toBe('thinking');
 
     // A cancel ends the run with no last state of its own; the avatar stops looping.
     act(() => { api.current?.close(); });
-    expect(useAgentAvatarStore.getState().byConversation['uuid-1']?.[4]?.state).toBe('idle');
+    expect(useAgentAvatarStore.getState().byConversation['uuid-1']?.['00000004-0000-4000-8001-000000000000']?.state).toBe('idle');
   });
 });
 
@@ -136,17 +136,17 @@ describe('a desktop Local work turn (issue 3057)', () => {
       applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'thinking' });
       applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } });
     });
-    expect(result.current[77]?.state).toBe('working');
-    expect(result.current[77]?.activity).toEqual({ tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' });
-    expect(result.current[88]).toBeUndefined();
+    expect(result.current['00000077-0000-4000-8001-000000000000']?.state).toBe('working');
+    expect(result.current['00000077-0000-4000-8001-000000000000']?.activity).toEqual({ tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' });
+    expect(result.current['00000088-0000-4000-8001-000000000000']).toBeUndefined();
 
     act(() => {
       applyLocalAgentState('thread-77', { participant_id: '00000077-0000-4000-8001-000000000000', state: 'success' });
       applyLocalAgentState('thread-77', { participant_id: '00000088-0000-4000-8001-000000000000', state: 'waiting', activity: { waiting_on: 'person' } });
     });
-    expect(result.current[77]?.state).toBe('success');
-    expect(result.current[77]?.activity).toBeUndefined();
-    expect(result.current[88]).toMatchObject({ state: 'waiting', activity: { waiting_on: 'person' } });
+    expect(result.current['00000077-0000-4000-8001-000000000000']?.state).toBe('success');
+    expect(result.current['00000077-0000-4000-8001-000000000000']?.activity).toBeUndefined();
+    expect(result.current['00000088-0000-4000-8001-000000000000']).toMatchObject({ state: 'waiting', activity: { waiting_on: 'person' } });
   });
 
   it('ignores a thread without a conversation yet', () => {

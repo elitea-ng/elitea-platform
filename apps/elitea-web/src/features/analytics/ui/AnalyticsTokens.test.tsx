@@ -159,7 +159,7 @@ describe('AnalyticsTokens', () => {
     });
     const { findByText } = renderTab();
 
-    expect(await findByText('User 7')).toBeVisible();
+    expect(await findByText('User 00000007…')).toBeVisible();
   });
 
   // The cache tiles the reference deployment shows are ABSENT here, and the tab

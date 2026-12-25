@@ -141,7 +141,7 @@ describe('normaliseVersion', () => {
         tools: [{ id: 2, name: 'search', type: 'function', settings: { key: 'v' }, author_id: 'u1', project_id: '00000003-0000-4000-8001-000000000000' }],
       });
       expect(result.tools).toEqual([
-        { id: '00000002-0000-4000-8001-000000000000', name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: '00000003-0000-4000-8001-000000000000' },
+        { id: 2, name: 'search', type: 'function', settings: { key: 'v' }, authorId: 'u1', projectId: '00000003-0000-4000-8001-000000000000' },
       ]);
     });
 

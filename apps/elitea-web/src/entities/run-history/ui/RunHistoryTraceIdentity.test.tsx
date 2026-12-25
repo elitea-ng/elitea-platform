@@ -75,7 +75,7 @@ describe("receipt-bound trace races", () => {
           });
         },
       ),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/1", async () => {
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000", async () => {
         originalRequested = true;
         await pending;
         originalReturned = true;
@@ -84,7 +84,7 @@ describe("receipt-bound trace races", () => {
           text: "late original detail",
         });
       }),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/2", () =>
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000", () =>
         HttpResponse.json({
           ...step('00000002-0000-4000-8001-000000000000', "replacement-tool"),
           text: "replacement detail",
@@ -125,7 +125,7 @@ describe("receipt-bound trace races", () => {
       http.get("/api/v2/elitea_core/message_traces/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000", () =>
         HttpResponse.json({ total: 1, rows: [step('00000001-0000-4000-8001-000000000000', "original-tool")] }),
       ),
-      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/1", () =>
+      http.get("/api/v2/elitea_core/message_trace/prompt_lib/00000001-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000", () =>
         HttpResponse.json({
           ...step('00000001-0000-4000-8001-000000000000', "original-tool"),
           message_group_id: '00000101-0000-4000-8001-000000000000',

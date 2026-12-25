@@ -54,7 +54,7 @@ describe('TurnSideTalk', () => {
     const view = replayView(events);
     const { result } = renderHook(() => useAgentAvatarStates('thread-consult'));
     act(() => { if (view.agentState !== undefined) applyLocalAgentState('thread-consult', view.agentState); });
-    expect(result.current[77]).toMatchObject({ state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: '00000088-0000-4000-8001-000000000000' } });
+    expect(result.current['00000077-0000-4000-8001-000000000000']).toMatchObject({ state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: '00000088-0000-4000-8001-000000000000' } });
 
     render([...events, event(4, { kind: 'consult_finished', payload: { caller: '00000077-0000-4000-8001-000000000000', callee: '00000088-0000-4000-8001-000000000000', callee_name: 'CI Doctor', reply_excerpt: 'Yes, since Tuesday.', ok: true, local: true } })]);
     expect(screen.getByTestId('chat-side-talk-chip')).toHaveTextContent('Side conversation (2)');

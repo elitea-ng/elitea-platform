@@ -63,7 +63,7 @@ describe('threadFloorQuery (#1928)', () => {
     const first = await client.query(query);
     await client.query(query);
     expect(reads['00000077-0000-4000-8001-000000000000']).toBe(1);
-    expect(first.agents.map((agent) => agent.participantId)).toEqual([77, 88]);
+    expect(first.agents.map((agent) => agent.participantId)).toEqual(['00000077-0000-4000-8001-000000000000', '00000088-0000-4000-8001-000000000000']);
     expect(first.meta).toEqual(detail.meta);
     expect(query.staleTime).toBe(THREAD_FLOOR_STALE_MS);
 

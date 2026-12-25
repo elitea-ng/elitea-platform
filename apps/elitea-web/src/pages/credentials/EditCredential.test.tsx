@@ -263,7 +263,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
 
   const STORED_MODEL = {
     id: '00000042-0000-4000-8001-000000000000',
-    uid: '42',
+    uid: '00000042-0000-4000-8001-000000000000',
     type: 'llm_model',
     section: 'models',
     elitea_title: 'qwen3-0.6b',
@@ -290,7 +290,7 @@ describe('EditCredential loads a stored MODEL configuration (ROUTE-065)', () => 
       <QueryClientProvider client={client}>
         <EditCredential
           context={CONTEXT}
-          credentialUid="42"
+          credentialUid="00000042-0000-4000-8001-000000000000"
           configurationMode
           onSaved={vi.fn()}
           onDiscarded={vi.fn()}

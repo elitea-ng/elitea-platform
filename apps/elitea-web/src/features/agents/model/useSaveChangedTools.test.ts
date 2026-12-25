@@ -1,12 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
+import { guid } from '@/test/guid';
+
 import type { AgentToolAssociation } from '../lib/types';
 
 import { getChangedTools, useSaveChangedTools } from './useSaveChangedTools';
 
 function tool(id: number, selected: readonly string[]): AgentToolAssociation {
-  return { id, type: 'toolkit', settings: { selected_tools: selected } };
+  return { id, tool_id: guid(id), type: 'toolkit', settings: { selected_tools: selected } };
 }
 
 describe('getChangedTools', () => {
@@ -21,7 +23,7 @@ describe('getChangedTools', () => {
     const original = [tool(1, ['x'])];
     const changed = getChangedTools(current, original);
     expect(changed).toHaveLength(1);
-    expect(changed[0]).toMatchObject({ index: 0, toolId: 1, currentSelectedTools: ['x', 'y'], originalSelectedTools: ['x'] });
+    expect(changed[0]).toMatchObject({ index: 0, toolId: guid(1), currentSelectedTools: ['x', 'y'], originalSelectedTools: ['x'] });
   });
 
   it('detects a removed selected tool', () => {

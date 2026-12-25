@@ -88,7 +88,7 @@ describe('RequestProjectDialog — history', () => {
     await waitFor(() => {
       expect(screen.getByText('Marketing Automation')).toBeInTheDocument();
     });
-    expect(screen.getByText('Project #42 is ready')).toBeInTheDocument();
+    expect(screen.getByText('Project #00000042… is ready')).toBeInTheDocument();
     expect(screen.getByText('Rejected Idea')).toBeInTheDocument();
     expect(screen.getByText('Reason: Not now')).toBeInTheDocument();
   });

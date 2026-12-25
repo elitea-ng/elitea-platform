@@ -69,7 +69,7 @@ describe('agent rows (issue 3067)', () => {
 
 describe('the hand-off baton (issue 3067)', () => {
   it('reads the newest hand-off from a finished turn', () => {
-    expect(handoffOf({ 1: { state: 'success', since: 5, activity: { handoff_to: ['00000003-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] } }, 2: { state: 'working', since: 9 } })).toEqual({ from: 1, to: 3, since: 5 });
+    expect(handoffOf({ [guid(1)]: { state: 'success', since: 5, activity: { handoff_to: ['00000003-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] } }, [guid(2)]: { state: 'working', since: 9 } })).toEqual({ from: guid(1), to: guid(3), since: 5 });
     expect(handoffOf(STATES)).toBeUndefined();
   });
 

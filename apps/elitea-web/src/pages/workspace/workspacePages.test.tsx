@@ -1816,7 +1816,7 @@ describe('WorkspaceSessionPage', () => {
       await user.type(input, '/last');
       const menu = await screen.findByTestId('workspace-command-menu');
       await waitFor(() => expect(within(menu).getAllByRole('option').map((o) => o.getAttribute('aria-label'))).toEqual(['/last-page']));
-      expect(pages).toEqual(['1', '00000002-0000-4000-8001-000000000000']);
+      expect(pages).toEqual(['1', '2']);
       // /help labels a project skill as the project's, beside the agent's of the same id.
       await user.clear(input);
       await user.type(input, '/help{Enter}');

@@ -21,7 +21,7 @@ const testContext = {
   is_archived: false,
   meta: {
     is_hidden: true,
-    editor_test: { revision: 1, actor_id: '1', project_id: '00000001-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' },
+    editor_test: { revision: 1, actor_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' },
   },
 };
 

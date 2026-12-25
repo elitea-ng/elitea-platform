@@ -14,7 +14,7 @@ describe('toLlmModel', () => {
     expect(toLlmModel({ name: 'claude' } as never).id).toBe('claude');
   });
 
-  it('stringifies numeric id', () => {
+  it('keeps the id', () => {
     expect(toLlmModel({ id: '00000007-0000-4000-8001-000000000000', name: 'gpt' } as never).id).toBe('00000007-0000-4000-8001-000000000000');
   });
 

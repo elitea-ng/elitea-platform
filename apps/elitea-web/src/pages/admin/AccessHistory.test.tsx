@@ -25,6 +25,7 @@ import { enabledWriteControls } from './__tests__/viewOnly';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 const EXAMPLE = getListAdministrationRoleHistoryResponseMock();
+const GRANT_ROW = `role_grant-${EXAMPLE.rows[2]!.id}`;
 
 /** Serves the history from `answer` and records the query of every read. */
 function serveHistory(
@@ -74,7 +75,7 @@ describe('Access history', () => {
 
       const override = row('central_override-9051');
       expect(override).toHaveTextContent('Central override');
-      expect(override).toHaveTextContent('Project a5d409dc-e3ff-4e37-a40d-b39455c0483f');
+      expect(override).toHaveTextContent('Project a5d409dc…');
       expect(override).toHaveTextContent('Changed a project they are not a member of');
       expect(override).toHaveTextContent('Ada Admin');
       expect(override).toHaveTextContent('Console');
@@ -92,7 +93,7 @@ describe('Access history', () => {
       // The example is a caller without access.breakglass.review: no text.
       expect(elevation).toHaveTextContent('The text is shown to a break-glass reviewer.');
 
-      const grant = row('role_grant-42');
+      const grant = row(GRANT_ROW);
       expect(grant).toHaveTextContent('Role change');
       expect(grant).toHaveTextContent('Assigned the role llm_manager');
       expect(grant).toHaveTextContent('Ada Admin');
@@ -138,7 +139,7 @@ describe('Access history', () => {
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByText('The provider is down');
       expect(screen.queryByText('The text is shown to a break-glass reviewer.')).not.toBeInTheDocument();
-      const removal = row('role_grant-42');
+      const removal = row(GRANT_ROW);
       expect(removal).toHaveTextContent('Removed the role llm_manager');
       // A deleted account keeps its id.
       expect(removal).toHaveTextContent('User #11');
@@ -219,8 +220,8 @@ describe('Access history', () => {
       const queries = serveHistory();
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
-      await user.click(within(row('role_grant-42')).getByRole('button', { name: 'Show only entries about Ada Admin' }));
-      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('11'));
+      await user.click(within(row(GRANT_ROW)).getByRole('button', { name: 'Show only entries about Ada Admin' }));
+      await waitFor(() => expect(queries.at(-1)!.get('user_id')).toBe('00000000-0000-4000-8000-001000000011'));
       expect(screen.getByRole('combobox', { name: 'Person' })).toHaveTextContent('Ada Admin');
     },
     testTimeout(20_000),
@@ -235,7 +236,7 @@ describe('Access history', () => {
       serveHistory();
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
-      const grant = within(row('role_grant-42'));
+      const grant = within(row(GRANT_ROW));
       expect(grant.getByText('Root')).toBeInTheDocument();
       expect(grant.getAllByRole('button')).toHaveLength(1);
       // The writer of a central override is whom it is filtered by.
@@ -262,8 +263,8 @@ describe('Access history', () => {
       }));
       renderAdminRoute(<AdminAccessHistory />);
       await screen.findByTestId('access-history-table');
-      expect(row('access_review-7')).toHaveTextContent('access_review');
-      expect(row('access_review-7')).toHaveTextContent('This version of the console cannot show this entry.');
+      expect(row('access_review-00000007-0000-4000-8001-000000000000')).toHaveTextContent('access_review');
+      expect(row('access_review-00000007-0000-4000-8001-000000000000')).toHaveTextContent('This version of the console cannot show this entry.');
       expect(screen.getByTestId('access-history-more')).toBeInTheDocument();
       expect(screen.queryByTestId('access-history-empty')).not.toBeInTheDocument();
     },

@@ -541,7 +541,7 @@ describe('toVersionDraft', () => {
     expect(toVersionDraft(version, []).agentType).toBe('pipeline');
   });
 
-  it('reads the stored llm_settings back, with model_project_id as a number', () => {
+  it('reads the stored llm_settings back, with model_project_id', () => {
     const version = {
       name: 'base',
       llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },

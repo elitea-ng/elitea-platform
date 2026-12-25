@@ -11,7 +11,7 @@ describe('selectEditedParticipantId', () => {
 
   it('returns undefined when the param is absent or not a string', () => {
     expect(selectEditedParticipantId({})).toBeUndefined();
-    expect(selectEditedParticipantId({ edited_participant_id: '00000042-0000-4000-8001-000000000000' })).toBeUndefined();
+    expect(selectEditedParticipantId({ edited_participant_id: 42 })).toBeUndefined();
   });
 
   it('returns the string value when present', () => {

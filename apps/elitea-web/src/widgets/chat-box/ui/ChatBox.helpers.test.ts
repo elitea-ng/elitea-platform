@@ -170,7 +170,7 @@ describe('toParticipant', () => {
     expect(toParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' })).toEqual({ id: '00000001-0000-4000-8001-000000000000', entityName: 'user' });
   });
 
-  it('coerces numeric id to string', () => {
+  it('keeps the id', () => {
     expect(toParticipant({ id: '00000099-0000-4000-8001-000000000000', entity_name: 'llm' })?.id).toBe('00000099-0000-4000-8001-000000000000');
   });
 
@@ -219,7 +219,7 @@ describe('buildTtsProps', () => {
     expect(result.spokenRange).toBeUndefined();
   });
 
-  it('stringifies numeric speakingMessageId', () => {
+  it('keeps speakingMessageId', () => {
     const result = buildTtsProps({
       onAutoSpeak: () => {}, speakingMessageId: '00000042-0000-4000-8001-000000000000', speakingSegments: [], spokenRange: { start: 0, end: 5 },
     });

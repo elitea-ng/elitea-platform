@@ -211,7 +211,7 @@ describe('tool-picker hooks', () => {
     }
   });
 
-  it('applies an agent picked from a contract response whose ids are numeric strings (issue 4077)', async () => {
+  it('applies an agent picked from a contract response (issue 4077)', async () => {
     const calls: string[] = [];
     server.use(
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/00000055-0000-4000-8001-000000000000`, () =>

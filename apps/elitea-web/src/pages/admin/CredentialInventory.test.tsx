@@ -105,7 +105,7 @@ describe('AdminCredentialInventory', () => {
     expect(await screen.findByText(/unused for 90 days/)).toBeInTheDocument();
   });
 
-  it('sends the filters, and a project id that is not a positive integer is left out', async () => {
+  it('sends the filters, and a project id that is no GUID is left out', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminCredentialInventory />);
     await screen.findByTestId('credential-inventory-row-pat-501');

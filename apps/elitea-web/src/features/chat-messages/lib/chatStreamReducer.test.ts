@@ -1,3 +1,4 @@
+import { guid } from '@/test/guid';
 import recoveryReceipt from '@/shared/lib/fixtures/node-recovery-required.json';
 /**
  * The frames here are not invented: they are the shape a live standalone stack
@@ -1527,42 +1528,39 @@ describe('applyChatStreamFrame — chat_user_message', () => {
   // `expect.soft` on purpose: a hard assertion stops at `name` and reports the
   // loss as cosmetic, which is the misreading this whole case exists to
   // prevent — the failure output has to show all four fields going at once.
-  const NUMERIC_ID_AUTHOR = { user_name: 'Alice', user_avatar: 'alice.png' };
+  const AUTHOR_META = { user_name: 'Alice', user_avatar: 'alice.png' };
 
-  it('resolves a NUMERIC frame id against STRING participant ids', () => {
-    const stringRoster = [
-      { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
+  it('resolves the author and the addressee of a frame by participant id', () => {
+    const roster = [
+      { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: AUTHOR_META },
       { id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } },
     ];
     const history = applyChatStreamFrame(
       [],
       echo({ author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' }),
-      { ...CONTEXT, participants: stringRoster },
+      { ...CONTEXT, participants: roster },
     );
 
     expect.soft(history[0]?.name).toBe('Alice');
     expect.soft(history[0]?.avatar).toBe('alice.png');
     expect.soft(history[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
-    expect.soft(history[0]?.sentTo).toBe(stringRoster[1]);
+    expect.soft(history[0]?.sentTo).toBe(roster[1]);
   });
 
-  it('resolves a STRING frame id against NUMERIC participant ids', () => {
-    // The roster spelling the Go payloads actually produce, which
-    // `MessageParticipantWire.id: string` does not describe — hence the cast.
+  it('finds nobody in a roster whose ids are old numbers', () => {
     const numericRoster = [
-      { id: '00000001-0000-4000-8001-000000000000', entity_meta: { id: '00000006-0000-4000-8001-000000000000' }, meta: NUMERIC_ID_AUTHOR },
-      { id: '00000002-0000-4000-8001-000000000000', meta: { user_name: 'Support Agent' } },
+      { id: 1, entity_meta: { id: 6 }, meta: AUTHOR_META },
+      { id: 2, meta: { user_name: 'Support Agent' } },
     ] as unknown as NonNullable<ChatStreamContext['participants']>;
     const history = applyChatStreamFrame(
       [],
-      echo({ author_participant_id: '00000001-0000-4000-8001-000000000000', sent_to_id: '00000002-0000-4000-8001-000000000000' }),
+      echo({ author_participant_id: guid(1), sent_to_id: guid(2) }),
       { ...CONTEXT, participants: numericRoster },
     );
 
-    expect.soft(history[0]?.name).toBe('Alice');
-    expect.soft(history[0]?.avatar).toBe('alice.png');
-    expect.soft(history[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
-    expect.soft(history[0]?.sentTo).toBe(numericRoster[1]);
+    expect.soft(history[0]?.name).not.toBe('Alice');
+    expect.soft(history[0]?.userId).toBeUndefined();
+    expect.soft(history[0]?.sentTo).toBeUndefined();
   });
 
   it('keys off uuid, not message_id', () => {

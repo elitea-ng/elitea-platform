@@ -103,8 +103,8 @@ describe('defaultRunVersionId (issue 1941)', () => {
   });
 
   it('skips a version that has no id, and an old number is no id', () => {
-    expect(defaultRunVersionId([{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: null, name: 'x' }], 5)).toBeUndefined();
-    expect(defaultRunVersionId([{ id: '00000003-0000-4000-8001-000000000000', name: 'base' }, { id: v(8), name: 'x' }], undefined)).toBe(v(8));
+    expect(defaultRunVersionId([{ id: 3, name: 'base' }, { id: null, name: 'x' }], 5)).toBeUndefined();
+    expect(defaultRunVersionId([{ id: 3, name: 'base' }, { id: v(8), name: 'x' }], undefined)).toBe(v(8));
   });
 
   it('ignores is_default: a disagreeing flag does not beat meta.default_version_id', () => {

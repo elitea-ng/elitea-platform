@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { normaliseParticipant, normaliseParticipants } from './normalise';
 
 describe('normaliseParticipant', () => {
-  it('stringifies the numeric wire id and maps entity_meta/meta/entity_settings to camelCase', () => {
+  it('keeps the wire id and maps entity_meta/meta/entity_settings to camelCase', () => {
     const result = normaliseParticipant({
       id: '00000042-0000-4000-8001-000000000000',
       entity_name: 'application',

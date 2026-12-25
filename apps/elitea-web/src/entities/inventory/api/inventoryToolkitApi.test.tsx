@@ -108,12 +108,12 @@ describe('fetchInventoryToolkit', () => {
   it('names an unnamed toolkit by its id, which is its address', async () => {
     // Hiding a row behind a missing label would make a graph unreachable.
     serveToolkits({ '00000042-0000-4000-8001-000000000000': { id: '00000042-0000-4000-8001-000000000000', settings: {} } });
-    await expect(fetchInventoryToolkit('7', '00000042-0000-4000-8001-000000000000')).resolves.toMatchObject({ name: '42' });
+    await expect(fetchInventoryToolkit('7', '00000042-0000-4000-8001-000000000000')).resolves.toMatchObject({ name: '00000042-0000-4000-8001-000000000000' });
   });
 
   it('survives a body that is not a row at all', async () => {
     server.use(http.get(TOOLKIT_ROUTE, () => HttpResponse.json(null)));
-    await expect(fetchInventoryToolkit('7', '00000042-0000-4000-8001-000000000000')).resolves.toMatchObject({ name: '42', settings: {} });
+    await expect(fetchInventoryToolkit('7', '00000042-0000-4000-8001-000000000000')).resolves.toMatchObject({ name: '00000042-0000-4000-8001-000000000000', settings: {} });
   });
 });
 
@@ -136,7 +136,7 @@ describe('listInventoryToolkits', () => {
 
   it('falls back to the id when a row has no name', async () => {
     serveList([{ id: '00000042-0000-4000-8001-000000000000', type: 'inventory' }]);
-    await expect(listInventoryToolkits('7')).resolves.toEqual([{ id: '00000042-0000-4000-8001-000000000000', name: '42' }]);
+    await expect(listInventoryToolkits('7')).resolves.toEqual([{ id: '00000042-0000-4000-8001-000000000000', name: '00000042-0000-4000-8001-000000000000' }]);
   });
 
   it('drops a row with no id, which has no address to open', async () => {
@@ -170,7 +170,7 @@ describe('fetchSourceToolkitNames', () => {
     const names = await fetchSourceToolkitNames('7');
     expect(list.count()).toBe(1);
     expect(names.get('00009010-0000-4000-8001-000000000000')).toEqual({ name: 'Checkout repo', type: 'github', repository: '', branch: 'main' });
-    expect(names.get('00009011-0000-4000-8001-000000000000')).toEqual({ name: '9011', type: 'confluence', repository: '', branch: 'main' });
+    expect(names.get('00009011-0000-4000-8001-000000000000')).toEqual({ name: '00009011-0000-4000-8001-000000000000', type: 'confluence', repository: '', branch: 'main' });
     expect(names.size).toBe(2);
   });
 

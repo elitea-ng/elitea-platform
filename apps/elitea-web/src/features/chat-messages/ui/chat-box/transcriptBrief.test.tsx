@@ -360,7 +360,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     );
 
     const toggle = await within(analystView.container).findByTestId('chat-transcript-task-brief-toggle');
-    expect(loader).toHaveBeenCalledWith(202, 80);
+    expect(loader).toHaveBeenCalledWith('00000202-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
     await user.click(toggle);
     const body = within(analystView.container).getByTestId('chat-transcript-task-brief-body');
     expect(body).toHaveTextContent('<script>x</script>Inspect Gold table');

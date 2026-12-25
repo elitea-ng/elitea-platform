@@ -253,7 +253,7 @@ it('keeps a summary model owner, drops one saved as a number, and omits the owne
   const selected = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: '00000007-0000-4000-8001-000000000000' } }, '00000002-0000-4000-8001-000000000000');
   expect(selected.summary_llm_settings.model_project_id).toBe('00000007-0000-4000-8001-000000000000');
   expect(deserializeMemoryBlocks(selected).default_summarization.summary_model_project_id).toBe('00000007-0000-4000-8001-000000000000');
-  const saved = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: '00000007-0000-4000-8001-000000000000' } }, '00000002-0000-4000-8001-000000000000');
+  const saved = serializeSettingsProfile({ default_summarization: { summary_model_name: 'summary', summary_model_project_id: 7 } }, '00000002-0000-4000-8001-000000000000');
   expect(saved.summary_llm_settings.model_project_id).toBe('00000002-0000-4000-8001-000000000000');
   const inherited = serializeSettingsProfile(undefined, '00000002-0000-4000-8001-000000000000');
   expect(deserializeMemoryBlocks(inherited).default_summarization).not.toHaveProperty('summary_model_project_id');

@@ -116,7 +116,7 @@ describe('Admin › Users → Devices', () => {
     await user.click(screen.getByTestId('admin-user-devices-00000012-0000-4000-8001-000000000000'));
 
     const drawer = await screen.findByTestId('admin-user-devices-drawer');
-    expect(within(drawer).getByText('Cy Client (ID: 12)')).toBeVisible();
+    expect(within(drawer).getByText('Cy Client (ID: 00000012…)')).toBeVisible();
     expect(await within(drawer).findByText('Cy’s phone')).toBeVisible();
     await waitFor(() => expect(listUrls.length).toBeGreaterThanOrEqual(2));
     const queries = listUrls.map((url) => new URL(url).searchParams);
@@ -165,7 +165,7 @@ describe('Admin › Users → Devices', () => {
     expect(within(named).getByText('Model endpoint')).toBeVisible();
     expect(within(named).getByText('Bills Team Alpha')).toBeVisible();
     const other = within(drawer).getByTestId(`native-device-row-${unnamed.id}`);
-    expect(within(other).getByText('Bills project 7')).toBeVisible();
+    expect(within(other).getByText('Bills project 00000007…')).toBeVisible();
     expect(within(other).queryByText(/Team Alpha/)).not.toBeInTheDocument();
   });
   // Regression: a failed revoke showed the server's machine word.

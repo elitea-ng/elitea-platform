@@ -72,7 +72,7 @@ describe('the exchange strip (issue 3058)', () => {
     const ipc = fakeIpc();
     renderWithTheme(<ExchangeStrip exchange={{ turnId: 't1', now: 'Mira', next: [{ participantId: '00000002-0000-4000-8001-000000000000', name: 'CI Doctor' }, { participantId: '00000003-0000-4000-8001-000000000000', name: 'Docs Writer' }] }} ipc={ipc} />);
     fireEvent.click(screen.getAllByTestId('workspace-exchange-skip')[0]!);
-    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', 2, undefined);
+    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', '00000002-0000-4000-8001-000000000000', undefined);
     fireEvent.click(screen.getByTestId('workspace-exchange-stop'));
     expect(ipc.stopExchange).toHaveBeenCalledWith('t1');
   });
@@ -84,7 +84,7 @@ describe('the exchange strip (issue 3058)', () => {
     const ipc = fakeIpc();
     renderWithTheme(<ExchangeStrip exchange={exchange} ipc={ipc} />);
     fireEvent.click(screen.getByTestId('workspace-exchange-skip'));
-    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', 2, 'hand-1');
+    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', '00000002-0000-4000-8001-000000000000', 'hand-1');
   });
 
   it('gives an agent queued twice a chip per place, each Skip naming its own hand-off, and keeps no stale one', () => {
@@ -94,7 +94,7 @@ describe('the exchange strip (issue 3058)', () => {
     const ipc = fakeIpc();
     renderWithTheme(<ExchangeStrip exchange={exchange} ipc={ipc} />);
     fireEvent.click(screen.getAllByTestId('workspace-exchange-skip')[0]!);
-    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', 2, 'hand-1');
+    expect(ipc.skipInExchange).toHaveBeenCalledWith('t1', '00000002-0000-4000-8001-000000000000', 'hand-1');
 
     // After that Skip the host's queue is the rest: the first hand-off is gone, not remembered.
     const after = event('t1', 3, { kind: 'exchange', payload: { remaining: ['00000003-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'], queue: [{ participant_id: '00000003-0000-4000-8001-000000000000' }, { participant_id: '00000002-0000-4000-8001-000000000000', hand_id: 'hand-2' }] } });

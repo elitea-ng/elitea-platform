@@ -68,7 +68,7 @@ describe('the bell row of a chat_user_mentioned notification (issue 3705)', () =
     ));
   });
 
-  it('reads a pre-Go row: initiator_name and a numeric conversation id', async () => {
+  it('reads a pre-Go row: initiator_name and a conversation id', async () => {
     mount(normalizeNotification(wire({ meta: { initiator_name: 'Bob', conversation_id: '00001234-0000-4000-8001-000000000000' } })));
     expect(await screen.findByTestId('mention-message')).toHaveTextContent('Bob mentioned you · Open chat');
   });

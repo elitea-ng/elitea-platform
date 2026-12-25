@@ -136,10 +136,10 @@ describe('Resolve', () => {
     expect(confirmButton(dialog)).toBeDisabled();
     fireEvent.change(hold, { target: { value: 'abc' } });
     expect(confirmButton(dialog)).toBeDisabled();
-    // Past 2^53 a number would be rounded to another hold: refused as typed.
-    fireEvent.change(hold, { target: { value: '900719925474099312' } });
-    expect(confirmButton(dialog)).toBeDisabled();
+    // An old number names no hold.
     fireEvent.change(hold, { target: { value: '17' } });
+    expect(confirmButton(dialog)).toBeDisabled();
+    fireEvent.change(hold, { target: { value: '00000017-0000-4000-8001-000000000000' } });
     await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
     fireEvent.click(confirmButton(dialog));
     await screen.findByTestId('security-signal-reidentify-answer');
@@ -185,8 +185,8 @@ describe('Resolve', () => {
     await openDialog();
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'legal_hold' } });
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: /Legal hold/ }));
-    expect(await screen.findByRole('option', { name: 'Hold 5' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Hold 6' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Hold 00000005…' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Hold 00000006…' })).not.toBeInTheDocument();
   });
 
   it('says an erased person names nobody', async () => {

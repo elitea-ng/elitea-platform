@@ -115,6 +115,6 @@ describe('Settings › General — Chat templates', () => {
     await screen.findByTestId('chat-templates-count');
     await user.click(screen.getAllByTestId('chat-template-delete')[1]!);
     await waitFor(() => expect(screen.getByTestId('chat-templates-count')).toHaveTextContent('1 of 5 templates'));
-    expect(deleted).toBe('2');
+    expect(deleted).toBe('00000002-0000-4000-8001-000000000000');
   });
 });

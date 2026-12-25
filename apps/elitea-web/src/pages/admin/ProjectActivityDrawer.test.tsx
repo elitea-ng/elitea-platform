@@ -134,12 +134,12 @@ describe('Admin › Projects › activity drawer', () => {
   it('names the project it was opened for', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
 
-    expect(await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)')).toBeInTheDocument();
+    expect(await screen.findByText('atlas (ID: 00000041…)')).toBeInTheDocument();
   });
 
   it('scopes EVERY audit query to that project', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
+    await screen.findByText('atlas (ID: 00000041…)');
 
     // Both the listing and the heatmap must carry it: a heatmap filtered
     // differently from the table below it is a lie about the same data.
@@ -171,7 +171,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('switches to spans and re-queries the span endpoint, still scoped', async () => {
     const user = userEvent.setup();
     renderAdminRoute(<ProjectActivityDrawer project={project('00000041-0000-4000-8001-000000000000', 'atlas')} onClose={() => {}} />);
-    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
+    await screen.findByText('atlas (ID: 00000041…)');
 
     await user.click(screen.getByRole('tab', { name: 'Spans' }));
 
@@ -211,7 +211,7 @@ describe('Admin › Projects › activity drawer', () => {
 
     const user = userEvent.setup();
     renderAdminRoute(<SwitchableDrawer />);
-    await screen.findByText('atlas (ID: 00000041-0000-4000-8001-000000000000)');
+    await screen.findByText('atlas (ID: 00000041…)');
 
     // Leave the first project on the Spans view.
     await user.click(screen.getByRole('tab', { name: 'Spans' }));

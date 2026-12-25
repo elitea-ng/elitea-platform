@@ -182,28 +182,24 @@ function renderList(chatHistory: readonly ChatMessage[], userId: string, assista
 }
 
 describe('ChatMessageList question-edit eligibility', () => {
-  it("offers the edit control on the reader's OWN reloaded question (author id a number in the payload, current author id a string)", () => {
+  it("offers the edit control on the reader's OWN reloaded question", () => {
     const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
-    // normalise turned the numeric entity_meta.id into a string on the message.
-    expect(chatHistory[0]?.userId).toBe('6');
-    // useGetCurrentAuthor states the id as a string.
-    renderList(chatHistory, '6');
+    expect(chatHistory[0]?.userId).toBe('00000006-0000-4000-8001-000000000000');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
   });
 
   it('withholds the edit control when the question was authored by SOMEONE ELSE', () => {
     const chatHistory = buildPersistedTranscript('00000007-0000-4000-8001-000000000000');
-    renderList(chatHistory, '6');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
   });
 
-  it('still offers the edit control when the current author id arrives as a NUMBER (string-vs-number robustness)', () => {
+  it('takes a current author id that is an old number as nobody: no edit control', () => {
     const chatHistory = buildPersistedTranscript('00000006-0000-4000-8001-000000000000');
-    // The /social/author envelope is unvalidated; a bare `===` against the
-    // string message.userId would fail on a numeric id, so this pins the
-    // String()-normalised comparison.
+    // The /social/author envelope is unvalidated, so a number can arrive here.
     renderList(chatHistory, 6 as unknown as string);
-    expect(screen.getByLabelText(EDIT_LABEL)).toBeInTheDocument();
+    expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
   });
 
   it("keeps edit AND delete while the reader is UNRESOLVED — ChatBox states '' , not undefined", () => {
@@ -227,7 +223,7 @@ describe('ChatMessageList question-edit eligibility', () => {
     // becomes editable and deletable by whoever opens it.
     const chatHistory = buildPersistedTranscript(undefined);
     expect(chatHistory[0]?.userId).toBeUndefined();
-    renderList(chatHistory, '6');
+    renderList(chatHistory, '00000006-0000-4000-8001-000000000000');
     expect(screen.queryByLabelText(EDIT_LABEL)).not.toBeInTheDocument();
     expect(openReplyMenusAndFind('answer-delete')).toBeNull();
   });
@@ -241,7 +237,7 @@ describe('ChatMessageList question-edit eligibility', () => {
  */
 describe('ChatMessageList question side', () => {
   it("draws the reader's own question on the right under the reader's name, and the answer under the assistant's", () => {
-    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '6', { name: 'Support agent', readerName: 'Alice Reader' });
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000', { name: 'Support agent', readerName: 'Alice Reader' });
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-end' });
     const [own, answer] = screen.getAllByTestId('chat-message-author');
     expect(own).toHaveTextContent('Alice Reader');
@@ -250,25 +246,25 @@ describe('ChatMessageList question side', () => {
 
   it("never says 'You' for a question whose author is not stated, and never uses the reader's name for it (issue 2029)", () => {
     const history = buildPersistedTranscript(undefined).map((message) => (message.role === 'user' ? { ...message, name: '' } : message));
-    renderList(history, '6', { readerName: 'Alice Reader' });
+    renderList(history, '00000006-0000-4000-8001-000000000000', { readerName: 'Alice Reader' });
     expect(screen.queryByText('You')).toBeNull();
     expect(screen.queryByText('Alice Reader')).toBeNull();
   });
 
   it("falls back to 'You' for a stated-own question when the reader's name is unknown", () => {
-    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '6', {});
+    renderList(buildPersistedTranscript('00000006-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000', {});
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('You');
   });
 
 
   it("draws someone else's question on the left under their name", () => {
-    renderList(buildPersistedTranscript('00000007-0000-4000-8001-000000000000'), '6');
+    renderList(buildPersistedTranscript('00000007-0000-4000-8001-000000000000'), '00000006-0000-4000-8001-000000000000');
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-start' });
     expect(screen.getAllByTestId('chat-message-author')[0]).toHaveTextContent('Reader');
   });
 
   it('draws an unattributed question, or one read before the reader resolves, as the reader\'s own', () => {
-    renderList(buildPersistedTranscript(undefined), '6');
+    renderList(buildPersistedTranscript(undefined), '00000006-0000-4000-8001-000000000000');
     expect(screen.getByTestId('user-message')).toHaveStyle({ alignItems: 'flex-end' });
   });
 });

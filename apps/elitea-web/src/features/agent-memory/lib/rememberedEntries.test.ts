@@ -16,7 +16,7 @@ describe('rememberActions', () => {
 
 describe('rememberedEntryOf', () => {
   it('reads the saved entry from the tool output', () => {
-    expect(rememberedEntryOf({ kind: 'fact', content: ' Uses Go ' }, '{"status":"pending","entry_id":"12","note":"waits"}')).toEqual({
+    expect(rememberedEntryOf({ kind: 'fact', content: ' Uses Go ' }, '{"status":"pending","entry_id":"00000012-0000-4000-8001-000000000000","note":"waits"}')).toEqual({
       entryId: '00000012-0000-4000-8001-000000000000',
       status: 'pending',
       content: 'Uses Go',

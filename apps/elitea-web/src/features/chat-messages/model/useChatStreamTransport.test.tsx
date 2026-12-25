@@ -1617,7 +1617,7 @@ describe("resume after a drop (#329)", () => {
       registry.emit(
         "execution.node_event",
         nodeEvent({ type: "agent_llm_chunk", content: "before " }),
-        '00000003-0000-4000-8001-000000000000',
+        "3",
       );
       registry.fail();
       vi.advanceTimersByTime(1_000);

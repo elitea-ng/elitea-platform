@@ -29,7 +29,7 @@ const RULE = {
   path_template: '/customers/{customer_id}',
   method: 'GET',
   query_names: ['expand'],
-  configuration_id: 0,
+  configuration_id: null,
   toolkit: 'crm',
   tool: 'lookup',
   replay: 'never',
@@ -142,7 +142,7 @@ describe('HttpActionsContent — manage', () => {
     fireEvent.mouseDown(within(dialog).getByLabelText('Method'));
     fireEvent.click(await screen.findByRole('option', { name: 'POST' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Credential'));
-    fireEvent.click(await screen.findByRole('option', { name: 'CRM key (7)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CRM key (00000007…)' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Replay'));
     fireEvent.click(await screen.findByRole('option', { name: 'Idempotency key' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
@@ -189,7 +189,7 @@ describe('HttpActionsContent — manage', () => {
       path_template: '/customers/{customer_id}',
       method: 'GET',
       query_names: ['expand'],
-      configuration_id: 0,
+      configuration_id: null,
       toolkit: 'crm',
       tool: 'lookup_v2',
       replay: 'never',

@@ -11,7 +11,6 @@ import { server } from '@/test/setup';
 import { toParticipants } from '../ChatBox.helpers';
 
 import { useChatBoxState } from './useChatBoxState';
-import { guid } from '@/test/guid';
 
 // Main reuses numeric identities when a user is attached with a string ID.
 const MAIN_PARTICIPANTS = [
@@ -57,18 +56,18 @@ describe('user mentions from Main numeric participant identities', () => {
     expect(result.current.users.map((user) => user.id)).toEqual(['00000013-0000-4000-8001-000000000000', '@everyone']);
   });
 
-  it('keeps the mention dropdown disabled for a numeric self identity alone', () => {
+  it('keeps the mention dropdown disabled for the reader alone', () => {
     const { result } = renderHook(() => useMainMentions(MAIN_PARTICIPANTS.slice(0, 2)), { wrapper });
 
     expect(result.current.hasOtherUsers).toBe(false);
     expect(result.current.users).toEqual([{ id: '@everyone', name: 'Everyone', participant: 'All users' }]);
   });
 
-  it('does not create user candidates from object or unsafe numeric identities', () => {
+  it('does not create user candidates from an object or an old number for an id', () => {
     const participants = [
       MAIN_PARTICIPANTS[0],
       { id: '00000014-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: { toString: () => '3' } }, meta: { user_name: 'Object user' } },
-      { id: '00000015-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: guid(Number.MAX_SAFE_INTEGER + 1) }, meta: { user_name: 'Unsafe user' } },
+      { id: '00000015-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: 15 }, meta: { user_name: 'Numbered user' } },
     ];
     const { result } = renderHook(() => useMainMentions(participants), { wrapper });
 

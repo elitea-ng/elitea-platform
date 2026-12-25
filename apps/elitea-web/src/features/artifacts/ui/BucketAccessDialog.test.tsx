@@ -44,7 +44,7 @@ describe('BucketAccessDialog', () => {
     renderWithProviders(<BucketAccessDialog {...props({
       rows: [{ user_id: '00000042-0000-4000-8001-000000000000', bucket_permissions: { reports: ['read'] } }],
     })} />);
-    expect(await screen.findByText('#42')).toBeInTheDocument();
+    expect(await screen.findByText('#00000042…')).toBeInTheDocument();
   });
 
   // The Add button must stay inert until a member is chosen; firing with no
@@ -66,7 +66,7 @@ describe('BucketAccessDialog', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'No access' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add exception' }));
 
-    expect(onSetAccess).toHaveBeenCalledWith(11, 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000', 'no_access');
   });
 
   // A member who already has an exception is not offered again — adding a
@@ -154,8 +154,8 @@ describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
     await userEvent.click(screen.getByTestId('bucket-access-bulk-edit-save'));
 
     expect(onSetAccess).toHaveBeenCalledTimes(2);
-    expect(onSetAccess).toHaveBeenCalledWith(1, 'no_access');
-    expect(onSetAccess).toHaveBeenCalledWith(2, 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000001-0000-4000-8001-000000000000', 'no_access');
+    expect(onSetAccess).toHaveBeenCalledWith('00000002-0000-4000-8001-000000000000', 'no_access');
     expect(onSetAccess).not.toHaveBeenCalledWith(3, expect.anything());
   });
 
@@ -174,7 +174,7 @@ describe('BucketAccessDialog — bulk edit (issue 940/A10)', () => {
     await userEvent.click(screen.getByTestId('bucket-access-bulk-edit-save'));
 
     expect(onSetAccess).toHaveBeenCalledTimes(3);
-    for (const id of [1, 2, 3]) expect(onSetAccess).toHaveBeenCalledWith(id, 'read_write');
+    for (const id of ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000', '00000003-0000-4000-8001-000000000000']) expect(onSetAccess).toHaveBeenCalledWith(id, 'read_write');
   });
 
   it('clears the selection and closes the modal after saving', async () => {

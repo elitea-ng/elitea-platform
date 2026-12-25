@@ -47,7 +47,7 @@ describe('AskUserAnswerSummary', () => {
     );
 
     await waitFor(() => expect(screen.getByText('testing')).toBeTruthy());
-    expect(loader).toHaveBeenCalledWith(7, 9);
+    expect(loader).toHaveBeenCalledWith('00000007-0000-4000-8001-000000000000', '00000009-0000-4000-8001-000000000000');
   });
 
   it('renders nothing for a running ask_user call or no ask_user call', () => {

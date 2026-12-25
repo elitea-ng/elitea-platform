@@ -189,7 +189,7 @@ describe('ToolModal on a restored trace pin', () => {
     renderUnderLoader(load);
 
     expect(await screen.findByText('tool.unavailable')).toBeInTheDocument();
-    expect(load).toHaveBeenCalledExactlyOnceWith(11, 1121);
+    expect(load).toHaveBeenCalledExactlyOnceWith('00000011-0000-4000-8001-000000000000', '00001121-0000-4000-8001-000000000000');
     expect(within(screen.getByTestId('tool-modal-pane-input')).getByText(/response_search/)).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe('ToolModal on a restored trace pin', () => {
     await vi.waitFor(() => {
       expect(screen.getByTestId('tool-modal-pane-output')).toHaveTextContent('file_not_found');
     });
-    expect(load).toHaveBeenCalledExactlyOnceWith(11, 1121);
+    expect(load).toHaveBeenCalledExactlyOnceWith('00000011-0000-4000-8001-000000000000', '00001121-0000-4000-8001-000000000000');
   });
 
   it('asks for nothing for a live pin, which names no trace row', () => {

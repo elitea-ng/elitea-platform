@@ -16,13 +16,13 @@ const LIST = `${BASE}/elitea_core/agent_memory/prompt_lib/:projectId/:applicatio
 
 const noBody = () => undefined;
 
-function rememberCall(status: 'active' | 'pending', entryId = 12) {
+function rememberCall(status: 'active' | 'pending', entryId = '00000012-0000-4000-8001-000000000000') {
   return {
     id: 'call-1',
     name: 'remember',
     status: 'complete',
     toolInputs: { kind: 'preference', content: 'Prefers short answers' },
-    toolOutputs: JSON.stringify({ status, entry_id: String(entryId), note: '' }),
+    toolOutputs: JSON.stringify({ status, entry_id: entryId, note: '' }),
   };
 }
 

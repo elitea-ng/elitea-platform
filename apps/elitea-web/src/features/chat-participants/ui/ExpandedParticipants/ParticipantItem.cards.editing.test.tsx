@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('the open participant\'s label', () => {
-  it('says Viewing for an entity of the public project (project id 1, a number)', async () => {
+  it('says Viewing for an entity of the public project', async () => {
     show('00000001-0000-4000-8001-000000000000');
     expect(await screen.findByText('Viewing...')).toBeInTheDocument();
   });
