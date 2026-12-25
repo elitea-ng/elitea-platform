@@ -88,7 +88,7 @@ function SharedConversationPage(): React.JSX.Element {
   if (state.status === 'unavailable' || state.status === 'error') {
     return (
       <Box sx={centeredSx} data-testid="shared-conversation-unavailable">
-        <Typography variant="headingMedium" component="h1" color="text.secondary">
+        <Typography variant="headingMedium" component="h1">
           {t('sharedConversation.unavailable.title', 'Link not available')}
         </Typography>
         <Typography variant="bodyMedium" component="p" color="text.disabled" sx={subtitleSx}>
@@ -102,7 +102,7 @@ function SharedConversationPage(): React.JSX.Element {
     return (
       <Box sx={centeredSx} data-testid="shared-conversation-locked">
         <Box sx={passwordCardSx}>
-          <Typography variant="headingMedium" component="h1" color="text.secondary">
+          <Typography variant="headingMedium" component="h1">
             {t('sharedConversation.locked.title', 'Password required')}
           </Typography>
           <Typography variant="bodyMedium" component="p" color="text.disabled" sx={subtitleSx}>
@@ -135,7 +135,7 @@ function SharedConversationPage(): React.JSX.Element {
   return (
     <Box sx={pageSx} data-testid="shared-conversation">
       <Box sx={headerSx}>
-        <Typography variant="headingLarge" component="h1" color="text.secondary">
+        <Typography variant="headingLarge" component="h1">
           {conversation.conversation_name}
         </Typography>
         <Typography variant="bodySmall" color="text.disabled">
@@ -161,7 +161,7 @@ function SharedMessageGroup(props: { readonly message: SharedChatMessage }): Rea
   return (
     <Box sx={groupSx} data-testid="shared-conversation-message">
       <Box sx={authorRowSx}>
-        <Typography variant="bodyMedium" component="p" color="text.secondary">
+        <Typography variant="bodyMedium" component="p">
           {message.author_name ?? (message.author_type === 'user' ? t('sharedConversation.author.user', 'User') : t('sharedConversation.author.assistant', 'Assistant'))}
         </Typography>
         <Typography variant="bodySmall" color="text.disabled">
@@ -214,17 +214,17 @@ const centeredSx = {
   alignItems: 'center',
   justifyContent: 'center',
   minHeight: '100vh',
-  padding: '2rem',
+  padding: 4,
   textAlign: 'center',
 } as const;
 
-const subtitleSx = { marginTop: '0.5rem', maxWidth: '28rem' } as const;
+const subtitleSx = { marginTop: 1, maxWidth: '28rem' } as const;
 
 const passwordCardSx = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '1rem',
-  padding: '2rem',
+  gap: 2,
+  padding: 4,
   borderRadius: 'var(--el-shape-radiusMd, 8px)',
   width: '100%',
   maxWidth: '24rem',
@@ -235,21 +235,23 @@ const pageSx = { display: 'flex', flexDirection: 'column', minHeight: '100vh' } 
 const headerSx = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
-  padding: '1.5rem 2rem',
+  gap: 0.5,
+  py: 3,
+  px: 4,
 } as const;
 
 const messagesSx = {
   display: 'flex',
   flexDirection: 'column',
-  padding: '0.75rem 2rem',
+  py: 1.5,
+  px: 4,
   maxWidth: '52rem',
   width: '100%',
   margin: '0 auto',
 } as const;
 
-const groupSx = { display: 'flex', flexDirection: 'column', gap: '0.5rem', padding: '0.75rem 0' } as const;
+const groupSx = { display: 'flex', flexDirection: 'column', gap: 1, py: 1.5, px: 0 } as const;
 
-const authorRowSx = { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '0.5rem' } as const;
+const authorRowSx = { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 1 } as const;
 
-const bodySx = { borderRadius: 'var(--el-shape-radiusSm, 4px)', padding: '0.75rem 1rem', width: '100%', boxSizing: 'border-box' } as const;
+const bodySx = { borderRadius: 'var(--el-shape-radiusSm, 4px)', py: 1.5, px: 2, width: '100%', boxSizing: 'border-box' } as const;
