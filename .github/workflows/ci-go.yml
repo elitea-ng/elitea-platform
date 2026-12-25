@@ -698,11 +698,12 @@ jobs:
           # workspace-run.sh runs only these packages and names each module
           # it leaves to another shard.
           ELITEA_GO_PACKAGES_FILE: "${{ runner.temp }}/go-shard-packages.tsv"
-          # The limit of ONE package. internal/infra/db/repos has over 2,000
-          # tests, each with its own copy of the converted database, and needs
-          # more than 15 minutes on a busy runner. A test that waits for ever
-          # still ends with its stack.
-          ELITEA_GO_TEST_TIMEOUT: 25m
+          # The limit of ONE package. The slowest are internal/guidswitch and
+          # internal/api, 10 to 12 minutes each in December 2026.
+          # internal/infra/db/repos makes its test databases ahead
+          # (dbtest.Run, #4696) and is faster than both. A test that waits for
+          # ever still ends with its stack.
+          ELITEA_GO_TEST_TIMEOUT: 20m
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"
           S3_SECRET_KEY: "testsecretkey"

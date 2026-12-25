@@ -358,10 +358,22 @@ func applySchema(ctx context.Context, adminPool *pgxpool.Pool, scratchName strin
 }
 
 // CreateFromTemplate creates databaseName as a copy of templateName.
+//
+// A server with fsync off (the CI servers) copies the files: that is about a
+// third faster than the default, which writes every page to the WAL. With fsync
+// on the default stays, because a file copy then waits for two checkpoints.
 func CreateFromTemplate(ctx context.Context, adminPool *pgxpool.Pool, templateName, databaseName string) error {
 	quotedDatabase := pgx.Identifier{databaseName}.Sanitize()
 	quotedTemplate := pgx.Identifier{templateName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quotedDatabase+" TEMPLATE "+quotedTemplate); err != nil {
+	var fsync string
+	if err := adminPool.QueryRow(ctx, "SELECT pg_catalog.current_setting('fsync')").Scan(&fsync); err != nil {
+		return fmt.Errorf("dbtest: read the fsync setting: %w", err)
+	}
+	statement := "CREATE DATABASE " + quotedDatabase + " TEMPLATE " + quotedTemplate
+	if fsync == "off" {
+		statement += " STRATEGY FILE_COPY"
+	}
+	if _, err := adminPool.Exec(ctx, statement); err != nil {
 		return fmt.Errorf("dbtest: copy template %s: %w", templateName, err)
 	}
 	return nil
