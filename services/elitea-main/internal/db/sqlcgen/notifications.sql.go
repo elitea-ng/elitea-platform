@@ -19,8 +19,8 @@ WHERE user_id = $1
 `
 
 type BulkDeleteCurrentNotificationsParams struct {
-	UserID          objectids.UserID `db:"user_id" json:"user_id"`
-	NotificationIds []int32          `db:"notification_ids" json:"notification_ids"`
+	UserID          int32   `db:"user_id" json:"user_id"`
+	NotificationIds []int32 `db:"notification_ids" json:"notification_ids"`
 }
 
 func (q *Queries) BulkDeleteCurrentNotifications(ctx context.Context, arg BulkDeleteCurrentNotificationsParams) (int64, error) {
@@ -44,10 +44,10 @@ WHERE user_id = $2
 `
 
 type BulkSetCurrentNotificationsSeenParams struct {
-	IsSeen           bool             `db:"is_seen" json:"is_seen"`
-	UserID           objectids.UserID `db:"user_id" json:"user_id"`
-	AllNotifications bool             `db:"all_notifications" json:"all_notifications"`
-	NotificationIds  []int32          `db:"notification_ids" json:"notification_ids"`
+	IsSeen           bool    `db:"is_seen" json:"is_seen"`
+	UserID           int32   `db:"user_id" json:"user_id"`
+	AllNotifications bool    `db:"all_notifications" json:"all_notifications"`
+	NotificationIds  []int32 `db:"notification_ids" json:"notification_ids"`
 }
 
 func (q *Queries) BulkSetCurrentNotificationsSeen(ctx context.Context, arg BulkSetCurrentNotificationsSeenParams) (int64, error) {
@@ -78,10 +78,10 @@ WHERE user_id = $1
 `
 
 type CountCurrentNotificationsParams struct {
-	UserID      objectids.UserID `db:"user_id" json:"user_id"`
-	OnlyNew     bool             `db:"only_new" json:"only_new"`
-	EventType   string           `db:"event_type" json:"event_type"`
-	SearchWords []string         `db:"search_words" json:"search_words"`
+	UserID      int32    `db:"user_id" json:"user_id"`
+	OnlyNew     bool     `db:"only_new" json:"only_new"`
+	EventType   string   `db:"event_type" json:"event_type"`
+	SearchWords []string `db:"search_words" json:"search_words"`
 }
 
 func (q *Queries) CountCurrentNotifications(ctx context.Context, arg CountCurrentNotificationsParams) (int64, error) {
@@ -117,8 +117,8 @@ WHERE id = $1
 `
 
 type DeleteCurrentNotificationParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID int32 `db:"notification_id" json:"notification_id"`
+	UserID         int32 `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) DeleteCurrentNotification(ctx context.Context, arg DeleteCurrentNotificationParams) (int64, error) {
@@ -145,8 +145,8 @@ WHERE id = $1
 `
 
 type GetCurrentNotificationParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID int32 `db:"notification_id" json:"notification_id"`
+	UserID         int32 `db:"user_id" json:"user_id"`
 }
 
 type GetCurrentNotificationRow struct {
@@ -154,7 +154,7 @@ type GetCurrentNotificationRow struct {
 	Uuid      string               `db:"uuid" json:"uuid"`
 	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	Meta      []byte               `db:"meta" json:"meta"`
 	EventType string               `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
@@ -197,7 +197,7 @@ LIMIT $4
 `
 
 type ListCurrentNotificationChangesParams struct {
-	UserID    objectids.UserID   `db:"user_id" json:"user_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
 	AfterAt   pgtype.Timestamptz `db:"after_at" json:"after_at"`
 	AfterID   int64              `db:"after_id" json:"after_id"`
 	PageLimit int32              `db:"page_limit" json:"page_limit"`
@@ -208,7 +208,7 @@ type ListCurrentNotificationChangesRow struct {
 	Uuid      string               `db:"uuid" json:"uuid"`
 	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	Meta      []byte               `db:"meta" json:"meta"`
 	EventType string               `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
@@ -267,7 +267,7 @@ LIMIT $4
 `
 
 type ListCurrentNotificationTombstonesParams struct {
-	UserID    objectids.UserID   `db:"user_id" json:"user_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
 	AfterAt   pgtype.Timestamptz `db:"after_at" json:"after_at"`
 	AfterID   int64              `db:"after_id" json:"after_id"`
 	PageLimit int32              `db:"page_limit" json:"page_limit"`
@@ -356,14 +356,14 @@ OFFSET $7
 `
 
 type ListCurrentNotificationsParams struct {
-	UserID      objectids.UserID `db:"user_id" json:"user_id"`
-	OnlyNew     bool             `db:"only_new" json:"only_new"`
-	EventType   string           `db:"event_type" json:"event_type"`
-	SearchWords []string         `db:"search_words" json:"search_words"`
-	SortBy      string           `db:"sort_by" json:"sort_by"`
-	SortOrder   string           `db:"sort_order" json:"sort_order"`
-	PageOffset  int32            `db:"page_offset" json:"page_offset"`
-	PageLimit   int32            `db:"page_limit" json:"page_limit"`
+	UserID      int32    `db:"user_id" json:"user_id"`
+	OnlyNew     bool     `db:"only_new" json:"only_new"`
+	EventType   string   `db:"event_type" json:"event_type"`
+	SearchWords []string `db:"search_words" json:"search_words"`
+	SortBy      string   `db:"sort_by" json:"sort_by"`
+	SortOrder   string   `db:"sort_order" json:"sort_order"`
+	PageOffset  int32    `db:"page_offset" json:"page_offset"`
+	PageLimit   int32    `db:"page_limit" json:"page_limit"`
 }
 
 type ListCurrentNotificationsRow struct {
@@ -371,7 +371,7 @@ type ListCurrentNotificationsRow struct {
 	Uuid      string               `db:"uuid" json:"uuid"`
 	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	Meta      []byte               `db:"meta" json:"meta"`
 	EventType string               `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
@@ -454,8 +454,8 @@ LIMIT 1
 `
 
 type MarkCurrentNotificationSeenParams struct {
-	NotificationID int32            `db:"notification_id" json:"notification_id"`
-	UserID         objectids.UserID `db:"user_id" json:"user_id"`
+	NotificationID int32 `db:"notification_id" json:"notification_id"`
+	UserID         int32 `db:"user_id" json:"user_id"`
 }
 
 type MarkCurrentNotificationSeenRow struct {
@@ -463,7 +463,7 @@ type MarkCurrentNotificationSeenRow struct {
 	Uuid      string             `db:"uuid" json:"uuid"`
 	IsSeen    bool               `db:"is_seen" json:"is_seen"`
 	ProjectID pgtype.UUID        `db:"project_id" json:"project_id"`
-	UserID    pgtype.UUID        `db:"user_id" json:"user_id"`
+	UserID    int32              `db:"user_id" json:"user_id"`
 	Meta      []byte             `db:"meta" json:"meta"`
 	EventType string             `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz `db:"created_at" json:"created_at"`

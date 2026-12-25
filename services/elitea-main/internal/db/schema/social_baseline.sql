@@ -6,7 +6,7 @@
 
 CREATE TABLE centry.social_users (
     id serial PRIMARY KEY,
-    user_id uuid NOT NULL UNIQUE,
+    user_id integer NOT NULL UNIQUE,
     avatar varchar,
     title varchar,
     description varchar,

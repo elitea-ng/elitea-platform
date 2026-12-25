@@ -18,7 +18,7 @@ CREATE TABLE application_versions (
     application_id uuid NOT NULL,
     name varchar(128) NOT NULL,
     status varchar NOT NULL,
-    author_id uuid NOT NULL,
+    author_id integer NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),
     shared_owner_id uuid,
     shared_id uuid,

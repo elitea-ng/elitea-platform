@@ -7,7 +7,7 @@
 -- legacy auth schema while adoption and upgrade migrations are built.
 
 CREATE TABLE public.auth_core__user (
-    id uuid PRIMARY KEY,
+    id serial PRIMARY KEY,
     email text,
     name text,
     last_login timestamp without time zone,
@@ -18,7 +18,7 @@ CREATE UNIQUE INDEX ix_auth_core__user_email
     ON public.auth_core__user (email);
 
 CREATE TABLE public.auth_core__user_provider (
-    user_id uuid NOT NULL
+    user_id integer NOT NULL
         REFERENCES public.auth_core__user (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     provider_ref text NOT NULL,
@@ -54,18 +54,18 @@ CREATE TABLE public.auth_core__user_group (
 );
 
 CREATE TABLE public.auth_core__scope (
-    id uuid PRIMARY KEY,
-    parent_id uuid
+    id serial PRIMARY KEY,
+    parent_id integer
         REFERENCES public.auth_core__scope (id)
         ON UPDATE CASCADE ON DELETE SET NULL,
     name text
 );
 
 CREATE TABLE public.auth_core__user_permission (
-    user_id uuid NOT NULL
+    user_id integer NOT NULL
         REFERENCES public.auth_core__user (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    scope_id uuid NOT NULL
+    scope_id integer NOT NULL
         REFERENCES public.auth_core__scope (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL,
@@ -84,10 +84,10 @@ CREATE TABLE public.auth_core__group_permission (
 );
 
 CREATE TABLE public.auth_core__token (
-    id uuid PRIMARY KEY,
+    id serial PRIMARY KEY,
     uuid varchar(36),
     expires timestamp without time zone,
-    user_id uuid
+    user_id integer
         REFERENCES public.auth_core__user (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     name text,
@@ -113,7 +113,7 @@ CREATE UNIQUE INDEX ix_auth_core__token_uuid
     ON public.auth_core__token (uuid);
 
 CREATE TABLE public.auth_core__role (
-    id uuid PRIMARY KEY,
+    id serial PRIMARY KEY,
     name varchar(64) NOT NULL,
     mode varchar(64) NOT NULL,
     UNIQUE (name, mode)
@@ -121,7 +121,7 @@ CREATE TABLE public.auth_core__role (
 
 CREATE TABLE public.auth_core__role_permission (
     id serial PRIMARY KEY,
-    role_id uuid NOT NULL
+    role_id integer NOT NULL
         REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
     permission varchar(64),
     UNIQUE (role_id, permission)
@@ -129,15 +129,15 @@ CREATE TABLE public.auth_core__role_permission (
 
 CREATE TABLE public.auth_core__user_role (
     id serial PRIMARY KEY,
-    user_id uuid NOT NULL
+    user_id integer NOT NULL
         REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
-    role_id uuid NOT NULL
+    role_id integer NOT NULL
         REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
     UNIQUE (user_id, role_id)
 );
 
 CREATE TABLE public.auth_core__project_role (
-    id uuid PRIMARY KEY,
+    id serial PRIMARY KEY,
     project_id uuid NOT NULL,
     name text NOT NULL,
     UNIQUE (project_id, name)
@@ -146,7 +146,7 @@ CREATE TABLE public.auth_core__project_role (
 CREATE TABLE public.auth_core__project_role_permission (
     id serial PRIMARY KEY,
     project_id uuid NOT NULL,
-    role_id uuid
+    role_id integer
         REFERENCES public.auth_core__project_role (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL,
@@ -156,10 +156,10 @@ CREATE TABLE public.auth_core__project_role_permission (
 CREATE TABLE public.auth_core__project_user_role (
     id serial PRIMARY KEY,
     project_id uuid NOT NULL,
-    user_id uuid
+    user_id integer
         REFERENCES public.auth_core__user (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
-    role_id uuid
+    role_id integer
         REFERENCES public.auth_core__project_role (id)
         ON UPDATE CASCADE ON DELETE CASCADE,
     UNIQUE (project_id, user_id, role_id)
@@ -173,11 +173,11 @@ CREATE SCHEMA IF NOT EXISTS elitea_auth;
 
 CREATE TABLE IF NOT EXISTS elitea_auth.admin_role_grants (
     id            bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id uuid     NOT NULL,
+    user_id       integer     NOT NULL,
     role_name     text        NOT NULL,
     role_mode     text        NOT NULL,
     action        text        NOT NULL,
-    actor_user_id uuid,
+    actor_user_id integer,
     occurred_at   timestamptz NOT NULL DEFAULT now(),
     reason        text,
     source        text        NOT NULL,

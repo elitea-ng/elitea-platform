@@ -308,7 +308,7 @@ type GetCurrentConfigurationRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
@@ -453,7 +453,7 @@ type InsertCurrentConfigurationRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
@@ -715,7 +715,7 @@ type ListCurrentConfigurationsRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
@@ -924,7 +924,7 @@ type ListCurrentSharedConfigurationsRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`
@@ -1034,7 +1034,7 @@ type ReplaceCurrentConfigurationRow struct {
 	StatusOk          bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs        *string             `db:"status_logs" json:"status_logs"`
 	Source            string              `db:"source" json:"source"`
-	AuthorID          *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID          *int32              `db:"author_id" json:"author_id"`
 	CreatedAt         pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt         pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 	IsPinned          bool                `db:"is_pinned" json:"is_pinned"`

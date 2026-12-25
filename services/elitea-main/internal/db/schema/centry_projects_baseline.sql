@@ -9,7 +9,7 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name varchar(256) NOT NULL,
-    owner_id uuid NOT NULL,
+    owner_id integer NOT NULL,
     secrets_json json,
     plugins text[],
     keycloak_groups json NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE centry.project (
 );
 
 CREATE TABLE centry.project_group (
-    id uuid PRIMARY KEY,
+    id serial PRIMARY KEY,
     name varchar(256) NOT NULL UNIQUE
 );
 
@@ -26,7 +26,7 @@ CREATE TABLE centry.project_group_association (
     project_id uuid
         REFERENCES centry.project (id)
         ON DELETE CASCADE,
-    group_id uuid
+    group_id integer
         REFERENCES centry.project_group (id)
         ON DELETE CASCADE
 );
@@ -72,7 +72,7 @@ CREATE TABLE centry.statistic (
 CREATE TABLE centry.social_pins (
     id serial PRIMARY KEY,
     entity varchar NOT NULL,
-    user_id uuid NOT NULL,
+    user_id integer NOT NULL,
     project_id uuid,
     entity_id uuid NOT NULL,
     created_at timestamp NOT NULL DEFAULT now(),

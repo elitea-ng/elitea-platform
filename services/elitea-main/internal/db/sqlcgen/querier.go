@@ -161,7 +161,7 @@ type Querier interface {
 	// the complete access projection exists. Return -1 when overrides exist
 	// without their dependencies, which the repository refuses.
 	CurrentFolderAccessState(ctx context.Context) (int32, error)
-	CurrentNotificationHighWater(ctx context.Context, userID objectids.UserID) (int64, error)
+	CurrentNotificationHighWater(ctx context.Context, userID int32) (int64, error)
 	// The database clock a `changes_since` page is computed against (ADR-0025
 	// WP6): the stamps are written by triggers on this clock, so the settle
 	// bound and the expiry check must read it too, not the application's.
@@ -257,7 +257,7 @@ type Querier interface {
 	// notification recipient via centry.project.owner_id instead, the only
 	// existing project->user mapping that needs no new schema. See
 	// docs/plans/storage-migration-plan.md S14's note on this open question.
-	GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (objectids.UserID, error)
+	GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error)
 	GetArtifactProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (EliteaStorageProjectStoragePolicy, error)
 	// Scoped by project_id, not just id: grant IDs are unguessable UUIDs, but
 	// every other artifact route requires a matching {projectID}, and this one

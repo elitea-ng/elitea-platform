@@ -31,7 +31,7 @@ type ApplicationVersion struct {
 	ApplicationID        objectids.ApplicationID         `db:"application_id" json:"application_id"`
 	Name                 string                          `db:"name" json:"name"`
 	Status               string                          `db:"status" json:"status"`
-	AuthorID             objectids.UserID                `db:"author_id" json:"author_id"`
+	AuthorID             int32                           `db:"author_id" json:"author_id"`
 	CreatedAt            pgtype.Timestamp                `db:"created_at" json:"created_at"`
 	SharedOwnerID        *objectids.ProjectID            `db:"shared_owner_id" json:"shared_owner_id"`
 	SharedID             *objectids.ApplicationVersionID `db:"shared_id" json:"shared_id"`
@@ -64,7 +64,7 @@ type AuthCoreGroupProvider struct {
 }
 
 type AuthCoreProjectRole struct {
-	ID        objectids.ObjectID  `db:"id" json:"id"`
+	ID        int32               `db:"id" json:"id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 	Name      string              `db:"name" json:"name"`
 }
@@ -72,49 +72,49 @@ type AuthCoreProjectRole struct {
 type AuthCoreProjectRolePermission struct {
 	ID         int32               `db:"id" json:"id"`
 	ProjectID  objectids.ProjectID `db:"project_id" json:"project_id"`
-	RoleID     *objectids.ObjectID `db:"role_id" json:"role_id"`
+	RoleID     *int32              `db:"role_id" json:"role_id"`
 	Permission string              `db:"permission" json:"permission"`
 }
 
 type AuthCoreProjectUserRole struct {
 	ID        int32               `db:"id" json:"id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    *objectids.UserID   `db:"user_id" json:"user_id"`
-	RoleID    *objectids.ObjectID `db:"role_id" json:"role_id"`
+	UserID    *int32              `db:"user_id" json:"user_id"`
+	RoleID    *int32              `db:"role_id" json:"role_id"`
 }
 
 type AuthCoreRole struct {
-	ID   objectids.ObjectID `db:"id" json:"id"`
-	Name string             `db:"name" json:"name"`
-	Mode string             `db:"mode" json:"mode"`
+	ID   int32  `db:"id" json:"id"`
+	Name string `db:"name" json:"name"`
+	Mode string `db:"mode" json:"mode"`
 }
 
 type AuthCoreRolePermission struct {
-	ID         int32              `db:"id" json:"id"`
-	RoleID     objectids.ObjectID `db:"role_id" json:"role_id"`
-	Permission *string            `db:"permission" json:"permission"`
+	ID         int32   `db:"id" json:"id"`
+	RoleID     int32   `db:"role_id" json:"role_id"`
+	Permission *string `db:"permission" json:"permission"`
 }
 
 type AuthCoreScope struct {
-	ID       objectids.ObjectID  `db:"id" json:"id"`
-	ParentID *objectids.ObjectID `db:"parent_id" json:"parent_id"`
-	Name     *string             `db:"name" json:"name"`
+	ID       int32   `db:"id" json:"id"`
+	ParentID *int32  `db:"parent_id" json:"parent_id"`
+	Name     *string `db:"name" json:"name"`
 }
 
 type AuthCoreToken struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      *objectids.UserID  `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	SecretHash  []byte             `db:"secret_hash" json:"secret_hash"`
-	Purpose     *string            `db:"purpose" json:"purpose"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      *int32           `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash  []byte           `db:"secret_hash" json:"secret_hash"`
+	Purpose     *string          `db:"purpose" json:"purpose"`
 }
 
 type AuthCoreUser struct {
-	ID        objectids.UserID `db:"id" json:"id"`
+	ID        int32            `db:"id" json:"id"`
 	Email     *string          `db:"email" json:"email"`
 	Name      *string          `db:"name" json:"name"`
 	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
@@ -127,26 +127,26 @@ type AuthCoreUserGroup struct {
 }
 
 type AuthCoreUserPermission struct {
-	UserID     objectids.UserID   `db:"user_id" json:"user_id"`
-	ScopeID    objectids.ObjectID `db:"scope_id" json:"scope_id"`
-	Permission string             `db:"permission" json:"permission"`
+	UserID     int32  `db:"user_id" json:"user_id"`
+	ScopeID    int32  `db:"scope_id" json:"scope_id"`
+	Permission string `db:"permission" json:"permission"`
 }
 
 type AuthCoreUserProvider struct {
-	UserID      objectids.UserID `db:"user_id" json:"user_id"`
-	ProviderRef string           `db:"provider_ref" json:"provider_ref"`
+	UserID      int32  `db:"user_id" json:"user_id"`
+	ProviderRef string `db:"provider_ref" json:"provider_ref"`
 }
 
 type AuthCoreUserRole struct {
-	ID     int32              `db:"id" json:"id"`
-	UserID objectids.UserID   `db:"user_id" json:"user_id"`
-	RoleID objectids.ObjectID `db:"role_id" json:"role_id"`
+	ID     int32 `db:"id" json:"id"`
+	UserID int32 `db:"user_id" json:"user_id"`
+	RoleID int32 `db:"role_id" json:"role_id"`
 }
 
 type CentryAuditEvent struct {
 	ID              int64              `db:"id" json:"id"`
 	Timestamp       pgtype.Timestamptz `db:"timestamp" json:"timestamp"`
-	UserID          *objectids.UserID  `db:"user_id" json:"user_id"`
+	UserID          *int32             `db:"user_id" json:"user_id"`
 	UserEmail       *string            `db:"user_email" json:"user_email"`
 	ProjectID       *int32             `db:"project_id" json:"project_id"`
 	ProjectGuid     pgtype.UUID        `db:"project_guid" json:"project_guid"`
@@ -168,7 +168,7 @@ type CentryNotification struct {
 	Uuid      pgtype.UUID          `db:"uuid" json:"uuid"`
 	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	Meta      []byte               `db:"meta" json:"meta"`
 	EventType string               `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
@@ -180,14 +180,14 @@ type CentryNotificationTombstone struct {
 	ID               int64              `db:"id" json:"id"`
 	NotificationID   int32              `db:"notification_id" json:"notification_id"`
 	NotificationUuid pgtype.UUID        `db:"notification_uuid" json:"notification_uuid"`
-	UserID           objectids.UserID   `db:"user_id" json:"user_id"`
+	UserID           int32              `db:"user_id" json:"user_id"`
 	DeletedAt        pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
 }
 
 type CentryProject struct {
 	ID             objectids.ProjectID `db:"id" json:"id"`
 	Name           string              `db:"name" json:"name"`
-	OwnerID        objectids.UserID    `db:"owner_id" json:"owner_id"`
+	OwnerID        int32               `db:"owner_id" json:"owner_id"`
 	SecretsJson    []byte              `db:"secrets_json" json:"secrets_json"`
 	Plugins        []string            `db:"plugins" json:"plugins"`
 	KeycloakGroups []byte              `db:"keycloak_groups" json:"keycloak_groups"`
@@ -196,13 +196,13 @@ type CentryProject struct {
 }
 
 type CentryProjectGroup struct {
-	ID   objectids.ObjectID `db:"id" json:"id"`
-	Name string             `db:"name" json:"name"`
+	ID   int32  `db:"id" json:"id"`
+	Name string `db:"name" json:"name"`
 }
 
 type CentryProjectGroupAssociation struct {
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	GroupID   *objectids.ObjectID  `db:"group_id" json:"group_id"`
+	GroupID   *int32               `db:"group_id" json:"group_id"`
 }
 
 type CentryProjectQuotum struct {
@@ -226,7 +226,7 @@ type CentryProjectQuotum struct {
 type CentrySocialPin struct {
 	ID        int32                `db:"id" json:"id"`
 	Entity    string               `db:"entity" json:"entity"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
 	EntityID  objectids.ObjectID   `db:"entity_id" json:"entity_id"`
 	CreatedAt pgtype.Timestamp     `db:"created_at" json:"created_at"`
@@ -234,14 +234,14 @@ type CentrySocialPin struct {
 }
 
 type CentrySocialUser struct {
-	ID                       int32            `db:"id" json:"id"`
-	UserID                   objectids.UserID `db:"user_id" json:"user_id"`
-	Avatar                   *string          `db:"avatar" json:"avatar"`
-	Title                    *string          `db:"title" json:"title"`
-	Description              *string          `db:"description" json:"description"`
-	Personalization          []byte           `db:"personalization" json:"personalization"`
-	DefaultContextManagement []byte           `db:"default_context_management" json:"default_context_management"`
-	DefaultSummarization     []byte           `db:"default_summarization" json:"default_summarization"`
+	ID                       int32   `db:"id" json:"id"`
+	UserID                   int32   `db:"user_id" json:"user_id"`
+	Avatar                   *string `db:"avatar" json:"avatar"`
+	Title                    *string `db:"title" json:"title"`
+	Description              *string `db:"description" json:"description"`
+	Personalization          []byte  `db:"personalization" json:"personalization"`
+	DefaultContextManagement []byte  `db:"default_context_management" json:"default_context_management"`
+	DefaultSummarization     []byte  `db:"default_summarization" json:"default_summarization"`
 }
 
 type CentryStatistic struct {
@@ -269,7 +269,7 @@ type ChatConversation struct {
 	ID           objectids.ConversationID `db:"id" json:"id"`
 	Name         string                   `db:"name" json:"name"`
 	IsPrivate    bool                     `db:"is_private" json:"is_private"`
-	AuthorID     objectids.UserID         `db:"author_id" json:"author_id"`
+	AuthorID     int32                    `db:"author_id" json:"author_id"`
 	Meta         []byte                   `db:"meta" json:"meta"`
 	Source       string                   `db:"source" json:"source"`
 	Instructions *string                  `db:"instructions" json:"instructions"`
@@ -386,22 +386,22 @@ type Configuration struct {
 	StatusOk    bool                `db:"status_ok" json:"status_ok"`
 	StatusLogs  *string             `db:"status_logs" json:"status_logs"`
 	Source      string              `db:"source" json:"source"`
-	AuthorID    *objectids.UserID   `db:"author_id" json:"author_id"`
+	AuthorID    *int32              `db:"author_id" json:"author_id"`
 	CreatedAt   pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	UpdatedAt   pgtype.Timestamp    `db:"updated_at" json:"updated_at"`
 }
 
 type EliteaAuthAdminElevation struct {
 	ID                pgtype.UUID        `db:"id" json:"id"`
-	UserID            objectids.UserID   `db:"user_id" json:"user_id"`
+	UserID            int64              `db:"user_id" json:"user_id"`
 	BrowserSessionRef int64              `db:"browser_session_ref" json:"browser_session_ref"`
 	Level             *string            `db:"level" json:"level"`
 	Path              string             `db:"path" json:"path"`
 	ReasonCode        string             `db:"reason_code" json:"reason_code"`
 	Reason            string             `db:"reason" json:"reason"`
 	Ticket            *string            `db:"ticket" json:"ticket"`
-	RequesterUserID   objectids.UserID   `db:"requester_user_id" json:"requester_user_id"`
-	ApproverUserID    *objectids.UserID  `db:"approver_user_id" json:"approver_user_id"`
+	RequesterUserID   int64              `db:"requester_user_id" json:"requester_user_id"`
+	ApproverUserID    *int64             `db:"approver_user_id" json:"approver_user_id"`
 	RequestedAt       pgtype.Timestamptz `db:"requested_at" json:"requested_at"`
 	Decision          *string            `db:"decision" json:"decision"`
 	DecidedAt         pgtype.Timestamptz `db:"decided_at" json:"decided_at"`
@@ -416,11 +416,11 @@ type EliteaAuthAdminElevation struct {
 
 type EliteaAuthAdminRoleGrant struct {
 	ID          int64              `db:"id" json:"id"`
-	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
+	UserID      int32              `db:"user_id" json:"user_id"`
 	RoleName    string             `db:"role_name" json:"role_name"`
 	RoleMode    string             `db:"role_mode" json:"role_mode"`
 	Action      string             `db:"action" json:"action"`
-	ActorUserID *objectids.UserID  `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID *int32             `db:"actor_user_id" json:"actor_user_id"`
 	OccurredAt  pgtype.Timestamptz `db:"occurred_at" json:"occurred_at"`
 	Reason      *string            `db:"reason" json:"reason"`
 	Source      string             `db:"source" json:"source"`
@@ -430,7 +430,7 @@ type EliteaAuthAdminRoleGrant struct {
 type EliteaAuthMcpOauthClient struct {
 	ID                   string              `db:"id" json:"id"`
 	ProjectID            objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorID              objectids.UserID    `db:"actor_id" json:"actor_id"`
+	ActorID              int32               `db:"actor_id" json:"actor_id"`
 	ClientID             string              `db:"client_id" json:"client_id"`
 	TokenEndpoint        string              `db:"token_endpoint" json:"token_endpoint"`
 	Resource             string              `db:"resource" json:"resource"`
@@ -440,7 +440,7 @@ type EliteaAuthMcpOauthClient struct {
 }
 
 type EliteaIdentityTokenProjectBinding struct {
-	TokenID   objectids.ObjectID  `db:"token_id" json:"token_id"`
+	TokenID   int32               `db:"token_id" json:"token_id"`
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
 	CreatedAt pgtype.Timestamptz  `db:"created_at" json:"created_at"`
 }
@@ -456,20 +456,20 @@ type EliteaRuntimeAgentAdmissionReservation struct {
 }
 
 type EliteaRuntimeAgentExecutionJob struct {
-	ExecutionID               string            `db:"execution_id" json:"execution_id"`
-	Generation                int64             `db:"generation" json:"generation"`
-	CapabilityID              string            `db:"capability_id" json:"capability_id"`
-	InputBundleID             string            `db:"input_bundle_id" json:"input_bundle_id"`
-	RequestEntryID            string            `db:"request_entry_id" json:"request_entry_id"`
-	ClientStreamID            string            `db:"client_stream_id" json:"client_stream_id"`
-	ClientMessageID           string            `db:"client_message_id" json:"client_message_id"`
-	ClientExecutionGeneration string            `db:"client_execution_generation" json:"client_execution_generation"`
-	SioEvent                  string            `db:"sio_event" json:"sio_event"`
-	StopQuestionAuthorID      *objectids.UserID `db:"stop_question_author_id" json:"stop_question_author_id"`
-	PausedExecutionID         *string           `db:"paused_execution_id" json:"paused_execution_id"`
-	PausedGeneration          *int64            `db:"paused_generation" json:"paused_generation"`
-	ParticipantID             *int32            `db:"participant_id" json:"participant_id"`
-	AddressedTo               []int32           `db:"addressed_to" json:"addressed_to"`
+	ExecutionID               string  `db:"execution_id" json:"execution_id"`
+	Generation                int64   `db:"generation" json:"generation"`
+	CapabilityID              string  `db:"capability_id" json:"capability_id"`
+	InputBundleID             string  `db:"input_bundle_id" json:"input_bundle_id"`
+	RequestEntryID            string  `db:"request_entry_id" json:"request_entry_id"`
+	ClientStreamID            string  `db:"client_stream_id" json:"client_stream_id"`
+	ClientMessageID           string  `db:"client_message_id" json:"client_message_id"`
+	ClientExecutionGeneration string  `db:"client_execution_generation" json:"client_execution_generation"`
+	SioEvent                  string  `db:"sio_event" json:"sio_event"`
+	StopQuestionAuthorID      *int64  `db:"stop_question_author_id" json:"stop_question_author_id"`
+	PausedExecutionID         *string `db:"paused_execution_id" json:"paused_execution_id"`
+	PausedGeneration          *int64  `db:"paused_generation" json:"paused_generation"`
+	ParticipantID             *int32  `db:"participant_id" json:"participant_id"`
+	AddressedTo               []int32 `db:"addressed_to" json:"addressed_to"`
 }
 
 type EliteaRuntimeCommandOutbox struct {
@@ -509,7 +509,7 @@ type EliteaRuntimeConfigurationLifecycleOutbox struct {
 	ConfigurationUuid pgtype.UUID         `db:"configuration_uuid" json:"configuration_uuid"`
 	Revision          int64               `db:"revision" json:"revision"`
 	Operation         string              `db:"operation" json:"operation"`
-	ActorID           objectids.UserID    `db:"actor_id" json:"actor_id"`
+	ActorID           int32               `db:"actor_id" json:"actor_id"`
 	SanitizedSnapshot []byte              `db:"sanitized_snapshot" json:"sanitized_snapshot"`
 	SnapshotDigest    []byte              `db:"snapshot_digest" json:"snapshot_digest"`
 	State             string              `db:"state" json:"state"`
@@ -847,7 +847,7 @@ type EliteaTool struct {
 	Name          *string              `db:"name" json:"name"`
 	Description   *string              `db:"description" json:"description"`
 	Settings      []byte               `db:"settings" json:"settings"`
-	AuthorID      objectids.UserID     `db:"author_id" json:"author_id"`
+	AuthorID      int32                `db:"author_id" json:"author_id"`
 	SharedOwnerID *objectids.ProjectID `db:"shared_owner_id" json:"shared_owner_id"`
 	SharedID      *objectids.ToolkitID `db:"shared_id" json:"shared_id"`
 	Meta          []byte               `db:"meta" json:"meta"`
@@ -891,7 +891,7 @@ type Skill struct {
 	Name        string              `db:"name" json:"name"`
 	Description string              `db:"description" json:"description"`
 	OwnerID     objectids.ProjectID `db:"owner_id" json:"owner_id"`
-	AuthorID    objectids.UserID    `db:"author_id" json:"author_id"`
+	AuthorID    int32               `db:"author_id" json:"author_id"`
 	CreatedAt   pgtype.Timestamp    `db:"created_at" json:"created_at"`
 	Meta        []byte              `db:"meta" json:"meta"`
 }
@@ -901,7 +901,7 @@ type SkillVersion struct {
 	SkillID      objectids.SkillID        `db:"skill_id" json:"skill_id"`
 	Name         string                   `db:"name" json:"name"`
 	Instructions string                   `db:"instructions" json:"instructions"`
-	AuthorID     objectids.UserID         `db:"author_id" json:"author_id"`
+	AuthorID     int32                    `db:"author_id" json:"author_id"`
 	CreatedAt    pgtype.Timestamp         `db:"created_at" json:"created_at"`
 	Meta         []byte                   `db:"meta" json:"meta"`
 }

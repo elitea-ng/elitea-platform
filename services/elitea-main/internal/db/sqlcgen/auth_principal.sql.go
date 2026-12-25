@@ -8,7 +8,6 @@ package sqlcgen
 import (
 	"context"
 
-	objectids "github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -34,11 +33,11 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDRow struct {
-	TokenID            objectids.ObjectID `db:"token_id" json:"token_id"`
-	UserID             objectids.UserID   `db:"user_id" json:"user_id"`
-	Email              string             `db:"email" json:"email"`
-	ProjectID          pgtype.UUID        `db:"project_id" json:"project_id"`
-	BoundProjectActive bool               `db:"bound_project_active" json:"bound_project_active"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
 }
 
 // The project binding is reloaded with the principal, exactly as
@@ -67,8 +66,8 @@ WHERE owner.id = $1::integer
 `
 
 type GetActiveUserPrincipalByIDRow struct {
-	UserID objectids.UserID `db:"user_id" json:"user_id"`
-	Email  string           `db:"email" json:"email"`
+	UserID int32  `db:"user_id" json:"user_id"`
+	Email  string `db:"email" json:"email"`
 }
 
 func (q *Queries) GetActiveUserPrincipalByID(ctx context.Context, userID int32) (GetActiveUserPrincipalByIDRow, error) {

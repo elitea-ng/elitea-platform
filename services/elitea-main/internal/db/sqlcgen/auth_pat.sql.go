@@ -46,14 +46,14 @@ type CreatePATForActiveUserParams struct {
 }
 
 type CreatePATForActiveUserRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      int32            `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 // admin_access and admin_scopes (shared 0265, ADR-0059 R1.1) are returned here
@@ -171,15 +171,15 @@ WHERE token.id = $1::integer
 `
 
 type GetActivePATPrincipalByIDForSecretRow struct {
-	TokenID            objectids.ObjectID `db:"token_id" json:"token_id"`
-	UserID             objectids.UserID   `db:"user_id" json:"user_id"`
-	Email              string             `db:"email" json:"email"`
-	ProjectID          pgtype.UUID        `db:"project_id" json:"project_id"`
-	BoundProjectActive bool               `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string             `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string           `db:"admin_scopes" json:"admin_scopes"`
-	SecretHash         []byte             `db:"secret_hash" json:"secret_hash"`
-	Purpose            *string            `db:"purpose" json:"purpose"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string      `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string    `db:"admin_scopes" json:"admin_scopes"`
+	SecretHash         []byte      `db:"secret_hash" json:"secret_hash"`
+	Purpose            *string     `db:"purpose" json:"purpose"`
 }
 
 // The v2 validator's single query (issue 2960): the same principal row as
@@ -231,13 +231,13 @@ WHERE token.uuid = $1::text
 `
 
 type GetActivePATPrincipalByUUIDRow struct {
-	TokenID            objectids.ObjectID `db:"token_id" json:"token_id"`
-	UserID             objectids.UserID   `db:"user_id" json:"user_id"`
-	Email              string             `db:"email" json:"email"`
-	ProjectID          pgtype.UUID        `db:"project_id" json:"project_id"`
-	BoundProjectActive bool               `db:"bound_project_active" json:"bound_project_active"`
-	AdminAccess        string             `db:"admin_access" json:"admin_access"`
-	AdminScopes        []string           `db:"admin_scopes" json:"admin_scopes"`
+	TokenID            int32       `db:"token_id" json:"token_id"`
+	UserID             int32       `db:"user_id" json:"user_id"`
+	Email              string      `db:"email" json:"email"`
+	ProjectID          pgtype.UUID `db:"project_id" json:"project_id"`
+	BoundProjectActive bool        `db:"bound_project_active" json:"bound_project_active"`
+	AdminAccess        string      `db:"admin_access" json:"admin_access"`
+	AdminScopes        []string    `db:"admin_scopes" json:"admin_scopes"`
 }
 
 // This is the single query the credential validator runs for every request.
@@ -293,7 +293,7 @@ LIMIT 1
 
 type GetActiveProjectSystemIdentityRow struct {
 	ProjectID objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID    `db:"user_id" json:"user_id"`
+	UserID    int32               `db:"user_id" json:"user_id"`
 	Email     string              `db:"email" json:"email"`
 }
 
@@ -336,15 +336,15 @@ type GetOwnedPATParams struct {
 }
 
 type GetOwnedPATRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	ProjectID   pgtype.UUID        `db:"project_id" json:"project_id"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      int32            `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	ProjectID   pgtype.UUID      `db:"project_id" json:"project_id"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 func (q *Queries) GetOwnedPAT(ctx context.Context, arg GetOwnedPATParams) (GetOwnedPATRow, error) {
@@ -389,15 +389,15 @@ ORDER BY token.id
 `
 
 type ListOwnedPATsRow struct {
-	ID          objectids.ObjectID `db:"id" json:"id"`
-	Uuid        *string            `db:"uuid" json:"uuid"`
-	Expires     pgtype.Timestamp   `db:"expires" json:"expires"`
-	UserID      int32              `db:"user_id" json:"user_id"`
-	Name        *string            `db:"name" json:"name"`
-	ProjectID   pgtype.UUID        `db:"project_id" json:"project_id"`
-	AdminAccess string             `db:"admin_access" json:"admin_access"`
-	AdminScopes []string           `db:"admin_scopes" json:"admin_scopes"`
-	Hashed      bool               `db:"hashed" json:"hashed"`
+	ID          int32            `db:"id" json:"id"`
+	Uuid        *string          `db:"uuid" json:"uuid"`
+	Expires     pgtype.Timestamp `db:"expires" json:"expires"`
+	UserID      int32            `db:"user_id" json:"user_id"`
+	Name        *string          `db:"name" json:"name"`
+	ProjectID   pgtype.UUID      `db:"project_id" json:"project_id"`
+	AdminAccess string           `db:"admin_access" json:"admin_access"`
+	AdminScopes []string         `db:"admin_scopes" json:"admin_scopes"`
+	Hashed      bool             `db:"hashed" json:"hashed"`
 }
 
 // The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user
@@ -447,8 +447,8 @@ FOR UPDATE
 `
 
 type LockPATByUUIDRow struct {
-	ID     objectids.ObjectID `db:"id" json:"id"`
-	UserID int32              `db:"user_id" json:"user_id"`
+	ID     int32 `db:"id" json:"id"`
+	UserID int32 `db:"user_id" json:"user_id"`
 }
 
 func (q *Queries) LockPATByUUID(ctx context.Context, uuid string) (LockPATByUUIDRow, error) {

@@ -18,7 +18,7 @@ FROM centry.notifications
 WHERE user_id = $1
 `
 
-func (q *Queries) CurrentNotificationHighWater(ctx context.Context, userID objectids.UserID) (int64, error) {
+func (q *Queries) CurrentNotificationHighWater(ctx context.Context, userID int32) (int64, error) {
 	row := q.db.QueryRow(ctx, currentNotificationHighWater, userID)
 	var cursor int64
 	err := row.Scan(&cursor)
@@ -43,9 +43,9 @@ LIMIT $3
 `
 
 type ListCurrentNotificationEventsAfterParams struct {
-	UserID      objectids.UserID `db:"user_id" json:"user_id"`
-	AfterCursor int32            `db:"after_cursor" json:"after_cursor"`
-	PageLimit   int32            `db:"page_limit" json:"page_limit"`
+	UserID      int32 `db:"user_id" json:"user_id"`
+	AfterCursor int32 `db:"after_cursor" json:"after_cursor"`
+	PageLimit   int32 `db:"page_limit" json:"page_limit"`
 }
 
 type ListCurrentNotificationEventsAfterRow struct {
@@ -53,7 +53,7 @@ type ListCurrentNotificationEventsAfterRow struct {
 	Uuid      string               `db:"uuid" json:"uuid"`
 	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
 	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
+	UserID    int32                `db:"user_id" json:"user_id"`
 	Meta      []byte               `db:"meta" json:"meta"`
 	EventType string               `db:"event_type" json:"event_type"`
 	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`

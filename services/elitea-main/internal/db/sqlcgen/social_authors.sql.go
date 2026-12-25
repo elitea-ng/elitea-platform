@@ -32,7 +32,7 @@ ORDER BY user_account.id
 `
 
 type ListCurrentProjectAuthorsRow struct {
-	ID        objectids.UserID `db:"id" json:"id"`
+	ID        int32            `db:"id" json:"id"`
 	Email     *string          `db:"email" json:"email"`
 	Name      *string          `db:"name" json:"name"`
 	LastLogin pgtype.Timestamp `db:"last_login" json:"last_login"`
