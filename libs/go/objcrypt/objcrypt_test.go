@@ -760,7 +760,7 @@ func TestNothingPrintsAKey(t *testing.T) {
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%x", "%d", "%q"} {
 		for _, value := range []any{key, object, []any{key, object}} {
 			text := strings.ToLower(fmt.Sprintf(verb, value))
-			for _, secret := range []string{"abab", "171 171", "0xab", hex.EncodeToString(object.dataKey), strings.Trim(fmt.Sprint(object.dataKey), "[]")} {
+			for _, secret := range []string{"abab", "171 171", "0xab", hex.EncodeToString(object.dataKey), strings.Trim(fmt.Sprintf("%d", object.dataKey), "[]")} {
 				if strings.Contains(text, secret) {
 					t.Errorf("%s of %T prints a key", verb, value)
 				}

@@ -399,7 +399,7 @@ func TestNothingPrintsAProjectKey(t *testing.T) {
 		texts = append(texts, fmt.Sprintf(verb, key))
 	}
 	for _, text := range texts {
-		for _, secret := range []string{string(raw), fmt.Sprintf("%x", raw), strings.Trim(fmt.Sprint(raw), "[]")} {
+		for _, secret := range []string{string(raw), fmt.Sprintf("%x", raw), strings.Trim(fmt.Sprintf("%d", raw), "[]")} {
 			require.NotContains(t, strings.ToLower(text), secret)
 		}
 	}
