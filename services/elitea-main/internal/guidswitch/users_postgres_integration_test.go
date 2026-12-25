@@ -117,8 +117,8 @@ func TestTheUsersOfASeededDatabaseAreGUIDsAfterTheUpgrade(t *testing.T) {
 		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name = 'with a user'`))
 	require.ElementsMatch(t, []string{fmt.Sprintf(`{"id": %q}`, user1), fmt.Sprintf(`{"id": %q}`, user2), `{"id": null}`},
 		column(t, pool, `SELECT entity_meta::text FROM `+p1+`.chat_participants WHERE entity_name = 'user'`))
-	// The same number names a user in a column of users and an agent in a column of agents.
-	require.Equal(t, user1, guid(`SELECT owner_id::text FROM `+p1+`.applications WHERE name = 'a1'`))
+	// The same number names a user in a column of users and a project in owner_id of an agent.
+	require.NotEqual(t, user1, guid(`SELECT owner_id::text FROM `+p1+`.applications WHERE name = 'a1'`))
 
 	// Old numbers: the sessions are gone, the user keeps its order number in seq, and the number is in the map.
 	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_auth.browser_sessions`))
@@ -152,7 +152,7 @@ func TestTheCheckFindsAUserNumberLeftInATextAfterTheUpgrade(t *testing.T) {
 	require.NoError(t, err)
 	found := false
 	for _, p := range report.Problems {
-		found = found || (strings.Contains(p.Problem, "platform_config.updated_by") && strings.Contains(p.Problem, "a number is left"))
+		found = found || (strings.Contains(p.Problem, `"platform_config".updated_by`) && strings.Contains(p.Problem, "a number is left"))
 	}
 	require.True(t, found, "a user:<n> left in a listed text is a problem: %v", report.Problems)
 	require.True(t, userNumberInText.MatchString("user:7"))
@@ -192,7 +192,7 @@ func TestALegalHoldAndTheErasureFollowThePersonToTheGUID(t *testing.T) {
 	require.True(t, erase().Deferred)
 	require.Equal(t, 2, scalar[int](t, pool, `SELECT count(user_email) FROM centry.audit_events WHERE user_email = 'two@example.test'`), "both rows keep the address under the hold")
 
-	exec(t, pool, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = NULL WHERE scope = 'user'`)
+	exec(t, pool, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = (SELECT id FROM public.auth_core__user WHERE seq = 1) WHERE scope = 'user'`)
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
 	n, err := audit.FinishErasure(ctx, tx, id)
