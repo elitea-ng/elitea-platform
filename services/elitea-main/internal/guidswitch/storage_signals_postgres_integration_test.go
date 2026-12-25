@@ -25,8 +25,8 @@ INSERT INTO elitea_runtime.security_signal_notification_routes (name, min_severi
 INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
   VALUES ('k1', now(), now() + interval '1 hour', '1', 1, 'a', gen_random_uuid(), now(), now()), ('k2', now(), now() + interval '1 hour', '1', 1, 'b', gen_random_uuid(), now(), now());
 INSERT INTO elitea_runtime.security_signal_references (reference, window_id, created_at) VALUES (gen_random_uuid(), 2, now());
-INSERT INTO centry.connector_requests (project_id, target_kind, target, toolkit_type, requested_by) VALUES
-  (1, 'mcp_url', 'https://one.example/mcp', 'mcp', 1), (1, 'mcp_url', 'https://two.example/mcp', 'mcp', 2);
+INSERT INTO centry.connector_requests (project_id, target_kind, target, toolkit_type, requested_by, platform_wide) VALUES
+  (1, 'mcp_url', 'https://one.example/mcp', 'mcp', 1, true), (1, 'mcp_url', 'https://two.example/mcp', 'mcp', 2, true);
 INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester)
   VALUES (1, 'architecture', 'connector', '2', 'someone'), (1, 'architecture', 'release', '999', 'someone');
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
