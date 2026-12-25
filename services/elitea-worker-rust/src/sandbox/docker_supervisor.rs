@@ -897,6 +897,12 @@ impl DockerSupervisor {
         drop(lock_file);
         let _ = lock_stage.close();
 
+        if let Some(expected) = self.native_platform.as_ref()
+            && !super::dependency_cache::matches_lock_platform(&lock_bytes, expected)
+        {
+            return Err(SupervisorError::Invalid);
+        }
+
         let (tar_stage, mut tar_file) = delivery
             .client
             .download_index(delivery.bundle, tar_idx, delivery.grant)
@@ -1916,6 +1922,411 @@ mod tests {
             assert_eq!(canonical.exit_code, exit_code);
             assert_eq!(canonical.artifacts.len(), 0);
             assert!(!canonical.stderr_summary.contains("sk-secret-token-value"));
+        }
+    }
+
+    struct NoopRuntime;
+    #[async_trait::async_trait]
+    impl CodeJobRuntime for NoopRuntime {
+        fn image_digest(&self) -> &'static str {
+            "unused"
+        }
+        fn code_compilation_enabled(&self) -> bool {
+            false
+        }
+        fn code_job_timeout(&self) -> Duration {
+            Duration::from_secs(30)
+        }
+        async fn instance(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<Option<String>, adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn exists(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<bool, adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn prepare(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+            _: &adk_sandbox::workspace::Manifest,
+        ) -> Result<(), adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn prepared(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<bool, adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn dispatch(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<(), adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn receipt(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<Option<Vec<u8>>, adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn terminate(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<(), adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+        async fn cleanup(
+            &self,
+            _: &adk_sandbox::workspace::docker::CodeJobIdentity,
+        ) -> Result<(), adk_sandbox::SandboxError> {
+            Err(adk_sandbox::SandboxError::ExecutionFailed("unused".into()))
+        }
+    }
+
+    struct FixtureKeys([u8; 32]);
+    impl crate::protocol::command::Ed25519PublicKeyResolver for FixtureKeys {
+        fn resolve_ed25519_public_key(&self, key_id: &str) -> Option<[u8; 32]> {
+            (key_id == "key-1").then_some(self.0)
+        }
+    }
+
+    #[derive(Clone)]
+    struct WheelsFetchService {
+        files: std::sync::Arc<std::collections::HashMap<String, Vec<u8>>>,
+        fetched: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    }
+    impl tonic::server::NamedService for WheelsFetchService {
+        const NAME: &'static str = "elitea.runtime.v1.RuntimeContentService";
+    }
+    impl
+        tonic::server::ServerStreamingService<
+            crate::protocol::elitea::runtime::v1::FetchSandboxBundleFileRequestV1,
+        > for WheelsFetchService
+    {
+        type Response = crate::protocol::elitea::runtime::v1::FetchSandboxBundleFileResponseV1;
+        type ResponseStream =
+            tokio_stream::Iter<std::vec::IntoIter<Result<Self::Response, tonic::Status>>>;
+        type Future =
+            std::future::Ready<Result<tonic::Response<Self::ResponseStream>, tonic::Status>>;
+
+        fn call(
+            &mut self,
+            request: tonic::Request<
+                crate::protocol::elitea::runtime::v1::FetchSandboxBundleFileRequestV1,
+            >,
+        ) -> Self::Future {
+            use crate::protocol::elitea::runtime::v1::{
+                FetchSandboxBundleFileResponseV1, SandboxContentFileHeaderV1,
+                fetch_sandbox_bundle_file_response_v1::Part,
+            };
+            let name = request.into_inner().name;
+            self.fetched.lock().unwrap().push(name.clone());
+            let Some(bytes) = self.files.get(&name).cloned() else {
+                return std::future::ready(Err(tonic::Status::not_found("missing fixture file")));
+            };
+            let sha = ring::digest::digest(&ring::digest::SHA256, &bytes)
+                .as_ref()
+                .to_vec();
+            let header = FetchSandboxBundleFileResponseV1 {
+                part: Some(Part::Header(SandboxContentFileHeaderV1 {
+                    length: bytes.len() as u64,
+                    sha256: sha,
+                })),
+            };
+            let chunk = FetchSandboxBundleFileResponseV1 {
+                part: Some(Part::Chunk(bytes)),
+            };
+            std::future::ready(Ok(tonic::Response::new(tokio_stream::iter(vec![
+                Ok(header),
+                Ok(chunk),
+            ]))))
+        }
+    }
+    impl tower::Service<http::Request<tonic::body::Body>> for WheelsFetchService {
+        type Response = http::Response<tonic::body::Body>;
+        type Error = std::convert::Infallible;
+        type Future = std::pin::Pin<
+            Box<dyn std::future::Future<Output = Result<Self::Response, Self::Error>> + Send>,
+        >;
+
+        fn poll_ready(
+            &mut self,
+            _cx: &mut std::task::Context<'_>,
+        ) -> std::task::Poll<Result<(), Self::Error>> {
+            std::task::Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, req: http::Request<tonic::body::Body>) -> Self::Future {
+            let svc = self.clone();
+            Box::pin(async move {
+                let mut grpc = tonic::server::Grpc::new(tonic_prost::ProstCodec::default());
+                Ok(grpc.server_streaming(svc, req).await)
+            })
+        }
+    }
+
+    fn build_wheels_case(
+        platform_field: Option<serde_json::Value>,
+    ) -> (Vec<u8>, Vec<u8>, DependencyBundle, String) {
+        use crate::sandbox::dependency_bundle::{
+            BundleContent, DependencyBundleFile, SKILL_WHEELS_RUNTIME, hex,
+        };
+        use ring::digest;
+        let pkg = b"VALUE = 1\n";
+        let wheel_entries = vec![serde_json::json!({
+            "bytes": pkg.len(),
+            "path": "pkg/__init__.py",
+            "sha256": hex(digest::digest(&digest::SHA256, pkg).as_ref()),
+        })];
+        let reqs = vec!["pkg".to_owned()];
+        let inner_canonical = serde_json::to_vec(&serde_json::json!({
+            "files": wheel_entries,
+            "requirements": reqs,
+            "revision": 1,
+            "runtime": SKILL_WHEELS_RUNTIME,
+        }))
+        .unwrap();
+        let inner_digest = hex(digest::digest(&digest::SHA256, &inner_canonical).as_ref());
+        let mut lock_obj = serde_json::json!({
+            "dependency_bundle_sha256": inner_digest,
+            "files": wheel_entries,
+            "requirements": reqs,
+            "revision": 1,
+            "runtime": SKILL_WHEELS_RUNTIME,
+        });
+        if let Some(val) = platform_field {
+            lock_obj["platform"] = val;
+        }
+        let lock_bytes = serde_json::to_vec(&lock_obj).unwrap();
+        let mut tar_bytes = Vec::new();
+        {
+            let mut builder = tar::Builder::new(&mut tar_bytes);
+            for (name, data) in [
+                ("bundle.json", lock_bytes.as_slice()),
+                ("pkg/__init__.py", &pkg[..]),
+            ] {
+                let mut hdr = tar::Header::new_gnu();
+                hdr.set_entry_type(tar::EntryType::Regular);
+                hdr.set_size(data.len() as u64);
+                hdr.set_mode(0o644);
+                builder.append_data(&mut hdr, name, data).unwrap();
+            }
+            builder.finish().unwrap();
+        }
+        let bundle_files = vec![
+            DependencyBundleFile {
+                name: "elitea-python-lock.json".into(),
+                bytes: lock_bytes.len() as u64,
+                sha256: hex(digest::digest(&digest::SHA256, &lock_bytes).as_ref()),
+            },
+            DependencyBundleFile {
+                name: "skill-wheels.tar".into(),
+                bytes: tar_bytes.len() as u64,
+                sha256: hex(digest::digest(&digest::SHA256, &tar_bytes).as_ref()),
+            },
+        ];
+        let native = serde_json::to_vec(&BundleContent {
+            revision: 1,
+            runtime: SKILL_WHEELS_RUNTIME,
+            requirements: &reqs,
+            files: &bundle_files,
+        })
+        .unwrap();
+        let root = hex(digest::digest(&digest::SHA256, &native).as_ref());
+        let mut record = String::from_utf8(native).unwrap();
+        record.pop();
+        record.push_str(",\"digest\":\"");
+        record.push_str(&root);
+        record.push_str("\"}");
+        let bundle = DependencyBundle::parse(record.as_bytes(), &root).unwrap();
+        (lock_bytes, tar_bytes, bundle, root)
+    }
+
+    async fn connect_wheels_fetch(
+        service: WheelsFetchService,
+        staging: &std::path::Path,
+    ) -> (DependencyContentClient, tokio::task::JoinHandle<()>) {
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        let server_task = tokio::spawn(async move {
+            let _ = tonic::transport::Server::builder()
+                .add_service(service)
+                .serve_with_incoming(tokio_stream::wrappers::ReceiverStream::new(rx))
+                .await;
+        });
+        let channel = tonic::transport::Endpoint::from_static("http://content-fixture.invalid")
+            .connect_with_connector(tower::service_fn(move |_| {
+                let tx = tx.clone();
+                async move {
+                    let (client, server) = tokio::io::duplex(64 * 1024);
+                    tx.send(Ok::<_, std::io::Error>(server))
+                        .await
+                        .map_err(std::io::Error::other)?;
+                    Ok::<_, std::io::Error>(hyper_util::rt::TokioIo::new(client))
+                }
+            }))
+            .await
+            .unwrap();
+        let client = DependencyContentClient::from_channel_for_test(
+            channel,
+            staging,
+            2,
+            Duration::from_secs(5),
+        );
+        (client, server_task)
+    }
+
+    fn sign_content_grant(
+        key: &ring::signature::Ed25519KeyPair,
+        job: &PreparedJob,
+        root: &str,
+        now: i64,
+    ) -> SignedSandboxJobGrantV1 {
+        use crate::protocol::elitea::runtime::v1::SandboxJobGrantClaimsV1;
+        use prost::Message as _;
+        let root_raw: Vec<u8> = (0..32)
+            .map(|i| u8::from_str_radix(&root[i * 2..i * 2 + 2], 16).unwrap())
+            .collect();
+        let claims_bytes = SandboxJobGrantClaimsV1 {
+            revision: 3,
+            cancel_only: false,
+            tenant_id: "tenant".into(),
+            project_id: elitea_object_ids::ProjectId::from_test_number(2).to_string(),
+            execution_id: "exec-1".into(),
+            activation_id: "node/act-1".into(),
+            request_digest: job.fingerprint().unwrap().to_vec(),
+            submitter_workload_identity: "worker-1".into(),
+            audience: "sandbox-test".into(),
+            issued_at_unix_millis: now - 1000,
+            expires_at_unix_millis: now + 20_000,
+            generation: 1,
+            dependency_bundle_sha256: root_raw,
+            skill_script_sha256: Vec::new(),
+        }
+        .encode_to_vec();
+        let mut sign_input = b"elitea.sandbox.job-grant.ed25519.v1\0".to_vec();
+        sign_input.extend_from_slice(&(claims_bytes.len() as u64).to_be_bytes());
+        sign_input.extend_from_slice(&claims_bytes);
+        SignedSandboxJobGrantV1 {
+            key_id: "key-1".into(),
+            signature: key.sign(&sign_input).as_ref().to_vec(),
+            claims_bytes,
+        }
+    }
+
+    fn wheels_supervisor_fixture() -> (
+        DockerSupervisor,
+        ring::signature::Ed25519KeyPair,
+        crate::protocol::sandbox_grant::GrantVerifier<FixtureKeys>,
+        tempfile::TempDir,
+    ) {
+        use ring::signature::{self, KeyPair as _};
+        use std::os::unix::fs::PermissionsExt as _;
+        let arm64 = crate::sandbox::native_bundle::NativePlatform {
+            os: "linux".into(),
+            arch: "arm64".into(),
+            abi: "gnu".into(),
+        };
+        let pool = crate::test_pg::pool_options()
+            .max_connections(1)
+            .acquire_timeout(Duration::from_millis(20))
+            .connect_lazy("postgres://fixture:fixture@127.0.0.1:1/never_connect")
+            .unwrap();
+        let supervisor = DockerSupervisor::new(
+            JobLedger::new(pool),
+            NoopRuntime,
+            "platform-check-owner".into(),
+            1,
+        )
+        .unwrap()
+        .with_native_profile(arm64, vec![Language::Python])
+        .unwrap();
+        let key = signature::Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap();
+        let public: [u8; 32] = key.public_key().as_ref().try_into().unwrap();
+        let verifier = crate::protocol::sandbox_grant::GrantVerifier::new(
+            FixtureKeys(public),
+            "sandbox-test".into(),
+        )
+        .unwrap();
+        let staging = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        (supervisor, key, verifier, staging)
+    }
+
+    #[tokio::test]
+    async fn download_verified_skill_wheels_enforces_native_platform_before_tar_fetch() {
+        use std::{
+            collections::{BTreeMap, HashMap},
+            sync::{Arc, Mutex},
+        };
+        let (supervisor, key, verifier, staging) = wheels_supervisor_fixture();
+        let cases = [
+            (
+                "matching_arm64",
+                Some(serde_json::json!({"os":"linux","arch":"arm64","abi":"gnu"})),
+                true,
+            ),
+            (
+                "mismatched_amd64",
+                Some(serde_json::json!({"os":"linux","arch":"amd64","abi":"gnu"})),
+                false,
+            ),
+            ("missing_platform", None, false),
+            ("null_platform", Some(serde_json::Value::Null), false),
+        ];
+        for (label, platform_field, expect_ok) in cases {
+            let (lock_bytes, tar_bytes, bundle, root) = build_wheels_case(platform_field);
+            let job = PreparedJob::new(
+                Language::Python,
+                "print(1)".into(),
+                BTreeMap::new(),
+                format!("sha256:{}", "a".repeat(64)),
+                "python-native-v1".into(),
+                30,
+            )
+            .unwrap()
+            .with_python_dependency_bundle(root.clone())
+            .unwrap();
+            let now = chrono::Utc::now().timestamp_millis();
+            let grant = sign_content_grant(&key, &job, &root, now);
+            let auth = verifier.verify_content(&grant, "worker-1", now).unwrap();
+            let fetched = Arc::new(Mutex::new(Vec::new()));
+            let service = WheelsFetchService {
+                files: Arc::new(HashMap::from([
+                    ("elitea-python-lock.json".to_owned(), lock_bytes),
+                    ("skill-wheels.tar".to_owned(), tar_bytes),
+                ])),
+                fetched: Arc::clone(&fetched),
+            };
+            let (client, server_task) = connect_wheels_fetch(service, staging.path()).await;
+            let delivery = DependencyDelivery {
+                client: &client,
+                grant: &grant,
+                authorization: &auth,
+                bundle: &bundle,
+            };
+            let outcome = supervisor
+                .download_verified_skill_wheels(auth.scope(), &job, Some(&root), Some(delivery))
+                .await;
+            server_task.abort();
+            let seen = fetched.lock().unwrap().clone();
+            if expect_ok {
+                assert!(outcome.unwrap().is_some(), "{label}");
+                assert_eq!(
+                    seen,
+                    ["elitea-python-lock.json", "skill-wheels.tar"],
+                    "{label}"
+                );
+            } else {
+                assert!(matches!(outcome, Err(SupervisorError::Invalid)), "{label}");
+                assert_eq!(seen, ["elitea-python-lock.json"], "{label}");
+            }
         }
     }
 }
