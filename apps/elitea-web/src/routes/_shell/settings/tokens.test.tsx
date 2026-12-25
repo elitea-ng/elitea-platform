@@ -27,6 +27,7 @@ import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 
 import { server } from '../../../test/setup';
 import { PersonalTokensPage } from '@/routes/-pages/PersonalTokens';
@@ -126,5 +127,20 @@ describe('token list — project binding column', () => {
     mount();
 
     expect(await screen.findByRole('columnheader', { name: 'Project' })).toBeInTheDocument();
+  });
+});
+
+describe('token list — spacing', () => {
+  it('keeps three steps beside and under the list, and none above it', async () => {
+    mount();
+
+    await screen.findByText('bound-known');
+    const content = getComputedStyle(screen.getByText('Personal Tokens').parentElement?.nextElementSibling as HTMLElement);
+    expect([content.paddingTop, content.paddingRight, content.paddingBottom, content.paddingLeft]).toEqual([
+      spacingStep(0),
+      spacingStep(3),
+      spacingStep(3),
+      spacingStep(3),
+    ]);
   });
 });

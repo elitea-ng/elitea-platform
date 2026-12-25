@@ -33,15 +33,17 @@
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
+import { rulesOf } from '../../../test/rulesOf';
 import { server } from '../../../test/setup';
 import { CreatePersonalTokenPage } from '@/routes/-pages/CreatePersonalToken';
 
@@ -325,13 +327,46 @@ describe('expiration unit select — readable options', () => {
     const select = await screen.findByRole('combobox', { name: 'Expiration period' });
     // Without an explicit colour the options inherit the page's light text in the dark
     // theme and sit on the browser popup's own light background: invisible until hovered.
-    expect(getComputedStyle(select).color).toContain('var(--');
+    // jsdom writes a computed colour in lower case.
+    expect(getComputedStyle(select).color).toBe('var(--el-palette-role-textmuted)');
     const option = screen.getByRole('option', { name: 'Days' });
     const rule = Array.from(document.querySelectorAll('style'))
       .flatMap((sheet) => Array.from(sheet.sheet?.cssRules ?? []))
       .map((r) => r.cssText)
       .find((text) => text.includes('option') && text.includes('background-color') && select.className.split(' ').some((c) => c !== '' && text.includes(c)));
     expect(option).toBeInTheDocument();
-    expect(rule).toBeDefined();
+    expect(rule).toMatch(/[^-]color: var\(--el-palette-role-textMuted\)/);
+  });
+});
+
+describe('spacing and colours from the theme', () => {
+  it('spaces the header, the form and the expiration row on the spacing scale', async () => {
+    mount();
+    const name = await screen.findByLabelText('Name');
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Generate' }).parentElement as HTMLElement).gap).toBe(spacingStep(1));
+    expect(rulesOf(name.closest('form')?.parentElement?.parentElement as HTMLElement)).toContain(`padding: ${spacingStep(3)}`);
+    const row = screen.getByRole('combobox', { name: 'Expiration period' }).parentElement?.parentElement as HTMLElement;
+    expect(getComputedStyle(row).gap).toBe(spacingStep(2));
+  });
+
+  it('draws the line under the three fields in the border role', async () => {
+    mount();
+    const line = 'var(--el-palette-role-border)';
+    expect((await screen.findByLabelText('Name')).style.borderBottomColor).toBe(line);
+    expect(screen.getByLabelText('Value').style.borderBottomColor).toBe(line);
+    expect(rulesOf(screen.getByRole('combobox', { name: 'Expiration period' }))).toContain(`border-bottom-color: ${line}`);
+  });
+
+  it('keeps half a step above the error line and one step before the progress ring', async () => {
+    server.use(http.post(TOKEN_PATH, async () => { await delay('infinite'); }));
+    mount();
+    const user = userEvent.setup();
+    const name = await screen.findByLabelText('Name');
+    await user.type(name, 'a b');
+    const error = await screen.findByText('Only alphanumeric characters, underscore and hyphen are allowed');
+    expect(getComputedStyle(error).marginTop).toBe(spacingStep(0.5));
+    await user.clear(name);
+    await submit(user);
+    expect(getComputedStyle(await screen.findByRole('progressbar')).marginLeft).toBe(spacingStep(1));
   });
 });

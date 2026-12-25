@@ -27,6 +27,7 @@ import type { AuthContext, RouterContext } from '@/app/router-context';
 import { AppProviders } from '@/app/providers/AppProviders';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
 
 import { rulesOf } from '../../test/rulesOf';
 import { server } from '../../test/setup';
@@ -123,5 +124,19 @@ describe('Personal Tokens — a failed read is not an empty list', () => {
     const css = rulesOf(await screen.findByText('Create token'));
     expect(css).toMatch(/background-color:\s*var\(--[\w-]*role-primary\)/);
     expect(css).toMatch(/[^-]color:\s*var\(--[\w-]*role-onPrimary/);
+  });
+
+  it('spaces the empty state on the spacing scale', async () => {
+    server.use(http.get(TOKEN_PATH, () => HttpResponse.json([])));
+
+    mountWith('p1');
+
+    const container = (await screen.findByText('No tokens yet')).parentElement as HTMLElement;
+    expect(getComputedStyle(container).gap).toBe(spacingStep(1));
+    expect(rulesOf(container)).toContain(`padding: ${spacingStep(4)}`);
+    expect(getComputedStyle(screen.getByText('Create your first API token.')).marginBottom).toBe(spacingStep(2));
+    const button = getComputedStyle(screen.getByText('Create token'));
+    expect([button.paddingTop, button.paddingBottom]).toEqual([spacingStep(1), spacingStep(1)]);
+    expect([button.paddingLeft, button.paddingRight]).toEqual([spacingStep(3), spacingStep(3)]);
   });
 });
