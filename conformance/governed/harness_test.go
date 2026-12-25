@@ -457,7 +457,6 @@ type turnFixture struct {
 	ToolkitID        string `json:"toolkit_id"`
 	CredentialSHA256 string `json:"credential_sha256"`
 	ConversationID   string `json:"conversation_id"`
-	ConversationUUID string `json:"conversation_uuid"`
 	ParticipantID    string `json:"participant_id"`
 }
 

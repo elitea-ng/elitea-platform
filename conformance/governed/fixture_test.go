@@ -503,7 +503,6 @@ func (w *world) converse(ctx context.Context, t *testing.T, as *persona, fixture
 	created := as.do(ctx, t, http.MethodPost, "/api/v2/elitea_core/conversations/prompt_lib/"+w.p(),
 		map[string]any{"name": "governed conformance " + shortID()}, http.StatusCreated).Object(t)
 	fixture.ConversationID = idOf(t, created, "id")
-	fixture.ConversationUUID = textOf(t, created, "uuid")
 	as.do(ctx, t, http.MethodPost, "/api/v2/elitea_core/participants/prompt_lib/"+w.p()+"/"+fixture.ConversationID, []any{
 		map[string]any{"entity_name": "application",
 			"entity_meta":     map[string]any{"id": fixture.ApplicationID, "project_id": w.cfg.Project},
@@ -537,9 +536,8 @@ type sendResult struct {
 func (w *world) send(ctx context.Context, t *testing.T, as *persona, fixture turnFixture, prompt string) sendResult {
 	t.Helper()
 	answer := as.raw(ctx, t, http.MethodPost,
-		"/api/v2/elitea_core/messages/prompt_lib/"+w.p()+"/"+fixture.ConversationUUID+"?execution_contract="+executeContract,
+		"/api/v2/elitea_core/messages/prompt_lib/"+w.p()+"/"+fixture.ConversationID+"?execution_contract="+executeContract,
 		map[string]any{
-			"project_id": w.cfg.Project, "conversation_uuid": fixture.ConversationUUID,
 			"participant_id": fixture.ParticipantID, "question_id": newUUID(), "interaction_uuid": newUUID(),
 			"payload": map[string]any{"user_input": prompt},
 		}, nil)
@@ -697,9 +695,8 @@ func (w *world) interrupt(ctx context.Context, t *testing.T, as *persona, fixtur
 func (w *world) resume(ctx context.Context, t *testing.T, as *persona, paused pausedRun) response {
 	t.Helper()
 	return as.raw(ctx, t, http.MethodPost,
-		"/api/v2/elitea_core/continue_predict/prompt_lib/"+w.p()+"/"+paused.Turn.ConversationUUID+"?execution_contract="+continueContract,
+		"/api/v2/elitea_core/continue_predict/prompt_lib/"+w.p()+"/"+paused.Turn.ConversationID+"?execution_contract="+continueContract,
 		map[string]any{
-			"project_id": w.cfg.Project, "conversation_uuid": paused.Turn.ConversationUUID,
 			"message_id": paused.MessageID, "hitl_resume": true,
 			"hitl_decisions": []any{map[string]any{
 				"interrupt_id": paused.InterruptID, "tool_call_id": paused.ToolCallID,

@@ -49,7 +49,7 @@ func NotificationPath(projectID objectids.ProjectID, notificationID string) stri
 	return fmt.Sprintf("/api/v2/notifications/notification/prompt_lib/%s/%s", projectID, notificationID)
 }
 
-// ProjectsPath is the project list; the trailing 1 is a literal segment.
+// ProjectsPath is the list of projects of the caller.
 const ProjectsPath = "/api/v2/projects/project/default"
 
 // DevicesPath is the caller's device list.

@@ -125,25 +125,22 @@ func (s *suite) personalProject(ctx context.Context, t *testing.T) objectids.Pro
 	return objectids.ProjectID{}
 }
 
-func (s *suite) createConversation(ctx context.Context, t *testing.T, name string) (id, uuid string) {
+func (s *suite) createConversation(ctx context.Context, t *testing.T, name string) string {
 	t.Helper()
 	created := mustJSON(t, need(t)(s.main.api.Do(ctx, http.MethodPost, client.ConversationPath(s.projectID),
 		map[string]any{"name": name}, nil)), http.StatusCreated)
-	id, _ = created["id"].(string)
-	uuid, _ = created["uuid"].(string)
-	if id == "" || uuid == "" {
-		t.Fatalf("created conversation has no id/uuid: %v", created)
+	id, _ := created["id"].(string)
+	if id == "" {
+		t.Fatalf("created conversation has no id: %v", created)
 	}
-	return id, uuid
+	return id
 }
 
 func (s *suite) chatBody(prompt, questionID string) map[string]any {
 	return map[string]any{
-		"project_id":        s.projectID,
-		"conversation_uuid": s.conversationUUID,
-		"question_id":       questionID,
-		"interaction_uuid":  newUUID(),
-		"payload":           map[string]any{"user_input": prompt},
+		"question_id":      questionID,
+		"interaction_uuid": newUUID(),
+		"payload":          map[string]any{"user_input": prompt},
 		"llm_settings": map[string]any{
 			"model_name": s.cfg.Model, "temperature": 0.1, "max_tokens": 256, "stream": true,
 		},
@@ -152,7 +149,7 @@ func (s *suite) chatBody(prompt, questionID string) map[string]any {
 
 func (s *suite) send(ctx context.Context, t *testing.T, body map[string]any) *client.Response {
 	t.Helper()
-	path := client.MessagesPath(s.projectID, s.conversationUUID) + "?execution_contract=" + client.AdhocContract
+	path := client.MessagesPath(s.projectID, s.conversationID) + "?execution_contract=" + client.AdhocContract
 	return need(t)(s.main.api.Do(ctx, http.MethodPost, path, body, nil))
 }
 
@@ -163,7 +160,7 @@ func (s *suite) chatIdempotency(t *testing.T) {
 	s.requireSession(t)
 	s.fatal = true
 	s.projectID = s.personalProject(ctx, t)
-	s.conversationID, s.conversationUUID = s.createConversation(ctx, t, "native conformance chat")
+	s.conversationID = s.createConversation(ctx, t, "native conformance chat")
 
 	questionID := newUUID()
 	prompt := "native conformance " + strconv.FormatInt(time.Now().UnixNano(), 36)
@@ -390,7 +387,7 @@ func (s *suite) awaitSettled(ctx context.Context, t *testing.T) {
 			items, _ := body["items"].([]any)
 			for _, raw := range items {
 				item, _ := raw.(map[string]any)
-				if item["uid"] != s.admission.ResponseMessageID {
+				if item["id"] != s.admission.ResponseMessageID {
 					continue
 				}
 				streaming, _ := item["is_streaming"].(bool)
@@ -426,7 +423,7 @@ func (s *suite) conversationSync(t *testing.T) {
 		t.Fatalf("a full sync (changes_since=0) misses conversation %s", s.conversationID)
 	}
 
-	createdID, _ := s.createConversation(ctx, t, "native conformance sync")
+	createdID := s.createConversation(ctx, t, "native conformance sync")
 	delta, err := s.main.api.Sync(ctx, list, full.Cursor, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -457,7 +454,7 @@ func (s *suite) conversationSync(t *testing.T) {
 	}
 	found := false
 	for _, row := range transcript.Rows {
-		if row["uid"] == s.admission.ResponseMessageID {
+		if row["id"] == s.admission.ResponseMessageID {
 			found = true
 		}
 	}

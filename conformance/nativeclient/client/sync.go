@@ -12,10 +12,9 @@ import (
 // Tombstone is one removal in a `changes_since` delta (ADR-0025 WP6).
 type Tombstone struct {
 	// ID is the GUID of the conversation, message or notification.
-	ID        string  `json:"id"`
-	UUID      *string `json:"uuid"`
-	Reason    string  `json:"reason"`
-	DeletedAt string  `json:"deleted_at"`
+	ID        string `json:"id"`
+	Reason    string `json:"reason"`
+	DeletedAt string `json:"deleted_at"`
 }
 
 // DeltaPage is one page of a delta listing. The conversation and notification
