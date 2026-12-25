@@ -3697,49 +3697,70 @@ pub(crate) struct MaterializedApplicationTool {
 
 /// Action and Code capabilities across a saved child and its descendants,
 /// propagated into `SavedChildHttpOwner` for minimal-privilege scope requests.
+/// A bit set, one bit per capability.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[allow(clippy::struct_excessive_bools)]
-struct ChildActionCapabilities {
-    has_http_nodes: bool,
-    has_db_nodes: bool,
-    has_code_nodes: bool,
-    has_code_debug: bool,
-    has_code_workspace: bool,
-    has_platform_broker: bool,
-}
+struct ChildActionCapabilities(u8);
 
 impl ChildActionCapabilities {
+    const HTTP: Self = Self(1);
+    const DB: Self = Self(1 << 1);
+    const CODE: Self = Self(1 << 2);
+    const CODE_DEBUG: Self = Self(1 << 3);
+    const CODE_WORKSPACE: Self = Self(1 << 4);
+    const PLATFORM_BROKER: Self = Self(1 << 5);
+
+    /// The union of the capabilities whose flag is set.
+    fn from_flags(flags: [(bool, Self); 6]) -> Self {
+        flags
+            .into_iter()
+            .filter(|(present, _)| *present)
+            .fold(Self::default(), |all, (_, flag)| all.union(flag))
+    }
+
     fn from_pipeline(
         definition: &crate::agents::graph::compiler::PipelineDefinition,
         runtimes: &crate::agents::graph::compiler::PipelineNodeRuntimes,
     ) -> Self {
         runtimes.saved_http_owner().map_or_else(
-            || Self {
-                has_http_nodes: definition.has_http_nodes(),
-                has_db_nodes: definition.has_db_nodes(),
-                has_code_nodes: definition.has_unowned_code_nodes(),
-                has_code_debug: definition.has_unowned_code_debug(),
-                has_code_workspace: definition.has_unowned_code_workspace(),
-                has_platform_broker: definition.has_unowned_platform_broker(),
+            || {
+                Self::from_flags([
+                    (definition.has_http_nodes(), Self::HTTP),
+                    (definition.has_db_nodes(), Self::DB),
+                    (definition.has_unowned_code_nodes(), Self::CODE),
+                    (definition.has_unowned_code_debug(), Self::CODE_DEBUG),
+                    (
+                        definition.has_unowned_code_workspace(),
+                        Self::CODE_WORKSPACE,
+                    ),
+                    (
+                        definition.has_unowned_platform_broker(),
+                        Self::PLATFORM_BROKER,
+                    ),
+                ])
             },
-            |owner| Self {
-                has_http_nodes: owner.has_http_nodes,
-                has_db_nodes: owner.has_db_nodes,
-                has_code_nodes: owner.has_code_nodes,
-                has_code_debug: owner.has_code_debug,
-                has_code_workspace: owner.has_code_workspace,
-                has_platform_broker: owner.has_platform_broker,
+            |owner| {
+                Self::from_flags([
+                    (owner.has_http_nodes, Self::HTTP),
+                    (owner.has_db_nodes, Self::DB),
+                    (owner.has_code_nodes, Self::CODE),
+                    (owner.has_code_debug, Self::CODE_DEBUG),
+                    (owner.has_code_workspace, Self::CODE_WORKSPACE),
+                    (owner.has_platform_broker, Self::PLATFORM_BROKER),
+                ])
             },
         )
     }
 
+    const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
     fn merge(&mut self, other: Self) {
-        self.has_http_nodes |= other.has_http_nodes;
-        self.has_db_nodes |= other.has_db_nodes;
-        self.has_code_nodes |= other.has_code_nodes;
-        self.has_code_debug |= other.has_code_debug;
-        self.has_code_workspace |= other.has_code_workspace;
-        self.has_platform_broker |= other.has_platform_broker;
+        *self = self.union(other);
+    }
+
+    const fn has(self, flag: Self) -> bool {
+        self.0 & flag.0 != 0
     }
 }
 
@@ -5844,27 +5865,31 @@ pub(crate) struct ScopedAgentMember(Arc<BuiltApplication>, ApplicationIdentity);
 
 impl ScopedAgentMember {
     pub(crate) fn has_http_nodes(&self) -> bool {
-        self.0.action_caps.has_http_nodes
+        self.0.action_caps.has(ChildActionCapabilities::HTTP)
     }
 
     pub(crate) fn has_db_nodes(&self) -> bool {
-        self.0.action_caps.has_db_nodes
+        self.0.action_caps.has(ChildActionCapabilities::DB)
     }
 
     pub(crate) fn has_code_nodes(&self) -> bool {
-        self.0.action_caps.has_code_nodes
+        self.0.action_caps.has(ChildActionCapabilities::CODE)
     }
 
     pub(crate) fn has_code_debug(&self) -> bool {
-        self.0.action_caps.has_code_debug
+        self.0.action_caps.has(ChildActionCapabilities::CODE_DEBUG)
     }
 
     pub(crate) fn has_code_workspace(&self) -> bool {
-        self.0.action_caps.has_code_workspace
+        self.0
+            .action_caps
+            .has(ChildActionCapabilities::CODE_WORKSPACE)
     }
 
     pub(crate) fn has_platform_broker(&self) -> bool {
-        self.0.action_caps.has_platform_broker
+        self.0
+            .action_caps
+            .has(ChildActionCapabilities::PLATFORM_BROKER)
     }
 
     /// A fresh tool and runtime projection for one member's invocation. The
@@ -8898,17 +8923,7 @@ nodes:
             &def,
             &crate::agents::graph::compiler::PipelineNodeRuntimes::default(),
         );
-        assert_eq!(
-            fallback,
-            ChildActionCapabilities {
-                has_http_nodes: false,
-                has_db_nodes: false,
-                has_code_nodes: true,
-                has_code_debug: false,
-                has_code_workspace: false,
-                has_platform_broker: false,
-            }
-        );
+        assert_eq!(fallback, ChildActionCapabilities::CODE);
 
         // SavedChildHttpOwner takes precedence and preserves exact declared Code flags.
         let owner = SavedChildHttpOwner::new(
@@ -8926,14 +8941,7 @@ nodes:
         );
         assert_eq!(
             from_owner,
-            ChildActionCapabilities {
-                has_http_nodes: false,
-                has_db_nodes: false,
-                has_code_nodes: true,
-                has_code_debug: false,
-                has_code_workspace: false,
-                has_platform_broker: true,
-            }
+            ChildActionCapabilities::CODE.union(ChildActionCapabilities::PLATFORM_BROKER)
         );
 
         let mut merged = fallback;
@@ -8944,12 +8952,15 @@ nodes:
             &[0x11; 32],
             BTreeSet::new(),
         )
-        .with_action_kinds(merged.has_http_nodes, merged.has_db_nodes)
+        .with_action_kinds(
+            merged.has(ChildActionCapabilities::HTTP),
+            merged.has(ChildActionCapabilities::DB),
+        )
         .with_code_capabilities(
-            merged.has_code_nodes,
-            merged.has_code_debug,
-            merged.has_code_workspace,
-            merged.has_platform_broker,
+            merged.has(ChildActionCapabilities::CODE),
+            merged.has(ChildActionCapabilities::CODE_DEBUG),
+            merged.has(ChildActionCapabilities::CODE_WORKSPACE),
+            merged.has(ChildActionCapabilities::PLATFORM_BROKER),
         );
         assert_eq!(
             rebuilt.requested_purposes(),
