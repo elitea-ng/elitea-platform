@@ -189,7 +189,7 @@ func TestPrincipalValidatorRejectsSuspendedOrMissingUser(t *testing.T) {
 	}
 }
 
-func TestPrincipalValidatorRejectsIDsOutsideBaselineDatabaseRangeBeforeLookup(t *testing.T) {
+func TestPrincipalValidatorRejectsANumberBeforeLookup(t *testing.T) {
 	calls := 0
 	validator := &PrincipalValidator{queries: principalQueriesStub{
 		activeUser: func(context.Context, objectids.UserID) (sqlcgen.GetActiveUserPrincipalByIDRow, error) {
@@ -200,7 +200,7 @@ func TestPrincipalValidatorRejectsIDsOutsideBaselineDatabaseRangeBeforeLookup(t 
 
 	_, err := validator.ValidatePrincipal(
 		context.Background(),
-		auth.User{ID: "00000000-0000-0000-0000-002147483648", UserID: "00000000-0000-0000-0000-002147483648", AuthType: "session"},
+		auth.User{ID: "7", UserID: "7", AuthType: "session"},
 	)
 	if !errors.Is(err, ErrPrincipalInactive) {
 		t.Fatalf("error = %v, want ErrPrincipalInactive", err)

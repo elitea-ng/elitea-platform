@@ -60,7 +60,7 @@ func TestNodeRecoveryMainTransactionUsesActualHTTPCommittedProof(t *testing.T) {
 			claim := recoveryClaim()
 			claim.ExecutionID = execution
 			claim.Generation = generation
-			rows := append(recoveryClaimRows(), scriptedRow{values: []any{journal.ActivationID, journal.JournalRevision}}, scriptedRow{values: []any{raw, hash[:], actionBytes, "11", "AUTHORIZED"}}, owningHTTPRecordRow(record))
+			rows := append(recoveryClaimRows(), scriptedRow{values: []any{journal.ActivationID, journal.JournalRevision}}, scriptedRow{values: []any{raw, hash[:], actionBytes, "00000000-0000-0000-0000-000000000011", "AUTHORIZED"}}, owningHTTPRecordRow(record))
 			readExecutor := &scriptedExecutor{rowResults: rows}
 			readStore := &recoveryTxStore{scriptedExecutor: readExecutor}
 			readRepo := recoveryRepo(t, readStore)
@@ -70,7 +70,7 @@ func TestNodeRecoveryMainTransactionUsesActualHTTPCommittedProof(t *testing.T) {
 				t.Fatal("actual owner result redemption", err)
 			}
 			ack := storage.NodeRecoveryAck{RequestID: sub.Request.RequestID, ActivationID: journal.ActivationID, ExpectedRevision: journal.JournalRevision, ReceiptSHA256: sha, AppliedRevision: journal.JournalRevision + 1}
-			ackRows := append(recoveryClaimRows(), scriptedRow{values: []any{journal.ActivationID, journal.JournalRevision}}, scriptedRow{values: []any{raw, hash[:], "AUTHORIZED", actionBytes, "11", "", uint64(0), []byte(nil)}}, owningHTTPRecordRow(record))
+			ackRows := append(recoveryClaimRows(), scriptedRow{values: []any{journal.ActivationID, journal.JournalRevision}}, scriptedRow{values: []any{raw, hash[:], "AUTHORIZED", actionBytes, "00000000-0000-0000-0000-000000000011", "", uint64(0), []byte(nil)}}, owningHTTPRecordRow(record))
 			ackExecutor := &scriptedExecutor{rowResults: ackRows, execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("INSERT 0 1")}}
 			ackStore := &recoveryTxStore{scriptedExecutor: ackExecutor}
 			ackRepo := recoveryRepo(t, ackStore)

@@ -155,7 +155,7 @@ type PublishedCandidate struct {
 
 // Attestation is one recorded external review (decision 6).
 type Attestation struct {
-	ID             int64
+	ID             objectids.ObjectID
 	ProjectID      objectids.ProjectID
 	Kind           AttestationKind
 	CustomKind     string

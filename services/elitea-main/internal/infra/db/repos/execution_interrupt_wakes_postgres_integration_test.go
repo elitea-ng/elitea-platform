@@ -886,7 +886,7 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 
 	// A reader who leaves the conversation is no longer addressed.
 	w.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
-  SELECT id FROM p_00000000000040008000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '11')`, w.conversationID)
+  SELECT id FROM p_00000000000040008000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '00000000-0000-0000-0000-000000000011')`, w.conversationID)
 	if _, err := w.decide(interruptOwner, response, guard, "live-b", "approve", ""); err != nil {
 		t.Fatal(err)
 	}

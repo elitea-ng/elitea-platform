@@ -31,7 +31,7 @@ func TestRelinkOIDCIdentity(t *testing.T) {
 	// corpus; create them in that shape (auth_core_baseline.sql).
 	seedAuthCoreTables(t, pool)
 	mustExec(`CREATE TABLE IF NOT EXISTS public.auth_core__user_provider (
-    user_id integer NOT NULL REFERENCES public.auth_core__user (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    user_id uuid NOT NULL REFERENCES public.auth_core__user (id) ON UPDATE CASCADE ON DELETE CASCADE,
     provider_ref text NOT NULL,
     PRIMARY KEY (user_id, provider_ref),
     UNIQUE (provider_ref))`)

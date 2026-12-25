@@ -165,8 +165,8 @@ func seedEverything(t *testing.T, pool *pgxpool.Pool, tag string) map[int64][]st
 			project = nil
 		}
 		if err := pool.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
-VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false) RETURNING id`, project).Scan(&id); err != nil {
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
+VALUES (clock_timestamp(), '00000000-0000-0000-0000-000000000007', $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false) RETURNING id`, project).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		ids[p] = append(ids[p], AuditEventID(id))
@@ -643,8 +643,8 @@ func TestAProjectSinkFindsAWithheldAdminAuditRangeFromItsDeliveryCheckpoint(t *t
 	// sink never receives.
 	for _, p := range []int64{projectA, projectA, projectB, projectA} {
 		if _, err := h.pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
-VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)`, testProject(p)); err != nil {
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
+VALUES (clock_timestamp(), '00000000-0000-0000-0000-000000000007', $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)`, testProject(p)); err != nil {
 			t.Fatal(err)
 		}
 	}

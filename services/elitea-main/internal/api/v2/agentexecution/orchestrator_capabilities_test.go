@@ -152,9 +152,9 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
-		case "11", "12":
+		case "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012":
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
-		case "13":
+		case "00000000-0000-0000-0000-000000000013":
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(13), Permissions: []string{"models.chat.conversations.list"}}, nil
 		default:
 			return auth.PermissionResolution{}, nil

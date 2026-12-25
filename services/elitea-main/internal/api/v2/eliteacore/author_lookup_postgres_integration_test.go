@@ -28,7 +28,7 @@ const (
 	callerC   = "00000000-0000-0000-0000-000000000012" // member of project 9 only: shares nothing
 	callerD   = "00000000-0000-0000-0000-000000000013" // member of nothing
 	callerE   = "00000000-0000-0000-0000-000000000014" // member of the public project (1) only
-	authorMax = 100  // eliteacore.authorCountedProjectsMax
+	authorMax = 100                                    // eliteacore.authorCountedProjectsMax
 )
 
 func authorLookupPool(t *testing.T) *pgxpool.Pool {

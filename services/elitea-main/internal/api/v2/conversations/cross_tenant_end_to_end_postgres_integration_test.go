@@ -40,8 +40,6 @@ var (
 	e2eProjectB = objectids.ProjectIDFromTestNumber(2) // another project: only the record of its runs is read
 )
 
-const ()
-
 // newCorpusPool is a converted database: project A is the default project, with
 // its tenant history.
 // The two callers of project A.
@@ -75,7 +73,7 @@ func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachme
 		{sql: `INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('e2e-b-conversation', $1, $2::uuid), ('e2e-b-attachment', $1, $3::uuid)`,
 			args: []any{e2eProjectB, conversationOfB, attachmentConversationOfB}},
-		{sql: `INSERT INTO centry.audit_events (user_id, project_guid, event_type, action, http_method, http_route, status_code)
+		{sql: `INSERT INTO centry.audit_events (user_guid, project_guid, event_type, action, http_method, http_route, status_code)
 VALUES ($1, $2, 'api', 'PUT /api/v2/x', 'PUT', '/api/v2/x', 200), ($3, $4, 'api', 'DELETE /api/v2/y', 'DELETE', '/api/v2/y', 204)`,
 			args: []any{e2eProber, e2eProjectA, e2eBMember, e2eProjectB}},
 	} {

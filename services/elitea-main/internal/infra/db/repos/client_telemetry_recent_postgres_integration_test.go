@@ -44,7 +44,7 @@ INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
 SELECT now() - ($2::double precision * interval '1 second') - ((($1 - g)) * interval '1 second'),
        'web', '1.0.0', 'web', 'Error', 'seeded', $3
-  FROM generate_series(1, $1) AS g`, n, age.Seconds(), userID); err != nil {
+  FROM generate_series(1, $1) AS g`, n, age.Seconds(), objectids.UserIDFromTestNumber(uint64(userID))); err != nil {
 		t.Fatalf("seed the window: %v", err)
 	}
 }
@@ -167,7 +167,7 @@ func TestClientTelemetryRecentClearUsersRemovesOnlyThoseUsers(t *testing.T) {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := clientTelemetryCount(t, pool, "user_id IN (1, 3)"); got != 0 {
+	if got := clientTelemetryCount(t, pool, "user_id IN ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003')"); got != 0 {
 		t.Fatalf("%d entries of the cleared users remain", got)
 	}
 	if got := clientTelemetryCount(t, pool, "user_id = 2"); got != 2 {

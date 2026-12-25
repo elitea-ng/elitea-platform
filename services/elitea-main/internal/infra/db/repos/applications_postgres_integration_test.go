@@ -94,7 +94,7 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, id int64, email string) {
 	if _, err := pool.Exec(testContext(t),
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)
 		 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`,
-		id, email, "Seeded "+email); err != nil {
+		objectids.UserIDFromTestNumber(uint64(id)), email, "Seeded "+email); err != nil {
 		t.Fatalf("seed user %d: %v", id, err)
 	}
 }

@@ -105,7 +105,7 @@ func TestProvisionBuildsATenantEqualToTheReference(t *testing.T) {
 	}
 
 	// A real account for the project_admin_email step to find.
-	var adminUserID int64
+	var adminUserID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('owner@example.test', 'Owner')
 RETURNING id`).Scan(&adminUserID); err != nil {

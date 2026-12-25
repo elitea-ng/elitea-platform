@@ -65,10 +65,10 @@ func TestTheCatalogueListsWhatTheNamedPersonCanRead(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'skill');
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES (91, 91, 'skill', '00000000-0000-0000-0000-000000000952');
-INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 55, 'no_access');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, '00000000-0000-0000-0000-000000000055', 'no_access');`); err != nil {
 		t.Fatalf("seed a folder: %v", err)
 	}
 	repo := NewProjectSkillsRepo(pool)

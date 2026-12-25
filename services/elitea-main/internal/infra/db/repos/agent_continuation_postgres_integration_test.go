@@ -2194,7 +2194,7 @@ func seedCurrentAgentContinuationSchemaIn(t *testing.T, pool *pgxpool.Pool, proj
 		args []any
 	}{
 		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":"00000000-0000-0000-0000-000000000011"}'::jsonb),
+    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":"00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000011"}'::jsonb),
     (21, 'a0000000-0000-4000-8000-000000000031', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{agent, projectText}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES

@@ -179,7 +179,7 @@ type ConnectorRequest struct {
 	RequesterEmail *string               `json:"requester_email"`
 	DecidedBy      *objectids.UserID     `json:"decided_by"`
 	DecisionReason string                `json:"decision_reason"`
-	AttestationID  *int64                `json:"attestation_id"`
+	AttestationID  *objectids.ObjectID   `json:"attestation_id"`
 	CreatedAt      time.Time             `json:"created_at"`
 	UpdatedAt      time.Time             `json:"updated_at"`
 	SubmittedAt    *time.Time            `json:"submitted_at"`
@@ -194,8 +194,8 @@ func person(value objectids.UserID) *objectids.UserID {
 	return &value
 }
 
-func positive(value int64) *int64 {
-	if value <= 0 {
+func given(value objectids.ObjectID) *objectids.ObjectID {
+	if !value.Valid() {
 		return nil
 	}
 	return &value
@@ -214,7 +214,7 @@ func response(request connectorapproval.Request, users map[objectids.UserID]repo
 		Justification: request.Justification, State: string(request.State), Origin: string(request.Origin),
 		RequestedBy: person(request.RequestedBy), CreatedBy: person(request.CreatedBy),
 		DecidedBy: person(request.DecidedBy), DecisionReason: request.DecisionReason,
-		AttestationID: positive(request.AttestationID), CreatedAt: request.CreatedAt, UpdatedAt: request.UpdatedAt,
+		AttestationID: given(request.AttestationID), CreatedAt: request.CreatedAt, UpdatedAt: request.UpdatedAt,
 		SubmittedAt: request.SubmittedAt, DecidedAt: request.DecidedAt,
 	}
 	if user, ok := users[request.Originator()]; ok {

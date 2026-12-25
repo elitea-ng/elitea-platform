@@ -26,10 +26,10 @@ func TestPostgresMemoriesRepoRecallReservesNewestMemoryAfterPreviousTurn(t *test
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const user = "4331"
-	const otherUser = "4332"
+	const user = "00000000-0000-0000-0000-000000004331"
+	const otherUser = "00000000-0000-0000-0000-000000004332"
 	projectID := objectids.ProjectIDFromTestNumber(1)
-	userID := mustParseInt64(t, user)
+	userID := mustParseUserID(t, user)
 
 	seedAt := func(owner, content string, minutesAgo int) string {
 		t.Helper()
@@ -60,7 +60,7 @@ RETURNING id`, userID).Scan(&conversationID); err != nil {
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $1::uuid), '{}'::json)
-RETURNING id`, mustParseInt64(t, owner)).Scan(&participantID); err != nil {
+RETURNING id`, mustParseUserID(t, owner)).Scan(&participantID); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `
@@ -136,7 +136,7 @@ func TestPostgresMemoriesRepoRecallReservesForUserWithNoTurns(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
-	const user = "4341"
+	const user = "00000000-0000-0000-0000-000000004341"
 	long := strings.Repeat("garden watering schedule plants ", 9)
 	for i := 0; i < 9; i++ {
 		if _, err := repo.Create(ctx, memoriesIntegrationProject, user, memories.MemoryEntry{
@@ -154,10 +154,10 @@ func TestPostgresMemoriesRepoRecallReservesForUserWithNoTurns(t *testing.T) {
 	// Make it unambiguously the most recent, whatever the clock resolution.
 	if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at = now() + interval '1 second'
-WHERE user_id = $1 AND content = $2`, mustParseInt64(t, user), fresh); err != nil {
+WHERE user_id = $1 AND content = $2`, mustParseUserID(t, user), fresh); err != nil {
 		t.Fatalf("date fresh: %v", err)
 	}
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(1), mustParseInt64(t, user), "When should I water the garden plants?")
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, objectids.ProjectIDFromTestNumber(1), mustParseUserID(t, user), "When should I water the garden plants?")
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}

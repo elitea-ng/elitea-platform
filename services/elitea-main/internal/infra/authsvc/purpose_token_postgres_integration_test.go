@@ -3,7 +3,6 @@ package authsvc
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -149,8 +148,7 @@ WHERE secret_hash IS NULL AND purpose IS NULL`).Scan(&legacyRows); err != nil {
 	}
 
 	// Revocation is a row delete: the deleted token stops validating.
-	tokenID, _ := strconv.Atoi(principal.TokenID)
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE id = $1`, tokenID); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE id = $1`, principal.TokenID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := validator.ValidateToken(ctx, actorToken); !errors.Is(err, ErrTokenRejected) {
@@ -167,7 +165,7 @@ VALUES ('00000000-0000-0000-0000-0000000000aa', NULL, '00000000-0000-0000-0000-0
 
 func assertPurposeRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenID, purpose string, before time.Time) {
 	t.Helper()
-	id, err := strconv.Atoi(tokenID)
+	id, err := objectids.ParseTokenID(tokenID)
 	if err != nil {
 		t.Fatal(err)
 	}

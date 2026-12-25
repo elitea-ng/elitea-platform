@@ -428,7 +428,7 @@ func TestEnsureSkipsIdentitiesThatMustNotOwnAPersonalProject(t *testing.T) {
 // reported success while /social/author went on answering "" for good.
 //
 // Reachable two ways, one cause: `POST /projects` takes the name as free text
-// and reserves nothing, and legacy-era data carries `project_user_<uid>` rows
+// and reserves nothing, and legacy-era data carries `project_user_<GUID>` rows
 // whose role assignments are gone.
 func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T) {
 	ctx := context.Background()
@@ -446,12 +446,10 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 		t.Fatalf("seed the squatted project: %v", err)
 	}
 
-	provisioned, err := ensurer.Ensure(ctx, victim)
-	if err != nil {
-		t.Fatalf("Ensure: %v", err)
-	}
-	if provisioned == squattedID {
-		t.Fatal("Ensure handed the caller a project they are not a member of")
+	// One personal name is one row (project_personal_name_uq), so the caller
+	// gets an error, never the row of somebody else.
+	if provisioned, err := ensurer.Ensure(ctx, victim); err == nil || !provisioned.IsZero() {
+		t.Fatalf("Ensure = %s, %v; want a refusal: the name belongs to a project the caller is not a member of", provisioned, err)
 	}
 
 	// The squatted row is left alone: it is somebody else's project, and the
@@ -464,10 +462,9 @@ func TestEnsureIgnoresAProjectOfTheSameNameTheCallerIsNotAMemberOf(t *testing.T)
 	if survivors != 1 {
 		t.Fatalf("Ensure deleted project %s, which belongs to another user", squattedID)
 	}
-
-	// And the caller ends up with a project the resolver actually answers with.
-	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); resolved != provisioned {
-		t.Fatalf("the author resolver answered %s, want the provisioned project %s", resolved, provisioned)
+	// The resolver does not answer with it either.
+	if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, victim); !resolved.IsZero() {
+		t.Fatalf("the author resolver answered %s for a project the caller is not a member of", resolved)
 	}
 }
 

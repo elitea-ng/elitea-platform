@@ -89,7 +89,7 @@ func TestCurrentAdhocStartRoutePostsAPeopleOnlyMessageWithoutATurn(t *testing.T)
 	if response.Code != http.StatusCreated || useCase.postedCalls != 1 || useCase.adhocCalls != 0 || useCase.calls != 0 {
 		t.Fatalf("status=%d posted=%d adhoc=%d app=%d body=%s", response.Code, useCase.postedCalls, useCase.adhocCalls, useCase.calls, response.Body.String())
 	}
-	if got := useCase.postedRequest.MentionedUserIDs; !reflect.DeepEqual(got, []int64{12, 13}) {
+	if got := useCase.postedRequest.MentionedUserIDs; !reflect.DeepEqual(got, []objectids.UserID{objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)}) {
 		t.Fatalf("mentions = %v, want the deduplicated [12 13]", got)
 	}
 	if !useCase.postedRequest.MentionsEveryone {
@@ -119,7 +119,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 		wantTurn   bool
 	}{
 		{name: "people only, with a sticky participant", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
-		{name: "camelCase mention list", extra: `"userIds":[12],`, wantPosted: true},
+		{name: "camelCase mention list", extra: `"userIds":["00000000-0000-0000-0000-000000000012"],`, wantPosted: true},
 		{name: "everyone", extra: `"is_mentioning_everyone":true,`, wantPosted: true},
 		{name: "people and an addressed agent", extra: `"user_ids":["00000000-0000-0000-0000-000000000012"],"addressed_to":[21],`, wantTurn: true},
 		{name: "no mention", extra: ``, wantTurn: true},
@@ -142,7 +142,7 @@ func TestCurrentApplicationStartRouteDecidesWhoAnswersFromTheMentionsAndAddresse
 				if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "events_url") {
 					t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 				}
-				if strings.Contains(tc.extra, "addressed_to") && !reflect.DeepEqual(useCase.request.MentionedUserIDs, []int64{12}) {
+				if strings.Contains(tc.extra, "addressed_to") && !reflect.DeepEqual(useCase.request.MentionedUserIDs, []objectids.UserID{objectids.UserIDFromTestNumber(12)}) {
 					t.Fatalf("a mixed message still notifies its people: %v", useCase.request.MentionedUserIDs)
 				}
 			}

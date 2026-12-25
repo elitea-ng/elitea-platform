@@ -24,16 +24,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
 
-func reanchorUser(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
-	t.Helper()
-	var id objectids.UserID
-	if err := pool.QueryRow(context.Background(),
-		`INSERT INTO public.auth_core__user (email, name) VALUES ('anchor@example.test', 'anchor') RETURNING id`).Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 func countRows(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 	t.Helper()
 	var n int
@@ -57,7 +47,7 @@ func TestReanchorSignsALinkAndStopsMarkingAfterTheAcknowledgedPosition(t *testin
 	signaltest.Install(t)
 	pool := newPreSwitchExportPool(t)
 	ctx := context.Background()
-	user := reanchorUser(t, pool)
+	user := objectids.UserIDFromTestNumber(71)
 
 	ids := insertAudit(t, pool, 6, 0)
 	planted := chainSeqOf(t, pool, ids[3])

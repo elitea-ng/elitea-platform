@@ -30,7 +30,7 @@ type fakeReidentify struct {
 	signal     SignalSubjects
 	resolution Resolution
 	auditErr   error
-	resolved   []int64
+	resolved   []objectids.ObjectID
 	records    []Reidentification
 	order      []string
 }
@@ -42,7 +42,7 @@ func (f *fakeReidentify) SignalSubjects(_ context.Context, eventID string) (Sign
 	return f.signal, nil
 }
 
-func (f *fakeReidentify) ResolveSubject(_ context.Context, surrogate string, holdID int64) (Resolution, error) {
+func (f *fakeReidentify) ResolveSubject(_ context.Context, surrogate string, holdID objectids.ObjectID) (Resolution, error) {
 	if surrogate != reidentifySurrogate {
 		return Resolution{}, errors.New("wrong surrogate")
 	}
@@ -87,7 +87,7 @@ func TestReidentifyRefusesARequestWithoutAReason(t *testing.T) {
 		"empty reason":            `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":""}`,
 		"free text":               `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":"because I want to"}`,
 		"legal_hold alone":        `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":"legal_hold"}`,
-		"hold without legal_hold": `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":"other","hold_id":3}`,
+		"hold without legal_hold": `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":"other","hold_id":"00000000-0000-0000-0000-000000000003"}`,
 		"unknown role":            `{"signal_id":"` + reidentifySignal + `","role":"owner","reason_code":"other"}`,
 		"unknown field":           `{"signal_id":"` + reidentifySignal + `","role":"actor","reason_code":"other","note":"x"}`,
 	} {
@@ -122,7 +122,7 @@ func TestReidentifyAuditsBeforeItAnswers(t *testing.T) {
 	}
 	got := store.records[0]
 	if got.ResolverID != objectids.UserIDFromTestNumber(5) || got.Signal.ID != 9 || got.Role != RoleAuthor || got.ReasonCode != "incident_investigation" ||
-		got.HoldID != 0 || got.Outcome != OutcomeResolved {
+		got.HoldID.Valid() || got.Outcome != OutcomeResolved {
 		t.Fatalf("audit record %+v", got)
 	}
 	var answer ReidentifyAnswer
@@ -152,12 +152,12 @@ func TestReidentifyRefusesWhatItCannotAudit(t *testing.T) {
 func TestReidentifyAnswersErasedAndRefused(t *testing.T) {
 	erased := newFakeReidentify(OutcomeErased)
 	rec := postReidentify(t, NewReidentifyHandler(erased),
-		`{"signal_id":"`+reidentifySignal+`","role":"actor","reason_code":"legal_hold","hold_id":3}`)
+		`{"signal_id":"`+reidentifySignal+`","role":"actor","reason_code":"legal_hold","hold_id":"00000000-0000-0000-0000-000000000003"}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"person":null`) ||
 		!strings.Contains(rec.Body.String(), `"outcome":"erased"`) {
 		t.Fatalf("erased: %d %s", rec.Code, rec.Body.String())
 	}
-	if erased.resolved[0] != 3 || erased.records[0].HoldID != 3 {
+	if erased.resolved[0] != objectids.ObjectIDFromTestNumber(3) || erased.records[0].HoldID != objectids.ObjectIDFromTestNumber(3) {
 		t.Fatalf("the hold did not reach the store and the audit: %v %+v", erased.resolved, erased.records)
 	}
 	var bodies []string
@@ -225,7 +225,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 	store := newFakeReidentify(OutcomeResolved)
 	store.auditErr = nil
 	rec := postReidentify(t, NewReidentifyHandler(store),
-		`{"signal_id":"`+reidentifySignal+`","role":"actor","reason_code":"legal_hold","hold_id":11}`)
+		`{"signal_id":"`+reidentifySignal+`","role":"actor","reason_code":"legal_hold","hold_id":"00000000-0000-0000-0000-000000000011"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
 	}
@@ -245,7 +245,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 			t.Errorf("the audit event holds %q: %s", never, encoded)
 		}
 	}
-	want := []string{"reason:legal_hold", "hold:11", "role:actor", "outcome:resolved"}
+	want := []string{"reason:legal_hold", "hold:00000000-0000-0000-0000-000000000011", "role:actor", "outcome:resolved"}
 	if strings.Join(event.Reasons, " ") != strings.Join(want, " ") || event.Type != securityaudit.TypeSubjectReidentified ||
 		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:00000000-0000-0000-0000-000000000005" || event.ResourceID != "9" || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
 		t.Fatalf("event %+v", event)

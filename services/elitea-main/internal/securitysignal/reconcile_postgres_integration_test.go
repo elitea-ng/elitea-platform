@@ -341,7 +341,7 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	insertRow := func(id string, project int, user int64) {
 		t.Helper()
 		exec(`INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, error_code, event_id)
-			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), user, id)
+			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), objectids.UserIDFromTestNumber(uint64(user)), id)
 	}
 	insertRow(reconcileID(41), 141, alive)
 	insertRow(reconcileID(42), 142, erased)
@@ -366,7 +366,7 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	}
 	mapped := func(user int64) bool {
 		var ok bool
-		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, user).Scan(&ok); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, objectids.UserIDFromTestNumber(uint64(user))).Scan(&ok); err != nil {
 			t.Fatal(err)
 		}
 		return ok

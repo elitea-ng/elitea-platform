@@ -54,7 +54,7 @@ type Store interface {
 	DeleteProjectOverride(ctx context.Context, class retention.DataClass, projectID objectids.ProjectID, check retention.WriteCheck) error
 	ListHolds(ctx context.Context, activeOnly bool) ([]retention.Hold, error)
 	CreateHold(ctx context.Context, h retention.Hold) (retention.Hold, error)
-	ReleaseHold(ctx context.Context, id int64, actor objectids.UserID, reason string) (retention.Hold, error)
+	ReleaseHold(ctx context.Context, id objectids.ObjectID, actor objectids.UserID, reason string) (retention.Hold, error)
 }
 
 // Handler serves the routes. A zero Handler answers 503.
@@ -115,7 +115,7 @@ func viewPolicy(p retention.Policy) policyView {
 }
 
 type holdView struct {
-	ID            int64                    `json:"id"`
+	ID            objectids.ObjectID       `json:"id"`
 	Scope         string                   `json:"scope"`
 	ProjectID     *objectids.ProjectID     `json:"project_id"`
 	AgentID       *objectids.ApplicationID `json:"agent_id"`
@@ -443,7 +443,7 @@ func (h *Handler) CreateHold(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		EventType: audit.EventTypeLegalHold, Action: "legal_hold.create", EntityType: "legal_hold",
-		EntityID: &stored.ID, EntityName: holdSubject(stored), ProjectID: stored.ProjectID,
+		EntityGUID: &stored.ID, EntityName: holdSubject(stored), ProjectID: stored.ProjectID,
 	})
 	writeJSON(w, http.StatusCreated, viewHold(stored))
 }
@@ -461,7 +461,7 @@ func (h *Handler) ReleaseHold(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, ok := positiveParam(w, r, "id")
+	id, ok := holdParam(w, r)
 	if !ok {
 		return
 	}
@@ -470,7 +470,7 @@ func (h *Handler) ReleaseHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityGUID: &id,
 	})
 	stored, err := h.store.ReleaseHold(r.Context(), id, userID, strings.TrimSpace(body.Reason))
 	if err != nil {
@@ -478,7 +478,7 @@ func (h *Handler) ReleaseHold(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityID: &id,
+		EventType: audit.EventTypeLegalHold, Action: "legal_hold.release", EntityType: "legal_hold", EntityGUID: &id,
 		EntityName: holdSubject(stored), ProjectID: stored.ProjectID,
 	})
 	writeJSON(w, http.StatusOK, viewHold(stored))
@@ -534,11 +534,12 @@ func projectParam(w http.ResponseWriter, r *http.Request, name string) (objectid
 	return value, true
 }
 
-func positiveParam(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	if err != nil || value <= 0 {
-		apierr.Write(w, apierr.BadRequest(name+" must be a positive integer"))
-		return 0, false
+func holdParam(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	value, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "id"))
+	if !ok {
+		// Not a GUID answers as a GUID that no hold has.
+		apierr.Write(w, apierr.NotFound("legal hold not found"))
+		return objectids.ObjectID{}, false
 	}
 	return value, true
 }

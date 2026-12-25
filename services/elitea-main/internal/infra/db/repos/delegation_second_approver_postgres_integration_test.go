@@ -24,9 +24,9 @@ func secondApproverSetting(t *testing.T, pool *pgxpool.Pool, on bool) {
 	}
 	if _, err := pool.Exec(t.Context(), tq(`
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
-ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id uuid;
 ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid;
-ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer;
+ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id uuid;
 CREATE TABLE IF NOT EXISTS centry.platform_config (
     section VARCHAR(64) NOT NULL, key VARCHAR(128) NOT NULL, value JSONB NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT now(), updated_by VARCHAR(255), PRIMARY KEY (section, key));
@@ -155,8 +155,8 @@ func TestDelegationSecondApproverPersonalProjectIsExempt(t *testing.T) {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
-ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000007', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id uuid;
+UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000007', owner_id = '00000000-0000-0000-0000-000000000007' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -182,8 +182,8 @@ func TestDelegationSecondApproverNameAloneDoesNotMakeAProjectPersonal(t *testing
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
-ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id uuid;
+UPDATE centry.project SET name = 'project_user_7_team', owner_id = '00000000-0000-0000-0000-000000000007' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)

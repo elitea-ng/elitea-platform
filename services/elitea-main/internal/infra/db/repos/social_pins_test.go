@@ -25,7 +25,7 @@ func TestSocialPinsValidateIdentityBeforeStorage(t *testing.T) {
 	}{
 		{"missing actor", auth.User{}, project, "conversation", entity, http.StatusForbidden},
 		{"invalid actor", auth.User{ID: "not-an-id"}, project, "conversation", entity, http.StatusForbidden},
-		{"actor overflow", auth.User{ID: "00000000-0000-0000-0000-002147483648"}, project, "conversation", entity, http.StatusForbidden},
+		{"number as actor", auth.User{ID: "7"}, project, "conversation", entity, http.StatusForbidden},
 		{"unowned token", auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000001"}, project, "conversation", entity, http.StatusForbidden},
 		// A project that is not a GUID answers as a project nobody is a member of.
 		{"number as project", auth.User{ID: "00000000-0000-0000-0000-000000000007"}, "1", "conversation", entity, http.StatusForbidden},

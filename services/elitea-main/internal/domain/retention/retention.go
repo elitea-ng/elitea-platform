@@ -306,7 +306,7 @@ const (
 
 // Hold is one row of elitea_runtime.legal_holds.
 type Hold struct {
-	ID        int64
+	ID        objectids.ObjectID
 	Scope     HoldScope
 	ProjectID *objectids.ProjectID
 	AgentID   *objectids.ApplicationID

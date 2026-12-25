@@ -105,7 +105,7 @@ INSERT INTO gateway.llm_request_logs
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
 VALUES ($1, $2, $3, $10, 'POST', $4::smallint, 200,
         'openai', $5, $6, $7, $8, $9)`,
-		at, objectids.ProjectIDFromTestNumber(uint64(projectID)), userID, status, model, prompt, completion, execution, errorCode, route)
+		at, objectids.ProjectIDFromTestNumber(uint64(projectID)), objectids.UserIDFromTestNumber(uint64(userID)), status, model, prompt, completion, execution, errorCode, route)
 	require.NoError(t, err, "plant request log row")
 }
 

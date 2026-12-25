@@ -367,7 +367,7 @@ SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.configu
 
 	expectedColumns := []string{
 		"id", "uuid", "project_id", "label", "elitea_title", "type", "section", "data",
-		"meta", "shared", "status_ok", "status_logs", "source", "author_id", "created_at", "updated_at",
+		"meta", "shared", "status_ok", "status_logs", "source", "author_id", "created_at", "updated_at", "seq",
 	}
 	var columns []string
 	if err := pool.QueryRow(ctx, `

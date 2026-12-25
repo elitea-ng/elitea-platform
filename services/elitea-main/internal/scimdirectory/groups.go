@@ -532,7 +532,7 @@ func (s *Store) ProjectRoleNames(ctx context.Context, projectID objectids.Projec
 
 	rows, err := s.pool.Query(ctx,
 		`SELECT name FROM public.auth_core__project_role
-		  WHERE project_id = $1 ORDER BY id`, projectID)
+		  WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		return nil, err
 	}

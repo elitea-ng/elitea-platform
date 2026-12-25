@@ -160,7 +160,10 @@ END
 $$;
 
 CREATE OR REPLACE FUNCTION elitea_runtime.approval_ledger_user_held(p_user uuid)
-RETURNS boolean LANGUAGE plpgsql STABLE AS $fn$
+RETURNS boolean LANGUAGE plpgsql STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
 BEGIN
     IF p_user IS NULL OR to_regclass('elitea_runtime.legal_holds') IS NULL THEN
         RETURN false;
@@ -182,7 +185,8 @@ BEGIN
             RETURN OLD;
         END IF;
         IF v_delete IS NOT NULL AND v_delete = 'project:' || OLD.project_id::text THEN
-            IF elitea_runtime.approval_ledger_held(OLD.project_id, OLD.execution_id, OLD.actor_user_id) THEN
+            IF elitea_runtime.approval_ledger_held(OLD.project_id, OLD.execution_id, OLD.actor_user_id)
+               OR (OLD.actor_user_guid IS NOT NULL AND elitea_runtime.approval_ledger_user_held(OLD.actor_user_guid)) THEN
                 RAISE EXCEPTION 'elitea_runtime.approval_ledger row % is under a legal hold', OLD.id
                     USING ERRCODE = 'insufficient_privilege';
             END IF;
@@ -625,7 +629,8 @@ IF to_regprocedure('elitea_runtime.audit_tables_append_only_v1(text)') IS NOT NU
         FOREACH v_fn IN ARRAY ARRAY[
             'centry.audit_events_erase_person(uuid,text)',
             'centry.audit_events_erase_people(uuid[],text[])',
-            'centry.audit_events_finish_erasure(uuid)'
+            'centry.audit_events_finish_erasure(uuid)',
+            'elitea_runtime.approval_ledger_user_held(uuid)'
         ] LOOP
             CONTINUE WHEN to_regprocedure(v_fn) IS NULL;
             EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', v_fn, p_role);
@@ -654,3 +659,60 @@ BEGIN
     END IF;
 END
 $personal$;
+
+
+-- ── functions that still read a person or a token by number ────────────────
+-- Each works before and after the switch.
+
+-- The token trigger of 0435: after the switch the GUID is the id itself and the
+-- column guid is gone.
+CREATE OR REPLACE FUNCTION elitea_runtime.auth_token_object_keys() RETURNS trigger
+LANGUAGE plpgsql AS $fn$
+DECLARE
+    v_row jsonb := to_jsonb(NEW);
+    v_id  text  := v_row ->> 'id';
+BEGIN
+    IF NEW.uuid IS NOT NULL AND NEW.uuid ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' THEN
+        IF v_row ? 'guid' THEN
+            NEW.guid := lower(NEW.uuid)::uuid;
+        ELSIF v_id !~ '^[0-9]{1,18}$' THEN
+            NEW.id := lower(NEW.uuid)::uuid;
+        END IF;
+    END IF;
+    IF v_id ~ '^[0-9]{1,18}$' THEN
+        NEW.lookup_no := v_id::bigint;
+        IF NEW.lookup_no > (SELECT last_value FROM public.auth_core__token_lookup_no_seq) THEN
+            PERFORM setval('public.auth_core__token_lookup_no_seq', NEW.lookup_no, true);
+        END IF;
+    ELSE
+        NEW.lookup_no := nextval('public.auth_core__token_lookup_no_seq');
+    END IF;
+    RETURN NEW;
+END
+$fn$;
+
+-- The fresh install test (0305) names the seed account by its number, which is
+-- seq after the switch.
+DO $outer$
+DECLARE
+    v_def text;
+BEGIN
+    IF to_regprocedure('elitea_runtime.is_fresh_install()') IS NOT NULL THEN
+        v_def := pg_get_functiondef(to_regprocedure('elitea_runtime.is_fresh_install()'));
+        EXECUTE replace(v_def, 'account.id = 1 AND', 'coalesce(to_jsonb(account) ->> ''''seq'''', to_jsonb(account) ->> ''''id'''') = ''''1'''' AND');
+    END IF;
+END
+$outer$;
+
+-- A user hold pins the signals of its person by GUID as well (0433 joined the
+-- number of the hold with the id of the subject, which is a uuid after the switch).
+DO $outer$
+DECLARE
+    v_fn  regprocedure := to_regprocedure('elitea_runtime.security_signal_epoch_held(text,bigint,boolean)');
+BEGIN
+    IF v_fn IS NOT NULL THEN
+        EXECUTE replace(pg_get_functiondef(v_fn), 'ON ss.user_id = lh.user_id',
+                        'ON ss.user_id::text IN (lh.user_id::text, lh.user_guid::text)');
+    END IF;
+END
+$outer$;

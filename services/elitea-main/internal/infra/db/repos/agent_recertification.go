@@ -416,7 +416,7 @@ RETURNING tenant_project_id, application_id`, agentlifecycle.ReasonLapseWarn)
 			var id int64
 			err := tx.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_suspensions
-SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = 0, resume_reason = $3
+SET resumed_at = greatest(clock_timestamp(), created_at), resumed_by = '00000000-0000-0000-0000-000000000000', resume_reason = $3
 WHERE scope = 'agent' AND project_id = $1 AND scope_key = $2 AND source = 'certification' AND resumed_at IS NULL
 RETURNING id`, key.projectID, agentRef(key.applicationID),
 				"lapse_action is warn: a lapsed certification no longer suspends the agent.").Scan(&id)

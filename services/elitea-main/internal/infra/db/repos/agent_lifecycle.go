@@ -1727,7 +1727,7 @@ RETURNING `+attestationColumns, a.ProjectID, string(a.Kind), a.CustomKind, strin
 			return fmt.Errorf("agent lifecycle: record the attestation: %w", err)
 		}
 		return s.append(ctx, tx, lifecycleEvent(a.ProjectID, agentlifecycle.ActionAttestationRecorded, a.RecordedBy,
-			"agent_attestation", strconv.FormatInt(recorded.ID, 10), "kind:"+string(a.Kind),
+			"agent_attestation", recorded.ID.String(), "kind:"+string(a.Kind),
 			"subject:"+string(a.SubjectType)+":"+a.SubjectID))
 	})
 	return recorded, err
@@ -1768,7 +1768,7 @@ WHERE tenant_project_id = $1 AND id = $2)`, projectID, id).Scan(&exists); err !=
 func (s *AgentLifecycle) ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+attestationColumns+` FROM elitea_lifecycle.attestations
 WHERE tenant_project_id = $1 AND ($2 = '' OR subject_type = $2) AND ($3 = '' OR subject_id = $3)
-ORDER BY id DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlifecycle.MaxRegistryListRows)
+ORDER BY seq DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlifecycle.MaxRegistryListRows)
 	if err != nil {
 		return nil, fmt.Errorf("agent lifecycle: list the attestations: %w", err)
 	}
@@ -1786,7 +1786,7 @@ ORDER BY id DESC LIMIT $4`, projectID, string(subjectType), subjectID, agentlife
 
 // RevokeAttestation stamps a revocation. A revoked attestation no longer
 // satisfies a mandatory kind.
-func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID int64, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error) {
+func (s *AgentLifecycle) RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error) {
 	reason = strings.TrimSpace(reason)
 	if !agentlifecycle.TextWithin(reason, agentlifecycle.MaxReason) {
 		return agentlifecycle.Attestation{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode,
@@ -1807,7 +1807,7 @@ RETURNING `+attestationColumns, projectID, attestationID, actorID, reason))
 			return fmt.Errorf("agent lifecycle: revoke the attestation: %w", err)
 		}
 		return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionAttestationRevoked, actorID,
-			"agent_attestation", strconv.FormatInt(attestationID, 10), "kind:"+string(revoked.Kind)))
+			"agent_attestation", attestationID.String(), "kind:"+string(revoked.Kind)))
 	})
 	return revoked, err
 }

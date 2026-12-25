@@ -160,7 +160,7 @@ type Request struct {
 	CreatedBy      objectids.UserID
 	DecidedBy      objectids.UserID
 	DecisionReason string
-	AttestationID  int64
+	AttestationID  objectids.ObjectID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	SubmittedAt    *time.Time

@@ -406,7 +406,7 @@ VALUES (gen_random_uuid(), 'expiring', $1, 'elitea', now() AT TIME ZONE 'UTC') R
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4511}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004511"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
     INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
@@ -474,7 +474,7 @@ VALUES (gen_random_uuid(), 'memory across turns', $1, 'elitea', now() AT TIME ZO
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4521}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004521"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
     INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
@@ -593,7 +593,7 @@ RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != 
 	for _, participant := range []struct {
 		key, entity, meta, settings string
 	}{
-		{"user", "user", `{"id": 4511}`, `{}`},
+		{"user", "user", `{"id": "00000000-0000-0000-0000-000000004511"}`, `{}`},
 		{"agent", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-4000-8000-000000000001"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"foreign", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000002"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"dummy", "dummy", `{}`, `{}`},
@@ -688,7 +688,7 @@ VALUES (gen_random_uuid(), 'confirmations', $1, 'elitea', now() AT TIME ZONE 'UT
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4531}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004531"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
     INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)

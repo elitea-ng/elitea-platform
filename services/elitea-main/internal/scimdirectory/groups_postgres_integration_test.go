@@ -549,10 +549,14 @@ func seedUser(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID *objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	ctx := context.Background()
+	owner := objectids.UserIDFromTestNumber(1) // the seed account: a project always has an owner
+	if ownerID != nil {
+		owner = *ownerID
+	}
 	var id objectids.ProjectID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO centry.project (name, owner_id, keycloak_groups, create_success)
-		 VALUES ($1, $2, '{}'::json, true) RETURNING id`, name, objectids.PGOpt(ownerID)).Scan(&id))
+		 VALUES ($1, $2, '{}'::json, true) RETURNING id`, name, owner).Scan(&id))
 	for _, role := range []string{"admin", "editor", "viewer", "system"} {
 		_, err := pool.Exec(ctx,
 			`INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, $2)`, id, role)
@@ -725,11 +729,11 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 		WHERE project_id = $1 AND name = 'editor'`, project).Scan(&roleID))
 	_, err = pool.Exec(ctx, `
 		INSERT INTO elitea_auth.scim_group_bindings (id, display_name, external_id, project_id, role_name)
-		VALUES (41, 'Platform Team', 'grp-41', $1, 'editor'), (42, 'Viewers', '', $1, 'viewer')`, project)
+		VALUES ('00000000-0000-0000-0000-000000000041', 'Platform Team', 'grp-41', $1, 'editor'), ('00000000-0000-0000-0000-000000000042', 'Viewers', '', $1, 'viewer')`, project)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 		INSERT INTO elitea_auth.scim_group_members (binding_id, user_id, role_id, granted)
-		VALUES (41, $1, $2, true)`, alice, roleID)
+		VALUES ('00000000-0000-0000-0000-000000000041', $1, $2, true)`, alice, roleID)
 	require.NoError(t, err)
 	snapshot := func() string {
 		var rows string
@@ -931,7 +935,7 @@ func TestMovingABindingOffAnAdministrationRoleTakesTheRole(t *testing.T) {
 	require.Equal(t, "project_administrator", moved.RoleName)
 	require.False(t, holdsAdminRole(t, pool, alice, "llm_manager"))
 	require.True(t, holdsAdminRole(t, pool, alice, "project_administrator"))
-	var actor *int
+	var actor *objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `SELECT actor_user_id FROM elitea_auth.admin_role_grants
 		WHERE user_id = $1 AND role_name = 'project_administrator'`, alice).Scan(&actor))
 	require.NotNil(t, actor)

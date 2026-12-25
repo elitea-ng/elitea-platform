@@ -216,14 +216,14 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	if _, err := pool.Exec(ctx, tq(`
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (1, 'skill'), (2, 'application');
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 1, 'skill', '00000000-0000-0000-0000-000000000301'),
     (2, 2, 'pipeline', '00000000-0000-0000-0000-000000000102');
 INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
-    (1, 1, 11, 'no_access'),
-    (2, 2, 11, 'no_access');`)); err != nil {
+    (1, 1, '00000000-0000-0000-0000-000000000011', 'no_access'),
+    (2, 2, '00000000-0000-0000-0000-000000000011', 'no_access');`)); err != nil {
 		t.Fatalf("seed folder restrictions: %v", err)
 	}
 

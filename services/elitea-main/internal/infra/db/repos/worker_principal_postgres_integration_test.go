@@ -113,12 +113,12 @@ func TestPostgresPrincipalSourcesReadRealAccess(t *testing.T) {
 	exec(fmt.Sprintf(`
 CREATE TABLE %[1]s.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE %[1]s.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE %[1]s.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE %[1]s.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO %[1]s.entity_folders (id, entity_type) VALUES (3, 'toolkit'), (4, 'agent');
 INSERT INTO %[1]s.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 3, 'toolkit', '%[2]s'), (2, 3, 'mcp', '%[3]s'), (3, 4, 'agent', '%[4]s');
 INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
-    (1, 3, 31, 'no_access'), (2, 4, 31, 'no_access'), (3, 3, 32, 'view')`, db.Schema(project7), g7Toolkit(9), g7Toolkit(8), g7Toolkit(7)))
+    (1, 3, '00000000-0000-0000-0000-000000000031', 'no_access'), (2, 4, '00000000-0000-0000-0000-000000000031', 'no_access'), (3, 3, '00000000-0000-0000-0000-000000000032', 'view')`, db.Schema(project7), g7Toolkit(9), g7Toolkit(8), g7Toolkit(7)))
 	// User 31 is hidden toolkits 8 (an MCP item) and 9; an agent folder with the
 	// same id as toolkit 7 hides nothing. User 32 and an unnamed user see all.
 	hidden, err := sources.HiddenToolkits(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(31), reachable)

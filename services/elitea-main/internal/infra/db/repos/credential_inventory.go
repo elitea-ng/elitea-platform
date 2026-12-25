@@ -494,7 +494,7 @@ WHERE token.uuid IS NOT NULL
   -- credential to review.
   AND token.purpose IS NULL
   AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR binding.project_id = $1::uuid)
-ORDER BY token.id`, projectID)
+ORDER BY token.seq`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read personal access tokens: %w", err)
 	}

@@ -40,7 +40,7 @@ VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETUR
 		t.Fatalf("seed conversation: %v", err)
 	}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + owner.String() + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + owner.String() + `"}`}, {"dummy", `{}`},
 	} {
 		var id int64
 		if err := pool.QueryRow(ctx, `
@@ -86,7 +86,7 @@ func withWorkspaceUsersTable(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 CREATE TABLE IF NOT EXISTS public.auth_core__user (
-    id integer PRIMARY KEY, email text NOT NULL, name text, suspended boolean NOT NULL DEFAULT false)`); err != nil {
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text NOT NULL, name text, suspended boolean NOT NULL DEFAULT false)`); err != nil {
 		t.Fatalf("create the users table: %v", err)
 	}
 }

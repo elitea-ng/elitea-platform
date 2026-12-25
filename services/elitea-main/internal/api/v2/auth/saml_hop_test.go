@@ -256,7 +256,10 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 			},
 		},
 		"another person signed in": {
-			setup: func(_ *testing.T, rig *hopRig) *http.Cookie { rig.person = "00000000-0000-0000-0000-000000000008"; return rig.session },
+			setup: func(_ *testing.T, rig *hopRig) *http.Cookie {
+				rig.person = "00000000-0000-0000-0000-000000000008"
+				return rig.session
+			},
 		},
 		"no newer AuthnInstant": {
 			setup:   func(_ *testing.T, rig *hopRig) *http.Cookie { return rig.session },

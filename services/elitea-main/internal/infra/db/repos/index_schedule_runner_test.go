@@ -91,7 +91,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	indexesMeta := []byte(`{
 	    "wiki": {
 	      "schedules": {
-	        "12": {
+	        "00000000-0000-0000-0000-000000000012": {
 	          "cron": "0 4 * * *",
 	          "enabled": true,
 	          "credentials": {"private": true, "elitea_title": "personal"},

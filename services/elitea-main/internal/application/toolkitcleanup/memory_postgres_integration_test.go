@@ -12,7 +12,6 @@ package toolkitcleanup_test
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
@@ -44,12 +43,9 @@ func userCall(project uint64, user objectids.UserID) memoryCall {
 	return call
 }
 
-// userRow is the toolkit column of a memory_user row: the user's number in the
-// last eight bytes.
-func userRow(user int64) objectids.ToolkitID {
-	var id objectids.ToolkitID
-	binary.BigEndian.PutUint64(id[8:], uint64(user))
-	return id
+// userRow is the toolkit column of a memory_user row: the user's GUID.
+func userRow(user uint64) objectids.ToolkitID {
+	return objectids.ToolkitID(objectids.UserIDFromTestNumber(user))
 }
 
 // projectOrZero is the project id of a test number, the zero id for 0.
@@ -323,12 +319,12 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 	// they are made here only if it does not. User 20 is the member, user 22
 	// a deleted one; role 1 exists in projects 7 and 8.
 	for _, statement := range []string{
-		`CREATE TABLE IF NOT EXISTS public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE)`,
-		`CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS public.auth_core__user (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE)`,
+		`CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), project_id uuid NOT NULL, name text NOT NULL)`,
 		`CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
 		    id serial PRIMARY KEY, project_id uuid NOT NULL,
-		    user_id integer NOT NULL REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
-		    role_id integer NOT NULL REFERENCES public.auth_core__project_role (id) ON DELETE CASCADE)`,
+		    user_id uuid NOT NULL REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
+		    role_id uuid NOT NULL REFERENCES public.auth_core__project_role (id) ON DELETE CASCADE)`,
 		`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000020', 'member@example.com') ON CONFLICT DO NOTHING`,
 		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009001', '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
 	} {

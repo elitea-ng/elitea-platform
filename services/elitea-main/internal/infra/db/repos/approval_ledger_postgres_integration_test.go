@@ -41,7 +41,7 @@ type approvalLedgerRow struct {
 func readApprovalLedger(t *testing.T, pool *pgxpool.Pool, executionID string) []approvalLedgerRow {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `
-SELECT path, phase, outcome, COALESCE(action, ''), actor_kind, actor_user_id, interrupt_id,
+SELECT path, phase, outcome, COALESCE(action, ''), actor_kind, actor_user_guid, interrupt_id,
        COALESCE(tool_name, ''), COALESCE(toolkit_name, ''), COALESCE(argument_digest, ''),
        COALESCE(reason, ''), audit_event_id::text, trigger_origin
 FROM elitea_runtime.approval_ledger WHERE execution_id = $1 ORDER BY id`, executionID)

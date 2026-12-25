@@ -193,7 +193,7 @@ func TestChatAuthorityPrivateReadsMutationsAndFolders(t *testing.T) {
 	}
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "GET", "/00000000-0000-0000-0000-000000000001/folders?folder_id="+foreign.ID, "", 404)
 	// Participation grants visibility even when the actor is not the author.
-	if err := repo.AddParticipant(ctx, testProject, private.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": 8}}); err != nil {
+	if err := repo.AddParticipant(ctx, testProject, private.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000008"}}); err != nil {
 		t.Fatal(err)
 	}
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000008", "GET", "/00000000-0000-0000-0000-000000000001/conversations/"+private.UUID, "", 200)
@@ -271,7 +271,7 @@ func TestChatAuthorityCreatorRestrictionPreservesMembershipAndGrants(t *testing.
 	readRouter := chatAuthorityRouter(pool)
 	callChatAuthority(t, readRouter, "7", "GET", path, "", 200)
 	callChatAuthority(t, readRouter, "8", "GET", path, "", 404)
-	if err := repo.AddParticipant(ctx, testProject, created.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": 8}}); err != nil {
+	if err := repo.AddParticipant(ctx, testProject, created.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000008"}}); err != nil {
 		t.Fatal(err)
 	}
 	callChatAuthority(t, readRouter, "8", "GET", path, "", 200)
@@ -415,7 +415,7 @@ func TestChatAuthorityCanvasWritesRequireParticipant(t *testing.T) {
 	if err := repo.AuthorizeChatWrite(chatActor("00000000-0000-0000-0000-000000000009"), testProject, "canvas", canvasID); err == nil {
 		t.Fatal("a non-participant administrator may write a canvas")
 	}
-	if err := repo.AddParticipant(ctx, testProject, conversation.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": 8}}); err != nil {
+	if err := repo.AddParticipant(ctx, testProject, conversation.ID, map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": "00000000-0000-0000-0000-000000000008"}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, check := range []struct{ kind, id string }{{"canvas", canvasID}, {"canvas", canvasUUID}, {"message", messageID}} {

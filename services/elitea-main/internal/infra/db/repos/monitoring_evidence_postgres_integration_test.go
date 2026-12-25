@@ -137,7 +137,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	held := f.conversation(8, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: held, user: 8, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	resFree, resHeld := f.resultOf(free, q1, r1), f.resultOf(held, q2, r2)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	sweeper := sweeperOverDatabase(t, f, store)
 
 	// Consent active: nothing is erased.
@@ -182,7 +182,7 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	q3, r3 := f.turn(monitoringTurn{conversation: fresh, user: 9, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	a, b, c := f.resultOf(old, q1, r1), f.resultOf(held, q2, r2), f.resultOf(fresh, q3, r3)
 	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET created_at = now() - interval '200 days' WHERE id IN ($1, $2)`, a, b)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	grantedBeforeTheTurns(f)
 
 	if _, err := sweeperOverDatabase(t, f, store).Pass(t.Context()); err != nil {

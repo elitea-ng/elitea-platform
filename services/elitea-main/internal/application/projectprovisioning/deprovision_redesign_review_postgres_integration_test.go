@@ -86,7 +86,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	projectID := provisionPlain(ctx, t, provisioner, "Identity Dies With The Row")
 	email := fmt.Sprintf("system_user_%s@centry.user", projectID)
 
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&userID); err != nil {
 		t.Fatalf("premise: no system user: %v", err)
 	}
@@ -123,8 +123,8 @@ VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&t
 	}
 	counts := func() (tokens, users, memberships, roles, bindings, vault int) {
 		for dest, query := range map[*int]string{
-			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = %d`, userID),
-			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = %d`, userID),
+			&tokens:      fmt.Sprintf(`SELECT count(*) FROM public.auth_core__token WHERE user_id = '%s'`, userID),
+			&users:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user WHERE id = '%s'`, userID),
 			&memberships: fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_user_role WHERE project_id = '%s'`, projectID),
 			&roles:       fmt.Sprintf(`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = '%s'`, projectID),
 			&bindings:    fmt.Sprintf(`SELECT count(*) FROM elitea_identity.token_project_binding WHERE project_id = '%s'`, projectID),

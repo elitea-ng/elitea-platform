@@ -166,7 +166,7 @@ func recoveryClaim() storage.ContentClaim {
 	return storage.ContentClaim{PeerCertificate: &x509.Certificate{URIs: []*url.URL{u}}, ExecutionID: recoverySubmission().Request.ExecutionID, Generation: 1, ClaimID: "claim-recovery-2", FenceToken: bytes.Repeat([]byte{7}, 32)}
 }
 func recoveryClaimRows() []scriptedRow {
-	row := scriptedRow{values: []any{objectids.ProjectIDFromTestNumber(7), int64(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
+	row := scriptedRow{values: []any{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), recoverySubmission().ResponseMessageID, "SUSPENDED", "bundle-1", bytes.Repeat([]byte{9}, 32)}}
 	return []scriptedRow{row, row}
 }
 
@@ -181,7 +181,7 @@ func TestNodeRecoveryClaimAckCommitsSameGenerationRestoreAndAudit(t *testing.T) 
 		failAt int
 	}{{"commit", -1}, {"consume failure", 0}, {"resume failure", 2}, {"audit failure", 3}} {
 		t.Run(spec.name, func(t *testing.T) {
-			rows := append(recoveryClaimRows(), scriptedRow{values: []any{receipt.ActivationID, receipt.JournalRevision}}, scriptedRow{values: []any{raw, digest, "AUTHORIZED", action, "11", "", uint64(0), []byte(nil)}})
+			rows := append(recoveryClaimRows(), scriptedRow{values: []any{receipt.ActivationID, receipt.JournalRevision}}, scriptedRow{values: []any{raw, digest, "AUTHORIZED", action, "00000000-0000-0000-0000-000000000011", "", uint64(0), []byte(nil)}})
 			e := &scriptedExecutor{rowResults: rows, execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("INSERT 0 1")}}
 			if spec.failAt >= 0 {
 				e.execErrors = make([]error, spec.failAt+1)

@@ -82,12 +82,12 @@ func (f *fakeStore) CreateHold(_ context.Context, h retention.Hold) (retention.H
 	if err := retention.ValidateHold(h); err != nil {
 		return retention.Hold{}, apierr.BadRequest(err.Error())
 	}
-	h.ID = 9
+	h.ID = objectids.ObjectIDFromTestNumber(9)
 	f.hold = h
 	return h, nil
 }
 
-func (f *fakeStore) ReleaseHold(_ context.Context, id int64, actor objectids.UserID, _ string) (retention.Hold, error) {
+func (f *fakeStore) ReleaseHold(_ context.Context, id objectids.ObjectID, actor objectids.UserID, _ string) (retention.Hold, error) {
 	return retention.Hold{ID: id, Scope: retention.HoldUser, CreatedBy: actor}, nil
 }
 
@@ -175,7 +175,7 @@ func TestHoldCreateIsAnnotatedWithItsID(t *testing.T) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	if store.hold.CreatedBy != objectids.UserIDFromTestNumber(5) || annotation.Action != "legal_hold.create" ||
-		annotation.EntityID == nil || *annotation.EntityID != 9 || annotation.EntityName != "user 12" {
+		annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectIDFromTestNumber(9) || annotation.EntityName != "user 00000000-0000-0000-0000-000000000012" {
 		t.Fatalf("hold %+v annotation %+v", store.hold, annotation)
 	}
 }

@@ -34,8 +34,8 @@ func TestPostgresMemoriesRepoCRUDIsScopedToOwner(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const owner = "4301"
-	const stranger = "4302"
+	const owner = "00000000-0000-0000-0000-000000004301"
+	const stranger = "00000000-0000-0000-0000-000000004302"
 
 	created, err := repo.Create(ctx, memoriesIntegrationProject, owner, memories.MemoryEntry{
 		Content: "Prefers TypeScript over Python for new services.",
@@ -161,8 +161,8 @@ func TestPostgresMemoriesRepoClearAllIsScopedToOwner(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const owner = "4311"
-	const other = "4312"
+	const owner = "00000000-0000-0000-0000-000000004311"
+	const other = "00000000-0000-0000-0000-000000004312"
 
 	for i := 0; i < 3; i++ {
 		if _, err := repo.Create(ctx, memoriesIntegrationProject, owner, memories.MemoryEntry{
@@ -216,7 +216,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	repo := NewMemoriesRepo(pool)
 	ctx := context.Background()
 
-	const user = "4321"
+	const user = "00000000-0000-0000-0000-000000004321"
 	projectID := objectids.ProjectIDFromTestNumber(1)
 
 	seed := func(content string, enabled bool) {
@@ -235,7 +235,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	seed("Is allergic to shellfish — never suggest seafood restaurants.", true)
 	seed("DISABLED memory that must never be recalled.", false)
 
-	recall, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "What restaurant should I book for dinner?")
+	recall, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, user), "What restaurant should I book for dinner?")
 	if err != nil {
 		t.Fatalf("resolve recall: %v", err)
 	}
@@ -252,7 +252,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 	// No keyword overlap at all: recall must still answer something (falls
 	// back to recency), never an error and never empty when enabled
 	// memories exist.
-	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, user), "")
+	fallback, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, user), "")
 	if err != nil {
 		t.Fatalf("resolve recall (no keywords): %v", err)
 	}
@@ -262,7 +262,7 @@ func TestPostgresMemoriesRepoResolveCurrentMemoryRecall(t *testing.T) {
 
 	// A user with no memories at all recalls nothing, and that is not an
 	// error — most turns in most projects have no memories yet.
-	empty, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseInt64(t, "4399"), "anything")
+	empty, err := repo.ResolveCurrentMemoryRecall(ctx, projectID, mustParseUserID(t, "00000000-0000-0000-0000-000000004399"), "anything")
 	if err != nil {
 		t.Fatalf("resolve recall (no memories): %v", err)
 	}
@@ -333,11 +333,11 @@ VALUES ($1::uuid, $2, $3::uuid, '{"existing_key": true}'::jsonb, now() AT TIME Z
 	}
 }
 
-func mustParseInt64(t *testing.T, s string) objectids.UserID {
+func mustParseUserID(t *testing.T, s string) objectids.UserID {
 	t.Helper()
 	value, err := objectids.ParseUserID(s)
 	if err != nil {
-		t.Fatalf("parse %q as int64: %v", s, err)
+		t.Fatalf("parse %q as a user id: %v", s, err)
 	}
 	return value
 }

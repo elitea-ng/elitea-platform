@@ -565,11 +565,11 @@ func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t
 	viewer := objectids.UserIDFromTestNumber(11)
 	for name, test := range map[string]struct {
 		viewerID *objectids.UserID
-		want     int32
+		want     objectids.UserID
 	}{
-		"a browser user narrows the page": {viewerID: &viewer, want: 11},
-		"an absent viewer reads it whole": {want: 0},
-		"an empty id is not a user":       {viewerID: &objectids.UserID{}, want: 0},
+		"a browser user narrows the page": {viewerID: &viewer, want: viewer},
+		"an absent viewer reads it whole": {},
+		"an empty id is not a user":       {viewerID: &objectids.UserID{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			queries := &currentConfigurationQueriesStub{currentCount: 1}
@@ -584,7 +584,7 @@ func TestCurrentConfigurationsRepositorySendsTheViewerToBothProjectPageQueries(t
 				t.Fatal(err)
 			}
 			if queries.countCurrentParams.ViewerID != test.want || queries.listCurrentParams.ViewerID != test.want {
-				t.Fatalf("viewer: count=%d list=%d want=%d",
+				t.Fatalf("viewer: count=%v list=%v want=%s",
 					queries.countCurrentParams.ViewerID, queries.listCurrentParams.ViewerID, test.want)
 			}
 		})

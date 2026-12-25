@@ -124,7 +124,7 @@ type AuthorizationRequest struct {
 
 // Authorization is one stored authorization request.
 type Authorization struct {
-	ID             int64
+	ID             objectids.ObjectID
 	BinderHash     string
 	ClientID       string
 	RedirectURI    string
@@ -232,7 +232,7 @@ func (a Authorization) BinderMatches(binder string) bool {
 }
 
 // BumpLoginRedirects counts one more sign-in bounce and returns the new count.
-func (s *Store) BumpLoginRedirects(ctx context.Context, id int64) (int, error) {
+func (s *Store) BumpLoginRedirects(ctx context.Context, id objectids.ObjectID) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
 		UPDATE elitea_auth.native_authorizations
@@ -273,13 +273,13 @@ type Consent struct {
 
 // Decide records the user's answer to an `app` request, or to an `mcp`
 // request as it was stored.
-func (s *Store) Decide(ctx context.Context, id int64, allow bool, userID objectids.UserID) (Decision, error) {
+func (s *Store) Decide(ctx context.Context, id objectids.ObjectID, allow bool, userID objectids.UserID) (Decision, error) {
 	return s.decide(ctx, id, Consent{UserID: userID, Allow: allow}, false)
 }
 
 // DecideResource records the user's answer to a request for a resource, with
 // the scopes and the session name the person chose.
-func (s *Store) DecideResource(ctx context.Context, id int64, consent Consent) (Decision, error) {
+func (s *Store) DecideResource(ctx context.Context, id objectids.ObjectID, consent Consent) (Decision, error) {
 	if consent.Allow && (len(consent.Scopes) == 0 || consent.DeviceName == "") {
 		return Decision{}, ErrInvalidTarget
 	}
@@ -288,7 +288,7 @@ func (s *Store) DecideResource(ctx context.Context, id int64, consent Consent) (
 
 // decide is atomic. Zero rows (double submit, expired request, already
 // decided, or a request of the other kind) is ErrNotPending.
-func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResource bool) (Decision, error) {
+func (s *Store) decide(ctx context.Context, id objectids.ObjectID, consent Consent, forResource bool) (Decision, error) {
 	allow := consent.Allow
 	replace := forResource && allow
 	now := s.clock()

@@ -78,7 +78,7 @@ RETURNING id::text`).Scan(&conversationID); err != nil {
 	// 001_initial shape, the way the legacy-table fixtures do elsewhere.
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS auth_core__user (
-    id SERIAL PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT UNIQUE,
     name TEXT,
     last_login TIMESTAMP,

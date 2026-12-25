@@ -7,7 +7,6 @@ package repos
 
 import (
 	"errors"
-	"strconv"
 	"testing"
 	"time"
 
@@ -43,9 +42,9 @@ func TestGrantAgainAfterThePlatformSwitchWasCycledWritesANewRow(t *testing.T) {
 func (f *monitoringFixture) foldersDenying(viewer int, applicationIDs ...int) {
 	f.exec(`CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id uuid NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000040008000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO p_00000000000040008000000000000001.entity_folders (id, entity_type) VALUES (91, 'agent');
-INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, ` + strconv.Itoa(viewer) + `, 'no_access');`)
+INSERT INTO p_00000000000040008000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, '` + objectids.UserIDFromTestNumber(uint64(viewer)).String() + `', 'no_access');`)
 	for i, id := range applicationIDs {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES ($1, 91, 'agent', $2)`, 900+i, objectids.ApplicationIDFromTestNumber(uint64(id)))
 	}

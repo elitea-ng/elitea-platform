@@ -45,7 +45,7 @@ func TestResolveRefusesWithoutAPurposeOrASurrogate(t *testing.T) {
 	}
 	for p, want := range map[Purpose]string{
 		PurposeExport: "export", PurposeNotification: "notification", PurposeConsole: "console",
-		ConsoleForHold(3): "console_for_hold", {}: "none",
+		ConsoleForHold(objectids.ObjectIDFromTestNumber(3)): "console_for_hold", {}: "none",
 	} {
 		if p.String() != want {
 			t.Errorf("%v: %s", want, p.String())

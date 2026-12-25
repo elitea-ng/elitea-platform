@@ -17,7 +17,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,9 +47,9 @@ func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) objectid
 	return id
 }
 
-func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
+func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by)
 VALUES ('user', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, userID).Scan(&id); err != nil {
@@ -82,13 +81,13 @@ func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor objectids.UserID, targ
 
 type reidentifyCase struct {
 	signal, role, reason string
-	hold                 int64
+	hold                 objectids.ObjectID
 }
 
 func (c reidentifyCase) body() string {
 	b := `{"signal_id":"` + c.signal + `","role":"` + c.role + `","reason_code":"` + c.reason + `"`
-	if c.hold != 0 {
-		b += `,"hold_id":` + strconv.FormatInt(c.hold, 10)
+	if c.hold.Valid() {
+		b += `,"hold_id":"` + c.hold.String() + `"`
 	}
 	return b + "}"
 }
@@ -194,7 +193,7 @@ func TestReidentifyResolvesWithAReasonAndAuditsEachAttempt(t *testing.T) {
 		strings.Join(first.Reasons, " ") != "reason:incident_investigation role:actor outcome:resolved" {
 		t.Fatalf("first event %+v", first)
 	}
-	if got := events[2].Data.Reasons; strings.Join(got, " ") != "reason:legal_hold hold:"+strconv.FormatInt(hold, 10)+" role:actor outcome:resolved" {
+	if got := events[2].Data.Reasons; strings.Join(got, " ") != "reason:legal_hold hold:"+hold.String()+" role:actor outcome:resolved" {
 		t.Fatalf("hold event reasons %v", got)
 	}
 	if events[3].Data.Effect != "deny" {
@@ -246,7 +245,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 		"other":                  {signal: signal, role: security.RoleActor, reason: "other"},
 		"released hold":          {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: released},
 		"another person's hold":  {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: otherHold},
-		"unknown hold":           {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: 999999},
+		"unknown hold":           {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: objectids.ObjectIDFromTestNumber(999999)},
 	} {
 		rec := reidentify(t, r, c)
 		if rec.Code != http.StatusForbidden {

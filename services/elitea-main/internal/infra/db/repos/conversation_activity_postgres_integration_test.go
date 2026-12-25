@@ -62,8 +62,8 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 		}
 		return id
 	}
-	c.user7 = participant("user", `{"id": 7}`)
-	c.user8 = participant("user", `{"id": 8}`)
+	c.user7 = participant("user", `{"id": "00000000-0000-0000-0000-000000000007"}`)
+	c.user8 = participant("user", `{"id": "00000000-0000-0000-0000-000000000008"}`)
 	c.agent = participant("application", `{"id": "00000000-0000-0000-0000-000000000041", "project_id": "00000000-0000-0000-0000-000000000001"}`)
 	return c
 }

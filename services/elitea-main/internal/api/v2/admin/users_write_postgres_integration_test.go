@@ -1235,7 +1235,7 @@ INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'A14 Admin'), ($2, 
 	}
 	other, person := userID(t, pool, keep), userID(t, pool, victim)
 	seedAuditFormsRows(t, pool, person, other, victim, keep)
-	holds := make([]int64, 2)
+	holds := make([]objectids.ObjectID, 2)
 	for i := range holds {
 		if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'litigation', $2)

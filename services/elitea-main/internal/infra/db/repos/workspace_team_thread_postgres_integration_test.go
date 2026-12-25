@@ -43,7 +43,7 @@ func commitLocalTurn(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID, c
 INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at,
     committed_at, commit_digest)
-VALUES (replace(gen_random_uuid()::text, '-', ''), '00000000-0000-0000-0000-000000000001', $1::text, '91', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
+VALUES (replace(gen_random_uuid()::text, '-', ''), '00000000-0000-0000-0000-000000000001', $1::text, '00000000-0000-0000-0000-000000000091', 'ai.elitea.desktop', $2::uuid, gen_random_uuid(),
         gen_random_uuid(), $3, 0, clock_timestamp() + interval '1 hour', clock_timestamp(), sha256('x'::bytea))`,
 		owner.String(), conversationUUID, target); err != nil {
 		t.Fatalf("seed local turn: %v", err)

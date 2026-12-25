@@ -188,7 +188,7 @@ func TestKeyRotationIsAuditedAndChangesThePseudonym(t *testing.T) {
 		inner := &lastBatchSink{}
 		sink := NewIdentitySink(inner, "siem-eu",
 			fixedModes{"siem-eu": {Mode: IdentityPseudonymous, KeyID: keyID}}, pk, fixedSubjects{plantedUser: plantedSurrogate})
-		event := Event{EventID: "e-1", Source: SourceAdminAudit, Actor: Actor{Type: "user", ID: "987654321", Email: plantedEmail}}
+		event := Event{EventID: "e-1", Source: SourceAdminAudit, Actor: Actor{Type: "user", ID: plantedUser.String(), Email: plantedEmail}}
 		if err := sink.Send(ctx, []Event{event}); err != nil {
 			t.Fatal(err)
 		}

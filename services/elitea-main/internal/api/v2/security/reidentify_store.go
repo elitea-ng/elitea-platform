@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -73,9 +74,9 @@ const personSQL = `SELECT name, email FROM public.auth_core__user WHERE id = $1`
 // only when the hold is an active `user` hold on the person, whether the
 // person is live or erasure-pending; with no hold, an erasure-pending
 // person is refused. A surrogate with no mapping is erased.
-func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate string, holdID int64) (Resolution, error) {
+func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate string, holdID objectids.ObjectID) (Resolution, error) {
 	purpose := securitysignal.PurposeConsole
-	if holdID > 0 {
+	if holdID.Valid() {
 		purpose = securitysignal.ConsoleForHold(holdID)
 	}
 	userID, err := securitysignal.Resolve(ctx, s.pool, surrogate, purpose)
@@ -92,7 +93,7 @@ func (s *ReidentifyPostgresStore) ResolveSubject(ctx context.Context, surrogate 
 	if err != nil {
 		return Resolution{}, err
 	}
-	if holdID > 0 {
+	if holdID.Valid() {
 		held, err := securitysignal.HoldNamesUser(ctx, s.pool, holdID, userID)
 		if err != nil {
 			return Resolution{}, err
@@ -123,8 +124,8 @@ func (s *ReidentifyPostgresStore) RecordReidentification(ctx context.Context, re
 // outcome; never the person.
 func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	reasons := []string{"reason:" + rec.ReasonCode}
-	if rec.HoldID > 0 {
-		reasons = append(reasons, "hold:"+strconv.FormatInt(rec.HoldID, 10))
+	if rec.HoldID.Valid() {
+		reasons = append(reasons, "hold:"+rec.HoldID.String())
 	}
 	reasons = append(reasons, "role:"+rec.Role, "outcome:"+rec.Outcome)
 	effect := securityaudit.EffectAllow

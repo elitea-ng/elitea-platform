@@ -78,7 +78,7 @@ type Store interface {
 	GateResult(ctx context.Context, projectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error)
 	RecordAttestation(ctx context.Context, attestation agentlifecycle.Attestation) (agentlifecycle.Attestation, error)
 	ListAttestations(ctx context.Context, projectID objectids.ProjectID, subjectType agentlifecycle.SubjectType, subjectID string) ([]agentlifecycle.Attestation, error)
-	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID int64, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error)
+	RevokeAttestation(ctx context.Context, projectID objectids.ProjectID, attestationID objectids.ObjectID, actorID objectids.UserID, reason string) (agentlifecycle.Attestation, error)
 }
 
 var _ Store = (*repos.AgentLifecycle)(nil)
@@ -179,22 +179,22 @@ type ChangeRequest struct {
 
 // Attestation is one attestation in a response.
 type Attestation struct {
-	ID             int64             `json:"id"`
-	Kind           string            `json:"kind"`
-	CustomKind     string            `json:"custom_kind"`
-	SubjectType    string            `json:"subject_type"`
-	SubjectID      string            `json:"subject_id"`
-	Attester       string            `json:"attester"`
-	AttesterUserID *objectids.UserID `json:"attester_user_id"`
-	ValidUntil     *time.Time        `json:"valid_until"`
-	EvidenceURL    string            `json:"evidence_url"`
-	Note           string            `json:"note"`
-	RecordedBy     objectids.UserID  `json:"recorded_by"`
-	CreatedAt      time.Time         `json:"created_at"`
-	RevokedAt      *time.Time        `json:"revoked_at"`
-	RevokedBy      *objectids.UserID `json:"revoked_by"`
-	RevokeReason   string            `json:"revoke_reason"`
-	Valid          bool              `json:"valid"`
+	ID             objectids.ObjectID `json:"id"`
+	Kind           string             `json:"kind"`
+	CustomKind     string             `json:"custom_kind"`
+	SubjectType    string             `json:"subject_type"`
+	SubjectID      string             `json:"subject_id"`
+	Attester       string             `json:"attester"`
+	AttesterUserID *objectids.UserID  `json:"attester_user_id"`
+	ValidUntil     *time.Time         `json:"valid_until"`
+	EvidenceURL    string             `json:"evidence_url"`
+	Note           string             `json:"note"`
+	RecordedBy     objectids.UserID   `json:"recorded_by"`
+	CreatedAt      time.Time          `json:"created_at"`
+	RevokedAt      *time.Time         `json:"revoked_at"`
+	RevokedBy      *objectids.UserID  `json:"revoked_by"`
+	RevokeReason   string             `json:"revoke_reason"`
+	Valid          bool               `json:"valid"`
 }
 
 func positiveVersion(value objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
@@ -802,8 +802,9 @@ func (h *Handler) RevokeAttestation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	attestationID, ok := pathID(w, r, "attestationID")
+	attestationID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "attestationID"))
 	if !ok {
+		writeRefusal(w, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The path's attestationID is not a valid id."))
 		return
 	}
 	actorID, ok := signedIn(w, r)

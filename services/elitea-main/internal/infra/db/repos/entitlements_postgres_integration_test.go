@@ -53,7 +53,7 @@ INSERT INTO auth_core__user (id, email, name, suspended) VALUES
     ('00000000-0000-0000-0000-000000000103', 'carol@example.com', 'Carol', true),
     ('00000000-0000-0000-0000-000000000104', 'dave@example.com', '=SUM(1)', false),
     ('00000000-0000-0000-0000-000000000105', 'erin@example.com', 'Erin', false);
-UPDATE centry.project SET owner_id = 101, suspended = (id = '00000000-0000-0000-0000-000000000202') WHERE id IN ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000202');
+UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000101', suspended = (id = '00000000-0000-0000-0000-000000000202') WHERE id IN ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000202');
 
 INSERT INTO auth_core__role (id, name, mode) VALUES
     ('00000000-0000-0000-0000-000000000901', 'governor', 'administration'),

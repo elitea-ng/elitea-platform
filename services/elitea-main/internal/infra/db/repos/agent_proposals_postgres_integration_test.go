@@ -59,7 +59,7 @@ func seedProposalApplications(t *testing.T, pool *pgxpool.Pool) {
 	for _, statement := range []string{
 		`ALTER TABLE p_00000000000000000000000000000001.applications ADD COLUMN IF NOT EXISTS created_at timestamp NOT NULL DEFAULT now()`,
 		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS application_id uuid`,
-		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id integer`,
+		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS author_id uuid`,
 		`ALTER TABLE p_00000000000000000000000000000001.application_versions ADD COLUMN IF NOT EXISTS meta jsonb DEFAULT '{}'::jsonb`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -86,7 +86,7 @@ VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', %[1]s, %[1]s) ON CONFLIC
 		}
 		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, meta, created_at)
 SELECT $1, 'base', $2, $3::jsonb, now() AT TIME ZONE 'UTC' WHERE NOT EXISTS (SELECT 1 FROM p_00000000000000000000000000000001.application_versions WHERE application_id = $1)`,
-			agent.id, agent.author, agent.meta); err != nil {
+			agent.id, objectids.UserIDFromTestNumber(uint64(agent.author)), agent.meta); err != nil {
 			t.Fatalf("seed the first version of %s: %v", agent.id, err)
 		}
 	}

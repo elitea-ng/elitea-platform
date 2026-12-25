@@ -34,8 +34,8 @@ func countFeedbackRows(t *testing.T, repo *ConversationsRepo, messageUUID string
 }
 
 const (
-	feedbackUserA = "101"
-	feedbackUserB = "102"
+	feedbackUserA = "00000000-0000-0000-0000-000000000101"
+	feedbackUserB = "00000000-0000-0000-0000-000000000102"
 )
 
 // A like persists and reads back with the caller's own vote highlighted.

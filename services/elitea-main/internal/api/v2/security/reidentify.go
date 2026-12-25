@@ -163,8 +163,8 @@ type Reidentification struct {
 	Signal     SignalSubjects
 	Role       string
 	ReasonCode string
-	// HoldID is the hold the reason names; 0 for any other reason.
-	HoldID  int64
+	// HoldID is the hold the reason names; the zero id for any other reason.
+	HoldID  objectids.ObjectID
 	Outcome string
 }
 
@@ -175,8 +175,8 @@ type ReidentifyStore interface {
 	// ErrNotFound when there is none.
 	SignalSubjects(ctx context.Context, eventID string) (SignalSubjects, error)
 	// ResolveSubject resolves surrogate for the stated reason: holdID is
-	// the hold of a legal_hold reason, 0 for any other.
-	ResolveSubject(ctx context.Context, surrogate string, holdID int64) (Resolution, error)
+	// the hold of a legal_hold reason, the zero id for any other.
+	ResolveSubject(ctx context.Context, surrogate string, holdID objectids.ObjectID) (Resolution, error)
 	// RecordReidentification writes the security audit event of one
 	// attempt, in its own transaction. An error means nothing was written.
 	RecordReidentification(ctx context.Context, rec Reidentification) error
@@ -196,10 +196,10 @@ func NewReidentifyHandler(store ReidentifyStore) *ReidentifyHandler {
 
 // ReidentifyRequest is the body.
 type ReidentifyRequest struct {
-	SignalID   string `json:"signal_id"`
-	Role       string `json:"role"`
-	ReasonCode string `json:"reason_code"`
-	HoldID     *int64 `json:"hold_id,omitempty"`
+	SignalID   string              `json:"signal_id"`
+	Role       string              `json:"role"`
+	ReasonCode string              `json:"reason_code"`
+	HoldID     *objectids.ObjectID `json:"hold_id,omitempty"`
 }
 
 // ReidentifyAnswer is the wire shape (v2.yaml SecuritySignalReidentification).
@@ -232,7 +232,7 @@ func (h *ReidentifyHandler) Reidentify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var holdID int64
+	var holdID objectids.ObjectID
 	if body.HoldID != nil {
 		holdID = *body.HoldID
 	}
@@ -299,7 +299,7 @@ func readReidentifyRequest(w http.ResponseWriter, r *http.Request) (ReidentifyRe
 		apierr.WriteStatus(w, http.StatusBadRequest, "reason_code is required: one of the access reason codes")
 	case !slices.Contains(ReidentifyRoles, body.Role):
 		apierr.WriteStatus(w, http.StatusBadRequest, "role must be actor, affected or author")
-	case body.ReasonCode == ReasonLegalHold && (body.HoldID == nil || *body.HoldID <= 0):
+	case body.ReasonCode == ReasonLegalHold && (body.HoldID == nil || !body.HoldID.Valid()):
 		apierr.WriteStatus(w, http.StatusBadRequest, "reason_code legal_hold needs the hold_id of the hold")
 	case body.ReasonCode != ReasonLegalHold && body.HoldID != nil:
 		apierr.WriteStatus(w, http.StatusBadRequest, "hold_id is taken only with reason_code legal_hold")
