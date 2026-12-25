@@ -181,7 +181,12 @@ func TestCurrentIndexSchedulePatchRepositoryPreservesTeamAndCredentialRules(t *t
 				t.Fatal(err)
 			}
 			indexes := persisted["indexes_meta"].(map[string]any)
-			saved := indexes["docs"].(map[string]any)["schedules"].(map[string]any)[test.wantUser.String()].(map[string]any)
+			// The schedule of the project has a key of its own, not the empty GUID.
+			key := "-1"
+			if test.wantUser.Valid() {
+				key = test.wantUser.String()
+			}
+			saved := indexes["docs"].(map[string]any)["schedules"].(map[string]any)[key].(map[string]any)
 			credentials := saved["credentials"].(map[string]any)
 			if credentials["private"] != *test.credentials.Private ||
 				credentials["elitea_title"] != test.credentials.EliteaTitle {

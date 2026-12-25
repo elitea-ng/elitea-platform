@@ -259,7 +259,7 @@ func seedGroupAuthoredBy(t *testing.T, repo *ConversationsRepo, conversationID, 
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::int))
+    VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::text))
     RETURNING id
 ), grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)

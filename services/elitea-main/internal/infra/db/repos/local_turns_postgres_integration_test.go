@@ -198,14 +198,14 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 	assertVerified := func(project, userID string, want bool) {
 		t.Helper()
-		verifyWith(project, userID, "77", "ai.elitea.desktop", want)
+		verifyWith(project, userID, "00000000-0000-0000-0000-000000000077", "ai.elitea.desktop", want)
 	}
 	assertVerified(localTurnProject.String(), user.String(), true)
 	assertVerified(localTurnProject.String(), stranger.String(), false)
 	// Only the credential family that started the turn: not another device
 	// of the same user, not one of their PATs, not a principal without one.
 	verifyWith(localTurnProject.String(), user.String(), "78", "ai.elitea.desktop", false)
-	verifyWith(localTurnProject.String(), user.String(), "77", "", false)
+	verifyWith(localTurnProject.String(), user.String(), "00000000-0000-0000-0000-000000000077", "", false)
 	verifyWith(localTurnProject.String(), user.String(), "", "", false)
 
 	// Turning local work off stops a turn already started: /llm no longer
@@ -219,7 +219,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Fatalf("commit with local work off = %v, want ErrLocalWorkDisabled", err)
 	}
 	// A verifier built without a policy never attributes a local turn.
-	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), user.String(), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
+	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), user.String(), "00000000-0000-0000-0000-000000000077", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
 		t.Fatalf("policy-less verifier = %v, %v; want false", got, err)
 	}
 	policy.allowed = true

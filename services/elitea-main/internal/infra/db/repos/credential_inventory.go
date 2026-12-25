@@ -501,7 +501,7 @@ ORDER BY token.seq`, projectID)
 	defer rows.Close()
 	var out []InventoryCredential
 	for rows.Next() {
-		var id int32
+		var id objectids.TokenID
 		var userID objectids.UserID
 		var name string
 		var project *objectids.ProjectID
@@ -510,7 +510,7 @@ ORDER BY token.seq`, projectID)
 			return nil, err
 		}
 		credential := InventoryCredential{
-			Kind: credentialuse.KindPAT, CredentialID: strconv.FormatInt(int64(id), 10), Name: name,
+			Kind: credentialuse.KindPAT, CredentialID: id.String(), Name: name,
 			OwnerID: userPtr(userID), CreatedAt: issued, ExpiresAt: expires, State: "active",
 			Scope: "all projects of the owner",
 		}
