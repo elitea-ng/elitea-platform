@@ -75,3 +75,41 @@ func otherProjectRules() Rules {
 		},
 	}
 }
+
+// snapshotRules settles the copies of a version that other tables keep: the
+// revisions of a version (version_revisions.snapshot) and the catalogue twins
+// that a retirement removed. A revision holds one version, so its document names
+// the other project as the version does. The twins are a list, and a rule reads
+// the row and not the element: the origin of the publication is the project of
+// the agent, which is the project of the row, and the origin of a fork gets no
+// project, so that the number of one project never becomes an object of another.
+func snapshotRules() Rules {
+	const meta = `snapshot`
+	inProject := func(named ...string) string {
+		return `COALESCE(` + strings.Join(named, ", ") + `, tenant_project_id)`
+	}
+	parent, source := docProject(meta, "meta", "parent_project_id"), docProject(meta, "meta", "source_project_id")
+	const (
+		revision = "shared elitea_lifecycle.version_revisions.snapshot $.meta."
+		twins    = "shared elitea_lifecycle.agent_registry.retire_snapshot $.public_twins."
+		nowhere  = `NULL::bigint`
+	)
+	return Rules{
+		Kind: map[string]string{
+			revision + "origin_version_id": `'` + KindListingVersion + `'`,
+		},
+		Scope: map[string]string{
+			revision + "origin_version_id":           jsonNumber(`snapshot -> 'meta'`, `origin_listing_id`),
+			revision + "parent_entity_id":            inProject(parent),
+			revision + "parent_published_app_id":     inProject(parent, source),
+			revision + "parent_published_version_id": inProject(parent, source),
+			revision + "source_application_id":       inProject(source),
+			revision + "source_version_id":           inProject(source),
+
+			twins + "versions[*].meta.parent_entity_id":            nowhere,
+			twins + "versions[*].meta.parent_published_app_id":     nowhere,
+			twins + "versions[*].meta.parent_published_version_id": nowhere,
+			twins + "applications[*].meta.parent_entity_id":        nowhere,
+		},
+	}
+}

@@ -114,7 +114,7 @@ func marketplaceRules() Rules {
 	rules.Kind["shared centry.notifications.meta $.version_id"] = noticeKind
 	rules.Scope["shared centry.notifications.meta $.version_id"] = noticeScope
 	// The catalogue twins that a retirement removed are rows of the public project.
-	for _, path := range []string{"applications[*].id", "versions[*].id", "versions[*].application_id"} {
+	for _, path := range []string{"applications[*].id", "applications[*].meta.default_version_id", "versions[*].id", "versions[*].application_id"} {
 		rules.Scope["shared elitea_lifecycle.agent_registry.retire_snapshot $.public_twins."+path] = `elitea_switch.scope_via('` + publicSnapshot + `', 'project')`
 	}
 	return rules

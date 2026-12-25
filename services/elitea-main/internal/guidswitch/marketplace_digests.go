@@ -14,8 +14,8 @@ import (
 // The digests of Marketplace versions (review of the first round).
 //
 // The digest of a listing version covers its definition and its requirements
-// (marketplace.DigestOf). The switch rewrites two paths of the definition, the
-// model_project_id of an agent and the listing_id of a member of a team, so a
+// (marketplace.DigestOf). The switch rewrites paths of the definition, the
+// model_project_id of an agent and the listing_id and version_id of a member of a team, so a
 // digest taken before the switch no longer equals the digest of the stored
 // definition, and the check that a hired agent still matches
 // its listing would fail for every such version. The same digest is pinned by

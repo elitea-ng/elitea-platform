@@ -52,8 +52,9 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
   (1, 1, 1, 12, '{"published_versions": [{"id": 1, "status": "published"}], "withdrawn_releases": [11, 12, 77], "head_release_id": 12,
                   "rosters": [{"conversation_id": 1, "participant_id": 1, "entity_settings": {"version_id": 1, "llm_settings": {"model_project_id": 2}}}, {"conversation_id": 1, "participant_id": 77, "entity_settings": {"version_id": "1"}}],
                   "leads": [{"conversation_id": 1, "floor": {"policy": "lead", "lead_participant_id": 1}}], "teams": [{"team_id": 2, "version_id": 1}],
-                  "public_twins": {"applications": [{"id": 1, "owner_id": 2, "shared_owner_id": 1, "shared_id": 1}],
-                                   "versions": [{"id": 1, "application_id": 1, "author_id": 1, "shared_owner_id": 1, "shared_id": 1}]}}'),
+                  "public_twins": {"applications": [{"id": 1, "owner_id": 2, "shared_owner_id": 1, "shared_id": 1, "meta": {"default_version_id": 1, "parent_entity_id": 1, "parent_project_id": 2}}],
+                                   "versions": [{"id": 1, "application_id": 1, "author_id": 1, "shared_owner_id": 1, "shared_id": 1, "llm_settings": {"model_project_id": 2},
+                                                 "meta": {"source_application_id": "2", "source_project_id": "1", "source_version_id": "2", "published_by": 1}}]}}'),
   (1, 2, 1, NULL, NULL)
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET auto_hire_proposal_id = EXCLUDED.auto_hire_proposal_id,
   certified_release_id = EXCLUDED.certified_release_id, retire_snapshot = EXCLUDED.retire_snapshot;
@@ -132,8 +133,10 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 	  "rosters": [{"conversation_id": "`+chat+`", "participant_id": "`+participant+`", "entity_settings": {"version_id": "`+versions[0]+`", "llm_settings": {"model_project_id": "`+project2+`"}}},
 	              {"conversation_id": "`+chat+`", "participant_id": "`+goneParticipant+`", "entity_settings": {"version_id": "`+versions[0]+`"}}],
 	  "leads": [{"conversation_id": "`+chat+`", "floor": {"policy": "lead", "lead_participant_id": "`+participant+`"}}], "teams": [{"team_id": "`+team+`", "version_id": "`+versions[0]+`"}],
-	  "public_twins": {"applications": [{"id": "`+twinApp+`", "owner_id": "`+project2+`", "shared_owner_id": "`+project1+`", "shared_id": "`+apps[0]+`"}],
-	                   "versions": [{"id": "`+twinVersion+`", "application_id": "`+twinApp+`", "author_id": "`+user1+`", "shared_owner_id": "`+project1+`", "shared_id": "`+versions[0]+`"}]}}`,
+	  "public_twins": {"applications": [{"id": "`+twinApp+`", "owner_id": "`+project2+`", "shared_owner_id": "`+project1+`", "shared_id": "`+apps[0]+`",
+	                                     "meta": {"default_version_id": "`+twinVersion+`", "parent_entity_id": null, "parent_project_id": "`+project2+`"}}],
+	                   "versions": [{"id": "`+twinVersion+`", "application_id": "`+twinApp+`", "author_id": "`+user1+`", "shared_owner_id": "`+project1+`", "shared_id": "`+versions[0]+`", "llm_settings": {"model_project_id": "`+project2+`"},
+	                                 "meta": {"source_application_id": "`+apps[1]+`", "source_project_id": "`+project1+`", "source_version_id": "`+versions[1]+`", "published_by": "`+user1+`"}}]}}`,
 		guid(`SELECT retire_snapshot::text FROM elitea_lifecycle.agent_registry WHERE retire_snapshot IS NOT NULL`), "the twins are rows of the public project")
 	notice := func(event string) string {
 		return guid(`SELECT meta::text FROM centry.notifications WHERE event_type = $1`, event)
@@ -215,6 +218,8 @@ func TestTheDigestOfATeamVersionFollowsItsMembers(t *testing.T) {
 	def, err := marketplace.ParseTeamDefinition(json.RawMessage(stored))
 	require.NoError(t, err)
 	require.Equal(t, member, def.Members[0].ListingID.String())
+	require.Equal(t, scalar[string](t, pool, `SELECT version_id::text FROM elitea_marketplace.listing_versions WHERE name = 'member v1'`), def.Members[0].VersionID.String(),
+		"the version of the listing of the member")
 	want, err := marketplace.DigestOf(json.RawMessage(stored), marketplace.Requirements{})
 	require.NoError(t, err)
 	require.NotEqual(t, digest, want)

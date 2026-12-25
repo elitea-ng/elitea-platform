@@ -78,8 +78,31 @@ func (SessionsStep) Units(context.Context, *Env) ([]Unit, error) {
 			}
 			detail[table] = tag.RowsAffected()
 		}
-		return detail, nil
+		return detail, closeAdminPlans(ctx, tx, detail)
 	}}}, nil
+}
+
+// closeAdminPlans closes every open plan of the administration tools as expired
+// and removes its input. A plan lives for half an hour, its input names objects by
+// number, and a keyed fingerprint covers it: the person makes the plan again.
+func closeAdminPlans(ctx context.Context, tx pgx.Tx, detail map[string]any) error {
+	for _, table := range []string{"elitea_auth.admin_plans", "elitea_auth.admin_plan_payloads"} {
+		if exists, err := tableExists(ctx, tx, table); err != nil || !exists {
+			return err
+		}
+	}
+	tag, err := tx.Exec(ctx, `
+UPDATE elitea_auth.admin_plans
+   SET state = 'expired', outcome = 'expired', closed_at = clock_timestamp(), lease_id = NULL, lease_until = NULL
+ WHERE state IN ('pending_slots', 'ready', 'applying')`)
+	if err != nil {
+		return fmt.Errorf("guidswitch: close the open plans of the administration tools: %w", err)
+	}
+	detail["admin plans closed"] = tag.RowsAffected()
+	if _, err := tx.Exec(ctx, `DELETE FROM elitea_auth.admin_plan_payloads`); err != nil {
+		return fmt.Errorf("guidswitch: remove the input of the plans of the administration tools: %w", err)
+	}
+	return nil
 }
 
 // PersonalProjectPrefix is the start of the name of a personal project. The name
