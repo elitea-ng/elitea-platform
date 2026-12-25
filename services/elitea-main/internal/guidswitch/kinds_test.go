@@ -47,7 +47,9 @@ func TestTheFirstNineKindsAreAsTheyWere(t *testing.T) {
 		got = append(got, k.Name)
 		require.True(t, k.InMap)
 	}
-	require.Equal(t, append(append([]string(nil), first...), identity...), got, "the first nine come first and behave as before; the identity kinds follow")
+	want := append(append([]string(nil), first...), identity...)
+	require.Greater(t, len(got), len(want))
+	require.Equal(t, want, got[:len(want)], "the first nine come first and behave as before; the identity kinds follow, then the other objects")
 	require.True(t, isSelfScopedObject(KindProject))
 	require.False(t, isSelfScopedObject(KindAgent))
 	for _, name := range identity {

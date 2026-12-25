@@ -20,10 +20,11 @@ import (
 const governanceRows = `
 INSERT INTO elitea_lifecycle.application_releases (tenant_project_id, application_id, application_version_id, name, definition_digest, definition)
 SELECT 1, 1, 1, 'r' || n, decode(repeat(lpad(to_hex(n), 2, '0'), 32), 'hex'), '{}' FROM generate_series(1, 12) AS n;
+INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 'team-p1', 1);
 INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, cause) VALUES (1, 1, 12, 'publish');
 INSERT INTO elitea_lifecycle.release_gates (tenant_project_id, application_id, kind, candidate_version_id, current_release_id) VALUES (1, 1, 'change', 1, 11);
 INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, risk_tier, proposed_by, summary, release_id, gate_id, current_release_id)
-  VALUES (1, 1, 'publish', 'low', 1, 'publish it', 12, 1, 11);
+  VALUES (1, 1, 'release', 'low', 1, 'publish it', 12, 1, 11);
 INSERT INTO elitea_lifecycle.change_request_approvals (change_request_id, proposed_by, approver_id) VALUES (1, 1, 2);
 INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES (1, 'granted', 1);
 -- The consent of an old row whose seq is not its number: the table refuses an update.
@@ -48,7 +49,7 @@ INSERT INTO elitea_lifecycle.agent_automatic_actions (project_id, application_id
   (1, 1, 'auto_demote', 'r_demote', 'demote', 1, 'applied', '{}', repeat('e', 64));
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hire_proposal_id, certified_release_id, retire_snapshot) VALUES
   (1, 1, 1, 12, '{"published_versions": [{"id": 1, "status": "published"}], "withdrawn_releases": [11, 12, 77], "head_release_id": 12,
-                  "rosters": [{"conversation_id": 1, "participant_id": 1}], "teams": [{"team_id": 1, "version_id": 1}],
+                  "rosters": [{"conversation_id": 1, "participant_id": 1}], "teams": [{"team_id": 2, "version_id": 1}],
                   "public_twins": {"applications": [{"id": 1, "owner_id": 2, "shared_owner_id": 1, "shared_id": 1}],
                                    "versions": [{"id": 1, "application_id": 1, "author_id": 1, "shared_owner_id": 1, "shared_id": 1}]}}'),
   (1, 2, 1, NULL, NULL)
@@ -81,7 +82,7 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 	apps, versions := of("p_1.applications"), of("p_1.application_versions")
 	tools := of("p_1.elitea_tools")
 	twinApp, twinVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
-	chat, team := guid(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 1`)
+	chat, team := guid(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 2`)
 	require.NotEqual(t, proposal, workforce[0])
 
 	runCore(t, pool, 2)
@@ -195,7 +196,7 @@ func TestTheDigestOfATeamVersionFollowsItsMembers(t *testing.T) {
 	require.NoError(t, err)
 	exec(t, pool, `INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES ('agent', 1, 1, 1, 'member'), ('team', 2, 1, NULL, 'team')`)
 	exec(t, pool, `INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition) VALUES (1, 1, 'member v1', decode(repeat('01', 32), 'hex'), '{}'), (2, 1, 'team v1', $1, $2::jsonb)`, digest[:], definition)
-	exec(t, pool, `INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by) VALUES (1, 'team', 1, 2, 1, $1, 'install', 1)`, digest[:])
+	exec(t, pool, `INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by) VALUES (2, 'team', 1, 2, 1, $1, 'install', 1)`, digest[:])
 	member := scalar[string](t, pool, `SELECT uuid::text FROM elitea_marketplace.listings WHERE id = 1`)
 
 	runCore(t, pool, 2)
