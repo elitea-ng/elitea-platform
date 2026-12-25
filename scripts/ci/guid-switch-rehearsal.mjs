@@ -25,6 +25,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { EXTRA_MAP_KINDS, afterSql, beforeSql, kindProblems, kindSummary, mappingFromRows, parseAfter, parseBefore } from "./guid-kind-check.mjs";
+import { activeKinds, readKindTable } from "./guid-kinds.mjs";
 import { agentStateSql, expectedCounts, normalize, projectsSql, seedSql } from "./guid-switch-seed.mjs";
 
 /**
@@ -56,6 +58,9 @@ export const EXPECTED_ROW_CHANGES = Object.freeze({
   "elitea_runtime.audit_events_chain": { delta: 2, why: "the chain rows of those two events" },
   "elitea_runtime.audit_events_chain_heads": { delta: 1, why: "the head of the new admin chain" },
 });
+
+/** Kinds whose rows the switch changes in number (none: a kind keeps every row; the mapping holds each of them). */
+export const KIND_ROW_CHANGES = Object.freeze({});
 
 /** Tables whose row count may change by a number that depends on the data, and why. */
 export const OPEN_ROW_CHANGES = Object.freeze({
@@ -105,7 +110,7 @@ export function parseMapping(csv) {
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 /** What is wrong with a mapping file, as a list of sentences. Empty when it is sound. */
-export function mappingProblems(rows, sha256File, fileBytes, counts) {
+export function mappingProblems(rows, sha256File, fileBytes, counts, knownKinds = null) {
   const problems = [];
   const sum = crypto.createHash("sha256").update(fileBytes).digest("hex");
   const [recorded] = sha256File.trim().split(/\s+/);
@@ -122,6 +127,9 @@ export function mappingProblems(rows, sha256File, fileBytes, counts) {
   }
   const byKind = new Map();
   for (const row of rows) byKind.set(row.kind, (byKind.get(row.kind) ?? 0) + 1);
+  if (knownKinds) {
+    for (const kind of byKind.keys()) if (!knownKinds.includes(kind)) problems.push(`the file has rows of the kind ${kind}, which kindTable does not know`);
+  }
   for (const [kind, want] of Object.entries(counts)) {
     const have = byKind.get(kind) ?? 0;
     if (have !== want) problems.push(`the file has ${have} ${kind} rows, the database had ${want}`);
@@ -288,6 +296,8 @@ export async function main(env = process.env) {
   };
 
   let before;
+  let kinds;
+  let kindsBefore;
   let mapping;
   let projectGuid;
 
@@ -326,6 +336,8 @@ export async function main(env = process.env) {
     mustRun(["-guid-status"]);
     before = fingerprint(url("prep"));
     report.rows = before.rows;
+    kinds = readKindTable();
+    kindsBefore = parseBefore(psql(url("prep"), { sql: beforeSql(kinds) }));
     const want = expectedCounts(size);
     check("the seed wrote the rows it should", before.counts["centry.project"] === want.projects && before.counts["elitea_marketplace.listings"] === want.listings, `projects ${before.counts["centry.project"]}, listings ${before.counts["elitea_marketplace.listings"]}`);
   });
@@ -373,17 +385,15 @@ export async function main(env = process.env) {
     const bytes = fs.readFileSync(mapping.file);
     const rows = parseMapping(bytes.toString("utf8"));
     const want = expectedCounts(size);
-    const kinds = {
-      project: before.counts["centry.project"],
-      agent: tenantTotal(before.counts, "applications"),
-      agent_version: tenantTotal(before.counts, "application_versions"),
-      chat: tenantTotal(before.counts, "chat_conversations"),
-      skill: tenantTotal(before.counts, "skills"),
-      skill_version: tenantTotal(before.counts, "skill_versions"),
-      toolkit: tenantTotal(before.counts, "elitea_tools"),
-    };
-    const problems = mappingProblems(rows, fs.readFileSync(`${mapping.file}.sha256`, "utf8"), bytes, kinds);
-    check("the file of old numbers is sound (SHA-256, GUID form, no GUID twice, counts)", problems.length === 0, problems.slice(0, 3).join("; "));
+    // The rows of every kind in kindTable, read before the switch: the mapping must hold exactly these.
+    const counts = Object.fromEntries(activeKinds(kinds).filter((k) => k.inMap && !k.parent && kindsBefore[k.name]?.tables > 0).map((k) => [k.name, kindsBefore[k.name].rows]));
+    const problems = mappingProblems(rows, fs.readFileSync(`${mapping.file}.sha256`, "utf8"), bytes, counts, [...activeKinds(kinds).filter((k) => k.inMap && !k.parent).map((k) => k.name), ...EXTRA_MAP_KINDS]);
+    check("the file of old numbers is sound (SHA-256, GUID form, no GUID twice, rows of every kind)", problems.length === 0, problems.slice(0, 3).join("; "));
+    // The same check for every kind of kindTable, from the table itself: a kind that is added there is checked here.
+    const kindAfter = parseAfter(psql(url("prep"), { sql: afterSql(kinds) }));
+    const found = kindProblems(kinds, { before: kindsBefore, after: kindAfter, mapping: mappingFromRows(rows), requireRows: true, rowChanges: KIND_ROW_CHANGES });
+    check("every kind of kindTable was seeded, kept its rows, has uuid ids and no nil GUID, keeps its number in seq where it should, and has all its rows in the mapping", found.problems.length === 0, found.problems.slice(0, 4).join("; "));
+    report.notes.push(`Kinds: ${kindSummary(kinds, kindsBefore, found.notChecked)}.`);
     projectGuid = Object.fromEntries(rows.filter((r) => r.kind === "project").map((r) => [String(r.old), r.guid]));
     const after = fingerprint(url("prep"));
     const rowProblems = rowCountProblems(before.counts, after.counts, projectGuid);
@@ -403,12 +413,12 @@ export async function main(env = process.env) {
     // The marketplace listing points at the GUID of the agent of its source project.
     const listing = q(`SELECT entity_id || ' ' || source_project_id || ' ' || source_entity_id FROM elitea_marketplace.listings ORDER BY created_at, entity_id LIMIT 1`);
     check("a Marketplace listing holds GUIDs", listing.split(" ").every((v) => UUID_V4.test(v)), listing);
-    // A trigger keeps its own number and points at the GUID of its agent.
-    const trigger = q(`SELECT id::text || ' ' || application_id::text FROM p_${p2}.pipeline_triggers ORDER BY id LIMIT 1`).split(" ");
-    check("a pipeline trigger keeps its number and its agent is a GUID", /^\d+$/.test(trigger[0]) && trigger[1] === guidOf("agent", 2, 1), trigger.join(" "));
-    // Holds keep the number and get the GUID beside it.
-    const hold = q(`SELECT project_id::text || ' ' || project_guid::text FROM elitea_runtime.legal_holds WHERE scope = 'project' ORDER BY id LIMIT 1`).split(" ");
-    check("a legal hold keeps the project number and has its GUID", hold[0] === "1" && hold[1] === projectGuid["1"], hold.join(" "));
+    // A trigger has a GUID for its id and the old number in seq; it points at the GUID of its agent.
+    const trigger = q(`SELECT id::text || ' ' || seq::text || ' ' || application_id::text FROM p_${p2}.pipeline_triggers ORDER BY seq LIMIT 1`).split(" ");
+    check("a pipeline trigger has a GUID, keeps its old number in seq, and its agent is a GUID", UUID_V4.test(trigger[0]) && trigger[0] === guidOf("pipeline_trigger", 2, Number(trigger[1])) && trigger[2] === guidOf("agent", 2, 1), trigger.join(" "));
+    // A legal hold has a GUID for its id and the old number in seq; the GUID of its project is beside the project number.
+    const hold = q(`SELECT id::text || ' ' || seq::text || ' ' || project_id::text || ' ' || project_guid::text FROM elitea_runtime.legal_holds WHERE scope = 'project' ORDER BY seq LIMIT 1`).split(" ");
+    check("a legal hold has a GUID, keeps its old number in seq, and has the GUID of its project beside the project number", UUID_V4.test(hold[0]) && hold[0] === guidOf("legal_hold", 0, Number(hold[1])) && hold[3] === projectGuid[hold[2]], hold.join(" "));
     // Open and paused runs end with the reason of the upgrade; ended runs keep their state.
     const runs = q(`SELECT string_agg(DISTINCT state || '/' || desired_state || '/' || coalesce(cancel_reason, ''), ' ' ORDER BY state || '/' || desired_state || '/' || coalesce(cancel_reason, '')) FROM elitea_runtime.execution_jobs`);
     check("open and paused runs ended with the reason of the upgrade", runs === "RUNNING/CANCELLED/platform_upgrade SUCCEEDED/RUNNING/", runs);

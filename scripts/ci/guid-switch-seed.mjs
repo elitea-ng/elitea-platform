@@ -13,6 +13,12 @@
 // rehearsal on a large copy. Nothing here is random: two runs write the same
 // rows, so the checks compare numbers, not guesses.
 //
+// Every kind in kindTable (kinds.go) gets at least one row: guid-kind-seed.mjs holds
+// the entry of each, with references between them (an eval run with its suite and
+// results, a release with its gate, a bucket with its stored object, a signal route
+// with its digest), and the rehearsal reads the kind table itself, so a kind that is
+// added there and not seeded fails the job.
+//
 // What it does not write, and why: sealed secrets (they need the key ring of the
 // deployment), identity bindings and releases with a valid digest (the digest is
 // computed by the server code), and the sessions of the agent worker, which live
@@ -24,6 +30,8 @@
 // Project 1 is the public project (it exists after the shared migrations).
 
 import { fileURLToPath } from "node:url";
+
+import { kindSeedSql } from "./guid-kind-seed.mjs";
 
 export const DEFAULT_SIZE = Object.freeze({
   projects: 30, // including project 1
@@ -180,7 +188,7 @@ SELECT 'agent', 2 + (g - 1) % ${P - 1}, 1 + (g - 1) / ${P - 1}, ${A} + g, 'agent
   out.push(
     `INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name) VALUES
   ('skill', 2, 1, (SELECT max(id) FROM p_1.skills), 'skill listing'),
-  ('team', 2, 1, NULL, 'team listing');`,
+  ('team', 2, (SELECT min(id) FROM elitea_chat.agent_teams WHERE project_id = 2), NULL, 'team listing');`,
   );
   out.push(
     `INSERT INTO elitea_marketplace.listing_versions (listing_id, version_id, name, digest, definition)
@@ -282,6 +290,8 @@ export function seedSql(size) {
   const parts = ["BEGIN;"];
   for (let n = 1; n <= s.projects; n++) parts.push(projectSql(n, s));
   parts.push(sharedSql(s));
+  // A row of every other kind, in the first two projects, with the same old numbers in both.
+  parts.push(kindSeedSql({ projects: Array.from({ length: s.projects }, (_, i) => i + 1), strict: true, transaction: false }));
   parts.push("COMMIT;");
   return parts.join("\n") + "\n";
 }
