@@ -150,9 +150,13 @@ export interface AuditSpanPageView extends AuditPage<AuditSpanRow> {
   readonly nextCursor: string | null;
 }
 
-/** The id filters are typed text fields: a GUID goes as typed; anything else is left off the wire. */
-function idFilter(raw: string | undefined): string | undefined {
-  return parseObjectId(raw?.trim()) ?? undefined;
+/**
+ * The id filters are typed text fields. A text that is no GUID is sent as it is: the server refuses it.
+ * Leaving it out would show the rows of everyone under a filter that names one person.
+ */
+export function idFilter(raw: string | undefined): string | undefined {
+  const text = raw?.trim();
+  return parseObjectId(text) ?? (text || undefined);
 }
 
 /** The filter set as the operations' query parameters; unset keys stay off the wire. */

@@ -396,7 +396,7 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
       nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OfflineMCP', tool: 'ping' }],
     };
     const { findByTestId } = renderBaseToolNode(
-      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools },
       { yamlJsonObject },
     );
     expect(await findByTestId('pipeline-mcp-node-disconnected-hint')).toBeInTheDocument();
@@ -461,7 +461,7 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
       nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
     };
     const { queryByTestId } = renderBaseToolNode(
-      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools },
       { yamlJsonObject },
     );
     expect(queryByTestId('pipeline-mcp-node-disconnected-hint')).toBeNull();
@@ -482,7 +482,7 @@ describe('BaseToolNode U3 polish (MCP disconnected hint)', () => {
       nodes: [{ id: 'Mcp1', type: 'mcp', toolkit_name: 'OnlineMCP', tool: 'ping' }],
     };
     const { findAllByTestId } = renderBaseToolNode(
-      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools as never },
+      { id: 'Mcp1', nodeType: PipelineNodeTypes.Mcp, versionTools: mcpTools },
       { yamlJsonObject },
     );
     const infoButtons = await findAllByTestId('pipeline-node-field-info');

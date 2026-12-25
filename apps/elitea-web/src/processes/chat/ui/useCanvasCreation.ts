@@ -146,6 +146,19 @@ function openCreatedIfAsked(
   if (payload !== undefined) onOpenCreated(payload);
 }
 
+/** Where the selection is stored: its message group, its item and the bytes of the item's text. */
+function placeOfSelection(
+  groups: readonly StoredGroup[],
+  selection: AnswerCanvasSelection,
+): { readonly groupId: string; readonly itemId: string; readonly range: NonNullable<ReturnType<typeof canvasByteRange>> } | undefined {
+  const group = findGroup(groups, selection.messageGroupUuid);
+  if (group?.id === undefined) return undefined;
+  const item = findSelectedItem(group, selection.selectedText, selection.messageItemId);
+  if (item?.id === undefined) return undefined;
+  const range = canvasByteRange(itemText(item), selection.selectedText);
+  return range === undefined ? undefined : { groupId: group.id, itemId: item.id, range };
+}
+
 export interface UseCanvasCreationOptions {
   /**
    * Opens the editor on a canvas this hook just created, for a selection that
@@ -178,13 +191,9 @@ export function useCanvasCreation(options: UseCanvasCreationOptions = {}): UseCa
         sort_order: 'asc',
       });
       const groups = (details['message_groups'] ?? []) as readonly StoredGroup[];
-      const group = findGroup(groups, selection.messageGroupUuid);
-      if (group?.id === undefined) return;
-
-      const item = findSelectedItem(group, selection.selectedText, selection.messageItemId);
-      if (item?.id === undefined) return;
-      const range = canvasByteRange(itemText(item), selection.selectedText);
-      if (range === undefined) return;
+      const place = placeOfSelection(groups, selection);
+      if (place === undefined) return;
+      const { range } = place;
 
       // Issue #879: a carved-out range that reads as PROSE becomes a
       // `document` canvas (rich-text, Markdown round-trip) rather than a
@@ -197,8 +206,8 @@ export function useCanvasCreation(options: UseCanvasCreationOptions = {}): UseCa
 
       const created = await createCanvas({
         projectId,
-        message_group_id: group.id,
-        message_item_id: item.id,
+        message_group_id: place.groupId,
+        message_item_id: place.itemId,
         // The name the block's own title renders, and the one the editor's
         // header derives from the language — the reference's own string for a
         // canvas whose document is prose or code rather than a table or a

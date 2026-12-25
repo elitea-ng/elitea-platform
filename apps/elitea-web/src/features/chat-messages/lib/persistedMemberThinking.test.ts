@@ -64,7 +64,7 @@ describe('a reloaded turn keeps its members\' thinking', () => {
     expect(ids('reject_llm')).toEqual([guid(571)]);
     // ask_llm's question (its ask_user call) and every step of its streamed
     // answer, in the converter's own timestamp order.
-    expect([...ids('ask_llm')].sort()).toEqual([guid(574), guid(575), guid(576), guid(577), guid(578)]);
+    expect([...ids('ask_llm')].sort((a, b) => (a ?? '').localeCompare(b ?? ''))).toEqual([guid(574), guid(575), guid(576), guid(577), guid(578)]);
   });
 
   it('preserves coordinator thinking steps on reload alongside member steps without duplicating', () => {

@@ -258,7 +258,7 @@ export function CredentialGrantDialog({
             error={form.toolkit.trim() !== '' && objectIdText(form.toolkit) === undefined}
             label={t('pages.admin.credentialGrants.field.toolkit', 'Toolkit id')}
             onChange={(event) => set({ toolkit: event.target.value })}
-            slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'credential-grant-toolkit' } }}
+            slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'credential-grant-toolkit' } }}
           />
           <ChoiceField
             value={form.reference}
