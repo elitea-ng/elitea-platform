@@ -279,7 +279,7 @@ func TestRowsOfTheNewAdminChainAreHashedWithTheirProjectGUID(t *testing.T) {
 	require.Nil(t, series.Break)
 	require.True(t, series.Linked)
 	require.EqualValues(t, 3, series.Reports[1].Checked, "the opening row and the two rows after the switch")
-	require.Equal(t, "5", scalar[string](t, pool, `SELECT (centry.audit_event_canonical(e, c.partition_key, c.partition_seq)::jsonb ->> 0) FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain c ON c.audit_id = e.id WHERE e.action = 'GET /new'`)[len("elitea.audit_events.v"):])
+	require.Equal(t, "6", scalar[string](t, pool, `SELECT (centry.audit_event_canonical(e, c.partition_key, c.partition_seq)::jsonb ->> 0) FROM centry.audit_events e JOIN elitea_runtime.audit_events_chain c ON c.audit_id = e.id WHERE e.action = 'GET /new'`)[len("elitea.audit_events.v"):])
 
 	// The GUID is part of the hash: a changed GUID is refused, and so is a number
 	// that is written later.

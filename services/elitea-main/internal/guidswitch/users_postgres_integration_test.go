@@ -89,7 +89,7 @@ func TestTheUsersOfASeededDatabaseAreGUIDsAfterTheUpgrade(t *testing.T) {
 	exec(t, pool, realRows)
 	exec(t, pool, usersRows)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
-	user1, user2 := guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 1`), guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 2`)
+	user1, user2 := guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 1`), guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)
 	project1, project2 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`), guid(`SELECT uuid::text FROM centry.project WHERE id = 2`)
 	seq3 := scalar[int64](t, pool, `SELECT seq FROM public.auth_core__user WHERE id = 3`)
 	require.NotEqual(t, user1, user2)
@@ -164,7 +164,7 @@ func TestALegalHoldAndTheErasureFollowThePersonToTheGUID(t *testing.T) {
 	ctx := context.Background()
 	exec(t, pool, realRows)
 	exec(t, pool, usersRows)
-	user2 := scalar[string](t, pool, `SELECT id::text FROM public.auth_core__user WHERE seq = 2`)
+	user2 := scalar[string](t, pool, `SELECT uuid::text FROM public.auth_core__user WHERE id = 2`)
 	usersRun(t, pool)
 
 	// The hold keeps the number as evidence and names the person by the GUID too.
