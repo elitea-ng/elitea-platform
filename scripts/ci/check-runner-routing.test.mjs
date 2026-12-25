@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { check, classifyRunsOn, load, main, ROUTED_RUNS_ON, ROUTING_CONDITION, HOSTED_ONLY, ENV_ACTION, NATIVE_SERVICES_ACTION, NATIVE_SERVICES_LOGS_ACTION, poolEmptyImage } from "./check-runner-routing.mjs";
+import { check, classifyRunsOn, load, main, ROUTED_RUNS_ON, ROUTED_RUNS_ON_2404, ROUTING_CONDITION, HOSTED_ONLY, ENV_ACTION, NATIVE_SERVICES_ACTION, NATIVE_SERVICES_LOGS_ACTION, poolEmptyImage } from "./check-runner-routing.mjs";
 
 const strip = (e) => e.replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
 
@@ -181,6 +181,8 @@ test("runs-on: plain labels are hosted; the routed expression is routed", () => 
   assert.equal(classifyRunsOn({ "runs-on": "ubuntu-latest" }).kind, "hosted");
   assert.equal(classifyRunsOn({ "runs-on": "macos-latest" }).kind, "hosted");
   assert.equal(classifyRunsOn({ "runs-on": ROUTED_RUNS_ON }).kind, "routed");
+  assert.equal(classifyRunsOn({ "runs-on": ROUTED_RUNS_ON_2404 }).kind, "routed");
+  assert.equal(ROUTED_RUNS_ON_2404.replace("ubuntu-24.04", "ubuntu-latest"), ROUTED_RUNS_ON);
 });
 
 test("runs-on: every other way to reach eng-runner is refused", () => {
@@ -193,6 +195,7 @@ test("runs-on: every other way to reach eng-runner is refused", () => {
     "${{ vars.ENG_RUNNER == 'on' && 'eng-runner' || 'ubuntu-latest' }}",
     ROUTED_RUNS_ON.replace("vars.ENG_RUNNER == 'on' && ", ""),
     ROUTED_RUNS_ON + " ",
+    ROUTED_RUNS_ON.replace("ubuntu-latest", "ubuntu-22.04"),
     "${{ inputs.runner }}",
     "${{ vars.RUNNER }}",
   ]) {
