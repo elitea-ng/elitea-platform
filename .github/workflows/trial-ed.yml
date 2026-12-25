@@ -1,0 +1,92 @@
+name: Trial — editor
+on:
+  push:
+    branches: ["trial/ed-**"]
+permissions:
+  contents: read
+jobs:
+  editor-lifecycle:
+    name: Editor Test lifecycle (PostgreSQL 18)
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    # Sized for a COLD Go build cache (#3567): these jobs restore the nightly
+    # key read only, and after a Go toolchain bump the key names a version no
+    # run has written yet, so the first pull requests compile everything with
+    # -race from scratch (over 10 minutes; about 3 warm). A red job there is
+    # not a product failure. 30 minutes still stops a hung run, and go test's
+    # own -timeout bounds each test binary.
+    timeout-minutes: 30
+    # The editor guard rejects the broad Test job's PG16 listener and DSN.
+    # Run this fixture in its own process and database. Do not use product settings.
+    # eng-runner has no container engine. There every image below is empty, so
+    # GitHub creates no service, and .github/actions/native-services runs the
+    # same servers as processes at the same ports and credentials
+    # (scripts/ci/check-runner-routing.mjs poolEmptyImage; it checks the two agree).
+    services:
+      editor-postgres:
+        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'mirror.gcr.io/library/postgres:18' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: editor_fixture
+          POSTGRES_DB: elitea_it_editor_lifecycle_20261002
+        ports:
+          - "127.0.0.1:15444:5432"
+        options: >-
+          --health-cmd="pg_isready -U postgres -d elitea_it_editor_lifecycle_20261002"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v7
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
+      # image) for the failure report of the script. Does nothing on a hosted runner.
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      # eng-runner: the services block's PostgreSQL as a process.
+      # Does nothing on a hosted runner, where the services block runs them.
+      - name: Start the services as processes (eng-runner)
+        uses: ./.github/actions/native-services
+        with:
+          postgres: "true"
+          postgres-port: "15444"
+          postgres-password: editor_fixture
+          postgres-db: elitea_it_editor_lifecycle_20261002
+      - uses: actions/setup-go@v7
+        with:
+          # The cache is .github/actions/go-cache below: setup-go's own
+          # saves from every ref, and pull-request copies evicted main's.
+          cache: false
+          go-version-file: go.work
+      - name: Restore the Go cache (read only, one writer per key)
+        uses: ./.github/actions/go-cache
+        with:
+          # Restores only: one writer per key (scripts/ci/check-cache-budget.mjs).
+          save: "false"
+          cache-dependency-path: |
+            services/elitea-main/go.sum
+            libs/go/*/go.sum
+            libs/proto/gen/go/go.sum
+      - name: Check the editor fixture CI gate
+        run: |
+          python3 -m unittest discover -s scripts/go/tests -p 'test_editor_lifecycle_ci.py' -v
+          node --test scripts/go/editor-lifecycle-failures.test.mjs
+      - name: Run required editor PostgreSQL acceptance
+        env:
+          ELITEA_EDITOR_TEST_DATABASE_URL: "postgres://postgres:editor_fixture@127.0.0.1:15444/elitea_it_editor_lifecycle_20261002?sslmode=disable"
+          ELITEA_REQUIRE_EDITOR_POSTGRES_TEST: "true"
+          ELITEA_EDITOR_TEST_ARTIFACT_DIR: ${{ runner.temp }}/editor-lifecycle
+        run: bash scripts/go/editor-lifecycle-postgres.sh
+      - name: Upload editor PostgreSQL acceptance
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: editor-lifecycle-postgres
+          path: ${{ runner.temp }}/editor-lifecycle
+          if-no-files-found: error
+
+      # eng-runner: the logs of the services native-services started, when
+      # anything in the job failed. Does nothing on a hosted runner.
+      - name: Upload the service logs (eng-runner)
+        if: failure()
+        uses: ./.github/actions/native-services-logs
+
