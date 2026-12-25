@@ -12,7 +12,15 @@
 -- GUID switch. There is no FK to execution_captured_definitions because that
 -- table's pre-switch schema uses integer columns until guidswitch runs.
 --
+-- LOCKS. The foreign key to elitea_runtime.execution_jobs takes SHARE ROW
+-- EXCLUSIVE on that table until this file commits. The new table is empty, so
+-- the hold is milliseconds; lock_timeout bounds the wait so that a long
+-- transaction on execution_jobs cannot queue the workers' writes behind this
+-- file, and the runner repeats a run that hit it.
+--
 -- Idempotent. No BEGIN/COMMIT: the ledgered runner wraps the file.
+
+SELECT set_config('lock_timeout', '5s', true);
 
 CREATE TABLE IF NOT EXISTS elitea_runtime.execution_delegated_launches (
     execution_id          text        NOT NULL,
