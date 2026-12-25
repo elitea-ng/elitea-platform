@@ -6394,7 +6394,7 @@ components:
         internal/api/v2/agentexecution/route.go:143
         (`currentApplicationStartBody`). The body must be ONE JSON value of at
         most 512 KiB.
-      required: [payload, project_id, conversation_uuid, question_id]
+      required: [payload, question_id]
       properties:
         payload:
           type: object
@@ -6432,10 +6432,6 @@ components:
                 answers 400.
               items:
                 $ref: '#/components/schemas/ChatProjectSkillPick'
-        project_id:
-          type: string
-          format: uuid
-          description: Must equal the path's project id.
         participant_id:
           type: string
           format: uuid
@@ -19680,11 +19676,8 @@ components:
         icon: { type: string }
         version:
           type: object
-          required: [application_id, id]
+          required: [id]
           properties:
-            application_id:
-              type: string
-              format: uuid
             id:
               type: string
               format: uuid
@@ -19693,7 +19686,7 @@ components:
           additionalProperties: true
           x-elitea-passthrough: >-
             NOTE(W2): decoded into map[string]any; only
-            application_id/id/name/instructions are read
+            id/name/instructions are read
             (internal/api/v2/applications/handler.go:502-553, 585-609).
       additionalProperties: true
       x-elitea-passthrough: >-

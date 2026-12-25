@@ -39690,9 +39690,7 @@
           "application/json": {
             "type": "object",
             "required": [
-              "conversation_uuid",
               "payload",
-              "project_id",
               "question_id"
             ],
             "properties": {
@@ -39774,10 +39772,6 @@
                     "min_length": 1
                   }
                 }
-              },
-              "project_id": {
-                "type": "string",
-                "format": "uuid"
               },
               "question_id": {
                 "type": "string",

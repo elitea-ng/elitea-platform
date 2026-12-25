@@ -17,8 +17,7 @@ import (
 
 // ReadState is the caller's read marker after a markConversationRead.
 type ReadState struct {
-	ConversationID   objectids.ConversationID
-	ConversationUUID string
+	ConversationID objectids.ConversationID
 	// ReaderID is the caller's user id: the only receiver of the read frame.
 	ReaderID objectids.UserID
 	// ReadAt is RFC 3339, UTC.
@@ -45,7 +44,7 @@ type ConversationReadMarker interface {
 // ReadEvents tells the reader's other devices about a new read marker
 // (conversationactivity.Notifier.Read). Optional.
 type ReadEvents interface {
-	Read(ctx context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, conversationUUID string, readAt string)
+	Read(ctx context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, readAt string)
 }
 
 // WithReadEvents wires the read frame. A nil value (or a typed nil) sends
@@ -108,7 +107,7 @@ func (h *Handler) MarkRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.readEvents != nil {
-		h.readEvents.Read(r.Context(), project, state.ReaderID, state.ConversationID, state.ConversationUUID, state.ReadAt)
+		h.readEvents.Read(r.Context(), project, state.ReaderID, state.ConversationID, state.ReadAt)
 	}
 	response := map[string]any{
 		"conversation_id": state.ConversationID,
