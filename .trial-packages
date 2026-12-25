@@ -1,0 +1,6 @@
+./internal/api/v2/applications
+./internal/api/v2/eliteacore
+./internal/application/agentexecution
+./internal/auditexport
+./internal/scimdirectory
+./internal/api/v2/mcp
