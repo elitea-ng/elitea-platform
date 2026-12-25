@@ -1,0 +1,12 @@
+./internal/api/v2/agentexecution
+./internal/api/v2/conversations
+./internal/api/v2/executions
+./internal/api/v2/folders
+./internal/api/v2/localturns
+./internal/api/v2/mcp
+./internal/api/v2/sharedchat
+./internal/api/v2/supportassistant
+./internal/api/v2/messagetraces
+./internal/api/v2/pipelinetriggers
+./internal/api/v2/contextviews
+./internal/api/v2/chattemplates
