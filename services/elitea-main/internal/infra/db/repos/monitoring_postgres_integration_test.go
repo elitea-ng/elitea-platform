@@ -200,7 +200,7 @@ func (f *monitoringFixture) read(consent agentmonitoring.Consent, version int64,
 	}
 	reader := agentmonitoring.NewReader(tx, log)
 	sample, err := reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), RunID: objectids.ObjectIDFromTestNumber(21), Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
 	})
 	return sample, reader, err
 }
@@ -308,7 +308,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 	scorer := agentmonitoring.NewScorer(judge)
 	var results []agentmonitoring.TurnResult
 	for _, turn := range sample.Turns {
-		result, err := scorer.Score(t.Context(), agentmonitoring.Dimension{ID: 2, Name: "Helpfulness", Rubric: "Helps?"}, turn)
+		result, err := scorer.Score(t.Context(), agentmonitoring.Dimension{ID: objectids.ObjectIDFromTestNumber(2), Name: "Helpfulness", Rubric: "Helps?"}, turn)
 		if err != nil {
 			t.Fatal(err)
 		}

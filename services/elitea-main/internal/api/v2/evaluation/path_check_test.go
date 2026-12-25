@@ -168,10 +168,10 @@ func TestPathResultScoresByCodeAndNamesTheBrokenRule(t *testing.T) {
 	t.Parallel()
 
 	target := 1.0
-	binding := SnapshotBinding{DimensionID: "9", Engine: EnginePath, Weight: 1, Target: &target, TargetOperator: ">="}
-	testCase := DatasetCase{ID: "5", Input: "q"}
+	binding := SnapshotBinding{DimensionID: oid(9), Engine: EnginePath, Weight: 1, Target: &target, TargetOperator: ">="}
+	testCase := DatasetCase{ID: oid(5), Input: "q"}
 
-	broken := pathResult(RunRef{RunID: "1"}, testCase, binding, "answer",
+	broken := pathResult(RunRef{RunID: oid(1)}, testCase, binding, "answer",
 		CheckPath(&ExpectedPath{ForbiddenTools: []string{"getPost"}}, []AgentStep{toolStep(1, "getPost", "")}))
 	if broken.Status != ResultStatusOK || *broken.NativeScore != 0 || *broken.NormalizedScore != 0 || *broken.TargetMet {
 		t.Errorf("a broken rule scores 0 and misses the target: %+v", broken)
@@ -180,13 +180,13 @@ func TestPathResultScoresByCodeAndNamesTheBrokenRule(t *testing.T) {
 		t.Errorf("reason = %v", broken.Verdict["reason"])
 	}
 
-	held := pathResult(RunRef{RunID: "1"}, testCase, binding, "answer",
+	held := pathResult(RunRef{RunID: oid(1)}, testCase, binding, "answer",
 		CheckPath(&ExpectedPath{MaxToolCalls: wholePtr(3)}, []AgentStep{toolStep(1, "getPost", "")}))
 	if *held.NativeScore != 1 || *held.NormalizedScore != 100 || !*held.TargetMet {
 		t.Errorf("held rules score 1: %+v", held)
 	}
 
-	skipped := pathResult(RunRef{RunID: "1"}, testCase, binding, "answer", PathCheck{Skipped: PathSkippedNoSteps})
+	skipped := pathResult(RunRef{RunID: oid(1)}, testCase, binding, "answer", PathCheck{Skipped: PathSkippedNoSteps})
 	if skipped.Status != ResultStatusSkipped || skipped.NativeScore != nil || !strings.HasPrefix(skipped.Verdict["reason"].(string), "Skipped: ") {
 		t.Errorf("a path that cannot be judged is skipped with its reason: %+v", skipped)
 	}
@@ -198,13 +198,13 @@ func pathRun(mode string) (*recordingRepo, RunRef) {
 	run.ApplicationID, run.CreatedBy, run.ExecutionMode = new(objectids.ApplicationIDFromTestNumber(uint64(int64(app)))), &by, mode
 	one := 1.0
 	run.Snapshot.Dimensions = map[string]SnapshotDimension{
-		"9": {Name: "Expected path", ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter},
+		oid(9): {Name: "Expected path", ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter},
 	}
-	run.Snapshot.Bindings = []SnapshotBinding{{DimensionID: "9", Engine: EnginePath, Weight: 1, Target: &one, TargetOperator: ">="}}
+	run.Snapshot.Bindings = []SnapshotBinding{{DimensionID: oid(9), Engine: EnginePath, Weight: 1, Target: &one, TargetOperator: ">="}}
 	// Case 11 carries rules as they were frozen at start; case 12 has none.
 	run.Snapshot.Cases[0].ExpectedPath = &ExpectedPath{ForbiddenTools: []string{"danger"}}
 	repo.seedRun(run)
-	return &recordingRepo{fakeRunRepo: repo}, RunRef{ProjectID: "1", RunID: "1"}
+	return &recordingRepo{fakeRunRepo: repo}, RunRef{ProjectID: "1", RunID: oid(1)}
 }
 
 // THE BOUNDARY, end to end: a forbidden tool called on step 64 is past the 60
@@ -219,8 +219,8 @@ func TestRuntimePlaneJudgesPathRulesOnStepsPastTheStoredList(t *testing.T) {
 	}
 	steps = append(steps, toolStep(64, "danger", ""))
 	runner := &fakeAgentRunner{results: map[string]AgentRunResult{
-		"11": {Outcome: AgentOutcomeCompleted, Output: "a", Steps: steps},
-		"12": {Outcome: AgentOutcomeCompleted, Output: "b", Steps: steps},
+		oid(11): {Outcome: AgentOutcomeCompleted, Output: "a", Steps: steps},
+		oid(12): {Outcome: AgentOutcomeCompleted, Output: "b", Steps: steps},
 	}}
 
 	executeRun(repo, &scriptedJudge{}, &stubCompleter{}, runner, ref)
@@ -228,9 +228,9 @@ func TestRuntimePlaneJudgesPathRulesOnStepsPastTheStoredList(t *testing.T) {
 	var withRules, without RunResult
 	for _, result := range repo.storedResults() {
 		switch result.DatasetCaseID {
-		case "11":
+		case oid(11):
 			withRules = result
-		case "12":
+		case oid(12):
 			without = result
 		}
 	}
@@ -342,7 +342,7 @@ func TestPathAllowedRepeatsAgreesWithTheTrajectoryFigures(t *testing.T) {
 		return step
 	}
 	// One retry of a failed call, one redundant call, one call with other arguments.
-	steps := []AgentStep{call("getUser", "a", "404"), call("getUser", "a", ""), call("getUser", "a", ""), call("getUser", "b", "")}
+	steps := []AgentStep{call("getUser", "a", oid(404)), call("getUser", "a", ""), call("getUser", "a", ""), call("getUser", "b", "")}
 	figures := BuildTrajectory(steps, true)
 	if total := figures["retries"].(int) + figures["redundant_calls"].(int); total != 2 || repeatedCalls(steps) != total {
 		t.Fatalf("the rule counts %d repeats, the figures %d", repeatedCalls(steps), total)

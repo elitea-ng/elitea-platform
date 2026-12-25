@@ -21,7 +21,7 @@ func ok(caseID, dimensionID string, normalized float64, target *bool) evaluation
 }
 
 func finished(id int64, results ...evaluation.RunResult) *RunEvidence {
-	return &RunEvidence{EvalRunID: id, Status: evaluation.RunStatusFinished, Results: results}
+	return &RunEvidence{EvalRunID: objectids.ObjectIDFromTestNumber(uint64(id)), Status: evaluation.RunStatusFinished, Results: results}
 }
 
 func threshold(dimension string, min float64) Criterion {
@@ -48,10 +48,10 @@ func TestEvaluateNoSuitePasses(t *testing.T) {
 }
 
 func TestEvaluateThreshold(t *testing.T) {
-	suite := SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("1", 70)}}
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(1), 70)}}
 
 	state, outcome, failures := Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, ok("1", "1", 80, nil), ok("2", "1", 70, nil)),
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 80, nil), ok(oid(2), oid(1), 70, nil)),
 	}})
 	if state != StatePassed || len(failures) != 0 {
 		t.Fatalf("a mean of 75 against 70: %s %v", state, failures)
@@ -61,29 +61,29 @@ func TestEvaluateThreshold(t *testing.T) {
 	}
 
 	state, _, failures = Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, ok("1", "1", 80, nil), ok("2", "1", 50, nil)),
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 80, nil), ok(oid(2), oid(1), 50, nil)),
 	}})
 	if state != StateFailed || len(failures) != 1 || failures[0].Code != FailureThresholdNotMet {
 		t.Fatalf("a mean of 65 against 70: %s %v", state, codes(failures))
 	}
-	if *failures[0].Score != 65 || failures[0].DimensionID != "1" || failures[0].EvalRunID != 10 {
+	if *failures[0].Score != 65 || failures[0].DimensionID != oid(1) || failures[0].EvalRunID != objectids.ObjectIDFromTestNumber(10) {
 		t.Fatalf("failure = %+v", failures[0])
 	}
 }
 
 func TestEvaluateNoWorseThan(t *testing.T) {
-	suite := SuiteConfig{DatasetID: 4, Criteria: []Criterion{noWorse("1", 5)}}
-	baseline := finished(11, ok("1", "1", 80, nil), ok("2", "1", 80, nil))
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{noWorse(oid(1), 5)}}
+	baseline := finished(11, ok(oid(1), oid(1), 80, nil), ok(oid(2), oid(1), 80, nil))
 
 	state, _, failures := Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, ok("1", "1", 76, nil), ok("2", "1", 76, nil)), Baseline: baseline,
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 76, nil), ok(oid(2), oid(1), 76, nil)), Baseline: baseline,
 	}})
 	if state != StatePassed {
 		t.Fatalf("76 against 80 - 5: %s %v", state, codes(failures))
 	}
 
 	state, _, failures = Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, ok("1", "1", 70, nil), ok("2", "1", 74, nil)), Baseline: baseline,
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 70, nil), ok(oid(2), oid(1), 74, nil)), Baseline: baseline,
 	}})
 	if state != StateFailed || failures[0].Code != FailureScoreRegressed {
 		t.Fatalf("72 against 80 - 5: %s %v", state, codes(failures))
@@ -94,33 +94,33 @@ func TestEvaluateNoWorseThan(t *testing.T) {
 
 	// No current release: there is nothing to be worse than.
 	state, outcome, _ := Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, ok("1", "1", 10, nil)),
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 10, nil)),
 	}})
 	if state != StatePassed || outcome[0].Criteria[0].Status != CriterionNotApplicable {
 		t.Fatalf("no release: %s %+v", state, outcome[0].Criteria[0])
 	}
 }
 
-func TestEvaluateRegressionListsCasesByID(t *testing.T) {
-	suite := SuiteConfig{DatasetID: 4, Regression: true, Criteria: []Criterion{threshold("1", 0), threshold("2", 0)}}
+func TestEvaluateRegressionListsCasesInRunOrder(t *testing.T) {
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true, Criteria: []Criterion{threshold(oid(1), 0), threshold(oid(2), 0)}}
 	baseline := finished(11,
-		ok("7", "1", 100, met(true)), ok("7", "2", 100, met(true)),
-		ok("8", "1", 100, met(true)), ok("8", "2", 0, met(false)),
-		ok("9", "1", 100, met(true)), ok("9", "2", 100, met(true)),
+		ok(oid(7), oid(1), 100, met(true)), ok(oid(7), oid(2), 100, met(true)),
+		ok(oid(8), oid(1), 100, met(true)), ok(oid(8), oid(2), 0, met(false)),
+		ok(oid(9), oid(1), 100, met(true)), ok(oid(9), oid(2), 100, met(true)),
 	)
 	candidate := finished(10,
 		// Case 7 regresses on dimension 2.
-		ok("7", "1", 100, met(true)), ok("7", "2", 0, met(false)),
+		ok(oid(7), oid(1), 100, met(true)), ok(oid(7), oid(2), 0, met(false)),
 		// Case 8 failed dimension 2 before as well: not a regression.
-		ok("8", "1", 100, met(true)), ok("8", "2", 0, met(false)),
+		ok(oid(8), oid(1), 100, met(true)), ok(oid(8), oid(2), 0, met(false)),
 		// Case 9 errors on dimension 1 now: a regression.
-		evaluation.RunResult{DatasetCaseID: "9", DimensionID: "1", Status: evaluation.ResultStatusError},
-		ok("9", "2", 100, met(true)),
+		evaluation.RunResult{DatasetCaseID: oid(9), DimensionID: oid(1), Status: evaluation.ResultStatusError},
+		ok(oid(9), oid(2), 100, met(true)),
 	)
 
 	state, outcome, failures := Evaluate([]SuiteEvidence{{
 		Suite: suite, Candidate: candidate, Baseline: baseline,
-		CaseNames: map[string]string{"7": "What is Go?", "9": "And Rust?"},
+		CaseNames: map[string]string{oid(7): "What is Go?", oid(9): "And Rust?"},
 	}})
 	if state != StateFailed {
 		t.Fatalf("state = %s", state)
@@ -135,8 +135,8 @@ func TestEvaluateRegressionListsCasesByID(t *testing.T) {
 		t.Fatalf("no regression failure in %v", codes(failures))
 	}
 	want := []RegressedCase{
-		{CaseID: "7", Name: "What is Go?", DimensionIDs: []string{"2"}},
-		{CaseID: "9", Name: "And Rust?", DimensionIDs: []string{"1"}},
+		{CaseID: oid(7), Name: "What is Go?", DimensionIDs: []string{oid(2)}},
+		{CaseID: oid(9), Name: "And Rust?", DimensionIDs: []string{oid(1)}},
 	}
 	if len(regression.Cases) != len(want) {
 		t.Fatalf("regressed cases = %+v", regression.Cases)
@@ -153,11 +153,11 @@ func TestEvaluateRegressionListsCasesByID(t *testing.T) {
 }
 
 func TestEvaluateRunThatDidNotFinishFailsTheGate(t *testing.T) {
-	suite := SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("1", 0)}}
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(1), 0)}}
 	cases := map[string]*RunEvidence{
-		FailureRunErrored:   {EvalRunID: 10, Status: evaluation.RunStatusErrored, Error: "the dataset could not be read"},
-		FailureRunCancelled: {EvalRunID: 10, Status: evaluation.RunStatusCancelled},
-		FailureRunMissing:   {EvalRunID: 10, Missing: true},
+		FailureRunErrored:   {EvalRunID: objectids.ObjectIDFromTestNumber(10), Status: evaluation.RunStatusErrored, Error: "the dataset could not be read"},
+		FailureRunCancelled: {EvalRunID: objectids.ObjectIDFromTestNumber(10), Status: evaluation.RunStatusCancelled},
+		FailureRunMissing:   {EvalRunID: objectids.ObjectIDFromTestNumber(10), Missing: true},
 	}
 	for code, run := range cases {
 		state, outcome, failures := Evaluate([]SuiteEvidence{{Suite: suite, Candidate: run}})
@@ -171,9 +171,9 @@ func TestEvaluateRunThatDidNotFinishFailsTheGate(t *testing.T) {
 
 	// An errored BASELINE fails the gate too.
 	state, _, failures := Evaluate([]SuiteEvidence{{
-		Suite:     SuiteConfig{DatasetID: 4, Regression: true, Criteria: []Criterion{threshold("1", 0)}},
-		Candidate: finished(10, ok("1", "1", 90, nil)),
-		Baseline:  &RunEvidence{EvalRunID: 11, Status: evaluation.RunStatusErrored},
+		Suite:     SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true, Criteria: []Criterion{threshold(oid(1), 0)}},
+		Candidate: finished(10, ok(oid(1), oid(1), 90, nil)),
+		Baseline:  &RunEvidence{EvalRunID: objectids.ObjectIDFromTestNumber(11), Status: evaluation.RunStatusErrored},
 	}})
 	if state != StateFailed || failures[0].Code != FailureRunErrored || failures[0].Role != RoleBaseline {
 		t.Fatalf("errored baseline: %s %+v", state, failures)
@@ -181,10 +181,10 @@ func TestEvaluateRunThatDidNotFinishFailsTheGate(t *testing.T) {
 }
 
 func TestEvaluateUnscoredAndIncompleteDimensions(t *testing.T) {
-	suite := SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("1", 50)}}
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(1), 50)}}
 
 	_, _, failures := Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: finished(10, evaluation.RunResult{DatasetCaseID: "1", DimensionID: "1", Status: evaluation.ResultStatusError}),
+		Suite: suite, Candidate: finished(10, evaluation.RunResult{DatasetCaseID: oid(1), DimensionID: oid(1), Status: evaluation.ResultStatusError}),
 	}})
 	if len(failures) != 1 || failures[0].Code != FailureDimensionUnscored {
 		t.Fatalf("no ok score: %v", codes(failures))
@@ -194,8 +194,8 @@ func TestEvaluateUnscoredAndIncompleteDimensions(t *testing.T) {
 	// accepted for the dimension.
 	_, _, failures = Evaluate([]SuiteEvidence{{
 		Suite: suite, Candidate: finished(10,
-			ok("1", "1", 100, nil),
-			evaluation.RunResult{DatasetCaseID: "2", DimensionID: "1", Status: evaluation.ResultStatusError}),
+			ok(oid(1), oid(1), 100, nil),
+			evaluation.RunResult{DatasetCaseID: oid(2), DimensionID: oid(1), Status: evaluation.ResultStatusError}),
 	}})
 	if len(failures) != 1 || failures[0].Code != FailureDimensionIncomplete {
 		t.Fatalf("one case errored: %v", codes(failures))
@@ -204,10 +204,10 @@ func TestEvaluateUnscoredAndIncompleteDimensions(t *testing.T) {
 
 func TestEvaluateNotRunnableAndSkippedSuites(t *testing.T) {
 	state, outcome, failures := Evaluate([]SuiteEvidence{
-		{Suite: SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("1", 0)}}, NotRunnable: "dataset 4 was deleted"},
-		{Suite: SuiteConfig{DatasetID: 5, Criteria: []Criterion{threshold("1", 0)}}, Skipped: true},
+		{Suite: SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(1), 0)}}, NotRunnable: "dataset " + oid(4) + " was deleted"},
+		{Suite: SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(5), Criteria: []Criterion{threshold(oid(1), 0)}}, Skipped: true},
 	})
-	if state != StateFailed || len(failures) != 1 || failures[0].Code != FailureSuiteNotRunnable || failures[0].DatasetID != 4 {
+	if state != StateFailed || len(failures) != 1 || failures[0].Code != FailureSuiteNotRunnable || failures[0].DatasetID != objectids.ObjectIDFromTestNumber(4) {
 		t.Fatalf("%s %+v", state, failures)
 	}
 	if outcome[1].Criteria[0].Status != CriterionNotEvaluated {
@@ -218,16 +218,16 @@ func TestEvaluateNotRunnableAndSkippedSuites(t *testing.T) {
 func TestSuiteConfigValidate(t *testing.T) {
 	days := 0
 	bad := []SuiteConfig{
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "x", Kind: CriterionThreshold, MinScore: score(1)}}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold}}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionThreshold, MinScore: score(101)}}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: CriterionNoWorseThan, MinScore: score(1)}}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{{DimensionID: "1", Kind: "average", MinScore: score(1)}}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 1), noWorse("1", 2)}},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 1)}, ReevaluateEveryDays: &days},
-		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{
-			threshold("1", 1), threshold("2", 1), threshold("3", 1), threshold("4", 1), threshold("5", 1), threshold("6", 1),
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2)},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{{DimensionID: "x", Kind: CriterionThreshold, MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{{DimensionID: oid(1), Kind: CriterionThreshold}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{{DimensionID: oid(1), Kind: CriterionThreshold, MinScore: score(101)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{{DimensionID: oid(1), Kind: CriterionNoWorseThan, MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{{DimensionID: oid(1), Kind: "average", MinScore: score(1)}}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{threshold(oid(1), 1), noWorse(oid(1), 2)}},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{threshold(oid(1), 1)}, ReevaluateEveryDays: &days},
+		{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{
+			threshold(oid(1), 1), threshold(oid(2), 1), threshold(oid(3), 1), threshold(oid(4), 1), threshold(oid(5), 1), threshold(oid(6), 1),
 		}},
 	}
 	for index, suite := range bad {
@@ -235,7 +235,7 @@ func TestSuiteConfigValidate(t *testing.T) {
 			t.Errorf("config %d: err = %v, want ErrInvalidConfig", index, err)
 		}
 	}
-	good := SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: 2, Criteria: []Criterion{threshold("1", 70), noWorse("2", 5)}}
+	good := SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(1), DatasetID: objectids.ObjectIDFromTestNumber(2), Criteria: []Criterion{threshold(oid(1), 70), noWorse(oid(2), 5)}}
 	if err := good.Validate(); err != nil {
 		t.Fatalf("valid config: %v", err)
 	}
@@ -259,8 +259,8 @@ func TestCaseName(t *testing.T) {
 
 func TestLoosens(t *testing.T) {
 	current := &SuiteConfig{Regression: true, Criteria: []Criterion{
-		{DimensionID: "1", Kind: CriterionThreshold, MinScore: score(70)},
-		{DimensionID: "2", Kind: CriterionNoWorseThan, MaxDrop: score(5)},
+		{DimensionID: oid(1), Kind: CriterionThreshold, MinScore: score(70)},
+		{DimensionID: oid(2), Kind: CriterionNoWorseThan, MaxDrop: score(5)},
 	}}
 	with := func(edit func(*SuiteConfig)) *SuiteConfig {
 		next := *current
@@ -283,10 +283,10 @@ func TestLoosens(t *testing.T) {
 		{"raise max_drop", current, with(func(s *SuiteConfig) { s.Criteria[1].MaxDrop = score(10) }), true},
 		{"lower max_drop", current, with(func(s *SuiteConfig) { s.Criteria[1].MaxDrop = score(2) }), false},
 		{"change a kind", current, with(func(s *SuiteConfig) {
-			s.Criteria[0] = Criterion{DimensionID: "1", Kind: CriterionNoWorseThan, MaxDrop: score(0)}
+			s.Criteria[0] = Criterion{DimensionID: oid(1), Kind: CriterionNoWorseThan, MaxDrop: score(0)}
 		}), true},
 		{"add a criterion", current, with(func(s *SuiteConfig) {
-			s.Criteria = append(s.Criteria, Criterion{DimensionID: "3", Kind: CriterionThreshold, MinScore: score(50)})
+			s.Criteria = append(s.Criteria, Criterion{DimensionID: oid(3), Kind: CriterionThreshold, MinScore: score(50)})
 		}), false},
 		{"drop the schedule", current, with(func(s *SuiteConfig) { s.ReevaluateEveryDays = nil }), false},
 	} {
@@ -301,18 +301,18 @@ func TestLoosens(t *testing.T) {
 // id. The regressed cases carry the names beside the ids.
 func TestGateFailuresNameTheDimensionNotItsID(t *testing.T) {
 	named := func(run *RunEvidence) *RunEvidence {
-		run.DimensionNames = map[string]string{"43": "correct", "44": "english"}
+		run.DimensionNames = map[string]string{oid(43): "correct", oid(44): "english"}
 		return run
 	}
 	suite := SuiteConfig{
-		DatasetID: 4, Regression: true,
-		Criteria: []Criterion{threshold("44", 70), noWorse("43", 10)},
+		DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true,
+		Criteria: []Criterion{threshold(oid(44), 70), noWorse(oid(43), 10)},
 	}
-	baseline := named(finished(11, ok("1", "43", 100, met(true)), ok("1", "44", 100, nil)))
-	candidate := named(finished(10, ok("1", "43", 0, met(false)), ok("1", "44", 50, nil)))
+	baseline := named(finished(11, ok(oid(1), oid(43), 100, met(true)), ok(oid(1), oid(44), 100, nil)))
+	candidate := named(finished(10, ok(oid(1), oid(43), 0, met(false)), ok(oid(1), oid(44), 50, nil)))
 
 	state, _, failures := Evaluate([]SuiteEvidence{{
-		Suite: suite, Candidate: candidate, Baseline: baseline, CaseNames: map[string]string{"1": "What is the capital of France?"},
+		Suite: suite, Candidate: candidate, Baseline: baseline, CaseNames: map[string]string{oid(1): "What is the capital of France?"},
 	}})
 	if state != StateFailed {
 		t.Fatalf("state = %s, want failed", state)
@@ -338,10 +338,31 @@ func TestGateFailuresNameTheDimensionNotItsID(t *testing.T) {
 
 	// No run carries a name: the id is all there is.
 	_, _, failures = Evaluate([]SuiteEvidence{{
-		Suite:     SuiteConfig{DatasetID: 4, Criteria: []Criterion{threshold("44", 70)}},
-		Candidate: finished(10, ok("1", "44", 50, nil)),
+		Suite:     SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(44), 70)}},
+		Candidate: finished(10, ok(oid(1), oid(44), 50, nil)),
 	}})
 	if len(failures) != 1 || !strings.Contains(failures[0].Message, "dimension 44 scored") {
 		t.Errorf("without a name the text keeps the id: %v", failures)
 	}
 }
+
+// The regressed cases stand in the order the runs scored them: the order of
+// GUIDs says nothing.
+func TestRegressedCasesKeepTheRunOrder(t *testing.T) {
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true, Criteria: []Criterion{threshold(oid(1), 0)}}
+	_, outcome, _ := Evaluate([]SuiteEvidence{{
+		Suite:     suite,
+		Candidate: finished(10, ok(oid(9), oid(1), 0, met(false)), ok(oid(2), oid(1), 0, met(false)), ok(oid(5), oid(1), 0, met(false))),
+		Baseline:  finished(11, ok(oid(9), oid(1), 100, met(true)), ok(oid(2), oid(1), 100, met(true)), ok(oid(5), oid(1), 100, met(true))),
+	}})
+	var got []string
+	for _, item := range outcome[0].RegressedCases {
+		got = append(got, item.CaseID)
+	}
+	if want := []string{oid(9), oid(2), oid(5)}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("regressed cases = %v, want %v", got, want)
+	}
+}
+
+// oid is the text of the test object id n.
+func oid(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }

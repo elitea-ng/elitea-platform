@@ -17,7 +17,7 @@ func TestRunReadsDoNotAnswerTheFrozenAgent(t *testing.T) {
 	repo.seedRun(run)
 	router := runRouter(t, repo, nil, nil)
 
-	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/1", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/1"} {
+	for _, path := range []string{"/eval_run/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001", "/eval_results/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000001"} {
 		response := call(t, router, http.MethodGet, path, "")
 		if response.Code != http.StatusOK {
 			t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())
@@ -40,9 +40,9 @@ func TestOrchestratorUsesTheFrozenAgentOverTheVersionRow(t *testing.T) {
 	completer := &stubCompleter{answer: "an answer"}
 
 	NewOrchestrator(repo, &scriptedJudge{}, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if status := repo.run("1").Status; status != RunStatusFinished {
+	if status := repo.run(oid(1)).Status; status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished", status)
 	}
 	if len(completer.requests) == 0 {

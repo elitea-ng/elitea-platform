@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"sort"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -81,7 +80,7 @@ func (f *fakeRunRepo) GetRun(_ context.Context, _, runID string) (Run, error) {
 func (f *fakeRunRepo) CreateRun(_ context.Context, _ string, run Run) (Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	run.ID = strconv.Itoa(len(f.runs) + 1)
+	run.ID = oid(uint64(len(f.runs)) + 1)
 	copied := run
 	f.runs[run.ID] = &copied
 	return run, nil
@@ -225,20 +224,20 @@ func quietLogger() *slog.Logger {
 func twoCaseRun() (*fakeRunRepo, Run) {
 	repo := newFakeRunRepo()
 	repo.cases = []DatasetCase{
-		{ID: "11", DatasetID: "5", Input: "what is {{topic}}?", Variables: map[string]any{"topic": "Go"}},
-		{ID: "12", DatasetID: "5", Input: "and Rust?", Variables: map[string]any{}},
+		{ID: oid(11), DatasetID: oid(5), Input: "what is {{topic}}?", Variables: map[string]any{"topic": "Go"}},
+		{ID: oid(12), DatasetID: oid(5), Input: "and Rust?", Variables: map[string]any{}},
 	}
 	version := 9
 	run := Run{
-		ID: "1", DatasetID: "5", ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(uint64(int64(version)))),
+		ID: oid(1), DatasetID: oid(5), ApplicationVersionID: new(objectids.ApplicationVersionIDFromTestNumber(uint64(int64(version)))),
 		Status: RunStatusCreated, ExecutionMode: ExecutionModePredictBlocking,
 		Progress: RunProgress{Total: 2},
 		Snapshot: RunSnapshot{
-			Cases: []SnapshotCase{{ID: "11"}, {ID: "12", OrderIndex: 1}},
+			Cases: []SnapshotCase{{ID: oid(11)}, {ID: oid(12), OrderIndex: 1}},
 			Dimensions: map[string]SnapshotDimension{
-				"3": {Name: "Helpfulness", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter},
+				oid(3): {Name: "Helpfulness", ScaleType: ScaleOrdinal, ScaleMin: 1, ScaleMax: 5, Polarity: PolarityHigherBetter},
 			},
-			Bindings: []SnapshotBinding{{DimensionID: "3", Engine: EngineAI, Weight: 1}},
+			Bindings: []SnapshotBinding{{DimensionID: oid(3), Engine: EngineAI, Weight: 1}},
 		},
 	}
 	repo.seedRun(run)
@@ -256,9 +255,9 @@ func TestOrchestratorScoresEveryCaseAndFinishes(t *testing.T) {
 	completer := &stubCompleter{answer: "an answer"}
 
 	NewOrchestrator(repo, judge, completer, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q (error %q), want finished", run.Status, run.Error)
 	}
@@ -315,9 +314,9 @@ func TestOrchestratorMarksAJudgeFailureAsACaseErrorAndStillFinishes(t *testing.T
 	}
 
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "an answer"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished — one bad case must not error the run", run.Status)
 	}
@@ -354,9 +353,9 @@ func TestOrchestratorReportsAFailedAgentTurnAsACaseError(t *testing.T) {
 
 	repo, _ := twoCaseRun()
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{err: errors.New("gateway said 502")}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusFinished {
 		t.Fatalf("status = %q, want finished", run.Status)
 	}
@@ -388,9 +387,9 @@ func TestOrchestratorCancellationSurvivesTheWorkersOwnFinish(t *testing.T) {
 	orchestrator = NewOrchestrator(repo, &scriptedJudge{}, cancelling, quietLogger())
 	cancelling.orchestrator = orchestrator
 
-	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+	orchestrator.Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusCancelled {
 		t.Fatalf("status = %q, want cancelled — the worker overwrote the user's stop", run.Status)
 	}
@@ -405,8 +404,8 @@ type cancellingCompleter struct {
 func (c *cancellingCompleter) Complete(_ context.Context, _ predict.CompletionRequest) (string, error) {
 	c.calls++
 	if c.calls == 1 {
-		_, _ = c.repo.CancelRun(context.Background(), "1", "1")
-		c.orchestrator.Cancel(RunRef{ProjectID: "1", RunID: "1"})
+		_, _ = c.repo.CancelRun(context.Background(), "1", oid(1))
+		c.orchestrator.Cancel(RunRef{ProjectID: "1", RunID: oid(1)})
 	}
 	return "an answer", nil
 }
@@ -420,9 +419,9 @@ func TestOrchestratorErrorsTheRunWhenTheDatasetCannotBeRead(t *testing.T) {
 	repo.casesErr = errors.New("relation p_1.eval_dataset_cases does not exist")
 
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	run := repo.run("1")
+	run := repo.run(oid(1))
 	if run.Status != RunStatusErrored {
 		t.Fatalf("status = %q, want errored", run.Status)
 	}
@@ -445,9 +444,9 @@ func TestOrchestratorDoesNotClaimARunSomebodyElseHas(t *testing.T) {
 	repo.seedRun(run)
 
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if got := repo.run("1"); got.Status != RunStatusRunning {
+	if got := repo.run(oid(1)); got.Status != RunStatusRunning {
 		t.Fatalf("status = %q, want the run left untouched", got.Status)
 	}
 	if len(repo.storedResults()) != 0 {
@@ -462,8 +461,8 @@ func TestOrchestratorSweepRequeuesOrphansAndPendingRuns(t *testing.T) {
 
 	repo := &sweepRepo{
 		fakeRunRepo: newFakeRunRepo(),
-		stale:       []RunRef{{ProjectID: "1", RunID: "7"}},
-		pending:     []RunRef{{ProjectID: "1", RunID: "7"}, {ProjectID: "2", RunID: "8"}},
+		stale:       []RunRef{{ProjectID: "1", RunID: oid(7)}},
+		pending:     []RunRef{{ProjectID: "1", RunID: oid(7)}, {ProjectID: "2", RunID: oid(8)}},
 	}
 	orchestrator := NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{}, quietLogger())
 	orchestrator.sweep(context.Background())
@@ -475,7 +474,7 @@ func TestOrchestratorSweepRequeuesOrphansAndPendingRuns(t *testing.T) {
 	if len(queued) != 2 {
 		t.Fatalf("queued %d runs, want the two pending ones", len(queued))
 	}
-	if queued[0].RunID != "7" || queued[1].RunID != "8" {
+	if queued[0].RunID != oid(7) || queued[1].RunID != oid(8) {
 		t.Errorf("queued %+v, want runs 7 and 8", queued)
 	}
 }
@@ -523,15 +522,15 @@ func TestOrchestratorStoresASkippedResultForAnUnknownBinding(t *testing.T) {
 
 	repo, run := twoCaseRun()
 	run.Snapshot.Bindings = append(run.Snapshot.Bindings,
-		SnapshotBinding{DimensionID: "99", Engine: EngineAI, Weight: 1})
+		SnapshotBinding{DimensionID: oid(99), Engine: EngineAI, Weight: 1})
 	repo.seedRun(run)
 
 	NewOrchestrator(repo, &scriptedJudge{}, &stubCompleter{answer: "a"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	skipped := 0
 	for _, result := range repo.storedResults() {
-		if result.DimensionID == "99" {
+		if result.DimensionID == oid(99) {
 			skipped++
 			if result.Status != ResultStatusSkipped {
 				t.Errorf("status = %q, want skipped", result.Status)
@@ -553,9 +552,9 @@ func TestOrchestratorWithoutAJudgeNamesTheMissingPlaneOnEveryCase(t *testing.T) 
 
 	repo, _ := twoCaseRun()
 	NewOrchestrator(repo, nil, &stubCompleter{answer: "a"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
-	if got := repo.run("1"); got.Status != RunStatusFinished || got.HeadlineScore != nil {
+	if got := repo.run(oid(1)); got.Status != RunStatusFinished || got.HeadlineScore != nil {
 		t.Fatalf("run = %q headline %v, want finished with no headline", got.Status, got.HeadlineScore)
 	}
 	for _, result := range repo.storedResults() {
@@ -581,7 +580,7 @@ func TestOrchestratorRecordsTheTargetVerdict(t *testing.T) {
 
 	judge := &scriptedJudge{answers: []JudgeVerdict{{Score: 5}, {Score: 2}}}
 	NewOrchestrator(repo, judge, &stubCompleter{answer: "a"}, quietLogger()).
-		Execute(context.Background(), RunRef{ProjectID: "1", RunID: "1"})
+		Execute(context.Background(), RunRef{ProjectID: "1", RunID: oid(1)})
 
 	met := map[string]bool{}
 	for _, result := range repo.storedResults() {
@@ -590,7 +589,7 @@ func TestOrchestratorRecordsTheTargetVerdict(t *testing.T) {
 		}
 		met[result.DatasetCaseID] = *result.TargetMet
 	}
-	if !met["11"] || met["12"] {
+	if !met[oid(11)] || met[oid(12)] {
 		t.Errorf("target verdicts = %v, want case 11 met and case 12 not", met)
 	}
 }

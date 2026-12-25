@@ -59,7 +59,7 @@ func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, vie
 }
 func (f *fakeStore) RecentRuns(context.Context, objectids.ProjectID, []objectids.ApplicationID, int) (map[objectids.ApplicationID][]agentmonitoring.RunSummary, error) {
 	score, at := 82.5, time.Now()
-	return map[objectids.ApplicationID][]agentmonitoring.RunSummary{objectids.ApplicationIDFromTestNumber(5): {{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
+	return map[objectids.ApplicationID][]agentmonitoring.RunSummary{objectids.ApplicationIDFromTestNumber(5): {{ID: objectids.ObjectIDFromTestNumber(9), Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
 }
 func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, mode string, _ objectids.UserID, _ int) (agentmonitoring.Watched, bool, error) {
 	f.mu.Lock()

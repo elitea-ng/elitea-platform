@@ -413,7 +413,7 @@ func TestCaseImportStoresAllRowsOrNone(t *testing.T) {
 	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", dataset.ID, rows(3)); err != nil {
 		t.Errorf("three rows into three places: %v", err)
 	}
-	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", "999999", rows(1)); err == nil {
+	if _, err := repo.ImportCases(ctx, "00000000-0000-0000-0000-000000000001", evalID(999999), rows(1)); err == nil {
 		t.Error("an import into a missing dataset succeeded")
 	}
 	seeded := seedTurn(t, pool, "chat", seededTurn{question: "q", answer: "a"})

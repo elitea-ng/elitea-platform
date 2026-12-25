@@ -31,7 +31,7 @@ type fakeStore struct {
 	started   time.Time
 	ended     bool
 	refusal   faults.Code
-	runIDs    []int64
+	runIDs    []objectids.ObjectID
 	// runs are the stored evaluation runs, by uuid.
 	runs      map[string]Run
 	recordErr error
@@ -43,7 +43,7 @@ func (s *fakeStore) Candidates(_ context.Context, before time.Time, _ int) ([]Ca
 		return nil, nil
 	}
 	candidate := s.candidate
-	candidate.Periods = map[int64]int{}
+	candidate.Periods = map[objectids.ObjectID]int{}
 	for _, suite := range s.suites {
 		if suite.ReevaluateEveryDays != nil {
 			candidate.Periods[suite.DatasetID] = *suite.ReevaluateEveryDays
@@ -69,7 +69,7 @@ func (s *fakeStore) RecordRun(_ context.Context, _ Agent, _ int64, run Run, now 
 	}
 	s.runIDs = append(s.runIDs, run.ID)
 	if !s.candidate.Scored.matches(run.Version) {
-		s.candidate.SuiteScores = map[int64]time.Time{}
+		s.candidate.SuiteScores = map[objectids.ObjectID]time.Time{}
 	}
 	s.candidate.Scored = &Mark{VersionID: run.Version.ID, Digest: run.Version.Digest()}
 	s.candidate.SuiteScores[run.DatasetID] = now
@@ -133,8 +133,11 @@ func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunSta
 	s.actors = append(s.actors, *actor)
 	s.agents = append(s.agents, *agent)
 	id := int64(100 + len(s.inputs))
-	dataset, _ := strconv.ParseInt(input.DatasetID, 10, 64)
-	s.store.runs[input.UUID] = Run{ID: id, DatasetID: dataset, Version: Version{
+	dataset, err := objectids.ParseObjectID(input.DatasetID)
+	if err != nil {
+		return evaluation.Run{}, err
+	}
+	s.store.runs[input.UUID] = Run{ID: objectids.ObjectIDFromTestNumber(uint64(id)), DatasetID: dataset, Version: Version{
 		ID: *input.ApplicationVersionID, Instructions: agent.Instructions, ModelName: agent.ModelName}}
 	if s.loseAnswer {
 		return evaluation.Run{}, errors.New("the answer was lost")
@@ -161,8 +164,8 @@ type harness struct {
 func suite(dataset int64, days int) releasegate.SuiteConfig {
 	score := 70.0
 	actor := objectids.UserIDFromTestNumber(11)
-	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: dataset, UpdatedBy: &actor, Criteria: []releasegate.Criterion{
-		{DimensionID: "5", Kind: releasegate.CriterionThreshold, MinScore: &score}}}
+	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: objectids.ObjectIDFromTestNumber(uint64(dataset)), UpdatedBy: &actor, Criteria: []releasegate.Criterion{
+		{DimensionID: oid(5), Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
 		config.ReevaluateEveryDays = &days
 	}
@@ -220,8 +223,8 @@ func TestANewUnpublishedAgentIsScoredOnceItIsQuiet(t *testing.T) {
 		t.Fatalf("pass = %+v, reason %q", result, h.store.reason)
 	}
 	// Only the suites with a period run, as the user who saved it.
-	if len(h.starter.inputs) != 2 || h.starter.inputs[0].DatasetID != "4" || h.starter.inputs[1].DatasetID != "8" ||
-		!slices.Equal(h.starter.actors, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(11)}) || !slices.Equal(h.store.runIDs, []int64{101, 102}) {
+	if len(h.starter.inputs) != 2 || h.starter.inputs[0].DatasetID != oid(4) || h.starter.inputs[1].DatasetID != oid(8) ||
+		!slices.Equal(h.starter.actors, []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(11)}) || !slices.Equal(h.store.runIDs, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(101), objectids.ObjectIDFromTestNumber(102)}) {
 		t.Fatalf("inputs %+v, actors %v, runs %v", h.starter.inputs, h.starter.actors, h.store.runIDs)
 	}
 	input := h.starter.inputs[0]
@@ -280,34 +283,34 @@ func TestDue(t *testing.T) {
 	version := Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "m"}
 	scored := func(v Version, four, eight time.Duration) Candidate {
 		return Candidate{Scored: &Mark{VersionID: v.ID, Digest: v.Digest()},
-			SuiteScores: map[int64]time.Time{4: now.Add(-four), 8: now.Add(-eight)}}
+			SuiteScores: map[objectids.ObjectID]time.Time{objectids.ObjectIDFromTestNumber(4): now.Add(-four), objectids.ObjectIDFromTestNumber(8): now.Add(-eight)}}
 	}
 	covered := scored(version, 90*day, 90*day)
 	covered.Release = &version
 	oneSuite := scored(version, day/2, 0)
-	delete(oneSuite.SuiteScores, 8)
+	delete(oneSuite.SuiteScores, objectids.ObjectIDFromTestNumber(8))
 	for name, test := range map[string]struct {
 		candidate Candidate
 		want      faults.Code
-		datasets  []int64
+		datasets  []objectids.ObjectID
 	}{
-		"never scored": {Candidate{}, faults.EvaluationScheduleNew, []int64{4, 8}},
+		"never scored": {Candidate{}, faults.EvaluationScheduleNew, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4), objectids.ObjectIDFromTestNumber(8)}},
 		"differs from the release": {Candidate{Release: &Version{ID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "released", ModelName: "m"}},
-			faults.EvaluationScheduleChanged, []int64{4, 8}},
+			faults.EvaluationScheduleChanged, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4), objectids.ObjectIDFromTestNumber(8)}},
 		"covered by the release": {Candidate{Release: &Version{ID: objectids.ApplicationVersionIDFromTestNumber(20), Instructions: "draft", ModelName: "m"}}, "", nil},
 		"another default version": {scored(Version{ID: objectids.ApplicationVersionIDFromTestNumber(29), Instructions: "draft", ModelName: "m"}, 0, 0),
-			faults.EvaluationScheduleChanged, []int64{4, 8}},
+			faults.EvaluationScheduleChanged, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4), objectids.ObjectIDFromTestNumber(8)}},
 		"another model": {scored(Version{ID: objectids.ApplicationVersionIDFromTestNumber(30), Instructions: "draft", ModelName: "n"}, 0, 0),
-			faults.EvaluationScheduleChanged, []int64{4, 8}},
+			faults.EvaluationScheduleChanged, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4), objectids.ObjectIDFromTestNumber(8)}},
 		"fresh":                    {scored(version, day/2, 29*day), "", nil},
-		"one suite is stale":       {scored(version, day, 29*day), faults.EvaluationScheduleStale, []int64{4}},
-		"both are stale":           {scored(version, day, 30*day), faults.EvaluationScheduleStale, []int64{4, 8}},
-		"one suite has no score":   {oneSuite, faults.EvaluationScheduleNew, []int64{8}},
+		"one suite is stale":       {scored(version, day, 29*day), faults.EvaluationScheduleStale, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4)}},
+		"both are stale":           {scored(version, day, 30*day), faults.EvaluationScheduleStale, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(4), objectids.ObjectIDFromTestNumber(8)}},
+		"one suite has no score":   {oneSuite, faults.EvaluationScheduleNew, []objectids.ObjectID{objectids.ObjectIDFromTestNumber(8)}},
 		"stale, but now a release": {covered, "", nil},
 	} {
-		test.candidate.Periods = map[int64]int{4: 1, 8: 30}
+		test.candidate.Periods = map[objectids.ObjectID]int{objectids.ObjectIDFromTestNumber(4): 1, objectids.ObjectIDFromTestNumber(8): 30}
 		reason, datasets := due(test.candidate, version, now)
-		if got := slices.Sorted(maps.Keys(datasets)); reason != test.want || !slices.Equal(got, test.datasets) {
+		if got := slices.SortedFunc(maps.Keys(datasets), objectids.ObjectID.Compare); reason != test.want || !slices.Equal(got, test.datasets) {
 			t.Errorf("%s: %q %v, want %q %v", name, reason, got, test.want, test.datasets)
 		}
 	}
@@ -321,11 +324,11 @@ func TestEachSuiteKeepsItsOwnPeriod(t *testing.T) {
 	for range 29 {
 		h.pass(t, 24*time.Hour)
 	}
-	if runs := h.starter.datasets(); len(runs) != 31 || strings.Count(strings.Join(runs, " "), "8") != 1 {
+	if runs := h.starter.datasets(); len(runs) != 31 || strings.Count(strings.Join(runs, " "), oid(8)) != 1 {
 		t.Fatalf("runs after 29 days: %v", runs)
 	}
 	h.pass(t, 24*time.Hour)
-	if runs := h.starter.datasets(); strings.Count(strings.Join(runs, " "), "8") != 2 {
+	if runs := h.starter.datasets(); strings.Count(strings.Join(runs, " "), oid(8)) != 2 {
 		t.Fatalf("runs after 30 days: %v", runs)
 	}
 }
@@ -337,7 +340,7 @@ func TestTheBudgetIsReadBeforeEachRun(t *testing.T) {
 	h.store.suites = append(h.store.suites, suite(8, 7), suite(9, 7))
 	h.starter.budgets = []budgetAnswer{{}, {exhausted: true}}
 	h.score(t)
-	if runs := h.starter.datasets(); !slices.Equal(runs, []string{"4"}) {
+	if runs := h.starter.datasets(); !slices.Equal(runs, []string{oid(4)}) {
 		t.Fatalf("runs = %v, want the one before the budget was used up", runs)
 	}
 	h.pass(t, 23*time.Hour)
@@ -345,7 +348,7 @@ func TestTheBudgetIsReadBeforeEachRun(t *testing.T) {
 		t.Fatal("the refused suites were tried again on the same day")
 	}
 	h.pass(t, time.Hour)
-	if runs := h.starter.datasets(); !slices.Equal(runs, []string{"4", "8", "9"}) {
+	if runs := h.starter.datasets(); !slices.Equal(runs, []string{oid(4), oid(8), oid(9)}) {
 		t.Fatalf("runs after a day = %v", runs)
 	}
 }
@@ -390,7 +393,7 @@ func TestAnUnrecordedRunIsFound(t *testing.T) {
 			}
 			h.store.recordErr, h.starter.loseAnswer = nil, false
 
-			if h.pass(t, 2*startTimeout); h.store.ended || !slices.Contains(h.store.runIDs, 101) {
+			if h.pass(t, 2*startTimeout); h.store.ended || !slices.Contains(h.store.runIDs, objectids.ObjectIDFromTestNumber(101)) {
 				t.Fatalf("the slot was freed under a live run (refusal %q, runs %v)", h.store.refusal, h.store.runIDs)
 			}
 			run := h.store.runs[id]
@@ -407,7 +410,7 @@ func TestAnUnrecordedRunIsFound(t *testing.T) {
 
 func TestARefusedStartWaitsADay(t *testing.T) {
 	refusedStart := func(err error) func(*harness) {
-		return func(h *harness) { h.starter.refuse["4"] = err }
+		return func(h *harness) { h.starter.refuse[oid(4)] = err }
 	}
 	for name, test := range map[string]struct {
 		arrange func(*harness)
@@ -452,9 +455,9 @@ func TestARefusedStartWaitsADay(t *testing.T) {
 func TestASuiteThatCannotRunDoesNotStopTheOthers(t *testing.T) {
 	h := newHarness(t)
 	h.store.suites = append(h.store.suites, suite(8, 7))
-	h.starter.refuse["4"] = apierr.BadRequest("this dataset has no cases")
+	h.starter.refuse[oid(4)] = apierr.BadRequest("this dataset has no cases")
 	h.score(t)
-	if len(h.starter.inputs) != 1 || h.starter.inputs[0].DatasetID != "8" {
+	if len(h.starter.inputs) != 1 || h.starter.inputs[0].DatasetID != oid(8) {
 		t.Fatalf("inputs = %+v", h.starter.inputs)
 	}
 }
@@ -475,3 +478,6 @@ func TestAnInterruptedStartFreesItsSlotAndWaitsADay(t *testing.T) {
 		t.Fatal("the interrupted agent was attempted again at once")
 	}
 }
+
+// oid is the text of the test object id n.
+func oid(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }

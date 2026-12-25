@@ -544,7 +544,7 @@ func TestDeprovisionWhileARunStoresResultsAndTheConsentIsWithdrawn(t *testing.T)
 		}
 		projectID := created.ProjectID
 		schema := projectSchemaName(projectID)
-		var run int64
+		var run objectids.ObjectID
 		if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.monitoring_runs (application_id, application_version_id, mode, status)
 VALUES ('00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, 'history', 'running') RETURNING id`).Scan(&run); err != nil {
 			t.Fatalf("seed the run: %v", err)

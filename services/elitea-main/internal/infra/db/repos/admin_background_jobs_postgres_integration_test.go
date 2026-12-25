@@ -10,7 +10,6 @@ package repos
 // that returns the wrong rows returns them with a 200.
 
 import (
-	"strconv"
 	"testing"
 	"time"
 
@@ -334,13 +333,13 @@ func TestAdminBackgroundJobs_CancelOfAnUnknownJobRefuses(t *testing.T) {
 func TestAdminBackgroundJobs_IncludesEveryProjectsEvaluationRuns(t *testing.T) {
 	repo, pool := newBackgroundJobsRepo(t)
 
-	var datasetID int64
+	var datasetID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO p_00000000000000000000000000000001.eval_datasets (name, description)
 VALUES ('admin tasks fixture', '') RETURNING id`).Scan(&datasetID); err != nil {
 		t.Fatalf("seed eval dataset: %v", err)
 	}
-	var runID int64
+	var runID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO p_00000000000000000000000000000001.eval_runs (dataset_id, status, created_by)
 VALUES ($1, 'running', '00000000-0000-0000-0000-000000000042') RETURNING id`, datasetID).Scan(&runID); err != nil {
@@ -353,7 +352,7 @@ VALUES ($1, 'running', '00000000-0000-0000-0000-000000000042') RETURNING id`, da
 	if err != nil {
 		t.Fatalf("ListBackgroundJobs: %v", err)
 	}
-	row, found := findJob(page.Rows, strconv.FormatInt(runID, 10))
+	row, found := findJob(page.Rows, runID.String())
 	if !found {
 		t.Fatalf("the evaluation run is missing from the union: %+v", page.Rows)
 	}

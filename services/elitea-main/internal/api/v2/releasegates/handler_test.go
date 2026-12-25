@@ -36,7 +36,7 @@ func (f *fakeGates) PutSuite(_ context.Context, _ objectids.ProjectID, suite rel
 	f.put = append(f.put, suite)
 	return suite, nil
 }
-func (f *fakeGates) DeleteSuite(context.Context, objectids.ProjectID, objectids.ApplicationID, int64) (bool, error) {
+func (f *fakeGates) DeleteSuite(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ObjectID) (bool, error) {
 	f.deleted++
 	return true, nil
 }
@@ -74,34 +74,34 @@ func TestPutSuite(t *testing.T) {
 	gates := &fakeGates{}
 	handler := router(gates)
 
-	status, body := call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/4",
-		`{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"7","kind":"threshold","min_score":70}],"reevaluate_every_days":30}`)
-	if status != http.StatusOK || body["release_gate"] != true || body["dataset_id"] != float64(4) {
+	status, body := call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004",
+		`{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"threshold","min_score":70}],"reevaluate_every_days":30}`)
+	if status != http.StatusOK || body["release_gate"] != true || body["dataset_id"] != "00000000-0000-0000-0000-000000000004" {
 		t.Fatalf("put = %d %v", status, body)
 	}
 	if len(gates.put) != 1 || !gates.put[0].Regression || *gates.put[0].ReevaluateEveryDays != 30 {
 		t.Fatalf("stored = %+v", gates.put)
 	}
 
-	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/4",
-		`{"release_gate":true,"criteria":[{"dimension_id":"7","kind":"threshold"}]}`)
+	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004",
+		`{"release_gate":true,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"threshold"}]}`)
 	if status != http.StatusBadRequest || body["code"] != "release_gate_invalid_config" {
 		t.Fatalf("invalid criterion = %d %v", status, body)
 	}
 
-	status, _ = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/4", `{"release_gate":true,"extra":1}`)
+	status, _ = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004", `{"release_gate":true,"extra":1}`)
 	if status != http.StatusBadRequest {
 		t.Fatalf("unknown field = %d", status)
 	}
 
-	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/4", `{"release_gate":false}`)
+	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004", `{"release_gate":false}`)
 	if status != http.StatusOK || body["release_gate"] != false || gates.deleted != 1 {
 		t.Fatalf("unmark = %d %v", status, body)
 	}
 
 	gates.putErr = releasegate.ErrRegressionTaken
-	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/5",
-		`{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"7","kind":"no_worse_than","max_drop":5}]}`)
+	status, body = call(t, handler, http.MethodPut, "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000005",
+		`{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"no_worse_than","max_drop":5}]}`)
 	if status != http.StatusConflict || body["code"] != "release_gate_regression_taken" {
 		t.Fatalf("regression taken = %d %v", status, body)
 	}
@@ -156,7 +156,7 @@ func TestPutSuiteLooseningNeedsGovernance(t *testing.T) {
 	governed := fakeGovernor{err: agentlifecycle.Refuse(agentlifecycle.ChangeRequiredCode, "needs approval")}
 	marked := func() *fakeGates {
 		min := 70.0
-		return &fakeGates{put: []releasegate.SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: 4, Regression: true,
+		return &fakeGates{put: []releasegate.SuiteConfig{{ApplicationID: objectids.ApplicationIDFromTestNumber(3), DatasetID: objectids.ObjectIDFromTestNumber(4), Regression: true,
 			Criteria: []releasegate.Criterion{{DimensionID: "7", Kind: releasegate.CriterionThreshold, MinScore: &min}}}}}
 	}
 	serveWith := func(gates *fakeGates, governor Governor, governance bool) http.Handler {
@@ -165,7 +165,7 @@ func TestPutSuiteLooseningNeedsGovernance(t *testing.T) {
 		r.Put(SuitePath, handler.PutSuite)
 		return r
 	}
-	const path = "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/4"
+	const path = "/release_gate_suites/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000004"
 	for _, c := range []struct {
 		name       string
 		body       string
@@ -174,9 +174,9 @@ func TestPutSuiteLooseningNeedsGovernance(t *testing.T) {
 		want       int
 	}{
 		{"unmark", `{"release_gate":false}`, governed, false, http.StatusForbidden},
-		{"unset regression", `{"release_gate":true,"regression":false,"criteria":[{"dimension_id":"7","kind":"threshold","min_score":70}]}`, governed, false, http.StatusForbidden},
-		{"lower min_score", `{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"7","kind":"threshold","min_score":50}]}`, governed, false, http.StatusForbidden},
-		{"tighten", `{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"7","kind":"threshold","min_score":90}]}`, governed, false, http.StatusOK},
+		{"unset regression", `{"release_gate":true,"regression":false,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"threshold","min_score":70}]}`, governed, false, http.StatusForbidden},
+		{"lower min_score", `{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"threshold","min_score":50}]}`, governed, false, http.StatusForbidden},
+		{"tighten", `{"release_gate":true,"regression":true,"criteria":[{"dimension_id":"00000000-0000-0000-0000-000000000007","kind":"threshold","min_score":90}]}`, governed, false, http.StatusOK},
 		{"unmark by governance", `{"release_gate":false}`, governed, true, http.StatusOK},
 		{"unmark at low tier", `{"release_gate":false}`, fakeGovernor{}, false, http.StatusOK},
 	} {

@@ -74,9 +74,9 @@ func (s *fakeStore) StartRun(_ context.Context, run NewRun) (StartedRun, error) 
 		return StartedRun{}, ErrDailyCap
 	}
 	s.started = append(s.started, run)
-	return StartedRun{ID: int64(len(s.started)), Reserved: min(run.Want, room)}, nil
+	return StartedRun{ID: objectids.ObjectIDFromTestNumber(uint64(len(s.started))), Reserved: min(run.Want, room)}, nil
 }
-func (s *fakeStore) AddResults(_ context.Context, _ objectids.ProjectID, _ int64, results []TurnResult) error {
+func (s *fakeStore) AddResults(_ context.Context, _ objectids.ProjectID, _ objectids.ObjectID, results []TurnResult) error {
 	s.results = append(s.results, results...)
 	if s.onResults != nil {
 		s.onResults()
@@ -87,7 +87,7 @@ func (s *fakeStore) SettleAbandoned(context.Context, objectids.ProjectID, time.T
 	s.abandoned++
 	return 0, nil
 }
-func (s *fakeStore) FinishRun(ctx context.Context, _ objectids.ProjectID, _ int64, end RunEnd) error {
+func (s *fakeStore) FinishRun(ctx context.Context, _ objectids.ProjectID, _ objectids.ObjectID, end RunEnd) error {
 	s.finishErrs = append(s.finishErrs, ctx.Err())
 	s.ends = append(s.ends, end)
 	return nil
@@ -197,7 +197,7 @@ func newRunnerFixture(t *testing.T, turns int) *runnerFixture {
 func runRequest(mode, trigger string) RunRequest {
 	return RunRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: mode, Trigger: trigger, Actor: objectids.UserIDFromTestNumber(7),
-		Dimensions: []RunDimension{{Dimension: Dimension{ID: 1, Name: "Helpful", Rubric: "r"}, Target: 70}},
+		Dimensions: []RunDimension{{Dimension: Dimension{ID: objectids.ObjectIDFromTestNumber(1), Name: "Helpful", Rubric: "r"}, Target: 70}},
 	}
 }
 
@@ -227,7 +227,7 @@ func TestNoConsentNoReadOnEveryPath(t *testing.T) {
 				}
 				for range 2 {
 					result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, path))
-					if err != nil || result.NotEvaluated == "" || result.RunID != 0 {
+					if err != nil || result.NotEvaluated == "" || result.RunID != (objectids.ObjectID{}) {
 						t.Fatalf("result = %+v err = %v", result, err)
 					}
 				}
@@ -504,7 +504,7 @@ func TestTheReadIsAuditedFirstAndNothingIsReadWithoutTheEvent(t *testing.T) {
 	if len(f.auditor.reads) != 1 || f.auditor.readsAtAudit != 0 {
 		t.Fatalf("events %+v, reads before the event %d", f.auditor.reads, f.auditor.readsAtAudit)
 	}
-	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: 1, Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: ModeHistory}) {
+	if got := f.auditor.reads[0]; got != (RunReadEvent{ProjectID: objectids.ProjectIDFromTestNumber(1), RunID: objectids.ObjectIDFromTestNumber(1), Actor: objectids.UserIDFromTestNumber(7), ConsentID: 3, Mode: ModeHistory}) {
 		t.Fatalf("event = %+v", got)
 	}
 
@@ -525,7 +525,7 @@ func TestASecondStartOfARunningAgentDoesNothing(t *testing.T) {
 	f := newRunnerFixture(t, 12)
 	f.store.running = true
 	result, err := f.runner.Run(t.Context(), runRequest(ModeHistory, TriggerScheduled))
-	if err != nil || result.Status != RunRunning || result.RunID != 0 {
+	if err != nil || result.Status != RunRunning || result.RunID != (objectids.ObjectID{}) {
 		t.Fatalf("result = %+v err = %v", result, err)
 	}
 	if f.store.reads != 0 || len(f.judge.prompts) != 0 || len(f.auditor.reads) != 0 || len(f.store.ends) != 0 {
