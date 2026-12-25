@@ -71,7 +71,7 @@ func TestUpsertMeteredPriceMarksOverriddenAndNamesTheAuthor(t *testing.T) {
 		t.Error("the DO UPDATE half rewrites source, losing the seeded price's provenance")
 	}
 	body := decodeLLMProxyBody(t, rec)
-	if body["price_overridden"] != true || body["price_overridden_by"] != "7" || body["price_per_unit_usd"] != "0.008" {
+	if body["price_overridden"] != true || body["price_overridden_by"] != "00000000-0000-0000-0000-000000000007" || body["price_per_unit_usd"] != "0.008" {
 		t.Fatalf("response = %v", body)
 	}
 }

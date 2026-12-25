@@ -133,7 +133,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}
 
 	// The rule every read and update below names: created by the admin.
-	status, response := serve("token-17101", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
+	status, response := serve("token-00000000-0000-0000-0000-000000017101", http.MethodPost, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
 	if status != http.StatusCreated {
 		t.Fatalf("the admin's create answered %d: %s", status, response)
 	}
@@ -221,17 +221,17 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 
 	// The foreign admin's own project: its rule names are reachable, and
 	// project 1's rule id answers exactly what a missing id answers.
-	if status, response := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
+	if status, response := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
 		strings.Contains(response, "matrix_") {
 		t.Fatalf("the foreign admin's own rule names answered %d: %s", status, response)
 	}
 	crossProject := fmt.Sprintf("/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
-	statusCross, responseCross := serve("token-17104", http.MethodGet, crossProject, "")
-	statusMissing, responseMissing := serve("token-17104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
+	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, crossProject, "")
+	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017104", http.MethodGet, "/api/v2/httpactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {
 		t.Fatalf("another project's rule id answered %d %s; a missing one %d %s", statusCross, responseCross, statusMissing, responseMissing)
 	}
-	if status, _ := serve("token-17104", http.MethodPut, crossProject, body(revision())); status != http.StatusNotFound {
+	if status, _ := serve("token-00000000-0000-0000-0000-000000017104", http.MethodPut, crossProject, body(revision())); status != http.StatusNotFound {
 		t.Fatalf("an update of another project's rule id answered %d", status)
 	}
 	t.Logf("%d authenticated route x principal x shape cases", checked)

@@ -224,9 +224,9 @@ func (d *recordingDirectory) DeleteGroup(_ context.Context, id objectids.ScimGro
 // the two refusals.
 func (d *recordingDirectory) ResolveMember(_ context.Context, value string) (objectids.UserID, error) {
 	switch value {
-	case "42", "alice@corp.com", "00u1abc":
+	case "00000000-0000-0000-0000-000000000042", "alice@corp.com", "00u1abc":
 		return objectids.UserIDFromTestNumber(42), nil
-	case "43":
+	case "00000000-0000-0000-0000-000000000043":
 		return objectids.UserIDFromTestNumber(43), nil
 	case "system_user_5@centry.user":
 		// The store returns a platform principal's id WITH the refusal.

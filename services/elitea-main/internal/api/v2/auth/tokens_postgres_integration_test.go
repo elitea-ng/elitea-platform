@@ -642,7 +642,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 
 	// Another user's token is not found, and nothing changes.
 	other := freshSession
-	other.user.ID, other.user.UserID = objectids.UserIDFromTestNumber(8).String(), "8"
+	other.user.ID, other.user.UserID = objectids.UserIDFromTestNumber(8).String(), objectids.UserIDFromTestNumber(8).String()
 	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000008', 'other@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
@@ -710,10 +710,16 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !created.Hashed || !strings.HasPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%s_", created.ID)) {
+	// The digits are the internal look-up number of the row, never its id.
+	var lookup int64
+	if err := pool.QueryRow(ctx, `SELECT lookup_no FROM public.auth_core__token WHERE id = $1`, created.ID).Scan(&lookup); err != nil {
+		t.Fatal(err)
+	}
+	prefix := fmt.Sprintf("elitea_pat_%d_", lookup)
+	if !created.Hashed || !strings.HasPrefix(created.Bearer, prefix) {
 		t.Fatalf("created = hashed %v, bearer prefix %q", created.Hashed, created.Bearer[:min(len(created.Bearer), 16)])
 	}
-	secretPart := strings.TrimPrefix(created.Bearer, fmt.Sprintf("elitea_pat_%s_", created.ID))
+	secretPart := strings.TrimPrefix(created.Bearer, prefix)
 
 	// The row: a 32-byte hash, and no column that holds the secret or the bearer.
 	var stored []byte

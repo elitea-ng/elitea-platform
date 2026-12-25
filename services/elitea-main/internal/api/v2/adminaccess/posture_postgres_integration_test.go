@@ -26,6 +26,7 @@ import (
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshdb"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -382,7 +383,7 @@ func legacyPostureDatabase(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	config.ConnConfig.Database = name
-	config.MaxConns = 4
+	config.MaxConns = 8
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		t.Fatal(err)
@@ -440,6 +441,24 @@ SELECT $1, unnest($2::text[])`, id, role.Permissions); err != nil {
 	}
 	if err := migrate.New(pool, migrations.Files).ApplyShared(ctx); err != nil {
 		t.Fatalf("apply the shared corpus: %v", err)
+	}
+	// The rest of the upgrade, in its order: the project history, the last
+	// GUIDs, the agent-state history, then the switch.
+	runner := migrate.New(pool, migrations.Files)
+	keys, err := migrate.TenantProjects(ctx, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys {
+		if err := runner.ApplyTenantProject(ctx, key); err != nil {
+			t.Fatalf("apply the history of project %s: %v", key, err)
+		}
+	}
+	if err := guids.Finish(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("finish the GUIDs: %v", err)
+	}
+	if err := runner.ApplyAgentState(ctx); err != nil {
+		t.Fatalf("apply the agent-state history: %v", err)
 	}
 	if err := freshdb.Convert(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
 		t.Fatalf("convert the database to GUIDs: %v", err)

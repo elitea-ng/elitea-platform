@@ -226,7 +226,7 @@ func TestMigrateReferencesDryRunWritesNothing(t *testing.T) {
 func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
-	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "100", "--project", migrateProject.String(), "--json")
+	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
 	}
@@ -261,7 +261,7 @@ func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	}
 
 	before := snapshotTables(t, pool)
-	code, items, out = runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "100", "--project", migrateProject.String(), "--json")
+	code, items, out = runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("second apply exit %d: %s", code, out)
 	}
@@ -279,8 +279,9 @@ func TestMigrateReferencesRefusesBadUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"--apply"},
 		{"--apply", "--operator", "alice"},
-		{"--dry-run", "--apply", "--operator", "1"},
-		{"--operator", "1"},
+		{"--apply", "--operator", "100"},
+		{"--dry-run", "--apply", "--operator", "00000000-0000-0000-0000-000000000001"},
+		{"--operator", "00000000-0000-0000-0000-000000000001"},
 		{"--copy-to", "s3"},
 		{"extra"},
 	} {
@@ -359,7 +360,7 @@ func TestMigrateReferencesCopiesToVaultThroughTheLedger(t *testing.T) {
 		}
 		return migrateSecrets{source: source, vault: vault, mount: "kv"}, nil
 	}}
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json"}
 	code, items, out := runMigrateForTest(t, dsn, deps, args...)
 	if code != 0 {
 		t.Fatalf("copy exit %d: %s", code, out)
@@ -471,7 +472,7 @@ WHERE event::text LIKE '%credential_reference.copy_to_vault%' AND event::text LI
 func TestMigrateReferencesRerunAfterRetireStagesAReplacement(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json"}
 	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, args...)
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
@@ -507,7 +508,7 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
 	before := snapshotTables(t, pool)
-	code, _, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "999", "--project", migrateProject.String(), "--json")
+	code, _, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000999", "--project", migrateProject.String(), "--json")
 	if code != 2 || !strings.Contains(out, "not an auth_core user") {
 		t.Fatalf("unknown operator exit %d: %s", code, out)
 	}
@@ -547,7 +548,7 @@ func TestMigrateReferencesReportsUnreadableSettings(t *testing.T) {
 	})
 	for _, args := range [][]string{
 		{"--project", migrateProject.String(), "--json"},
-		{"--apply", "--operator", "100", "--project", migrateProject.String(), "--json"},
+		{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json"},
 	} {
 		code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, args...)
 		if code != 0 {
@@ -619,7 +620,7 @@ func TestMigrateReferencesStagesBasicAuthAsOneKeyMap(t *testing.T) {
 		}
 		return migrateSecrets{source: source}, nil
 	}}
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--policy-revision", "2026-10-r1", "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--policy-revision", "2026-10-r1", "--json"}
 	code, items, out = runMigrateForTest(t, dsn, deps, args...)
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
@@ -667,7 +668,7 @@ WHERE event::text LIKE '%credential_reference.copy_to_pgvault%' AND event::text 
 	vaultDeps := migrateDeps{secrets: func(func(string) (string, bool), *pgxpool.Pool, bool) (migrateSecrets, error) {
 		return migrateSecrets{source: source, vault: vault, mount: "kv"}, nil
 	}}
-	code, items, out = runMigrateForTest(t, dsn, vaultDeps, "--apply", "--operator", "100", "--project", migrateProject.String(),
+	code, items, out = runMigrateForTest(t, dsn, vaultDeps, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(),
 		"--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json")
 	if code != 0 {
 		t.Fatalf("copy exit %d: %s", code, out)

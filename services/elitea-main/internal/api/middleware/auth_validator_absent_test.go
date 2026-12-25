@@ -88,7 +88,7 @@ func refusedWithoutReachingHandler(t *testing.T, decorate func(*http.Request)) (
 func TestAnAbsentPrincipalValidatorRefusesASessionCookie(t *testing.T) {
 	// The sharpest case: an HMAC-valid cookie with no database read behind it.
 	cookie := sessionCookieFor(t, map[string]any{
-		"uid": 7,
+		"uid": "00000000-0000-0000-0000-000000000007",
 		"exp": float64(time.Now().Add(time.Hour).Unix()),
 	})
 
@@ -147,7 +147,7 @@ func TestAnAbsentPrincipalValidatorRefusesAFormSession(t *testing.T) {
 // Without this, "refuse everything" would pass all four tests above.
 func TestEveryPathStillAuthenticatesWhenTheValidatorIsPresent(t *testing.T) {
 	cookie := sessionCookieFor(t, map[string]any{
-		"uid": 7,
+		"uid": "00000000-0000-0000-0000-000000000007",
 		"exp": float64(time.Now().Add(time.Hour).Unix()),
 	})
 

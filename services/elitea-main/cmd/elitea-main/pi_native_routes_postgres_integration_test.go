@@ -332,8 +332,8 @@ SELECT '00000000-0000-0000-0000-000000000903', id FROM public.auth_core__role WH
 	f.revoked = f.issue(t, objectids.UserIDFromTestNumber(901), time.Hour, true)
 	f.outsider = f.issue(t, objectids.UserIDFromTestNumber(902), time.Hour, false)
 	f.adminDevice = f.issue(t, objectids.UserIDFromTestNumber(903), time.Hour, false)
-	f.cookie = signedSessionCookie(t, apiGroupTestSecret, "901", time.Now().Add(time.Hour))
-	f.adminCookie = signedSessionCookie(t, apiGroupTestSecret, "903", time.Now().Add(time.Hour))
+	f.cookie = signedSessionCookie(t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000901", time.Now().Add(time.Hour))
+	f.adminCookie = signedSessionCookie(t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000903", time.Now().Add(time.Hour))
 	f.router = piRouter(t, pool)
 	return f
 }

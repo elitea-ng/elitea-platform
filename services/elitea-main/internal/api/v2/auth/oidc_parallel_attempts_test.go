@@ -257,7 +257,9 @@ func completedSignIn(t *testing.T, target string) repeatFixture {
 	manager, _ := newTestSessions(t)
 	handler.WithSessionManager(manager)
 	handler.provision = provisionAnswer(nil)
-	handler.provision = func(context.Context, string, string) (string, error) { return "7", nil }
+	handler.provision = func(context.Context, string, string) (string, error) {
+		return objectids.UserIDFromTestNumber(7).String(), nil
+	}
 	jar := newJar()
 	attempt := startSignIn(t, handler, jar, target)
 	first := finishSignIn(t, provider, handler, jar, attempt)

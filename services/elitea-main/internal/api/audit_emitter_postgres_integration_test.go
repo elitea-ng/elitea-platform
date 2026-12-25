@@ -233,7 +233,7 @@ JOIN public.auth_core__user u ON u.id = e.user_guid WHERE e.id = $1`, row.ID).Sc
 
 	// The entity column is what the annotation is FOR: the trail must say which
 	// account was suspended, and the endpoint above does not project entity_id.
-	assertEntity(t, pool, row.ID, "user", 1)
+	assertEntity(t, pool, row.ID, "user", objectids.UserIDFromTestNumber(1).String())
 }
 
 // A refused administrative request is recorded too — with is_error and the
@@ -332,15 +332,15 @@ func TestContentTrafficWritesNoAuditRows(t *testing.T) {
 	}
 }
 
-func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string, wantID int64) {
+func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType, wantID string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 
 	var entityType *string
-	var entityID *int64
+	var entityID *string
 	if err := pool.QueryRow(ctx,
-		`SELECT entity_type, entity_id FROM centry.audit_events WHERE id = $1`, rowID,
+		`SELECT entity_type, entity_guid::text FROM centry.audit_events WHERE id = $1`, rowID,
 	).Scan(&entityType, &entityID); err != nil {
 		t.Fatalf("read the audit row's entity columns: %v", err)
 	}
@@ -348,7 +348,7 @@ func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string
 		t.Errorf("entity_type = %v, want %q", entityType, wantType)
 	}
 	if entityID == nil || *entityID != wantID {
-		t.Errorf("entity_id = %v, want %d", entityID, wantID)
+		t.Errorf("entity_guid = %v, want %s", entityID, wantID)
 	}
 }
 

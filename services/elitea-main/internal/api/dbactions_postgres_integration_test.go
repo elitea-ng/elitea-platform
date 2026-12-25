@@ -128,7 +128,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		return recorder.Code, recorder.Body.String()
 	}
 
-	status, response := serve("token-17301", http.MethodPost, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
+	status, response := serve("token-00000000-0000-0000-0000-000000017301", http.MethodPost, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
 	if status != http.StatusCreated {
 		t.Fatalf("admin create answered %d: %s", status, response)
 	}
@@ -213,18 +213,18 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}
 
 	// Foreign admin's own project: cross-project rule id answers identical 404 to missing id.
-	if status, response := serve("token-17304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
+	if status, response := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
 		strings.Contains(response, "db_matrix_") {
 		t.Fatalf("foreign admin rule names answered %d: %s", status, response)
 	}
 	crossProject := fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
-	statusCross, responseCross := serve("token-17304", http.MethodGet, crossProject, "")
-	statusMissing, responseMissing := serve("token-17304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
+	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, crossProject, "")
+	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {
 		t.Fatalf("cross-project rule id answered %d %s; missing %d %s", statusCross, responseCross, statusMissing, responseMissing)
 	}
-	putCrossStatus, putCrossBody := serve("token-17304", http.MethodPut, crossProject, body(revision()))
-	putMissingStatus, putMissingBody := serve("token-17304", http.MethodPut, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", body(revision()))
+	putCrossStatus, putCrossBody := serve("token-00000000-0000-0000-0000-000000017304", http.MethodPut, crossProject, body(revision()))
+	putMissingStatus, putMissingBody := serve("token-00000000-0000-0000-0000-000000017304", http.MethodPut, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", body(revision()))
 	if putCrossStatus != http.StatusNotFound || putCrossStatus != putMissingStatus || putCrossBody != putMissingBody {
 		t.Fatalf("cross-project update answered %d %s; missing %d %s", putCrossStatus, putCrossBody, putMissingStatus, putMissingBody)
 	}

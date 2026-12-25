@@ -229,7 +229,7 @@ func runSAMLACS(t *testing.T, call samlCall) (*httptest.ResponseRecorder, []acce
 		if call.provisioned != nil {
 			return "", call.provisioned
 		}
-		return "7", nil
+		return objectids.UserIDFromTestNumber(7).String(), nil
 	}
 	loginQuery := call.loginQuery
 	if loginQuery == "" {

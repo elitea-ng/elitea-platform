@@ -112,7 +112,7 @@ VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-0000000
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
 	suspend := func() *http.Request {
-		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/2",
+		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000002",
 			strings.NewReader(`{"suspended":true}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
@@ -213,7 +213,7 @@ INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+	refusedRequest := httptest.NewRequest(http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`))
 	refusedRequest.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()

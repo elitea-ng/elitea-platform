@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -275,10 +274,10 @@ func TestParseSealedExpiry(t *testing.T) {
 
 // seedBreakGlassPerson creates an active account and answers its id and
 // e-mail address.
-func seedBreakGlassPerson(t *testing.T, pool *pgxpool.Pool) (int64, string) {
+func seedBreakGlassPerson(t *testing.T, pool *pgxpool.Pool) (objectids.UserID, string) {
 	t.Helper()
 	email := "sealed-" + uuid.NewString() + "@autotest.local"
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Sealed test') RETURNING id`,
 		email).Scan(&id); err != nil {
 		t.Fatalf("seed a person: %v", err)
@@ -322,7 +321,7 @@ func issueThroughCommand(t *testing.T, pool *pgxpool.Pool, dsn string, args ...s
 func TestBreakGlassIssuePrintsTheSecretOnlyOnStdout(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10), "--label", "envelope A")
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String(), "--label", "envelope A")
 	if issued.credential == "" || strings.Count(issued.run.stdout, issued.verifier) != 1 {
 		t.Fatalf("stdout does not show the credential exactly once:\n%s", issued.run.stdout)
 	}
@@ -409,7 +408,7 @@ WHERE event -> 'data' ->> 'action' = 'admin.elevation.credential_issued'
 func TestBreakGlassIssueSplitPrintsTwoHalves(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10), "--split")
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String(), "--split")
 	if issued.credential != "" {
 		t.Fatalf("a split issue printed the whole credential:\n%s", issued.run.stdout)
 	}
@@ -435,7 +434,7 @@ func TestBreakGlassIssueSplitPrintsTwoHalves(t *testing.T) {
 func TestBreakGlassIssueExpiry(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	person, _ := seedBreakGlassPerson(t, pool)
-	user := strconv.FormatInt(person, 10)
+	user := person.String()
 	plain := issueThroughCommand(t, pool, dsn, "--user", user)
 	if got := plain.stored.ExpiresAt.Sub(plain.stored.IssuedAt); got != 365*24*time.Hour {
 		t.Fatalf("the default lifetime is %s, want 365 days", got)
@@ -459,7 +458,7 @@ func TestBreakGlassIssueAndRevokeRefusals(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE public.auth_core__user SET suspended = true WHERE id = $1`, suspended); err != nil {
 		t.Fatal(err)
 	}
-	for _, user := range []string{strconv.FormatInt(suspended, 10), "nobody@autotest.local"} {
+	for _, user := range []string{suspended.String(), "nobody@autotest.local"} {
 		run := runBreakGlassAgainst(t, dsn, "issue", "--user", user)
 		if run.code == breakGlassExitOK || credentialLine.MatchString(run.stdout) {
 			t.Fatalf("issue for %s: exit %d\n%s", user, run.code, run.stdout)
@@ -469,7 +468,7 @@ func TestBreakGlassIssueAndRevokeRefusals(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM elitea_auth.sealed_credentials`).Scan(&stored); err != nil || stored != 0 {
 		t.Fatalf("refused issues stored %d credentials (%v)", stored, err)
 	}
-	issued := issueThroughCommand(t, pool, dsn, "--user", strconv.FormatInt(person, 10))
+	issued := issueThroughCommand(t, pool, dsn, "--user", person.String())
 	id := issued.stored.ID.String()
 
 	refused := runBreakGlassAgainst(t, dsn, "revoke", id, uuid.NewString())

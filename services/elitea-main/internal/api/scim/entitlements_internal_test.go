@@ -176,8 +176,8 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 	require.Equal(t, "00000000-0000-0000-0000-000000000101", user["id"])
 	require.Equal(t, []any{schemaUser, schemaEntitlementUser}, user["schemas"])
 	require.Equal(t, []any{
-		map[string]any{"value": "platform-role-5", "display": "Platform (administration) / admin", "type": "direct",
-			"$ref": "/api/v2/scim/v2/entitlements/Groups/platform-role-5"},
+		map[string]any{"value": "platform-role-00000000-0000-0000-0000-000000000005", "display": "Platform (administration) / admin", "type": "direct",
+			"$ref": "/api/v2/scim/v2/entitlements/Groups/platform-role-00000000-0000-0000-0000-000000000005"},
 		map[string]any{"value": "project-role-15", "display": "project Alpha / admin", "type": "direct",
 			"$ref": "/api/v2/scim/v2/entitlements/Groups/project-role-15"},
 	}, user["groups"])
