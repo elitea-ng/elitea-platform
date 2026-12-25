@@ -30,8 +30,15 @@ func unattendedGrantPolicy(
 	settings := platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.UnattendedSettings, error) {
 		return platformconfig.LoadUnattendedSettings(ctx, pool)
 	}, 0)
+	// The two readers of the grant of an inbound webhook (ADR-0069 decision
+	// 14): its own platform switch, and the content controls that decide
+	// whether a tool is a conditional candidate.
+	controls := platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ContentControlsSettings, error) {
+		return platformconfig.LoadContentControlsSettings(ctx, pool)
+	}, 0)
 	return &agentexecutionapp.UnattendedGrantPolicy{
 		Settings: settings, Approval: approval, RunCaps: runCaps, Tiers: tiers,
+		Controls: controls, WebhookGrants: platformconfig.WebhookGrantSettingsSource{Pool: pool},
 	}
 }
 

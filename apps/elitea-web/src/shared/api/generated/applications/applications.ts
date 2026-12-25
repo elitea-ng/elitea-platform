@@ -122,6 +122,7 @@ import type {
   ConversationRunList,
   CopyAgentMemory200,
   CopyAgentMemoryBody,
+  CreateInboundWebhookGrantRequest,
   CreateInboundWebhookRequest,
   CredentialReviewRefusal,
   DecideAgentWorkforceAppealBody,
@@ -191,6 +192,10 @@ import type {
   InboundWebhook,
   InboundWebhookConnectionsRefusal,
   InboundWebhookDeliveryList,
+  InboundWebhookGrant,
+  InboundWebhookGrantCreated,
+  InboundWebhookGrantRefusal,
+  InboundWebhookGrantSettings,
   InboundWebhookList,
   InboundWebhookOwnerChange,
   InboundWebhookOwnerChangeRequest,
@@ -278,6 +283,7 @@ import type {
   PublishSuccessResponse,
   PublishValidationFailedResponse,
   PublishValidationResult,
+  PutInboundWebhookGrantSettingsBody,
   RecommendationsResponse,
   ReleaseGate,
   ReleaseGateList,
@@ -285,6 +291,7 @@ import type {
   ReleaseGateSuite,
   ReleaseGateSuiteList,
   ReleaseGateSuiteRequest,
+  RenewInboundWebhookGrantRequest,
   ResolvedApplicationVersion,
   RotateInboundWebhookRequest,
   RunCapRefusal,
@@ -314,6 +321,7 @@ import type {
   VersionRevisionList,
   VersionValidatorResponse,
   VersionWriteRequest,
+  WithdrawAllInboundWebhookGrants200,
 } from "../model";
 
 import { eliteaFetch } from ".././mutator";
@@ -53294,6 +53302,1783 @@ export function useGetInboundWebhookOwnerChange<
   const queryOptions = getGetInboundWebhookOwnerChangeQueryOptions(
     projectId,
     webhookId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createInboundWebhookGrantResponse201 = {
+  data: InboundWebhookGrantCreated;
+  status: 201;
+};
+
+export type createInboundWebhookGrantResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type createInboundWebhookGrantResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createInboundWebhookGrantResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type createInboundWebhookGrantResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type createInboundWebhookGrantResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type createInboundWebhookGrantResponse422 = {
+  data: InboundWebhookGrantRefusal;
+  status: 422;
+};
+
+export type createInboundWebhookGrantResponseSuccess =
+  createInboundWebhookGrantResponse201 & {
+    headers: Headers;
+  };
+export type createInboundWebhookGrantResponseError = (
+  | createInboundWebhookGrantResponse400
+  | createInboundWebhookGrantResponse401
+  | createInboundWebhookGrantResponse403
+  | createInboundWebhookGrantResponse404
+  | createInboundWebhookGrantResponse409
+  | createInboundWebhookGrantResponse422
+) & {
+  headers: Headers;
+};
+
+export type createInboundWebhookGrantResponse =
+  | createInboundWebhookGrantResponseSuccess
+  | createInboundWebhookGrantResponseError;
+
+export const getCreateInboundWebhookGrantUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`;
+};
+
+/**
+ * ADR-0069 decision 14. The owner of an agent webhook names from 1 to 16
+ * tools (write or send tools only) and an end date, and confirms that the
+ * data the agent can read may leave through them. The runs of the webhook
+ * then use those tools without a person to approve each call, for as long
+ * as the grant holds. The server checks, at this call and again before
+ * every run: the platform switch `approvals.webhook_grants` and the switch
+ * of the project, a webhook that signs each request, a released version
+ * (not the draft), the risk tier of the agent, the approval policy, the
+ * categories an administrator withholds, and that every tool of a toolkit
+ * with a list of allowed targets runs against exactly that list. A tool
+ * that asks only after the agent read content from outside cannot be
+ * granted. The grant ends (and the webhook asks again) when the version,
+ * the tools, the owner, the secret or the way the webhook is signed
+ * changes, or when a switch is turned off.
+ *
+ * Making a grant replaces the secret of the webhook at once, with no
+ * overlap, so a request signed under the old secret cannot be sent again.
+ * The new secret is in the answer, shown once. The delivery keys of the
+ * webhook are then kept for as long as the secret lasts. Owner only.
+ * @summary Let the runs of a webhook use named tools without asking
+ */
+export const createInboundWebhookGrant = async (
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createInboundWebhookGrantResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createInboundWebhookGrantResponse>(
+    getCreateInboundWebhookGrantUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(createInboundWebhookGrantRequest),
+    },
+  );
+};
+
+export const getCreateInboundWebhookGrantQueryKey = (
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest?: CreateInboundWebhookGrantRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`,
+    createInboundWebhookGrantRequest,
+  ] as const;
+};
+
+export const getCreateInboundWebhookGrantQueryOptions = <
+  TData = Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateInboundWebhookGrantQueryKey(
+      projectId,
+      webhookId,
+      createInboundWebhookGrantRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createInboundWebhookGrant>>
+  > = ({ signal }) =>
+    createInboundWebhookGrant(
+      projectId,
+      webhookId,
+      createInboundWebhookGrantRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateInboundWebhookGrantQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createInboundWebhookGrant>>
+>;
+export type CreateInboundWebhookGrantQueryError =
+  ErrorResponse | N401Response | InboundWebhookGrantRefusal;
+
+export function useCreateInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof createInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof createInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Let the runs of a webhook use named tools without asking
+ */
+
+export function useCreateInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  createInboundWebhookGrantRequest: CreateInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateInboundWebhookGrantQueryOptions(
+    projectId,
+    webhookId,
+    createInboundWebhookGrantRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getInboundWebhookGrantResponse200 = {
+  data: InboundWebhookGrant;
+  status: 200;
+};
+
+export type getInboundWebhookGrantResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getInboundWebhookGrantResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getInboundWebhookGrantResponseSuccess =
+  getInboundWebhookGrantResponse200 & {
+    headers: Headers;
+  };
+export type getInboundWebhookGrantResponseError = (
+  getInboundWebhookGrantResponse401 | getInboundWebhookGrantResponse404
+) & {
+  headers: Headers;
+};
+
+export type getInboundWebhookGrantResponse =
+  getInboundWebhookGrantResponseSuccess | getInboundWebhookGrantResponseError;
+
+export const getGetInboundWebhookGrantUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`;
+};
+
+/**
+ * ADR-0069 decision 14. The newest grant in any state, so a screen can say
+ * how the last one ended (`state` and `lapse_reason`). The owner and a
+ * holder of `models.applications.webhooks.manage`.
+ * @summary Read the newest grant of a webhook
+ */
+export const getInboundWebhookGrant = async (
+  projectId: string,
+  webhookId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getInboundWebhookGrantResponse> => {
+  return eliteaFetch<getInboundWebhookGrantResponse>(
+    getGetInboundWebhookGrantUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetInboundWebhookGrantQueryKey = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return [
+    `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`,
+  ] as const;
+};
+
+export const getGetInboundWebhookGrantQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetInboundWebhookGrantQueryKey(projectId, webhookId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInboundWebhookGrant>>
+  > = ({ signal }) =>
+    getInboundWebhookGrant(projectId, webhookId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetInboundWebhookGrantQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInboundWebhookGrant>>
+>;
+export type GetInboundWebhookGrantQueryError = N401Response | ErrorResponse;
+
+export function useGetInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the newest grant of a webhook
+ */
+
+export function useGetInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetInboundWebhookGrantQueryOptions(
+    projectId,
+    webhookId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type withdrawInboundWebhookGrantResponse200 = {
+  data: InboundWebhookGrant;
+  status: 200;
+};
+
+export type withdrawInboundWebhookGrantResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type withdrawInboundWebhookGrantResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type withdrawInboundWebhookGrantResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type withdrawInboundWebhookGrantResponseSuccess =
+  withdrawInboundWebhookGrantResponse200 & {
+    headers: Headers;
+  };
+export type withdrawInboundWebhookGrantResponseError = (
+  | withdrawInboundWebhookGrantResponse401
+  | withdrawInboundWebhookGrantResponse403
+  | withdrawInboundWebhookGrantResponse404
+) & {
+  headers: Headers;
+};
+
+export type withdrawInboundWebhookGrantResponse =
+  | withdrawInboundWebhookGrantResponseSuccess
+  | withdrawInboundWebhookGrantResponseError;
+
+export const getWithdrawInboundWebhookGrantUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`;
+};
+
+/**
+ * ADR-0069 decision 14. Ends the grant at once. The runs of the webhook
+ * ask for approval from the next call, and a run that started under the
+ * grant is stopped. The owner, or a holder of
+ * `models.applications.webhooks.manage`.
+ * @summary Withdraw the grant of a webhook
+ */
+export const withdrawInboundWebhookGrant = async (
+  projectId: string,
+  webhookId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<withdrawInboundWebhookGrantResponse> => {
+  return eliteaFetch<withdrawInboundWebhookGrantResponse>(
+    getWithdrawInboundWebhookGrantUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getWithdrawInboundWebhookGrantQueryKey = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return [
+    "DELETE",
+    `/projects/${projectId}/inbound_webhooks/${webhookId}/grant`,
+  ] as const;
+};
+
+export const getWithdrawInboundWebhookGrantQueryOptions = <
+  TData = Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getWithdrawInboundWebhookGrantQueryKey(projectId, webhookId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>
+  > = ({ signal }) =>
+    withdrawInboundWebhookGrant(projectId, webhookId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type WithdrawInboundWebhookGrantQueryResult = NonNullable<
+  Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>
+>;
+export type WithdrawInboundWebhookGrantQueryError =
+  N401Response | ErrorResponse;
+
+export function useWithdrawInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useWithdrawInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useWithdrawInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Withdraw the grant of a webhook
+ */
+
+export function useWithdrawInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  webhookId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getWithdrawInboundWebhookGrantQueryOptions(
+    projectId,
+    webhookId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type renewInboundWebhookGrantResponse200 = {
+  data: InboundWebhookGrant;
+  status: 200;
+};
+
+export type renewInboundWebhookGrantResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type renewInboundWebhookGrantResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type renewInboundWebhookGrantResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type renewInboundWebhookGrantResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type renewInboundWebhookGrantResponse422 = {
+  data: InboundWebhookGrantRefusal;
+  status: 422;
+};
+
+export type renewInboundWebhookGrantResponseSuccess =
+  renewInboundWebhookGrantResponse200 & {
+    headers: Headers;
+  };
+export type renewInboundWebhookGrantResponseError = (
+  | renewInboundWebhookGrantResponse400
+  | renewInboundWebhookGrantResponse401
+  | renewInboundWebhookGrantResponse403
+  | renewInboundWebhookGrantResponse404
+  | renewInboundWebhookGrantResponse422
+) & {
+  headers: Headers;
+};
+
+export type renewInboundWebhookGrantResponse =
+  | renewInboundWebhookGrantResponseSuccess
+  | renewInboundWebhookGrantResponseError;
+
+export const getRenewInboundWebhookGrantUrl = (
+  projectId: string,
+  webhookId: string,
+) => {
+  return `/projects/${projectId}/inbound_webhooks/${webhookId}/grant:renew`;
+};
+
+/**
+ * ADR-0069 decision 14. Moves the end date. It widens nothing: the tools,
+ * the version and the limits stay as they were made. The server checks
+ * that everything the grant was made for still holds; if it does not, the
+ * grant ends and the call is refused (422 `no_longer_holds`). Owner only.
+ * @summary Move the end of the grant of a webhook
+ */
+export const renewInboundWebhookGrant = async (
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<renewInboundWebhookGrantResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<renewInboundWebhookGrantResponse>(
+    getRenewInboundWebhookGrantUrl(projectId, webhookId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(renewInboundWebhookGrantRequest),
+    },
+  );
+};
+
+export const getRenewInboundWebhookGrantQueryKey = (
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/inbound_webhooks/${webhookId}/grant:renew`,
+    renewInboundWebhookGrantRequest,
+  ] as const;
+};
+
+export const getRenewInboundWebhookGrantQueryOptions = <
+  TData = Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRenewInboundWebhookGrantQueryKey(
+      projectId,
+      webhookId,
+      renewInboundWebhookGrantRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof renewInboundWebhookGrant>>
+  > = ({ signal }) =>
+    renewInboundWebhookGrant(
+      projectId,
+      webhookId,
+      renewInboundWebhookGrantRequest,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      webhookId !== null &&
+      webhookId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RenewInboundWebhookGrantQueryResult = NonNullable<
+  Awaited<ReturnType<typeof renewInboundWebhookGrant>>
+>;
+export type RenewInboundWebhookGrantQueryError =
+  ErrorResponse | N401Response | InboundWebhookGrantRefusal;
+
+export function useRenewInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest: undefined | RenewInboundWebhookGrantRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof renewInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRenewInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+          TError,
+          Awaited<ReturnType<typeof renewInboundWebhookGrant>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRenewInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Move the end of the grant of a webhook
+ */
+
+export function useRenewInboundWebhookGrant<
+  TData = Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+  TError = ErrorResponse | N401Response | InboundWebhookGrantRefusal,
+>(
+  projectId: string,
+  webhookId: string,
+  renewInboundWebhookGrantRequest?: RenewInboundWebhookGrantRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof renewInboundWebhookGrant>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRenewInboundWebhookGrantQueryOptions(
+    projectId,
+    webhookId,
+    renewInboundWebhookGrantRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type withdrawAllInboundWebhookGrantsResponse200 = {
+  data: WithdrawAllInboundWebhookGrants200;
+  status: 200;
+};
+
+export type withdrawAllInboundWebhookGrantsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type withdrawAllInboundWebhookGrantsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type withdrawAllInboundWebhookGrantsResponseSuccess =
+  withdrawAllInboundWebhookGrantsResponse200 & {
+    headers: Headers;
+  };
+export type withdrawAllInboundWebhookGrantsResponseError = (
+  | withdrawAllInboundWebhookGrantsResponse401
+  | withdrawAllInboundWebhookGrantsResponse403
+) & {
+  headers: Headers;
+};
+
+export type withdrawAllInboundWebhookGrantsResponse =
+  | withdrawAllInboundWebhookGrantsResponseSuccess
+  | withdrawAllInboundWebhookGrantsResponseError;
+
+export const getWithdrawAllInboundWebhookGrantsUrl = (projectId: string) => {
+  return `/projects/${projectId}/webhook_grants:withdraw_all`;
+};
+
+/**
+ * ADR-0069 decision 14. Ends every active grant of the project at once
+ * and stops the runs that started under them. Holders of
+ * `models.applications.webhooks.manage` only.
+ * @summary Withdraw every webhook grant of the project
+ */
+export const withdrawAllInboundWebhookGrants = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<withdrawAllInboundWebhookGrantsResponse> => {
+  return eliteaFetch<withdrawAllInboundWebhookGrantsResponse>(
+    getWithdrawAllInboundWebhookGrantsUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getWithdrawAllInboundWebhookGrantsQueryKey = (
+  projectId: string,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/webhook_grants:withdraw_all`,
+  ] as const;
+};
+
+export const getWithdrawAllInboundWebhookGrantsQueryOptions = <
+  TData = Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getWithdrawAllInboundWebhookGrantsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>
+  > = ({ signal }) =>
+    withdrawAllInboundWebhookGrants(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type WithdrawAllInboundWebhookGrantsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>
+>;
+export type WithdrawAllInboundWebhookGrantsQueryError =
+  N401Response | ErrorResponse;
+
+export function useWithdrawAllInboundWebhookGrants<
+  TData = Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+          TError,
+          Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useWithdrawAllInboundWebhookGrants<
+  TData = Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+          TError,
+          Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useWithdrawAllInboundWebhookGrants<
+  TData = Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Withdraw every webhook grant of the project
+ */
+
+export function useWithdrawAllInboundWebhookGrants<
+  TData = Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof withdrawAllInboundWebhookGrants>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getWithdrawAllInboundWebhookGrantsQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getInboundWebhookGrantSettingsResponse200 = {
+  data: InboundWebhookGrantSettings;
+  status: 200;
+};
+
+export type getInboundWebhookGrantSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getInboundWebhookGrantSettingsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getInboundWebhookGrantSettingsResponseSuccess =
+  getInboundWebhookGrantSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getInboundWebhookGrantSettingsResponseError = (
+  | getInboundWebhookGrantSettingsResponse401
+  | getInboundWebhookGrantSettingsResponse403
+) & {
+  headers: Headers;
+};
+
+export type getInboundWebhookGrantSettingsResponse =
+  | getInboundWebhookGrantSettingsResponseSuccess
+  | getInboundWebhookGrantSettingsResponseError;
+
+export const getGetInboundWebhookGrantSettingsUrl = (projectId: string) => {
+  return `/projects/${projectId}/webhook_grant_settings`;
+};
+
+/**
+ * ADR-0069 decision 14. The platform switch, the switch of this project
+ * and the largest limits a grant may have. Holders of
+ * `models.applications.webhooks.manage` only.
+ * @summary Read the switches of the webhook grants
+ */
+export const getInboundWebhookGrantSettings = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getInboundWebhookGrantSettingsResponse> => {
+  return eliteaFetch<getInboundWebhookGrantSettingsResponse>(
+    getGetInboundWebhookGrantSettingsUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetInboundWebhookGrantSettingsQueryKey = (
+  projectId: string,
+) => {
+  return [`/projects/${projectId}/webhook_grant_settings`] as const;
+};
+
+export const getGetInboundWebhookGrantSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetInboundWebhookGrantSettingsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>
+  > = ({ signal }) =>
+    getInboundWebhookGrantSettings(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetInboundWebhookGrantSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>
+>;
+export type GetInboundWebhookGrantSettingsQueryError =
+  N401Response | ErrorResponse;
+
+export function useGetInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the switches of the webhook grants
+ */
+
+export function useGetInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+  TError = N401Response | ErrorResponse,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetInboundWebhookGrantSettingsQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type putInboundWebhookGrantSettingsResponse200 = {
+  data: InboundWebhookGrantSettings;
+  status: 200;
+};
+
+export type putInboundWebhookGrantSettingsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type putInboundWebhookGrantSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type putInboundWebhookGrantSettingsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type putInboundWebhookGrantSettingsResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type putInboundWebhookGrantSettingsResponseSuccess =
+  putInboundWebhookGrantSettingsResponse200 & {
+    headers: Headers;
+  };
+export type putInboundWebhookGrantSettingsResponseError = (
+  | putInboundWebhookGrantSettingsResponse400
+  | putInboundWebhookGrantSettingsResponse401
+  | putInboundWebhookGrantSettingsResponse403
+  | putInboundWebhookGrantSettingsResponse409
+) & {
+  headers: Headers;
+};
+
+export type putInboundWebhookGrantSettingsResponse =
+  | putInboundWebhookGrantSettingsResponseSuccess
+  | putInboundWebhookGrantSettingsResponseError;
+
+export const getPutInboundWebhookGrantSettingsUrl = (projectId: string) => {
+  return `/projects/${projectId}/webhook_grant_settings`;
+};
+
+/**
+ * ADR-0069 decision 14. Turning the switch off ends every active grant of
+ * the project at once and stops the runs that started under them. Turning
+ * it on needs the platform switch to allow it (409 `webhook_grant_forbidden`
+ * otherwise). Holders of `models.applications.webhooks.manage` only.
+ * @summary Turn the webhook grants of the project on or off
+ */
+export const putInboundWebhookGrantSettings = async (
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<putInboundWebhookGrantSettingsResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<putInboundWebhookGrantSettingsResponse>(
+    getPutInboundWebhookGrantSettingsUrl(projectId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(putInboundWebhookGrantSettingsBody),
+    },
+  );
+};
+
+export const getPutInboundWebhookGrantSettingsQueryKey = (
+  projectId: string,
+  putInboundWebhookGrantSettingsBody?: PutInboundWebhookGrantSettingsBody,
+) => {
+  return [
+    "PUT",
+    `/projects/${projectId}/webhook_grant_settings`,
+    putInboundWebhookGrantSettingsBody,
+  ] as const;
+};
+
+export const getPutInboundWebhookGrantSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPutInboundWebhookGrantSettingsQueryKey(
+      projectId,
+      putInboundWebhookGrantSettingsBody,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>
+  > = ({ signal }) =>
+    putInboundWebhookGrantSettings(
+      projectId,
+      putInboundWebhookGrantSettingsBody,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PutInboundWebhookGrantSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>
+>;
+export type PutInboundWebhookGrantSettingsQueryError =
+  ErrorResponse | N401Response;
+
+export function usePutInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+          TError,
+          Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePutInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Turn the webhook grants of the project on or off
+ */
+
+export function usePutInboundWebhookGrantSettings<
+  TData = Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  putInboundWebhookGrantSettingsBody: PutInboundWebhookGrantSettingsBody,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof putInboundWebhookGrantSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPutInboundWebhookGrantSettingsQueryOptions(
+    projectId,
+    putInboundWebhookGrantSettingsBody,
     options,
   );
 

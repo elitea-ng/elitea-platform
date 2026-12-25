@@ -7243,6 +7243,25 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/projects/{projectID}/inbound_webhooks/{id}:cancel_owner_change", pipelineTriggers.CancelWebhookOwnerChange)
 				r.With(requirePipelineRead).
 					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/owner_change", pipelineTriggers.GetWebhookOwnerChange)
+				// The grant of "run without asking" (webhook_grant_routes.go). The
+				// handlers check who the caller is: the owner makes and renews,
+				// the owner or a holder of the manage permission withdraws, and
+				// only a holder of the manage permission reads or saves the
+				// switches and withdraws every grant of the project.
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.CreateWebhookGrant)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.GetWebhookGrant)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{webhookID}/grant:renew", pipelineTriggers.RenewWebhookGrant)
+				r.With(requirePipelineRead).
+					Delete("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.WithdrawWebhookGrant)
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/webhook_grants:withdraw_all", pipelineTriggers.WithdrawAllWebhookGrants)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/webhook_grant_settings", pipelineTriggers.GetWebhookGrantSettings)
+				r.With(requirePipelineRead).
+					Put("/projects/{projectID}/webhook_grant_settings", pipelineTriggers.PutWebhookGrantSettings)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)

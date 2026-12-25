@@ -70,6 +70,10 @@ const (
 	WebhookGrantLapseProjectOff     = "project_switch_off"
 	WebhookGrantLapseAgentSuspended = "agent_suspended"
 	WebhookGrantLapseMandateEnded   = "mandate_ended"
+	// WebhookGrantLapsePolicyChanged: a rule of the platform now keeps the
+	// tool from running without a person (the tier, the approval policy, a
+	// withheld category, or the "read untrusted, then act" rule).
+	WebhookGrantLapsePolicyChanged = "policy_changed"
 )
 
 var webhookGrantLapseReasons = map[string]bool{
@@ -77,7 +81,7 @@ var webhookGrantLapseReasons = map[string]bool{
 	WebhookGrantLapseToolsChanged: true, WebhookGrantLapseSuspended: true, WebhookGrantLapseRevoked: true,
 	WebhookGrantLapseSecretChanged: true, WebhookGrantLapseAuthMode: true, WebhookGrantLapseExpired: true,
 	WebhookGrantLapsePlatformOff: true, WebhookGrantLapseProjectOff: true, WebhookGrantLapseAgentSuspended: true,
-	WebhookGrantLapseMandateEnded: true,
+	WebhookGrantLapseMandateEnded: true, WebhookGrantLapsePolicyChanged: true,
 }
 
 // KnownWebhookGrantLapseReason reports whether reason is one the store writes.
@@ -117,17 +121,19 @@ type WebhookGrant struct {
 	Tools         []WebhookGrantTool
 	ToolSetDigest string
 	// Confirmations is what the owner confirmed, as the screen asked it.
-	Confirmations  map[string]any
-	State          string
-	LapseReason    string
-	ExpiresAt      time.Time
-	MaxRunsPerHour int
-	MaxUsesPerDay  int
-	MaxSpendPerDay float64
-	CreatedAt      time.Time
-	RenewedAt      *time.Time
-	EndedAt        *time.Time
-	EndedBy        *objectids.UserID
+	Confirmations map[string]any
+	State         string
+	LapseReason   string
+	ExpiresAt     time.Time
+	// SecretRotatedAt is the rotated_at of the secret the grant was made under.
+	SecretRotatedAt time.Time
+	MaxRunsPerHour  int
+	MaxUsesPerDay   int
+	MaxSpendPerDay  float64
+	CreatedAt       time.Time
+	RenewedAt       *time.Time
+	EndedAt         *time.Time
+	EndedBy         *objectids.UserID
 }
 
 // Active reports whether the grant is active and not past its end.
@@ -156,6 +162,8 @@ type NewWebhookGrant struct {
 	ToolSetDigest string
 	Confirmations map[string]any
 	ExpiresAt     time.Time
+	// SecretRotatedAt is the rotated_at of the secret the grant is made under.
+	SecretRotatedAt time.Time
 	// The limits; zero takes the platform maximum. A value above it is refused.
 	MaxRunsPerHour int
 	MaxUsesPerDay  int
@@ -202,14 +210,14 @@ func (s *WebhookGrantStore) PlatformSettings(ctx context.Context) (platformconfi
 }
 
 const webhookGrantColumns = `id, binding_id, version_id, owner_id, created_by, tools, tool_set_digest, confirmations,
-	state, COALESCE(lapse_reason, ''), expires_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day::float8,
+	state, COALESCE(lapse_reason, ''), expires_at, secret_rotated_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day::float8,
 	created_at, renewed_at, ended_at, ended_by`
 
 func scanWebhookGrant(row pgx.Row) (WebhookGrant, error) {
 	var grant WebhookGrant
 	var tools, confirmations []byte
 	if err := row.Scan(&grant.ID, &grant.WebhookID, &grant.VersionID, &grant.OwnerID, &grant.CreatedBy, &tools,
-		&grant.ToolSetDigest, &confirmations, &grant.State, &grant.LapseReason, &grant.ExpiresAt,
+		&grant.ToolSetDigest, &confirmations, &grant.State, &grant.LapseReason, &grant.ExpiresAt, &grant.SecretRotatedAt,
 		&grant.MaxRunsPerHour, &grant.MaxUsesPerDay, &grant.MaxSpendPerDay, &grant.CreatedAt, &grant.RenewedAt,
 		&grant.EndedAt, &grant.EndedBy); err != nil {
 		return WebhookGrant{}, err
@@ -278,11 +286,11 @@ func (s *WebhookGrantStore) Create(ctx context.Context, in NewWebhookGrant) (Web
 		grant, insertErr = scanWebhookGrant(tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.inbound_webhook_grants
 	(id, binding_kind, binding_id, version_id, owner_id, created_by, tools, tool_set_digest, confirmations,
-	 expires_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day)
-VALUES ($1, 'webhook', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9, $10, $11, $12)
+	 expires_at, secret_rotated_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day)
+VALUES ($1, 'webhook', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9, $10, $11, $12, $13)
 RETURNING %s`, schema, webhookGrantColumns),
 			uuid.New(), in.WebhookID, in.VersionID, in.OwnerID, in.CreatedBy, string(tools), in.ToolSetDigest,
-			string(confirmations), in.ExpiresAt, in.MaxRunsPerHour, in.MaxUsesPerDay, in.MaxSpendPerDay))
+			string(confirmations), in.ExpiresAt, in.SecretRotatedAt, in.MaxRunsPerHour, in.MaxUsesPerDay, in.MaxSpendPerDay))
 		return insertErr
 	})
 	var pgErr *pgconn.PgError
@@ -328,6 +336,9 @@ func validateNewWebhookGrant(in *NewWebhookGrant, settings platformconfig.Webhoo
 		}
 		seen[key] = true
 	}
+	if in.SecretRotatedAt.IsZero() {
+		return invalid("the time the secret was made is required")
+	}
 	if in.ToolSetDigest == "" {
 		return invalid("the digest of the tool set is required")
 	}
@@ -365,6 +376,40 @@ func (s *WebhookGrantStore) Active(
 	grant, err := scanWebhookGrant(s.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.inbound_webhook_grants
  WHERE binding_kind = 'webhook' AND binding_id = $1 AND state = 'active'`, webhookGrantColumns, schema), webhookID))
+	if errors.Is(err, pgx.ErrNoRows) || grantTableAbsent(err) {
+		return WebhookGrant{}, ErrWebhookGrantNotFound
+	}
+	return grant, err
+}
+
+// Renew moves the end of the active grant to expiresAt. It does NOT widen the
+// grant: tools, version, digest and limits stay as they were made, and the
+// caller has checked that the world still matches them. The new end must be in
+// the future and within the platform maximum from now.
+func (s *WebhookGrantStore) Renew(
+	ctx context.Context, projectID objectids.ProjectID, webhookID uuid.UUID, expiresAt time.Time,
+) (WebhookGrant, error) {
+	settings, err := s.PlatformSettings(ctx)
+	if err != nil {
+		return WebhookGrant{}, fmt.Errorf("repos: read the webhook grant settings: %w", err)
+	}
+	if !settings.Allowed {
+		return WebhookGrant{}, ErrWebhookGrantsForbidden
+	}
+	now := s.now()
+	if !expiresAt.After(now) || expiresAt.After(now.Add(time.Duration(settings.MaxDays)*24*time.Hour+time.Minute)) {
+		return WebhookGrant{}, fmt.Errorf("%w: the grant must end in the future and within %d days",
+			ErrWebhookGrantInvalid, settings.MaxDays)
+	}
+	schema, err := currentProjectSchema(projectID)
+	if err != nil {
+		return WebhookGrant{}, err
+	}
+	grant, err := scanWebhookGrant(s.pool.QueryRow(ctx, fmt.Sprintf(`
+UPDATE %s.inbound_webhook_grants
+   SET expires_at = $2, renewed_at = now()
+ WHERE binding_kind = 'webhook' AND binding_id = $1 AND state = 'active'
+RETURNING %s`, schema, webhookGrantColumns), webhookID, expiresAt))
 	if errors.Is(err, pgx.ErrNoRows) || grantTableAbsent(err) {
 		return WebhookGrant{}, ErrWebhookGrantNotFound
 	}
