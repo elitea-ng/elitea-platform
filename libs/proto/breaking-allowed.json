@@ -460,6 +460,11 @@
       "path": "elitea/runtime/v1/agent.proto",
       "type": "FIELD_NO_DELETE",
       "message": "Previously present field \"1\" with name \"participant_id\" on message \"AgentFloorPeerV1\" was deleted."
+    },
+    {
+      "path": "elitea/runtime/v1/command.proto",
+      "type": "FIELD_NO_DELETE",
+      "message": "Previously present field \"4\" with name \"grant_id\" on message \"WorkerDelegationGrantV1\" was deleted."
     }
   ]
 }
