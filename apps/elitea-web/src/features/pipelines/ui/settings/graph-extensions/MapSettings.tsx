@@ -13,6 +13,7 @@ import type { ExtensionSettingsProps } from '../../../lib/graphExtensions.types'
 import { ExtensionChoice, ExtensionField } from './ExtensionFields';
 import { MapWorkerInputs } from './MapWorkerInputs';
 import { StateChannelSelect } from './StateChannelSelect';
+import { extensionValueLabel } from './valueLabels';
 
 /** A declared, non-null key: a YAML null is absent, as the Worker reads it. */
 function present(node: Readonly<Record<string, unknown>>, field: string): boolean {
@@ -28,7 +29,7 @@ function onErrorOf(node: Readonly<Record<string, unknown>>): string {
   return present(node, 'reduction') ? 'stop' : 'continue';
 }
 const policyOption = (value: string): { value: string; label: string } => ({
-  value, label: t(`pipelines.graphExtensions.values.${value}`, value),
+  value, label: extensionValueLabel(value),
 });
 
 function MapBasicFields({
@@ -58,7 +59,7 @@ function MapBasicFields({
 }): ReactNode {
   return <>
     <Typography variant="bodySmall">{t('pipelines.graphExtensions.mapDescription', 'Run the same owned worker once per frozen list item. Preserve input order and original item identity.')}</Typography>
-    <ExtensionChoice label={t('pipelines.graphExtensions.worker', 'Owned worker')} value={worker} disabled={disabled}
+    <ExtensionChoice names label={t('pipelines.graphExtensions.worker', 'Owned worker')} value={worker} disabled={disabled}
       choices={['', ...workers.map((entry) => entry.id)]} change={(value) => change('worker', value)}
       help={t('pipelines.graphExtensions.workerHelp', 'The worker must have no transition, parent route, or static pause. It can be a State Modifier, an LLM node, a Code node, or a saved agent or pipeline.')} />
     <StateChannelSelect label={t('pipelines.graphExtensions.source', 'Source state variable')} value={source} types={['list']}
@@ -71,7 +72,7 @@ function MapBasicFields({
       help={t('pipelines.graphExtensions.indexHelp', 'The runtime supplies the original integer index. Do not declare this channel in parent State.')} />
     <MapWorkerInputs owner={node} disabled={disabled} />
     {selectedOutputs.map((key, index) => <Stack key={index} spacing={1}>
-      <ExtensionChoice label={t('pipelines.graphExtensions.workerOutput', 'Worker output {{index}}', { index: index + 1 })} value={key}
+      <ExtensionChoice names label={t('pipelines.graphExtensions.workerOutput', 'Worker output {{index}}', { index: index + 1 })} value={key}
         disabled={disabled} choices={['', ...extensionStrings(workerNode?.output)]}
         change={(value) => change('outputs', rawOutputs.map((entry, ordinal) => ordinal === index ? value : entry))} />
       <BaseBtn variant="text" size="small" className="nodrag nopan nowheel" disabled={disabled} onClick={() => change('outputs', rawOutputs.filter((_, ordinal) => ordinal !== index))}>

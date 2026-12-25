@@ -4,6 +4,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 import { t } from '@/shared/i18n';
 import { InputBase } from '@/shared/ui/InputBase';
 import { SingleSelect, type SingleSelectOption } from '@/shared/ui/SingleSelect';
+import { extensionValueLabel } from './valueLabels';
 
 export interface ExtensionFieldProps {
   readonly label: string;
@@ -22,17 +23,19 @@ export function ExtensionField({ label, value, disabled, change, help, number, m
 export interface ExtensionChoiceProps extends Omit<ExtensionFieldProps, 'number' | 'multiline'> {
   readonly choices: readonly string[];
   readonly emptyLabel?: string;
+  /** The choices are names a person gave (node ids, state variables): shown as they are. */
+  readonly names?: boolean;
 }
-function choiceOption(choice: string, emptyLabel: string): SingleSelectOption {
+function choiceOption(choice: string, emptyLabel: string, names: boolean): SingleSelectOption {
   if (choice === '') return { value: '', label: emptyLabel };
-  return { value: choice, label: t(`pipelines.graphExtensions.values.${choice}`, choice) };
+  return { value: choice, label: names ? choice : extensionValueLabel(choice) };
 }
-export function ExtensionChoice({ label, value, disabled, change, help, choices, emptyLabel }: ExtensionChoiceProps): ReactNode {
+export function ExtensionChoice({ label, value, disabled, change, help, choices, emptyLabel, names = false }: ExtensionChoiceProps): ReactNode {
   const stringValue = String(value);
   const resolvedEmptyLabel = emptyLabel ?? t('shared.ui.singleSelect.placeholder', 'None');
   const options: SingleSelectOption[] = [
     ...(!choices.includes(stringValue) && stringValue !== '' ? [{ value: stringValue, label: stringValue }] : []),
-    ...choices.map((choice) => choiceOption(choice, resolvedEmptyLabel)),
+    ...choices.map((choice) => choiceOption(choice, resolvedEmptyLabel, names)),
   ];
   return <Box className="nodrag nopan nowheel">
     <SingleSelect label={label} value={stringValue} disabled={disabled} options={options} onChange={change} />
