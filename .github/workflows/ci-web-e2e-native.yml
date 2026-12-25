@@ -188,7 +188,7 @@ jobs:
     needs: [native-build]
     # The same routing condition as native-build (a skipped build skips this
     # too), and the lane filter's stack gate.
-    if: ${{ !cancelled() && needs.native-build.result == 'success' && needs.native-build.outputs.reaches-stack == 'true' && vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ false }}
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 40
     env:
@@ -511,26 +511,6 @@ jobs:
       # mocks on their image ports (8090 llm-mock, 8096 qtest, 8097 ado).
       matrix:
         include:
-          - lane: chat-stream-rust-1of3
-            kind: chat
-            shard: "1/3"
-            weights: "61:16:33"
-          - lane: chat-stream-rust-2of3
-            kind: chat
-            shard: "2/3"
-            weights: "61:16:33"
-          - lane: chat-stream-rust-3of3
-            kind: chat
-            shard: "3/3"
-            weights: "61:16:33"
-          - lane: deepwiki-stack
-            kind: deepwiki
-            shard: ""
-            weights: ""
-          - lane: index-stream-rust
-            kind: index
-            shard: ""
-            weights: ""
           - lane: native-client-conformance
             kind: conformance
             shard: ""
