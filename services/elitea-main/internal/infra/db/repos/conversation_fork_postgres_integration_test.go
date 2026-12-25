@@ -355,7 +355,7 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 		t.Fatalf("whole fork transcript %q", got)
 	}
 	ff, _ := row["forked_from"].(map[string]any)
-	if _, present := ff["message_id"]; present || ff["conversation_uuid"] != f.sourceUUID {
+	if _, present := ff["message_id"]; present || ff["conversation_id"] != f.sourceUUID {
 		t.Fatalf("forked_from = %v", ff)
 	}
 	// The stale pause key of q2 is not copied; its other content is.
@@ -522,7 +522,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 	}
 	_, detail, _ := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
-	if _, named := ff["name"]; named || ff["conversation_uuid"] != f.sourceUUID {
+	if _, named := ff["name"]; named || ff["conversation_id"] != f.sourceUUID {
 		t.Fatalf("forked_from after the source delete = %v", ff)
 	}
 }

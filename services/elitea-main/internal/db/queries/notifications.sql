@@ -34,8 +34,6 @@ WHERE user_id = sqlc.arg(user_id)
 ORDER BY
   CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'asc' THEN seq END ASC,
   CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'desc' THEN seq END DESC,
-  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'asc' THEN id END ASC,
-  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'desc' THEN id END DESC,
   CASE WHEN sqlc.arg(sort_by)::text = 'is_seen' AND sqlc.arg(sort_order)::text = 'asc' THEN is_seen END ASC,
   CASE WHEN sqlc.arg(sort_by)::text = 'is_seen' AND sqlc.arg(sort_order)::text = 'desc' THEN is_seen END DESC,
   CASE WHEN sqlc.arg(sort_by)::text = 'project_id' AND sqlc.arg(sort_order)::text = 'asc' THEN project_id END ASC,

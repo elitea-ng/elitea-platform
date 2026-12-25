@@ -18,6 +18,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
@@ -61,7 +62,7 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCanvas: %v", err)
 	}
-	canvasUUID, _ := canvas["id"].(string)
+	canvasUUID := fmt.Sprint(canvas["id"])
 	const edited = "What the user wrote by hand."
 	if err := conversationsRepo.UpdateCanvas(ctx, "00000000-0000-0000-0000-000000000001", canvasUUID, map[string]any{"canvas_content": edited}); err != nil {
 		t.Fatalf("UpdateCanvas: %v", err)

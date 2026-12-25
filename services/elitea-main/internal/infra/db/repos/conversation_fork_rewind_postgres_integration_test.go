@@ -24,7 +24,7 @@ import (
 func (f *forkFixture) forkCount(t *testing.T) int {
 	t.Helper()
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_uuid' = $1`,
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_id' = $1`,
 		f.sourceUUID).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}

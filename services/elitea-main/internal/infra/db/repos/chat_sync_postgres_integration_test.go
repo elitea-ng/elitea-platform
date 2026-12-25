@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -357,7 +358,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCanvas: %v", err)
 	}
-	canvasUUID, _ := canvas["id"].(string)
+	canvasUUID := fmt.Sprint(canvas["id"])
 
 	settled := func() string {
 		t.Helper()

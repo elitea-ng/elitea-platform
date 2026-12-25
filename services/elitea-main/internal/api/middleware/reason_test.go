@@ -143,7 +143,7 @@ func retiredMissingHeader(rec *httptest.ResponseRecorder) string {
 func TestAnUnmarkedActionIsLeftAlone(t *testing.T) {
 	recorder := &captureRecorder{}
 	router, _ := newReasonRouter(t, recorder)
-	for _, path := range []string{"/api/v2/projects/project/default", "/api/v2/admin/native_devices/administration/1"} {
+	for _, path := range []string{"/api/v2/projects/project/default/1", "/api/v2/admin/native_devices/administration/1"} {
 		rec := serveReason(t, router, http.MethodDelete, path, "", nil)
 		if rec.Code != reasonServedStatus || retiredMissingHeader(rec) != "" {
 			t.Errorf("DELETE %s = %d with %q, want %d and no header", path, rec.Code,

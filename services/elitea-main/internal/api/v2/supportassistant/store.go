@@ -446,7 +446,7 @@ func (s *store) createConversation(
 	statement := fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
 VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, id::text, name, is_private, author_id, source, meta,
+RETURNING id, name, is_private, author_id, source, meta,
           created_at, COALESCE(updated_at, created_at), 0`, schema)
 
 	row := s.pool.QueryRow(ctx, statement, name, userID, string(meta), supportSource)

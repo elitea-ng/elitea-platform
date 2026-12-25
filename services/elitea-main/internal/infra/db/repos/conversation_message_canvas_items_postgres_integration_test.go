@@ -23,6 +23,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
@@ -110,7 +111,7 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 	if !ok {
 		t.Fatalf("item_details is %T, want map[string]any", row.MessageItems[0]["item_details"])
 	}
-	if got := details["id"]; got != canvasUUID {
+	if got := fmt.Sprint(details["id"]); got != canvasUUID {
 		t.Errorf("item_details[\"id\"] = %#v, want the item id %q", got, canvasUUID)
 	}
 	if got := details["name"]; got != "Edit code" {
