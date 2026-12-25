@@ -1,0 +1,12 @@
+./internal/infra/db/migrate
+./internal/infra/identity/entra/delegationstore
+./internal/infra/identityrepo
+./internal/infra/legacyrbac
+./internal/infra/storage
+./internal/infra/vectorguids
+./internal/mcpoauth
+./internal/securitysignal/notify
+./internal/securitysignal/response
+./internal/securitysignal/rules
+./internal/transport/runtimegrpc/securitysignal
+./internal/transport/commandbus
