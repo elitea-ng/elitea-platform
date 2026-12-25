@@ -193,18 +193,22 @@ type Options struct {
 	Params map[string]string
 	// Authenticate adds the synthetic principal's credential to a request.
 	Authenticate func(*http.Request)
-	// Timeout bounds one request. Zero means ten seconds, far above the
-	// milliseconds a request of the composed router takes, so that only a
-	// handler that waits on something never comes back reaches it. A request
-	// that does is reported, never compared.
+	// Timeout bounds one request. Zero means defaultTimeout. A request
+	// that reaches it is reported, never compared.
 	Timeout time.Duration
 }
+
+// defaultTimeout is reached only by a handler that waits on something that never
+// comes back. Most requests of the composed router take milliseconds, but the
+// first one for /api/openapi.json converts the whole API contract (3 MB), which
+// took more than ten seconds with the race detector on a busy CI machine.
+const defaultTimeout = time.Minute
 
 // Drive sends every route to handler and returns the administration surface.
 // handler must answer its resolutions through resolver.
 func Drive(handler http.Handler, resolver *Resolver, routes []Route, opts Options) Result {
 	if opts.Timeout == 0 {
-		opts.Timeout = 10 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	d := driver{handler: handler, opts: opts}
 
@@ -304,7 +308,7 @@ func (a Answer) Maintenance() bool {
 // opts.Timeout answers status -1.
 func Send(handler http.Handler, route Route, variant Variant, opts Options, grant []string) Answer {
 	if opts.Timeout == 0 {
-		opts.Timeout = 10 * time.Second
+		opts.Timeout = defaultTimeout
 	}
 	if variant.Body == "" {
 		variant.Body = defaultBody(route.Method)

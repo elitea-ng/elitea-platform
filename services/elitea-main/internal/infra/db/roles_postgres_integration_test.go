@@ -51,7 +51,9 @@ func newTwoRoleDatabase(t *testing.T) twoRoleDatabase {
 	if databaseURL == "" {
 		t.Skipf("set %s to run the database role integration test", environment)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	// One limit for the whole set-up, long enough to build the template database:
+	// the first test of a run does that, and a shorter limit would be used up by it.
+	ctx, cancel := dbtest.BuildContext(context.Background())
 	defer cancel()
 
 	admin, err := pgxpool.New(ctx, databaseURL)
@@ -81,9 +83,7 @@ func newTwoRoleDatabase(t *testing.T) twoRoleDatabase {
 	})
 	// The converted catalogue, owned by the owner role: what elitea-migrate
 	// leaves when it runs as that role.
-	buildCtx, buildCancel := dbtest.BuildContext(context.Background())
-	defer buildCancel()
-	if err := dbtest.CreateOwnedBy(buildCtx, admin, name, ownerRole); err != nil {
+	if err := dbtest.CreateOwnedBy(ctx, admin, name, ownerRole); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{

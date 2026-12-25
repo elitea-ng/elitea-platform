@@ -414,7 +414,9 @@ jobs:
   # them, so the dry run's files are what a release ships, and they can be tried.
   linux:
     name: Linux x86_64 (.AppImage, .deb)
-    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    # ubuntu-24.04, not ubuntu-latest: the AppImage needs the glibc of the build host or newer, and the
+    # docs promise 2.39. ubuntu-latest is 26.04 (glibc 2.43) since December 2026.
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-24.04' }}
     # A cold release build (fat LTO, one codegen unit) of the host and the
     # sidecar on the pod's 4 CPUs, like the Windows job's cold build.
     timeout-minutes: 120
