@@ -145,7 +145,7 @@ func TestTheCountersOfTheNewFormAreRemovedByPattern(t *testing.T) {
 	oldMember := "gateway.budget.counter.user.42:7.100"
 	stranger := "gateway.budget.counter.team.9.100"
 	newProject := "gateway.budget.counter.project." + testGUID1 + ".100"
-	newMember := "gateway.budget.counter.user." + testGUID2 + ":7.100"
+	newMember := "gateway.budget.counter.user." + testGUID2 + ":" + testUser1 + ".100"
 	stream := &purgeCounters{totals: map[string]int64{old: 5, oldMember: 3, stranger: 1, newProject: 5, newMember: 3}}
 
 	removed, err := PurgeNewFormCounters(context.Background(), stream)

@@ -76,7 +76,7 @@ func realDatabase(t *testing.T) *pgxpool.Pool {
 		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
 	// The people that the rows of the tests name: a number without a person is emptied.
-	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two')`)
+	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	return pool
 }
 

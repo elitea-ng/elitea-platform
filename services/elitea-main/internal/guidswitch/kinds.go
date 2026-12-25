@@ -101,17 +101,17 @@ var kindTable = []KindSpec{
 
 	// The identity kinds are global: a user has no project. Story #4674. The tables
 	// of users and roles have no created_at, so "the first user" is read from seq.
-	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, KeepSeq: true, Stable: true},
-	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, KeepSeq: true},
-	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true},
-	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true},
+	{Name: KindUser, Global: true, Table: "public.auth_core__user", Shared: true, InMap: true, KeepSeq: true, Stable: true, Optional: true},
+	{Name: KindRole, Global: true, Table: "public.auth_core__role", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectRole, Global: true, Table: "public.auth_core__project_role", Shared: true, InMap: true, Optional: true},
+	{Name: KindScope, Global: true, Table: "public.auth_core__scope", Shared: true, InMap: true, Optional: true},
 	// The groups of projects (centry.project_group) are the live ones; the group
 	// tables of the old authorization schema are dead and have no line in the list.
 	{Name: KindGroup, Global: true, Table: "centry.project_group", Shared: true, InMap: true, Optional: true},
 	// An old personal token is found by its number, which stays in lookup_no (the
 	// number in elitea_pat_<digits>_<secret>) and in seq. Its GUID is in the column
 	// guid: the text column uuid belongs to the signed form of a token.
-	{Name: KindToken, Global: true, Table: "public.auth_core__token", Shared: true, InMap: true, KeepSeq: true, GUIDColumn: "guid"},
+	{Name: KindToken, Global: true, Table: "public.auth_core__token", Shared: true, InMap: true, KeepSeq: true, GUIDColumn: "guid", Optional: true},
 	{Name: KindSCIMClient, Global: true, Table: "elitea_auth.scim_clients", Shared: true, InMap: true, Optional: true},
 	{Name: KindSCIMGroupBinding, Global: true, Table: "elitea_auth.scim_group_bindings", Shared: true, InMap: true, Optional: true},
 	{Name: KindAttestation, Global: true, Table: "elitea_lifecycle.attestations", Shared: true, InMap: true, Optional: true},

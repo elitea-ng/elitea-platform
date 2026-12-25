@@ -32,12 +32,12 @@ func DefaultReplacements() map[string]string {
 	}
 	// The checks of the text columns that hold a user: a number of digits before, a GUID after.
 	for table, column := range map[string]string{
-		"vector_claim_tokens":       "actor_id",
-		"local_turn_executions":     "actor_id",
-		"inventory_refresh_sources": "actor_user_id",
+		"vector_claim_tokens":      "actor_id",
+		"local_turn_executions":    "actor_id",
+		"inventory_refresh_grants": "actor_user_id",
 	} {
 		name := table + "_actor"
-		if table == "inventory_refresh_sources" {
+		if table == "inventory_refresh_grants" {
 			name = table + "_" + column + "_check"
 		}
 		replacements["check:"+table+":"+name] = `ALTER TABLE {schema}.` + table + ` ADD CONSTRAINT ` + name + ` CHECK (` + column + ` ~ ` + guidTextPattern + `)`

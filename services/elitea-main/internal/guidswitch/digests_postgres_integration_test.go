@@ -53,7 +53,7 @@ const digestList = `[
 const digestDDL = `
 CREATE SCHEMA centry; CREATE SCHEMA elitea_identity; CREATE SCHEMA elitea_lifecycle;
 CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text, create_success boolean NOT NULL DEFAULT true, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE);
-CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE, name text);
+CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE, name text, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE);
 CREATE TABLE public.definitions (project_id bigint NOT NULL, application_id bigint NOT NULL, version_id bigint NOT NULL, body bytea NOT NULL, PRIMARY KEY (project_id, application_id, version_id));
 CREATE TABLE elitea_identity.agent_identity_bindings (
     id uuid PRIMARY KEY, tenant_project_id bigint NOT NULL CHECK (tenant_project_id > 0), application_id bigint NOT NULL CHECK (application_id > 0),
