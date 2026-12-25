@@ -719,13 +719,14 @@ WHERE entity_id LIKE 'e2e_app_request_probe%'
   AND entity_id NOT IN ('e2e_app_request_probe_chromium', 'e2e_app_request_probe_webkit');
 
 INSERT INTO centry.moderation_state
-    (user_id, project_id, issue_type, entity_id, description, status)
-SELECT u.id, :'default_project'::uuid, p.label, p.entity, 'E2E probe: please enable this catalogue entry.', 'pending'
+    (user_id, project_id, issue_type, entity_id, description, status, created_at)
+SELECT u.id, :'default_project'::uuid, p.label, p.entity, 'E2E probe: please enable this catalogue entry.', 'pending',
+       now() - p.age -- a time each: the queue is ordered by time, and a tie would fall to a random id
 FROM auth_core__user u
 CROSS JOIN (VALUES
-    ('E2E Probe chromium', 'e2e_app_request_probe_chromium'),
-    ('E2E Probe webkit',   'e2e_app_request_probe_webkit')
-) AS p(label, entity)
+    ('E2E Probe chromium', 'e2e_app_request_probe_chromium', interval '1 minute'),
+    ('E2E Probe webkit',   'e2e_app_request_probe_webkit',   interval '0')
+) AS p(label, entity, age)
 WHERE u.email = 'e2e-member@autotest.local'
   AND NOT EXISTS (
       SELECT 1 FROM centry.moderation_state existing WHERE existing.entity_id = p.entity
