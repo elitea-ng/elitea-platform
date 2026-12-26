@@ -145,6 +145,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-vault-keyring.sh
 
+      - name: the compose upgrade job reads the vault key ring as elitea-main does
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c 'import yaml' 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/tests/vault-keyring-upgrade-test.sh
+
       # #3463: elitea-main's pod and its migrate Jobs set an fsGroup, and the
       # pod's Secret files (the vault key ring first) mount 0440; a 0440 mode
       # without an fsGroup fails the render.

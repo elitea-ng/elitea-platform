@@ -592,7 +592,7 @@ func rewriteJSON(ctx context.Context, tx pgx.Tx, qualified string, c *Column, sc
 				kind = *r.kind
 			}
 			rows++
-			w := &rewriter{path: c.Path, onDelete: c.OnDeleted, where: fmt.Sprintf("%s.%s %s", qualified, c.Column, c.Path.String())}
+			w := &rewriter{path: c.Path, inner: c.Inner, onDelete: c.OnDeleted, where: fmt.Sprintf("%s.%s %s", qualified, c.Column, c.Path.String())}
 			if spec, ok := lookupKind(kind); ok && spec.Global {
 				w.resolve = func(number int64) (string, bool, error) { return m.guid(kind, mapProjectOf(spec, 0, number), number) }
 			} else {

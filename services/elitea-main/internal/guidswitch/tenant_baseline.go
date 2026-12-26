@@ -346,8 +346,70 @@ type tenantBaselineStep struct{}
 
 func (tenantBaselineStep) Name() string { return "tenant-baseline" }
 
-func (tenantBaselineStep) Units(context.Context, *Env) ([]Unit, error) {
-	return []Unit{{Key: "baseline", Group: groupProject + 2, Run: buildTenantBaseline}}, nil
+func (tenantBaselineStep) Units(_ context.Context, env *Env) ([]Unit, error) {
+	canon := env.Options.TenantRow
+	return []Unit{{Key: "baseline", Group: groupProject + 2, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return buildTenantBaseline(ctx, tx, canon)
+	}}}, nil
+}
+
+// CanonicalRow gives the form of a ledger row that the running binary writes, or
+// says that the row is none of the texts the binary knows (migrate.CanonicalRow).
+type CanonicalRow func(version int64, name string, checksum []byte) (name2 string, checksum2 []byte, ok bool)
+
+// ErrTenantLedgerUnknown stops the step: a tenant migration of a project is
+// neither the current nor a released text of its migration.
+var ErrTenantLedgerUnknown = errors.New("guidswitch: a project holds a tenant migration that is not a text this binary knows")
+
+// canonicalLedger gives every row its canonical form, and fails on a row that has none.
+func canonicalLedger(ledger []tenantMigration, canon CanonicalRow, schema string) ([]tenantMigration, error) {
+	if canon == nil {
+		return ledger, nil
+	}
+	out := make([]tenantMigration, len(ledger))
+	for i, row := range ledger {
+		name, sum, ok := canon(row.Version, row.Name, row.Checksum)
+		if !ok {
+			return nil, fmt.Errorf("%w: migration %04d of %s", ErrTenantLedgerUnknown, row.Version, schema)
+		}
+		out[i] = tenantMigration{Version: row.Version, Name: name, Checksum: sum}
+	}
+	return out, nil
+}
+
+// CheckTenantLedgers reads the tenant migrations of every project and names the
+// versions whose recorded text is neither the current nor a released text of the
+// migration, with the number of projects that hold each. It changes nothing and
+// needs no other table, so it runs on the database that serves.
+func CheckTenantLedgers(ctx context.Context, q queryer, canon CanonicalRow) ([]string, error) {
+	if canon == nil {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, `SELECT version, name, checksum, count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' GROUP BY version, name, checksum ORDER BY version`)
+	if err != nil {
+		return nil, fmt.Errorf("read the tenant migrations: %w", err)
+	}
+	type group struct {
+		version  int64
+		name     string
+		checksum []byte
+		n        int64
+	}
+	groups, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (group, error) {
+		var g group
+		err := r.Scan(&g.version, &g.name, &g.checksum, &g.n)
+		return g, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var problems []string
+	for _, g := range groups {
+		if _, _, ok := canon(g.version, g.name, g.checksum); !ok {
+			problems = append(problems, fmt.Sprintf("tenant migration %04d is recorded in %d project(s) with a text that is neither the current one nor a released one: a person must find out what changed it", g.version, g.n))
+		}
+	}
+	return problems, nil
 }
 
 // queryer is what the reads below need of a pool or a transaction.
@@ -381,7 +443,7 @@ func sameLedger(a, b []tenantMigration) bool {
 	return true
 }
 
-func buildTenantBaseline(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+func buildTenantBaseline(ctx context.Context, tx pgx.Tx, canon CanonicalRow) (map[string]any, error) {
 	// A database that never had the function (a rehearsal on hand-made tables) has
 	// no project creation to repair. Every database of the platform has it: the
 	// legacy-era schema makes it.
@@ -413,6 +475,9 @@ func buildTenantBaseline(ctx context.Context, tx pgx.Tx) (map[string]any, error)
 		ledger, err := tenantLedger(ctx, tx, guid)
 		if err != nil {
 			return nil, fmt.Errorf("read the tenant migrations of %s: %w", p.schema, err)
+		}
+		if ledger, err = canonicalLedger(ledger, canon, p.schema); err != nil {
+			return nil, err
 		}
 		if i == 0 {
 			reference = ledger

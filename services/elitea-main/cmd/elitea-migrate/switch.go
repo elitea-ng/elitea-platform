@@ -170,7 +170,13 @@ func runSwitch(args []string, stdout, stderr io.Writer) int {
 			return switchExitFailed
 		}
 		defer release()
+		tenantRow, err := tenantRows()
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, err)
+			return switchExitFailed
+		}
 		options := guidswitch.Options{
+			TenantRow:     tenantRow,
 			Confirm:       true,
 			Parallel:      *parallel,
 			LockWait:      *lockWait,
