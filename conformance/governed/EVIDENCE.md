@@ -85,6 +85,23 @@ stack through five phases, each set by the overlay's two variables:
 | Flag defaults off, and both states are covered; a synthetic toolkit integrates with no provider-name branches | GOV-001 and every flag-on case. GOV-004 (unit) | pass |
 | Migration reconciled, runbooks and owners exist, evidence reviewed, control owner accepts | `migrate-references` and the runbook (P6b part B). This matrix. | Review and acceptance are owner actions, not test results |
 
+## Toolkit target scope (#4598, ADR-0044 amendment 2)
+
+The stack cases run in phase `on` as `TestGovernedTargets` (`targets_test.go`):
+under the governed profile the scope is `required` whatever the stored setting
+says. A check that needs only Main and PostgreSQL points at the Go test that
+proves it on a real PostgreSQL.
+
+| Check of #4598 | Test | Kind |
+|---|---|---|
+| 1. No default and no list is refused | `TestGovernedTargets/TGT-01/*` | stack |
+| 2. A one-repository list saves, and a default that is not on it is refused | `TestGovernedTargets/TGT-02/*`. The call-time refusal of another target is proved by the Rust unit tests of `libs/rust/agent-runtime/src/toolkits/target_scope_tests.rs` and the per-family `*_tests.rs` files | stack, Rust unit |
+| 3. A grant goes stale when the list is cleared | `TestAListThatGrowsOrIsClearedMakesTheGrantStale` (delegationgrant) | Go |
+| 4. The card and the ledger hold the resolved target | `TestPostgresApprovalLedgerRecordsTheResolvedTargetOfThePauseAndTheDecision` (repos). The worker side (`resolved_target` in `sensitive_tools.rs`) has no test of its own; the stack leg of the card is open | Go, real PostgreSQL |
+| 5. A scheduled index whose target left the list fails with `target_not_allowed` | `TestAScheduledIndexWhoseTargetLeftTheListFailsTargetNotAllowed` (indexschedule) | Go |
+| 6. The governed setting refuses an empty list although the stored value is `open` | `TestGovernedTargets/TGT-06/*` | stack |
+| 7. The GUID switch does not stop on a repository name or a qTest project number | `TestTheListOfAllowedTargetsIsNotAnIdAndStaysAsItWasAfterTheUpgrade` (guidswitch) | Go, real PostgreSQL |
+
 ## Gates named in this matrix
 
 | Gate | Why it blocks here | Closes when |
