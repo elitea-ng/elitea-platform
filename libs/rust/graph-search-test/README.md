@@ -85,7 +85,10 @@ cargo run --release -p elitea-graph-search-test -- measure --qdrant-url $U --col
 cargo run --release -p elitea-graph-search-test -- drop --qdrant-url $U --collection $C
 ```
 
-or run the workflow `graph-search-latency.yml` by hand. The JSON gives p50,
+or run the workflow `graph-search-latency.yml` by hand. `measure` waits until
+Qdrant has finished indexing the loaded points before it starts (up to an
+hour, `--index-wait-seconds`); the JSON records `points` and
+`indexed_vectors`. It gives p50,
 p95 and p99 in microseconds per variant and per phase (`seed`, `hop1`,
 `hop2`, `chunks`, `rank`, `search`, `parts`, `fuse`, `total`) and, per
 variant, whether the p95 of `total` is under the 300 ms pass mark.

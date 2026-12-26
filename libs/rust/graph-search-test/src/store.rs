@@ -3,16 +3,16 @@
 //! call takes a [`TestCollection`], and the client is made from an explicit
 //! [`Address`].
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use qdrant_client::qdrant::point_id::PointIdOptions;
 use qdrant_client::qdrant::{
-    CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, Datatype, DeleteCollectionBuilder,
-    Distance, Document, FieldType, Filter, HnswConfigDiffBuilder, KeywordIndexParamsBuilder,
-    Modifier, PointId, PointStruct, PrefetchQueryBuilder, QuantizationType, Query,
-    QueryPointsBuilder, Rrf, ScalarQuantizationBuilder, ScrollPointsBuilder,
-    SparseVectorParamsBuilder, SparseVectorsConfigBuilder, UpsertPointsBuilder,
-    VectorParamsBuilder, VectorsConfigBuilder,
+    CollectionStatus, CreateCollectionBuilder, CreateFieldIndexCollectionBuilder, Datatype,
+    DeleteCollectionBuilder, Distance, Document, FieldType, Filter, HnswConfigDiffBuilder,
+    KeywordIndexParamsBuilder, Modifier, PointId, PointStruct, PrefetchQueryBuilder,
+    QuantizationType, Query, QueryPointsBuilder, Rrf, ScalarQuantizationBuilder,
+    ScrollPointsBuilder, SparseVectorParamsBuilder, SparseVectorsConfigBuilder,
+    UpsertPointsBuilder, VectorParamsBuilder, VectorsConfigBuilder,
 };
 use qdrant_client::{Payload, Qdrant};
 use serde_json::Value;
@@ -28,6 +28,22 @@ const RRF_K: u32 = 60;
 const MAX_READ: u64 = 1000;
 /// Seconds before a call gives up.
 const TIMEOUT_SECONDS: u64 = 120;
+/// Time between two looks at the state of the index.
+const INDEX_POLL: Duration = Duration::from_secs(2);
+/// Looks in a row that must find the index ready: between two passes of the
+/// optimizer the collection is green for a moment.
+const INDEX_READY_LOOKS: u32 = 5;
+
+/// How far Qdrant has indexed a collection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct IndexState {
+    /// No optimization runs or waits.
+    pub ready: bool,
+    /// Points in the collection.
+    pub points: u64,
+    /// Vectors that have an index.
+    pub indexed_vectors: u64,
+}
 
 /// A point read back: its id, its score, and its payload as JSON.
 #[derive(Clone, Debug, PartialEq)]
@@ -213,6 +229,54 @@ impl Store {
         }
         self.upsert(collection, points).await?;
         Ok(count)
+    }
+
+    /// The state of the collection's index.
+    ///
+    /// # Errors
+    /// [`Error::Qdrant`] when the call fails.
+    pub async fn index_state(&self, collection: &TestCollection) -> Result<IndexState, Error> {
+        let info = self
+            .client
+            .collection_info(collection.as_str())
+            .await
+            .map_err(|error| Error::qdrant("collection_info", &error))?
+            .result
+            .ok_or_else(|| Error::qdrant("collection_info", &"no result"))?;
+        Ok(IndexState {
+            ready: info.status() == CollectionStatus::Green,
+            points: info.points_count.unwrap_or(0),
+            indexed_vectors: info.indexed_vectors_count.unwrap_or(0),
+        })
+    }
+
+    /// Waits until Qdrant has finished indexing. A write returns when its
+    /// points are searchable, long before they are indexed; until then a
+    /// search reads them one by one, and its latency says nothing.
+    ///
+    /// # Errors
+    /// [`Error::Qdrant`] when a call fails or `patience` is over.
+    pub async fn wait_indexed(
+        &self,
+        collection: &TestCollection,
+        patience: Duration,
+    ) -> Result<IndexState, Error> {
+        let started = Instant::now();
+        let mut looks = 0;
+        loop {
+            let state = self.index_state(collection).await?;
+            looks = if state.ready { looks + 1 } else { 0 };
+            if looks >= INDEX_READY_LOOKS {
+                return Ok(state);
+            }
+            if started.elapsed() > patience {
+                return Err(Error::qdrant(
+                    "indexing",
+                    &format!("not ready in time: {state:?}"),
+                ));
+            }
+            tokio::time::sleep(INDEX_POLL).await;
+        }
     }
 
     /// Hybrid search: the dense vector and the BM25 text, each over

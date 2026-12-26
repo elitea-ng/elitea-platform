@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::filter::Reader;
 use crate::layout::TestCollection;
 use crate::search::{Config, Searcher, Variant};
-use crate::store::Store;
+use crate::store::{IndexState, Store};
 use crate::synth::Synth;
 
 /// The pass mark: p95 of a whole search, in microseconds.
@@ -103,6 +103,7 @@ pub fn report(
     config: &MeasureConfig,
     counts: (u64, u64, u64),
     wall_millis: u64,
+    index: IndexState,
 ) -> Value {
     let groups = group(&run.samples);
     let mut variants = serde_json::Map::new();
@@ -131,6 +132,8 @@ pub fn report(
         "queries_per_client": config.queries_per_client,
         "readable_percent": config.readable_percent,
         "wall_ms": wall_millis,
+        "points": index.points,
+        "indexed_vectors": index.indexed_vectors,
         "errors": run.errors,
         "first_error": run.first_error,
         "variants": variants,
@@ -278,7 +281,14 @@ mod tests {
             readable_percent: 50,
             search: Config::default(),
         };
-        let json = report(&run, &config, (3, 2, 1), 1234);
+        let index = IndexState {
+            ready: true,
+            points: 6,
+            indexed_vectors: 5,
+        };
+        let json = report(&run, &config, (3, 2, 1), 1234, index);
+        assert_eq!(json["points"], json!(6));
+        assert_eq!(json["indexed_vectors"], json!(5));
         assert_eq!(json["clients"], json!(8));
         assert_eq!(json["errors"], json!(1));
         assert_eq!(json["first_error"], json!("boom"));
