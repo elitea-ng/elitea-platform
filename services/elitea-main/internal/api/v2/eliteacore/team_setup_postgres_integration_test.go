@@ -152,7 +152,7 @@ func newSetupEnv(t *testing.T, delegations *setupDelegations, permissions ...str
 
 // setupDocument is a lead that holds the implementer as a sub-agent, and an
 // implementer that holds a GitHub toolkit: one delegation with one toolkit.
-func setupDocument(extraTeam map[string]any, setup map[string]any, runCap int) map[string]any {
+func setupDocument(extraTeam map[string]any, setup map[string]any, runCap int, targets ...string) map[string]any {
 	team := map[string]any{"name": "Dev team", "lead": "md-lead", "members": []string{"md-lead", "md-impl"}}
 	for key, value := range extraTeam {
 		team[key] = value
@@ -162,10 +162,14 @@ func setupDocument(extraTeam map[string]any, setup map[string]any, runCap int) m
 		versions := impl["versions"].([]map[string]any)
 		versions[0]["meta"] = map[string]any{"run_caps": map[string]any{"max_tool_calls": runCap}}
 	}
+	repo := teamToolkit("tool-1")
+	if len(targets) > 0 {
+		repo["settings"] = map[string]any{"url": "https://example.invalid", "allowed_targets": targets}
+	}
 	doc := teamDocument(team,
 		[]map[string]any{teamAgent("md-lead", "Dev Coordinator", map[string]any{"import_uuid": "nested-1"}), impl},
 		[]map[string]any{
-			teamToolkit("tool-1"),
+			repo,
 			{"import_uuid": "nested-1", "name": "Dev Implementer", "type": "application",
 				"settings": map[string]any{"import_uuid": "md-impl", "import_version_uuid": "md-impl-v"}},
 		})
@@ -264,7 +268,7 @@ func TestTeamImportRefusesAnApprovalFromAMemberWithoutTheRight(t *testing.T) {
 
 func TestTeamImportUnderTheGovernedProfileRequestsAndDoesNotApprove(t *testing.T) {
 	env := newSetupEnv(t, &setupDelegations{governed: true}, setupApproveRight)
-	code, body := env.post(t, setupRoute, setupDocument(nil, map[string]any{"approve_delegations": true}, 0))
+	code, body := env.post(t, setupRoute, setupDocument(nil, map[string]any{"approve_delegations": true}, 0, "example/repo"))
 	if code != http.StatusCreated {
 		t.Fatalf("governed: got %d: %v", code, body)
 	}

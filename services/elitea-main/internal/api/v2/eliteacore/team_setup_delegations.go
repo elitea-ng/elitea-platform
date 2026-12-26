@@ -178,6 +178,9 @@ func (h *Handler) teamSetupResult(ctx context.Context, project objectids.Project
 	toolkitRows := []map[string]any{}
 	for _, uuid := range setupToolkitOrder(outcome.toolkits) {
 		id := outcome.toolkits[uuid]
+		if doc.toolkits[uuid].kind == "application" {
+			continue // a sub-agent link holds no credential
+		}
 		state := setupCredentialNotNeeded
 		switch {
 		case len(prepared.credentials[uuid]) > 0:

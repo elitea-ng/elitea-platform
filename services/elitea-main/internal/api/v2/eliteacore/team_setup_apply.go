@@ -235,7 +235,7 @@ func (h *Handler) writeTeamSetup(ctx context.Context, tx pgx.Tx, schema string, 
 	for uuid, bindings := range prepared.credentials {
 		id, found := outcome.toolkits[uuid]
 		if !found {
-			return fmt.Errorf("the toolkit %s was not written", uuid)
+			continue // an existing toolkit the person chose to use: its credential stays as it is
 		}
 		patch := map[string]any{}
 		for _, binding := range bindings {
