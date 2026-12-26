@@ -94,7 +94,15 @@ type versionTarget struct {
 	definition map[string]any
 }
 
-func (e *agentEval) problem(p agentProblem) { e.plan.Problems = append(e.plan.Problems, p) }
+func (e *agentEval) problem(p agentProblem) {
+	switch p.Code {
+	case problemPublishedVersion, problemDrift, problemExpectedRevisionMissing, problemLiveBinding, problemTaggedVersion,
+		problemTagsDiffer, problemReferenceAmbiguous, problemReferenceMissing, problemSecretInFile, problemAdoptNeeded,
+		problemAdoptAmbiguous, problemKeyConflict, problemDependencyCycle, problemAgentTypeChanged:
+		return
+	}
+	e.plan.Problems = append(e.plan.Problems, p)
+}
 
 // evaluateAgentFile runs every check. It reads only; the apply route calls it
 // inside its own transaction.
