@@ -1,0 +1,55 @@
+---
+title: "The command line in CI"
+description: "Run the elitea command line in a pipeline: sign in with ELITEA_API_KEY, the exit codes, --dry-run, and what --allow-live does and when it is refused."
+---
+
+This page is for a pipeline that runs `elitea`. For the commands themselves see [Elitea command line](/integrations/apps/elitea-cli), and for a full recipe see [Agents and pipelines in Git](/how-tos/agents-pipelines/agents-in-git).
+
+## Sign in
+
+Set `ELITEA_URL` and `ELITEA_API_KEY`. The key is a [personal access token](/getting-started/create-personal-access-token) of a dedicated user.
+
+- There is no option for the key. A flag such as `--api-key` is refused, so a key never lands in the process list or in a log of the command line.
+- The command never prints the key and writes no session file. A value that starts with `elitea_pat_` is hidden in every output, an error and `--json` included.
+- The key goes to the address in `ELITEA_URL` and nowhere else. A redirect is an error and is not followed with the key. Plain `http://` is refused except for this machine.
+- A key the deployment rejects (wrong, expired or revoked) exits with 3.
+
+Use a dedicated user with one project, a token bound to that project with a short expiry, and one token for each pipeline. Teams must not share one token between pipelines.
+
+## Exit codes
+
+| Code | Meaning | A pipeline should |
+| --- | --- | --- |
+| 0 | Done | Go on |
+| 1 | Failed | Fail the job |
+| 2 | Wrong use: a missing directory, an option the command does not take, `--yes` missing outside a terminal | Fix the workflow |
+| 3 | The key was rejected, or the sign-in ended | Replace the token |
+| 4 | The deployment or this command line version cannot do it | Update one of them |
+| 5 | A temporary problem | Run the job again |
+| 6 | A run is not finished (`elitea ask`) | Read the answer later |
+| 7 | Refused: a file has a problem, or the deployment does not allow the change | Read the message; run it again after the cause is fixed |
+| 130 | Interrupted | |
+
+Exit 7 means the deployment said no on purpose. The message names the file and the reason: `drift` (the agent changed in the web app after the last apply), `live_binding` (a webhook or a schedule runs the version), `tagged_version`, a published version, or a problem in the file. Nothing is written after the refusal. Apply prints what it wrote before it, and a rerun goes on from there.
+
+## See the plan first
+
+`elitea agents apply <dir> --dry-run` prints the plan and writes nothing. It exits 7 when a file has a problem and 0 otherwise. `elitea agents validate` and `elitea agents diff` also write nothing. Use them in a pull request check, and `--json` where a script reads the result. The output holds no secret.
+
+## `--allow-live`
+
+A webhook or a schedule runs a version unattended, and it reads the version as it is at that moment. A change to that version reaches the next run with no release. So apply refuses a version that a webhook (in any state except revoked) or a schedule runs: exit 7, `live_binding`.
+
+`--allow-live` lifts that refusal in one case only: the agent is at the **low** risk tier. At the low tier an author can already publish directly, so the option gives nothing the web app does not give. Above it the refusal stands. A version that a webhook with a "run without asking" grant is bound to is refused at every tier, also with the option.
+
+Rules for the option:
+
+- It is an option of the command line and nothing else. It is not read from a file, not from an environment variable, and `--yes` and `--force` do not imply it.
+- The plan marks it, and the revision records that it was used.
+- Leave it out of a pipeline unless you need it. When you do, put it on the one step that needs it, so a review of the workflow shows it.
+
+At the medium tier and above, change the version in the web app, or give the file a new version name and move the webhook or schedule to it yourself.
+
+## Safe to run again
+
+Apply is idempotent. A second run of the same files writes nothing. A file that is removed from the directory removes nothing on the server, and there is no option to delete. `elitea agents diff` lists agents that have a key and no file as information.

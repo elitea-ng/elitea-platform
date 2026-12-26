@@ -69,6 +69,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/apps/inventory', title: 'Inventory' },
         { kind: 'page', slug: 'integrations/apps/pi-extension', title: 'Pi extension' },
         { kind: 'page', slug: 'integrations/apps/elitea-cli', title: 'Elitea command line' },
+        { kind: 'page', slug: 'integrations/apps/elitea-cli-in-ci', title: 'The command line in CI' },
       ],
     },
     {

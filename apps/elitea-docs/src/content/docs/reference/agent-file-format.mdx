@@ -25,6 +25,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `schema` | string | | `elitea.agent/v1`. |
 | `name` | string | Agent name | Required. |
 | `description` | string | Agent description | |
+| `key` | string | Agent key | The stable name of the agent inside one project, for [files in Git](/how-tos/agents-pipelines/agents-in-git). 1 to 64 characters: lower-case letters, digits, `-` and `_`. Export writes it. Import, clone, fork and install do not keep it. |
 | `version` | string | Version name | Only for a version other than `base`. |
 | `model` | string | `llm_settings.model_name` | Absent: the project's default model. |
 | `temperature` | number | `llm_settings.temperature` | 0 is a real value and is kept. |
@@ -48,7 +49,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `output_contract` | mapping | `meta.output_contract` | `type` (`json_schema`, `regex`, `format`) and the one field that the type names. |
 | `citations` | string | `meta.citations` | `off` or `required`. |
 | `avatar` | string or mapping | Avatar pack | See [Avatars](#avatars). |
-| `toolkits` | list | Toolkits | Toolkit name, type, settings without credentials, and selected tools. |
+| `toolkits` | list | Toolkits | Toolkit name, type, settings without credentials, and selected tools. An entry can have `ref: <name>` instead of settings: it binds the agent to the toolkit of that name that already exists in the project. See [Toolkit references](#toolkit-references). |
 | `nested_agents` | list | Attached agents | Each entry is `name` and, for a version other than `base`, `version`. The agent's own file is in the same zip. Import attaches it under Tools. |
 | `nested_pipelines` | list | Attached pipelines | The same, for an attached pipeline. |
 | `variables` | list | Variables | |
@@ -132,6 +133,35 @@ lead: members/research-scout.agent.md
 
 The zip holds `team.yaml`, `members/<name>.agent.md` for each member, and `avatars/<name>/<state>.<ext>` for members with uploaded avatars.
 
+## Files in Git
+
+The same file is what the [command line](/integrations/apps/elitea-cli) keeps in a directory: `elitea agents export` writes it, and `elitea agents apply` writes drafts from it. Two optional keys exist for this and both stay inside `elitea.agent/v1`: a file without them is read as before, and a file with them opens in the import dialog.
+
+- `key` names the agent inside the project. Apply finds the agent by its key. A name is not unique, and an id is new on every import, so neither can name the same agent in two projects. The same key in two projects means the same agent, which is how a team moves an agent from development to production. A file holds no id.
+- The file is named by the key: `billing-helper.agent.md`, or `billing-helper.agent.zip` when the agent has uploaded avatar files.
+
+### Toolkit references
+
+```yaml
+toolkits:
+  - ref: crm
+    selected_tools: [search_contacts]
+```
+
+`ref` is the name of a toolkit that exists in the project. Apply binds the agent to it and never changes the toolkit. A name that no toolkit has is refused, and the answer lists the names. A name that more than one toolkit has is refused too. An entry without `ref` and with settings creates a toolkit when none of that name exists, as an import does, without credentials.
+
+### What apply never carries
+
+Apply writes drafts. It never carries or changes:
+
+- **Publishing.** A draft stays a draft. A person releases it through the usual approval. A version that is already published is not changed.
+- **Tags.** A tag in a file that differs from the server is a problem, and apply writes none. A version that carries a tag is not updated in place. Change tags in the web app.
+- **Risk tier, owner and the heartbeat switch.**
+- **Toolkits that exist.** See above.
+- **Evaluation datasets and memory seeds of an agent that exists.** They are created with a new agent and are not changed after that, because the datasets are what a release is tested against.
+- **Credentials and secrets.** A file that holds one is refused.
+- **Deleting.** A file that is removed from the directory removes nothing on the server.
+
 ## What import checks
 
 Import checks every agent before it writes anything. The first problem stops the import with an error that names the field, for example `applications[0].versions[0].meta.run_caps.max_tool_calls`. Import checks:
@@ -154,3 +184,4 @@ Import checks every agent before it writes anything. The first problem stops the
 - [Start from a blueprint](/how-tos/agents-pipelines/blueprints)
 - [Import and export entities](/how-tos/agents-pipelines/import-export)
 - [Saved teams of agents](/how-tos/agents-pipelines/agent-teams)
+- [Agents and pipelines as files in Git](/how-tos/agents-pipelines/agents-in-git)

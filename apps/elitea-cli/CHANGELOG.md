@@ -7,6 +7,9 @@ for this package, fails the pull request otherwise).
 ## 2.1.0 - 2026-12-25
 
 - A pipeline can sign in with a personal access token: set `ELITEA_API_KEY` and `ELITEA_URL`. There is no flag for the key. The key is never printed, no session file is written, and a value that starts with `elitea_pat_` is hidden in every output. A key the deployment rejects exits with 3.
+- `elitea agents export <dir>` writes one file per agent or pipeline, named by its key. A second run changes no file.
+- `elitea agents validate <dir>` and `elitea agents diff <dir>` check the files with the deployment and write nothing. A problem is exit code 7, the new code for "refused".
+- `elitea agents apply <dir>` writes drafts in dependency order and stops at the first refusal. `--dry-run`, `--adopt`, `--force`, `--allow-live` and `--yes` are options of the command line only. It never publishes and never deletes. These commands need a deployment of this release; an older one answers with exit code 4.
 - A request that is answered with a redirect now fails. A credential is never sent on to the address of a redirect.
 
 ## 2.0.2 - 2026-12-25
