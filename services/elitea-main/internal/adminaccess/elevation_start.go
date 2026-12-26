@@ -265,6 +265,13 @@ type ElevationEndRequest struct {
 	// At is the end, from the caller's clock. Required.
 	At            time.Time
 	CorrelationID string
+	// SealedSessionRef is set when the caller is a sealed break-glass
+	// session: its own browser session reference. A sealed session ends
+	// ONLY the elevation bound to that reference, as the elevated person
+	// (end reason `holder`); an approver's right does not apply to it, and
+	// any other elevation is ErrElevationEndForbidden. Zero for every other
+	// caller.
+	SealedSessionRef int64
 }
 
 // EndElevationEarly ends the active elevation end.ID in the caller's
@@ -295,6 +302,12 @@ SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations WHERE id = $1 FOR 
 	}
 	if err != nil {
 		return ElevationRecord{}, fmt.Errorf("end elevation: read it: %w", err)
+	}
+	if end.SealedSessionRef > 0 && !(current.Path == ElevationPathSealed &&
+		current.BrowserSessionRef == end.SealedSessionRef && current.UserID == end.ActorUserID) {
+		// A sealed session ends its own elevation and no other: who is not
+		// the holder in this session learns nothing about the elevation.
+		return ElevationRecord{}, ErrElevationEndForbidden
 	}
 	reason := ElevationEndHolder
 	if current.UserID != end.ActorUserID {

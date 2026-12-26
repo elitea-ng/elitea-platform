@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -187,6 +188,85 @@ WHERE event_type = 'session' AND entity_type = $1 AND entity_id = $2 AND action 
 	}
 	if ends != 1 {
 		t.Fatalf("the lifecycle relay wrote %d revoke events for the sealed session, want 1", ends)
+	}
+}
+
+// "End now" of a sealed session (EndElevationEarly with SealedSessionRef): it
+// ends the elevation bound to its own session, as the holder, writes the
+// `ended` event with the end reason `holder`, and signs the session out in
+// the same transaction. Another sealed session's elevation is refused and
+// stays active.
+func TestASealedSessionEndsItsOwnElevationEarlyAndOnlyThat(t *testing.T) {
+	f := newSealedFixture(t)
+	ctx := context.Background()
+	mine, err := f.start(t, f.appender, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := f
+	if err := f.pool.QueryRow(ctx,
+		`INSERT INTO public.auth_core__user (email, name) VALUES ('sealed-other@example.test', 'Other') RETURNING id`).Scan(&other.userID); err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := other.start(t, f.appender, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.dial.advance(5 * time.Minute)
+	end := func(id uuid.UUID, actor objectids.UserID, sessionRef int64) error {
+		return pgx.BeginFunc(ctx, f.pool, func(tx pgx.Tx) error {
+			_, err := adminaccess.EndElevationEarly(ctx, tx, f.appender, adminaccess.ElevationEndRequest{
+				ID: id, ActorUserID: actor, ActorSessionRef: sessionRef, At: f.dial.Now(), SealedSessionRef: sessionRef,
+			})
+			return err
+		})
+	}
+
+	// Another sealed session's elevation, and an elevation under a session
+	// reference that is not its own, are refused and change nothing.
+	if err := end(theirs.Elevation.ID, f.userID, mine.Session.Ref); !errors.Is(err, adminaccess.ErrElevationEndForbidden) {
+		t.Fatalf("ending another sealed session's elevation = %v, want ErrElevationEndForbidden", err)
+	}
+	if err := end(mine.Elevation.ID, f.userID, theirs.Session.Ref); !errors.Is(err, adminaccess.ErrElevationEndForbidden) {
+		t.Fatalf("ending an elevation with another session's reference = %v, want ErrElevationEndForbidden", err)
+	}
+	for _, cookie := range []string{mine.CookieValue, theirs.CookieValue} {
+		if _, err := f.manager.ValidateSealed(ctx, cookie); err != nil {
+			t.Fatalf("a refused end changed a session: %v", err)
+		}
+	}
+
+	if err := end(mine.Elevation.ID, f.userID, mine.Session.Ref); err != nil {
+		t.Fatalf("a sealed session ending its own elevation: %v", err)
+	}
+	if _, err := f.manager.ValidateSealed(ctx, mine.CookieValue); !errors.Is(err, ErrRevoked) {
+		t.Fatalf("the sealed session after its end = %v, want ErrRevoked", err)
+	}
+	if _, err := f.manager.ValidateSealed(ctx, theirs.CookieValue); err != nil {
+		t.Fatalf("the other sealed session was ended too: %v", err)
+	}
+	var reason string
+	var revoked bool
+	if err := f.pool.QueryRow(ctx, `
+SELECT elevation.end_reason, session.revoked_at IS NOT NULL
+FROM elitea_auth.admin_elevations elevation
+JOIN elitea_auth.browser_sessions session ON session.ref = elevation.browser_session_ref
+WHERE elevation.id = $1`, mine.Elevation.ID).Scan(&reason, &revoked); err != nil {
+		t.Fatal(err)
+	}
+	if reason != adminaccess.ElevationEndHolder || !revoked {
+		t.Fatalf("end reason %q, session revoked %v; want holder and revoked", reason, revoked)
+	}
+	var events int
+	if err := f.pool.QueryRow(ctx, `
+SELECT count(*) FROM elitea_runtime.security_audit_outbox
+WHERE event_type = $1 AND event -> 'data' -> 'elevation' ->> 'elevation_id' = $2
+  AND event -> 'data' -> 'elevation' ->> 'action' = 'ended' AND event::text LIKE '%holder%'`,
+		string(securityaudit.TypeAdminElevation), mine.Elevation.ID.String()).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if events != 1 {
+		t.Fatalf("%d `ended` events with the reason holder for the sealed elevation, want 1", events)
 	}
 }
 
