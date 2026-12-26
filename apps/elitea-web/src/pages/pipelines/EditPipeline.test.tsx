@@ -190,10 +190,9 @@ beforeEach(() => {
     // asks the project for its TTS voices as soon as a model is selected.
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
     // The configuration panel now carries the "Triggers & schedules" section
-    // (issues 192, 193), which reads both rows on every open. msw runs with
+    // (issues 192, 193), which reads the schedule and the webhooks on every open. msw runs with
     // `onUnhandledRequest: 'error'`, so these two are not decoration: without
     // them every test in this file fails on a request the page really makes.
-    http.get('*/pipeline_triggers/prompt_lib/*', () => HttpResponse.json({ configured: false })),
     http.get('*/projects/*/application_versions/*/inbound_webhooks', () => HttpResponse.json({ items: [], truncated: false })),
     http.get('*/pipeline_schedules/prompt_lib/*', () => HttpResponse.json({ configured: false, active: false })),
   );

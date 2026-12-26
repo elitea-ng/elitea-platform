@@ -50,7 +50,6 @@ interface Served {
 
 interface Fixtures {
   readonly list?: Record<string, unknown>[];
-  readonly legacy?: Record<string, unknown>;
   readonly truncated?: boolean;
   /** The list read fails with this status. */
   readonly listStatus?: number;
@@ -87,11 +86,6 @@ function serve(fixtures: Fixtures = {}): Served {
       answer('move', request, hook({ version_id: OTHER_VERSION })),
     ),
     http.delete('*/projects/:projectId/inbound_webhooks/:id', ({ request }) => answer('revoke', request, hook({ state: 'revoked' }))),
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json(fixtures.legacy ?? { configured: false })),
-    http.delete('*/pipeline_triggers/prompt_lib/:projectId/:versionId', ({ request }) =>
-      answer('revoke-legacy', request, { configured: true, revoked_at: '2026-12-25T09:00:00Z' }),
-    ),
-    http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', ({ request }) => answer('legacy-create', request, {}, 409)),
     http.get('*/elitea_core/application/prompt_lib/:projectId/:applicationId', () =>
       HttpResponse.json({
         id: AGENT,
@@ -204,7 +198,6 @@ describe('create', () => {
       on_approval_required: 'notify_and_wait',
       allow_variable_overrides: false,
     });
-    expect(served.calls.some((call) => call.path === 'legacy-create')).toBe(false);
 
     await userEvent.click(within(secretDialog).getByTestId('inbound-webhook-secret-done'));
     await waitFor(() => expect(screen.queryByTestId('inbound-webhook-secret-dialog')).not.toBeInTheDocument());
@@ -382,43 +375,5 @@ describe('actions', () => {
     renderSection();
     await openRowMenu('Alerts', 'Pause');
     expect(await screen.findByTestId('inbound-webhook-error')).toHaveTextContent('Only the owner of a webhook can change it');
-  });
-});
-
-describe('the old trigger', () => {
-  const LEGACY = {
-    configured: true,
-    url: `/api/v2/pipeline_trigger/${PROJECT}/ab12cd34`,
-    auth_mode: 'token',
-    provider: 'custom',
-    created_at: '2026-02-01T10:00:00Z',
-    last_used_at: '2026-02-02T11:30:00Z',
-  };
-
-  it('is marked as ending at the switch, shows its last call, and offers revoke only', async () => {
-    serve({ legacy: LEGACY });
-    renderSection();
-    const legacy = await screen.findByTestId('inbound-webhook-legacy');
-    expect(within(legacy).getByTestId('inbound-webhook-legacy-ends')).toHaveTextContent('Ends at the switch');
-    expect(within(legacy).getByTestId('inbound-webhook-legacy-last')).not.toHaveTextContent('Never');
-    expect(within(legacy).getAllByRole('button')).toHaveLength(1);
-    expect(within(legacy).getByRole('button', { name: 'Revoke old trigger' })).toBeEnabled();
-  });
-
-  it('is revoked after a confirmation, on the old route', async () => {
-    const served = serve({ legacy: LEGACY });
-    renderSection();
-    await userEvent.click(await screen.findByTestId('inbound-webhook-legacy-revoke'));
-    const dialog = await screen.findByTestId('inbound-webhook-legacy-revoke-dialog');
-    expect(served.calls.some((call) => call.path === 'revoke-legacy')).toBe(false);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
-    await waitFor(() => expect(served.calls.some((call) => call.path === 'revoke-legacy')).toBe(true));
-  });
-
-  it('is not shown once it is revoked', async () => {
-    serve({ legacy: { ...LEGACY, revoked_at: '2026-02-03T09:00:00Z' } });
-    renderSection();
-    await screen.findByTestId('inbound-webhooks');
-    expect(screen.queryByTestId('inbound-webhook-legacy')).not.toBeInTheDocument();
   });
 });

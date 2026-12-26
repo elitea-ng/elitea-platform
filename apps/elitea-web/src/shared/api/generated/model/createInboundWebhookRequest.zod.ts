@@ -79,7 +79,7 @@ export const CreateInboundWebhookRequest = zod
       ),
   })
   .describe(
-    "Client contract 1.153. The name and description, and the same mode and control fields a trigger takes (`type`, `provider`, `auth_mode`, `signature_header`, `events`, `allow_variable_overrides`, `on_approval_required`; see `PipelineInboundTriggerModeRequest`). `target_kind`, when sent, must be the kind of the version. A GitLab signing token cannot be made by the platform: send it in `secret`.\n",
+    "Client contract 1.153. The name and description, and the same mode and control fields a trigger takes (`type`, `provider`, `auth_mode`, `signature_header`, `events`, `allow_variable_overrides`, `on_approval_required`). `target_kind`, when sent, must be the kind of the version. A GitLab signing token cannot be made by the platform: send it in `secret`.\n",
   );
 
 export type CreateInboundWebhookRequest = zod.input<

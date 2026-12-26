@@ -41,7 +41,7 @@ function renderInfo(props: Partial<ComponentProps<typeof ApplicationInformation>
         >
           <ApplicationInformation
             id="app-1"
-            versionId="v1"
+            versionId="00000001-0000-4000-8001-000000000000"
             isPipeline={false}
             {...props}
           />
@@ -52,7 +52,7 @@ function renderInfo(props: Partial<ComponentProps<typeof ApplicationInformation>
   const router = createRouter({
     routeTree: rootRoute,
     history: createMemoryHistory({ initialEntries: ['/'] }),
-    context: { auth: { getSelectedProjectId: () => 'proj-1' } },
+    context: { auth: { getSelectedProjectId: () => '00000009-0000-4000-8001-000000000000' } },
   });
   return render(<RouterProvider router={router} />);
 }
@@ -121,12 +121,11 @@ describe('ApplicationInformation', () => {
    */
   describe('pipeline trigger rows', () => {
     const SCHEDULE = '*/pipeline_schedules/prompt_lib/:projectId/:versionId';
-    const TRIGGER = '*/pipeline_triggers/prompt_lib/:projectId/:versionId';
+    const LIST = '*/projects/:projectId/application_versions/:versionId/inbound_webhooks';
 
     it('renders no trigger row when neither facility is configured', async () => {
       server.use(
         http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
       renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       await screen.findByText('Version ID:');
@@ -136,7 +135,6 @@ describe('ApplicationInformation', () => {
     it('renders cron and last-run rows for a configured schedule', async () => {
       server.use(
         http.get(SCHEDULE, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * *', last_run: '2026-07-20T09:00:00Z' })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
       renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
@@ -149,7 +147,6 @@ describe('ApplicationInformation', () => {
     it('omits the cron/last-run rows a schedule does not carry', async () => {
       server.use(
         http.get(SCHEDULE, () => HttpResponse.json({ configured: true, active: true })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: false })),
       );
       renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
@@ -157,25 +154,14 @@ describe('ApplicationInformation', () => {
       expect(screen.queryByText('Last run:')).not.toBeInTheDocument();
     });
 
-    it('names the webhook when only an inbound trigger is configured', async () => {
+    it('names the webhook when the version has one', async () => {
       server.use(
         http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/00000001-0000-4000-8001-000000000000/tok' })),
+        http.get(LIST, () => HttpResponse.json({ items: [{ id: '4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10', name: 'Alerts', target_kind: 'pipeline', state: 'active' }], truncated: false })),
       );
       renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
       expect(await screen.findByText('Trigger:')).toBeInTheDocument();
       expect(screen.getByText('Webhook')).toBeInTheDocument();
-    });
-
-    /** A revoked row is KEPT as evidence, and the inbound path refuses it — so it must not read as a live trigger here either. */
-    it('treats a revoked trigger as no trigger', async () => {
-      server.use(
-        http.get(SCHEDULE, () => HttpResponse.json({ configured: false, active: false })),
-        http.get(TRIGGER, () => HttpResponse.json({ configured: true, token_id: 'tok', revoked_at: '2026-07-20T09:00:00Z' })),
-      );
-      renderInfo({ isPipeline: true, versionId: '00000001-0000-4000-8001-000000000000' });
-      await screen.findByText('Version ID:');
-      expect(screen.queryByText('Trigger:')).not.toBeInTheDocument();
     });
 
     it('renders no trigger row at all when isPipeline is false, even with a versionId', async () => {

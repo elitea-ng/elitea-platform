@@ -140,7 +140,6 @@ function serve(fixtures: Fixtures = {}): Served {
       await note(request);
       return HttpResponse.json({ withdrawn: 3 });
     }),
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ configured: false })),
   );
   return served;
 }

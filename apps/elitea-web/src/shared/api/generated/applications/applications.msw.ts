@@ -143,7 +143,6 @@ import type {
   OkResponse,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
-  PipelineInboundTrigger,
   PipelineInboundTriggerRunAccepted,
   PipelineSchedule,
   PredictLLMResponse,
@@ -17538,101 +17537,6 @@ export const getConfirmBuilderChangesetResponseMock = (
   ...overrideResponse,
 });
 
-export const getGetPipelineInboundTriggerResponseMock =
-  (): PipelineInboundTrigger => ({
-    configured: true,
-    token_id: "trg_6Jw2kQm9",
-    url: "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9",
-    auth_mode: "token",
-    provider: "custom",
-    target_kind: "workspace_thread",
-    conversation_uuid: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    prompt: "Triage the alert in the payload and open a fix branch.",
-    grant: {
-      continue_step_limit: true,
-      continue_output_limit: true,
-      goal_check: true,
-    },
-    last_execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    created_by: "00000000-0000-4000-8000-001000000041",
-    created_at: "2026-11-04T09:00:00Z",
-    last_used_at: "2026-11-04T09:30:00Z",
-    on_approval_required: "fail",
-  });
-
-export const getRotatePipelineInboundTriggerResponseMock =
-  (): PipelineInboundTrigger => ({
-    configured: true,
-    token_id: "trg_6Jw2kQm9",
-    url: "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9",
-    secret: "trs_4fQ9xV2mLr8sT1wZ",
-    secret_url:
-      "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9?token=trs_4fQ9xV2mLr8sT1wZ",
-    auth_mode: "token",
-    provider: "custom",
-    target_kind: "workspace_thread",
-    conversation_uuid: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    prompt: "Triage the alert in the payload and open a fix branch.",
-    grant: {
-      continue_step_limit: true,
-      continue_output_limit: true,
-      goal_check: true,
-    },
-    last_execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    created_by: "00000000-0000-4000-8000-001000000041",
-    created_at: "2026-11-04T09:00:00Z",
-    last_used_at: "2026-11-04T09:30:00Z",
-    on_approval_required: "fail",
-  });
-
-export const getRevokePipelineInboundTriggerResponseMock =
-  (): PipelineInboundTrigger => ({
-    configured: true,
-    token_id: "trg_6Jw2kQm9",
-    url: "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9",
-    auth_mode: "token",
-    provider: "custom",
-    target_kind: "workspace_thread",
-    conversation_uuid: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    prompt: "Triage the alert in the payload and open a fix branch.",
-    grant: {
-      continue_step_limit: true,
-      continue_output_limit: true,
-      goal_check: true,
-    },
-    last_execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    created_by: "00000000-0000-4000-8000-001000000041",
-    created_at: "2026-11-04T09:00:00Z",
-    last_used_at: "2026-11-04T09:30:00Z",
-    revoked_at: "2026-11-04T10:00:00Z",
-    on_approval_required: "fail",
-  });
-
-export const getRevealPipelineInboundTriggerResponseMock =
-  (): PipelineInboundTrigger => ({
-    configured: true,
-    token_id: "trg_6Jw2kQm9",
-    url: "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9",
-    secret: "trs_4fQ9xV2mLr8sT1wZ",
-    secret_url:
-      "/api/v2/pipeline_trigger/7b42fb5f-21da-4234-bd3d-504e69f663da/trg_6Jw2kQm9?token=trs_4fQ9xV2mLr8sT1wZ",
-    auth_mode: "token",
-    provider: "custom",
-    target_kind: "workspace_thread",
-    conversation_uuid: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    prompt: "Triage the alert in the payload and open a fix branch.",
-    grant: {
-      continue_step_limit: true,
-      continue_output_limit: true,
-      goal_check: true,
-    },
-    last_execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    created_by: "00000000-0000-4000-8000-001000000041",
-    created_at: "2026-11-04T09:00:00Z",
-    last_used_at: "2026-11-04T09:30:00Z",
-    on_approval_required: "fail",
-  });
-
 export const getGetPipelineScheduleResponseMock = (): PipelineSchedule => ({
   configured: true,
   cron: "0 7 * * 1-5",
@@ -17683,15 +17587,6 @@ export const getDeletePipelineScheduleResponseMock = (): PipelineSchedule => ({
   configured: false,
   active: false,
 });
-
-export const getRunPipelineInboundTriggerResponseMock =
-  (): PipelineInboundTriggerRunAccepted => ({
-    execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
-    version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
-  });
 
 export const getListProjectInboundWebhooksResponseMock = (
   overrideResponse: Partial<Extract<InboundWebhookList, object>> = {},
@@ -20360,15 +20255,6 @@ export const getReceiveInboundWebhookForProviderResponseMock = (
   events_url: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
-
-export const getRunPipelineInboundTriggerForProviderResponseMock =
-  (): PipelineInboundTriggerRunAccepted => ({
-    execution_id: "9f8e7d6c5b4a39281706f5e4d3c2b1a0",
-    conversation_id: "6f1c2d3e-4a5b-4c6d-8e7f-901234567890",
-    project_id: "7b42fb5f-21da-4234-bd3d-504e69f663da",
-    version_id: "3dcfb7c9-4355-4923-882a-98f74d764040",
-    events_url: "/api/v2/executions/1/9f8e7d6c5b4a39281706f5e4d3c2b1a0/events",
-  });
 
 export const getListEvalDatasetsMockHandler = (
   overrideResponse?:
@@ -24785,110 +24671,6 @@ export const getConfirmBuilderChangesetMockHandler = (
   );
 };
 
-export const getGetPipelineInboundTriggerMockHandler = (
-  overrideResponse?:
-    | PipelineInboundTrigger
-    | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<PipelineInboundTrigger> | PipelineInboundTrigger),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get(
-    "*/pipeline_triggers/prompt_lib/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getGetPipelineInboundTriggerResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getRotatePipelineInboundTriggerMockHandler = (
-  overrideResponse?:
-    | PipelineInboundTrigger
-    | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) => Promise<PipelineInboundTrigger> | PipelineInboundTrigger),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post(
-    "*/pipeline_triggers/prompt_lib/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRotatePipelineInboundTriggerResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getRevokePipelineInboundTriggerMockHandler = (
-  overrideResponse?:
-    | PipelineInboundTrigger
-    | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
-      ) => Promise<PipelineInboundTrigger> | PipelineInboundTrigger),
-  options?: RequestHandlerOptions,
-) => {
-  return http.delete(
-    "*/pipeline_triggers/prompt_lib/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRevokePipelineInboundTriggerResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getRevealPipelineInboundTriggerMockHandler = (
-  overrideResponse?:
-    | PipelineInboundTrigger
-    | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<PipelineInboundTrigger> | PipelineInboundTrigger),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get(
-    "*/pipeline_triggers/secret/prompt_lib/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRevealPipelineInboundTriggerResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
 export const getGetPipelineScheduleMockHandler = (
   overrideResponse?:
     | PipelineSchedule
@@ -24969,30 +24751,21 @@ export const getDeletePipelineScheduleMockHandler = (
 
 export const getRunPipelineInboundTriggerMockHandler = (
   overrideResponse?:
-    | PipelineInboundTriggerRunAccepted
-    | void
+    | unknown
     | ((
         info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) =>
-        | Promise<PipelineInboundTriggerRunAccepted | void>
-        | PipelineInboundTriggerRunAccepted
-        | void),
+      ) => Promise<unknown> | unknown),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
     "*/pipeline_trigger/:projectId/:tokenId",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
 
-      const resolvedBody =
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRunPipelineInboundTriggerResponseMock();
-      return resolvedBody === undefined
-        ? new HttpResponse(null, { status: 204 })
-        : HttpResponse.json(resolvedBody, { status: 202 });
+      return new HttpResponse(null, { status: 200 });
     },
     options,
   );
@@ -25770,30 +25543,21 @@ export const getReceiveInboundWebhookForProviderMockHandler = (
 
 export const getRunPipelineInboundTriggerForProviderMockHandler = (
   overrideResponse?:
-    | PipelineInboundTriggerRunAccepted
-    | void
+    | unknown
     | ((
         info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) =>
-        | Promise<PipelineInboundTriggerRunAccepted | void>
-        | PipelineInboundTriggerRunAccepted
-        | void),
+      ) => Promise<unknown> | unknown),
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
     "*/pipeline_trigger/:projectId/:tokenId/:provider",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
 
-      const resolvedBody =
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getRunPipelineInboundTriggerForProviderResponseMock();
-      return resolvedBody === undefined
-        ? new HttpResponse(null, { status: 204 })
-        : HttpResponse.json(resolvedBody, { status: 202 });
+      return new HttpResponse(null, { status: 200 });
     },
     options,
   );
@@ -25970,10 +25734,6 @@ export const getApplicationsMock = () => [
   getUploadProjectIconMockHandler(),
   getDeleteProjectIconMockHandler(),
   getConfirmBuilderChangesetMockHandler(),
-  getGetPipelineInboundTriggerMockHandler(),
-  getRotatePipelineInboundTriggerMockHandler(),
-  getRevokePipelineInboundTriggerMockHandler(),
-  getRevealPipelineInboundTriggerMockHandler(),
   getGetPipelineScheduleMockHandler(),
   getSavePipelineScheduleMockHandler(),
   getDeletePipelineScheduleMockHandler(),

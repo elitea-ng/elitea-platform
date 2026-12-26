@@ -7,7 +7,6 @@ import type { VersionId } from '@elitea/client-core/ids';
 import {
   createInboundWebhook,
   createInboundWebhookGrant,
-  getGetPipelineInboundTriggerQueryKey,
   getListInboundWebhookWaitingRunsQueryKey,
   getListProjectInboundWebhooksQueryKey,
   getListVersionInboundWebhooksQueryKey,
@@ -16,7 +15,6 @@ import {
   regenerateInboundWebhookSecret,
   resumeInboundWebhook,
   revokeInboundWebhook,
-  revokePipelineInboundTrigger,
   rotateInboundWebhookSecret,
   withdrawAllInboundWebhookGrants,
   withdrawInboundWebhookGrant,
@@ -43,7 +41,6 @@ export interface WebhookActions {
   readonly regenerate: (webhook: InboundWebhook, signingToken?: string) => Promise<InboundWebhook | undefined>;
   readonly move: (webhook: InboundWebhook, versionId: VersionId) => Promise<InboundWebhook | undefined>;
   readonly revoke: (webhook: InboundWebhook) => Promise<InboundWebhook | undefined>;
-  readonly revokeLegacy: () => Promise<boolean>;
   /** Lets the runs of the webhook use the named tools without asking. The answer is the webhook with its NEW secret: making a grant replaces the secret. */
   readonly grant: (webhook: InboundWebhook, body: CreateInboundWebhookGrantRequest) => Promise<InboundWebhook | undefined>;
   /** Moves the end of the grant to `expiresAt`. It widens nothing and keeps the secret; true when it went through. */
@@ -83,10 +80,7 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
       queryClient.invalidateQueries({ queryKey: getListInboundWebhookWaitingRunsQueryKey(scope.project) }),
       ...(version === undefined
         ? []
-        : [
-            queryClient.invalidateQueries({ queryKey: getListVersionInboundWebhooksQueryKey(scope.project, version) }),
-            queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(scope.project, version) }),
-          ]),
+        : [queryClient.invalidateQueries({ queryKey: getListVersionInboundWebhooksQueryKey(scope.project, version) })]),
     ]);
   }, [queryClient, scope]);
 
@@ -173,14 +167,6 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
           return true;
         })) === true,
       [run, scope, queryClient],
-    ),
-    revokeLegacy: useCallback(
-      async () =>
-        (await run(async () => {
-          await revokePipelineInboundTrigger(scope?.project ?? '', scope?.version ?? '');
-          return true;
-        })) === true,
-      [run, scope],
     ),
   };
 }

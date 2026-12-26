@@ -14,7 +14,6 @@ import { useGrantSettings, useWaitingRuns } from '../api/useProjectViews';
 import { useVersionWebhooks, toWebhookScope } from '../api/useVersionWebhooks';
 import { useWebhookActions, type WebhookActions } from '../api/useWebhookActions';
 import type { WebhookTargetKind } from '../model/kinds';
-import { LegacyTrigger } from './LegacyTrigger';
 import { ProjectTools } from './ProjectTools';
 import { WaitingRuns } from './WaitingRuns';
 import { WebhookDialogs, type WebhookDialog } from './WebhookDialogs';
@@ -165,7 +164,7 @@ function ProjectHead({ project, manager, busy, onDialog }: { readonly project: s
 export function Webhooks({ projectId, versionId, kind, isReadOnly, wholeProject = false }: WebhooksProps): ReactNode {
   const scope = toWebhookScope(projectId, versionId, wholeProject);
   const manager = useManagerFilter(scope?.project, wholeProject);
-  const { webhooks, legacy, truncated, isLoading, isError } = useVersionWebhooks(scope, manager.filter);
+  const { webhooks, truncated, isLoading, isError } = useVersionWebhooks(scope, manager.filter);
   const actions = useWebhookActions(scope);
   const { dialog, setDialog, secret, setSecret, closeDialog, done, onAction } = useWebhookDialogState(actions);
 
@@ -193,7 +192,6 @@ export function Webhooks({ projectId, versionId, kind, isReadOnly, wholeProject 
         owners={manager.names}
         onAction={onAction}
       />
-      <LegacyTrigger trigger={legacy} isReadOnly={isReadOnly} busy={actions.busy} onRevoke={() => setDialog({ kind: 'revoke-legacy' })} />
       <WebhookDialogs
         dialog={dialog}
         secret={secret}

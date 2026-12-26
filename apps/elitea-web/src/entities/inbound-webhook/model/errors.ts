@@ -58,8 +58,6 @@ function codedText(code: string): string | undefined {
       return t('entities.inboundWebhook.error.otherApplication', 'Choose a version of the same agent or pipeline.');
     case 'webhook_kind_differs':
       return t('entities.inboundWebhook.error.kindDiffers', 'That version is of another kind, so the webhook cannot run it.');
-    case 'webhook_legacy_create_refused':
-      return t('entities.inboundWebhook.error.legacyCreate', 'The old trigger route no longer makes webhooks. Reload the page and use Create webhook.');
     default:
       return undefined;
   }

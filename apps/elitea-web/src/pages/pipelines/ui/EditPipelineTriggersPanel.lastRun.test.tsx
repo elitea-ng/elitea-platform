@@ -28,7 +28,6 @@ const DISPATCHED = {
 
 function serve(schedule: Record<string, unknown>): void {
   server.use(
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ configured: false })),
     http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () => HttpResponse.json({ items: [], truncated: false })),
     http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => HttpResponse.json(schedule as JsonBodyType)),
   );

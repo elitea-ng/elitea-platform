@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react';
 
 import type { CreateInboundWebhookRequest, InboundWebhook } from '@/shared/api/generated/model';
-import { t } from '@/shared/i18n';
 
 import type { WebhookActions } from '../api/useWebhookActions';
 import type { WebhookTargetKind } from '../model/kinds';
 import { MoveDialog, RegenerateDialog, ResumeSuspendedDialog, RevokeDialog, RotateDialog } from './ActionDialogs';
-import { ConfirmDialog } from './ConfirmDialog';
 import { CreateWebhookDialog } from './CreateWebhookDialog';
 import { GrantDialogs, type GrantDialogKind } from './GrantDialogs';
 import { SecretDialog } from './SecretDialog';
@@ -15,7 +13,6 @@ import { SecretDialog } from './SecretDialog';
 export type WebhookDialog =
   | { readonly kind: 'create' }
   | { readonly kind: 'rotate' | 'regenerate' | 'resume' | 'move' | 'revoke'; readonly webhook: InboundWebhook }
-  | { readonly kind: 'revoke-legacy' }
   | GrantDialogKind;
 
 function isGrantDialog(dialog: WebhookDialog): dialog is GrantDialogKind {
@@ -63,24 +60,5 @@ export function WebhookDialogs(props: WebhookDialogsProps): ReactNode {
       return <MoveDialog webhook={dialog.webhook} projectId={projectId} {...common} onMove={(version) => void finish(actions.move(dialog.webhook, version))} />;
     case 'revoke':
       return <RevokeDialog webhook={dialog.webhook} {...common} onConfirm={() => void finish(actions.revoke(dialog.webhook))} />;
-    case 'revoke-legacy':
-      return (
-        <ConfirmDialog
-          testId="inbound-webhook-legacy-revoke-dialog"
-          title={t('entities.inboundWebhook.legacy.revokeTitle', 'Revoke old trigger')}
-          body={t(
-            'entities.inboundWebhook.legacy.revokeBody',
-            'The old trigger stops working at once. A sender that still calls it is refused. This cannot be undone. Make sure a webhook has taken its place.',
-          )}
-          confirmText={t('entities.inboundWebhook.legacy.revokeConfirm', 'Revoke')}
-          alarm
-          {...common}
-          onConfirm={() =>
-            void actions.revokeLegacy().then((done) => {
-              if (done) onDone(undefined);
-            })
-          }
-        />
-      );
   }
 }

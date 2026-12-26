@@ -251,8 +251,6 @@ import type {
   OutputContractRefusal,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
-  PipelineInboundTrigger,
-  PipelineInboundTriggerModeRequest,
   PipelineInboundTriggerRunAccepted,
   PipelineInboundTriggerRunRequest,
   PipelineSchedule,
@@ -297,7 +295,6 @@ import type {
   ResolvedApplicationVersion,
   RotateInboundWebhookRequest,
   RunCapRefusal,
-  RunPipelineInboundTriggerParams,
   RunStepContent,
   RunStepsPage,
   RunStepsVerification,
@@ -46218,1036 +46215,6 @@ export function useConfirmBuilderChangeset<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export type getPipelineInboundTriggerResponse200 = {
-  data: PipelineInboundTrigger;
-  status: 200;
-};
-
-export type getPipelineInboundTriggerResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type getPipelineInboundTriggerResponseSuccess =
-  getPipelineInboundTriggerResponse200 & {
-    headers: Headers;
-  };
-export type getPipelineInboundTriggerResponseError =
-  getPipelineInboundTriggerResponse403 & {
-    headers: Headers;
-  };
-
-export type getPipelineInboundTriggerResponse =
-  | getPipelineInboundTriggerResponseSuccess
-  | getPipelineInboundTriggerResponseError;
-
-export const getGetPipelineInboundTriggerUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/pipeline_triggers/prompt_lib/${projectId}/${versionId}`;
-};
-
-/**
- * Reports whether this pipeline version has an inbound trigger, when it
- * was made, when it was last used, and whether it is revoked.
- *
- * The URL it returns does NOT carry the secret. Handing back a live
- * credential is a different act and has its own operation with the write
- * permission on it, so a person with view-only access cannot copy a
- * working webhook URL for a pipeline they cannot edit.
- *
- * A pipeline with no trigger answers 200 with `configured: false`, not
- * 404: having no trigger is the normal state of almost every pipeline,
- * and a 404 would make the settings tab render an error for it.
- * @summary Read a pipeline version's inbound trigger
- */
-export const getPipelineInboundTrigger = async (
-  projectId: string,
-  versionId: string,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<getPipelineInboundTriggerResponse> => {
-  return eliteaFetch<getPipelineInboundTriggerResponse>(
-    getGetPipelineInboundTriggerUrl(projectId, versionId),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
-};
-
-export const getGetPipelineInboundTriggerQueryKey = (
-  projectId: string,
-  versionId: string,
-) => {
-  return [`/pipeline_triggers/prompt_lib/${projectId}/${versionId}`] as const;
-};
-
-export const getGetPipelineInboundTriggerQueryOptions = <
-  TData = Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getGetPipelineInboundTriggerQueryKey(projectId, versionId);
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof getPipelineInboundTrigger>>
-  > = ({ signal }) =>
-    getPipelineInboundTrigger(projectId, versionId, {
-      signal,
-      ...requestOptions,
-    });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type GetPipelineInboundTriggerQueryResult = NonNullable<
-  Awaited<ReturnType<typeof getPipelineInboundTrigger>>
->;
-export type GetPipelineInboundTriggerQueryError = ErrorResponse;
-
-export function useGetPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof getPipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof getPipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useGetPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Read a pipeline version's inbound trigger
- */
-
-export function useGetPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof getPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getGetPipelineInboundTriggerQueryOptions(
-    projectId,
-    versionId,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type rotatePipelineInboundTriggerResponse200 = {
-  data: PipelineInboundTrigger;
-  status: 200;
-};
-
-export type rotatePipelineInboundTriggerResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
-export type rotatePipelineInboundTriggerResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type rotatePipelineInboundTriggerResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type rotatePipelineInboundTriggerResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
-export type rotatePipelineInboundTriggerResponse422 = {
-  data: PipelineThreadTargetRefusal;
-  status: 422;
-};
-
-export type rotatePipelineInboundTriggerResponse503 = {
-  data: ErrorResponse;
-  status: 503;
-};
-
-export type rotatePipelineInboundTriggerResponseSuccess =
-  rotatePipelineInboundTriggerResponse200 & {
-    headers: Headers;
-  };
-export type rotatePipelineInboundTriggerResponseError = (
-  | rotatePipelineInboundTriggerResponse400
-  | rotatePipelineInboundTriggerResponse403
-  | rotatePipelineInboundTriggerResponse404
-  | rotatePipelineInboundTriggerResponse409
-  | rotatePipelineInboundTriggerResponse422
-  | rotatePipelineInboundTriggerResponse503
-) & {
-  headers: Headers;
-};
-
-export type rotatePipelineInboundTriggerResponse =
-  | rotatePipelineInboundTriggerResponseSuccess
-  | rotatePipelineInboundTriggerResponseError;
-
-export const getRotatePipelineInboundTriggerUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/pipeline_triggers/prompt_lib/${projectId}/${versionId}`;
-};
-
-/**
- * Mints a credential and returns it ONCE in `secret` and `secret_url`.
- *
- * Create and rotate are ONE operation on purpose. They differ only in
- * whether a row was already there, they have the same permission, and
- * they have the same effect on any holder of the previous secret. Two
- * operations would be two chances to implement the rotation half
- * differently from the creation half.
- *
- * Rotation is immediate and total: the previous secret stops working the
- * moment this returns, and its vault entry is removed. That is what
- * "rotate" has to mean for a credential somebody else holds.
- *
- * The body chooses how the trigger's inbound calls will be
- * AUTHENTICATED. It is optional, and a call without one mints the bearer
- * trigger this route has always minted. A rotation writes the mode too,
- * so "rotate this as a plain token trigger" really stops verifying
- * signatures.
- * @summary Create or rotate a pipeline version's inbound trigger
- */
-export const rotatePipelineInboundTrigger = async (
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<rotatePipelineInboundTriggerResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-  return eliteaFetch<rotatePipelineInboundTriggerResponse>(
-    getRotatePipelineInboundTriggerUrl(projectId, versionId),
-    {
-      ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(pipelineInboundTriggerModeRequest),
-    },
-  );
-};
-
-export const getRotatePipelineInboundTriggerQueryKey = (
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-) => {
-  return [
-    "POST",
-    `/pipeline_triggers/prompt_lib/${projectId}/${versionId}`,
-    pipelineInboundTriggerModeRequest,
-  ] as const;
-};
-
-export const getRotatePipelineInboundTriggerQueryOptions = <
-  TData = Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-  TError = ErrorResponse | PipelineThreadTargetRefusal,
->(
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getRotatePipelineInboundTriggerQueryKey(
-      projectId,
-      versionId,
-      pipelineInboundTriggerModeRequest,
-    );
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>
-  > = ({ signal }) =>
-    rotatePipelineInboundTrigger(
-      projectId,
-      versionId,
-      pipelineInboundTriggerModeRequest,
-      { signal, ...requestOptions },
-    );
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type RotatePipelineInboundTriggerQueryResult = NonNullable<
-  Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>
->;
-export type RotatePipelineInboundTriggerQueryError =
-  ErrorResponse | PipelineThreadTargetRefusal;
-
-export function useRotatePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-  TError = ErrorResponse | PipelineThreadTargetRefusal,
->(
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest:
-    undefined | PipelineInboundTriggerModeRequest,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRotatePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-  TError = ErrorResponse | PipelineThreadTargetRefusal,
->(
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRotatePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-  TError = ErrorResponse | PipelineThreadTargetRefusal,
->(
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Create or rotate a pipeline version's inbound trigger
- */
-
-export function useRotatePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-  TError = ErrorResponse | PipelineThreadTargetRefusal,
->(
-  projectId: string,
-  versionId: string,
-  pipelineInboundTriggerModeRequest?: PipelineInboundTriggerModeRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof rotatePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getRotatePipelineInboundTriggerQueryOptions(
-    projectId,
-    versionId,
-    pipelineInboundTriggerModeRequest,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type revokePipelineInboundTriggerResponse200 = {
-  data: PipelineInboundTrigger;
-  status: 200;
-};
-
-export type revokePipelineInboundTriggerResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type revokePipelineInboundTriggerResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type revokePipelineInboundTriggerResponseSuccess =
-  revokePipelineInboundTriggerResponse200 & {
-    headers: Headers;
-  };
-export type revokePipelineInboundTriggerResponseError = (
-  | revokePipelineInboundTriggerResponse403
-  | revokePipelineInboundTriggerResponse404
-) & {
-  headers: Headers;
-};
-
-export type revokePipelineInboundTriggerResponse =
-  | revokePipelineInboundTriggerResponseSuccess
-  | revokePipelineInboundTriggerResponseError;
-
-export const getRevokePipelineInboundTriggerUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/pipeline_triggers/prompt_lib/${projectId}/${versionId}`;
-};
-
-/**
- * Makes the credential unusable and KEEPS the row. A revoked trigger is
- * evidence: an operator asking "was this webhook still live last
- * Tuesday?" gets an answer from a row that is present and revoked, and no
- * answer at all from a row that is gone. The inbound endpoint refuses any
- * row whose `revoked_at` is set.
- *
- * The stored secret is deleted, so it cannot be revealed again after
- * revocation.
- * @summary Revoke a pipeline version's inbound trigger
- */
-export const revokePipelineInboundTrigger = async (
-  projectId: string,
-  versionId: string,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<revokePipelineInboundTriggerResponse> => {
-  return eliteaFetch<revokePipelineInboundTriggerResponse>(
-    getRevokePipelineInboundTriggerUrl(projectId, versionId),
-    {
-      ...options,
-      method: "DELETE",
-    },
-  );
-};
-
-export const getRevokePipelineInboundTriggerQueryKey = (
-  projectId: string,
-  versionId: string,
-) => {
-  return [
-    "DELETE",
-    `/pipeline_triggers/prompt_lib/${projectId}/${versionId}`,
-  ] as const;
-};
-
-export const getRevokePipelineInboundTriggerQueryOptions = <
-  TData = Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getRevokePipelineInboundTriggerQueryKey(projectId, versionId);
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof revokePipelineInboundTrigger>>
-  > = ({ signal }) =>
-    revokePipelineInboundTrigger(projectId, versionId, {
-      signal,
-      ...requestOptions,
-    });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type RevokePipelineInboundTriggerQueryResult = NonNullable<
-  Awaited<ReturnType<typeof revokePipelineInboundTrigger>>
->;
-export type RevokePipelineInboundTriggerQueryError = ErrorResponse;
-
-export function useRevokePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof revokePipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRevokePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof revokePipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRevokePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Revoke a pipeline version's inbound trigger
- */
-
-export function useRevokePipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revokePipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getRevokePipelineInboundTriggerQueryOptions(
-    projectId,
-    versionId,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type revealPipelineInboundTriggerResponse200 = {
-  data: PipelineInboundTrigger;
-  status: 200;
-};
-
-export type revealPipelineInboundTriggerResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type revealPipelineInboundTriggerResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
-export type revealPipelineInboundTriggerResponse503 = {
-  data: ErrorResponse;
-  status: 503;
-};
-
-export type revealPipelineInboundTriggerResponseSuccess =
-  revealPipelineInboundTriggerResponse200 & {
-    headers: Headers;
-  };
-export type revealPipelineInboundTriggerResponseError = (
-  | revealPipelineInboundTriggerResponse403
-  | revealPipelineInboundTriggerResponse409
-  | revealPipelineInboundTriggerResponse503
-) & {
-  headers: Headers;
-};
-
-export type revealPipelineInboundTriggerResponse =
-  | revealPipelineInboundTriggerResponseSuccess
-  | revealPipelineInboundTriggerResponseError;
-
-export const getRevealPipelineInboundTriggerUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/pipeline_triggers/secret/prompt_lib/${projectId}/${versionId}`;
-};
-
-/**
- * Returns the live credential so the settings tab can show the webhook URL
- * again after the dialog that created it was closed.
- *
- * It is a GET carrying the WRITE permission, which is deliberate. Folding
- * it into the plain read would put a credential into the response of the
- * call the settings tab makes on every open, where it would sit in the
- * browser's query cache and in any exported HAR — and would let a
- * view-only member copy a working URL.
- *
- * A 409 means the row exists and its stored secret cannot be read. That is
- * reported as "rotate it" rather than as a server error, because rotation
- * is the only repair a person can perform and it always works.
- * @summary Reveal a pipeline version's trigger credential
- */
-export const revealPipelineInboundTrigger = async (
-  projectId: string,
-  versionId: string,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<revealPipelineInboundTriggerResponse> => {
-  return eliteaFetch<revealPipelineInboundTriggerResponse>(
-    getRevealPipelineInboundTriggerUrl(projectId, versionId),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
-};
-
-export const getRevealPipelineInboundTriggerQueryKey = (
-  projectId: string,
-  versionId: string,
-) => {
-  return [
-    `/pipeline_triggers/secret/prompt_lib/${projectId}/${versionId}`,
-  ] as const;
-};
-
-export const getRevealPipelineInboundTriggerQueryOptions = <
-  TData = Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getRevealPipelineInboundTriggerQueryKey(projectId, versionId);
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof revealPipelineInboundTrigger>>
-  > = ({ signal }) =>
-    revealPipelineInboundTrigger(projectId, versionId, {
-      signal,
-      ...requestOptions,
-    });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type RevealPipelineInboundTriggerQueryResult = NonNullable<
-  Awaited<ReturnType<typeof revealPipelineInboundTrigger>>
->;
-export type RevealPipelineInboundTriggerQueryError = ErrorResponse;
-
-export function useRevealPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof revealPipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRevealPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-          TError,
-          Awaited<ReturnType<typeof revealPipelineInboundTrigger>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useRevealPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Reveal a pipeline version's trigger credential
- */
-
-export function useRevealPipelineInboundTrigger<
-  TData = Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-  TError = ErrorResponse,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof revealPipelineInboundTrigger>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getRevealPipelineInboundTriggerQueryOptions(
-    projectId,
-    versionId,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
 export type getPipelineScheduleResponse200 = {
   data: PipelineSchedule;
   status: 200;
@@ -48032,237 +46999,45 @@ export function useDeletePipelineSchedule<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export type runPipelineInboundTriggerResponse202 = {
-  data: PipelineInboundTriggerRunAccepted;
-  status: 202;
-};
-
-export type runPipelineInboundTriggerResponse204 = {
-  data: void;
-  status: 204;
-};
-
-export type runPipelineInboundTriggerResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
 export type runPipelineInboundTriggerResponse401 = {
   data: ErrorResponse;
   status: 401;
 };
 
-export type runPipelineInboundTriggerResponse403 = {
-  data: MandateRefusal;
-  status: 403;
-};
-
-export type runPipelineInboundTriggerResponse409 = {
-  data: PipelineThreadTargetRefusal;
-  status: 409;
-};
-
-export type runPipelineInboundTriggerResponse413 = {
-  data: ErrorResponse;
-  status: 413;
-};
-
-export type runPipelineInboundTriggerResponse422 = {
-  data: ErrorResponse;
-  status: 422;
-};
-
-export type runPipelineInboundTriggerResponse429 = {
-  data: ErrorResponse;
-  status: 429;
-};
-
-export type runPipelineInboundTriggerResponse503 = {
-  data: ErrorResponse;
-  status: 503;
-};
-
-export type runPipelineInboundTriggerResponseSuccess = (
-  runPipelineInboundTriggerResponse202 | runPipelineInboundTriggerResponse204
-) & {
-  headers: Headers;
-};
-export type runPipelineInboundTriggerResponseError = (
-  | runPipelineInboundTriggerResponse400
-  | runPipelineInboundTriggerResponse401
-  | runPipelineInboundTriggerResponse403
-  | runPipelineInboundTriggerResponse409
-  | runPipelineInboundTriggerResponse413
-  | runPipelineInboundTriggerResponse422
-  | runPipelineInboundTriggerResponse429
-  | runPipelineInboundTriggerResponse503
-) & {
-  headers: Headers;
-};
+export type runPipelineInboundTriggerResponseError =
+  runPipelineInboundTriggerResponse401 & {
+    headers: Headers;
+  };
 
 export type runPipelineInboundTriggerResponse =
-  | runPipelineInboundTriggerResponseSuccess
-  | runPipelineInboundTriggerResponseError;
+  runPipelineInboundTriggerResponseError;
 
 export const getRunPipelineInboundTriggerUrl = (
   projectId: string,
   tokenId: string,
-  params?: RunPipelineInboundTriggerParams,
 ) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? "null" : String(value));
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/pipeline_trigger/${projectId}/${tokenId}?${stringifiedParams}`
-    : `/pipeline_trigger/${projectId}/${tokenId}`;
+  return `/pipeline_trigger/${projectId}/${tokenId}`;
 };
 
 /**
- * The inbound trigger — issue 192. An external system calls this URL and
- * one pipeline version runs. Since legacy issue 6656 the trigger can
- * also belong to an ordinary AGENT version; see "Agent versions" below.
- *
- * ## This route has NO SESSION
- *
- * It is mounted above the API's authentication group, beside the anonymous
- * shared-chat routes. Its ONLY credential is the per-pipeline secret,
- * presented as `Authorization: Bearer <secret>`, as
- * `X-Elitea-Trigger-Token`, as `X-Gitlab-Token` (what a GitLab webhook
- * with a secret token sends), as `X-Webhook-Token`, or as the `token`
- * query parameter. The
- * header forms are preferred: a URL is written to proxy and browser logs,
- * and a credential in one outlives the request.
- *
- * ## The body may be empty
- *
- * A webhook that only says "something happened" sends no body, or a
- * payload with no `input` key. The run starts with an empty input, and
- * the pipeline runs from its entry node. An `input` that is not UTF-8
- * text, or that holds a NUL character, is answered 422 and names
- * `input`.
- *
- * ## Agent versions
- *
- * An agent answers a message, so its run needs text. The text is the
- * body's `input`, at most 16 KiB. Without one, the request payload is
- * the input, cut at 64 KiB: a GitHub or GitLab event is what the agent
- * reads. A GitHub delivery sent as `application/x-www-form-urlencoded`
- * is decoded from its `payload` field first; the signature is still
- * checked over the raw bytes. A call with no `input` and no payload is
- * answered 422 and names `input`.
- *
- * A payload is UNTRUSTED DATA: a signature proves which system sent a
- * delivery, not who wrote its content. The agent gets it inside a fixed
- * envelope that says so, with `<`, `>` and `&` escaped so the content
- * cannot close the envelope. The conversation meta records
- * `input_source: payload`. Toolkits on the agent version run with the
- * trigger creator's access.
- *
- * The body's `variables` object gives new values to the variables the
- * agent version declares, only when the trigger sets
- * `allow_variable_overrides`. The credential, the signature modes, the
- * replay rule and every refusal are the same as for a pipeline. An
- * agent run emits no `pipeline.run.*` event.
- *
- * A trigger issued for a pipeline is refused with the one 401 after its
- * version becomes an agent, and the reverse. A rotation re-issues it.
- *
- * ## Handed-off workspace threads
- *
- * Client contract 1.34 (ADR-0045 decision 9). A trigger with
- * `target_kind: workspace_thread` does not run its version. Each call
- * starts a cloud turn on the handed-off Local work thread, as a message
- * posted on that thread does, as the trigger's creator. The message is
- * the trigger's `prompt`, then the call's `input`, or its payload in
- * the untrusted-data envelope. Each call starts a new chain with the
- * trigger origin `webhook`, and the chain's end reaches the creator as
- * `run_finished`. The turn's `on_approval_required` snapshot is written
- * in the same transaction that starts it. A thread that is not idle in
- * the cloud is answered 409 `thread_busy`; a thread that is gone gets
- * the one 401.
- *
- * An agent trigger may have at most 4 runs streaming and 30 runs
- * started in 10 minutes. Over that, the call is answered 429 with
- * `Retry-After`. A `workspace_thread` trigger has the same limit, over
- * the thread's turns it started and the thread's answers that stream.
- *
- * ## Events that start no run
- *
- * A GitHub `ping` delivery, and a delivery whose event the trigger's
- * `events` list does not hold, are answered 204 and start nothing. This
- * holds for pipeline and agent triggers.
- *
- * ## Nothing the caller sends selects a tenant
- *
- * `project_id` says WHERE TO LOOK and nothing more. What runs comes out of
- * the stored row: the application, the version and the identity are read
- * from the database and never from the request. A caller who guesses
- * another project's id finds no row holding their token's digest and gets
- * the same 401 as a caller who guessed nothing.
- *
- * ## Every refusal is the same refusal
- *
- * Unknown token, wrong secret, revoked trigger, wrong project, deleted
- * version, and a creator who has lost the run permission all answer 401
- * with one sentence. A refusal that named which one it was would be an
- * oracle for enumerating a deployment's pipelines. An operator debugging
- * their own webhook reads the audit row, which records the same request
- * with the reason attached.
- *
- * ## The run is the same run a person would have started
- *
- * Admission goes through the chat composer's own use case, over a
- * conversation and participants shaped exactly as a typed turn's, so
- * budgets, governance, tracing, cancel and the transcript are unchanged.
- * The answer is 202 and an events URL: the run has not finished and will
- * not finish inside this request.
- * @summary Start a pipeline or agent run from an external caller
+ * The address of a trigger made before webhooks were their own resource.
+ * It always answers the one refusal, 401 with the sentence
+ * `this webhook cannot be used`, for every method and any text in the
+ * path, also for a trigger that was never revoked. It looks nothing up and
+ * does not say whether the trigger ever existed. A sender uses the address
+ * of a webhook, `/hooks/{webhook_id}`.
+ * @summary The address of an old trigger always answers the one refusal
  */
 export const runPipelineInboundTrigger = async (
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<runPipelineInboundTriggerResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return eliteaFetch<runPipelineInboundTriggerResponse>(
-    getRunPipelineInboundTriggerUrl(projectId, tokenId, params),
+    getRunPipelineInboundTriggerUrl(projectId, tokenId),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(pipelineInboundTriggerRunRequest),
     },
   );
 };
@@ -48270,25 +47045,16 @@ export const runPipelineInboundTrigger = async (
 export const getRunPipelineInboundTriggerQueryKey = (
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
 ) => {
-  return [
-    "POST",
-    `/pipeline_trigger/${projectId}/${tokenId}`,
-    ...(params ? [params] : []),
-    pipelineInboundTriggerRunRequest,
-  ] as const;
+  return ["POST", `/pipeline_trigger/${projectId}/${tokenId}`] as const;
 };
 
 export const getRunPipelineInboundTriggerQueryOptions = <
   TData = Awaited<ReturnType<typeof runPipelineInboundTrigger>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -48304,23 +47070,15 @@ export const getRunPipelineInboundTriggerQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getRunPipelineInboundTriggerQueryKey(
-      projectId,
-      tokenId,
-      pipelineInboundTriggerRunRequest,
-      params,
-    );
+    getRunPipelineInboundTriggerQueryKey(projectId, tokenId);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof runPipelineInboundTrigger>>
   > = ({ signal }) =>
-    runPipelineInboundTrigger(
-      projectId,
-      tokenId,
-      pipelineInboundTriggerRunRequest,
-      params,
-      { signal, ...requestOptions },
-    );
+    runPipelineInboundTrigger(projectId, tokenId, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
@@ -48341,18 +47099,14 @@ export const getRunPipelineInboundTriggerQueryOptions = <
 export type RunPipelineInboundTriggerQueryResult = NonNullable<
   Awaited<ReturnType<typeof runPipelineInboundTrigger>>
 >;
-export type RunPipelineInboundTriggerQueryError =
-  ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal;
+export type RunPipelineInboundTriggerQueryError = ErrorResponse;
 
 export function useRunPipelineInboundTrigger<
   TData = Awaited<ReturnType<typeof runPipelineInboundTrigger>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest:
-    undefined | PipelineInboundTriggerRunRequest,
-  params: undefined | RunPipelineInboundTriggerParams,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -48377,12 +47131,10 @@ export function useRunPipelineInboundTrigger<
 };
 export function useRunPipelineInboundTrigger<
   TData = Awaited<ReturnType<typeof runPipelineInboundTrigger>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -48407,12 +47159,10 @@ export function useRunPipelineInboundTrigger<
 };
 export function useRunPipelineInboundTrigger<
   TData = Awaited<ReturnType<typeof runPipelineInboundTrigger>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -48428,17 +47178,15 @@ export function useRunPipelineInboundTrigger<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Start a pipeline or agent run from an external caller
+ * @summary The address of an old trigger always answers the one refusal
  */
 
 export function useRunPipelineInboundTrigger<
   TData = Awaited<ReturnType<typeof runPipelineInboundTrigger>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
-  params?: RunPipelineInboundTriggerParams,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -48456,8 +47204,6 @@ export function useRunPipelineInboundTrigger<
   const queryOptions = getRunPipelineInboundTriggerQueryOptions(
     projectId,
     tokenId,
-    pipelineInboundTriggerRunRequest,
-    params,
     options,
   );
 
@@ -56164,178 +54910,47 @@ export function useReceiveInboundWebhookForProvider<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export type runPipelineInboundTriggerForProviderResponse202 = {
-  data: PipelineInboundTriggerRunAccepted;
-  status: 202;
-};
-
-export type runPipelineInboundTriggerForProviderResponse204 = {
-  data: void;
-  status: 204;
-};
-
-export type runPipelineInboundTriggerForProviderResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
 export type runPipelineInboundTriggerForProviderResponse401 = {
   data: ErrorResponse;
   status: 401;
 };
 
-export type runPipelineInboundTriggerForProviderResponse403 = {
-  data: MandateRefusal;
-  status: 403;
-};
-
-export type runPipelineInboundTriggerForProviderResponse409 = {
-  data: PipelineThreadTargetRefusal;
-  status: 409;
-};
-
-export type runPipelineInboundTriggerForProviderResponse413 = {
-  data: ErrorResponse;
-  status: 413;
-};
-
-export type runPipelineInboundTriggerForProviderResponse422 = {
-  data: ErrorResponse;
-  status: 422;
-};
-
-export type runPipelineInboundTriggerForProviderResponse429 = {
-  data: ErrorResponse;
-  status: 429;
-};
-
-export type runPipelineInboundTriggerForProviderResponse503 = {
-  data: ErrorResponse;
-  status: 503;
-};
-
-export type runPipelineInboundTriggerForProviderResponseSuccess = (
-  | runPipelineInboundTriggerForProviderResponse202
-  | runPipelineInboundTriggerForProviderResponse204
-) & {
-  headers: Headers;
-};
-export type runPipelineInboundTriggerForProviderResponseError = (
-  | runPipelineInboundTriggerForProviderResponse400
-  | runPipelineInboundTriggerForProviderResponse401
-  | runPipelineInboundTriggerForProviderResponse403
-  | runPipelineInboundTriggerForProviderResponse409
-  | runPipelineInboundTriggerForProviderResponse413
-  | runPipelineInboundTriggerForProviderResponse422
-  | runPipelineInboundTriggerForProviderResponse429
-  | runPipelineInboundTriggerForProviderResponse503
-) & {
-  headers: Headers;
-};
+export type runPipelineInboundTriggerForProviderResponseError =
+  runPipelineInboundTriggerForProviderResponse401 & {
+    headers: Headers;
+  };
 
 export type runPipelineInboundTriggerForProviderResponse =
-  | runPipelineInboundTriggerForProviderResponseSuccess
-  | runPipelineInboundTriggerForProviderResponseError;
+  runPipelineInboundTriggerForProviderResponseError;
 
 export const getRunPipelineInboundTriggerForProviderUrl = (
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
+  provider: string,
 ) => {
   return `/pipeline_trigger/${projectId}/${tokenId}/${provider}`;
 };
 
 /**
- * The SAME inbound trigger as the operation above, at the URL a provider
- * preset hands out. Read that description first; only the two paragraphs
- * below differ.
- *
- * ## The suffix is decoration, and it is still checked
- *
- * A GitHub webhook form takes one payload URL, and the URL minted for a
- * GitHub-preset trigger ends in `/github`. The segment selects nothing:
- * the stored `auth_mode` decides how the call is authenticated. What the
- * handler does with it is compare it against the trigger's stored
- * `provider` and refuse a mismatch, so a URL that is not the one this
- * service minted does not quietly work.
- *
- * ## How a signed call is authenticated
- *
- * For a trigger in `hmac_sha256` mode there is no bearer secret at all.
- * The sender signs the RAW request body with the trigger secret and sends
- * the hex digest in the configured header — `X-Hub-Signature-256:
- * sha256=<hex>` for GitHub, and a bare hex digest is accepted too. The
- * digest is compared in constant time. A missing header, a malformed
- * value and a wrong signature are all the one refusal, and none of them
- * starts a run.
- *
- * A trigger in `standard_webhooks_hmac` mode (a GitLab signing token)
- * reads `webhook-id`, `webhook-timestamp` and `webhook-signature`. The
- * signature is HMAC-SHA256 of `webhook-id.webhook-timestamp.body` under
- * the key behind the secret's `whsec_` prefix, as `v1,<base64>`. A
- * timestamp more than five minutes from the server clock is refused, so
- * a captured delivery cannot be replayed after that window.
- *
- * ## A signed delivery starts one run
- *
- * Inside the window, and for `hmac_sha256` (which signs no timestamp at
- * all), a signature alone does not tell a new delivery from a copy. So
- * each admitted signed delivery is remembered for 72 hours, keyed on
- * what the sender signed: the `webhook-id` for Standard Webhooks, the raw
- * body for `hmac_sha256` (an unsigned header such as
- * `X-GitHub-Delivery` is not part of the key). A repeat is answered 202
- * with the first run's ids and starts nothing; a provider retry of a
- * delivery whose answer it lost therefore reads as a success. A copy
- * that arrives while the first is still being admitted is answered 503
- * with `Retry-After`. A delivery whose admission failed is forgotten,
- * so its retry is a first try. A generic HMAC sender that wants two runs
- * must send two different bodies.
- *
- * ## Provider payloads get the larger body cap
- *
- * A GitHub or GitLab trigger's body is the provider's own event payload,
- * so it may be up to 1 MiB in every mode, including a GitLab secret-token
- * trigger. A custom bearer trigger's body is held to 64 KiB.
- * @summary Start a pipeline or agent run from a provider-shaped webhook URL
+ * The address of a trigger made before webhooks were their own resource.
+ * It always answers the one refusal, 401 with the sentence
+ * `this webhook cannot be used`, for every method and any text in the
+ * path, also for a trigger that was never revoked. It looks nothing up and
+ * does not say whether the trigger ever existed. A sender uses the address
+ * of a webhook, `/hooks/{webhook_id}`.
+ * @summary The address of an old trigger with a provider suffix always answers the one refusal
  */
 export const runPipelineInboundTriggerForProvider = async (
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<runPipelineInboundTriggerForProviderResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
   return eliteaFetch<runPipelineInboundTriggerForProviderResponse>(
     getRunPipelineInboundTriggerForProviderUrl(projectId, tokenId, provider),
     {
       ...options,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(pipelineInboundTriggerRunRequest),
     },
   );
 };
@@ -56343,24 +54958,21 @@ export const runPipelineInboundTriggerForProvider = async (
 export const getRunPipelineInboundTriggerForProviderQueryKey = (
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
 ) => {
   return [
     "POST",
     `/pipeline_trigger/${projectId}/${tokenId}/${provider}`,
-    pipelineInboundTriggerRunRequest,
   ] as const;
 };
 
 export const getRunPipelineInboundTriggerForProviderQueryOptions = <
   TData = Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -56380,19 +54992,15 @@ export const getRunPipelineInboundTriggerForProviderQueryOptions = <
       projectId,
       tokenId,
       provider,
-      pipelineInboundTriggerRunRequest,
     );
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>
   > = ({ signal }) =>
-    runPipelineInboundTriggerForProvider(
-      projectId,
-      tokenId,
-      provider,
-      pipelineInboundTriggerRunRequest,
-      { signal, ...requestOptions },
-    );
+    runPipelineInboundTriggerForProvider(projectId, tokenId, provider, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
@@ -56415,18 +55023,15 @@ export const getRunPipelineInboundTriggerForProviderQueryOptions = <
 export type RunPipelineInboundTriggerForProviderQueryResult = NonNullable<
   Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>
 >;
-export type RunPipelineInboundTriggerForProviderQueryError =
-  ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal;
+export type RunPipelineInboundTriggerForProviderQueryError = ErrorResponse;
 
 export function useRunPipelineInboundTriggerForProvider<
   TData = Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest:
-    undefined | PipelineInboundTriggerRunRequest,
+  provider: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -56451,12 +55056,11 @@ export function useRunPipelineInboundTriggerForProvider<
 };
 export function useRunPipelineInboundTriggerForProvider<
   TData = Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -56481,12 +55085,11 @@ export function useRunPipelineInboundTriggerForProvider<
 };
 export function useRunPipelineInboundTriggerForProvider<
   TData = Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -56502,17 +55105,16 @@ export function useRunPipelineInboundTriggerForProvider<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Start a pipeline or agent run from a provider-shaped webhook URL
+ * @summary The address of an old trigger with a provider suffix always answers the one refusal
  */
 
 export function useRunPipelineInboundTriggerForProvider<
   TData = Awaited<ReturnType<typeof runPipelineInboundTriggerForProvider>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError = ErrorResponse,
 >(
   projectId: string,
   tokenId: string,
-  provider: "github" | "gitlab",
-  pipelineInboundTriggerRunRequest?: PipelineInboundTriggerRunRequest,
+  provider: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -56531,7 +55133,6 @@ export function useRunPipelineInboundTriggerForProvider<
     projectId,
     tokenId,
     provider,
-    pipelineInboundTriggerRunRequest,
     options,
   );
 
