@@ -27353,12 +27353,12 @@ components:
           x-elitea-passthrough: >-
             NOTE(W2): a JSON value of the definition as stored: a string, number,
             boolean, list or object; null when the path is new. Long text is
-            cut at 4096 characters.
+            cut at 4096 characters (internal/api/v2/eliteacore/agentfile_types.go:132).
         after:
           nullable: true
           x-elitea-passthrough: >-
             NOTE(W2): the same, as the file would write it; null when the path would be
-            removed.
+            removed (internal/api/v2/eliteacore/agentfile_types.go:133).
 
     AgentFileOverride:
       type: object
