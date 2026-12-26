@@ -2042,7 +2042,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
 	// of private files, the record of destroyed keys and the classes that are
 	// closed to plaintext (ADR-0063, issue 4515). No permission.
-	require.EqualValues(t, 439, Head(shared))
+	//
+	// 440: shared/0440_execution_delegated_launches.sql, immutable Main-owned
+	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
+	// backing the orchestrator_launch saved-child scope family (Track D1a).
+	// No permission.
+	require.EqualValues(t, 440, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

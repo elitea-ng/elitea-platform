@@ -19,6 +19,7 @@ use crate::toolkits::policy::ToolAdmissionPolicy;
 use super::attach::{AttachFile, MAX_NAME_BYTES, MAX_PATH_BYTES, MAX_URL_BYTES};
 use super::client::{AdoBoardsClient, GetComments, SearchWorkItems};
 use super::config::AdoBoardsToolkitConfig;
+use super::search::SearchByText;
 
 pub(crate) const TOOLKIT_TYPE: &str = "ado_boards";
 
@@ -44,12 +45,14 @@ pub(crate) enum AdoBoardsToolKind {
     AttachFileToWorkItem,
     GetImageByUrl,
     ListProjects,
+    SearchWorkItemsByText,
 }
 
 impl AdoBoardsToolKind {
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::ListProjects,
         Self::SearchWorkItems,
+        Self::SearchWorkItemsByText,
         Self::CreateWorkItem,
         Self::UpdateWorkItem,
         Self::DeleteWorkItem,
@@ -81,6 +84,7 @@ impl AdoToolKind for AdoBoardsToolKind {
         match self {
             Self::ListProjects => "list_projects",
             Self::SearchWorkItems => "search_work_items",
+            Self::SearchWorkItemsByText => "search_work_items_by_text",
             Self::CreateWorkItem => "create_work_item",
             Self::UpdateWorkItem => "update_work_item",
             Self::DeleteWorkItem => "delete_work_item",
@@ -103,6 +107,9 @@ impl AdoToolKind for AdoBoardsToolKind {
             }
             Self::SearchWorkItems => {
                 "Search for work items using a WIQL query and dynamically fetch fields based on the query. Returns id, the work item URL and each requested field (\"N/A\" when absent); without fields: Title, State, AssignedTo, CreatedDate and ChangedDate."
+            }
+            Self::SearchWorkItemsByText => {
+                "Search work items in this project by free text, ranked by relevance. Use for keywords, a phrase or a person's name. For a structured query over fields, dates or links use search_work_items, which takes WIQL. Returns one summary per work item - never the full body - so follow up with get_work_item to read one. Set include_highlights to see which field matched. Pass next_skip back as skip while a response supplies one, stopping after two empty windows in a row. Returns JSON with total_count, returned, skip, truncated, next_skip, results and warnings. Search is served from its own address (almsearch.dev.azure.com for dev.azure.com organizations) and needs at least Basic access and a token with the Work Items (read) scope; on Azure DevOps Server it needs the Search extension."
             }
             Self::CreateWorkItem => {
                 "Create a work item in Azure DevOps from work_item_json {\"fields\": {...}} using field reference names. Use get_work_item_type_fields to discover required fields. Creation is not safe to retry after an unknown outcome."
@@ -229,6 +236,68 @@ impl AdoToolKind for AdoBoardsToolKind {
                     (
                         "fields",
                         schema::optional_string_array("Comma-separated list of requested fields"),
+                    ),
+                ],
+                &["query"],
+            ),
+            Self::SearchWorkItemsByText => schema::object(
+                &[
+                    (
+                        "query",
+                        schema::string(
+                            "Free text to search for: keywords, a quoted phrase, or a person's name. Matches work item title, description, acceptance criteria, tags, history and comments. This is not WIQL - do not pass a SELECT statement.",
+                        ),
+                    ),
+                    (
+                        "work_item_type",
+                        schema::optional_string_array(
+                            "Restrict to these work item types, exactly as named in Azure DevOps, e.g. ['Bug', 'User Story'].",
+                        ),
+                    ),
+                    (
+                        "state",
+                        schema::optional_string_array(
+                            "Restrict to these states, exactly as named in Azure DevOps, e.g. ['New', 'Active'].",
+                        ),
+                    ),
+                    (
+                        "assigned_to",
+                        schema::optional_string_array(
+                            "Restrict to these assignees, in the display-name-and-email form Azure DevOps stores, e.g. ['John Doe <jodoe@contoso.com>'].",
+                        ),
+                    ),
+                    (
+                        "area_path",
+                        schema::optional_string_array(
+                            "Restrict to these area paths, e.g. ['MyProject\\Backend'].",
+                        ),
+                    ),
+                    (
+                        "top",
+                        serde_json::json!({
+                            "type":["integer","null"],
+                            "default":5,
+                            "minimum":1,
+                            "maximum":50,
+                            "description":"Number of work items to return. Defaults to 5; maximum 50. Matched-field highlights are only attached to the first 5 results, so refine the query rather than raising this."
+                        }),
+                    ),
+                    (
+                        "skip",
+                        serde_json::json!({
+                            "type":["integer","null"],
+                            "default":0,
+                            "minimum":0,
+                            "maximum":1000,
+                            "description":"Number of results to skip for paging. Maximum 1000. Pass back the next_skip value of a previous response whenever that response supplied one, including when it returned no results - but stop and refine the query once a second window in a row comes back empty, which means the token cannot read these matches."
+                        }),
+                    ),
+                    (
+                        "include_highlights",
+                        schema::optional_bool(
+                            "Return the matched field snippets that explain why each work item matched. Off by default, so a result set is titles and metadata only. Set true whenever relevance matters - free text also matches description, acceptance criteria, tags, history and comments, so a title alone often does not show why an item was returned.",
+                            false,
+                        ),
                     ),
                 ],
                 &["query"],
@@ -413,6 +482,7 @@ impl AdoToolKind for AdoBoardsToolKind {
             Self::GetImageByUrl
                 | Self::ListProjects
                 | Self::SearchWorkItems
+                | Self::SearchWorkItemsByText
                 | Self::GetWorkItem
                 | Self::GetRelationTypes
                 | Self::GetComments
@@ -538,6 +608,33 @@ async fn dispatch(
                     query: required_str(arguments, "query", MAX_TEXT_BYTES)?,
                     limit: optional_i64(arguments, "limit")?,
                     fields: optional_string_list(arguments, "fields")?,
+                })
+                .await
+        }
+        AdoBoardsToolKind::SearchWorkItemsByText => {
+            reject_unknown_keys(
+                arguments,
+                &[
+                    "query",
+                    "work_item_type",
+                    "state",
+                    "assigned_to",
+                    "area_path",
+                    "top",
+                    "skip",
+                    "include_highlights",
+                ],
+            )?;
+            client
+                .search_work_items_by_text(&SearchByText {
+                    query: required_str(arguments, "query", MAX_TEXT_BYTES)?,
+                    work_item_type: optional_string_list(arguments, "work_item_type")?,
+                    state: optional_string_list(arguments, "state")?,
+                    assigned_to: optional_string_list(arguments, "assigned_to")?,
+                    area_path: optional_string_list(arguments, "area_path")?,
+                    top: optional_i64(arguments, "top")?,
+                    skip: optional_i64(arguments, "skip")?,
+                    include_highlights: optional_bool(arguments, "include_highlights", false)?,
                 })
                 .await
         }

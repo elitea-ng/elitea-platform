@@ -125,6 +125,19 @@ func (s *orchestratorCapabilitiesStub) AdmitDelegatedLaunch(_ context.Context, _
 	return s.admitOut, s.admitErr
 }
 
+type capturingOrchestratorStub struct {
+	orchestratorCapabilitiesStub
+	onAdmit  func(agentexecutionapp.AdmitDelegatedLaunchRequest)
+	admitOut agentexecutionapp.AdmitDelegatedLaunchOutcome
+}
+
+func (s *capturingOrchestratorStub) AdmitDelegatedLaunch(_ context.Context, req agentexecutionapp.AdmitDelegatedLaunchRequest) (agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	if s.onAdmit != nil {
+		s.onAdmit(req)
+	}
+	return s.admitOut, nil
+}
+
 type orchestratorRunTokenValidatorFunc func(context.Context, string, string) (auth.User, runtoken.Binding, error)
 
 func (f orchestratorRunTokenValidatorFunc) ValidateRunToken(ctx context.Context, token, audience string) (auth.User, runtoken.Binding, error) {
@@ -224,6 +237,75 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	route.ServeHTTP(publicAdmitRec, forgedPublicAdmit)
 	if publicAdmitRec.Code != http.StatusNotFound && publicAdmitRec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("expected 404/405 for /admit_launch on public route, got status=%d body=%s", publicAdmitRec.Code, publicAdmitRec.Body.String())
+	}
+
+	// Unknown JSON fields are rejected (strict mixed-version decoding).
+	unknownAdmit := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","unexpected_field":1}`),
+	)
+	unknownAdmit.Header.Set("Content-Type", "application/json")
+	authtest.SignIn(unknownAdmit, "00000000-0000-0000-0000-000000000011")
+	unknownAdmitRec := httptest.NewRecorder()
+	internalAdmitRoute.ServeHTTP(unknownAdmitRec, unknownAdmit)
+	if unknownAdmitRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown field on /admit_launch, got status=%d body=%s", unknownAdmitRec.Code, unknownAdmitRec.Body.String())
+	}
+
+	// Receipt metadata fields round-trip on /admit_launch JSON.
+	stub.admitOut.LaunchID = strings.Repeat("a", 64)
+	stub.admitOut.LaunchDigestSHA256 = strings.Repeat("b", 64)
+	stub.admitOut.DefinitionSHA256 = strings.Repeat("c", 64)
+	stub.admitOut.AdmittedDepth = 3
+	receiptAdmit := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
+		strings.NewReader(`{"parent_execution_id":"exec-1","parent_generation":1,"kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"claim-1","fence_token":"eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHg=","call_id":"call-1","batch_event_id":"batch-1","ordinal":1,"arguments_sha256":"`+strings.Repeat("e", 64)+`"}`),
+	)
+	receiptAdmit.Header.Set("Content-Type", "application/json")
+	authtest.SignIn(receiptAdmit, "00000000-0000-0000-0000-000000000011")
+	receiptAdmitRec := httptest.NewRecorder()
+	internalAdmitRoute.ServeHTTP(receiptAdmitRec, receiptAdmit)
+	var admitResp map[string]any
+	if receiptAdmitRec.Code != http.StatusOK || json.Unmarshal(receiptAdmitRec.Body.Bytes(), &admitResp) != nil ||
+		admitResp["launch_id"] != strings.Repeat("a", 64) ||
+		admitResp["launch_digest_sha256"] != strings.Repeat("b", 64) ||
+		admitResp["definition_sha256"] != strings.Repeat("c", 64) ||
+		admitResp["admitted_depth"] != float64(3) {
+		t.Fatalf("unexpected receipt admit JSON response: status=%d body=%s", receiptAdmitRec.Code, receiptAdmitRec.Body.String())
+	}
+
+	// L3: whitespace-only claim_id must be forwarded untrimmed so repo fails closed
+	// rather than silently degrading to legacy mode.
+	var capturedReq agentexecutionapp.AdmitDelegatedLaunchRequest
+	wsStub := &capturingOrchestratorStub{
+		onAdmit: func(req agentexecutionapp.AdmitDelegatedLaunchRequest) { capturedReq = req },
+		admitOut: agentexecutionapp.AdmitDelegatedLaunchOutcome{
+			Admitted: false, RefusalCode: agentexecutionapp.LaunchRefusalDelegationMissing,
+		},
+	}
+	wsRoute, err := NewOrchestratorAdmitLaunchRoute(wsStub, apimw.AuthConfig{
+		PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
+			return user, nil
+		}),
+		FormSessions: authtest.FormSessions{},
+		Validator:    authtest.Tokens{},
+	}, runValidator, permissions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wsReq := httptest.NewRequest(
+		http.MethodPost,
+		"/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/admit_launch",
+		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","claim_id":"   ","parent_launch_id":"   ","arguments_sha256":"   "}`),
+	)
+	wsReq.Header.Set("Content-Type", "application/json")
+	authtest.SignIn(wsReq, "00000000-0000-0000-0000-000000000011")
+	wsRec := httptest.NewRecorder()
+	wsRoute.ServeHTTP(wsRec, wsReq)
+	if wsRec.Code != http.StatusOK || capturedReq.ClaimID != "   " || capturedReq.ParentLaunchID != "   " || capturedReq.ArgumentsSHA256 != "   " {
+		t.Fatalf("L3 whitespace fields trimmed or rejected improperly: code=%d req=%+v", wsRec.Code, capturedReq)
 	}
 
 	endpoints := []struct {
