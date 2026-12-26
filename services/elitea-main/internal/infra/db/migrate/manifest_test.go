@@ -2039,10 +2039,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// manage every webhook of a project, granted to the project role admin
 	// (ADR-0069 decision 12, issue 4554).
 	//
+	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
+	// of private files, the record of destroyed keys and the classes that are
+	// closed to plaintext (ADR-0063, issue 4515). No permission.
+	//
 	// 441: shared/0441_webhook_grant_ledger.sql, the ledger reason webhook_grant
 	// and the webhook and the target of the call on a ledger row (ADR-0069
-	// decision 14, issues 4560 and 4588). No permission. 0439 and 0440 are
-	// taken by open changes.
+	// decision 14, issues 4560 and 4588). No permission. 0440 is taken by an
+	// open change.
 	require.EqualValues(t, 441, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

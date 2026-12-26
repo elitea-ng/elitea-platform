@@ -85,34 +85,41 @@ const (
 // holds names and sizes from the pipeline's own definition, never a state
 // value; the worker bounds it to MaxPipelineDetailRunes characters and Main
 // refuses anything else.
+//
+// A Code node on the native Node.js runtime has two more (issue #4666): an
+// import the runtime does not support, and a package it cannot install. Their
+// line names the import or the package and nothing else from the code.
 const (
 	PipelineInputLimitCode            = "PIPELINE_INPUT_LIMIT"
 	PipelineDefinitionInvalidCode     = "INVALID_INPUT"
 	PipelinePromptLimitSentence       = "The pipeline stopped because the prompt of a node is larger than its limit, so make the mapped input smaller or process it in parts with a Map node."
 	PipelineDefinitionInvalidSentence = "The pipeline cannot start because its saved definition has an error, so open the pipeline, correct the error and run it again."
+	CodeImportRefusedSentence         = "The Code node did not run because its code has an import that the Node.js runtime does not support."
+	CodePackageRefusedSentence        = "The Code node did not run because its code names a package that the Node.js runtime cannot install."
 	PipelineDetailSeparator           = "\n\nDetails: "
 	MaxPipelineDetailRunes            = 300
 )
 
 // pipelineFailureSentences are the sentences a pipeline detail may follow, by
 // the public code they are stored under.
-var pipelineFailureSentences = map[string]string{
-	PipelineInputLimitCode:        PipelinePromptLimitSentence,
-	PipelineDefinitionInvalidCode: PipelineDefinitionInvalidSentence,
+var pipelineFailureSentences = map[string][]string{
+	PipelineInputLimitCode:        {PipelinePromptLimitSentence},
+	PipelineDefinitionInvalidCode: {PipelineDefinitionInvalidSentence},
+	CodeFailureCode:               {CodeImportRefusedSentence, CodePackageRefusedSentence},
 }
 
 // PipelineAuthoringFailure reports whether message is the authoring failure of
 // this public code: its sentence, alone or followed by an admitted detail.
 func PipelineAuthoringFailure(code, message string) bool {
-	sentence, ok := pipelineFailureSentences[code]
-	if !ok {
-		return false
+	for _, sentence := range pipelineFailureSentences[code] {
+		if message == sentence {
+			return true
+		}
+		if detail, ok := strings.CutPrefix(message, sentence+PipelineDetailSeparator); ok {
+			return validSingleLineDetail(detail, MaxPipelineDetailRunes)
+		}
 	}
-	if message == sentence {
-		return true
-	}
-	detail, ok := strings.CutPrefix(message, sentence+PipelineDetailSeparator)
-	return ok && validSingleLineDetail(detail, MaxPipelineDetailRunes)
+	return false
 }
 
 // ValidModelNameDetail reports whether name is a model name Main admits after

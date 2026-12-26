@@ -494,10 +494,14 @@ const (
 	PipelineCodeSupervisorBusy Code = "pipeline.code.supervisor_busy"
 	// The Code node exceeded its execution timeout.
 	PipelineCodeTimeout Code = "pipeline.code.timeout"
+	// A Code node on the native Node.js runtime was refused before preparation because its code has a form of import that the runtime does not support.
+	PipelineCodeImportRefused Code = "pipeline.code_import_refused"
 	// A Code node's dependency preparation was refused because a package it resolves differs from the integrity its author's package lock pins.
 	PipelineCodePackageLockMismatch Code = "pipeline.code_package_lock_mismatch"
 	// A Code node was refused because it declares or resolves a package outside the platform's Code package allowlist, or one its mirror mode cannot serve; the worker refuses before preparation starts, the preparer before it downloads.
 	PipelineCodePackageNotAllowed Code = "pipeline.code_package_not_allowed"
+	// A Code node on the native Node.js runtime was refused before preparation because its code names a package without a valid reference, or with two different versions.
+	PipelineCodePackageRefused Code = "pipeline.code_package_refused"
 	// The DB node could not run because database egress or authorization was refused.
 	PipelineDbEgressRefused Code = "pipeline.db.egress_refused"
 	// The DB node could not complete this database operation.
@@ -660,10 +664,14 @@ const (
 	RuntimeCapReachedMaxToolCalls Code = "runtime.cap_reached.max_tool_calls"
 	// The Code node could not start: too little time was left before the run's deadline.
 	RuntimeCodeDeadlineInsufficient Code = "runtime.code_deadline_insufficient"
+	// The Code node did not run because its code has an import that the Node.js runtime does not support.
+	RuntimeCodeImportRefused Code = "runtime.code_import_refused"
 	// The Code node did not run because a package it resolves differs from the integrity its package lock pins.
 	RuntimeCodePackageLockMismatch Code = "runtime.code_package_lock_mismatch"
 	// The Code node did not run because it declares a package that the platform's Code package allowlist does not name.
 	RuntimeCodePackageNotAllowed Code = "runtime.code_package_not_allowed"
+	// The Code node did not run because its code names a package that the Node.js runtime cannot install.
+	RuntimeCodePackageRefused Code = "runtime.code_package_refused"
 	// Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.
 	RuntimeCodePreparationCancelled Code = "runtime.code_preparation_cancelled"
 	// Code dependency preparation failed. Later nodes did not run. Share the support reference with your administrator before retrying.

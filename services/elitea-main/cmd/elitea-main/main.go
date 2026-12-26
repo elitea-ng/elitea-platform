@@ -3162,6 +3162,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				apiGroupAuth,
 				runTokens.Validator,
 				legacyrbac.NewPostgresResolver(pool),
+				// list_skills searches past the turn's read window (#3656).
+				v2skills.WithInternalSkillSearch(dbrepos.NewProjectSkillsRepo(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose internal skill-file read route: %w", err)

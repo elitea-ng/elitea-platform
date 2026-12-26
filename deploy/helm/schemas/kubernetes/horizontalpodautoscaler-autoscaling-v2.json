@@ -1,0 +1,1662 @@
+{
+ "properties": {
+  "apiVersion": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "autoscaling/v2"
+   ]
+  },
+  "kind": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "HorizontalPodAutoscaler"
+   ]
+  },
+  "metadata": {
+   "properties": {
+    "annotations": {
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "creationTimestamp": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "deletionGracePeriodSeconds": {
+     "format": "int64",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "deletionTimestamp": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "finalizers": {
+     "items": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "set",
+     "x-kubernetes-patch-strategy": "merge"
+    },
+    "generateName": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "generation": {
+     "format": "int64",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "labels": {
+     "additionalProperties": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": [
+      "object",
+      "null"
+     ]
+    },
+    "managedFields": {
+     "items": {
+      "properties": {
+       "apiVersion": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "fieldsType": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "fieldsV1": {
+        "type": [
+         "object",
+         "null"
+        ]
+       },
+       "manager": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "operation": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "subresource": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "time": {
+        "format": "date-time",
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "atomic"
+    },
+    "name": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "namespace": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "ownerReferences": {
+     "items": {
+      "properties": {
+       "apiVersion": {
+        "type": "string"
+       },
+       "blockOwnerDeletion": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "controller": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "kind": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "uid": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "apiVersion",
+       "kind",
+       "name",
+       "uid"
+      ],
+      "type": [
+       "object",
+       "null"
+      ],
+      "x-kubernetes-map-type": "atomic",
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-map-keys": [
+      "uid"
+     ],
+     "x-kubernetes-list-type": "map",
+     "x-kubernetes-patch-merge-key": "uid",
+     "x-kubernetes-patch-strategy": "merge"
+    },
+    "resourceVersion": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "selfLink": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "uid": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  },
+  "spec": {
+   "properties": {
+    "behavior": {
+     "properties": {
+      "scaleDown": {
+       "properties": {
+        "policies": {
+         "items": {
+          "properties": {
+           "periodSeconds": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "format": "int32",
+            "type": "integer"
+           }
+          },
+          "required": [
+           "type",
+           "value",
+           "periodSeconds"
+          ],
+          "type": [
+           "object",
+           "null"
+          ],
+          "additionalProperties": false
+         },
+         "type": [
+          "array",
+          "null"
+         ],
+         "x-kubernetes-list-type": "atomic"
+        },
+        "selectPolicy": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "stabilizationWindowSeconds": {
+         "format": "int32",
+         "type": [
+          "integer",
+          "null"
+         ]
+        }
+       },
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false
+      },
+      "scaleUp": {
+       "properties": {
+        "policies": {
+         "items": {
+          "properties": {
+           "periodSeconds": {
+            "format": "int32",
+            "type": "integer"
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "format": "int32",
+            "type": "integer"
+           }
+          },
+          "required": [
+           "type",
+           "value",
+           "periodSeconds"
+          ],
+          "type": [
+           "object",
+           "null"
+          ],
+          "additionalProperties": false
+         },
+         "type": [
+          "array",
+          "null"
+         ],
+         "x-kubernetes-list-type": "atomic"
+        },
+        "selectPolicy": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "stabilizationWindowSeconds": {
+         "format": "int32",
+         "type": [
+          "integer",
+          "null"
+         ]
+        }
+       },
+       "type": [
+        "object",
+        "null"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "type": [
+      "object",
+      "null"
+     ],
+     "additionalProperties": false
+    },
+    "maxReplicas": {
+     "format": "int32",
+     "type": "integer"
+    },
+    "metrics": {
+     "items": {
+      "properties": {
+       "containerResource": {
+        "properties": {
+         "container": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "required": [
+           "type"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "name",
+         "target",
+         "container"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "external": {
+        "properties": {
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         },
+         "target": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "required": [
+           "type"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "metric",
+         "target"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "object": {
+        "properties": {
+         "describedObject": {
+          "properties": {
+           "apiVersion": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "kind": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         },
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         },
+         "target": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "required": [
+           "type"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "describedObject",
+         "target",
+         "metric"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "pods": {
+        "properties": {
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         },
+         "target": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "required": [
+           "type"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "metric",
+         "target"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "resource": {
+        "properties": {
+         "name": {
+          "type": "string"
+         },
+         "target": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "type": {
+            "type": "string"
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "required": [
+           "type"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "name",
+         "target"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "atomic"
+    },
+    "minReplicas": {
+     "format": "int32",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "scaleTargetRef": {
+     "properties": {
+      "apiVersion": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "kind": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "kind",
+      "name"
+     ],
+     "type": "object",
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "scaleTargetRef",
+    "maxReplicas"
+   ],
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  },
+  "status": {
+   "properties": {
+    "conditions": {
+     "items": {
+      "properties": {
+       "lastTransitionTime": {
+        "format": "date-time",
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "message": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "reason": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "status": {
+        "type": "string"
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type",
+       "status"
+      ],
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-map-keys": [
+      "type"
+     ],
+     "x-kubernetes-list-type": "map",
+     "x-kubernetes-patch-merge-key": "type",
+     "x-kubernetes-patch-strategy": "merge"
+    },
+    "currentMetrics": {
+     "items": {
+      "properties": {
+       "containerResource": {
+        "properties": {
+         "container": {
+          "type": "string"
+         },
+         "current": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "type": "object",
+          "additionalProperties": false
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "current",
+         "container"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "external": {
+        "properties": {
+         "current": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "type": "object",
+          "additionalProperties": false
+         },
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "metric",
+         "current"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "object": {
+        "properties": {
+         "current": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "type": "object",
+          "additionalProperties": false
+         },
+         "describedObject": {
+          "properties": {
+           "apiVersion": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "kind": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         },
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "metric",
+         "current",
+         "describedObject"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "pods": {
+        "properties": {
+         "current": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "type": "object",
+          "additionalProperties": false
+         },
+         "metric": {
+          "properties": {
+           "name": {
+            "type": "string"
+           },
+           "selector": {
+            "properties": {
+             "matchExpressions": {
+              "items": {
+               "properties": {
+                "key": {
+                 "type": "string"
+                },
+                "operator": {
+                 "type": "string"
+                },
+                "values": {
+                 "items": {
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "type": [
+                  "array",
+                  "null"
+                 ],
+                 "x-kubernetes-list-type": "atomic"
+                }
+               },
+               "required": [
+                "key",
+                "operator"
+               ],
+               "type": [
+                "object",
+                "null"
+               ],
+               "additionalProperties": false
+              },
+              "type": [
+               "array",
+               "null"
+              ],
+              "x-kubernetes-list-type": "atomic"
+             },
+             "matchLabels": {
+              "additionalProperties": {
+               "type": [
+                "string",
+                "null"
+               ]
+              },
+              "type": [
+               "object",
+               "null"
+              ]
+             }
+            },
+            "type": [
+             "object",
+             "null"
+            ],
+            "x-kubernetes-map-type": "atomic",
+            "additionalProperties": false
+           }
+          },
+          "required": [
+           "name"
+          ],
+          "type": "object",
+          "additionalProperties": false
+         }
+        },
+        "required": [
+         "metric",
+         "current"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "resource": {
+        "properties": {
+         "current": {
+          "properties": {
+           "averageUtilization": {
+            "format": "int32",
+            "type": [
+             "integer",
+             "null"
+            ]
+           },
+           "averageValue": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           },
+           "value": {
+            "oneOf": [
+             {
+              "type": [
+               "string",
+               "null"
+              ]
+             },
+             {
+              "type": [
+               "number",
+               "null"
+              ]
+             }
+            ]
+           }
+          },
+          "type": "object",
+          "additionalProperties": false
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "name",
+         "current"
+        ],
+        "type": [
+         "object",
+         "null"
+        ],
+        "additionalProperties": false
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "type"
+      ],
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false
+     },
+     "type": [
+      "array",
+      "null"
+     ],
+     "x-kubernetes-list-type": "atomic"
+    },
+    "currentReplicas": {
+     "format": "int32",
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "desiredReplicas": {
+     "format": "int32",
+     "type": "integer"
+    },
+    "lastScaleTime": {
+     "format": "date-time",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "observedGeneration": {
+     "format": "int64",
+     "type": [
+      "integer",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "desiredReplicas"
+   ],
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "type": "object",
+ "x-kubernetes-group-version-kind": [
+  {
+   "group": "autoscaling",
+   "kind": "HorizontalPodAutoscaler",
+   "version": "v2"
+  }
+ ],
+ "additionalProperties": false,
+ "$schema": "http://json-schema.org/schema#"
+}

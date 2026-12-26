@@ -60,3 +60,22 @@ GATEWAY_CREDENTIAL_TLS_CA_FILE
 # The LLM gateway's security signal key files (ADR-0058 E0.14d, #2640) left
 # this list with E0.10b (#2635): main.securitySignals.keys sets them on the
 # gateway Deployment (templates/llmGateway/_security-signal-keys.tpl).
+
+# Written into the pod by the cloud, never by this chart: the EKS pod identity
+# webhook and agent (AWS_*) and the AKS workload identity webhook (AZURE_*).
+# llmGateway.workloadIdentity sets the annotations and labels they act on.
+AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE
+AWS_CONTAINER_CREDENTIALS_FULL_URI
+AWS_ROLE_ARN
+AWS_WEB_IDENTITY_TOKEN_FILE
+AZURE_CLIENT_ID
+AZURE_FEDERATED_TOKEN_FILE
+AZURE_TENANT_ID
+
+# The listen address. The Service, the probes and the NetworkPolicy name the
+# default port, so a different value would only break them.
+GATEWAY_HTTP_ADDR
+
+# internal/pgtest: PostgreSQL tests in CI only.
+ELITEA_REQUIRE_GATEWAY_POSTGRES_TEST
+ELITEA_TEST_DATABASE_URL
