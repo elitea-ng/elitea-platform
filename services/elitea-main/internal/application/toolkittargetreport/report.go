@@ -100,6 +100,7 @@ var notes = []string{
 	"Only the toolkits of a family that can write and that have no list are listed. A toolkit with a list is not.",
 	"The step record of a tool call holds the toolkit and the time. It does not hold the target: the arguments are in the object store, can be cut or filtered, and expire. So the target of a call is reported as not recorded.",
 	"The target of an index run is stored with the index. Those targets are listed for the indexes that changed in the window.",
+	"A step record written before the switch to GUIDs names its toolkit by the old number. It is not matched to a toolkit here.",
 	"A toolkit that is already stored keeps running when the setting is turned on. Only a later save without a list is refused.",
 }
 
