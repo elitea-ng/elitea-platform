@@ -5,12 +5,14 @@ import type { Io } from "../io.ts";
 import type { Checked, Entry } from "./plan.ts";
 import type { Change, Issue } from "./routes.ts";
 
-const shown = (value: unknown): string => {
+/** Shapes of a credential. The server hides these in a change; the line of a CI log hides them again. */
+const CREDENTIAL = /(?:sk-|sk_live_|sk_test_|pk_live_|pk_test_|rk_live_|ghp_|gho_|ghu_|ghs_|ghr_|glpat-|xox[bpar]-|ya29\.|AIza|AKIA|ASIA|elitea_pat_)[A-Za-z0-9._\-+/]{8,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|-----BEGIN [A-Z ]*PRIVATE KEY/g;
+export const shown = (value: unknown): string => {
   if (value === undefined) return "(none)";
-  const text = typeof value === "string" ? JSON.stringify(value) : JSON.stringify(value) ?? "(none)";
+  const text = (typeof value === "string" ? JSON.stringify(value) : JSON.stringify(value) ?? "(none)").replace(CREDENTIAL, "(hidden)");
   return safeLine(text, 100);
 };
-const changeLine = (c: Change): string => `${safeLine(c.path, 80)}: ${shown(c.before)} -> ${shown(c.after)}`;
+export const changeLine = (c: Change): string => `${safeLine(c.path, 80)}: ${shown(c.before)} -> ${shown(c.after)}`;
 const HINT: Record<string, string> = {
   adopt_needed: "an agent of this name exists without a key; apply --adopt binds the file to it",
   drift: "the version was saved after the last apply; --force writes the file over it",

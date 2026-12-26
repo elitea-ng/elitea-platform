@@ -15,9 +15,21 @@ import { UsageError } from "../paths.ts";
 export const KEY = /^[a-z0-9_-]{1,64}$/;
 export const FILE_NAME = /^([a-z0-9_-]{1,64})\.agent\.(md|zip)$/;
 export const MAX_FILES = 500;
+
+/**
+ * Names that Windows keeps for devices, with any extension: a file called
+ * `con.agent.md` cannot be made there. A key of one of these names is written
+ * as `_<key>`, and read back by dropping that mark, so the same repository
+ * works on every system.
+ */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+export const stemOf = (key: string): string => (RESERVED.test(key) ? `_${key}` : key);
+export const keyOfStem = (stem: string): string => (stem.startsWith("_") && RESERVED.test(stem.slice(1)) ? stem.slice(1) : stem);
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_DEPTH = 6;
 const SKIPPED_DIRECTORIES = new Set(["node_modules"]);
+
+const keyOfName = (stem: string | undefined): string | null => (stem === undefined ? null : keyOfStem(stem));
 
 export interface AgentFile {
   /** Path relative to the directory, with `/` on every system, for messages and for the server. */
@@ -90,7 +102,7 @@ export async function walk(root: string): Promise<Walk> {
         continue;
       }
       const bytes = await readFile(full);
-      files.push({ path, nameKey: FILE_NAME.exec(entry.name)?.[1] ?? null, kind, bytes });
+      files.push({ path, nameKey: keyOfName(FILE_NAME.exec(entry.name)?.[1]), kind, bytes });
     }
   };
   await visit(root, "", 0);

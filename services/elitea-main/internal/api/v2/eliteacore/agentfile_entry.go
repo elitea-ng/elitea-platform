@@ -8,6 +8,8 @@ package eliteacore
 import (
 	"bytes"
 	"fmt"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -49,8 +51,11 @@ type agentEntry struct {
 	wishes     []toolkitWish
 	warnings   []agentWarning
 	dependsOn  []agentDependency
-	// hasSecretField lists paths of typed secrets found in the file.
+	// secretPaths lists where the file carries a secret.
 	secretPaths []string
+	// createOnly lists the keys the file carries that only the creation of an
+	// agent reads (evaluation, memory_seeds).
+	createOnly []string
 }
 
 // agentDependency is one attached agent or pipeline the file names.
@@ -234,7 +239,24 @@ func buildAgentEntry(file *agentFile) agentEntry {
 			Message: "The avatar of the file is not applied. The avatar of the agent on the server is kept.",
 		})
 	}
-	built.secretPaths = agentSecretPaths(front)
+	for _, key := range []string{"evaluation", "memory_seeds"} {
+		if front[key] != nil {
+			built.createOnly = append(built.createOnly, key)
+		}
+	}
+	if file.KeyDerived {
+		built.warnings = append(built.warnings, agentWarning{
+			Code: warnKeyDerived, Path: "key_derived",
+			Message: "The key was made from the name when the file was exported. Check that it is the key you want: remove key_derived from the file to confirm it.",
+		})
+	}
+	if unknown := unknownFrontKeys(front); len(unknown) > 0 {
+		built.warnings = append(built.warnings, agentWarning{
+			Code: warnFieldNotRead, Path: "front_matter", Names: unknown,
+			Message: "The file format does not carry these fields. An apply does not read them.",
+		})
+	}
+	built.secretPaths = agentSecretPaths(front, file.Body)
 	return built
 }
 
@@ -262,7 +284,7 @@ func pipelineInstructionsText(front map[string]any) string {
 // under a secret-named key in the settings of a toolkit block. A reference
 // to a named secret, a withheld marker, a sealed value and a reference to a
 // saved configuration are not secrets: they are what a file may carry.
-func agentSecretPaths(front map[string]any) []string {
+func agentSecretPaths(front map[string]any, body string) []string {
 	var found []string
 	for position, raw := range frontList(front, "variables") {
 		variable, _ := raw.(map[string]any)
@@ -276,8 +298,98 @@ func agentSecretPaths(front map[string]any) []string {
 		block, _ := raw.(map[string]any)
 		collectTypedSecrets(block["settings"], fmt.Sprintf("toolkits[%d].settings", position), &found)
 	}
+	collectTextSecrets(front, "", &found)
+	if textHoldsSecret(body) {
+		found = append(found, "body")
+	}
 	sort.Strings(found)
-	return found
+	return slices.Compact(found)
+}
+
+// agentFrontKeys are the top-level keys a file of the format carries. Any
+// other key is read by nothing.
+var agentFrontKeys = map[string]bool{
+	"schema": true, "key": true, "key_derived": true, "name": true, "description": true, "version": true,
+	"agent_type": true, "model": true, "temperature": true, "max_tokens": true, "top_p": true,
+	"reasoning_effort": true, "step_limit": true, "internal_tools": true, "notes": true,
+	"welcome_message": true, "conversation_starters": true, "variables": true, "tags": true,
+	"toolkits": true, "nested_agents": true, "nested_pipelines": true, "skills": true, "avatar": true,
+	"soul": true, "pipeline_settings": true, "evaluation": true, "memory_seeds": true,
+	"state": true, "entry_point": true, "interrupt_after": true, "interrupt_before": true, "nodes": true,
+}
+
+func init() {
+	for _, key := range richMetaKeys {
+		agentFrontKeys[key] = true
+	}
+}
+
+// unknownFrontKeys lists the top-level keys no reader of the format knows,
+// sorted.
+func unknownFrontKeys(front map[string]any) []string {
+	var unknown []string
+	for key := range front {
+		if !agentFrontKeys[key] {
+			unknown = append(unknown, key)
+		}
+	}
+	sort.Strings(unknown)
+	return unknown
+}
+
+var (
+	bearerTokenPattern = regexp.MustCompile(`Bearer\s+[A-Za-z0-9._~+/=-]{20,}`)
+	privateKeyPattern  = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY`)
+	secretTokenChars   = func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_.-+/", r))
+	}
+)
+
+// textHoldsSecret reports whether free text holds a value of the shapes the
+// publish rule knows (looksLikeSecret): a word that starts with the prefix of
+// a provider's key and is long enough to be one, a bearer token, or a private
+// key. It cannot find a password or a key with no known shape.
+func textHoldsSecret(text string) bool {
+	if text == "" {
+		return false
+	}
+	if privateKeyPattern.MatchString(text) || bearerTokenPattern.MatchString(text) {
+		return true
+	}
+	for _, word := range strings.FieldsFunc(text, secretTokenChars) {
+		for _, prefix := range secretValuePrefixes {
+			if prefix == "Bearer " || prefix == "-----BEGIN" {
+				continue
+			}
+			if strings.HasPrefix(word, prefix) && len(word) >= len(prefix)+16 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// collectTextSecrets walks the front matter and lists the paths of the
+// strings that hold a secret by textHoldsSecret.
+func collectTextSecrets(value any, path string, found *[]string) {
+	switch typed := value.(type) {
+	case string:
+		if textHoldsSecret(typed) {
+			*found = append(*found, path)
+		}
+	case map[string]any:
+		for key, inner := range typed {
+			child := key
+			if path != "" {
+				child = path + "." + key
+			}
+			collectTextSecrets(inner, child, found)
+		}
+	case []any:
+		for position, inner := range typed {
+			collectTextSecrets(inner, fmt.Sprintf("%s[%d]", path, position), found)
+		}
+	}
 }
 
 func collectTypedSecrets(value any, path string, found *[]string) {

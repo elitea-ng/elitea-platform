@@ -27116,6 +27116,8 @@ components:
         - expected_revision_required
         - token_project_mismatch
         - invalid_request
+        - permission_missing
+        - installed_agent
       description: >
         The codes of a refusal. The first group (to `pipeline_references`)
         answers 422 and is a fault of the file; the second (`adopt_needed` to
@@ -27123,7 +27125,10 @@ components:
         `dependency_cycle` answers 422 (the file attaches an agent that attaches
         this agent, directly or through others);
         `expected_revision_required` and `invalid_request` answer 400;
-        `token_project_mismatch` answers 403.
+        `token_project_mismatch` answers 403, and so does `permission_missing`
+        (the caller lacks a permission the write needs; `names` lists them);
+        `installed_agent` answers 409 (an agent installed from the Marketplace
+        is read-only).
 
     AgentFileBinding:
       type: object
@@ -27152,6 +27157,11 @@ components:
         grant:
           type: boolean
           description: A "run without asking" grant of the webhook is active.
+        via:
+          type: string
+          description: >
+            Set when the binding belongs to an agent that attaches the changed
+            version, at any depth: the name of that agent.
 
     AgentFileProblem:
       type: object
@@ -27206,6 +27216,7 @@ components:
             - toolkit_will_be_created
             - key_derived
             - grant_lapses
+            - field_not_read
         path: { type: string }
         message: { type: string }
         names:

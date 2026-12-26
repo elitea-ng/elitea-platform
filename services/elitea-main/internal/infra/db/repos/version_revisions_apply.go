@@ -36,6 +36,12 @@ type ApplyRecord struct {
 	Plan      json.RawMessage `json:"plan"`
 	Force     bool            `json:"force"`
 	AllowLive bool            `json:"allow_live"`
+	// Variables and Toolkits are digests of the version's variables and
+	// toolkit links as the apply left them. The snapshot holds version-row
+	// fields only, so these are what lets the next plan see a change of
+	// either made in the product.
+	Variables string `json:"variables_digest,omitempty"`
+	Toolkits  string `json:"toolkits_digest,omitempty"`
 }
 
 // RevisionHead is where the revisions of one version stand.
@@ -48,6 +54,10 @@ type RevisionHead struct {
 	// wrote and the digest of its file; 0 and "" when none.
 	AppliedRevision int
 	AppliedDigest   string
+	// AppliedVariables and AppliedToolkits are the digests that apply
+	// recorded; "" for an apply that recorded none.
+	AppliedVariables string
+	AppliedToolkits  string
 }
 
 // ReadRevisionHead reads the head of a version's revisions.
@@ -80,6 +90,7 @@ LIMIT 1`, project, version).Scan(&head.AppliedRevision, &record)
 		return RevisionHead{}, fmt.Errorf("version revisions: decode the last apply: %w", err)
 	}
 	head.AppliedDigest = decoded.Digest
+	head.AppliedVariables, head.AppliedToolkits = decoded.Variables, decoded.Toolkits
 	return head, nil
 }
 

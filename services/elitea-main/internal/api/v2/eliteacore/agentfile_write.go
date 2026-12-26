@@ -41,6 +41,11 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 			file.Name, file.Description, ownerProject.ID(), file.Key).Scan(&ev.appID); err != nil {
 			return applied, keyOrError(err)
 		}
+		// A new agent has a registry record from its creation, as the editor
+		// makes it (ADR-0040 decision 1).
+		if err := repos.EnsureRegistryTx(ctx, tx, in.project, ev.appID, user.ID()); err != nil {
+			return applied, err
+		}
 		applied.Action = appliedCreated
 	case ev.adopt:
 		tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.applications SET "key" = $2, name = $3, description = $4, updated_at = now() AT TIME ZONE 'UTC'
@@ -53,11 +58,11 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 		}
 		applied.Action = appliedUpdated
 	default:
-		if ev.nameChanged || ev.descriptionChanged {
-			if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.applications SET name = $2, description = $3, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, s),
-				ev.appID, file.Name, file.Description); err != nil {
-				return applied, fmt.Errorf("update the agent: %w", err)
-			}
+		// A write to a draft is a save of the agent: updated_at moves with it,
+		// which is what a client reads to see that the agent changed.
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.applications SET name = $2, description = $3, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, s),
+			ev.appID, file.Name, file.Description); err != nil {
+			return applied, fmt.Errorf("update the agent: %w", err)
 		}
 		applied.Action = appliedUpdated
 	}
@@ -80,14 +85,9 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 		before = ev.current
 		set := `instructions = $2, welcome_message = $3, llm_settings = $4::jsonb, conversation_starters = $5::jsonb, meta = $6::jsonb`
 		args := []any{ev.versionID, ev.target.instructions, ev.target.welcome, ev.target.llmJSON, ev.target.startersJSON, ev.target.metaJS}
-		if ev.target.soulJSON != nil {
-			args = append(args, ev.target.soulJSON)
-			set += fmt.Sprintf(", soul = $%d::jsonb", len(args))
-		}
-		if ev.target.layoutJSON != nil {
-			args = append(args, ev.target.layoutJSON)
-			set += fmt.Sprintf(", pipeline_settings = $%d::jsonb", len(args))
-		}
+		// The soul and the layout are the file's: absent means none.
+		args = append(args, ev.target.soulJSON, ev.target.layoutJSON)
+		set += fmt.Sprintf(", soul = $%d::jsonb, pipeline_settings = $%d::jsonb", len(args)-1, len(args))
 		tag, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.application_versions SET %s WHERE id = $1 AND status = 'draft'`, s, set), args...)
 		if err != nil {
 			return applied, fmt.Errorf("write the version: %w", err)
@@ -160,8 +160,18 @@ func (h *Handler) writeAgentFile(ctx context.Context, tx pgx.Tx, in agentInput, 
 	if err != nil {
 		return applied, fmt.Errorf("record the plan: %w", err)
 	}
+	writtenVariables, err := readVariables(ctx, tx, s, ev.versionID)
+	if err != nil {
+		return applied, err
+	}
+	writtenLinks, err := readToolLinks(ctx, tx, s, ev.versionID)
+	if err != nil {
+		return applied, err
+	}
+	variablesDigest, toolkitsDigest := companionDigests(writtenVariables, writtenLinks)
 	revision, err := repos.AppendApplyRevision(ctx, tx, in.project, ev.appID, ev.versionID, before, after, user.ID(), repos.ApplyRecord{
 		Digest: file.Digest, Plan: plan, Force: in.request.Force, AllowLive: in.request.AllowLive,
+		Variables: variablesDigest, Toolkits: toolkitsDigest,
 	})
 	if err != nil {
 		return applied, err

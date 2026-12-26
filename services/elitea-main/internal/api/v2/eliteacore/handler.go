@@ -212,6 +212,9 @@ type Handler struct {
 	// cap for a new agent's tier (import_validation.go, ADR-0041 decision 3).
 	// Nil checks the caps' shape only.
 	runCaps *workerruncaps.Checker
+	// memoryAuto limits meta.memory.write auto to the agent's tier on the
+	// plan and apply routes of an agent file. Nil checks nothing more.
+	memoryAuto MemoryAutoGate
 
 	// importModels is the model catalogue an import pins each agent's model
 	// against (issue 3143, import_model.go); nil stores the file's settings.

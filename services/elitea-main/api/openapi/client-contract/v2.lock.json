@@ -32301,6 +32301,7 @@
                         "enum": [
                           "avatar_not_applied",
                           "create_only_ignored",
+                          "field_not_read",
                           "grant_lapses",
                           "key_derived",
                           "nested_not_applied",
@@ -32352,12 +32353,14 @@
                         "file_too_large",
                         "file_unreadable",
                         "import_invalid",
+                        "installed_agent",
                         "invalid_request",
                         "key_conflict",
                         "key_invalid",
                         "key_missing",
                         "live_binding",
                         "name_missing",
+                        "permission_missing",
                         "pipeline_references",
                         "published_version",
                         "reference_ambiguous",
@@ -32413,6 +32416,9 @@
                                 },
                                 "state": {
                                   "type": "string"
+                                },
+                                "via": {
+                                  "type": "string"
                                 }
                               }
                             }
@@ -32429,12 +32435,14 @@
                               "file_too_large",
                               "file_unreadable",
                               "import_invalid",
+                              "installed_agent",
                               "invalid_request",
                               "key_conflict",
                               "key_invalid",
                               "key_missing",
                               "live_binding",
                               "name_missing",
+                              "permission_missing",
                               "pipeline_references",
                               "published_version",
                               "reference_ambiguous",
@@ -32547,12 +32555,14 @@
                     "file_too_large",
                     "file_unreadable",
                     "import_invalid",
+                    "installed_agent",
                     "invalid_request",
                     "key_conflict",
                     "key_invalid",
                     "key_missing",
                     "live_binding",
                     "name_missing",
+                    "permission_missing",
                     "pipeline_references",
                     "published_version",
                     "reference_ambiguous",
@@ -32608,6 +32618,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -32624,12 +32637,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",
@@ -32698,12 +32713,14 @@
                     "file_too_large",
                     "file_unreadable",
                     "import_invalid",
+                    "installed_agent",
                     "invalid_request",
                     "key_conflict",
                     "key_invalid",
                     "key_missing",
                     "live_binding",
                     "name_missing",
+                    "permission_missing",
                     "pipeline_references",
                     "published_version",
                     "reference_ambiguous",
@@ -32759,6 +32776,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -32775,12 +32795,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",
@@ -32849,12 +32871,14 @@
                     "file_too_large",
                     "file_unreadable",
                     "import_invalid",
+                    "installed_agent",
                     "invalid_request",
                     "key_conflict",
                     "key_invalid",
                     "key_missing",
                     "live_binding",
                     "name_missing",
+                    "permission_missing",
                     "pipeline_references",
                     "published_version",
                     "reference_ambiguous",
@@ -32910,6 +32934,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -32926,12 +32953,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",
@@ -33157,6 +33186,9 @@
                       },
                       "state": {
                         "type": "string"
+                      },
+                      "via": {
+                        "type": "string"
                       }
                     }
                   }
@@ -33270,6 +33302,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -33286,12 +33321,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",
@@ -33366,6 +33403,7 @@
                         "enum": [
                           "avatar_not_applied",
                           "create_only_ignored",
+                          "field_not_read",
                           "grant_lapses",
                           "key_derived",
                           "nested_not_applied",
@@ -33417,12 +33455,14 @@
                         "file_too_large",
                         "file_unreadable",
                         "import_invalid",
+                        "installed_agent",
                         "invalid_request",
                         "key_conflict",
                         "key_invalid",
                         "key_missing",
                         "live_binding",
                         "name_missing",
+                        "permission_missing",
                         "pipeline_references",
                         "published_version",
                         "reference_ambiguous",
@@ -33478,6 +33518,9 @@
                                 },
                                 "state": {
                                   "type": "string"
+                                },
+                                "via": {
+                                  "type": "string"
                                 }
                               }
                             }
@@ -33494,12 +33537,14 @@
                               "file_too_large",
                               "file_unreadable",
                               "import_invalid",
+                              "installed_agent",
                               "invalid_request",
                               "key_conflict",
                               "key_invalid",
                               "key_missing",
                               "live_binding",
                               "name_missing",
+                              "permission_missing",
                               "pipeline_references",
                               "published_version",
                               "reference_ambiguous",
@@ -33612,12 +33657,14 @@
                     "file_too_large",
                     "file_unreadable",
                     "import_invalid",
+                    "installed_agent",
                     "invalid_request",
                     "key_conflict",
                     "key_invalid",
                     "key_missing",
                     "live_binding",
                     "name_missing",
+                    "permission_missing",
                     "pipeline_references",
                     "published_version",
                     "reference_ambiguous",
@@ -33673,6 +33720,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -33689,12 +33739,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",
@@ -33763,12 +33815,14 @@
                     "file_too_large",
                     "file_unreadable",
                     "import_invalid",
+                    "installed_agent",
                     "invalid_request",
                     "key_conflict",
                     "key_invalid",
                     "key_missing",
                     "live_binding",
                     "name_missing",
+                    "permission_missing",
                     "pipeline_references",
                     "published_version",
                     "reference_ambiguous",
@@ -33824,6 +33878,9 @@
                             },
                             "state": {
                               "type": "string"
+                            },
+                            "via": {
+                              "type": "string"
                             }
                           }
                         }
@@ -33840,12 +33897,14 @@
                           "file_too_large",
                           "file_unreadable",
                           "import_invalid",
+                          "installed_agent",
                           "invalid_request",
                           "key_conflict",
                           "key_invalid",
                           "key_missing",
                           "live_binding",
                           "name_missing",
+                          "permission_missing",
                           "pipeline_references",
                           "published_version",
                           "reference_ambiguous",

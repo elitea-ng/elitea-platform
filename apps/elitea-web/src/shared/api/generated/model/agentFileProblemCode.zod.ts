@@ -68,9 +68,11 @@ export const AgentFileProblemCode = zod
     "expected_revision_required",
     "token_project_mismatch",
     "invalid_request",
+    "permission_missing",
+    "installed_agent",
   ])
   .describe(
-    "The codes of a refusal. The first group (to `pipeline_references`) answers 422 and is a fault of the file; the second (`adopt_needed` to `tagged_version`) answers 409 and is the state of the server; `dependency_cycle` answers 422 (the file attaches an agent that attaches this agent, directly or through others); `expected_revision_required` and `invalid_request` answer 400; `token_project_mismatch` answers 403.\n",
+    "The codes of a refusal. The first group (to `pipeline_references`) answers 422 and is a fault of the file; the second (`adopt_needed` to `tagged_version`) answers 409 and is the state of the server; `dependency_cycle` answers 422 (the file attaches an agent that attaches this agent, directly or through others); `expected_revision_required` and `invalid_request` answer 400; `token_project_mismatch` answers 403, and so does `permission_missing` (the caller lacks a permission the write needs; `names` lists them); `installed_agent` answers 409 (an agent installed from the Marketplace is read-only).\n",
   );
 
 export type AgentFileProblemCode = zod.input<typeof AgentFileProblemCode>;

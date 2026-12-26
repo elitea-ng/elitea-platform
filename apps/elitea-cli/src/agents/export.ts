@@ -8,7 +8,7 @@ import { json } from "../output.ts";
 import { apiKeyOf } from "../secrets.ts";
 import { agentsProject } from "./project.ts";
 import { listAll } from "./server.ts";
-import { KEY, exportDirectory, frontMatterKey, walk, writeInto, type WriteResult } from "./files.ts";
+import { KEY, stemOf, exportDirectory, frontMatterKey, walk, writeInto, type WriteResult } from "./files.ts";
 
 /** What one agent's export may be refused with and the rest still go on. */
 const REFUSALS = new Set(["permission", "not-found", "bad-input", "conflict"]);
@@ -79,7 +79,7 @@ export async function exportAgents(rt: Runtime, options: { url?: string; project
       problems.push({ name: label, key, reason: "the file holds an access token, so it is not written" });
       continue;
     }
-    const file = `${key}.agent.${kind}`;
+    const file = `${stemOf(key)}.agent.${kind}`;
     if (taken.has(file)) {
       problems.push({ name: label, key, reason: `another agent already gave the file ${file}` });
       continue;

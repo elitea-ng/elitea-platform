@@ -11,6 +11,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -69,6 +70,17 @@ func (h *Handler) agentFileRoute(w http.ResponseWriter, r *http.Request, apply b
 		return
 	}
 
+	// What the plan answers is read from the project's agents, so the caller
+	// needs what the editor needs to read an agent and a version.
+	perms := h.callerPermissions(ctx, projectID)
+	if missing := missingOf(perms, permissionAppDetails, permissionVersionDetails); len(missing) > 0 {
+		refuseAgentFile2(w, http.StatusForbidden, agentProblem{
+			Code: problemPermissionMissing, Path: "permissions", Names: missing,
+			Message: "The caller lacks the permissions to read agents and versions: " + strings.Join(missing, ", ") + ".",
+		})
+		return
+	}
+
 	var body agentFileBody
 	r.Body = http.MaxBytesReader(w, r.Body, agentFileMaxBody)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -109,7 +121,7 @@ func (h *Handler) agentFileRoute(w http.ResponseWriter, r *http.Request, apply b
 		return
 	}
 	in := agentInput{
-		schema: schema, projectID: projectID, project: project, file: file, access: access, lock: apply,
+		schema: schema, projectID: projectID, project: project, file: file, access: access, lock: apply, perms: perms,
 		request: agentRequest{Adopt: body.Adopt, AllowLive: body.AllowLive, Force: body.Force, ExpectedRevision: body.ExpectedRevision, Apply: apply},
 	}
 	if apply {
@@ -117,6 +129,17 @@ func (h *Handler) agentFileRoute(w http.ResponseWriter, r *http.Request, apply b
 		return
 	}
 	h.planAgentFile(w, r, in)
+}
+
+// missingOf lists the permissions of the wanted ones that are not held.
+func missingOf(held map[string]bool, wanted ...string) []string {
+	var missing []string
+	for _, permission := range wanted {
+		if !held[permission] {
+			missing = append(missing, permission)
+		}
+	}
+	return missing
 }
 
 // refuseAgentFile2 answers a refusal with a given status.
@@ -170,6 +193,10 @@ func (h *Handler) applyAgentFile(w http.ResponseWriter, r *http.Request, in agen
 			refuseAgentFile(w, agentProblem{Code: problemDrift, Path: "version", Message: "The version is busy. Try again."})
 			return
 		}
+		if errors.Is(err, errAgentGone) {
+			refuseAgentFile(w, agentProblem{Code: problemDrift, Path: "key", Message: "The agent was deleted since the plan. Plan again."})
+			return
+		}
 		h.agentFileFailed(ctx, w, "evaluate the apply", err)
 		return
 	}
@@ -184,10 +211,6 @@ func (h *Handler) applyAgentFile(w http.ResponseWriter, r *http.Request, in agen
 			Version: in.file.Version, Revision: revision, FileDigest: in.file.Digest,
 			Changes: []agentChange{}, Warnings: ev.plan.Warnings,
 		})
-		return
-	}
-	if len(ev.links) > 0 && !h.callerMayAttachToolkits(ctx, in.projectID) {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "attaching an existing toolkit needs the permission to attach toolkits"})
 		return
 	}
 	applied, err := h.writeAgentFile(ctx, tx, in, ev, userID, owner)
@@ -216,10 +239,10 @@ func (h *Handler) applyAgentFile(w http.ResponseWriter, r *http.Request, in agen
 	writeJSON(w, http.StatusOK, applied)
 }
 
-// busy is a lock that was not given in time.
+// busy is a lock that was not given in time, or a deadlock the database broke.
 func busy(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "55P03"
+	return errors.As(err, &pgErr) && (pgErr.Code == "55P03" || pgErr.Code == "40P01")
 }
 
 func (h *Handler) agentFileFailed(ctx context.Context, w http.ResponseWriter, what string, err error) {

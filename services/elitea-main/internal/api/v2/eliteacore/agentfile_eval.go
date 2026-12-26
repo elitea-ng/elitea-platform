@@ -23,6 +23,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
 
+// errAgentGone is an agent that was deleted between the match and the lock.
+var errAgentGone = errors.New("the agent was deleted")
+
 // agentRequest is what the caller asked for besides the file.
 type agentRequest struct {
 	Adopt            bool
@@ -43,6 +46,8 @@ type agentInput struct {
 	access    foldervisibility.Access
 	// lock takes the version row's lock FOR UPDATE (apply).
 	lock bool
+	// perms are the permissions the caller holds in the project.
+	perms map[string]bool
 }
 
 // toolLink is a toolkit attached to the version.
@@ -83,13 +88,28 @@ type agentEval struct {
 	published bool
 	// serverTags are the tags the target version carries.
 	serverTags []string
+	// linksChanged is true when the toolkits the version has differ from the file's.
+	linksChanged bool
+	// companionsChanged lists "variables" and "toolkits" when either was
+	// changed in the product after the last apply.
+	companionsChanged []string
+}
+
+// createOnlyIgnored warns for what the file carries and only a creation reads.
+func (ev *agentEval) createOnlyIgnored() {
+	for _, key := range ev.built.createOnly {
+		ev.plan.Warnings = append(ev.plan.Warnings, agentWarning{
+			Code: warnCreateOnlyIgnored, Path: key,
+			Message: "This is read when an agent is created and not when it exists. The " + key + " of the agent on the server are kept.",
+		})
+	}
 }
 
 // versionTarget is the version row after the write.
 type versionTarget struct {
 	instructions, welcome         string
 	llmJSON, startersJSON, metaJS string
-	soulJSON, layoutJSON          any // nil: leave the column as it is
+	soulJSON, layoutJSON          any // nil soul: none; layout "{}": none
 	// definition is the comparable document of the above.
 	definition map[string]any
 }
@@ -125,7 +145,8 @@ func (h *Handler) evaluateAgentFile(ctx context.Context, q relationQuerier, in a
 	if file.Name == "" {
 		ev.problem(agentProblem{Code: problemNameMissing, Path: "name", Message: "The file has no name."})
 	}
-	failure, err := h.validateAgentEntry(ctx, in.project, "file", built.entry)
+	checkFileLimits(file, ev)
+	failure, err := h.validateAgentEntry(context.WithValue(ctx, deferRunCapTier{}, true), in.project, "file", built.entry)
 	if err != nil {
 		return nil, fmt.Errorf("validate the agent file: %w", err)
 	}
@@ -162,6 +183,10 @@ func (h *Handler) evaluateAgentFile(ctx context.Context, q relationQuerier, in a
 		ev.plan.RiskTier = registryTier(ctx, q, in.project, ev.appID)
 		appID := ev.appID.String()
 		ev.plan.ApplicationID = &appID
+		ev.createOnlyIgnored()
+	}
+	if err := h.checkTierLimits(ctx, in, ev); err != nil {
+		return nil, err
 	}
 
 	// 3. Which version.
@@ -195,9 +220,18 @@ func (h *Handler) evaluateAgentFile(ctx context.Context, q relationQuerier, in a
 	}
 
 	// 7. The gates of a write.
-	changed := ev.create || ev.newVersion || ev.adopt || len(ev.plan.Changes) > 0
+	changed := ev.create || ev.newVersion || ev.adopt || ev.nameChanged || ev.descriptionChanged || len(ev.plan.Changes) > 0
 	if hasProblem(ev.plan.Problems, problemReferenceMissing, problemReferenceAmbiguous, problemImportInvalid, problemPipelineReferences) {
 		return ev, nil
+	}
+	if changed {
+		if err := h.checkDefinition(ctx, q, in, ev); err != nil {
+			return nil, err
+		}
+		if hasProblem(ev.plan.Problems, problemImportInvalid, problemInstalledAgent) {
+			return ev, nil
+		}
+		checkWritePermissions(in, ev, ev.linksChanged)
 	}
 	if existing && changed {
 		if err := h.checkWriteGates(ctx, q, in, ev); err != nil {
@@ -255,6 +289,11 @@ func (h *Handler) matchAgent(ctx context.Context, q relationQuerier, in agentInp
 			Code: problemKeyConflict, Path: "key",
 			Message: "The key already belongs to another agent of the project, so another agent of the same name cannot be bound to it.",
 		})
+	case found && file.KeyDerived && name != file.Name:
+		ev.problem(agentProblem{
+			Code: problemKeyConflict, Path: "key",
+			Message: fmt.Sprintf("The file's key was made from a name when it was exported, and it now belongs to the agent %q, not %q. Remove key_derived from the file to apply it to that agent, or give the file another key.", name, file.Name),
+		})
 	case found:
 		ev.appID, ev.appName, ev.appDescription = id, name, desc
 	case len(candidates) > 0 && !in.request.Adopt:
@@ -305,6 +344,19 @@ func (h *Handler) unkeyedAgentsNamed(ctx context.Context, q relationQuerier, sch
 // readTargetVersion reads the version the file names. It takes the row lock
 // when the input says so, and answers whether the version exists.
 func (h *Handler) readTargetVersion(ctx context.Context, q relationQuerier, in agentInput, ev *agentEval) (bool, error) {
+	if in.lock {
+		// The application row first, then its version: the order of a delete,
+		// which is what keeps the two from waiting on each other.
+		var locked objectids.ApplicationID
+		err := q.QueryRow(ctx, fmt.Sprintf(`SELECT a.id FROM %s.applications a WHERE a.id = $1 AND %s FOR UPDATE OF a`,
+			in.schema, repos.NotSystemApplicationSQL("a")), ev.appID).Scan(&locked)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, errAgentGone
+		}
+		if err != nil {
+			return false, fmt.Errorf("lock the agent: %w", err)
+		}
+	}
 	query := fmt.Sprintf(`SELECT v.id, v.status FROM %s.application_versions v WHERE v.application_id = $1 AND v.name = $2`, in.schema)
 	if in.lock {
 		query += ` FOR UPDATE`
@@ -336,6 +388,26 @@ func (h *Handler) readTargetVersion(ctx context.Context, q relationQuerier, in a
 		ev.plan.LastAppliedDigest = &digest
 	}
 	ev.plan.ChangedOutsideGit = head.AppliedRevision > 0 && head.LatestOrigin != "apply"
+	if head.AppliedRevision > 0 && (head.AppliedVariables != "" || head.AppliedToolkits != "") {
+		variables, err := readVariables(ctx, q, in.schema, ev.versionID)
+		if err != nil {
+			return false, err
+		}
+		links, err := readToolLinks(ctx, q, in.schema, ev.versionID)
+		if err != nil {
+			return false, err
+		}
+		variablesDigest, toolkitsDigest := companionDigests(variables, links)
+		if head.AppliedVariables != "" && head.AppliedVariables != variablesDigest {
+			ev.companionsChanged = append(ev.companionsChanged, "variables")
+		}
+		if head.AppliedToolkits != "" && head.AppliedToolkits != toolkitsDigest {
+			ev.companionsChanged = append(ev.companionsChanged, "toolkits")
+		}
+		if len(ev.companionsChanged) > 0 {
+			ev.plan.ChangedOutsideGit = true
+		}
+	}
 	if kindOf(state["agent_type"]) != ev.plan.AgentType {
 		ev.problem(agentProblem{
 			Code: problemAgentTypeChanged, Path: "agent_type",
@@ -493,7 +565,7 @@ func (h *Handler) checkWriteGates(ctx context.Context, q relationQuerier, in age
 	}
 
 	// Live bindings.
-	bindings, err := h.readAgentBindings(ctx, q, in.schema, ev.versionID)
+	bindings, err := h.readAgentBindings(ctx, q, in.schema, ev.appID, ev.versionID)
 	if err != nil {
 		return err
 	}
@@ -532,7 +604,7 @@ func (h *Handler) changedPaths(ctx context.Context, q relationQuerier, in agentI
 	for _, change := range agentrelease.Diff(snapshot, ev.current) {
 		paths = append(paths, change.Path)
 	}
-	return paths, nil
+	return append(paths, ev.companionsChanged...), nil
 }
 
 // checkCycle reports a file that attaches an agent which attaches this agent.
@@ -668,6 +740,16 @@ func (h *Handler) resolveToolkits(ctx context.Context, q relationQuerier, in age
 				ev.problem(agentProblem{Code: problemImportInvalid, Path: wish.path("type"), Message: refusal})
 				continue
 			}
+			if twin, duplicate := newToolkitNamed(ev.newToolkit, wish.name); duplicate {
+				if sameToolkitWish(twin, wish) {
+					continue
+				}
+				ev.problem(agentProblem{
+					Code: problemImportInvalid, Path: wish.path("toolkit"), Names: []string{wish.name},
+					Message: fmt.Sprintf("Two toolkit blocks of the file would create a toolkit named %q, and they differ. Give them different names, or make them the same.", wish.name),
+				})
+				continue
+			}
 			ev.newToolkit = append(ev.newToolkit, wish)
 			ev.plan.Warnings = append(ev.plan.Warnings, agentWarning{
 				Code: warnToolkitWillCreate, Path: wish.path("toolkit"), Names: []string{wish.name},
@@ -677,6 +759,22 @@ func (h *Handler) resolveToolkits(ctx context.Context, q relationQuerier, in age
 	}
 	// Links to agents the version has stay as they are.
 	return nil
+}
+
+func newToolkitNamed(wishes []toolkitWish, name string) (toolkitWish, bool) {
+	for _, wish := range wishes {
+		if wish.name == name {
+			return wish, true
+		}
+	}
+	return toolkitWish{}, false
+}
+
+// sameToolkitWish reports whether two blocks would make the same toolkit.
+func sameToolkitWish(left, right toolkitWish) bool {
+	return left.kind == right.kind &&
+		jsonEqual(canonicalValue(left.settings), canonicalValue(right.settings)) &&
+		jsonEqual(canonicalValue(left.selected), canonicalValue(right.selected))
 }
 
 func refField(wish toolkitWish) string {

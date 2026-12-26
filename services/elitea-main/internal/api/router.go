@@ -2841,6 +2841,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The plan and apply of an agent file limit meta.memory.write auto to the
+	// agent's tier as the version save does. A nil gate stays out of the
+	// interface: a typed nil would read as a gate.
+	if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
+		v2core.WithMemoryAutoGate(gate)(coreHandler)
+	}
 	// The import judges a toolkit's type as a save does (#4510): a handler
 	// without that rule would import what the toolkits API refuses.
 	if !coreHandler.ToolkitTypeCheckerWired() {

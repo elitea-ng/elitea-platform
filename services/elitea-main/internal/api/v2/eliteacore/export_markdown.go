@@ -487,7 +487,10 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested ne
 	if key, ok := app["key"].(string); ok && key != "" {
 		front.setAlways("key", key)
 		if derived, _ := app["key_derived"].(bool); derived {
+			// A field, not only a comment: the comment is lost the first time a
+			// tool rewrites the file, and the plan warns on the field.
 			front.comments = map[string]string{"key": agentKeyDerivedNote}
+			front.setAlways("key_derived", true)
 		}
 	}
 	front.setAlways("name", app["name"])

@@ -59,6 +59,8 @@ const (
 	problemExpectedRevisionMissing = "expected_revision_required"
 	problemTokenProjectMismatch    = "token_project_mismatch"
 	problemInvalidRequest          = "invalid_request"
+	problemPermissionMissing       = "permission_missing"
+	problemInstalledAgent          = "installed_agent"
 )
 
 // The codes of a warning (AgentFileWarning).
@@ -70,6 +72,8 @@ const (
 	warnToolkitSettings     = "toolkit_settings_ignored"
 	warnToolkitWillCreate   = "toolkit_will_be_created"
 	warnGrantLapses         = "grant_lapses"
+	warnKeyDerived          = "key_derived"
+	warnFieldNotRead        = "field_not_read"
 	reasonTierNotLow        = "tier_not_low"
 	reasonActiveGrant       = "active_grant"
 	bindingKindWebhook      = "webhook"
@@ -89,6 +93,7 @@ const (
 var conflictProblems = map[string]bool{
 	problemAdoptNeeded: true, problemAdoptAmbiguous: true, problemKeyConflict: true,
 	problemPublishedVersion: true, problemDrift: true, problemLiveBinding: true, problemTaggedVersion: true,
+	problemInstalledAgent: true,
 }
 
 // agentBinding is one thing that runs a version without a person.
@@ -98,6 +103,8 @@ type agentBinding struct {
 	Name  string  `json:"name"`
 	State string  `json:"state"`
 	Grant bool    `json:"grant"`
+	// Via names the agent that attaches the version when the binding is its.
+	Via string `json:"via,omitempty"`
 }
 
 // agentProblem is one refusal.
@@ -196,9 +203,13 @@ func (r agentRefusal) status() int {
 	status := 400
 	for _, problem := range r.Problems {
 		switch {
+		case problem.Code == problemPermissionMissing:
+			status = 403
 		case problem.Code == problemExpectedRevisionMissing || problem.Code == problemInvalidRequest:
 		case conflictProblems[problem.Code]:
-			status = 409
+			if status != 403 {
+				status = 409
+			}
 		default:
 			return 422
 		}

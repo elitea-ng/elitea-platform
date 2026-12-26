@@ -52,6 +52,7 @@ export const AgentFileWarning = zod.object({
     "toolkit_will_be_created",
     "key_derived",
     "grant_lapses",
+    "field_not_read",
   ]),
   path: zod.string(),
   message: zod.string(),

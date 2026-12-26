@@ -42,12 +42,40 @@ func (g afGrants) ActiveGrantWebhooks(_ context.Context, _ eliteacore.Querier, _
 	return g, nil
 }
 
-// afAllowAll is a permission resolver that grants the caller every permission
-// the handler asks for by hand.
-type afAllowAll struct{}
+// afAllPermissions are the permissions the agent file routes ask for by hand.
+var afAllPermissions = []string{
+	"models.applications.application.details", "models.applications.version.details",
+	"models.applications.applications.create", "models.applications.application.update",
+	"models.applications.versions.create", "models.applications.version.update",
+	"models.applications.tools.create", "models.applications.tool.patch",
+}
 
-func (afAllowAll) ResolvePermissions(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: importLinkPrincipal, Permissions: []string{"models.applications.tool.patch"}}, nil
+// afResolver grants the caller every permission the handler asks for by hand,
+// or the ones the test names (env.holds).
+type afResolver struct{ env *afEnv }
+
+func (r afResolver) ResolvePermissions(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
+	held := afAllPermissions
+	if r.env.holds != nil {
+		held = r.env.holds
+	}
+	return auth.PermissionResolution{UserID: importLinkPrincipal, Permissions: held}, nil
+}
+
+// without makes the caller hold every permission but the named ones.
+func (e *afEnv) without(names ...string) {
+	e.holds = []string{}
+	for _, permission := range afAllPermissions {
+		keep := true
+		for _, name := range names {
+			if permission == name {
+				keep = false
+			}
+		}
+		if keep {
+			e.holds = append(e.holds, permission)
+		}
+	}
 }
 
 type afEnv struct {
@@ -56,13 +84,15 @@ type afEnv struct {
 	router  chi.Router
 	user    auth.User
 	handler *eliteacore.Handler
+	// holds replaces the permissions of the caller when set.
+	holds []string
 }
 
 func newAFEnv(t *testing.T, options ...eliteacore.Option) *afEnv {
 	t.Helper()
 	pool := newImportLinkPool(t)
 	env := &afEnv{t: t, pool: pool, user: auth.User{ID: importLinkPrincipal.String()}}
-	env.handler = eliteacore.NewHandler(pool, append([]eliteacore.Option{eliteacore.WithPermissionResolver(afAllowAll{})}, options...)...)
+	env.handler = eliteacore.NewHandler(pool, append([]eliteacore.Option{eliteacore.WithPermissionResolver(afResolver{env})}, options...)...)
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -534,11 +564,15 @@ func TestAgentFileLiveBindings(t *testing.T) {
 			t.Fatalf("%d %v", status, body)
 		}
 	})
-	t.Run("an old trigger", func(t *testing.T) {
+	t.Run("a trigger that is not revoked", func(t *testing.T) {
 		reset()
 		env.exec(`INSERT INTO `+afSchema+`.pipeline_triggers (application_id, version_id, token_id, token_hash, secret_name, created_by) VALUES ($1, $2, 't1', decode(repeat('cd', 32), 'hex'), 's', $3)`, appID, versionID, importLinkPrincipal)
 		if status, body := env.apply(next(), map[string]any{"force": true}); status != 409 || body["code"] != "live_binding" {
 			t.Fatalf("%d %v", status, body)
+		}
+		env.exec(`UPDATE ` + afSchema + `.pipeline_triggers SET revoked_at = now() AT TIME ZONE 'UTC'`)
+		if status, body := env.apply(next(), map[string]any{"force": true}); status != 200 {
+			t.Fatalf("a revoked trigger: %d %v", status, body)
 		}
 	})
 	t.Run("allow_live at the low tier", func(t *testing.T) {

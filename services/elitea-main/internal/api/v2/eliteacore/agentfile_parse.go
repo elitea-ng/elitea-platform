@@ -35,8 +35,10 @@ type agentFile struct {
 	// Front is the front matter as JSON values.
 	Front map[string]any
 	// Body is the text after the front matter.
-	Body        string
-	Key         string
+	Body string
+	Key  string
+	// KeyDerived is true when the export made the key from the name.
+	KeyDerived  bool
 	Name        string
 	Description string
 	Version     string
@@ -190,6 +192,7 @@ func readAgentMarkdown(text string, file *agentFile) *agentFileError {
 	if kind, ok := front["agent_type"].(string); ok {
 		file.AgentType = kind
 	}
+	file.KeyDerived, _ = front["key_derived"].(bool)
 	switch key := front["key"].(type) {
 	case nil:
 	case string:

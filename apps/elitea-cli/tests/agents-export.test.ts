@@ -204,3 +204,19 @@ test("export: a directory that is a file is a usage error; a missing one is made
     assert.equal((await run(w.setup(), "agents", "export", join(dir, "a"), "--force")).code, 2, "--force is not an option of export");
   });
 });
+
+test("export: a key that Windows keeps for a device is written under a safe name, and read back as the key", async () => {
+  await inWorld({}, async (w) => {
+    const keys = ["con", "nul", "com1", "lpt9", "console"];
+    serveAgents(w.deployment, keys.map((key, n) => ({ id: guid(10 + n), name: key, key, bytes: agentFile(key, key) })));
+    await w.signIn();
+    const dir = await target();
+    const result = await exporting(w, dir);
+    assert.equal(result.code, 0, result.err);
+    assert.deepEqual((await readdir(dir)).sort(), ["_com1.agent.md", "_con.agent.md", "_lpt9.agent.md", "_nul.agent.md", "console.agent.md"]);
+    // Run again: the files that are there are known by their keys, not left over.
+    const again = await exporting(w, dir);
+    assert.equal(again.code, 0, again.err);
+    assert.doesNotMatch(again.out, /not on the server|left over|only in the directory/i);
+  });
+});

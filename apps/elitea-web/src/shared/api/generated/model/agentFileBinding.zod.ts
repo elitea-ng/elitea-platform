@@ -68,6 +68,12 @@ export const AgentFileBinding = zod.object({
   grant: zod
     .boolean()
     .describe('A "run without asking" grant of the webhook is active.'),
+  via: zod
+    .string()
+    .optional()
+    .describe(
+      "Set when the binding belongs to an agent that attaches the changed version, at any depth: the name of that agent.\n",
+    ),
 });
 
 export type AgentFileBinding = zod.input<typeof AgentFileBinding>;

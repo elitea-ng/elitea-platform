@@ -32,7 +32,7 @@ With the key set, every `elitea agents` command needs the project named with `--
 | 7 | Refused: a file has a problem, or the deployment does not allow the change | Read the message; run it again after the cause is fixed |
 | 130 | Interrupted | |
 
-Exit 7 means the deployment said no on purpose. The message names the file and the reason: `drift` (the agent changed in the web app after the last apply), `live_binding` (a webhook or a schedule runs the version), `tagged_version`, a published version, or a problem in the file. Nothing is written after the refusal. Apply prints what it wrote before it, and a rerun goes on from there.
+Exit 7 means the deployment said no on purpose. The message names the file and the reason: `drift` (the agent changed in the web app after the last apply), `live_binding` (a webhook, a schedule or a trigger runs the version, or an agent that attaches it), `tagged_version`, a published version, or a problem in the file. Nothing is written after the refusal. Apply prints what it wrote before it, and a rerun goes on from there.
 
 ## See the plan first
 

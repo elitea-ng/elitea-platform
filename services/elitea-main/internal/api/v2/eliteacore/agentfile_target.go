@@ -151,11 +151,13 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 		ev.problem(agentProblem{Code: problemImportInvalid, Path: "soul", Message: err.Error()})
 		return nil
 	}
+	// What the export leaves out is empty: a file without a soul or a layout
+	// leaves a version without one, as the file says.
 	var soulColumn any
 	if _, present := version["soul"]; present {
 		soulColumn = soulJSON
 	}
-	var layoutColumn any
+	var layoutColumn any = "{}"
 	if _, present := version["pipeline_settings"]; present {
 		encoded, err := importedLayout(version)
 		if err != nil {
@@ -183,8 +185,8 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 		"instructions": instructions, "welcome_message": welcome, "llm_settings": llm,
 		"conversation_starters": starters, "meta": meta,
 	}
-	if layoutColumn != nil {
-		definition["pipeline_settings"] = version["pipeline_settings"]
+	if layout, present := version["pipeline_settings"]; present {
+		definition["pipeline_settings"] = layout
 	}
 	if text, ok := soulColumn.(string); ok {
 		var soul any
@@ -217,25 +219,37 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 		}
 		if value, present := definition[key]; present {
 			after[key] = value
-		} else if value, present := cur[key]; present {
-			after[key] = value
+		} else if key != "soul" && key != "pipeline_settings" {
+			if value, present := cur[key]; present {
+				after[key] = value
+			}
+		}
+	}
+	// A soul or a layout the file does not carry is cleared, and an empty one
+	// is the same as none.
+	for _, key := range []string{"soul", "pipeline_settings"} {
+		if emptyStored(before[key]) {
+			delete(before, key)
+		}
+		if emptyStored(after[key]) {
+			delete(after, key)
 		}
 	}
 	currentVariables, err := readVariables(ctx, q, in.schema, ev.versionID)
 	if err != nil {
 		return err
 	}
-	before["variables"] = variableDocuments(currentVariables)
-	after["variables"] = variableDocuments(ev.variables)
+	before["variables"], after["variables"] = variableChangeDocuments(currentVariables, ev.variables)
 	currentLinks, err := readToolLinks(ctx, q, in.schema, ev.versionID)
 	if err != nil {
 		return err
 	}
 	before["toolkits"] = linkDocuments(currentLinks, nil)
 	after["toolkits"] = linkDocuments(ev.links, ev.newToolkit)
+	ev.linksChanged = !jsonEqual(canonicalValue(before["toolkits"]), canonicalValue(after["toolkits"]))
 	for _, change := range agentrelease.Diff(canonical(before), canonical(after)) {
 		ev.plan.Changes = append(ev.plan.Changes, agentChange{
-			Path: change.Path, Before: shortValue(change.Before), After: shortValue(change.After),
+			Path: change.Path, Before: shortValue(maskSecretValue(change.Before)), After: shortValue(maskSecretValue(change.After)),
 		})
 	}
 	return nil
@@ -262,12 +276,27 @@ func shortValue(value any) any {
 	return value
 }
 
-func variableDocuments(variables []agentVariable) []any {
-	documents := make([]any, 0, len(variables))
-	for _, variable := range variables {
-		documents = append(documents, map[string]any{"name": variable.Name, "value": variable.Value})
+// variableChangeDocuments are the variables as a change shows them: the names,
+// and for a name on both sides whether its value differs. A value is never
+// shown, whatever the name: a stored variable may hold a credential.
+func variableChangeDocuments(current, wanted []agentVariable) ([]any, []any) {
+	stored := map[string]string{}
+	for _, variable := range current {
+		stored[variable.Name] = variable.Value
 	}
-	return documents
+	before := make([]any, 0, len(current))
+	for _, variable := range current {
+		before = append(before, map[string]any{"name": variable.Name, "value": hiddenVariable})
+	}
+	after := make([]any, 0, len(wanted))
+	for _, variable := range wanted {
+		value := any(hiddenVariable)
+		if old, exists := stored[variable.Name]; exists && old != variable.Value {
+			value = changedValue
+		}
+		after = append(after, map[string]any{"name": variable.Name, "value": value})
+	}
+	return before, after
 }
 
 // linkDocuments lists the toolkits of a version, sorted, so that the order of

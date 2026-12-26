@@ -2,7 +2,7 @@ package eliteacore
 
 // What runs a version without a person (ADR-0070 decision 6, issue 4565).
 //
-// A webhook, a schedule and an old trigger name a version by id, and the run
+// A webhook, a schedule and a trigger name a version by id, and the run
 // reads that version's row when it fires, whatever its status
 // (pipelinetriggers.resolveRunTarget). The version an apply rewrites in place
 // therefore runs at the next call. These reads list every such binding of the
@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
 // WebhookGrantReader says which webhooks of a version hold an active "run
@@ -64,9 +65,80 @@ func (sqlWebhookGrantReader) ActiveGrantWebhooks(ctx context.Context, q Querier,
 	return granted, rows.Err()
 }
 
-// readAgentBindings lists what runs the version. A table a fixture lacks is
-// skipped; a table that exists and cannot be read is an error, never "none".
-func (h *Handler) readAgentBindings(ctx context.Context, q relationQuerier, schema string, version objectids.ApplicationVersionID) ([]agentBinding, error) {
+// attachDepthLimit is how many levels of attaching agents a binding is looked
+// for through: the nesting the runtime runs (applicationcomposition.MaxPipelineDepth
+// and the agent that starts it).
+const attachDepthLimit = 8
+
+// readAgentBindings lists what runs the version: its own webhooks and
+// schedules, and those (webhooks, schedules and triggers) of every agent that attaches the version, at any depth
+// up to attachDepthLimit, because the attachment runs the version as it is
+// when the outer agent is called. A table a fixture lacks is skipped; a table
+// that exists and cannot be read is an error, never "none".
+func (h *Handler) readAgentBindings(ctx context.Context, q relationQuerier, schema string, application objectids.ApplicationID, version objectids.ApplicationVersionID) ([]agentBinding, error) {
+	bindings, err := h.versionBindings(ctx, q, schema, version, "")
+	if err != nil {
+		return nil, err
+	}
+	seen := map[objectids.ApplicationVersionID]bool{version: true}
+	type step struct {
+		application objectids.ApplicationID
+		version     objectids.ApplicationVersionID
+	}
+	frontier := []step{{application, version}}
+	for depth := 0; depth < attachDepthLimit && len(frontier) > 0; depth++ {
+		var next []step
+		for _, inner := range frontier {
+			rows, err := q.Query(ctx, fmt.Sprintf(`
+				SELECT DISTINCT mapping.entity_version_id, v.application_id, a.name
+				FROM %[1]s.elitea_tools tool
+				JOIN %[1]s.entity_tool_mapping mapping ON mapping.tool_id = tool.id AND mapping.entity_type = 'agent'
+				JOIN %[1]s.application_versions v ON v.id = mapping.entity_version_id
+				JOIN %[1]s.applications a ON a.id = v.application_id
+				WHERE tool.type = 'application' AND tool.settings::jsonb ->> 'application_id' = $1
+				  AND COALESCE(`+repos.ApplicationToolSettingsVersionSQL+`, '') = $2 AND %[2]s`, schema, repos.NotSystemApplicationSQL("a")),
+				inner.application.String(), inner.version.String())
+			if err != nil {
+				return nil, fmt.Errorf("read the agents that attach this one: %w", err)
+			}
+			type found struct {
+				step
+				name string
+			}
+			var parents []found
+			for rows.Next() {
+				var parent found
+				if err := rows.Scan(&parent.version, &parent.application, &parent.name); err != nil {
+					rows.Close()
+					return nil, fmt.Errorf("read the agents that attach this one: %w", err)
+				}
+				parents = append(parents, parent)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return nil, fmt.Errorf("read the agents that attach this one: %w", err)
+			}
+			for _, parent := range parents {
+				if seen[parent.version] {
+					continue
+				}
+				seen[parent.version] = true
+				next = append(next, parent.step)
+				outer, err := h.versionBindings(ctx, q, schema, parent.version, parent.name)
+				if err != nil {
+					return nil, err
+				}
+				bindings = append(bindings, outer...)
+			}
+		}
+		frontier = next
+	}
+	return bindings, nil
+}
+
+// versionBindings lists the webhooks and schedules of one version. via names
+// the agent that attaches the changed version when the version is not it.
+func (h *Handler) versionBindings(ctx context.Context, q relationQuerier, schema string, version objectids.ApplicationVersionID, via string) ([]agentBinding, error) {
 	grants := h.webhookGrants
 	if grants == nil {
 		grants = sqlWebhookGrantReader{}
@@ -93,7 +165,7 @@ func (h *Handler) readAgentBindings(ctx context.Context, q relationQuerier, sche
 				return nil, fmt.Errorf("read the webhooks: %w", err)
 			}
 			bindings = append(bindings, agentBinding{
-				Kind: bindingKindWebhook, ID: &id, Name: name, State: state, Grant: granted[strings.ToLower(id)],
+				Kind: bindingKindWebhook, ID: &id, Name: name, State: state, Grant: granted[strings.ToLower(id)], Via: via,
 			})
 		}
 		rows.Close()
@@ -119,7 +191,7 @@ func (h *Handler) readAgentBindings(ctx context.Context, q relationQuerier, sche
 			if active {
 				state = "active"
 			}
-			bindings = append(bindings, agentBinding{Kind: bindingKindSchedule, State: state})
+			bindings = append(bindings, agentBinding{Kind: bindingKindSchedule, State: state, Via: via})
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -129,13 +201,15 @@ func (h *Handler) readAgentBindings(ctx context.Context, q relationQuerier, sche
 	if present, err := tableExists(ctx, q, schema, "pipeline_triggers"); err != nil {
 		return nil, err
 	} else if present {
+		// A trigger that is not revoked can still be rotated and then runs;
+		// the owner frees the version by revoking it.
 		var count int
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			SELECT count(*) FROM %s.pipeline_triggers WHERE version_id = $1 AND revoked_at IS NULL`, schema), version).Scan(&count); err != nil {
 			return nil, fmt.Errorf("read the triggers: %w", err)
 		}
 		for range count {
-			bindings = append(bindings, agentBinding{Kind: bindingKindTrigger, State: "active"})
+			bindings = append(bindings, agentBinding{Kind: bindingKindTrigger, State: "active", Via: via})
 		}
 	}
 	return bindings, nil
@@ -160,7 +234,7 @@ func liveBindingProblem(bindings []agentBinding, tier string) (agentProblem, str
 	case tier != "low":
 		reason = reasonTierNotLow
 	}
-	message := "A webhook, a schedule or a trigger runs this version, so a change would run at the next call."
+	message := "A webhook, a schedule or a trigger runs this version, or an agent that attaches it, so a change would run at the next call."
 	if reason == "" {
 		message += " Send allow_live to apply it anyway."
 	} else {
