@@ -216,6 +216,9 @@ type Handler struct {
 	// importModels is the model catalogue an import pins each agent's model
 	// against (issue 3143, import_model.go); nil stores the file's settings.
 	importModels ImportModelCatalog
+	// webhookGrants says which webhooks of a version hold an active grant
+	// (agentfile_bindings.go); nil reads the grants table when it exists.
+	webhookGrants WebhookGrantReader
 }
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
@@ -5121,9 +5124,10 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	var ownerID objectids.ProjectID
 	var sharedID *objectids.ApplicationID
 	var sharedOwnerID *objectids.ProjectID
+	var storedKey *string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT name, COALESCE(description, ''), owner_id, shared_id, shared_owner_id
-		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entity).Scan(&name, &desc, &ownerID, &sharedID, &sharedOwnerID)
+		SELECT name, COALESCE(description, ''), owner_id, shared_id, shared_owner_id, to_jsonb(applications) ->> 'key'
+		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entity).Scan(&name, &desc, &ownerID, &sharedID, &sharedOwnerID, &storedKey)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "application not found"})
 		return
@@ -5203,6 +5207,17 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		"type":        appType,
 		"import_uuid": entity.String(),
 		"versions":    versions,
+	}
+	// ADR-0070: the stable key of the agent. An agent that has none is
+	// written with the key its name gives, marked as derived, so the file can
+	// be applied to bind it. A fork carries no key: it is a copy.
+	if !isFork {
+		if storedKey != nil && *storedKey != "" {
+			appExport["key"] = *storedKey
+		} else {
+			appExport["key"] = derivedAgentKey(name)
+			appExport["key_derived"] = true
+		}
 	}
 	applications := []map[string]any{appExport}
 
@@ -5292,6 +5307,16 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		if files, _, err := markdownFilesFor(result); err == nil && nestedExportTooLarge(result, files) {
 			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, errExportClosureTooLarge))
 			return
+		}
+		if strings.EqualFold(r.URL.Query().Get("include_nested"), "false") {
+			// The file of this agent alone; the others stay in the index so
+			// that `nested_agents` still names them.
+			rooted := make(map[string]any, len(result)+1)
+			for key, value := range result {
+				rooted[key] = value
+			}
+			rooted[markdownRootOnlyKey] = true
+			result = rooted
 		}
 		writeMarkdownExport(w, entityID, result)
 		return

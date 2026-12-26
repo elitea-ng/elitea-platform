@@ -21,6 +21,10 @@ type Application struct {
 	Description string `json:"description,omitempty"`
 	Type        string `json:"type,omitempty"`
 	Icon        string `json:"icon,omitempty"`
+	// Key is the stable identity of the agent inside its project (ADR-0070,
+	// tenant 0283): nil for an agent that has none and for every copy. An
+	// agent file names the agent by it.
+	Key *string `json:"key,omitempty"`
 	// Tags are the names of every tag on every version of the application,
 	// deduplicated and sorted. List fills them; the wire always carries the
 	// key, and an application with no tags carries `[]` (#841). Get and

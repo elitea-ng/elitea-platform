@@ -2042,7 +2042,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
 	// of private files, the record of destroyed keys and the classes that are
 	// closed to plaintext (ADR-0063, issue 4515). No permission.
-	require.EqualValues(t, 439, Head(shared))
+	// 445: shared/0445_version_revision_origin.sql, who wrote a draft revision and what
+	// the apply of an agent file recorded (ADR-0070, issue 4565).
+	require.EqualValues(t, 445, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2493,7 +2495,9 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 278: tenant/0278_inbound_webhook_owner_change.sql, the request to change
 	// the owner of a webhook while it waits for the new owner (ADR-0069
 	// decision 7a, issue 4554). No permission.
-	require.EqualValues(t, 278, Head(tenant))
+	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
+	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
+	require.EqualValues(t, 283, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own
