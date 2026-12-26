@@ -10,14 +10,17 @@
  * item to accept. A Go test runs that same answer through the real Build route,
  * so it cannot go stale against the validator.
  *
+ * It lives with the `chat.*` journeys because only their stack runs the mock
+ * model; the sharded browser journeys have none.
+ *
  * What this proves that the unit tests cannot: the four layers agree on one
  * wire (dialog, stream, validator, editor buffer), and a click that is applied
  * and not saved leaves no pipeline behind.
  */
 import { expect, test, type Request } from '@playwright/test';
 
-import { BASE_URL } from '../../../playwright.config';
-import { clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../../fixtures/api';
+import { BASE_URL } from '../../playwright.config';
+import { clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../fixtures/api';
 
 const PROBE_NODE_ID = 'autotest_draft_probe';
 const MARKER = '[[mock:pipeline_draft]]';
