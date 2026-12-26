@@ -1,0 +1,12 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: router
+  condition: "{text}"
+  routes: [END]
+  default_output: END
+  input: [text]
+  bogus_key: 1

@@ -133,17 +133,128 @@ func TestReachListsAddedAndChangedNodesByTypeNotByWhatTheModelSays(t *testing.T)
 
 func TestChooseScope(t *testing.T) {
 	doc := chain("a", "b", "c", "d", "e")
-	if scope, ok := ChooseScope(doc, 10, 100, nil); !ok || !scope.Whole || scope.Summary() != "scope: 5 of 5 nodes" || scope.Allowed() != nil {
+	if scope, verdict := ChooseScope(doc, 10, 100, nil); verdict != ScopeChosen || !scope.Whole || scope.Summary() != "scope: 5 of 5 nodes" || scope.Allowed() != nil {
 		t.Fatalf("scope = %+v", scope)
 	}
-	if _, ok := ChooseScope(doc, 1000, 100, nil); ok {
+	if _, verdict := ChooseScope(doc, 1000, 100, nil); verdict != ScopeNeedsSelection {
 		t.Fatal("a large pipeline with no selection has a scope")
 	}
-	scope, ok := ChooseScope(doc, 1000, 100, []string{"c", "nope"})
-	if !ok || scope.Whole || !reflect.DeepEqual(scope.Full, []string{"b", "c", "d"}) || scope.Summary() != "scope: 3 of 5 nodes" {
+	scope, verdict := ChooseScope(doc, 5000, 1000, []string{"c", "nope"})
+	if verdict != ScopeChosen || scope.Whole || !reflect.DeepEqual(scope.Full, []string{"b", "c", "d"}) || scope.Summary() != "scope: 3 of 5 nodes" {
 		t.Fatalf("scope = %+v", scope)
 	}
 	if _, in := scope.Allowed()["e"]; in {
 		t.Error("a node two steps away is allowed")
+	}
+}
+
+// The text that goes in full is held to the budget when nodes are selected.
+func TestChooseScopeHoldsTheFullTextToTheBudget(t *testing.T) {
+	doc := chain("a", "b", "c", "d", "e")
+	one := len(NodeYAML(NodeByID(doc, "c")))
+	scope, verdict := ChooseScope(doc, 100000, one*2, []string{"c"})
+	if verdict != ScopeChosen || !reflect.DeepEqual(scope.Full, []string{"c"}) {
+		t.Fatalf("the neighbours did not give way: %+v %v", scope, verdict)
+	}
+	if _, verdict := ChooseScope(doc, 100000, one-1, []string{"c"}); verdict != ScopeTooLarge {
+		t.Fatalf("verdict = %v", verdict)
+	}
+}
+
+func TestAnAnswerWithTooManyOperationsIsRefusedBeforeAnyIsApplied(t *testing.T) {
+	base := chain("a")
+	ops := make([]Operation, MaxOperations+1)
+	for i := range ops {
+		ops[i] = Operation{Op: OpSetEntryPoint, NodeID: "a"}
+	}
+	doc, _, issues := ApplyOperations(base, ops, nil)
+	if len(issues) != 1 || issues[0].Rule != RuleTooManyEdits || !reflect.DeepEqual(doc.Nodes, base.Nodes) {
+		t.Fatalf("issues = %+v", issues)
+	}
+}
+
+func TestANodeAddedInThisAnswerCanBeWiredInSkeletonMode(t *testing.T) {
+	base := chain("a", "b")
+	allowed := map[string]struct{}{"a": {}}
+	doc, _, issues := ApplyOperations(base, []Operation{
+		{Op: OpAddNode, Node: llm("n", "b")},
+		{Op: OpSetEdge, NodeID: "a", To: "n"},
+		{Op: OpUpdateNode, NodeID: "n", Set: map[string]any{"output": []any{"text"}}},
+	}, allowed)
+	if len(issues) != 0 || NodeByID(doc, "a")["transition"] != "n" {
+		t.Fatalf("issues = %+v", issues)
+	}
+	if _, _, issues := ApplyOperations(base, []Operation{{Op: OpUpdateNode, NodeID: "b", Set: map[string]any{"x": 1}}}, allowed); len(issues) != 1 || issues[0].Rule != RuleOutOfScope {
+		t.Fatalf("a node that was not sent was changed: %+v", issues)
+	}
+}
+
+func TestSetEdgeWritesOnlyTheEdgeFieldsANodeTypeHas(t *testing.T) {
+	base := &Doc{Trigger: "chat", State: map[string]any{}, EntryPoint: "d", Nodes: []map[string]any{
+		{"id": "d", "type": "decision", "nodes": []any{"END"}, "default_output": "END"},
+		{"id": "h", "type": "http", "operation": "x.y", "transition": "END"},
+	}}
+	if _, _, issues := ApplyOperations(base, []Operation{{Op: OpSetEdge, NodeID: "d", To: "h"}}, nil); len(issues) != 1 {
+		t.Fatalf("a transition was written to a decision node: %+v", issues)
+	}
+	doc, _, issues := ApplyOperations(base, []Operation{{Op: OpSetEdge, NodeID: "d", To: "h", Label: "default_output"}, {Op: OpSetEdge, NodeID: "h", To: "d"}}, nil)
+	if len(issues) != 0 || NodeByID(doc, "d")["default_output"] != "h" || NodeByID(doc, "h")["transition"] != "d" {
+		t.Fatalf("issues = %+v doc = %+v", issues, doc.Nodes)
+	}
+}
+
+func TestReachCoversToolNamesSecretsAndTheCodeNodeAccess(t *testing.T) {
+	base := chain("a")
+	draft := copyDoc(base)
+	draft.Nodes[0]["tool_names"] = map[string]any{"jira": []any{"search", "create"}}
+	draft.Nodes[0]["input_mapping"] = map[string]any{"task": map[string]any{"type": "fixed", "value": "token {{secret.api_key}}"}}
+	draft.Nodes = append(draft.Nodes, map[string]any{"id": "c", "type": "code", "language": "python", "platform_client": true,
+		"dependencies": "requests", "code": map[string]any{"type": "fixed", "value": "1"}, "transition": "END"})
+	var got []string
+	var detail string
+	for _, item := range Reach(base, draft, ReachOptions{}) {
+		got = append(got, item.Kind+":"+item.NodeID)
+		if item.Kind == "toolkit" {
+			detail = item.Detail
+		}
+		if item.Kind == "code" && (!strings.Contains(item.Detail, "platform_client: true") || !strings.Contains(item.Detail, "dependencies: requests")) {
+			t.Errorf("code detail = %q", item.Detail)
+		}
+	}
+	want := []string{"toolkit:a", "secret:a", "code:c"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reach = %v, want %v", got, want)
+	}
+	if !strings.Contains(detail, "jira") || !strings.Contains(detail, "create, search") {
+		t.Errorf("toolkit detail = %q", detail)
+	}
+	if attached := Attachments(draft); len(attached) != 1 {
+		t.Errorf("attachments = %v", attached)
+	}
+	if again := Reach(draft, draft, ReachOptions{}); len(again) != 0 {
+		t.Errorf("a reference that was there already is new: %+v", again)
+	}
+}
+
+func TestEdgesOfADecisionNodeAndNumbersThatDifferOnlyInType(t *testing.T) {
+	node := map[string]any{"id": "d", "type": "decision", "nodes": []any{"a", "b"}, "default_output": "END"}
+	if edges := Edges(node); len(edges) != 3 {
+		t.Fatalf("edges = %+v", edges)
+	}
+	base := &Doc{Nodes: []map[string]any{{"id": "n", "type": "code", "retries": 3}}}
+	draft := &Doc{Nodes: []map[string]any{{"id": "n", "type": "code", "retries": float64(3)}}}
+	if len(Reach(base, draft, ReachOptions{})) != 0 || len(Diff(base, draft).NodesChanged) != 0 {
+		t.Fatal("3 and 3.0 count as a change")
+	}
+}
+
+func TestTheValidatorMarksAStructuralFailure(t *testing.T) {
+	for name, raw := range map[string]string{"empty nodes": "state: {}\nentry_point: a\nnodes: []\n", "not yaml": "a: [", "empty": " "} {
+		if report := Validate(Options{Trigger: "chat"}, raw); !report.Structural || report.OK {
+			t.Errorf("%s: %+v", name, report)
+		}
+	}
+	if report := Validate(Options{Trigger: "chat"}, "state: {}\nentry_point: a\nnodes:\n- id: a\n  type: llm\n  transition: nowhere\n"); report.Structural {
+		t.Error("a missing edge target is not structural")
 	}
 }

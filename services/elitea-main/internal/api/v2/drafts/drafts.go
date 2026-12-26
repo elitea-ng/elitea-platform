@@ -172,6 +172,12 @@ type Handler struct {
 	agentVersions AgentVersionReader
 	// appVersions backs Edit with AI (pipeline drafts); nil answers 501.
 	appVersions VersionReader
+	// secrets lists the secrets of a project the caller may read; nil means a
+	// draft may not refer to any secret.
+	secrets SecretNamesReader
+	// composition runs the save-time cycle and depth check on an edited
+	// pipeline; nil skips it.
+	composition CompositionCheck
 }
 
 // Option configures a Handler at construction — same pattern

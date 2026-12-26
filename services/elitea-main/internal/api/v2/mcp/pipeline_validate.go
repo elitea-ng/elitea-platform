@@ -53,7 +53,7 @@ func ValidatePipelineYAML(
 	rawYAML string,
 ) PipelineValidationReport {
 	report := pipelinedraft.Validate(pipelinedraft.Options{Name: draftName, Trigger: triggerType, ApplicationID: appID}, rawYAML)
-	if pool == nil || !projectID.Valid() {
+	if report.Structural || pool == nil || !projectID.Valid() {
 		return report
 	}
 	if err := repos.CheckHTTPActionOperations(ctx, pool, projectID, rawYAML); err != nil {

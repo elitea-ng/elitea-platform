@@ -60,12 +60,18 @@ type pipelineRun struct {
 	// blocking route.
 	stream func(delta string) error
 	used   int
+	// maxTokens bounds the output of each completion.
+	maxTokens int
 }
 
 func newPipelineRun(h *Handler, projectID, userID, purpose string, stream func(string) error) *pipelineRun {
 	random := make([]byte, 8)
 	_, _ = rand.Read(random)
-	return &pipelineRun{h: h, projectID: projectID, userID: userID,
+	maxTokens := pipelineBuildMaxTokens
+	if purpose == "edit" {
+		maxTokens = pipelineEditMaxTokens
+	}
+	return &pipelineRun{h: h, projectID: projectID, userID: userID, maxTokens: maxTokens,
 		attribution: "pipeline-draft:" + purpose + ":" + hex.EncodeToString(random), stream: stream}
 }
 
@@ -83,6 +89,10 @@ func (p *pipelineRun) complete(ctx context.Context, messages []predict.Message) 
 	p.used++
 	request := predict.CompletionRequest{
 		ProjectID: p.projectID, UserID: p.userID, Messages: messages, AttributionID: p.attribution,
+	}
+	if p.maxTokens > 0 {
+		limit := p.maxTokens
+		request.MaxTokens = &limit
 	}
 	var content string
 	var err error

@@ -43,7 +43,7 @@ Rules:
 - Every key a node reads in "input" or writes in "output" must be declared in "state", or be a built-in channel (input, messages).
 - Every "transition" and every route names an existing node id or END. "entry_point" names a node.
 - Name a toolkit or an agent only if it is in the project lists of the user message, exactly as written there. Do not invent one, and do not create one.
-- Never write a password, a key, a token or an authorization header. Do not write {{secret.NAME}} references.
+- Never write a password, a key, a token or an authorization header, and never a value for one. To use a secret, write only the reference {{secret.NAME}} with a NAME from the secrets list of the user message, exactly as written there. Do not invent a name, and do not create a secret.
 - Prefer few nodes. Do not add a node the request does not need.`
 
 // pipelineReference is the shared reference of the state, the mappings and the
@@ -70,7 +70,7 @@ const pipelineEditTask = `Task: change the existing pipeline of the user message
  {"op": "remove_node", "node_id": "..."},
  {"op": "set_edge", "node_id": "<from>", "to": "<node id or END>", "label": "<route name, only for a node with routes>"},
  {"op": "set_entry_point", "node_id": "..."}]}
-Change at most 16 nodes. Touch only nodes that are shown in full in the pipeline section. Do not repeat a node that stays as it is. Declare any new state variable with an update to the pipeline's state: {"op": "set_state", "name": "<name>", "type": "<type>", "value": <default>}.`
+Change at most 16 nodes. Touch only nodes that are shown in full in the pipeline section. Do not repeat a node that stays as it is. Declare a new state variable, or change one, with {"op": "set_state", "name": "<name>", "declaration": {"type": "<type>", "value": <default>}}. The value is optional; a change of an existing variable keeps the fields you do not name.`
 
 // buildSystemPrompt and editSystemPrompt are fixed.
 func buildSystemPrompt() string {

@@ -2856,6 +2856,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	draftHandler := v2drafts.NewHandler(cfg.PredictCompleter,
 		v2drafts.WithAppsRepo(cfg.AppsRepo),
 		v2drafts.WithApplicationVersions(cfg.AppsRepo),
+		v2drafts.WithSecretNames(prebuiltMCPVault),
+		v2drafts.WithCompositionCheck(func(ctx context.Context, projectID string, appID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+			if cfg.Pool == nil {
+				return nil
+			}
+			return dbrepos.CheckDraftComposition(ctx, cfg.Pool, projectID, appID, versionID, instructions)
+		}),
 		v2drafts.WithSkillsRepo(cfg.SkillsRepo),
 		v2drafts.WithSkillVersions(cfg.SkillsRepo),
 		v2drafts.WithPermissions(coreResolver),

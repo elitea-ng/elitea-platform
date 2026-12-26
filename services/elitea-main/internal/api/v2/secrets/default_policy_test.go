@@ -60,3 +60,18 @@ func TestDefaultSecretPolicyFailureStopsHandlersBeforeVaultAccess(t *testing.T) 
 		}
 	}
 }
+
+// The names a draft may refer to are the names the list route shows: a default
+// secret the policy suppresses for the request is not among them.
+func TestVisibleNamesHideASuppressedDefaultSecretAndAreSorted(t *testing.T) {
+	vault := vaultData{Secrets: map[string]string{"zeta": "1", "alpha": "2", "default_key": "3"}}
+	policy := defaultSecretPolicy{names: map[string]struct{}{"default_key": {}}, suppress: true}
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	if got := strings.Join(policy.visibleNames(vault, request), ","); got != "alpha,zeta" {
+		t.Fatalf("suppressed: %q", got)
+	}
+	policy.suppress = false
+	if got := strings.Join(policy.visibleNames(vault, request), ","); got != "alpha,default_key,zeta" {
+		t.Fatalf("not suppressed: %q", got)
+	}
+}

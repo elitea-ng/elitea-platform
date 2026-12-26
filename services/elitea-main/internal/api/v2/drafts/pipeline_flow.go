@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -25,6 +26,7 @@ import (
 const (
 	permissionToolkitsList = "models.applications.tools.list"
 	permissionAgentsList   = "models.applications.applications.list"
+	permissionSecretsList  = "configuration.secrets.secret.list"
 	resourceScanLimit      = 200
 	draftPlaceholderName   = "new-pipeline"
 )
@@ -54,8 +56,12 @@ type pipelineResources struct {
 	// is not in it does not exist.
 	toolkitsComplete, agentsComplete bool
 	mayToolkits, mayAgents           bool
-	cache                            map[string]int
-	fault                            *pipelineFailure
+	indexes                          map[string]*nameIndex
+	// secrets are the names of the secrets of the project the caller may read.
+	// A caller without the list permission, or a deployment with no secret
+	// reader, has none: every new {{secret.NAME}} is then refused.
+	secrets map[string]struct{}
+	fault   *pipelineFailure
 }
 
 func readFailure(what string, err error) *pipelineFailure {
@@ -91,7 +97,7 @@ func (h *Handler) loadPipelineResources(r *http.Request, projectID string) (*pip
 	ctx := r.Context()
 	res := &pipelineResources{ctx: ctx, h: h, projectID: projectID,
 		toolkits: map[string]pipelineResource{}, agents: map[string]pipelineResource{},
-		toolkitCounts: map[string]int{}, agentCounts: map[string]int{}, cache: map[string]int{}}
+		toolkitCounts: map[string]int{}, agentCounts: map[string]int{}, indexes: map[string]*nameIndex{}}
 	if h.toolkits != nil {
 		held, err := h.callerHolds(ctx, projectID, permissionToolkitsList)
 		if err != nil {
@@ -105,6 +111,22 @@ func (h *Handler) loadPipelineResources(r *http.Request, projectID string) (*pip
 			return nil, readFailure("the permissions of the caller could not be read", err)
 		}
 		res.mayAgents = held
+	}
+	if h.secrets != nil {
+		held, err := h.callerHolds(ctx, projectID, permissionSecretsList)
+		if err != nil {
+			return nil, readFailure("the permissions of the caller could not be read", err)
+		}
+		if held {
+			names, err := h.secrets.ReadableSecretNames(r, projectID)
+			if err != nil {
+				return nil, readFailure("the secrets of the project could not be listed", err)
+			}
+			res.secrets = make(map[string]struct{}, len(names))
+			for _, name := range names {
+				res.secrets[name] = struct{}{}
+			}
+		}
 	}
 	if res.mayToolkits {
 		rows, total, err := h.toolkits.ListToolkits(ctx, projectID, 1, resourceScanLimit)
@@ -161,6 +183,22 @@ func (res *pipelineResources) add(into map[string]pipelineResource, counts map[s
 	res.order = append(res.order, item)
 }
 
+// secretSection is the names of the secrets a draft may refer to.
+func (res *pipelineResources) secretSection() string {
+	names := make([]string, 0, len(res.secrets))
+	for name := range res.secrets {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	if len(names) > maxResourceLines {
+		names = names[:maxResourceLines]
+	}
+	if len(names) == 0 {
+		return "(no secret you may use)"
+	}
+	return strings.Join(names, "\n")
+}
+
 func (res *pipelineResources) section() string {
 	var lines []string
 	for _, item := range res.order {
@@ -175,14 +213,21 @@ func (res *pipelineResources) section() string {
 	return strings.Join(lines, "\n")
 }
 
-// maxLookupPages bounds the exact lookup of one name.
+// maxLookupPages bounds the one read of all names of a kind.
 const maxLookupPages = 200
+
+// nameIndex is every name of one kind the caller may see: how many resources
+// carry it, and whether one of them is a pipeline.
+type nameIndex struct {
+	counts    map[string]int
+	pipelines map[string]bool
+}
 
 // resolve says how many resources of the kind ("toolkit" or "agent") carry the
 // name and the caller may see. A name inside a complete list is counted from
-// it. Otherwise the readers are asked for that one name, page by page, and the
-// answer is remembered for the click. A failed read sets res.fault and answers
-// 0; the callers must look at fault before they call 0 "not found".
+// it. Otherwise the names of the kind are read ONCE for the click (index) and
+// every later name is answered from that read. A failed read sets res.fault
+// and answers 0; the callers must look at fault before they call 0 "not found".
 func (res *pipelineResources) resolve(kind, name string) int {
 	may, counts, complete := res.mayToolkits, res.toolkitCounts, res.toolkitsComplete
 	if kind == "agent" {
@@ -194,97 +239,87 @@ func (res *pipelineResources) resolve(kind, name string) int {
 	if complete {
 		return counts[name]
 	}
-	key := kind + "\x00" + name
-	if n, done := res.cache[key]; done {
-		return n
+	index := res.index(kind)
+	if index == nil {
+		return 0
 	}
-	var n int
+	return index.counts[name]
+}
+
+// index reads the names of a kind once and keeps them for the click.
+func (res *pipelineResources) index(kind string) *nameIndex {
+	if res.fault != nil {
+		return nil
+	}
+	if cached, done := res.indexes[kind]; done {
+		return cached
+	}
+	var index *nameIndex
 	var err error
 	if kind == "agent" {
-		n, err = res.lookupAgents(name)
+		index, err = res.readAgentNames()
 	} else {
-		n, err = res.lookupToolkits(name)
+		index, err = res.readToolkitNames()
 	}
 	if err != nil {
 		res.fault = readFailure("a resource of the project could not be looked up", err)
-		return 0
+		return nil
 	}
-	res.cache[key] = n
-	return n
+	res.indexes[kind] = index
+	return index
 }
 
-func (res *pipelineResources) lookupToolkits(name string) (int, error) {
-	matches := 0
+func (res *pipelineResources) readToolkitNames() (*nameIndex, error) {
+	index := &nameIndex{counts: map[string]int{}, pipelines: map[string]bool{}}
 	for page := 1; page <= maxLookupPages; page++ {
 		rows, total, err := res.h.toolkits.ListToolkits(res.ctx, res.projectID, page, resourceScanLimit)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		for _, row := range rows {
-			if toolkitRowName(row) == name {
-				matches++
-			}
+			index.counts[toolkitRowName(row)]++
 		}
 		if len(rows) < resourceScanLimit || page*resourceScanLimit >= total {
-			return matches, nil
+			return index, nil
 		}
 	}
-	return 0, errors.New("the toolkit lookup ran past its page bound")
+	return nil, errors.New("the toolkit names ran past their page bound")
 }
 
-func (res *pipelineResources) lookupAgents(name string) (int, error) {
-	matches := 0
+func (res *pipelineResources) readAgentNames() (*nameIndex, error) {
+	index := &nameIndex{counts: map[string]int{}, pipelines: map[string]bool{}}
 	for _, agentsType := range []string{"classic", "pipeline"} {
 		done := false
-		for page := 1; page <= maxLookupPages && !done; page++ {
-			list, err := res.h.apps.List(res.ctx, applications.ListRequest{ProjectID: res.projectID, AgentsType: agentsType, Search: name, Page: page, PageSize: resourceScanLimit})
+		for page := 1; !done; page++ {
+			if page > maxLookupPages {
+				return nil, errors.New("the agent names ran past their page bound")
+			}
+			list, err := res.h.apps.List(res.ctx, applications.ListRequest{ProjectID: res.projectID, AgentsType: agentsType, Page: page, PageSize: resourceScanLimit})
 			if err != nil {
-				return 0, err
+				return nil, err
 			}
 			for _, app := range list.Rows {
-				if app.Name == name {
-					matches++
+				index.counts[app.Name]++
+				if agentsType == "pipeline" {
+					index.pipelines[app.Name] = true
 				}
 			}
 			done = len(list.Rows) < resourceScanLimit || page*resourceScanLimit >= list.Total
-			if page == maxLookupPages && !done {
-				return 0, errors.New("the agent lookup ran past its page bound")
-			}
 		}
 	}
-	return matches, nil
+	return index, nil
 }
 
 // check reports a toolkit, an agent or a pipeline that a node names and that
 // the caller cannot see (an issue, in words that do not say whether it exists)
-// and a name that two resources carry (a warning). It does not run when a read
-// failed: res.fault is then the answer.
-func (res *pipelineResources) check(doc *pipelinedraft.Doc, only map[string]struct{}) (issues, warnings []PipelineDraftIssue) {
-	for _, node := range doc.Nodes {
-		id, _ := node["id"].(string)
-		if only != nil {
-			if _, listed := only[id]; !listed {
-				continue
-			}
-		}
-		nodeType, _ := node["type"].(string)
-		var kind, field, name, code, what string
-		switch nodeType {
-		case "toolkit", "mcp":
-			kind, field, code, what = "toolkit", "toolkit_name", "R_TOOLKIT_NOT_FOUND", "toolkit"
-			name, _ = node["toolkit_name"].(string)
-		case "agent":
-			kind, field, code, what = "agent", "tool", "R_AGENT_NOT_FOUND", "agent or pipeline"
-			name, _ = node["tool"].(string)
-		default:
-			continue
-		}
-		if name == "" {
-			continue
-		}
+// and a name that two resources carry (a warning). A toolkit named by the
+// tool_names of an llm node counts as a toolkit a node names. A secret the
+// draft refers to for the first time must be one the caller can read. It does
+// not run when a read failed: res.fault is then the answer.
+func (res *pipelineResources) check(base, doc *pipelinedraft.Doc, only map[string]struct{}) (issues, warnings []PipelineDraftIssue) {
+	judge := func(id, kind, field, name, code, what string) {
 		switch matches := res.resolve(kind, name); {
 		case res.fault != nil:
-			return nil, nil
 		case matches == 0:
 			issues = append(issues, PipelineDraftIssue{Code: code, NodeID: id, Field: field,
 				Message: fmt.Sprintf("the %s %q was not found in this project", what, name), Suggestion: "Use a name from the project list, or leave the node out."})
@@ -293,11 +328,75 @@ func (res *pipelineResources) check(doc *pipelinedraft.Doc, only map[string]stru
 				Message: fmt.Sprintf("%d %ss of this project are called %q; the node may run either of them. Rename one so the name is unique.", matches, what, name)})
 		}
 	}
+	for _, node := range doc.Nodes {
+		id, _ := node["id"].(string)
+		if only != nil {
+			if _, listed := only[id]; !listed {
+				continue
+			}
+		}
+		nodeType, _ := node["type"].(string)
+		switch nodeType {
+		case "toolkit", "mcp":
+			if name, _ := node["toolkit_name"].(string); name != "" {
+				judge(id, "toolkit", "toolkit_name", name, "R_TOOLKIT_NOT_FOUND", "toolkit")
+			}
+		case "agent":
+			if name, _ := node["tool"].(string); name != "" {
+				judge(id, "agent", "tool", name, "R_AGENT_NOT_FOUND", "agent or pipeline")
+			}
+		case "llm":
+			aliases := make([]string, 0)
+			for alias := range pipelinedraft.ToolNames(node) {
+				aliases = append(aliases, alias)
+			}
+			sort.Strings(aliases)
+			for _, alias := range aliases {
+				judge(id, "toolkit", "tool_names", alias, "R_TOOLKIT_NOT_FOUND", "toolkit")
+			}
+		}
+		if res.fault != nil {
+			return nil, nil
+		}
+	}
+	reported := map[string]struct{}{}
+	for _, ref := range pipelinedraft.NewSecretRefs(base, doc) {
+		if _, listed := only[ref.NodeID]; only != nil && ref.NodeID != "state" && !listed {
+			continue
+		}
+		if _, readable := res.secrets[ref.Name]; readable {
+			continue
+		}
+		if _, done := reported[ref.Name]; done {
+			continue
+		}
+		reported[ref.Name] = struct{}{}
+		nodeID, field := ref.NodeID, ""
+		if nodeID == "state" {
+			nodeID, field = "", "state"
+		}
+		// One answer for a secret that does not exist and one that the caller
+		// may not read: the words do not say which.
+		issues = append(issues, PipelineDraftIssue{Code: "R_SECRET_NOT_FOUND", NodeID: nodeID, Field: field,
+			Message:    fmt.Sprintf("the secret %q is not available to you in this project", ref.Name),
+			Suggestion: "Use a name from the secret list, or leave the reference out."})
+	}
 	return issues, warnings
 }
 
+// childKind labels a child by what the project holds under the name: a
+// pipeline, also when it is beyond the bounded list, or an agent.
 func (res *pipelineResources) childKind(alias string) string {
-	if item, ok := res.agents[alias]; ok && item.kind == "pipeline" {
+	if item, ok := res.agents[alias]; ok {
+		if item.kind == "pipeline" {
+			return "pipeline"
+		}
+		return "agent"
+	}
+	if !res.mayAgents || res.agentsComplete {
+		return "agent"
+	}
+	if index := res.index("agent"); index != nil && index.pipelines[alias] {
 		return "pipeline"
 	}
 	return "agent"
@@ -424,8 +523,38 @@ func reportWarnings(report pipelinedraft.Report) []PipelineDraftIssue {
 	return warnings
 }
 
-// refusedTypeIssues names every node of a type the model may not write.
-func refusedTypeIssues(doc *pipelinedraft.Doc, only map[string]struct{}) []PipelineDraftIssue {
+// sameButForEdges says a node is the node the saved pipeline has, apart from
+// the field that wires it: rewiring a node the model may not write is allowed,
+// and nothing else about it.
+func sameButForEdges(base *pipelinedraft.Doc, node map[string]any) bool {
+	if base == nil {
+		return false
+	}
+	before := pipelinedraft.NodeByID(base, nodeIDOf(node))
+	if before == nil {
+		return false
+	}
+	strip := func(in map[string]any) map[string]any {
+		out := make(map[string]any, len(in))
+		for key, value := range in {
+			if key != "transition" {
+				out[key] = value
+			}
+		}
+		return out
+	}
+	return pipelinedraft.JSONEqual(strip(before), strip(node))
+}
+
+func nodeIDOf(node map[string]any) string {
+	id, _ := node["id"].(string)
+	return id
+}
+
+// refusedTypeIssues names every node of a type the model may not write. A node
+// of such a type that the saved pipeline already has, and that is the same
+// apart from its transition, is not written by the model.
+func refusedTypeIssues(base, doc *pipelinedraft.Doc, only map[string]struct{}) []PipelineDraftIssue {
 	var issues []PipelineDraftIssue
 	for _, node := range doc.Nodes {
 		id, _ := node["id"].(string)
@@ -435,7 +564,7 @@ func refusedTypeIssues(doc *pipelinedraft.Doc, only map[string]struct{}) []Pipel
 				continue
 			}
 		}
-		if pipelinedraft.TypeRefusedForModel(nodeType) {
+		if pipelinedraft.TypeRefusedForModel(nodeType) && !sameButForEdges(base, node) {
 			issues = append(issues, PipelineDraftIssue{Code: pipelinedraft.RuleNodeNotAdded, NodeID: id, Field: "type",
 				Message: "a draft cannot write a " + nodeType + " node; add it in the editor", Suggestion: "Leave the node out."})
 		}
@@ -443,12 +572,16 @@ func refusedTypeIssues(doc *pipelinedraft.Doc, only map[string]struct{}) []Pipel
 	return issues
 }
 
-// finishDoc renders and checks a document the same way for both routes.
-func (h *Handler) finishDoc(doc *pipelinedraft.Doc, trigger string, appID *pipelineAppRef, res *pipelineResources, only map[string]struct{}) (*candidate, []PipelineDraftIssue) {
-	issues := refusedTypeIssues(doc, only)
-	rendered, err := doc.RenderCanonicalYAML()
-	if err != nil {
-		return nil, append(issues, PipelineDraftIssue{Code: "R_RENDER", Message: "the pipeline could not be written as YAML"})
+// finishDoc checks a document the same way for both routes. rendered is the
+// text of the document: Edit passes its patched text, Build leaves it empty and
+// gets the canonical text. base is the saved pipeline of an Edit, nil for Build.
+func (h *Handler) finishDoc(doc, base *pipelinedraft.Doc, rendered, trigger string, appID *pipelineAppRef, res *pipelineResources, only map[string]struct{}) (*candidate, []PipelineDraftIssue) {
+	issues := refusedTypeIssues(base, doc, only)
+	if rendered == "" {
+		var err error
+		if rendered, err = doc.RenderCanonicalYAML(); err != nil {
+			return nil, append(issues, PipelineDraftIssue{Code: "R_RENDER", Message: "the pipeline could not be written as YAML"})
+		}
 	}
 	options := pipelinedraft.Options{Name: draftPlaceholderName, Trigger: trigger}
 	if appID != nil {
@@ -458,7 +591,7 @@ func (h *Handler) finishDoc(doc *pipelinedraft.Doc, trigger string, appID *pipel
 	}
 	report := pipelinedraft.Validate(options, rendered)
 	issues = append(issues, reportIssues(report)...)
-	missing, ambiguous := res.check(doc, only)
+	missing, ambiguous := res.check(base, doc, only)
 	issues = append(issues, missing...)
 	if len(issues) > 0 {
 		return nil, issues
@@ -471,8 +604,10 @@ func (h *Handler) finishDoc(doc *pipelinedraft.Doc, trigger string, appID *pipel
 
 // pipelineAppRef is the saved pipeline an Edit works on.
 type pipelineAppRef struct {
-	id   objectids.ApplicationID
-	name string
+	id        objectids.ApplicationID
+	name      string
+	versionID objectids.ApplicationVersionID
+	projectID string
 }
 
 // buildInterpreter reads the answer of a Build with AI click.
@@ -483,13 +618,21 @@ func (h *Handler) buildInterpreter(trigger string, res *pipelineResources) inter
 			return nil, nil, unreadable
 		}
 		if err := validatePipelineDefinition(object); err != nil {
+			var unavailable *SchemaUnavailableError
+			if errors.As(err, &unavailable) {
+				// The schema could not be read: that is the server's, not a
+				// finding about the draft, so there is no repair.
+				res.fault = &pipelineFailure{status: http.StatusInternalServerError, code: PipelineSchemaUnavailableCode,
+					message: "the pipeline schema is not available, so the draft could not be checked", cause: err}
+				return nil, nil, ""
+			}
 			return nil, []PipelineDraftIssue{{Code: "R_SCHEMA", Message: err.Error()}}, ""
 		}
 		doc, err := pipelinedraft.FromDefinition(object, trigger)
 		if err != nil {
 			return nil, []PipelineDraftIssue{{Code: "R_SCHEMA", Message: err.Error()}}, ""
 		}
-		cand, issues := h.finishDoc(doc, trigger, nil, res, nil)
+		cand, issues := h.finishDoc(doc, nil, "", trigger, nil, res, nil)
 		return cand, issues, ""
 	}
 }
@@ -497,9 +640,10 @@ func (h *Handler) buildInterpreter(trigger string, res *pipelineResources) inter
 func pipelineProject(r *http.Request) string { return chi.URLParam(r, "projectID") }
 
 // answerHoldsCredential looks for credential material in a model answer: in
-// its text, and in every field of its object. The names of the state variables
-// are left out of the field walk, because a variable called "password" holds a
-// type name and not a password.
+// its text, and in every field of its object. A state variable is scanned as a
+// pair, its name with its default value, because the name is what says that a
+// value is a password: `db_password: {value: ...}` holds one, and `password:
+// str` (a type name, no value) does not.
 func answerHoldsCredential(content string) bool {
 	if _, found := credentialscan.ContainsCredentialMaterial(content); found {
 		return true
@@ -508,7 +652,48 @@ func answerHoldsCredential(content string) bool {
 	if unreadable != "" {
 		return false
 	}
+	state := object["state"]
 	delete(object, "state")
-	_, found := credentialscan.ContainsCredentialMaterial(object)
+	if _, found := credentialscan.ContainsCredentialMaterial(object); found {
+		return true
+	}
+	if declared, ok := state.(map[string]any); ok {
+		for name, declaration := range declared {
+			if declarationHoldsCredential(name, declaration) {
+				return true
+			}
+		}
+	}
+	operations, _ := object["operations"].([]any)
+	for _, raw := range operations {
+		op, _ := raw.(map[string]any)
+		if kind, _ := op["op"].(string); kind != "set_state" {
+			continue
+		}
+		name, _ := op["name"].(string)
+		if declarationHoldsCredential(name, op["declaration"]) {
+			return true
+		}
+	}
+	return false
+}
+
+// declarationHoldsCredential scans the name of a state variable with the
+// default value of its declaration. A declaration with no value is a type.
+func declarationHoldsCredential(name string, declaration any) bool {
+	var value any
+	switch typed := declaration.(type) {
+	case map[string]any:
+		value = typed["value"]
+	default:
+		return false
+	}
+	if value == nil || name == "" {
+		return false
+	}
+	if text, ok := value.(string); ok && strings.TrimSpace(text) == "" {
+		return false
+	}
+	_, found := credentialscan.ContainsCredentialMaterial(map[string]any{name: value})
 	return found
 }

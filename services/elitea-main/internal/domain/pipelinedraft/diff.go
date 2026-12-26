@@ -1,8 +1,8 @@
 package pipelinedraft
 
 import (
-	"reflect"
 	"sort"
+	"strings"
 )
 
 // EdgeRef is one edge of the graph: the node it leaves, the node it enters
@@ -30,15 +30,18 @@ type AttachmentRef struct {
 // The YAML diff stays the record of what is saved; this is the reading aid.
 // One function makes it for an Edit with AI draft and for version compare.
 type StructuralDiff struct {
-	NodesAdded       []string        `json:"nodes_added"`
-	NodesRemoved     []string        `json:"nodes_removed"`
-	NodesChanged     []NodeChange    `json:"nodes_changed"`
-	EdgesAdded       []EdgeRef       `json:"edges_added"`
-	EdgesRemoved     []EdgeRef       `json:"edges_removed"`
-	EntryPointFrom   string          `json:"entry_point_from,omitempty"`
-	EntryPointTo     string          `json:"entry_point_to,omitempty"`
-	StateAdded       []string        `json:"state_added"`
-	StateRemoved     []string        `json:"state_removed"`
+	NodesAdded     []string     `json:"nodes_added"`
+	NodesRemoved   []string     `json:"nodes_removed"`
+	NodesChanged   []NodeChange `json:"nodes_changed"`
+	EdgesAdded     []EdgeRef    `json:"edges_added"`
+	EdgesRemoved   []EdgeRef    `json:"edges_removed"`
+	EntryPointFrom string       `json:"entry_point_from,omitempty"`
+	EntryPointTo   string       `json:"entry_point_to,omitempty"`
+	StateAdded     []string     `json:"state_added"`
+	StateRemoved   []string     `json:"state_removed"`
+	// StateChanged names the state variables whose declaration (type, default
+	// or reducer) changed.
+	StateChanged     []string        `json:"state_changed"`
 	AttachmentsAdded []AttachmentRef `json:"attachments_added"`
 }
 
@@ -106,6 +109,13 @@ func Edges(node map[string]any) []EdgeRef {
 	if to, ok := node["worker"].(string); ok && to != "" {
 		edges = append(edges, EdgeRef{From: from, To: to, Label: "worker"})
 	}
+	if targets, ok := node["nodes"].([]any); ok {
+		for _, item := range targets {
+			if to, ok := item.(string); ok && to != "" {
+				edges = append(edges, EdgeRef{From: from, To: to, Label: "nodes"})
+			}
+		}
+	}
 	return edges
 }
 
@@ -150,6 +160,11 @@ func Attachments(doc *Doc) map[AttachmentRef]struct{} {
 			if name, _ := node["toolkit_name"].(string); name != "" {
 				set[AttachmentRef{Kind: nodeType, Name: name}] = struct{}{}
 			}
+		case "llm":
+			// An llm node attaches a toolkit by the alias keys of tool_names.
+			for alias := range ToolNames(node) {
+				set[AttachmentRef{Kind: "toolkit", Name: alias}] = struct{}{}
+			}
 		case "agent":
 			if name, _ := node["tool"].(string); name != "" {
 				set[AttachmentRef{Kind: "agent", Name: name}] = struct{}{}
@@ -165,7 +180,7 @@ func Diff(base, draft *Doc) StructuralDiff {
 	diff := StructuralDiff{
 		NodesAdded: []string{}, NodesRemoved: []string{}, NodesChanged: []NodeChange{},
 		EdgesAdded: []EdgeRef{}, EdgesRemoved: []EdgeRef{},
-		StateAdded: []string{}, StateRemoved: []string{}, AttachmentsAdded: []AttachmentRef{},
+		StateAdded: []string{}, StateRemoved: []string{}, StateChanged: []string{}, AttachmentsAdded: []AttachmentRef{},
 	}
 	baseNodes, baseOrder := nodesByID(base)
 	draftNodes, draftOrder := nodesByID(draft)
@@ -201,6 +216,7 @@ func Diff(base, draft *Doc) StructuralDiff {
 		diff.EntryPointFrom, diff.EntryPointTo = base.EntryPoint, draft.EntryPoint
 	}
 	diff.StateAdded, diff.StateRemoved = keyDifference(base, draft)
+	diff.StateChanged = stateChanged(base, draft)
 	oldAttachments := Attachments(base)
 	for attachment := range Attachments(draft) {
 		if _, had := oldAttachments[attachment]; !had {
@@ -219,7 +235,7 @@ func changedFields(before, after map[string]any) []string {
 	var fields []string
 	for key, value := range before {
 		seen[key] = struct{}{}
-		if other, ok := after[key]; !ok || !reflect.DeepEqual(value, other) {
+		if other, ok := after[key]; !ok || !JSONEqual(value, other) {
 			fields = append(fields, key)
 		}
 	}
@@ -254,4 +270,62 @@ func keyDifference(base, draft *Doc) (added, removed []string) {
 	sort.Strings(added)
 	sort.Strings(removed)
 	return added, removed
+}
+
+func stateChanged(base, draft *Doc) []string {
+	changed := []string{}
+	if base == nil || draft == nil {
+		return changed
+	}
+	for name, after := range draft.State {
+		if before, had := base.State[name]; had && !JSONEqual(before, after) {
+			changed = append(changed, name)
+		}
+	}
+	sort.Strings(changed)
+	return changed
+}
+
+// ToolNames reads the tool_names of an llm node: toolkit alias to its tools.
+func ToolNames(node map[string]any) map[string][]string {
+	out := map[string][]string{}
+	raw, _ := node["tool_names"].(map[string]any)
+	for alias, list := range raw {
+		var tools []string
+		if items, ok := list.([]any); ok {
+			for _, item := range items {
+				if tool, ok := item.(string); ok {
+					tools = append(tools, tool)
+				}
+			}
+		}
+		sort.Strings(tools)
+		out[alias] = tools
+	}
+	return out
+}
+
+// ValueOf is the part of a document an issue is about: the field of a node, the
+// whole node when no field is named, or the state and the entry point when no
+// node is. A missing part is nil.
+func ValueOf(doc *Doc, nodeID, field string) any {
+	if doc == nil {
+		return nil
+	}
+	if nodeID == "" {
+		return map[string]any{"state": doc.State, "entry_point": doc.EntryPoint}
+	}
+	node := NodeByID(doc, nodeID)
+	if node == nil {
+		return nil
+	}
+	if field == "" {
+		return node
+	}
+	// A field can name a part of a field ("input_mapping.task"): the whole
+	// top-level field is what must be the same.
+	if cut := strings.IndexAny(field, ".["); cut > 0 {
+		field = field[:cut]
+	}
+	return node[field]
 }

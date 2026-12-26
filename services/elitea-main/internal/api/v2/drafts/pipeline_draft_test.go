@@ -269,7 +269,7 @@ func TestAnAnswerWithARawSecretIsRefusedAndNotRepaired(t *testing.T) {
 func TestASecretReferenceIsNotACredential(t *testing.T) {
 	answer := strings.Replace(echoDefinition, "Repeat the text.", "Token {{secret.api_token}}", 1)
 	completer := &scripted{answers: []string{answer}}
-	if recorder := serveAs(t, buildRoute, buildHandler(completer, allListPermissions, nil, nil, nil), buildRoute.body); recorder.Code != http.StatusOK {
+	if recorder := serveAs(t, buildRoute, secretHandler(completer, "api_token"), buildRoute.body); recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
 	}
 }

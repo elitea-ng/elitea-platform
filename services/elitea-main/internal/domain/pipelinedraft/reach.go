@@ -3,7 +3,7 @@ package pipelinedraft
 import (
 	"encoding/json"
 	"fmt"
-	"reflect"
+	"sort"
 	"strings"
 )
 
@@ -56,27 +56,28 @@ func Reach(base, draft *Doc, opts ReachOptions) []ReachItem {
 	for _, node := range draft.Nodes {
 		id := nodeID(node)
 		nodeType, _ := node["type"].(string)
-		kind, relevant := reachKinds[nodeType]
-		if !relevant {
+		old, existed := baseNodes[id]
+		if existed && JSONEqual(old, node) {
 			continue
 		}
 		change := "added"
-		if old, existed := baseNodes[id]; existed {
-			if reflect.DeepEqual(old, node) {
-				continue
-			}
+		if existed {
 			change = "changed"
 		}
-		if nodeType == "agent" && opts.ChildKind != nil {
-			alias, _ := node["tool"].(string)
-			if childKind := opts.ChildKind(alias); childKind == "pipeline" {
-				kind = "pipeline"
+		if kind, relevant := reachKinds[nodeType]; relevant {
+			if nodeType == "agent" && opts.ChildKind != nil {
+				alias, _ := node["tool"].(string)
+				if childKind := opts.ChildKind(alias); childKind == "pipeline" {
+					kind = "pipeline"
+				}
 			}
+			items = append(items, ReachItem{
+				ID: fmt.Sprintf("node:%s:%s", id, change), Kind: kind, Change: change,
+				NodeID: id, NodeType: nodeType, Summary: reachSummary(kind, id, change), Detail: reachDetail(nodeType, node),
+			})
 		}
-		items = append(items, ReachItem{
-			ID: fmt.Sprintf("%s:%s:%s", "node", id, change), Kind: kind, Change: change,
-			NodeID: id, NodeType: nodeType, Summary: reachSummary(kind, id, change), Detail: reachDetail(nodeType, node),
-		})
+		items = append(items, llmToolkitItems(id, old, node)...)
+		items = append(items, secretItems(id, old, node)...)
 		if nodeType != "agent" {
 			continue
 		}
@@ -91,7 +92,82 @@ func Reach(base, draft *Doc, opts ReachOptions) []ReachItem {
 			Edge:    &EdgeRef{From: id, To: alias},
 		})
 	}
+	items = append(items, stateSecretItems(base, draft)...)
 	return items
+}
+
+// llmToolkitItems lists the toolkit aliases an llm node newly attaches, or
+// whose tools it newly widens, through its tool_names.
+func llmToolkitItems(id string, old, node map[string]any) []ReachItem {
+	if nodeType, _ := node["type"].(string); nodeType != "llm" {
+		return nil
+	}
+	after := ToolNames(node)
+	before := ToolNames(old)
+	aliases := make([]string, 0, len(after))
+	for alias := range after {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+	var items []ReachItem
+	for _, alias := range aliases {
+		previous, had := before[alias]
+		if had && JSONEqual(previous, after[alias]) {
+			continue
+		}
+		change := "added"
+		if had {
+			change = "changed"
+		}
+		items = append(items, ReachItem{
+			ID: fmt.Sprintf("toolkit:%s:%s:%s", id, alias, change), Kind: "toolkit", Change: change, NodeID: id, NodeType: "llm",
+			Summary: fmt.Sprintf("The node %s can call tools of the toolkit %s.", id, alias),
+			Detail:  fmt.Sprintf("toolkit: %s\ntools: %s", alias, strings.Join(after[alias], ", ")),
+		})
+	}
+	return items
+}
+
+// secretItems lists the secrets a node newly refers to as {{secret.NAME}}.
+func secretItems(id string, old, node map[string]any) []ReachItem {
+	had := map[string]struct{}{}
+	for _, name := range SecretReferences(old) {
+		had[name] = struct{}{}
+	}
+	var items []ReachItem
+	for _, name := range SecretReferences(node) {
+		if _, known := had[name]; known {
+			continue
+		}
+		items = append(items, secretItem(id, name))
+	}
+	return items
+}
+
+func stateSecretItems(base, draft *Doc) []ReachItem {
+	var before any
+	if base != nil {
+		before = base.State
+	}
+	had := map[string]struct{}{}
+	for _, name := range SecretReferences(before) {
+		had[name] = struct{}{}
+	}
+	var items []ReachItem
+	for _, name := range SecretReferences(draft.State) {
+		if _, known := had[name]; !known {
+			items = append(items, secretItem("state", name))
+		}
+	}
+	return items
+}
+
+func secretItem(nodeID, name string) ReachItem {
+	return ReachItem{
+		ID: fmt.Sprintf("secret:%s:%s", nodeID, name), Kind: "secret", Change: "added", NodeID: nodeID,
+		Summary: fmt.Sprintf("The pipeline reads the secret %s at run time.", name),
+		Detail:  "secret: " + name,
+	}
 }
 
 func reachSummary(kind, id, change string) string {
@@ -120,7 +196,7 @@ func reachDetail(nodeType string, node map[string]any) string {
 	}
 	switch nodeType {
 	case "code":
-		return "language: " + field("language") + "\ncode:\n" + codeText(node["code"])
+		return codeDetail(node)
 	case "toolkit", "mcp":
 		return fmt.Sprintf("toolkit: %s\ntool: %s", field("toolkit_name"), field("tool"))
 	case "agent":
@@ -147,4 +223,26 @@ func codeText(raw any) string {
 		return ""
 	}
 	return strings.TrimSpace(string(encoded))
+}
+
+// codeDetail shows a code node in full: its language, what it installs, the
+// platform and workspace access it asks for, and its whole code.
+func codeDetail(node map[string]any) string {
+	var out strings.Builder
+	language, _ := node["language"].(string)
+	out.WriteString("language: " + language + "\n")
+	if dependencies, _ := node["dependencies"].(string); dependencies != "" {
+		out.WriteString("dependencies: " + dependencies + "\n")
+	}
+	if node["package_lock"] != nil {
+		out.WriteString("package_lock: " + codeText(node["package_lock"]) + "\n")
+	}
+	if platform, _ := node["platform_client"].(bool); platform {
+		out.WriteString("platform_client: true (the code can call the platform API)\n")
+	}
+	if node["workspace"] != nil {
+		out.WriteString("workspace: " + codeText(node["workspace"]) + "\n")
+	}
+	out.WriteString("code:\n" + codeText(node["code"]))
+	return out.String()
 }
