@@ -533,7 +533,7 @@ func agentIdentityAdmin(admission profile.Admission, revision profile.PolicyRevi
 // and material keys (#1120). Both the decider's scope gate and the credential
 // broker read this one value. It is pure data: building it reads nothing.
 func credentialOperationCatalog() credentialbroker.OperationCatalog {
-	registry, err := credentialadapters.NewBuiltinRegistry()
+	registry, err := credentialadapters.NewGovernedRegistry()
 	if err != nil {
 		// The built-in descriptors are fixed at compile time and a test
 		// builds them, so this is a programming error, not a deployment one.
@@ -745,6 +745,11 @@ func credentialBrokerAtBoot(
 		case entra.AgentOBO != nil:
 			cfg.Exchanger, cfg.Custody = entra.AgentOBO, entra.Delegations
 		}
+	}
+	// A governed GitHub App wait for CI mints its narrowed token here, through
+	// the poller's guarded client and its egress allowlist (ADR-0045, A1.6).
+	if cfg.GitHub, err = githubAppMinterAtBoot(os.LookupEnv); err != nil {
+		return nil, err
 	}
 	broker, err := credentialbroker.New(cfg)
 	if err != nil {

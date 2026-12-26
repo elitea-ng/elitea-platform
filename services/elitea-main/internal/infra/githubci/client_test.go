@@ -435,3 +435,25 @@ func TestHeadSendsTheETagAndAnswers304WithoutASHA(t *testing.T) {
 		t.Fatalf("a body without a commit SHA = %v", err)
 	}
 }
+
+// A minted token no session will own is revoked with the token itself, on the
+// host it was minted on, and a host the allowlist refuses is not called.
+func TestRevokeTokenEndsAnUnusedAppToken(t *testing.T) {
+	fake := &fakeGitHub{reply: func(*http.Request) (int, http.Header, any) { return 204, nil, nil }}
+	client := testClient(t, fake)
+	base, err := ParseBase("https://ghe.example/api/v3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.RevokeToken(context.Background(), base, "minted")
+	seen := fake.seen()
+	if len(seen) != 1 || seen[0] != "DELETE /api/v3/installation/token" || fake.headers[0].Get("Authorization") != "Bearer minted" {
+		t.Fatalf("calls %v", seen)
+	}
+	other, _ := ParseBase("https://elsewhere.example")
+	client.RevokeToken(context.Background(), other, "minted")
+	client.RevokeReadToken(context.Background(), "https://elsewhere.example", "minted")
+	if len(fake.seen()) != 1 {
+		t.Fatalf("a host outside the allowlist was called: %v", fake.seen())
+	}
+}

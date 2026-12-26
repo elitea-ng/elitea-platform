@@ -239,5 +239,53 @@
         }
       ]
     }
+  ],
+  "read_only_governed_providers_note": "Read-only providers of a governed wait for CI (ADR-0045 Amendment 1, A1.6). Go credentialadapters.GitHub() and GitHubApp() equal these entries; the Rust worker holds no adapter that redeems them (its governed GitHub toolkit only registers the wait), and a test lists the same providers and operations. They are not in providers, which the Rust tool mapping covers.",
+  "read_only_governed_providers": [
+    {
+      "provider_type": "github",
+      "auth_classes": [
+        "static_secret"
+      ],
+      "target_kind": "base_url",
+      "material_keys": {
+        "static_secret": [
+          "token"
+        ]
+      },
+      "qualification": {
+        "static_secret": "fixture"
+      },
+      "operations": [
+        {
+          "id": "github.checks.read",
+          "class": "read",
+          "resource_kind": "repository"
+        }
+      ]
+    },
+    {
+      "provider_type": "github_app",
+      "auth_classes": [
+        "static_secret"
+      ],
+      "target_kind": "base_url",
+      "material_keys": {
+        "static_secret": [
+          "app_id",
+          "app_private_key"
+        ]
+      },
+      "qualification": {
+        "static_secret": "fixture"
+      },
+      "operations": [
+        {
+          "id": "github_app.checks.read",
+          "class": "read",
+          "resource_kind": "repository"
+        }
+      ]
+    }
   ]
 }

@@ -352,7 +352,7 @@ func runMigrateReferences(ctx context.Context, args []string, lookup func(string
 			return 1
 		}
 	}
-	registry, err := credentialadapters.NewBuiltinRegistry()
+	registry, err := credentialadapters.NewGovernedRegistry()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return 1
