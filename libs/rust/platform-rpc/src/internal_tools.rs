@@ -465,6 +465,7 @@ impl InternalToolClient {
                 .map(|id| id.to_string())
                 .collect(),
             current_depth: req.current_depth,
+            ..pb::AdmitDelegatedLaunchRequestV1::default()
         });
         let resp = self
             .inner

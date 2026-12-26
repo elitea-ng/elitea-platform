@@ -369,6 +369,251 @@
     },
     "title": "NoInput",
     "type": "object"
+   },
+   "search_code": {
+    "properties": {
+     "query": {
+      "description": "Text to search for. Supports Azure DevOps code search syntax: `path:src/**/utils` to scope to a path (`**` spans segments), `file:queueRegister*` by file name, `ext:py` by extension, and code type filters such as `class:`, `def:`, `ref:`, `method:`, `comment:`, `strlit:`, `namespace:`. Code type filters only work for C#, C, C++, Java and VB.NET files - use plain text for any other language. Quote arguments containing spaces.",
+      "title": "Query",
+      "type": "string"
+     },
+     "branch": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict results to a branch. Only the repository default branch is indexed unless more branches were opted in via Searchable branches, so leave unset unless you know the branch is indexed.",
+      "title": "Branch"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict results to a repository path. A literal path such as `/src/services` matches that folder's whole subtree by whole folder names (`test` does not match `testcode`). Globs are supported: `*` and `**` both match across folders, e.g. `/testcode/**` or `src/**/utils` (a folder named utils nested below src, at least one folder deep). Combined with a `path:` in query, both must match.",
+      "title": "Path"
+     },
+     "top": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 1000,
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 5,
+      "description": "Maximum number of files to return (default 5, service maximum 1000). Keep this small - each result carries code snippets.",
+      "title": "Top"
+     },
+     "skip": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 1000,
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 0,
+      "description": "Number of files to skip for paging. Azure DevOps rejects values above 1000, which caps total reachable results.",
+      "title": "Skip"
+     },
+     "include_snippets": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": true,
+      "description": "Include matched code snippets. Set false for a lighter response listing only file paths and match counts.",
+      "title": "Include Snippets"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     },
+     "repository_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Target repository ID or name. Defaults to the first repository of the toolkit, and is required when the toolkit configures none.",
+      "title": "Repository Id"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "SearchCode",
+    "type": "object"
+   }
+  },
+  "ado_boards": {
+   "search_work_items_by_text": {
+    "properties": {
+     "query": {
+      "description": "Free text to search for: keywords, a quoted phrase, or a person's name. Matches work item title, description, acceptance criteria, tags, history and comments. This is not WIQL - do not pass a SELECT statement.",
+      "title": "Query",
+      "type": "string"
+     },
+     "work_item_type": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to these work item types, exactly as named in Azure DevOps, e.g. ['Bug', 'User Story'].",
+      "title": "Work Item Type"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to these states, exactly as named in Azure DevOps, e.g. ['New', 'Active'].",
+      "title": "State"
+     },
+     "assigned_to": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to these assignees, in the display-name-and-email form Azure DevOps stores, e.g. ['John Doe <jodoe@contoso.com>'].",
+      "title": "Assigned To"
+     },
+     "area_path": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Restrict to these area paths, e.g. ['MyProject\\Backend'].",
+      "title": "Area Path"
+     },
+     "top": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 50,
+        "minimum": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 5,
+      "description": "Number of work items to return. Defaults to 5; maximum 50. Matched-field highlights are only attached to the first 5 results, so refine the query rather than raising this.",
+      "title": "Top"
+     },
+     "skip": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 1000,
+        "minimum": 0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 0,
+      "description": "Number of results to skip for paging. Maximum 1000. Pass back the next_skip value of a previous response whenever that response supplied one, including when it returned no results - but stop and refine the query once a second window in a row comes back empty, which means the token cannot read these matches.",
+      "title": "Skip"
+     },
+     "include_highlights": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false,
+      "description": "Return the matched field snippets that explain why each work item matched. Off by default, so a result set is titles and metadata only. Set true whenever relevance matters - free text also matches description, acceptance criteria, tags, history and comments, so a title alone often does not show why an item was returned.",
+      "title": "Include Highlights"
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Azure DevOps project name; defaults to the toolkit's project, and is required when the toolkit configures none.",
+      "title": "Project"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "title": "AzureDevOpsWorkItemsTextSearchModel",
+    "type": "object"
    }
   }
  },
@@ -704,6 +949,74 @@
    }
   },
   "github": {
+   "get_files_from_directory": {
+    "properties": {
+     "directory_path": {
+      "description": "The path of the directory, e.g. `src/my_dir`",
+      "title": "Directory Path",
+      "type": "string"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "directory_path"
+    ],
+    "title": "DirectoryPath",
+    "type": "object"
+   },
+   "get_issue": {
+    "properties": {
+     "comments_offset": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 0,
+      "description": "How many comments to skip before the returned window. Use the value named in a previous response's comments_note to read the rest of a long thread.",
+      "minimum": 0,
+      "title": "Comments Offset"
+     },
+     "issue_number": {
+      "description": "The issue number as a int, e.g. `42`",
+      "title": "Issue Number",
+      "type": "integer"
+     },
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "required": [
+     "issue_number"
+    ],
+    "title": "GetIssue",
+    "type": "object"
+   },
    "get_issues": {
     "properties": {
      "repo_name": {
@@ -812,6 +1125,44 @@
      }
     },
     "title": "ListBranchesInput",
+    "type": "object"
+   },
+   "list_files_in_bot_branch": {
+    "properties": {
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "NoInput",
+    "type": "object"
+   },
+   "list_files_in_main_branch": {
+    "properties": {
+     "repo_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Repository in format 'owner/repo'. Leave empty to use the toolkit's repository; required only when the toolkit has no repository configured.",
+      "title": "Repo Name"
+     }
+    },
+    "title": "NoInput",
     "type": "object"
    },
    "list_open_pull_requests": {

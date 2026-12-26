@@ -56,8 +56,8 @@ pub(crate) struct GetCommits<'a> {
 }
 
 pub(crate) struct AdoReposClient {
-    ado: AdoClient,
-    repository_id: Box<str>,
+    pub(super) ado: AdoClient,
+    pub(super) repository_id: Box<str>,
     base_branch: Box<str>,
     /// `ReposApiWrapper.active_branch`, which several tools move.
     active_branch: Mutex<Box<str>>,
@@ -138,7 +138,7 @@ impl AdoReposClient {
         *self.active_branch.lock().await = branch.into();
     }
 
-    fn repository_request<'a>(segments: &'a [&'a str]) -> AdoRequest<'a> {
+    pub(super) fn repository_request<'a>(segments: &'a [&'a str]) -> AdoRequest<'a> {
         AdoRequest::get(segments, GIT_API)
     }
 
@@ -270,7 +270,7 @@ impl AdoReposClient {
     }
 
     /// The text of `path` at a branch or commit (`get_item_text`).
-    async fn item_text(
+    pub(super) async fn item_text(
         &self,
         path: &str,
         version: &str,

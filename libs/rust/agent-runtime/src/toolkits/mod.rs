@@ -70,6 +70,8 @@ mod ado_plans_tests;
 #[cfg(test)]
 mod ado_repos_tests;
 #[cfg(test)]
+mod ado_search_tests;
+#[cfg(test)]
 mod ado_targets_tests;
 #[cfg(test)]
 mod ado_test_support;
@@ -117,6 +119,8 @@ mod figma_tests;
 mod gcp_tests;
 #[cfg(test)]
 mod github_checks_tests;
+#[cfg(test)]
+mod github_issue_comments_tests;
 #[cfg(test)]
 mod github_listing_tests;
 #[cfg(test)]

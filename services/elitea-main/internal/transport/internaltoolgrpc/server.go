@@ -487,6 +487,10 @@ func (s *Server) AdmitDelegatedLaunch(
 		GrantJSON             json.RawMessage    `json:"grant_json"`
 		RequiredToolkitTypes  []string           `json:"required_toolkit_types"`
 		RequiredDataClasses   []string           `json:"required_data_classes"`
+		LaunchID              string             `json:"launch_id"`
+		LaunchDigestSHA256    string             `json:"launch_digest_sha256"`
+		DefinitionSHA256      string             `json:"definition_sha256"`
+		AdmittedDepth         uint32             `json:"admitted_depth"`
 	}
 	payload := map[string]any{
 		"parent_execution_id": request.GetParentExecutionId(),
@@ -496,6 +500,27 @@ func (s *Server) AdmitDelegatedLaunch(
 		"version_id":          versionID,
 		"active_ancestor_ids": request.GetActiveAncestorIds(),
 		"current_depth":       request.GetCurrentDepth(),
+	}
+	if claimID := request.GetClaimId(); claimID != "" {
+		payload["claim_id"] = claimID
+	}
+	if fenceToken := request.GetFenceToken(); len(fenceToken) > 0 {
+		payload["fence_token"] = fenceToken
+	}
+	if parentLaunchID := request.GetParentLaunchId(); parentLaunchID != "" {
+		payload["parent_launch_id"] = parentLaunchID
+	}
+	if callID := request.GetCallId(); callID != "" {
+		payload["call_id"] = callID
+	}
+	if batchEventID := request.GetBatchEventId(); batchEventID != "" {
+		payload["batch_event_id"] = batchEventID
+	}
+	if ordinal := request.GetOrdinal(); ordinal != 0 {
+		payload["ordinal"] = ordinal
+	}
+	if argumentsSHA256 := request.GetArgumentsSha256(); argumentsSHA256 != "" {
+		payload["arguments_sha256"] = argumentsSHA256
 	}
 	if err := s.serveOrchestratorJSON(ctx, s.admitHandler, path, payload, &dto); err != nil {
 		return nil, err
@@ -512,6 +537,10 @@ func (s *Server) AdmitDelegatedLaunch(
 		GrantJson:             nonNullJSONBytes(dto.GrantJSON),
 		RequiredToolkitTypes:  dto.RequiredToolkitTypes,
 		RequiredDataClasses:   dto.RequiredDataClasses,
+		LaunchId:              dto.LaunchID,
+		LaunchDigestSha256:    dto.LaunchDigestSHA256,
+		DefinitionSha256:      dto.DefinitionSHA256,
+		AdmittedDepth:         dto.AdmittedDepth,
 	}, nil
 }
 
