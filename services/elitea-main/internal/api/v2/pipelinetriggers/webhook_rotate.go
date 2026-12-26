@@ -616,6 +616,10 @@ func (job *WebhookSecretSweepJob) Execute(
 	if _, err := job.handler.SendWebhookGrantUseCounts(ctx); err != nil {
 		return "", err
 	}
+	// The vault entries of the legacy triggers, whose address has ended.
+	if _, err := job.handler.RetireLegacyTriggerSecrets(ctx); err != nil {
+		return "", err
+	}
 	return schedulingapp.OutcomeLocalCompleted, nil
 }
 

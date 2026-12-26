@@ -342,7 +342,11 @@ A GitLab signing token is made by GitLab, not by the platform. For that webhook,
 
 ### The old create route
 
-The route that made one trigger per version, `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}`, no longer makes a new trigger. It answers 409 with `webhook_legacy_create_refused` and the address of the route that creates a webhook. A trigger that already exists is still rotated and revoked there, and its address keeps working.
+The route that made one trigger per version, `POST /api/v2/pipeline_triggers/prompt_lib/{project_id}/{version_id}`, no longer makes a new trigger. It answers 409 with `webhook_legacy_create_refused` and the address of the route that creates a webhook. A trigger that already exists can still be read and revoked there, but its address no longer works (see below).
+
+### The address of an old trigger
+
+After the switch to GUIDs, an address of the form `/api/v2/pipeline_trigger/{project}/{token}` answers the same refusal as an address of a webhook that does not exist: `401` and `this webhook cannot be used`. This holds for every method, for a number or a GUID in the project place, for a token that exists and one that does not, and for a provider suffix. The call is not looked up, does not say whether the trigger ever existed, and does not reach the web app. The rows of the old triggers stay as evidence, and the secrets of the old triggers are deleted from the vault by the scheduled sweep. Give each sender the address and the secret of a webhook.
 
 ## Webhooks
 

@@ -139,7 +139,13 @@ type inboundBody struct {
 	Variables json.RawMessage `json:"variables"`
 }
 
-// Trigger admits one inbound run.
+// Trigger admits one inbound run from a legacy trigger row.
+//
+// NO PRODUCTION ROUTE MOUNTS IT any more: the address of a legacy trigger ends
+// with the GUID switch and answers the one refusal of OldAddress (issue 4561).
+// It stays because the tests of the admission path that a legacy row and a
+// webhook share (serveInbound) still mint their rows through the legacy store;
+// it goes with that store.
 func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	projectIDText := chi.URLParam(r, "projectID")

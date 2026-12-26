@@ -7,6 +7,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -132,3 +134,9 @@ func (h *Handler) GrantDigestForTest(
 ) (string, error) {
 	return h.versionToolDigest(ctx, projectID, applicationID, versionID)
 }
+
+// WebhookSecretNameForTest is the vault name of the secret of a webhook.
+func WebhookSecretNameForTest(id uuid.UUID) string { return webhookSecretName(id) }
+
+// WebhookPreviousSecretNameForTest is the vault name of its previous secret.
+func WebhookPreviousSecretNameForTest(id uuid.UUID) string { return webhookPreviousSecretName(id) }
