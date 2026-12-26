@@ -72,6 +72,9 @@ PER-REQUEST MODES, SELECTED BY THE PROMPT (see `_script_for`):
   [[mock:wrong_model]] emit a Responses start event with the wrong model identity.
   [[mock:request_growth]] emit a bounded 512 KiB output-limited continuation prefix.
   [[mock:cached_usage]] report fixed cache and reasoning usage for accounting tests.
+  [[mock:pipeline_draft]] answer a Build with AI pipeline draft with a fixed, valid
+                      pipeline of one code node (`PIPELINE_DRAFT_REPLY`), so the
+                      browser journey can review, accept and apply it.
   [[mock:slow]]       stream a long, scripted reply one word at a time with a
                       per-chunk delay, so a test can act while the turn is
                       still open (press Stop, navigate away, drop the stream).
@@ -166,6 +169,13 @@ CHUNK_DELAY_SECONDS = float(os.environ.get("MOCK_LLM_CHUNK_DELAY_MS", "0")) / 10
 # `apps/elitea-web/e2e/streaming/chat.*.spec.ts`; changing one without the
 # other leaves a spec waiting for a behaviour nothing produces.
 SLOW_MARKER = "[[mock:slow]]"
+PIPELINE_DRAFT_MARKER = "[[mock:pipeline_draft]]"
+# The answer to a Build with AI pipeline draft (ADR-0037 amendment 1): the model's
+# structured document, which the server turns into YAML. One code node, so the
+# review has one item to read and accept. The Go test
+# `TestTheMockModelsPipelineDraftReplyIsAValidDraft` reads this text from here and
+# runs it through the real Build route, so it cannot drift from the validator.
+PIPELINE_DRAFT_REPLY = r'''{"state":{"text":{"type":"str","value":"hello"},"summary":{"type":"str"}},"entry_point":"autotest_draft_probe","nodes":[{"id":"autotest_draft_probe","type":"code","language":"python","code":{"type":"fixed","value":"print(1)"},"input":["text"],"output":["summary"],"transition":"END"}]}'''
 ASK_USER_MARKER = "[[mock:ask_user]]"
 # `[[mock:call_tool <operationId>]]` — answer with a CALL to one operation of
 # the TOOL API this same process serves under /tool (see TOOL_* below), then —
@@ -953,6 +963,8 @@ def _script_for(messages: list[dict]) -> _ChatScript:
     user_text = _last_user_text(messages)
     prompt = user_text or ""
 
+    if PIPELINE_DRAFT_MARKER in prompt:
+        return _ChatScript(PIPELINE_DRAFT_REPLY, None, 0, "pipeline_draft")
     if "[[mock:request_growth]]" in prompt:
         prefix = "BYTE_GROWTH_PARTIAL\n"
         return _ChatScript(prefix + "X" * (512 * 1024 - len(prefix)), None, 0, "request_growth", "length")
