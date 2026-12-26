@@ -9912,6 +9912,11 @@
                       "is_forked": {
                         "type": "boolean"
                       },
+                      "key": {
+                        "type": "string",
+                        "nullable": true,
+                        "pattern": "^[a-z0-9_-]{1,64}$"
+                      },
                       "max_agent_nesting_tiers": {
                         "type": "integer"
                       },
@@ -13815,6 +13820,1007 @@
                   "type": "string"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "GET /elitea_core/export_import/prompt_lib/{project_id}/{id}": {
+      "operation_id": "exportApplication",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "query:as_file": {
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        "query:follow_version_ids": {
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "query:fork": {
+          "schema": {
+            "type": "boolean"
+          }
+        },
+        "query:format": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "json",
+              "md"
+            ]
+          }
+        },
+        "query:include_nested": {
+          "schema": {
+            "type": "boolean"
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "applications",
+                "ok",
+                "toolkits"
+              ],
+              "properties": {
+                "applications": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "description",
+                      "id",
+                      "import_uuid",
+                      "name",
+                      "type",
+                      "versions"
+                    ],
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "evaluation": {
+                        "type": "object",
+                        "properties": {
+                          "datasets": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name"
+                              ],
+                              "properties": {
+                                "cases": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "input"
+                                    ],
+                                    "properties": {
+                                      "excluded": {
+                                        "type": "boolean"
+                                      },
+                                      "expected_output": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "input": {
+                                        "type": "string"
+                                      },
+                                      "variables": {
+                                        "type": "object",
+                                        "open": true
+                                      }
+                                    }
+                                  },
+                                  "max_items": 10
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "max_length": 128
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "import_uuid": {
+                        "type": "string"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9_-]{1,64}$"
+                      },
+                      "key_derived": {
+                        "type": "boolean"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "original_exported": {
+                        "type": "boolean"
+                      },
+                      "owner_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "shared_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "shared_owner_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "agent",
+                          "pipeline"
+                        ]
+                      },
+                      "versions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "agent_type",
+                            "application_id",
+                            "author_id",
+                            "conversation_starters",
+                            "id",
+                            "instructions",
+                            "is_forked",
+                            "llm_settings",
+                            "meta",
+                            "name",
+                            "skills",
+                            "status",
+                            "tags",
+                            "tools",
+                            "variables",
+                            "welcome_message"
+                          ],
+                          "properties": {
+                            "agent_type": {
+                              "type": "string"
+                            },
+                            "application_id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "author_id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "conversation_starters": {
+                              "type": "array",
+                              "items": {}
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "import_version_uuid": {
+                              "type": "string"
+                            },
+                            "instructions": {
+                              "type": "string"
+                            },
+                            "is_forked": {
+                              "type": "boolean"
+                            },
+                            "llm_settings": {
+                              "type": "object",
+                              "properties": {
+                                "max_tokens": {
+                                  "type": "integer"
+                                },
+                                "model_name": {
+                                  "type": "string"
+                                },
+                                "model_project_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "reasoning_effort": {
+                                  "type": "string"
+                                },
+                                "temperature": {
+                                  "type": "number"
+                                },
+                                "top_p": {
+                                  "type": "number"
+                                }
+                              },
+                              "open": true
+                            },
+                            "meta": {
+                              "type": "object",
+                              "properties": {
+                                "attachment_storage": {
+                                  "type": "object",
+                                  "properties": {
+                                    "toolkit_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    }
+                                  }
+                                },
+                                "capabilities": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "can_propose_agents": {
+                                      "type": "boolean"
+                                    },
+                                    "can_review_agents": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "open": true
+                                },
+                                "category": {
+                                  "type": "string"
+                                },
+                                "citations": {
+                                  "type": "string",
+                                  "nullable": true,
+                                  "enum": [
+                                    "off",
+                                    "required"
+                                  ]
+                                },
+                                "context": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "activity_notes": {
+                                      "type": "boolean"
+                                    },
+                                    "history": {
+                                      "type": "string"
+                                    },
+                                    "include_side_talk": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "icon_meta": {
+                                  "type": "object",
+                                  "open": true
+                                },
+                                "internal_tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "memory": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "enabled": {
+                                      "type": "boolean"
+                                    },
+                                    "recall": {
+                                      "type": "object",
+                                      "properties": {
+                                        "max_entries": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 50
+                                        },
+                                        "max_tokens": {
+                                          "type": "integer",
+                                          "minimum": 100,
+                                          "maximum": 8000
+                                        }
+                                      }
+                                    },
+                                    "write": {
+                                      "type": "string",
+                                      "enum": [
+                                        "auto",
+                                        "auto_attended",
+                                        "off",
+                                        "review"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "notes": {
+                                  "type": "string"
+                                },
+                                "output_contract": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "required": [
+                                    "type"
+                                  ],
+                                  "properties": {
+                                    "format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "csv",
+                                        "json",
+                                        "markdown"
+                                      ]
+                                    },
+                                    "pattern": {
+                                      "type": "string",
+                                      "max_length": 1024
+                                    },
+                                    "schema": {
+                                      "type": "object",
+                                      "open": true
+                                    },
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "format",
+                                        "json_schema",
+                                        "regex"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "parent_author_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "parent_entity_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "parent_project_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "proactivity": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "act_target": {
+                                      "type": "string",
+                                      "enum": [
+                                        "home_thread",
+                                        "new_conversation"
+                                      ]
+                                    },
+                                    "interval": {
+                                      "type": "string"
+                                    },
+                                    "jitter": {
+                                      "one_of": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 50
+                                        },
+                                        {
+                                          "type": "string",
+                                          "pattern": "^[0-9]{1,2}%?$"
+                                        }
+                                      ]
+                                    },
+                                    "limits": {
+                                      "type": "object",
+                                      "properties": {
+                                        "acts_per_day": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 96
+                                        },
+                                        "spend_per_day_usd": {
+                                          "type": "number",
+                                          "minimum": 0,
+                                          "maximum": 1000
+                                        },
+                                        "wakes_per_day": {
+                                          "type": "integer",
+                                          "minimum": 1,
+                                          "maximum": 96
+                                        }
+                                      }
+                                    },
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "heartbeat",
+                                        "off"
+                                      ]
+                                    },
+                                    "quiet_hours": {
+                                      "type": "string"
+                                    },
+                                    "watch": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "kind"
+                                        ],
+                                        "properties": {
+                                          "kind": {
+                                            "type": "string"
+                                          },
+                                          "tool": {
+                                            "type": "string",
+                                            "max_length": 128
+                                          }
+                                        }
+                                      },
+                                      "max_items": 16
+                                    }
+                                  }
+                                },
+                                "run_caps": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "max_model_turns": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 1,
+                                      "maximum": 100000
+                                    },
+                                    "max_records_read": {
+                                      "type": "integer",
+                                      "format": "int64",
+                                      "nullable": true,
+                                      "minimum": 1,
+                                      "maximum": 1000000000
+                                    },
+                                    "max_spend": {
+                                      "type": "number",
+                                      "nullable": true,
+                                      "minimum": 0.0001,
+                                      "maximum": 1000000
+                                    },
+                                    "max_tool_calls": {
+                                      "type": "integer",
+                                      "nullable": true,
+                                      "minimum": 1,
+                                      "maximum": 100000
+                                    }
+                                  }
+                                },
+                                "source_version_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "step_limit": {
+                                  "type": "integer",
+                                  "nullable": true
+                                },
+                                "tool_envelope": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "properties": {
+                                    "subagent_tools": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "max_items": 256
+                                    },
+                                    "tool_limits": {
+                                      "type": "object",
+                                      "open": true
+                                    },
+                                    "unattended_tools": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "max_items": 256
+                                    }
+                                  }
+                                },
+                                "use_project_skills": {
+                                  "type": "boolean"
+                                },
+                                "variables": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "nullable": true
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "open": true
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "skills": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "entity_type",
+                                  "import_uuid"
+                                ],
+                                "properties": {
+                                  "entity_type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent"
+                                    ]
+                                  },
+                                  "import_uuid": {
+                                    "type": "string"
+                                  },
+                                  "version_name": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "soul": {
+                              "type": "object",
+                              "required": [
+                                "schema"
+                              ],
+                              "properties": {
+                                "body": {
+                                  "type": "string",
+                                  "max_length": 16384
+                                },
+                                "boundaries": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "min_length": 1,
+                                    "max_length": 512
+                                  },
+                                  "max_items": 32
+                                },
+                                "display_name": {
+                                  "type": "string",
+                                  "min_length": 1,
+                                  "max_length": 64
+                                },
+                                "proactive_goals": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "min_length": 1,
+                                    "max_length": 512
+                                  },
+                                  "max_items": 16
+                                },
+                                "pronouns": {
+                                  "type": "string",
+                                  "min_length": 1,
+                                  "max_length": 32
+                                },
+                                "relationships": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "agent",
+                                      "stance"
+                                    ],
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string",
+                                        "min_length": 1,
+                                        "max_length": 128
+                                      },
+                                      "stance": {
+                                        "type": "string",
+                                        "min_length": 1,
+                                        "max_length": 512
+                                      }
+                                    }
+                                  },
+                                  "max_items": 32
+                                },
+                                "role": {
+                                  "type": "string",
+                                  "min_length": 1,
+                                  "max_length": 160
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "enum": [
+                                    "elitea.soul/v1"
+                                  ]
+                                },
+                                "values": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "min_length": 1,
+                                    "max_length": 256
+                                  },
+                                  "max_items": 32
+                                },
+                                "voice": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "min_length": 1,
+                                    "max_length": 64
+                                  },
+                                  "max_items": 16
+                                }
+                              }
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "tags": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "data": {},
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            },
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "import_uuid",
+                                  "selected_tools"
+                                ],
+                                "properties": {
+                                  "import_uuid": {
+                                    "type": "string"
+                                  },
+                                  "selected_tools": {}
+                                }
+                              }
+                            },
+                            "variables": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "name": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "value": {
+                                    "type": "string",
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            },
+                            "welcome_message": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "ok": {
+                  "type": "boolean"
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "description",
+                      "entity",
+                      "id",
+                      "import_uuid",
+                      "meta",
+                      "name",
+                      "owner_id",
+                      "versions"
+                    ],
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "entity": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "import_uuid": {
+                        "type": "string"
+                      },
+                      "meta": {
+                        "type": "object",
+                        "open": true
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "owner_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "versions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "author_id",
+                            "id",
+                            "instructions",
+                            "meta",
+                            "name",
+                            "tags"
+                          ],
+                          "properties": {
+                            "author_id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "instructions": {
+                              "type": "string"
+                            },
+                            "meta": {
+                              "type": "object",
+                              "open": true
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "tags": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "data",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "data": {},
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "toolkits": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "import_uuid",
+                      "name",
+                      "settings",
+                      "type"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "import_uuid": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "settings": {
+                        "type": "object",
+                        "open": true
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "application/zip": {
+              "type": "string",
+              "format": "binary"
+            },
+            "text/markdown": {
+              "type": "string"
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "error_description"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
             }
           }
         }
@@ -31152,6 +32158,1764 @@
                   "type": "string"
                 }
               }
+            }
+          }
+        }
+      }
+    },
+    "POST /elitea_core/agent_file_apply/prompt_lib/{project_id}": {
+      "operation_id": "applyAgentFile",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "adopt": {
+                "type": "boolean"
+              },
+              "allow_live": {
+                "type": "boolean"
+              },
+              "expected_revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "file": {
+                "type": "object",
+                "required": [
+                  "content_base64"
+                ],
+                "properties": {
+                  "content_base64": {
+                    "type": "string",
+                    "max_length": 14000000
+                  },
+                  "name": {
+                    "type": "string",
+                    "max_length": 255
+                  }
+                }
+              },
+              "force": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "action",
+                "application_id",
+                "changes",
+                "file_digest",
+                "key",
+                "revision",
+                "version",
+                "version_id",
+                "warnings"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "noop",
+                    "updated"
+                  ]
+                },
+                "application_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "path"
+                    ],
+                    "properties": {
+                      "after": {
+                        "nullable": true
+                      },
+                      "before": {
+                        "nullable": true
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "file_digest": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "revision": {
+                  "type": "integer"
+                },
+                "version": {
+                  "type": "string"
+                },
+                "version_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "avatar_not_applied",
+                          "create_only_ignored",
+                          "grant_lapses",
+                          "key_derived",
+                          "nested_not_applied",
+                          "skills_not_applied",
+                          "toolkit_settings_ignored",
+                          "toolkit_will_be_created"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "one_of": [
+                {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "error",
+                    "problems"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "adopt_ambiguous",
+                        "adopt_needed",
+                        "agent_type_changed",
+                        "dependency_cycle",
+                        "drift",
+                        "expected_revision_required",
+                        "file_too_large",
+                        "file_unreadable",
+                        "import_invalid",
+                        "invalid_request",
+                        "key_conflict",
+                        "key_invalid",
+                        "key_missing",
+                        "live_binding",
+                        "name_missing",
+                        "pipeline_references",
+                        "published_version",
+                        "reference_ambiguous",
+                        "reference_missing",
+                        "schema_unsupported",
+                        "secret_in_file",
+                        "tagged_version",
+                        "tags_differ",
+                        "token_project_mismatch"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "message",
+                          "path"
+                        ],
+                        "properties": {
+                          "bindings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "grant",
+                                "kind",
+                                "state"
+                              ],
+                              "properties": {
+                                "grant": {
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "nullable": true
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "schedule",
+                                    "trigger",
+                                    "webhook"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "adopt_ambiguous",
+                              "adopt_needed",
+                              "agent_type_changed",
+                              "dependency_cycle",
+                              "drift",
+                              "expected_revision_required",
+                              "file_too_large",
+                              "file_unreadable",
+                              "import_invalid",
+                              "invalid_request",
+                              "key_conflict",
+                              "key_invalid",
+                              "key_missing",
+                              "live_binding",
+                              "name_missing",
+                              "pipeline_references",
+                              "published_version",
+                              "reference_ambiguous",
+                              "reference_missing",
+                              "schema_unsupported",
+                              "secret_in_file",
+                              "tagged_version",
+                              "tags_differ",
+                              "token_project_mismatch"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "names": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "active_grant",
+                              "tier_not_low"
+                            ]
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "error_description"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_description": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "code",
+                "error",
+                "problems"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "adopt_ambiguous",
+                    "adopt_needed",
+                    "agent_type_changed",
+                    "dependency_cycle",
+                    "drift",
+                    "expected_revision_required",
+                    "file_too_large",
+                    "file_unreadable",
+                    "import_invalid",
+                    "invalid_request",
+                    "key_conflict",
+                    "key_invalid",
+                    "key_missing",
+                    "live_binding",
+                    "name_missing",
+                    "pipeline_references",
+                    "published_version",
+                    "reference_ambiguous",
+                    "reference_missing",
+                    "schema_unsupported",
+                    "secret_in_file",
+                    "tagged_version",
+                    "tags_differ",
+                    "token_project_mismatch"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "409": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "code",
+                "error",
+                "problems"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "adopt_ambiguous",
+                    "adopt_needed",
+                    "agent_type_changed",
+                    "dependency_cycle",
+                    "drift",
+                    "expected_revision_required",
+                    "file_too_large",
+                    "file_unreadable",
+                    "import_invalid",
+                    "invalid_request",
+                    "key_conflict",
+                    "key_invalid",
+                    "key_missing",
+                    "live_binding",
+                    "name_missing",
+                    "pipeline_references",
+                    "published_version",
+                    "reference_ambiguous",
+                    "reference_missing",
+                    "schema_unsupported",
+                    "secret_in_file",
+                    "tagged_version",
+                    "tags_differ",
+                    "token_project_mismatch"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "code",
+                "error",
+                "problems"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "adopt_ambiguous",
+                    "adopt_needed",
+                    "agent_type_changed",
+                    "dependency_cycle",
+                    "drift",
+                    "expected_revision_required",
+                    "file_too_large",
+                    "file_unreadable",
+                    "import_invalid",
+                    "invalid_request",
+                    "key_conflict",
+                    "key_invalid",
+                    "key_missing",
+                    "live_binding",
+                    "name_missing",
+                    "pipeline_references",
+                    "published_version",
+                    "reference_ambiguous",
+                    "reference_missing",
+                    "schema_unsupported",
+                    "secret_in_file",
+                    "tagged_version",
+                    "tags_differ",
+                    "token_project_mismatch"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "POST /elitea_core/agent_file_plan/prompt_lib/{project_id}": {
+      "operation_id": "planAgentFile",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "type": "object",
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "adopt": {
+                "type": "boolean"
+              },
+              "allow_live": {
+                "type": "boolean"
+              },
+              "file": {
+                "type": "object",
+                "required": [
+                  "content_base64"
+                ],
+                "properties": {
+                  "content_base64": {
+                    "type": "string",
+                    "max_length": 14000000
+                  },
+                  "name": {
+                    "type": "string",
+                    "max_length": 255
+                  }
+                }
+              },
+              "force": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "action",
+                "adopt",
+                "agent_type",
+                "allow_live",
+                "application_id",
+                "bindings",
+                "changed_outside_git",
+                "changes",
+                "creates_version",
+                "current_revision",
+                "file_digest",
+                "key",
+                "last_applied_digest",
+                "name",
+                "problems",
+                "risk_tier",
+                "version",
+                "version_id",
+                "warnings"
+              ],
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "noop",
+                    "update"
+                  ]
+                },
+                "adopt": {
+                  "type": "boolean"
+                },
+                "agent_type": {
+                  "type": "string",
+                  "enum": [
+                    "agent",
+                    "pipeline"
+                  ]
+                },
+                "allow_live": {
+                  "type": "object",
+                  "required": [
+                    "permitted",
+                    "requested"
+                  ],
+                  "properties": {
+                    "permitted": {
+                      "type": "boolean"
+                    },
+                    "requested": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "application_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "bindings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "grant",
+                      "kind",
+                      "state"
+                    ],
+                    "properties": {
+                      "grant": {
+                        "type": "boolean"
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "nullable": true
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "schedule",
+                          "trigger",
+                          "webhook"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "changed_outside_git": {
+                  "type": "boolean"
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "path"
+                    ],
+                    "properties": {
+                      "after": {
+                        "nullable": true
+                      },
+                      "before": {
+                        "nullable": true
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "creates_version": {
+                  "type": "boolean"
+                },
+                "current_revision": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "depends_on": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "name"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "agent",
+                          "pipeline"
+                        ]
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "version": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "file_digest": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "last_applied_digest": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "name": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "risk_tier": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "low",
+                    "medium"
+                  ]
+                },
+                "version": {
+                  "type": "string"
+                },
+                "version_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
+                },
+                "warnings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "avatar_not_applied",
+                          "create_only_ignored",
+                          "grant_lapses",
+                          "key_derived",
+                          "nested_not_applied",
+                          "skills_not_applied",
+                          "toolkit_settings_ignored",
+                          "toolkit_will_be_created"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "one_of": [
+                {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "error",
+                    "problems"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "adopt_ambiguous",
+                        "adopt_needed",
+                        "agent_type_changed",
+                        "dependency_cycle",
+                        "drift",
+                        "expected_revision_required",
+                        "file_too_large",
+                        "file_unreadable",
+                        "import_invalid",
+                        "invalid_request",
+                        "key_conflict",
+                        "key_invalid",
+                        "key_missing",
+                        "live_binding",
+                        "name_missing",
+                        "pipeline_references",
+                        "published_version",
+                        "reference_ambiguous",
+                        "reference_missing",
+                        "schema_unsupported",
+                        "secret_in_file",
+                        "tagged_version",
+                        "tags_differ",
+                        "token_project_mismatch"
+                      ]
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "problems": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "message",
+                          "path"
+                        ],
+                        "properties": {
+                          "bindings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "grant",
+                                "kind",
+                                "state"
+                              ],
+                              "properties": {
+                                "grant": {
+                                  "type": "boolean"
+                                },
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "nullable": true
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "schedule",
+                                    "trigger",
+                                    "webhook"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          },
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "adopt_ambiguous",
+                              "adopt_needed",
+                              "agent_type_changed",
+                              "dependency_cycle",
+                              "drift",
+                              "expected_revision_required",
+                              "file_too_large",
+                              "file_unreadable",
+                              "import_invalid",
+                              "invalid_request",
+                              "key_conflict",
+                              "key_invalid",
+                              "key_missing",
+                              "live_binding",
+                              "name_missing",
+                              "pipeline_references",
+                              "published_version",
+                              "reference_ambiguous",
+                              "reference_missing",
+                              "schema_unsupported",
+                              "secret_in_file",
+                              "tagged_version",
+                              "tags_differ",
+                              "token_project_mismatch"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "names": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "paths": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "reason": {
+                            "type": "string",
+                            "enum": [
+                              "active_grant",
+                              "tier_not_low"
+                            ]
+                          },
+                          "rule": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "error_description"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_description": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "code",
+                "error",
+                "problems"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "adopt_ambiguous",
+                    "adopt_needed",
+                    "agent_type_changed",
+                    "dependency_cycle",
+                    "drift",
+                    "expected_revision_required",
+                    "file_too_large",
+                    "file_unreadable",
+                    "import_invalid",
+                    "invalid_request",
+                    "key_conflict",
+                    "key_invalid",
+                    "key_missing",
+                    "live_binding",
+                    "name_missing",
+                    "pipeline_references",
+                    "published_version",
+                    "reference_ambiguous",
+                    "reference_missing",
+                    "schema_unsupported",
+                    "secret_in_file",
+                    "tagged_version",
+                    "tags_differ",
+                    "token_project_mismatch"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "422": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "code",
+                "error",
+                "problems"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "adopt_ambiguous",
+                    "adopt_needed",
+                    "agent_type_changed",
+                    "dependency_cycle",
+                    "drift",
+                    "expected_revision_required",
+                    "file_too_large",
+                    "file_unreadable",
+                    "import_invalid",
+                    "invalid_request",
+                    "key_conflict",
+                    "key_invalid",
+                    "key_missing",
+                    "live_binding",
+                    "name_missing",
+                    "pipeline_references",
+                    "published_version",
+                    "reference_ambiguous",
+                    "reference_missing",
+                    "schema_unsupported",
+                    "secret_in_file",
+                    "tagged_version",
+                    "tags_differ",
+                    "token_project_mismatch"
+                  ]
+                },
+                "error": {
+                  "type": "string"
+                },
+                "problems": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "code",
+                      "message",
+                      "path"
+                    ],
+                    "properties": {
+                      "bindings": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "grant",
+                            "kind",
+                            "state"
+                          ],
+                          "properties": {
+                            "grant": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "nullable": true
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "schedule",
+                                "trigger",
+                                "webhook"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      },
+                      "code": {
+                        "type": "string",
+                        "enum": [
+                          "adopt_ambiguous",
+                          "adopt_needed",
+                          "agent_type_changed",
+                          "dependency_cycle",
+                          "drift",
+                          "expected_revision_required",
+                          "file_too_large",
+                          "file_unreadable",
+                          "import_invalid",
+                          "invalid_request",
+                          "key_conflict",
+                          "key_invalid",
+                          "key_missing",
+                          "live_binding",
+                          "name_missing",
+                          "pipeline_references",
+                          "published_version",
+                          "reference_ambiguous",
+                          "reference_missing",
+                          "schema_unsupported",
+                          "secret_in_file",
+                          "tagged_version",
+                          "tags_differ",
+                          "token_project_mismatch"
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "names": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "paths": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "reason": {
+                        "type": "string",
+                        "enum": [
+                          "active_grant",
+                          "tier_not_low"
+                        ]
+                      },
+                      "rule": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
             }
           }
         }

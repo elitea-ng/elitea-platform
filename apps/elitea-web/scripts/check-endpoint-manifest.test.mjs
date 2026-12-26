@@ -1130,7 +1130,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
-const GENERATED_OPERATION_COUNT = 754;
+// 754 -> 756 (issues 4563 and 4565, 2026-12-25): planAgentFile and applyAgentFile, the two routes of the agent file
+// (ADR-0070) that the command line calls. No screen calls them, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 756;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

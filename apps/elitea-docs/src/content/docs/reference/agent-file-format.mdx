@@ -23,6 +23,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | Key | Type | Where it goes | Notes |
 | --- | --- | --- | --- |
 | `schema` | string | | `elitea.agent/v1`. |
+| `key` | string | Agent key | The stable name of the agent in its project: 1 to 64 characters, lower-case letters, digits, `-` and `_`. The export writes it. Needed to apply a file to a project (see [Apply a file to a project](#apply-a-file-to-a-project)); import ignores it, so a copy of an agent starts without one. |
 | `name` | string | Agent name | Required. |
 | `description` | string | Agent description | |
 | `key` | string | Agent key | The stable name of the agent inside one project, for [files in Git](/how-tos/agents-pipelines/agents-in-git). 1 to 64 characters: lower-case letters, digits, `-` and `_`. Export writes it. Import, clone, fork and install do not keep it. |
@@ -59,6 +60,19 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `blueprint` | mapping | Nothing | Gallery data of a blueprint: `brief`, `showcases`, `requirements`, `surface`. Import ignores it. Export never writes it. |
 
 The body after the front matter holds the instructions. A pipeline's `state`, `nodes`, `entry_point`, `interrupt_after` and `interrupt_before` stay in the front matter, as before.
+
+### Apply a file to a project
+
+Apply writes a file to a project as a draft, by key. A client such as the command line sends the file to the plan route first, which says what an apply would do and writes nothing, then to the apply route.
+
+- **Match.** The file is matched to an agent by `key`, never by name. A file with no key is refused (`key_missing`). If no agent has the key but one agent of the same name has none, the plan says `adopt_needed`; sending `adopt` binds the file to that agent and writes the key.
+- **Where it writes.** The version named by `version` (`base` when absent). A version that does not exist is made as a draft. The write is one new revision of the draft, marked as written by an apply, so the history shows it.
+- **What it never does.** It never publishes, never changes a published version, a toolkit that exists, the risk tier, the owner, a tag, the heartbeat switch, evaluation datasets or memory notes of an agent that exists, and never deletes. It carries no credential. A version that has a tag is refused (`tagged_version`).
+- **Toolkits.** `ref: <name>` binds a toolkit of the project by its name, with the `tools` you list; the toolkit is never changed. An unknown name is refused and the answer lists the names that exist (`reference_missing`). A name that two toolkits share is refused (`reference_ambiguous`). An entry without `ref` binds the toolkit of that name and type when it exists, and otherwise makes it without a credential, as import does.
+- **Secrets.** A file that carries a value that looks like a credential, in a variable or in the settings of a toolkit, is refused (`secret_in_file`). The answer names the place, never the value.
+- **Not applied.** Skills, attached agents and pipelines, and avatar files are not written; the plan says so. Apply the file of an attached agent first. The plan lists the names a file attaches in `depends_on`.
+- **Unattended runs.** A webhook (active, paused, waiting for acceptance or suspended), a schedule or an old trigger runs the draft at its next call, so a change is refused (`live_binding`). `allow_live` lifts the refusal only for an agent at the low risk tier, and never while a webhook holds an active grant.
+- **Changes made in the product.** If the version was saved in the product after the last apply, the plan says `changed_outside_git` and an apply is refused (`drift`) until you pass `force`. An apply of a version that exists also needs `expected_revision`, the `current_revision` of the plan.
 
 ### Avatars
 

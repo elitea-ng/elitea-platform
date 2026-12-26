@@ -19180,6 +19180,15 @@ components:
         description: { type: string }
         type: { type: string }
         icon: { type: string }
+        key:
+          type: string
+          nullable: true
+          pattern: '^[a-z0-9_-]{1,64}$'
+          description: >
+            The stable identity of the agent inside its project (ADR-0070):
+            1 to 64 characters, lower-case letters, digits, `-` and `_`,
+            unique in the project. Null when the agent has none. A copy (an
+            import, a clone, a fork, an install) has none.
         tags:
           type: array
           items: { type: string }
@@ -26577,6 +26586,17 @@ components:
           type: string
           enum: [agent, pipeline]
         import_uuid: { type: string }
+        key:
+          type: string
+          pattern: '^[a-z0-9_-]{1,64}$'
+          description: >
+            The stored key of the agent (ADR-0070), or, when it has none, a
+            key derived from its name (`key_derived` is then true). Absent on a
+            fork. The Markdown export writes it as the front matter key `key`,
+            with a comment when it is derived.
+        key_derived:
+          type: boolean
+          description: The key is derived from the name and not stored. Present only when true.
         versions:
           type: array
           items: { $ref: '#/components/schemas/ApplicationVersionExport' }
@@ -27011,6 +27031,349 @@ components:
         rule: { type: string }
         index: { type: integer }
         name: { type: string }
+
+    AgentFileContent:
+      type: object
+      required: [content_base64]
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          description: >
+            The name of the file, for messages only. The kind of file (Markdown
+            or zip) is read from its bytes.
+        content_base64:
+          type: string
+          maxLength: 14000000
+          description: >
+            The bytes of the file, base64. A `.agent.md` is at most 1 MiB. A
+            `.agent.zip` has at most 50 entries, 1 MiB for each agent file and
+            10 MiB unpacked, and holds one agent file.
+
+    AgentFilePlanRequest:
+      type: object
+      required: [file]
+      properties:
+        file: { $ref: '#/components/schemas/AgentFileContent' }
+        adopt:
+          type: boolean
+          default: false
+          description: >
+            Bind the file to the one agent of the same name that has no key,
+            and write the key. Refused when no agent or more than one agent has
+            that name.
+        allow_live:
+          type: boolean
+          default: false
+          description: >
+            Lift the `live_binding` refusal for an agent at the low risk tier.
+            Never read from the file. Never implied by `force`.
+        force:
+          type: boolean
+          default: false
+          description: Override `drift`. It lifts nothing else.
+
+    AgentFileApplyRequest:
+      type: object
+      required: [file]
+      properties:
+        file: { $ref: '#/components/schemas/AgentFileContent' }
+        expected_revision:
+          type: integer
+          minimum: 0
+          description: >
+            The `current_revision` of the plan the file was checked against.
+            Required to change an existing version unless `force` is true.
+            If the server moved, the answer is 409 `drift`.
+        adopt: { type: boolean, default: false }
+        allow_live: { type: boolean, default: false }
+        force: { type: boolean, default: false }
+
+    AgentFileProblemCode:
+      type: string
+      enum:
+        - file_unreadable
+        - file_too_large
+        - schema_unsupported
+        - key_missing
+        - key_invalid
+        - name_missing
+        - import_invalid
+        - agent_type_changed
+        - reference_missing
+        - reference_ambiguous
+        - secret_in_file
+        - tags_differ
+        - pipeline_references
+        - adopt_needed
+        - adopt_ambiguous
+        - key_conflict
+        - published_version
+        - drift
+        - live_binding
+        - tagged_version
+        - dependency_cycle
+        - expected_revision_required
+        - token_project_mismatch
+        - invalid_request
+      description: >
+        The codes of a refusal. The first group (to `pipeline_references`)
+        answers 422 and is a fault of the file; the second (`adopt_needed` to
+        `tagged_version`) answers 409 and is the state of the server;
+        `dependency_cycle` answers 422 (the file attaches an agent that attaches
+        this agent, directly or through others);
+        `expected_revision_required` and `invalid_request` answer 400;
+        `token_project_mismatch` answers 403.
+
+    AgentFileBinding:
+      type: object
+      required: [kind, state, grant]
+      properties:
+        kind:
+          type: string
+          enum: [webhook, schedule, trigger]
+          description: >
+            `webhook` is a row of the webhook table, `trigger` an old pipeline
+            trigger, `schedule` a schedule.
+        id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The GUID of the webhook. A schedule and an old trigger name none.
+        name:
+          type: string
+          description: The name of the webhook, empty for the other kinds. Never a secret.
+        state:
+          type: string
+          description: >
+            For a webhook `active`, `paused`, `pending_acceptance` or
+            `suspended`; for a schedule `active` or `inactive`; for an old
+            trigger `active`.
+        grant:
+          type: boolean
+          description: A "run without asking" grant of the webhook is active.
+
+    AgentFileProblem:
+      type: object
+      required: [code, path, message]
+      properties:
+        code: { $ref: '#/components/schemas/AgentFileProblemCode' }
+        path:
+          type: string
+          description: Where in the file or the version, for example `toolkits[0].ref`, `tags` or `version`.
+        message:
+          type: string
+          description: One plain sentence. No secret and no value of a secret field.
+        rule:
+          type: string
+          description: For `import_invalid`, the rule that failed (for example `RUN_CAP_ABOVE_TIER`).
+        names:
+          type: array
+          items: { type: string }
+          description: >
+            The names the problem is about: the toolkit names that exist for
+            `reference_missing`, the tags for `tags_differ` and
+            `tagged_version`, the paths of a secret for `secret_in_file`
+            (paths, never values).
+        paths:
+          type: array
+          items: { type: string }
+          description: For `drift`, the paths that changed on the server.
+        bindings:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileBinding' }
+          description: For `live_binding`.
+        reason:
+          type: string
+          enum: [tier_not_low, active_grant]
+          description: >
+            For `live_binding`, why `allow_live` cannot lift it: the agent is
+            above the low tier, or a webhook with an active grant is bound.
+            Absent when `allow_live` was not asked for and would work.
+
+    AgentFileWarning:
+      type: object
+      required: [code, path, message]
+      properties:
+        code:
+          type: string
+          enum:
+            - skills_not_applied
+            - nested_not_applied
+            - avatar_not_applied
+            - create_only_ignored
+            - toolkit_settings_ignored
+            - toolkit_will_be_created
+            - key_derived
+            - grant_lapses
+        path: { type: string }
+        message: { type: string }
+        names:
+          type: array
+          items: { type: string }
+
+    AgentFileChange:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          description: >
+            A dotted path into the definition: `name`, `description`,
+            `instructions`, `welcome_message`, `conversation_starters`,
+            `llm_settings.<key>`, `meta.<key>`, `soul`, `pipeline_settings`,
+            `variables.<name>`, `toolkits.<name>` and `tags`.
+        before:
+          nullable: true
+          x-elitea-passthrough: >-
+            A JSON value of the definition as stored: a string, number,
+            boolean, list or object; null when the path is new. Long text is
+            cut at 4096 characters.
+        after:
+          nullable: true
+          x-elitea-passthrough: >-
+            The same, as the file would write it; null when the path would be
+            removed.
+
+    AgentFileOverride:
+      type: object
+      required: [requested, permitted]
+      properties:
+        requested: { type: boolean }
+        permitted:
+          type: boolean
+          description: >
+            `allow_live` would lift a `live_binding` refusal here: the agent is
+            at the low tier and no webhook with an active grant is bound.
+
+    AgentFilePlan:
+      type: object
+      required: [action, key, name, version, agent_type, application_id, version_id,
+                 creates_version, adopt, risk_tier, changes, problems, warnings, bindings,
+                 current_revision, last_applied_digest, changed_outside_git, file_digest,
+                 allow_live]
+      properties:
+        action:
+          type: string
+          enum: [create, update, noop]
+          description: >
+            `create` makes a new agent, `update` writes a draft (an existing
+            version, or a new version of an agent that has the key), `noop`
+            writes nothing. `noop` can still list problems (for example
+            `tags_differ`).
+        key: { type: string }
+        name: { type: string }
+        version:
+          type: string
+          description: The target version name, `base` when the file names none.
+        agent_type: { type: string, enum: [agent, pipeline] }
+        application_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null for `create`.
+        version_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null when the version is new.
+        creates_version: { type: boolean }
+        adopt:
+          type: boolean
+          description: The apply would write the key to an existing agent.
+        risk_tier:
+          type: string
+          enum: [low, medium, high, critical]
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileChange' }
+        problems:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileProblem' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileWarning' }
+        bindings:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileBinding' }
+        depends_on:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileDependency' }
+          description: >
+            The agents and pipelines the file attaches, in file order, as the
+            `nested_agents` and `nested_pipelines` blocks of the file name them.
+            The names are APPLICATION names (the `name` of the other agent
+            file), not toolkit names. Apply does not attach them; it warns
+            (`nested_not_applied`) and keeps the attachments the server has.
+            A client that applies several files applies the file of an attached
+            agent before the file that attaches it.
+        current_revision:
+          type: integer
+          nullable: true
+          description: >
+            The latest revision of the target version (0 when it has none),
+            to send as `expected_revision`. Null when the version is new.
+        last_applied_digest:
+          type: string
+          nullable: true
+          description: SHA-256 (hex) of the file the last apply wrote to this version, null when none.
+        changed_outside_git:
+          type: boolean
+          description: The version was saved after the last apply, outside Git.
+        file_digest:
+          type: string
+          description: SHA-256 (hex) of the bytes of the file.
+        allow_live: { $ref: '#/components/schemas/AgentFileOverride' }
+
+    AgentFileDependency:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          description: The name of the attached agent or pipeline, as its own file writes `name`.
+        version:
+          type: string
+          description: The version named by the block; absent when it names none.
+        kind:
+          type: string
+          enum: [agent, pipeline]
+          description: Which block of the file named it (`nested_agents` or `nested_pipelines`).
+
+    AgentFileApplied:
+      type: object
+      required: [action, key, application_id, version_id, version, revision, file_digest, changes, warnings]
+      properties:
+        action:
+          type: string
+          enum: [created, updated, noop]
+        key: { type: string }
+        application_id: { type: string, format: uuid }
+        version_id: { type: string, format: uuid }
+        version: { type: string }
+        revision:
+          type: integer
+          description: The revision the apply wrote. For `noop`, the current one.
+        file_digest: { type: string }
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileChange' }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileWarning' }
+
+    AgentFileRefusal:
+      type: object
+      required: [error, code, problems]
+      properties:
+        error:
+          type: string
+          description: The first problem, as one sentence.
+        code: { $ref: '#/components/schemas/AgentFileProblemCode' }
+        problems:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileProblem' }
+          description: Every refusal that applies, the one named by `code` first.
 
     ImportedEvaluation:
       type: object
@@ -60341,8 +60704,9 @@ paths:
         :3557-3570). follow_version_ids is accepted for old-SPA parity and is
         not read. The document carries a top-level `skills` array when a
         version of the application is attached to a skill (:3535-3541).
-      tags: [applications]
+      tags: [applications, client]
       parameters:
+        - $ref: '#/components/parameters/XClientVersion'
         - name: fork
           in: query
           schema: { type: boolean }
@@ -60358,6 +60722,14 @@ paths:
           style: form
           explode: true
           description: Old-SPA parameter; accepted but not read.
+        - name: include_nested
+          in: query
+          schema: { type: boolean, default: true }
+          description: >
+            With `format=md`: `false` answers the file of this agent alone,
+            without the files of the agents and pipelines it attaches (the file
+            still names them in `nested_agents` and `nested_pipelines`). An
+            agent with avatar files still answers a zip. Ignored for JSON.
         - name: format
           in: query
           schema:
@@ -60402,9 +60774,16 @@ paths:
                 Answer the user's question.
             application/zip:
               schema: { type: string, format: binary }
+        '400':
+          description: The client version does not parse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/export_converter/prompt_lib:
     post:
@@ -60518,6 +60897,340 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/agent_file_plan/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: planAgentFile
+      summary: Read an agent file and say what applying it would do
+      description: |
+        ADR-0070, client contract 2.x (additive). The server reads one agent
+        file (`elitea.agent/v1`, a `.agent.md` or a `.agent.zip`) with its own
+        import rules and answers what `applyAgentFile` would do with it. It
+        writes nothing, whatever the file says. The project is the one in the
+        path. A personal token that is bound to another project is refused
+        with 403 `token_project_mismatch`.
+
+        The file is matched to an agent by its `key` (the optional front matter
+        key of `elitea.agent/v1`), never by name or id. An agent with the same
+        name and no key gives the problem `adopt_needed`; the request field
+        `adopt` binds the file to that one agent and writes the key. The target
+        version is the front matter key `version` (default `base`).
+
+        The answer is always 200 for a file that could be read. What would
+        refuse an apply is in `problems`, each with a machine code; what is
+        only worth knowing is in `warnings`. `bindings` lists what runs the
+        target version unattended (a webhook in any state except revoked, a
+        schedule, an old trigger), by kind, never by secret. `changes` is the
+        difference path by path. A file that cannot be read at all is 422
+        (`file_unreadable`, `file_too_large`, `schema_unsupported`).
+
+        Needs `models.applications.export_import.import`. The limits of the
+        file are the import limits: 1 MiB for each file, 50 entries and 10 MiB
+        unpacked for a zip, nesting at most 32 levels.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentFilePlanRequest'
+            example:
+              file:
+                name: research-scout.agent.md
+                content_base64: LS0tCnNjaGVtYTogZWxpdGVhLmFnZW50L3YxCmtleTogcmVzZWFyY2gtc2NvdXQKbmFtZTogUmVzZWFyY2ggU2NvdXQKbW9kZWw6IGdwdC01Ci0tLQoKQW5zd2VyIGJyaWVmbHkgYW5kIGNpdGUgc291cmNlcy4K
+              adopt: false
+              allow_live: false
+              force: false
+      responses:
+        '200':
+          description: What an apply would do. Nothing was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFilePlan'
+              examples:
+                update:
+                  summary: A changed file for an agent that has the key
+                  value:
+                    action: update
+                    key: research-scout
+                    name: Research Scout
+                    version: base
+                    agent_type: agent
+                    application_id: "3c0f6f4e-5a3e-4b3a-8f1e-0e2a1d9c7b11"
+                    version_id: "9b1d2c40-7f55-4f0a-a5c1-62d0b8e4a2d7"
+                    creates_version: false
+                    adopt: false
+                    risk_tier: low
+                    changes:
+                      - path: instructions
+                        before: Answer briefly.
+                        after: Answer briefly and cite sources.
+                      - path: llm_settings.temperature
+                        before: 0.7
+                        after: 0.2
+                    problems: []
+                    warnings: []
+                    bindings: []
+                    current_revision: 4
+                    last_applied_digest: "5f0c3a1d9e7b2c8a4d6f1e0b3a5c7d9e2f4a6b8c0d1e3f5a7b9c1d3e5f7a9b1c"
+                    changed_outside_git: false
+                    file_digest: "a3c1e5f7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3"
+                    allow_live: { requested: false, permitted: true }
+                refused:
+                  summary: A version that a webhook runs, and tags that differ
+                  value:
+                    action: update
+                    key: nightly-report
+                    name: Nightly Report
+                    version: base
+                    agent_type: pipeline
+                    application_id: "6d2a8b0c-1e4f-4c7a-9b3d-5a7c9e1f3b5d"
+                    version_id: "0f4b6d8a-2c1e-4a3b-8d5f-7b9d1f3a5c7e"
+                    creates_version: false
+                    adopt: false
+                    risk_tier: medium
+                    changes:
+                      - path: instructions
+                        before: "nodes: [a]"
+                        after: "nodes: [a, b]"
+                    problems:
+                      - code: live_binding
+                        path: version
+                        message: A webhook runs this version. Change it in the web app, or name a new version in the file.
+                        bindings:
+                          - kind: webhook
+                            id: "b2d4f6a8-0c1e-4b3d-9f5a-7c9e1b3d5f7a"
+                            name: Nightly trigger
+                            state: paused
+                            grant: false
+                        reason: tier_not_low
+                      - code: tags_differ
+                        path: tags
+                        message: The tags of the file differ from the tags on the server. Tags are changed in the web app.
+                        names: [mcp]
+                    warnings: []
+                    bindings:
+                      - kind: webhook
+                        id: "b2d4f6a8-0c1e-4b3d-9f5a-7c9e1b3d5f7a"
+                        name: Nightly trigger
+                        state: paused
+                        grant: false
+                    current_revision: 7
+                    last_applied_digest: null
+                    changed_outside_git: false
+                    file_digest: "c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1"
+                    allow_live: { requested: false, permitted: false }
+        '400':
+          description: The body is not JSON of the request, or the client version does not parse.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AgentFileRefusal'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >
+            No permission, or a personal token that is bound to another project
+            (`token_project_mismatch`). The answer does not say which projects
+            exist.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileRefusal'
+        '422':
+          description: >
+            The file cannot be read: `file_unreadable`, `file_too_large`,
+            `schema_unsupported`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileRefusal'
+              example:
+                error: The file is larger than 1 MiB, which is the import limit.
+                code: file_too_large
+                problems:
+                  - code: file_too_large
+                    path: file
+                    message: The file is larger than 1 MiB, which is the import limit.
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+
+  /elitea_core/agent_file_apply/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: applyAgentFile
+      summary: Write an agent file as a draft
+      description: |
+        ADR-0070, client contract 2.x (additive). Applies one agent file as a
+        DRAFT. It never publishes, never changes a published version, a
+        toolkit, the risk tier, the owner, tags, the heartbeat switch,
+        evaluation datasets or memory seeds of an existing agent, never
+        carries a credential and never deletes. It does not call a change
+        request route.
+
+        What it writes: a new agent (with the key, and its create-only
+        definitions), a new draft version of an agent that has the key, or the
+        draft version of that agent in place as ONE new revision, marked as
+        written by apply, with the owner of the token as author. A toolkit
+        entry with `ref` (or a toolkit that exists with the same type and name)
+        is linked and never changed; a toolkit that does not exist and has no
+        credential in the file is created, as import creates one. Variables,
+        the model settings, the instructions, the persona and the other
+        version fields are the file's. Skills, attached agents and avatar
+        files are not written (a warning says so).
+
+        The checks and the write run in one transaction with the version row
+        locked, so that a publish, a tag, a webhook or a schedule that is made
+        at the same time cannot slip between them. Every refusal is one of the
+        codes of `AgentFileProblemCode`; the answer lists all problems the
+        plan would list. Nothing is written when any refusal applies.
+
+        - 409 `published_version`: the target version is published or
+          embedded.
+        - 409 `drift`: the revision moved since `expected_revision`, or the
+          version was saved outside Git after the last apply. `paths` names
+          what changed. `force` overrides it.
+        - 409 `live_binding`: a webhook (active, paused, pending acceptance
+          or suspended; not revoked), a schedule or an old trigger runs the
+          version. `allow_live` lifts it only for an agent at the low risk
+          tier, and never when a webhook with an active grant is bound.
+        - 409 `tagged_version`: the version carries a tag. Apply writes no
+          tag.
+        - 409 `adopt_needed`, `adopt_ambiguous`, `key_conflict`.
+        - 422: the file cannot be read, a problem of the file (`key_missing`,
+          `import_invalid`, `reference_missing`, `reference_ambiguous`,
+          `secret_in_file`, `tags_differ`, `agent_type_changed`,
+          `pipeline_references`).
+
+        An apply of a file that changes nothing is `noop` and writes nothing.
+        Needs `models.applications.export_import.import` and
+        `models.applications.version.update`. A personal token that is bound
+        to another project is refused with 403 `token_project_mismatch`.
+        The plan, `force` and `allow_live` are recorded on the revision.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentFileApplyRequest'
+            example:
+              file:
+                name: research-scout.agent.md
+                content_base64: LS0tCnNjaGVtYTogZWxpdGVhLmFnZW50L3YxCmtleTogcmVzZWFyY2gtc2NvdXQKbmFtZTogUmVzZWFyY2ggU2NvdXQKbW9kZWw6IGdwdC01Ci0tLQoKQW5zd2VyIGJyaWVmbHkgYW5kIGNpdGUgc291cmNlcy4K
+              expected_revision: 4
+              adopt: false
+              allow_live: false
+              force: false
+      responses:
+        '200':
+          description: >
+            Written, or nothing to write. `action` says which: `created`,
+            `updated` or `noop`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileApplied'
+              example:
+                action: updated
+                key: research-scout
+                application_id: "3c0f6f4e-5a3e-4b3a-8f1e-0e2a1d9c7b11"
+                version_id: "9b1d2c40-7f55-4f0a-a5c1-62d0b8e4a2d7"
+                version: base
+                revision: 6
+                file_digest: "a3c1e5f7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3"
+                changes:
+                  - path: instructions
+                    before: Answer briefly.
+                    after: Answer briefly and cite sources.
+                warnings: []
+        '400':
+          description: >
+            The body is not the request, the client version does not parse, or
+            `expected_revision` is missing for an update without `force`
+            (`expected_revision_required`).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AgentFileRefusal'
+                  - $ref: '#/components/schemas/InvalidClientVersionError'
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: >
+            No permission, or a personal token that is bound to another project
+            (`token_project_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileRefusal'
+        '409':
+          description: >
+            The state of the server refuses the apply. Nothing was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileRefusal'
+              examples:
+                drift:
+                  value:
+                    error: The version was saved after revision 4. Nothing was written.
+                    code: drift
+                    problems:
+                      - code: drift
+                        path: version
+                        message: The version was saved after revision 4. Nothing was written.
+                        paths: [instructions, welcome_message]
+                live_binding:
+                  value:
+                    error: A schedule runs this version. Nothing was written.
+                    code: live_binding
+                    problems:
+                      - code: live_binding
+                        path: version
+                        message: A schedule runs this version. Change it in the web app, or name a new version in the file.
+                        reason: tier_not_low
+                        bindings:
+                          - kind: schedule
+                            id: "e4f6a8b0-2d1c-4e3f-8a5b-9c7d1e3f5a7b"
+                            name: ""
+                            state: active
+                            grant: false
+                tagged_version:
+                  value:
+                    error: The version carries a tag, so apply does not change it. Remove the tag in the web app, or name a new version in the file.
+                    code: tagged_version
+                    problems:
+                      - code: tagged_version
+                        path: version
+                        message: The version carries a tag, so apply does not change it. Remove the tag in the web app, or name a new version in the file.
+                        names: [mcp]
+        '422':
+          description: >
+            The file cannot be read or has a problem. Nothing was written.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentFileRefusal'
+              example:
+                error: "toolkits[0]: no toolkit has the name github-main"
+                code: reference_missing
+                problems:
+                  - code: reference_missing
+                    path: toolkits[0].ref
+                    message: "No toolkit has the name github-main."
+                    names: [github, jira]
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/toolkit_import_check/prompt_lib/{project_id}:
     parameters:

@@ -215,6 +215,7 @@
     "SecuritySignalResponse": "object",
     "SecuritySignalRoute": "object",
     "VersionTag": "object",
+    "AgentFileBinding": "object",
     "PublicApplicationTag": "object",
     "ModerationRequestRow": "object",
     "SkillPackageFile": "object",
