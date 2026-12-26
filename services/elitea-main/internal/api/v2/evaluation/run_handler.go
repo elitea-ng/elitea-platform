@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -123,6 +124,14 @@ func withoutFrozenAgent(run Run) Run {
 		}
 		run.Snapshot.Dimensions = stripped
 	}
+	// EnginePathGroup is a name between servers. The contract knows `path`.
+	bindings := slices.Clone(run.Snapshot.Bindings)
+	for index := range bindings {
+		if bindings[index].Engine == EnginePathGroup {
+			bindings[index].Engine = EnginePath
+		}
+	}
+	run.Snapshot.Bindings = bindings
 	return run
 }
 

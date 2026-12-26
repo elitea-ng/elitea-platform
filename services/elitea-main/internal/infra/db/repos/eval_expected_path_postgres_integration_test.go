@@ -108,7 +108,7 @@ func TestExpectedPathIsStoredKeptClearedAndFrozenIntoARun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the stored run: %v", err)
 	}
-	if len(stored.Snapshot.Bindings) != 1 || stored.Snapshot.Bindings[0].Engine != evaluation.EnginePath {
+	if len(stored.Snapshot.Bindings) != 1 || stored.Snapshot.Bindings[0].Engine != evaluation.EnginePathGroup {
 		t.Fatalf("the run's binding = %+v", stored.Snapshot.Bindings)
 	}
 	if got := stored.Snapshot.Dimensions[byRule[evaluation.PathGroupForbiddenTools].ID].PathRule; got != evaluation.PathGroupForbiddenTools {
@@ -117,6 +117,9 @@ func TestExpectedPathIsStoredKeptClearedAndFrozenIntoARun(t *testing.T) {
 	frozen := f.readRun(t, run.ID).Snapshot
 	if frozen.Dimensions[byRule[evaluation.PathGroupForbiddenTools].ID].PathRule != "" {
 		t.Fatalf("the group of a path dimension left the server: %+v", frozen.Dimensions)
+	}
+	if len(frozen.Bindings) != 1 || frozen.Bindings[0].Engine != evaluation.EnginePath {
+		t.Fatalf("the engine on the wire = %+v, the contract knows path", frozen.Bindings)
 	}
 	if frozen.Cases[0].ExpectedPath == nil || frozen.Cases[0].ExpectedPath.RequiredCalls[0].Tool != "getUser" {
 		t.Fatalf("the run did not freeze the case's rules: %+v", frozen.Cases)
