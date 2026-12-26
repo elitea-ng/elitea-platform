@@ -1,0 +1,9 @@
+state:
+  text: {type: str, value: hello}
+entry_point: echo
+nodes:
+- id: echo
+  type: loop
+  input: [text]
+  output: [text]
+  transition: END

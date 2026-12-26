@@ -232,6 +232,9 @@
     "MarketplaceFeedbackActionResult": "object"
   },
   "contexts": [
+    {"name": "id", "pointer": "^#/components/schemas/PipelineDefinition/properties/nodes/items/properties/id$", "decision": "stay", "why": "the id of a node of a pipeline, a name in the pipeline's own YAML"},
+    {"name": "id", "pointer": "^#/components/schemas/PipelineNodeChange/properties/id$", "decision": "stay", "why": "the id of a node of a pipeline, a name in the pipeline's own YAML"},
+    {"name": "id", "pointer": "^#/components/schemas/PipelineReachItem/properties/id$", "decision": "stay", "why": "a key made of a kind, a node name and a change, for the acknowledgement"},
     {
       "name": "id",
       "pointer": "^#/components/schemas/ChatRegenerateRequest/properties/updated_items/items/properties/id$",

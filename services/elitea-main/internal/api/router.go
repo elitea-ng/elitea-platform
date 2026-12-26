@@ -2861,6 +2861,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// mountMCPServerRoutes.
 	draftHandler := v2drafts.NewHandler(cfg.PredictCompleter,
 		v2drafts.WithAppsRepo(cfg.AppsRepo),
+		v2drafts.WithApplicationVersions(cfg.AppsRepo),
+		v2drafts.WithSecretNames(prebuiltMCPVault),
+		v2drafts.WithCompositionCheck(func(ctx context.Context, projectID string, appID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+			if cfg.Pool == nil {
+				return nil
+			}
+			return dbrepos.CheckDraftComposition(ctx, cfg.Pool, projectID, appID, versionID, instructions)
+		}),
 		v2drafts.WithSkillsRepo(cfg.SkillsRepo),
 		v2drafts.WithSkillVersions(cfg.SkillsRepo),
 		v2drafts.WithPermissions(coreResolver),
@@ -6057,6 +6065,19 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/generate_application_draft_stream/prompt_lib/{projectID}", draftHandler.GenerateApplicationDraftStream)
 				r.With(projectPermission("models.applications.applications.create")).
 					Get("/agent_schema/prompt_lib/{projectID}", draftHandler.GetAgentSchema)
+				// ADR-0037 amendment 1: pipeline drafts beside the agent drafts. Build
+				// takes the permission of the create route, Edit that of the version
+				// update route; neither saves anything.
+				r.With(projectPermission("models.applications.applications.create")).
+					Post("/generate_pipeline_draft/prompt_lib/{projectID}", draftHandler.GeneratePipelineDraft)
+				r.With(projectPermission("models.applications.applications.create")).
+					Post("/generate_pipeline_draft_stream/prompt_lib/{projectID}", draftHandler.GeneratePipelineDraftStream)
+				r.With(projectPermission("models.applications.version.update")).
+					Post("/edit_pipeline_draft/prompt_lib/{projectID}", draftHandler.EditPipelineDraft)
+				r.With(projectPermission("models.applications.version.update")).
+					Post("/edit_pipeline_draft_stream/prompt_lib/{projectID}", draftHandler.EditPipelineDraftStream)
+				r.With(projectPermission("models.applications.applications.create")).
+					Get("/pipeline_schema/prompt_lib/{projectID}", draftHandler.GetPipelineSchema)
 				r.With(projectPermission("models.applications.skills.create")).
 					Post("/generate_skill_draft/prompt_lib/{projectID}", draftHandler.GenerateSkillDraft)
 				r.With(projectPermission("models.project_context.edit")).

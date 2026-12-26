@@ -1,0 +1,13 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: db
+  operation: warehouse.read
+  statements:
+  - {sql: "SELECT 1"}
+  output: [out]
+  transition: END
+  bogus_key: 1

@@ -1138,7 +1138,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // of the old per-version trigger.
 // 760 -> 762 (issues 4563 and 4565, 2026-12-25): planAgentFile and applyAgentFile, the two routes of the agent file
 // (ADR-0070) that the command line calls. No screen calls them, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 762;
+// 762 -> 767 (contract 2.0, 2026-12-25, ADR-0037 amendment 1): the pipeline drafts: generatePipelineDraft and its
+// stream, editPipelineDraft and its stream, and getPipelineSchema. The web part (issue 4579) calls them; the
+// manifest count follows it.
+const GENERATED_OPERATION_COUNT = 767;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1521,8 +1524,12 @@ const GENERATED_OPERATION_COUNT = 762;
  * 440 -> 445 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw,
  * withdraw all, settings read and write, candidates) and the waiting runs of the Inbound
  * webhooks page, and the renewal of a grant, less the list of old triggers. Generated.
+ *
+ * 445 -> 449 (issue 4579, 2026-12-25): the four pipeline draft routes of Build with AI and Edit with AI
+ * (generatePipelineDraft, editPipelineDraft and their streams), called by widgets/pipeline-ai-draft through
+ * eliteaFetch like the agent drafts. Hand-written.
  */
-const MANIFEST_ENTRY_COUNT = 445;
+const MANIFEST_ENTRY_COUNT = 449;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"sort"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -105,4 +106,41 @@ func (p defaultSecretPolicy) refuse(w http.ResponseWriter, r *http.Request, vaul
 func ValidateDefaultSecretPolicy(values map[string]any) error {
 	_, err := parseDefaultSecretPolicy(platformconfig.Values(values))
 	return err
+}
+
+// ReadableSecretNames lists the names of the secrets of a project vault a
+// caller of the list route sees: the same set List answers, without the values
+// and without the HTTP envelope. The caller holds the list permission already.
+// A default secret the policy hides from this request is not in the list.
+func (h *Handler) ReadableSecretNames(r *http.Request, projectID string) ([]string, error) {
+	policy := defaultSecretPolicy{}
+	if h.defaultSecretPolicy != nil {
+		var err error
+		if policy, err = h.defaultSecretPolicy(r.Context()); err != nil {
+			return nil, err
+		}
+	}
+	vault, err := h.readVaultCtx(r.Context(), projectID)
+	if errors.Is(err, ErrVaultAbsent) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return policy.visibleNames(vault, r), nil
+}
+
+// visibleNames are the names of the vault's secrets a request sees, sorted: a
+// default secret the policy suppresses for this request is not among them. The
+// list route and ReadableSecretNames both answer from it.
+func (p defaultSecretPolicy) visibleNames(vault vaultData, r *http.Request) []string {
+	names := make([]string, 0, len(vault.Secrets))
+	for name := range vault.Secrets {
+		if p.isDefault(name) && p.suppressed(vault, r) {
+			continue
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }

@@ -1,4 +1,4 @@
-package mcp
+package pipelinedraft
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ const (
 // a mapping of a resolved package (`<name>@<version>`, or an `https://`
 // module URL) to its expected integrity text. Preparation fails when a
 // resolved package differs from it; this check only bounds the shape.
-func validateCodePackageLock(nodeID string, node map[string]any, report *PipelineValidationReport) {
+func validateCodePackageLock(nodeID string, node map[string]any, report *Report) {
 	raw, present := node["package_lock"]
 	if !present {
 		return
@@ -26,12 +26,12 @@ func validateCodePackageLock(nodeID string, node map[string]any, report *Pipelin
 	const suggestion = "Use a mapping of 1 to 2048 entries: `<name>@<version>` (or an https module URL) to its integrity value, e.g. `is-number@7.0.0: sha512-...`."
 	lock, ok := raw.(map[string]any)
 	if !ok || len(lock) == 0 || len(lock) > maxCodePackageLockEntries {
-		report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock must be a mapping of 1 to %d entries", nodeID, maxCodePackageLockEntries), suggestion)
+		report.AddError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock must be a mapping of 1 to %d entries", nodeID, maxCodePackageLockEntries), suggestion)
 		return
 	}
 	if language, _ := node["language"].(string); language == "rust" {
 		if _, declared := node["dependencies"]; !declared {
-			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: a Rust package_lock requires Cargo dependencies", nodeID), "Add the [dependencies] the lock pins, or remove package_lock.")
+			report.AddError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: a Rust package_lock requires Cargo dependencies", nodeID), "Add the [dependencies] the lock pins, or remove package_lock.")
 			return
 		}
 	}
@@ -42,16 +42,16 @@ func validateCodePackageLock(nodeID string, node map[string]any, report *Pipelin
 	sort.Strings(keys)
 	for _, key := range keys {
 		if !codePackageLockKey(key) {
-			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock key %q is not `<name>@<version>` or an https module URL", nodeID, codePackageLockShown(key)), suggestion)
+			report.AddError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock key %q is not `<name>@<version>` or an https module URL", nodeID, codePackageLockShown(key)), suggestion)
 			return
 		}
 		text, isString := lock[key].(string)
 		if !isString {
-			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q is not text", nodeID, key), "Quote the integrity value: a value that looks like a number (all digits, or digits with an e) is read as a number.")
+			report.AddError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q is not text", nodeID, key), "Quote the integrity value: a value that looks like a number (all digits, or digits with an e) is read as a number.")
 			return
 		}
 		if !codePackageLockText(text, maxCodePackageLockValueLen) {
-			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q must be 1 to %d characters without spaces", nodeID, key, maxCodePackageLockValueLen), suggestion)
+			report.AddError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q must be 1 to %d characters without spaces", nodeID, key, maxCodePackageLockValueLen), suggestion)
 			return
 		}
 	}

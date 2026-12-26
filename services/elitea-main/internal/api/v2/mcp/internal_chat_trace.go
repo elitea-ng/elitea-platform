@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinedraft"
 	"net/http"
 	"net/url"
 	"time"
@@ -352,23 +353,4 @@ func compactTraceStep(step map[string]any) map[string]any {
 	return compact
 }
 
-func integerArg(value any) (int64, bool) {
-	switch typed := value.(type) {
-	case int:
-		return int64(typed), true
-	case int32:
-		return int64(typed), true
-	case int64:
-		return typed, true
-	case float64:
-		if typed != float64(int64(typed)) {
-			return 0, false
-		}
-		return int64(typed), true
-	case json.Number:
-		v, err := typed.Int64()
-		return v, err == nil
-	default:
-		return 0, false
-	}
-}
+func integerArg(value any) (int64, bool) { return pipelinedraft.IntegerArg(value) }
