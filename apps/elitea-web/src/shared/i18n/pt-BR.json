@@ -11370,5 +11370,6 @@
   "pages.admin.toolkitTargets.scope.required": "A lista é obrigatória",
   "pages.admin.toolkitTargets.tableLabel": "Toolkits sem lista de destinos permitidos",
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
-  "pages.admin.toolkitTargets.scope.setting": "Definido em “Regras de agentes › Connector Catalogue › Toolkit Target Scope”."
+  "pages.admin.toolkitTargets.scope.setting": "Definido em “Regras de agentes › Connector Catalogue › Toolkit Target Scope”.",
+  "pages.admin.toolkitTargets.show": "Mostrar relatório"
 }

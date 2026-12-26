@@ -11370,5 +11370,6 @@
   "pages.admin.toolkitTargets.scope.required": "فهرست الزامی است",
   "pages.admin.toolkitTargets.tableLabel": "جعبه‌ابزارهای بدون فهرست هدف‌های مجاز",
   "pages.admin.toolkitTargets.title": "هدف‌های مجاز",
-  "pages.admin.toolkitTargets.scope.setting": "در «قوانین عامل › Connector Catalogue › Toolkit Target Scope» تنظیم می‌شود."
+  "pages.admin.toolkitTargets.scope.setting": "در «قوانین عامل › Connector Catalogue › Toolkit Target Scope» تنظیم می‌شود.",
+  "pages.admin.toolkitTargets.show": "نمایش گزارش"
 }

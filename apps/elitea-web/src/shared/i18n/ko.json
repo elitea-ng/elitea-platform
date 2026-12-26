@@ -11370,5 +11370,6 @@
   "pages.admin.toolkitTargets.scope.required": "목록은 필수",
   "pages.admin.toolkitTargets.tableLabel": "허용된 대상 목록이 없는 툴킷",
   "pages.admin.toolkitTargets.title": "허용된 대상",
-  "pages.admin.toolkitTargets.scope.setting": "'에이전트 규칙 › Connector Catalogue › Toolkit Target Scope'에서 설정합니다."
+  "pages.admin.toolkitTargets.scope.setting": "'에이전트 규칙 › Connector Catalogue › Toolkit Target Scope'에서 설정합니다.",
+  "pages.admin.toolkitTargets.show": "보고서 표시"
 }

@@ -11370,5 +11370,6 @@
   "pages.admin.toolkitTargets.scope.required": "فہرست لازمی ہے",
   "pages.admin.toolkitTargets.tableLabel": "اجازت یافتہ اہداف کی فہرست کے بغیر ٹول کٹس",
   "pages.admin.toolkitTargets.title": "اجازت یافتہ اہداف",
-  "pages.admin.toolkitTargets.scope.setting": "«ایجنٹ کے اصول › Connector Catalogue › Toolkit Target Scope» میں سیٹ ہوتا ہے۔"
+  "pages.admin.toolkitTargets.scope.setting": "«ایجنٹ کے اصول › Connector Catalogue › Toolkit Target Scope» میں سیٹ ہوتا ہے۔",
+  "pages.admin.toolkitTargets.show": "رپورٹ دکھائیں"
 }
