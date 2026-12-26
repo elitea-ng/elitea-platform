@@ -1,0 +1,383 @@
+//! Extraction of every chunk, once, with what it costs.
+//!
+//! The extraction is `elitea_graph_extract::chunk::extract`: its prompt, its
+//! reading of the answer, its repairs. This file only supplies the model as
+//! closures: a call goes through the cache of [`super::chat::Chat`], and the
+//! tokens, calls and time of every answer are added up. A chunk that gives
+//! nothing is recorded with its reason and read again the next time.
+//!
+//! A first answer is asked at temperature 0; when it is empty or not JSON the
+//! chunk is asked again at 0.3 under another cache step, so the retry is a
+//! new answer and not the cached one.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::time::Instant;
+
+use elitea_graph_extract::ask::{Model, Unanswered};
+use elitea_graph_extract::chunk::{Passage, extract};
+use elitea_graph_extract::prompts::PROMPT_VERSION;
+use elitea_graph_extract::record::Extraction;
+use serde::Serialize;
+use serde_json::Value;
+use tokio::task::JoinSet;
+
+use super::Res;
+use super::chat::{CallError, Chat, Params, Reply};
+use super::corpus::ChunkRec;
+use super::progress::Progress;
+use super::settings::Settings;
+
+/// Added up over every answer of the extraction.
+#[derive(Default)]
+struct Counters {
+    calls: AtomicU64,
+    retry_calls: AtomicU64,
+    prompt_tokens: AtomicU64,
+    completion_tokens: AtomicU64,
+    reasoning_tokens: AtomicU64,
+    micros: AtomicU64,
+    not_strict_json: AtomicU64,
+    empty_text: AtomicU64,
+}
+
+impl Counters {
+    fn add(&self, reply: &Reply, attempt: u32) {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        if attempt > 1 {
+            self.retry_calls.fetch_add(1, Ordering::Relaxed);
+        }
+        self.prompt_tokens
+            .fetch_add(reply.prompt_tokens, Ordering::Relaxed);
+        self.completion_tokens
+            .fetch_add(reply.completion_tokens, Ordering::Relaxed);
+        self.reasoning_tokens
+            .fetch_add(reply.reasoning_tokens, Ordering::Relaxed);
+        let micros = reply.seconds * 1_000_000.0;
+        self.micros.fetch_add(
+            format!("{micros:.0}").parse::<u64>().unwrap_or(0),
+            Ordering::Relaxed,
+        );
+        if reply.text.trim().is_empty() {
+            self.empty_text.fetch_add(1, Ordering::Relaxed);
+        } else if serde_json::from_str::<Value>(reply.text.trim()).is_err() {
+            self.not_strict_json.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// A chunk that gave nothing.
+#[derive(Clone, Debug, Serialize)]
+pub struct Failure {
+    /// The chunk.
+    pub chunk: String,
+    /// `transient` (a later run may read it) or `persistent`.
+    pub kind: String,
+    /// Why.
+    pub message: String,
+}
+
+/// What the extraction cost, for the report.
+#[derive(Clone, Debug, Serialize)]
+pub struct Report {
+    /// The version of the extraction prompts.
+    pub prompt_version: String,
+    /// The model.
+    pub model: String,
+    /// The reasoning effort.
+    pub effort: String,
+    /// Chunks read.
+    pub chunks: usize,
+    /// Chunks that gave nothing.
+    pub failed_chunks: usize,
+    /// Of those, a later run may read them.
+    pub transient_failures: usize,
+    /// Chunks whose extraction holds no entity.
+    pub chunks_without_entities: usize,
+    /// Answers of the model that the cost adds up (a chunk may take several).
+    pub model_calls: u64,
+    /// Of those, the answers asked again.
+    pub retry_calls: u64,
+    /// Answers that were not valid JSON as written (the crate repaired them).
+    pub answers_repaired_or_unreadable: u64,
+    /// Answers without text.
+    pub empty_answers: u64,
+    /// Tokens of the prompts.
+    pub prompt_tokens: u64,
+    /// Tokens written, reasoning included.
+    pub completion_tokens: u64,
+    /// Of those, tokens of reasoning.
+    pub reasoning_tokens: u64,
+    /// The sum of the seconds of every request (the time of the model, not the wall time).
+    pub model_seconds: f64,
+    /// Seconds this run took (little when the cache answered).
+    pub wall_seconds: f64,
+    /// Entities, relations and claims written down.
+    pub entities: usize,
+    /// Relations written down.
+    pub relations: usize,
+    /// Claims written down.
+    pub claims: usize,
+    /// Cost per 1,000 chunks.
+    pub per_1000_chunks: PerThousand,
+}
+
+/// The cost of 1,000 chunks.
+#[derive(Clone, Debug, Serialize)]
+pub struct PerThousand {
+    /// Model calls.
+    pub model_calls: f64,
+    /// Tokens of the prompts.
+    pub prompt_tokens: f64,
+    /// Tokens written.
+    pub completion_tokens: f64,
+    /// Hours of the model's time, one request at a time.
+    pub model_hours_serial: f64,
+}
+
+enum Outcome {
+    Read(Extraction),
+    Failed(Failure),
+}
+
+/// Reads every chunk. The result has one extraction for each chunk, in order
+/// (empty for a chunk that failed).
+///
+/// # Errors
+/// A message when a task cannot be joined.
+pub async fn extract_all(
+    chat: &Chat,
+    settings: &Settings,
+    chunks: &[ChunkRec],
+    progress: &Arc<Progress>,
+) -> Res<(Vec<Extraction>, Vec<Failure>, Report)> {
+    let started = Instant::now();
+    let counters = Arc::new(Counters::default());
+    let settings = Arc::new(settings.clone());
+    progress.phase("extract", u64::try_from(chunks.len()).unwrap_or(0));
+    let mut results: Vec<Option<Outcome>> = (0..chunks.len()).map(|_| None).collect();
+    let mut jobs: JoinSet<(usize, Outcome)> = JoinSet::new();
+    let limit = settings.chat_parallel * 2;
+    for (index, chunk) in chunks.iter().enumerate() {
+        if jobs.len() >= limit {
+            collect_one(&mut jobs, &mut results, progress, &counters).await?;
+        }
+        let (chat, settings, counters, chunk) = (
+            chat.clone(),
+            Arc::clone(&settings),
+            Arc::clone(&counters),
+            chunk.clone(),
+        );
+        jobs.spawn(async move { (index, read_chunk(chat, settings, counters, chunk).await) });
+    }
+    while !jobs.is_empty() {
+        collect_one(&mut jobs, &mut results, progress, &counters).await?;
+    }
+    progress.flush();
+    let mut extractions = Vec::with_capacity(chunks.len());
+    let mut failures = Vec::new();
+    for outcome in results {
+        match outcome {
+            Some(Outcome::Read(extraction)) => extractions.push(extraction),
+            Some(Outcome::Failed(failure)) => {
+                failures.push(failure);
+                extractions.push(Extraction::default());
+            }
+            None => return Err("a chunk was never read".to_owned()),
+        }
+    }
+    let report = report(
+        chat,
+        &settings,
+        &counters,
+        &extractions,
+        &failures,
+        started.elapsed().as_secs_f64(),
+    );
+    Ok((extractions, failures, report))
+}
+
+async fn collect_one(
+    jobs: &mut JoinSet<(usize, Outcome)>,
+    results: &mut [Option<Outcome>],
+    progress: &Arc<Progress>,
+    counters: &Counters,
+) -> Res<()> {
+    if let Some(done) = jobs.join_next().await {
+        let (index, outcome) = done.map_err(|e| e.to_string())?;
+        let ok = matches!(outcome, Outcome::Read(_));
+        if let Some(slot) = results.get_mut(index) {
+            *slot = Some(outcome);
+        }
+        progress.tick(ok, 0, 0);
+        progress.note(&format!(
+            "completion tokens so far {}",
+            counters.completion_tokens.load(Ordering::Relaxed)
+        ));
+    }
+    Ok(())
+}
+
+async fn read_chunk(
+    chat: Chat,
+    settings: Arc<Settings>,
+    counters: Arc<Counters>,
+    chunk: ChunkRec,
+) -> Outcome {
+    let attempt = Arc::new(AtomicU32::new(0));
+    let base = Params {
+        effort: settings.extract_effort.clone(),
+        max_tokens: settings.extract_max_tokens,
+        temperature: 0.0,
+    };
+    let ask = {
+        let (chat, counters, attempt, base) = (
+            chat.clone(),
+            Arc::clone(&counters),
+            Arc::clone(&attempt),
+            base,
+        );
+        move |prompt: String| {
+            let (chat, counters, attempt, base) = (
+                chat.clone(),
+                Arc::clone(&counters),
+                Arc::clone(&attempt),
+                base.clone(),
+            );
+            async move {
+                let n = attempt.fetch_add(1, Ordering::Relaxed) + 1;
+                let (step, params) = if n == 1 {
+                    ("extract".to_owned(), base)
+                } else {
+                    (
+                        format!("extract-r{n}"),
+                        Params {
+                            temperature: 0.3,
+                            ..base
+                        },
+                    )
+                };
+                let reply = chat.complete(&step, &prompt, &params).await?;
+                counters.add(&reply, n);
+                if reply.text.trim().is_empty() {
+                    return Err(CallError::Persistent(format!(
+                        "the model wrote no text (finish: {})",
+                        reply.finish
+                    )));
+                }
+                Ok(reply.text)
+            }
+        }
+    };
+    let model = Model {
+        ask,
+        classify: |error: CallError| match error {
+            CallError::Transient(message) => Unanswered::Transient(message),
+            CallError::Persistent(message) => Unanswered::Persistent(message),
+        },
+        pause: |_attempt: u32| async { Ok::<(), CallError>(()) },
+    };
+    let passage = Passage {
+        document: &chunk.document,
+        chunk: &chunk.id,
+        title: &chunk.title,
+        text: &chunk.text,
+    };
+    match extract(&model, &passage, &[], settings.extract_attempts).await {
+        Ok(extraction) => Outcome::Read(extraction),
+        Err(unanswered) => {
+            let (kind, message) = match unanswered {
+                Unanswered::Transient(m) => ("transient", m),
+                Unanswered::Persistent(m) => ("persistent", m),
+                Unanswered::Ended(error) => ("persistent", format!("{error:?}")),
+            };
+            Outcome::Failed(Failure {
+                chunk: chunk.id.clone(),
+                kind: kind.to_owned(),
+                message,
+            })
+        }
+    }
+}
+
+fn report(
+    chat: &Chat,
+    settings: &Settings,
+    counters: &Counters,
+    extractions: &[Extraction],
+    failures: &[Failure],
+    wall_seconds: f64,
+) -> Report {
+    let get = |c: &AtomicU64| c.load(Ordering::Relaxed);
+    let chunks = extractions.len();
+    let per = |value: f64| {
+        if chunks == 0 {
+            0.0
+        } else {
+            value / f64::from(u32::try_from(chunks).unwrap_or(u32::MAX)) * 1000.0
+        }
+    };
+    let as_f64 = |n: u64| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
+    let model_seconds = as_f64(get(&counters.micros) / 1000) / 1000.0;
+    Report {
+        prompt_version: PROMPT_VERSION.to_owned(),
+        model: chat.model().to_owned(),
+        effort: settings.extract_effort.clone(),
+        chunks,
+        failed_chunks: failures.len(),
+        transient_failures: failures.iter().filter(|f| f.kind == "transient").count(),
+        chunks_without_entities: extractions.iter().filter(|e| e.entities.is_empty()).count(),
+        model_calls: get(&counters.calls),
+        retry_calls: get(&counters.retry_calls),
+        answers_repaired_or_unreadable: get(&counters.not_strict_json),
+        empty_answers: get(&counters.empty_text),
+        prompt_tokens: get(&counters.prompt_tokens),
+        completion_tokens: get(&counters.completion_tokens),
+        reasoning_tokens: get(&counters.reasoning_tokens),
+        model_seconds,
+        wall_seconds,
+        entities: extractions.iter().map(|e| e.entities.len()).sum(),
+        relations: extractions.iter().map(|e| e.relations.len()).sum(),
+        claims: extractions.iter().map(|e| e.claims.len()).sum(),
+        per_1000_chunks: PerThousand {
+            model_calls: per(as_f64(get(&counters.calls))),
+            prompt_tokens: per(as_f64(get(&counters.prompt_tokens))),
+            completion_tokens: per(as_f64(get(&counters.completion_tokens))),
+            model_hours_serial: per(model_seconds) / 3600.0,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(text: &str, seconds: f64) -> Reply {
+        Reply {
+            text: text.to_owned(),
+            finish: "stop".to_owned(),
+            prompt_tokens: 100,
+            completion_tokens: 50,
+            reasoning_tokens: 10,
+            seconds,
+            http_attempts: 1,
+        }
+    }
+
+    #[test]
+    fn the_counters_add_up_tokens_calls_and_unreadable_answers() {
+        let counters = Counters::default();
+        counters.add(&reply("{\"entities\": []}", 2.0), 1);
+        counters.add(&reply("```json\n{}\n```", 1.5), 2);
+        counters.add(&reply("", 0.5), 3);
+        let get = |c: &AtomicU64| c.load(Ordering::Relaxed);
+        assert_eq!(get(&counters.calls), 3);
+        assert_eq!(get(&counters.retry_calls), 2);
+        assert_eq!(get(&counters.prompt_tokens), 300);
+        assert_eq!(get(&counters.completion_tokens), 150);
+        assert_eq!(get(&counters.reasoning_tokens), 30);
+        assert_eq!(get(&counters.not_strict_json), 1);
+        assert_eq!(get(&counters.empty_text), 1);
+        assert_eq!(get(&counters.micros), 4_000_000);
+    }
+}

@@ -12,6 +12,7 @@
 //! * [`filter`]: the scope and visibility filters;
 //! * [`points`]: records to Qdrant points;
 //! * [`store`]: create, load, drop, and the three reads;
+//! * [`quality`]: the runner of the quality test (Q0.5);
 //! * [`rank`]: the pure ranking and fusion;
 //! * [`search`]: the variants A, B, C and D;
 //! * [`synth`]: the seeded generator of a synthetic graph;
@@ -24,6 +25,7 @@ pub mod layout;
 pub mod measure;
 pub mod model;
 pub mod points;
+pub mod quality;
 pub mod rank;
 pub mod search;
 pub mod store;

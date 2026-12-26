@@ -2680,10 +2680,16 @@ dependencies = [
 name = "elitea-graph-search-test"
 version = "0.1.0"
 dependencies = [
+ "elitea-doc-chunk",
+ "elitea-graph-extract",
  "futures-util",
  "qdrant-client",
+ "reqwest 0.12.28",
+ "serde",
  "serde_json",
+ "sha2 0.11.3",
  "thiserror 2.0.21",
+ "tiktoken-rs",
  "tokio",
  "uuid",
 ]
