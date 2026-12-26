@@ -106,8 +106,8 @@ export function SidebarFooterBar({ collapsed, onToggleAssistant }: SidebarFooter
 /** The account row: a rule above it, the rail's inline padding. */
 const accountSx = (collapsed: boolean) => (theme: Theme) => ({
   flexShrink: 0,
-  paddingBlock: '0.25rem',
-  paddingInline: collapsed ? '0.25rem' : '0.5rem',
+  paddingBlock: 0.5,
+  paddingInline: collapsed ? 0.5 : 1,
   borderTop: `0.0625rem solid ${theme.vars.palette.border.sidebarDivider}`,
 });
 
@@ -134,7 +134,7 @@ const footerBlockSx = (theme: Theme) => ({
 });
 
 /**
- * `styles.assistantBlock`. The label's `margin-left: 1.5rem` is not
+ * `styles.assistantBlock`. The label's left margin (3 steps) is not
  * decorative: `widgets/support-assistant` mounts its floating launcher
  * `bottom-left`, i.e. directly over this block's left end, and the offset is
  * what stops the word "Support Bot" from running under that avatar.
@@ -159,7 +159,7 @@ const assistantBlockSx = (collapsed: boolean) => (theme: Theme) => ({
  */
 const assistantLabelSx = (theme: Theme) => ({
   color: theme.vars.palette.text.metrics,
-  marginLeft: '1.5rem',
+  marginLeft: 3,
 });
 
 /** `ResourcesButton.jsx`'s non-`fullWidth` `styles.container`. */

@@ -34,9 +34,11 @@ export function SidebarNavItem({ label, icon, to, selected, showLabel }: Sidebar
         to={to}
         selected={selected}
         sx={(theme: Theme) => ({
-          padding: '0.5rem',
+          padding: 1,
           borderRadius: theme.vars.shape.radiusMd,
           height: '2rem',
+          // Only the icon: a square in each density, because the padding follows the density and the height does not.
+          width: showLabel ? undefined : '2rem',
           // See the same pair on `pages/admin/AdminNav.tsx`'s AdminNavLink.
           // MUI's ListItemButton root sets `flex-grow: 1` for use as a row in a
           // List; these items sit in a COLUMN (`SidebarBody.tsx:142`, `flex: 1`),
@@ -52,16 +54,16 @@ export function SidebarNavItem({ label, icon, to, selected, showLabel }: Sidebar
           '&.Mui-selected:hover': { background: theme.vars.palette.background.button.drawerMenu.hover },
           // `SidebarMenuItem.jsx`'s `styles.button` paints BOTH the glyph and
           // the label from the selected flag (`icon.fill.secondary`/
-          // `text.secondary` when current, `text.metrics` otherwise). The port
+          // `role.text` when current, `text.metrics` otherwise). The port
           // set neither, so every row — current one included — inherited the
           // same body colour and the rail showed no selected row at all.
           '& path': { fill: selected ? theme.vars.palette.icon.fill.secondary : theme.vars.palette.text.metrics },
-          '& span': { color: selected ? theme.vars.palette.text.secondary : theme.vars.palette.text.metrics },
+          '& span': { color: selected ? theme.vars.palette.role.text : theme.vars.palette.text.metrics },
         })}
       >
         <ListItemIcon
           sx={{
-            marginRight: showLabel ? '0.5rem' : 0,
+            marginRight: showLabel ? 1 : 0,
             minWidth: '1rem',
             width: '1rem',
             height: '1rem',

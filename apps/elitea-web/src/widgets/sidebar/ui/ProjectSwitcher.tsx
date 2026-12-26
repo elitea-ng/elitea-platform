@@ -122,8 +122,9 @@ export function ProjectSwitcher({ projects, selectedProjectId, onSelect, collaps
               display: 'flex',
               alignItems: 'center',
               justifyContent: collapsed ? 'center' : 'flex-start',
-              gap: '0.5rem',
-              padding: '0.5rem 1rem',
+              gap: 1,
+              py: 1,
+              px: 2,
               cursor: 'pointer',
               // #6638: 52px, the height of the section headers on the pages
               // beside the rail (Artifacts, Toolkits, MCP, Evaluation), so the
@@ -212,8 +213,9 @@ export function ProjectSwitcher({ projects, selectedProjectId, onSelect, collaps
             sx={(theme: Theme) => ({
               background: theme.vars.palette.background.secondary,
               borderRadius: theme.vars.shape.radiusMd,
-              border: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-              padding: '0.5rem 0',
+              border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+              py: 1,
+              px: 0,
               // Match the rail, do not exceed it.
               //
               // This was minWidth: '14rem' — 224px against a 208px rail, so
@@ -246,8 +248,9 @@ export function ProjectSwitcher({ projects, selectedProjectId, onSelect, collaps
               component="hr"
               sx={(theme: Theme) => ({
                 border: 'none',
-                borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
-                margin: '0.25rem 0',
+                borderTop: `0.0625rem solid ${theme.vars.palette.role.border}`,
+                my: 0.5,
+                mx: 0,
               })}
             />
             <Box
@@ -261,14 +264,14 @@ export function ProjectSwitcher({ projects, selectedProjectId, onSelect, collaps
               sx={(theme: Theme) => ({
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem',
+                gap: 1,
                 width: '100%',
                 padding: theme.spacing(1, 2),
                 cursor: 'pointer',
                 border: 'none',
                 background: 'transparent',
                 textAlign: 'left',
-                color: theme.vars.palette.text.link,
+                color: theme.vars.palette.role.signal,
                 '&:hover': { backgroundColor: theme.vars.palette.action.hover },
               })}
             >

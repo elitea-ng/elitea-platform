@@ -7,11 +7,14 @@ import type { Project } from '@/entities/project';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { resetConfigForTests } from '@/shared/config/get-config';
 import { PERMISSION_GROUPS, PERMISSIONS } from '@/shared/lib/permissions';
+import { remToPx, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 import { installWebStorageShim } from '@/test/webstorage';
 
 import { useSidebarCollapsedStore } from '../model/sidebarCollapsed.store';
 import { Sidebar } from '../ui/Sidebar';
+import { SidebarNavItem } from '../ui/SidebarNavItem';
 import { renderAtPath } from './testRouter';
 
 installWebStorageShim();
@@ -198,5 +201,34 @@ describe('Sidebar', () => {
     );
     expect(screen.queryByText('Skills')).not.toBeInTheDocument();
     expect(screen.getByText('Toolkits & Indexes')).toBeInTheDocument();
+  });
+
+  it('keeps one step between the edge of the rail and its rows', async () => {
+    await renderSidebar();
+    expect(rulesOf(screen.getByRole('navigation', { name: 'Places' }))).toContain(`padding-inline: ${spacingStep(1)};`);
+  });
+
+  it('collapsed: spaces the icons on the spacing scale and paints the current place in the text role', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const current = container.querySelector('a[href="/agents"]') as HTMLElement;
+    expect(rulesOf(current)).toContain(`padding: ${spacingStep(1)};`);
+    expect(rulesOf(current)).toMatch(/ span \{[^}]*color: var\(--el-palette-role-text\)/);
+
+    const column = current.parentElement as HTMLElement;
+    expect(getComputedStyle(column).gap).toBe(spacingStep(1));
+    expect(rulesOf(column)).toContain(`padding-block: ${spacingStep(1)}; padding-inline: ${spacingStep(2)};`);
+  });
+
+  it('collapsed: an icon is a square of one size, whatever its padding', async () => {
+    window.localStorage.setItem('el.sidebar.collapsed', '1');
+    const { container } = await renderSidebar();
+    const icon = getComputedStyle(container.querySelector('a[href="/agents"]') as HTMLElement);
+    expect([icon.width, icon.height, icon.boxSizing]).toEqual([remToPx('2rem'), remToPx('2rem'), 'border-box']);
+  });
+
+  it('a place with its label keeps one step between the icon and the word', async () => {
+    await renderAtPath('/agents', <SidebarNavItem label="Agents" icon={<svg data-testid="glyph" />} to="/agents" selected showLabel />);
+    expect(getComputedStyle(screen.getByTestId('glyph').parentElement as HTMLElement).marginRight).toBe(spacingStep(1));
   });
 });

@@ -9,6 +9,8 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import { server } from '../../../test/setup';
 import { renderAtPath } from './testRouter';
@@ -48,6 +50,14 @@ describe('SidebarAccount — the account menu at the rail\'s foot', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'Credentials' })).not.toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: 'Catalog' })).not.toBeInTheDocument();
   });
+
+  it('spaces the row on the spacing scale, closer to the edge in the collapsed rail', async () => {
+    for (const [collapsed, inline] of [[false, 1], [true, 0.5]] as const) {
+      const { container, unmount } = await renderAtPath('/chat', <SidebarAccount collapsed={collapsed} />);
+      expect(rulesOf(container.firstElementChild as HTMLElement)).toContain(`padding-block: ${spacingStep(0.5)}; padding-inline: ${spacingStep(inline)};`);
+      unmount();
+    }
+  });
 });
 
 /**
@@ -69,6 +79,11 @@ describe('SidebarFooterBar — the support assistant bar', () => {
     // The "?" is an icon button here, not the full-width labelled row.
     expect(screen.queryByText('Help Center')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Help Center')).toHaveAttribute('href', '/help-center');
+  });
+
+  it('keeps the label clear of the floating launcher by three steps', async () => {
+    await renderAtPath('/chat', <SidebarFooterBar collapsed={false} onToggleAssistant={() => undefined} />);
+    expect(getComputedStyle(screen.getByText('Support Bot')).marginLeft).toBe(spacingStep(3));
   });
 
   it('invokes the assistant handle when the Support Bot area is clicked', async () => {
