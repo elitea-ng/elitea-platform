@@ -56,7 +56,7 @@ Under **Next run**, the schedule card says what its last fire did. "The last run
 | The last run finished. | The run ended with an answer. |
 | The last run was stopped. | A person stopped the run. |
 | The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |
-| The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting). | The webhook already has as many waiting runs as its limit, so this run ended as failed without waiting. Answer or cancel the waiting runs. |
+| The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting). | The webhook already has as many waiting runs as its limit, so this run ended as failed without waiting. Answer the waiting runs. |
 | The last run failed (code). | The run ended with an error; the code names it. |
 
 **Open the run** opens the run's chat, "Schedule: *pipeline name*" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
@@ -266,8 +266,9 @@ With the permission an administrator can:
 - pause another member's webhook;
 - set the limits of a webhook, also above the platform default and up to the ceiling;
 - change the owner of a webhook, and resume a suspended webhook;
-- cancel a request to change an owner;
-- cancel a run that waits for an approval. An administrator cannot answer it: only the owner of the webhook answers a waiting run.
+- cancel a request to change an owner.
+
+An administrator cannot answer a run that waits for an approval, and cannot cancel it. Only the owner of the webhook answers it, and approves or rejects the step in the chat of the run.
 
 An administrator cannot change the name, the filters or the secret of a webhook that is not theirs, and cannot revoke it. The owner of a webhook has no right to give it to another member.
 

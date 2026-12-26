@@ -23,7 +23,9 @@ A run that starts from a webhook can stop at a step that needs an approval. When
 
 Only the owner of the webhook can answer the run, because the run is a chat that belongs to the owner. The owner gets the link. An administrator who is not the owner sees the run on the card, with the words "Only the owner of the webhook can answer", and no link.
 
-An administrator never answers the run in place of the owner. An administrator can cancel the waiting run, or [change the owner](/how-tos/credentials-toolkits/webhooks-and-triggers#change-the-owner) of the webhook so that the next runs wait for someone who is there. A run that waits too long ends with `approval_timed_out`, and a run that would wait over the limit of its webhook ends with `too_many_waiting`.
+An administrator never answers the run in place of the owner, and cannot cancel it. The administrator sees it on the card, and nothing more. Only the owner approves or rejects the step. If nobody answers by the time limit, the run ends with `approval_timed_out`. A run that would wait over the limit of its webhook ends with `too_many_waiting`.
+
+[Changing the owner](/how-tos/credentials-toolkits/webhooks-and-triggers#change-the-owner) counts for later runs only. A run that already waits stays a chat of the former owner: the new owner sees it on the card and cannot answer it, so it ends at the time limit.
 
 ## For a project administrator
 
