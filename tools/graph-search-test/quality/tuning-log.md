@@ -32,3 +32,23 @@ Not tried: chunk size (the product's), context budget, answer length (fixed by t
 | multi, benchmark | 4 | 75.0 | 87.5 | 62.5 | 75.0 |
 | simple | 42 | 91.7 | 92.9 | 81.0 | 79.8 |
 
+
+## Second round (after the review: chunk recall, E, F, and a defect found)
+
+Chunk-level recall (see README) showed that C and D lost the supporting chunk of 9 of 42 simple questions (21%) although the document was returned (document recall 100%). The share matched the 166 of 775 chunks (21%) that extraction had read as having no entity. Cause: in about one answer in five the model wrote its result inside a copy of the schema (`{"type": "object", "required": [...], "properties": {"entities": [...], ...}}`); the extractor reads the top level only, so those chunks had no entities, no relations, and could not be reached by graph search. A and B do not use extraction, E uses A's chunks as well. This is a defect of the harness's reading of the model's answer, the same for all variants: the harness now reads what is inside `properties` (counted as `schema_echoes` in the extraction report; the cached answers are unchanged, so nothing was asked again). Chunks without entities: 166 to 33 of 775. The tuning runs above (tune-1 to tune-5) and the answer-level run `tune-2-ans` were made with the defective graph and say nothing about C and D; they are kept as they are, and the retrieval runs are repeated below.
+
+Retrieval-only, repaired graph, same 64 tuning questions (E added; chunk recall is the share of supporting quotes a chunk of the prompt holds; all 44 and 42 supports of multi and simple questions could be judged):
+
+| run | settings changed | document recall in prompt, multi, A / B / C / D (/ E / F) | document recall, simple | chunk recall in prompt, multi | chunk recall, simple | correct, multi | correct, simple |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tune-1 | defaults | 93.2 / 90.9 / 93.2 / 93.2 / 93.2 | 100.0 / 100.0 / 100.0 / 100.0 / 100.0 | 81.8 / 84.1 / 72.7 / 77.3 / 79.5 | 97.6 / 97.6 / 90.5 / 90.5 / 97.6 | - | - |
+| tune-2 | query_instruction=false | 97.7 / 90.9 / 100.0 / 100.0 / 93.2 | 100.0 / 100.0 / 100.0 / 100.0 / 100.0 | 90.9 / 86.4 / 81.8 / 84.1 / 88.6 | 100.0 / 100.0 / 92.9 / 95.2 / 100.0 | - | - |
+| tune-6 | query_instruction=false, merge_hops=2 | 97.7 / 90.9 / 100.0 / 100.0 / 93.2 | 100.0 / 100.0 / 100.0 / 100.0 / 100.0 | 90.9 / 86.4 / 81.8 / 84.1 / 88.6 | 100.0 / 100.0 / 92.9 / 95.2 / 100.0 | - | - |
+| tune-7 | query_instruction=false, seed_limit=20, top_facts=40 | 97.7 / 90.9 / 100.0 / 100.0 / 97.7 | 100.0 / 100.0 / 100.0 / 100.0 / 100.0 | 90.9 / 86.4 / 84.1 / 84.1 / 90.9 | 100.0 / 100.0 / 92.9 / 95.2 / 100.0 | - | - |
+
+(`e2-t1` is tune-1, `e2-t6` is tune-6, `e2-t7` is tune-7; the row named tune-2 is `e2-ret`.)
+
+- tune-1 against tune-2 again: the query instruction costs recall for every variant (chunk recall, simple, C 90.5 against 92.9). Off stays.
+- tune-6 (variant E merges A with the two-hop graph instead of one hop): identical numbers. One hop stays (the product's default).
+- tune-7 (20 seeds, 40 facts): C chunk recall +2.3 on multi-document questions (one question), E +2.3; nothing on simple questions. Not adopted: a single question, and it adds work to the graph search.
+- Answer-level runs, F and the three repeats: not yet made; they need the chat model, which the extraction of `core` holds at 8 requests.
