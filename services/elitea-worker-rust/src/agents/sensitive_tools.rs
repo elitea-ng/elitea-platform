@@ -1310,7 +1310,7 @@ mod tests {
         .expect("catalog");
         (
             catalog,
-            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).as_webhook(),
+            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).into_webhook(),
         )
     }
 

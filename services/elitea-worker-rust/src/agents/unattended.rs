@@ -119,7 +119,7 @@ impl UnattendedGrant {
 
     /// A grant for tests that is the grant of an inbound webhook.
     #[cfg(test)]
-    pub(crate) fn as_webhook(mut self) -> Self {
+    pub(crate) fn into_webhook(mut self) -> Self {
         self.webhook = true;
         self
     }

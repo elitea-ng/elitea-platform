@@ -57,7 +57,7 @@ pub(crate) struct ListError;
 
 /// The target a call acts on, for the record of a use of a webhook grant
 /// (ADR-0069 decision 14.2a). It is the target the guard of the same toolkit
-/// resolves ([`TargetScope::resolve`]): the argument, else the default. A call
+/// resolves (`TargetScope::resolve`): the argument, else the default. A call
 /// the guard would refuse, a tool with no target and a toolkit of a family
 /// with no targets all answer `None`; the guard still refuses at the call, so
 /// the answer is a record and never a permission.

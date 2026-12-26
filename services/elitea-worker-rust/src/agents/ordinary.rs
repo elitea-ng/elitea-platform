@@ -1569,7 +1569,7 @@ impl OrdinaryNativeAgentAssembler {
                 super::webhook_grant_gate::PlatformGrantChecker::new(
                     Arc::clone(&self.platform),
                     Arc::clone(runtime_context),
-                    call_targets(&tool_snapshot),
+                    call_targets(tool_snapshot),
                 ),
             ))
         } else {
