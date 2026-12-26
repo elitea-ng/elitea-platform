@@ -253,16 +253,18 @@ func TestAGrantIsRefusedWithATypedReasonForEachRule(t *testing.T) {
 func TestAGrantNeedsTheSwitchesAndTheOwner(t *testing.T) {
 	h := newWebhookHarness(t)
 	agent := h.seedGrantAgent(t)
-	// Fresh install: nothing allows a grant.
+	// Fresh install: the platform allows grants, the project has not turned
+	// them on, so none can be made.
 	response := h.do(t, http.MethodPost, grantPath(agent.hook.id), goodGrantBody, nil)
+	if response.Code != http.StatusConflict || decode(t, response)["code"] != "webhook_grant_project_off" {
+		t.Fatalf("with the project off: %d %s", response.Code, response.Body.String())
+	}
+	h.setWebhookGrantsPlatform(t, platformconfig.WebhookGrantsForbidden)
+	response = h.do(t, http.MethodPost, grantPath(agent.hook.id), goodGrantBody, nil)
 	if response.Code != http.StatusConflict || decode(t, response)["code"] != "webhook_grant_forbidden" {
 		t.Fatalf("with the platform forbidding: %d %s", response.Code, response.Body.String())
 	}
 	h.setWebhookGrantsPlatform(t, platformconfig.WebhookGrantsAllowed)
-	response = h.do(t, http.MethodPost, grantPath(agent.hook.id), goodGrantBody, nil)
-	if response.Code != http.StatusConflict || decode(t, response)["code"] != "webhook_grant_project_off" {
-		t.Fatalf("with the project off: %d %s", response.Code, response.Body.String())
-	}
 	h.allowGrants(t)
 	h.makeGrant(t, agent.hook.id, goodGrantBody)
 	response = h.do(t, http.MethodPost, grantPath(agent.hook.id), goodGrantBody, nil)
