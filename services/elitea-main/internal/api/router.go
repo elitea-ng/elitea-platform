@@ -2419,12 +2419,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// /api/v2 subrouter rather than a child of it, which is what keeps the URL
 	// an external system was given stable.
 	if cfg.PipelineTriggers != nil {
-		r.Post(v2pipelinetriggers.InboundPath, cfg.PipelineTriggers.Trigger)
-		// The same handler at the provider-suffixed URL a preset mints
-		// (#970). Registered rather than matched with a wildcard so that only
-		// the suffixes this service hands out resolve here; see
-		// InboundProviderPath for why the segment decides nothing.
-		r.Post(v2pipelinetriggers.InboundProviderPath, cfg.PipelineTriggers.Trigger)
+		// The ADDRESS OF A LEGACY TRIGGER ended with the GUID switch
+		// (ADR-0069, issue 4561). Every shape of it, with any method, gets
+		// the one refusal of the hooks route and nothing else: no lookup, no
+		// hint, no redirect, and never the web app.
+		r.HandleFunc(v2pipelinetriggers.OldAddressRoot, cfg.PipelineTriggers.OldAddress)
+		r.HandleFunc(v2pipelinetriggers.OldAddressPath, cfg.PipelineTriggers.OldAddress)
 		// The inbound WEBHOOK (ADR-0069): the same mount and the same rule,
 		// but the address is the id of the webhook alone. It names no project;
 		// the directory says which one (webhook_inbound.go). The provider

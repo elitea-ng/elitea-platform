@@ -10,3 +10,5 @@ An administrator sets **Webhook Grants** in the approvals section of the agent p
 A grant has three limits: runs per hour, uses of the named tools per day, and spend per day. Each use is a row in the approval ledger. The owner or a project administrator can withdraw a grant, and the runs that started under it are stopped. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#run-without-asking).
 
 The worker checks the grant with the platform at every granted call, so a call that starts after the grant has ended, or at a limit of the day, asks a person. The payload of a webhook counts as an untrusted read from the first call of every run it starts.
+
+The address of an old pipeline trigger (`/api/v2/pipeline_trigger/...`) now answers the single refusal of an unknown webhook for every call, and the vault secrets of the old triggers are deleted. Move each sender to the address of a webhook first.
