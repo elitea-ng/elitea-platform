@@ -64,6 +64,24 @@ Each state change of a request (created, submitted, withdrawn, approved, rejecte
 - Decide who holds `connector.approve`, and keep requesters and approvers apart.
 
 
+### Require a list of allowed targets
+
+A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed targets (see the toolkit pages). The setting **Agent rules › Connector Catalogue › Toolkit Target Scope** says whether the list is required when a toolkit is saved.
+
+- `open` (the default) saves a toolkit with or without a list. A new install and an upgrade start here.
+- `required` refuses to save a toolkit of these types that can write unless its list is not empty. The answer is `400` with the code `toolkit.allowed_targets_required`, on the field **Allowed Targets**. A toolkit that can only read is not judged.
+- The governed credential profile always uses `required`, whatever the setting says. The page shows the saved value.
+
+The rule applies to every way a toolkit is saved: the toolkit form and its API, the agent that builds toolkits, a copy of a toolkit, an import or a copy of an agent with its toolkits, and the apply of an agent file. A toolkit that is already saved without a list keeps running. Only the next save is refused: a change of its settings or its type, not a rename. A toolkit that an import reuses is not written, so it is not judged. A type counts as one that can write when at least one of its tools has a category other than `read`; the categories are the ones of the [approval policy](/admin/enterprise-controls/runtime-safety).
+
+Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again:
+
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main toolkit-targets-report
+```
+
+The command only reads. It prints JSON: the stored and the effective setting, and for each toolkit with no list its project, name, type, the number of tool calls in the last 30 days, and the targets that records hold. The target of a tool call is **not recorded** in the step record, so the report counts those calls and says so (`calls_without_recorded_target`). The targets of index runs are recorded, and are listed. Add a list to each toolkit that the report names, then turn the setting on.
+
 ## Worker egress allowlist
 
 ### The risk
