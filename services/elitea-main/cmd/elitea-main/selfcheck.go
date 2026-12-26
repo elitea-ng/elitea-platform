@@ -40,6 +40,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
+	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsvc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -190,10 +191,36 @@ func runSelfCheck(ctx context.Context, target selfCheckTarget, out io.Writer) (e
 			failed = append(failed, call.name)
 		}
 	}
+	vaultLine := checkVaultsOpen(ctx, target)
+	if werr := writeSelfCheckLine(out, vaultLine); werr != nil {
+		return werr
+	}
+	if !vaultLine.OK {
+		target.Log.Error("self-check call failed", "check", vaultLine.Check, "detail", vaultLine.Detail)
+		failed = append(failed, vaultLine.Check)
+	}
 	if len(failed) > 0 {
-		return fmt.Errorf("%d of %d checks failed: %s", len(failed), len(selfCheckCalls), strings.Join(failed, "; "))
+		return fmt.Errorf("%d of %d checks failed: %s", len(failed), len(selfCheckCalls)+1, strings.Join(failed, "; "))
 	}
 	return nil
+}
+
+// selfCheckVaultsName is the name of the check that every stored vault opens.
+const selfCheckVaultsName = "every stored vault opens with the keys that are set"
+
+// checkVaultsOpen opens every vault with the keys of this process. A start that
+// cannot open a vault would serve with projects that have no X-SECRET value and
+// no way to read their secrets, and logs only a warning: the upgrade must not
+// call that a success. The line holds counts and classes, never a vault id.
+func checkVaultsOpen(ctx context.Context, target selfCheckTarget) selfCheckLine {
+	report, err := v2secrets.NewHandler(target.Pool).CheckVaultsOpen(ctx)
+	switch {
+	case err != nil:
+		return selfCheckLine{Check: selfCheckVaultsName, OK: false, Detail: "the vaults could not be read: " + err.Error()}
+	case !report.OK():
+		return selfCheckLine{Check: selfCheckVaultsName, OK: false, Detail: report.String()}
+	}
+	return selfCheckLine{Check: selfCheckVaultsName, OK: true, Detail: report.String()}
 }
 
 func needsIdentity() bool {

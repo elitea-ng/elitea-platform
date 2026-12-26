@@ -108,6 +108,17 @@ for n in missing:
     if n not in ENV_ALLOWED: err(f"the Deployment has the variable {n} and the upgrade Job does not (list it in ENV_ALLOWED with a reason, or fix the Job)")
 for n in ENV_ALLOWED:
     if n in missing or n in job_env or n not in dep_env: continue
+# The self-check starts the real server with the Job's environment. These are the
+# settings that server refuses to start without (the keys of the vaults and of the
+# browser session, the public origin once a native client is registered, the plane
+# switch that goes with the public project). The Job may never lack one that the
+# Deployment has, and none may be listed as allowed: a missing one would stop the
+# upgrade after the platform stopped.
+SELF_CHECK_ENV = ("SECRETS_MASTER_KEY", "ELITEA_VAULT_KEYRING_FILE", "APPLICATION_SECRET_KEY", "ELITEA_KEYS_FILE",
+                  "DEPLOYMENT_URL", "ELITEA_CONFIGURATIONS_ENABLED", "ELITEA_AI_PROJECT_ID")
+for n in SELF_CHECK_ENV:
+    if n in ENV_ALLOWED: err(f"{n} is needed by the self-check and may not be listed in ENV_ALLOWED")
+    if n in dep_env and n not in job_env: err(f"the Deployment has {n}, the self-check needs it, and the upgrade Job does not")
 # plain values that both set must agree, except where the job decides
 dv = {e["name"]: e.get("value") for e in dc.get("env", []) if "value" in e}
 for e in jc.get("env", []):
