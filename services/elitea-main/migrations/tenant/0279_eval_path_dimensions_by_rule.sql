@@ -1,4 +1,4 @@
--- 0280_eval_path_dimensions_by_rule.sql — the expected tool path is scored by
+-- 0279_eval_path_dimensions_by_rule.sql — the expected tool path is scored by
 -- three built-in dimensions, one per group of rules (issue 4135).
 --
 -- 0267 added one platform dimension, "Expected path", that scores all the rules

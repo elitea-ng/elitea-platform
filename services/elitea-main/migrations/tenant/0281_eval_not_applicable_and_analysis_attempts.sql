@@ -1,4 +1,4 @@
--- 0282_eval_not_applicable_and_analysis_attempts.sql — three small changes that
+-- 0281_eval_not_applicable_and_analysis_attempts.sql — three small changes that
 -- the review of issues 4135 and 4130 asked for.
 --
 -- 1. An evaluation result can be 'not_applicable': a path dimension that scores

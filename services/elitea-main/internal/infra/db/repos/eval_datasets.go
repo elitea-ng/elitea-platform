@@ -637,7 +637,7 @@ func wrapEvalWrite(op string, err error) error {
 // expected path exist in the tenant schema (issue 4135), the first time a case
 // gets rules: "Required tool calls", "Forbidden tools" and "Tool call budget".
 // Each scores one group of the rules and is skipped on a case with none of
-// them. The unique index of tenant 0280 makes a concurrent first save
+// them. The unique index of tenant 0279 makes a concurrent first save
 // harmless. The one "Expected path" row that 0267 made is left as it is.
 type evalExec interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)

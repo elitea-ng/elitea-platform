@@ -1,4 +1,4 @@
--- 0281_monitoring_analyses.sql — the record of each "Analyze with AI" on real
+-- 0280_monitoring_analyses.sql — the record of each "Analyze with AI" on real
 -- traffic (ADR-0040 Amendment 1, A1.10; issue 4130).
 --
 -- One row per analysis that was asked for: the run it read, who asked and when.
@@ -31,7 +31,7 @@ BEGIN
        AND a.attname = 'created_by' AND a.attnum > 0 AND NOT a.attisdropped;
     IF run_type IS NULL OR user_type IS NULL
        OR run_type NOT IN ('bigint', 'uuid') OR user_type NOT IN ('bigint', 'uuid') THEN
-        RAISE EXCEPTION '0281: monitoring_runs has no usable id and created_by (%, %)', run_type, user_type;
+        RAISE EXCEPTION '0280: monitoring_runs has no usable id and created_by (%, %)', run_type, user_type;
     END IF;
     EXECUTE format($table$
 CREATE TABLE IF NOT EXISTS monitoring_analyses (
