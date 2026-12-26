@@ -14,7 +14,7 @@ Set `ELITEA_URL` and `ELITEA_API_KEY`. The key is a [personal access token](/get
 - The key goes to the address in `ELITEA_URL` and nowhere else. A redirect is an error and is not followed with the key. Plain `http://` is refused except for this machine.
 - A key the deployment rejects (wrong, expired or revoked) exits with 3.
 
-Use a dedicated user with the Editor role in one project (plus the personal project every user has), a token bound to that project with a short expiry, and one token for each pipeline. Teams must not share one token between pipelines. A token reaches what its user reaches, that is the memberships of the user; the binding to one project is checked on the plan and apply routes, not on every route.
+Use a dedicated user with the Editor role in one project (plus the personal project every user has), a token bound to that project with a short expiry, and one token for each pipeline. Teams must not share one token between pipelines. A token reaches what its user reaches, that is the memberships of the user.
 
 With the key set, every `elitea agents` command needs the project named with `--project <GUID>` or `.elitea/project.json`; without it the command exits 2 and sends nothing. An empty `--project` is refused too. Pass the project through `env:` and quote it in the shell (`--project "$ELITEA_PROJECT"`).
 

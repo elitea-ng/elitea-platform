@@ -62,7 +62,7 @@ This recipe checks every pull request and applies drafts when a change is merged
 <Step title="Make a dedicated user">
 Create a user that only this pipeline uses. Give it the **Editor** role in **one** project. Every user also has a personal project, and the user is a member of that too. Add no other membership.
 
-What a token can reach is what its user can reach: the memberships of the user. The project a token is bound to is checked on the plan and apply routes, not on every route, so do not count on the binding alone. A leaked token can edit every draft in each project the user belongs to, so the fewer memberships the user has, the less a leak costs.
+What a token can reach is what its user can reach: the memberships of the user. A leaked token can edit every draft in each project the user belongs to, so the fewer memberships the user has, the less a leak costs.
 </Step>
 <Step title="Make a token">
 Sign in as that user and [create a personal access token](/getting-started/create-personal-access-token) bound to that project, with a short expiry (for example 30 days) and no administration access. Store it as the encrypted secret `ELITEA_API_KEY` of the repository. Set the repository variables `ELITEA_URL` (the address of the deployment) and `ELITEA_PROJECT` (the project's GUID).
