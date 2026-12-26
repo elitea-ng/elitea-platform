@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 import { InboundWebhookGrantSummary } from "./inboundWebhookGrantSummary.zod";
 
 export const inboundWebhookNameMax = 128;
@@ -74,12 +75,7 @@ export const InboundWebhook = zod
       .describe(
         "`workspace_thread` only: the message each call starts the turn with.",
       ),
-    thread_grant: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "`workspace_thread` only: the stored grant of the turn, with the default filled in when none was saved. It is not the grant of run without asking, which is `grant`.",
-      ),
+    thread_grant: ChatUnattendedRequest.optional(),
     state: zod.enum([
       "active",
       "paused",

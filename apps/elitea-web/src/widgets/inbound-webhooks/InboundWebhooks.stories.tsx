@@ -98,7 +98,7 @@ const STATES = {
     node: <WebhookTable webhooks={WEBHOOKS} isReadOnly={false} busy={false} showTarget owners={OWNERS} onAction={noop} />,
   },
   empty: { shown: 'You have no webhooks on this version yet.', node: <WebhookTable webhooks={[]} isReadOnly={false} busy={false} onAction={noop} /> },
-  tools: { shown: 'Cannot be named', node: <GrantToolList candidates={CANDIDATES} selected={new Set(['github/create_issue'])} onToggle={noop} /> },
+  tools: { shown: 'jira / comment', node: <GrantToolList candidates={CANDIDATES} selected={new Set(['github/create_issue'])} onToggle={noop} /> },
   noTools: { shown: 'low tier', node: <GrantToolList candidates={{ ...CANDIDATES, tier: 'low', tools: [] }} selected={new Set()} onToggle={noop} /> },
 } as const satisfies Record<string, { shown: string; node: ReactNode }>;
 

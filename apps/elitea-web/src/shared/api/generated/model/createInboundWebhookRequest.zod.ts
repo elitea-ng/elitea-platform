@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 
 export const createInboundWebhookRequestNameMax = 128;
 
@@ -73,12 +74,7 @@ export const CreateInboundWebhookRequest = zod
       .describe(
         "Required with `workspace_thread`: the message each call starts the turn with.",
       ),
-    grant: zod
-      .record(zod.string(), zod.unknown())
-      .optional()
-      .describe(
-        "`workspace_thread` only: the unattended grant of the turn, as a thread schedule takes it.",
-      ),
+    grant: ChatUnattendedRequest.optional(),
     type: zod.enum(["custom", "github", "gitlab"]).optional(),
     provider: zod.enum(["custom", "github", "gitlab"]).optional(),
     auth_mode: zod

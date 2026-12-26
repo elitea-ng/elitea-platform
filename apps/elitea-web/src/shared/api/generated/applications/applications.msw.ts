@@ -17645,7 +17645,58 @@ export const getListProjectInboundWebhooksResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
-    thread_grant: faker.helpers.arrayElement([{}, undefined]),
+    thread_grant: faker.helpers.arrayElement([
+      {
+        grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        sensitive_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 64 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+            tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          })),
+          undefined,
+        ]),
+        browser_submits: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+          undefined,
+        ]),
+        continue_step_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        continue_output_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        goal_check: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        chain: faker.helpers.arrayElement([
+          {
+            max_continuations: faker.helpers.arrayElement([
+              faker.number.int({ min: 0 }),
+              undefined,
+            ]),
+            max_spend: faker.helpers.arrayElement([
+              faker.number.float({ min: 0, fractionDigits: 2 }),
+              undefined,
+            ]),
+            deadline_seconds: faker.helpers.arrayElement([
+              faker.number.int({ min: 1 }),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",
@@ -17804,7 +17855,58 @@ export const getListVersionInboundWebhooksResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
-    thread_grant: faker.helpers.arrayElement([{}, undefined]),
+    thread_grant: faker.helpers.arrayElement([
+      {
+        grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        sensitive_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 64 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+            tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          })),
+          undefined,
+        ]),
+        browser_submits: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+          undefined,
+        ]),
+        continue_step_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        continue_output_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        goal_check: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        chain: faker.helpers.arrayElement([
+          {
+            max_continuations: faker.helpers.arrayElement([
+              faker.number.int({ min: 0 }),
+              undefined,
+            ]),
+            max_spend: faker.helpers.arrayElement([
+              faker.number.float({ min: 0, fractionDigits: 2 }),
+              undefined,
+            ]),
+            deadline_seconds: faker.helpers.arrayElement([
+              faker.number.int({ min: 1 }),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",
@@ -17978,7 +18080,58 @@ export const getGetInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18127,7 +18280,58 @@ export const getUpdateInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18276,7 +18480,58 @@ export const getRevokeInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18425,7 +18680,58 @@ export const getPauseInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18574,7 +18880,58 @@ export const getResumeInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18723,7 +19080,58 @@ export const getMoveInboundWebhookToVersionResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18872,7 +19280,58 @@ export const getRotateInboundWebhookSecretResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19021,7 +19480,58 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19225,7 +19735,58 @@ export const getChangeInboundWebhookOwnerResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19374,7 +19935,58 @@ export const getAcceptInboundWebhookOwnerResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19523,7 +20135,58 @@ export const getDeclineInboundWebhookOwnerResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19672,7 +20335,58 @@ export const getCancelInboundWebhookOwnerChangeResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  thread_grant: faker.helpers.arrayElement([{}, undefined]),
+  thread_grant: faker.helpers.arrayElement([
+    {
+      grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+      sensitive_tools: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 64 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+        })),
+        undefined,
+      ]),
+      browser_submits: faker.helpers.arrayElement([
+        Array.from(
+          { length: faker.number.int({ min: 1, max: 32 }) },
+          (_, i) => i + 1,
+        ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+        undefined,
+      ]),
+      continue_step_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      continue_output_limit: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      goal_check: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+      chain: faker.helpers.arrayElement([
+        {
+          max_continuations: faker.helpers.arrayElement([
+            faker.number.int({ min: 0 }),
+            undefined,
+          ]),
+          max_spend: faker.helpers.arrayElement([
+            faker.number.float({ min: 0, fractionDigits: 2 }),
+            undefined,
+          ]),
+          deadline_seconds: faker.helpers.arrayElement([
+            faker.number.int({ min: 1 }),
+            undefined,
+          ]),
+        },
+        undefined,
+      ]),
+    },
+    undefined,
+  ]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19995,7 +20709,58 @@ export const getCreateInboundWebhookGrantResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
-    thread_grant: faker.helpers.arrayElement([{}, undefined]),
+    thread_grant: faker.helpers.arrayElement([
+      {
+        grant_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
+        sensitive_tools: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 64 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            toolkit_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+            tool_name: faker.string.alpha({ length: { min: 1, max: 20 } }),
+          })),
+          undefined,
+        ]),
+        browser_submits: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 32 }) },
+            (_, i) => i + 1,
+          ).map(() => faker.string.alpha({ length: { min: 1, max: 253 } })),
+          undefined,
+        ]),
+        continue_step_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        continue_output_limit: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        goal_check: faker.helpers.arrayElement([
+          faker.datatype.boolean(),
+          undefined,
+        ]),
+        chain: faker.helpers.arrayElement([
+          {
+            max_continuations: faker.helpers.arrayElement([
+              faker.number.int({ min: 0 }),
+              undefined,
+            ]),
+            max_spend: faker.helpers.arrayElement([
+              faker.number.float({ min: 0, fractionDigits: 2 }),
+              undefined,
+            ]),
+            deadline_seconds: faker.helpers.arrayElement([
+              faker.number.int({ min: 1 }),
+              undefined,
+            ]),
+          },
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",

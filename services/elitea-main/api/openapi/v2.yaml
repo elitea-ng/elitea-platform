@@ -32604,7 +32604,11 @@ components:
         target_kind: { type: string, enum: [pipeline, agent, workspace_thread, external_condition_recheck] }
         conversation_uuid: { type: string, format: uuid, description: "`workspace_thread` only: the handed-off thread each call continues." }
         prompt: { type: string, description: "`workspace_thread` only: the message each call starts the turn with." }
-        thread_grant: { type: object, additionalProperties: true, description: "`workspace_thread` only: the stored grant of the turn, with the default filled in when none was saved. It is not the grant of run without asking, which is `grant`." }
+        # `workspace_thread` only: the stored grant of the turn, with the default
+        # filled in when none was saved. It is not the grant of run without asking,
+        # which is `grant`.
+        thread_grant:
+          $ref: '#/components/schemas/ChatUnattendedRequest'
         state:
           type: string
           enum: [active, paused, pending_acceptance, suspended, revoked]
@@ -32995,7 +32999,9 @@ components:
         target_kind: { type: string, enum: [pipeline, agent, workspace_thread, external_condition_recheck] }
         conversation_uuid: { type: string, format: uuid, description: "Required with `workspace_thread`." }
         prompt: { type: string, description: "Required with `workspace_thread`: the message each call starts the turn with." }
-        grant: { type: object, additionalProperties: true, description: "`workspace_thread` only: the unattended grant of the turn, as a thread schedule takes it." }
+        # `workspace_thread` only: the unattended grant of the turn, as a thread schedule takes it.
+        grant:
+          $ref: '#/components/schemas/ChatUnattendedRequest'
         type: { type: string, enum: [custom, github, gitlab] }
         provider: { type: string, enum: [custom, github, gitlab] }
         auth_mode: { type: string, enum: [token, hmac_sha256, standard_webhooks_hmac] }
