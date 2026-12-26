@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -43,6 +42,14 @@ func (g afGrants) ActiveGrantWebhooks(_ context.Context, _ eliteacore.Querier, _
 	return g, nil
 }
 
+// afAllowAll is a permission resolver that grants the caller every permission
+// the handler asks for by hand.
+type afAllowAll struct{}
+
+func (afAllowAll) ResolvePermissions(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
+	return auth.PermissionResolution{UserID: importLinkPrincipal, Permissions: []string{"models.applications.tool.patch"}}, nil
+}
+
 type afEnv struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
@@ -55,7 +62,7 @@ func newAFEnv(t *testing.T, options ...eliteacore.Option) *afEnv {
 	t.Helper()
 	pool := newImportLinkPool(t)
 	env := &afEnv{t: t, pool: pool, user: auth.User{ID: importLinkPrincipal.String()}}
-	env.handler = eliteacore.NewHandler(pool, options...)
+	env.handler = eliteacore.NewHandler(pool, append([]eliteacore.Option{eliteacore.WithPermissionResolver(afAllowAll{})}, options...)...)
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -334,7 +341,7 @@ func TestAgentFileKeyIsUniqueAndACopyHasNone(t *testing.T) {
 	// The unique index holds even when nothing else does.
 	ctx := context.Background()
 	_, err := env.pool.Exec(ctx, `INSERT INTO `+afSchema+`.applications (name, owner_id, "key", created_at, updated_at)
-		VALUES ('Twin', $1, 'one', now(), now())`, afProject)
+		VALUES ('Twin', $1, 'one', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, afProject)
 	var pgErr *pgconn.PgError
 	if err == nil || !errorsAs(err, &pgErr) || pgErr.Code != "23505" {
 		t.Fatalf("a second agent took the key: %v", err)
@@ -779,7 +786,6 @@ func TestAgentFileVersionRowLockKeepsAnythingElseOut(t *testing.T) {
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	var _ pgx.Tx = holder
 	if status, body := env.apply(afFile("lock", "Lock", "y", ""), map[string]any{"force": true}); status != 200 {
 		t.Fatalf("%d %v", status, body)
 	}
@@ -844,11 +850,11 @@ func TestAgentFileDependencyCycle(t *testing.T) {
 	// B attaches A, as the product does: a toolkit of type application.
 	var toolID string
 	if err := env.pool.QueryRow(context.Background(), `INSERT INTO `+afSchema+`.elitea_tools (name, type, settings, owner_id, author_id, description, created_at)
-		VALUES ('Agent A', 'application', jsonb_build_object('application_id', $1::text, 'application_version_id', $2::text), $3, $4, '', now()) RETURNING id::text`,
+		VALUES ('Agent A', 'application', jsonb_build_object('application_id', $1::text, 'application_version_id', $2::text), $3, $4, '', now() AT TIME ZONE 'UTC') RETURNING id::text`,
 		afStr(a, "application_id"), afStr(a, "version_id"), afProject, importLinkPrincipal).Scan(&toolID); err != nil {
 		t.Fatal(err)
 	}
-	env.exec(`INSERT INTO `+afSchema+`.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, $2, 'agent', $3::uuid, '[]'::jsonb, now())`,
+	env.exec(`INSERT INTO `+afSchema+`.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at) VALUES ($1, $2, 'agent', $3::uuid, '[]'::jsonb, now() AT TIME ZONE 'UTC')`,
 		afStr(b, "version_id"), afStr(b, "application_id"), toolID)
 
 	// A's file attaches B: B already attaches A.
@@ -870,5 +876,38 @@ func TestAgentFileDependencyCycle(t *testing.T) {
 	env.mustApply(ok, map[string]any{"force": true})
 	if env.count(`SELECT count(*) FROM `+afSchema+`.entity_tool_mapping WHERE entity_version_id = $1`, afStr(b, "version_id")) != 1 {
 		t.Fatal("an apply dropped the attachment the agent had")
+	}
+}
+
+// TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable runs the DEFAULT
+// grant reader (no double) against a table with the columns of
+// inbound_webhook_grants (tenant 0279 of the webhook grants work). MARKER: the
+// table is made by this test, because 0279 is not on this branch; when it is,
+// delete the CREATE TABLE and the test reads the shipped table.
+func TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable(t *testing.T) {
+	env := newAFEnv(t)
+	applied := env.mustApply(afFile("granted", "Granted", "v0", ""), nil)
+	appID, versionID := afStr(applied, "application_id"), afStr(applied, "version_id")
+	if env.count(`SELECT count(*) FROM to_regclass('`+afSchema+`.inbound_webhook_grants') t WHERE t IS NOT NULL`) == 0 {
+		env.exec(`CREATE TABLE ` + afSchema + `.inbound_webhook_grants (
+			id uuid PRIMARY KEY DEFAULT gen_random_uuid(), binding_kind varchar(16) NOT NULL DEFAULT 'webhook',
+			binding_id uuid NOT NULL, version_id uuid NOT NULL, state varchar(16) NOT NULL DEFAULT 'active')`)
+	}
+	var hook string
+	if err := env.pool.QueryRow(context.Background(), `INSERT INTO `+afSchema+`.inbound_webhooks
+		(id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by)
+		VALUES (gen_random_uuid(), 'granted', $1, $2, 'agent', $3, 's', decode(repeat('ab', 32), 'hex'), $3) RETURNING id::text`,
+		appID, versionID, importLinkPrincipal).Scan(&hook); err != nil {
+		t.Fatal(err)
+	}
+	env.exec(`INSERT INTO `+afSchema+`.inbound_webhook_grants (binding_id, version_id, state) VALUES ($1::uuid, $2, 'active')`, hook, versionID)
+	status, body := env.apply(afFile("granted", "Granted", "v1", ""), map[string]any{"force": true, "allow_live": true})
+	if status != 409 || body["code"] != "live_binding" || firstProblem(body)["reason"] != "active_grant" {
+		t.Fatalf("%d %v", status, body)
+	}
+	// A lapsed grant does not count.
+	env.exec(`UPDATE ` + afSchema + `.inbound_webhook_grants SET state = 'lapsed'`)
+	if status, body = env.apply(afFile("granted", "Granted", "v1", ""), map[string]any{"force": true, "allow_live": true}); status != 200 {
+		t.Fatalf("%d %v", status, body)
 	}
 }
