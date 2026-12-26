@@ -172,6 +172,16 @@ struct SensitiveToolEntry {
 }
 
 impl SensitiveToolEntry {
+    /// An administrator's sensitive-tool list names the tool. A webhook grant
+    /// lifts only the pause of the approval policy (ADR-0069), never this one,
+    /// also when the approval policy names the same tool.
+    const fn names_platform_rule(&self) -> bool {
+        matches!(
+            self.policy.rule(),
+            elitea_agent_runtime::approval_policy::ApprovalRule::Platform
+        )
+    }
+
     /// The grant lifts this entry's own pause: a grant a person gave always
     /// does, the grant of a webhook only when a check with Main is attached.
     fn grant_lifts_pause(&self, checker_attached: bool) -> bool {
@@ -347,6 +357,9 @@ impl SensitiveToolCatalog {
         self.unattended_grant = Some(Arc::new(grant.clone()));
         for (identity, entry) in &mut self.scoped_entries {
             if nested && entry.is_withholdable_category(&identity.tool_name) {
+                continue;
+            }
+            if grant.is_webhook() && entry.names_platform_rule() {
                 continue;
             }
             if !entry.conditional && grant.names_tool(&identity.toolkit_name, &identity.tool_name) {
@@ -559,6 +572,13 @@ impl SensitiveToolCatalog {
                 .unattended_grant
                 .as_ref()
                 .filter(|grant| grant.names_tool(TOOLKIT, tool))
+                .filter(|grant| {
+                    !(grant.is_webhook()
+                        && matches!(
+                            policy.rule(),
+                            elitea_agent_runtime::approval_policy::ApprovalRule::Platform
+                        ))
+                })
                 .map(|grant| granted_approval(grant, TOOLKIT, tool));
             let entry = SensitiveToolEntry {
                 policy,
@@ -1251,11 +1271,35 @@ mod tests {
         }
     }
 
-    fn webhook_catalog() -> (SensitiveToolCatalog, UnattendedGrant) {
-        let runtime = json!({"toolkit_security": {"sensitive_tools": {"jira": ["create_issue"]}}});
-        let policy =
+    /// Which rule names `create_issue` in the catalog of the webhook tests.
+    #[derive(Clone, Copy)]
+    enum NamedBy {
+        /// Only the approval policy (category `write`).
+        PolicyOnly,
+        /// Only the administrator's sensitive-tool list.
+        PlatformOnly,
+        /// Both; the platform rule wins.
+        Both,
+    }
+
+    fn webhook_catalog_by(named_by: NamedBy) -> (SensitiveToolCatalog, UnattendedGrant) {
+        use elitea_agent_runtime::approval_policy::{ApprovalPolicy, RiskTier};
+        use elitea_agent_runtime::tool_category::ToolCategory;
+        let runtime = match named_by {
+            NamedBy::PolicyOnly => json!({}),
+            NamedBy::PlatformOnly | NamedBy::Both => {
+                json!({"toolkit_security": {"sensitive_tools": {"jira": ["create_issue"]}}})
+            }
+        };
+        let mut policy =
             super::ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("object"))
                 .expect("policy");
+        if !matches!(named_by, NamedBy::PlatformOnly) {
+            policy = policy.with_approval_policy(Arc::new(ApprovalPolicy::new(
+                RiskTier::High,
+                [ToolCategory::Write],
+            )));
+        }
         let catalog = SensitiveToolCatalog::fixture(
             "create_issue",
             policy
@@ -1268,6 +1312,30 @@ mod tests {
             catalog,
             UnattendedGrant::fixture(&[("fixture", "create_issue")], false).as_webhook(),
         )
+    }
+
+    /// The tool is named by the approval policy only: the grant may lift it.
+    fn webhook_catalog() -> (SensitiveToolCatalog, UnattendedGrant) {
+        webhook_catalog_by(NamedBy::PolicyOnly)
+    }
+
+    /// A webhook grant never lifts the pause of a tool the administrator's
+    /// sensitive-tool list names, also when the approval policy names it too.
+    /// Without the platform-rule check in `apply_unattended_grant` the
+    /// catalog drops the pause and the gate is composed, and this fails.
+    #[test]
+    fn a_webhook_grant_never_lifts_a_tool_the_administrator_marked_sensitive() {
+        for named_by in [NamedBy::PlatformOnly, NamedBy::Both] {
+            let (catalog, grant) = webhook_catalog_by(named_by);
+            let catalog = catalog
+                .with_unattended_grant(Some(&grant))
+                .with_live_grant_checker(Arc::new(AlwaysYes));
+            assert!(
+                catalog.tool_names().any(|name| name == "create_issue"),
+                "the call still pauses for a person"
+            );
+            assert!(catalog.webhook_grant_gate(None).is_none());
+        }
     }
 
     /// ADR-0069 decision 14.2a: the grant of a webhook lifts a pause only when
