@@ -47,6 +47,7 @@ import (
 	workeregressapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	workeroutputcontractapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeroutputcontract"
 	workerruncapsapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
+	workerrunoriginapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerrunorigin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -910,6 +911,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, err
 		}
 		agentProducer.WithContentControls(contentControls)
+		// The origin of a webhook run (ADR-0069 decision 14.3): from the
+		// stored execution, so the worker raises the untrusted-read flag
+		// before the first call. Absent for every other run.
+		runOriginReader, err := repos.NewRunOriginReader(dependencies.AdmissionPool)
+		if err != nil {
+			return nil, err
+		}
+		runOrigin, err := workerrunoriginapp.NewResolver(runOriginReader)
+		if err != nil {
+			return nil, err
+		}
+		agentProducer.WithRunOrigin(runOrigin)
 		// The Code package allowlist (#2969). A governed run always carries
 		// allowlist mode; the pin reader is built only where governed pins
 		// can exist.
