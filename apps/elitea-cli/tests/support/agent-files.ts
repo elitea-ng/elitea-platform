@@ -85,7 +85,7 @@ export function serveAgentFiles(d: Deployment): AgentFilesState {
     }
     state.applies.push({ key, query, contentType });
     if (state.drop.has(key)) {
-      req.socket?.destroy();
+      res.destroy();
       return true;
     }
     const refusal = state.refuse.get(key);
