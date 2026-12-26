@@ -42,6 +42,12 @@ pub(crate) enum CodePreparationFailure {
     /// A resolved package differs from the node author's package lock
     /// (#3493, #3667). Nothing was prepared.
     LockMismatch,
+    /// The code has an import the native Node.js runtime does not support
+    /// (#4666). Nothing was prepared.
+    ImportRefused,
+    /// The code names a package the native Node.js runtime cannot install
+    /// (#4666). Nothing was prepared.
+    PackageRefused,
 }
 
 impl CodePreparationFailure {
@@ -54,6 +60,8 @@ impl CodePreparationFailure {
             Self::LockMismatch => {
                 elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
             }
+            Self::ImportRefused => elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str(),
+            Self::PackageRefused => elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str(),
         }
     }
     pub(super) fn graph_error(self) -> GraphError {
@@ -227,7 +235,9 @@ pub(in crate::agents) trait CodeSandboxRuntime: Send + Sync {
 
     /// Persist bounded failure detail strictly for a claim-fenced,
     /// non-continued terminal stop (SEC-5B1B-01 / #2240).
-    async fn record_terminal_failure_detail(&self, _detail: Option<&str>) {}
+    /// `code` says what the detail is: the line of a refused import or package
+    /// (#4666), or the output of the failed program.
+    async fn record_terminal_failure_detail(&self, _code: &'static str, _detail: Option<&str>) {}
 
     /// Bind only the actual Main registered saved family at the compiler seam.
     /// Default runtimes cannot acquire scoped authority from a child definition.
@@ -685,8 +695,10 @@ impl NodeAttemptBody for CodeNode {
         Ok(())
     }
 
-    async fn record_terminal_failure_detail(&self, detail: Option<&str>) {
-        self.runtime.record_terminal_failure_detail(detail).await;
+    async fn record_terminal_failure_detail(&self, code: &'static str, detail: Option<&str>) {
+        self.runtime
+            .record_terminal_failure_detail(code, detail)
+            .await;
     }
 
     fn retry_deadline_budget(&self) -> Option<(u64, u64)> {

@@ -59,6 +59,13 @@ service InternalToolService {
   // verified against the turn's frozen manifest_sha256 and actor/project RBAC
   // (never reads mutable head).
   rpc ReadSkillFile(ReadSkillFileRequestV1) returns (ReadSkillFileResponseV1);
+  // SearchSkills searches the project skills the person of the run's bearer
+  // can read, by name and description, beyond the skills the turn loaded
+  // (#3656). It applies the catalogue's exclusions: a skill the model may
+  // not load (disable_model_invocation), one the person cannot read (folder
+  // access) and one the project has not trusted are never answered. It
+  // returns at most a bounded number of skills and says how many matched.
+  rpc SearchSkills(SearchSkillsRequestV1) returns (SearchSkillsResponseV1);
   // ListProviderTools lists the tools of one saved PROVIDER toolkit (a
   // DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
   // agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -267,6 +274,38 @@ message ReadSkillFileResponseV1 {
   bool eof = 9;
   bool truncated = 10;
   reserved 11 to 15;
+}
+
+message SearchSkillsRequestV1 {
+  // project_id is the run's project.
+  string project_id = 1;
+  // query is a few words of the model's request, matched against skill names
+  // and descriptions. Empty matches every readable skill. At most 256 bytes.
+  string query = 2;
+  reserved 3 to 8;
+}
+
+// SkillSearchEntryV1 is one skill the search answers. Only text the project's
+// own people wrote: an untrusted skill's text is never answered.
+message SkillSearchEntryV1 {
+  string skill_id = 1;
+  string skill_version_id = 2;
+  string name = 3;
+  string description = 4;
+  string argument_hint = 5;
+  reserved 6 to 10;
+}
+
+message SearchSkillsResponseV1 {
+  // skills are the best candidates by creation order, at most the bound Main
+  // keeps (200). The caller ranks them.
+  repeated SkillSearchEntryV1 skills = 1;
+  // total_matching is how many skills matched in all.
+  uint32 total_matching = 2;
+  // capped is true when Main stopped reading before it had seen every
+  // readable skill: total_matching is then "at least".
+  bool capped = 3;
+  reserved 4 to 8;
 }
 
 message ProviderToolListRequestV1 {

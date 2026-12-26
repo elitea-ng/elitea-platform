@@ -246,7 +246,7 @@ pub(crate) trait NodeAttemptBody: Node {
 
     /// Persist bounded failure detail strictly after a claim-fenced,
     /// non-continued terminal stop commits (SEC-5B1B-01 / #2240).
-    async fn record_terminal_failure_detail(&self, _: Option<&str>) {}
+    async fn record_terminal_failure_detail(&self, _code: &'static str, _: Option<&str>) {}
 
     /// Remaining run-deadline budget and required attempt window for retry
     /// clamping (`record_failure_within`, PLAN §3.3). Returns
@@ -1443,6 +1443,7 @@ impl RecoverableNode {
                             if let Some(code) = failure.terminal_code {
                                 self.body
                                     .record_terminal_failure_detail(
+                                        code,
                                         failure.failure_detail.as_deref(),
                                     )
                                     .await;

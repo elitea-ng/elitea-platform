@@ -1,0 +1,27 @@
+[package]
+name = "elitea-graph-search-test"
+description = "A test tool, not a product feature: the graph layout in Qdrant (entity, relation and chunk points) and the search over it, for the test of graph search (ADR-0055 Amendment 2, Q0.4). It writes only to a collection with a fixed test prefix, at an address the caller names."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "graph-search-test"
+path = "src/main.rs"
+
+[dependencies]
+# Bounded-concurrency reads of the split question (variant B).
+futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
+# The client elitea-vector uses (services/elitea-vector/Cargo.toml pins =1.21.0
+# and the server qdrant/qdrant:v1.19.2); `serde` converts payload values to
+# and from JSON.
+qdrant-client = { version = "1.21.0", default-features = false, features = ["serde"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt", "rt-multi-thread", "time"] }
+# v5: the deterministic point ids.
+uuid = { version = "1", default-features = false, features = ["v5"] }
+
+[lints]
+workspace = true

@@ -252,6 +252,38 @@ class ReadSkillFileResponseV1(_message.Message):
     truncated: bool
     def __init__(self, path: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., file_sha256: _Optional[str] = ..., content_type: _Optional[str] = ..., is_text: _Optional[bool] = ..., total_size_bytes: _Optional[int] = ..., offset_bytes: _Optional[int] = ..., content: _Optional[bytes] = ..., eof: _Optional[bool] = ..., truncated: _Optional[bool] = ...) -> None: ...
 
+class SearchSkillsRequestV1(_message.Message):
+    __slots__ = ("project_id", "query")
+    PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
+    project_id: str
+    query: str
+    def __init__(self, project_id: _Optional[str] = ..., query: _Optional[str] = ...) -> None: ...
+
+class SkillSearchEntryV1(_message.Message):
+    __slots__ = ("skill_id", "skill_version_id", "name", "description", "argument_hint")
+    SKILL_ID_FIELD_NUMBER: _ClassVar[int]
+    SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    ARGUMENT_HINT_FIELD_NUMBER: _ClassVar[int]
+    skill_id: str
+    skill_version_id: str
+    name: str
+    description: str
+    argument_hint: str
+    def __init__(self, skill_id: _Optional[str] = ..., skill_version_id: _Optional[str] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., argument_hint: _Optional[str] = ...) -> None: ...
+
+class SearchSkillsResponseV1(_message.Message):
+    __slots__ = ("skills", "total_matching", "capped")
+    SKILLS_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_MATCHING_FIELD_NUMBER: _ClassVar[int]
+    CAPPED_FIELD_NUMBER: _ClassVar[int]
+    skills: _containers.RepeatedCompositeFieldContainer[SkillSearchEntryV1]
+    total_matching: int
+    capped: bool
+    def __init__(self, skills: _Optional[_Iterable[_Union[SkillSearchEntryV1, _Mapping]]] = ..., total_matching: _Optional[int] = ..., capped: _Optional[bool] = ...) -> None: ...
+
 class ProviderToolListRequestV1(_message.Message):
     __slots__ = ("project_id", "toolkit_id")
     PROJECT_ID_FIELD_NUMBER: _ClassVar[int]

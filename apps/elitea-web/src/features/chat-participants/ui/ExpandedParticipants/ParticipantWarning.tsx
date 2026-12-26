@@ -168,7 +168,7 @@ function resolveConfigIssues(
       <>
         {reason === undefined ? t('chat-participants.warning.misconfiguredPrefix', 'Misconfiguration errors found. ') : `${reason} `}
         <Typography component="span" sx={{ cursor: 'pointer', color: 'primary.main', textDecoration: 'underline' }} onClick={handleEditClick}>
-          {t('chat-participants.warning.checkThe', `Check the ${typeText}`, { type: typeText })}
+          {t('chat-participants.warning.checkThe', 'Check the {{type}}', { type: typeText })}
         </Typography>
         .
       </>
