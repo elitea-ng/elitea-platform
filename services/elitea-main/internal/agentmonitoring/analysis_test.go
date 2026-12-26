@@ -256,7 +256,7 @@ func TestAnalysisAnswerIsMaskedCappedAndCheckedAgainstTheRun(t *testing.T) {
 	rig := newAnalysisRig(t, true)
 	long := strings.Repeat("long ", 600)
 	findings := []string{
-		fmt.Sprintf(`{"impact":"low","title":"Minor","detail":"Small thing.","turns":["T2"]}`),
+		`{"impact":"low","title":"Minor","detail":"Small thing.","turns":["T2"]}`,
 		fmt.Sprintf(`{"impact":"high","title":"Leak %s","detail":"It wrote %s.","turns":["T1","t1","T9"]}`, seededValues[2], seededText()),
 		`{"impact":"high","title":"Invented","detail":"About nothing the run held.","turns":["T9"]}`,
 		`{"impact":"high","title":"No cite","detail":"No turn.","turns":[]}`,
