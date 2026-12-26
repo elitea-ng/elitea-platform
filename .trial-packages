@@ -1,0 +1,9 @@
+./internal/infra/db/repos
+./internal/infra/storage
+./internal/application/agentexecution
+./internal/transport/commandbus
+./internal/transport
+./internal/application/workerrunorigin
+./internal/api/v2/pipelinetriggers
+./internal/api
+./internal/securitysignal
