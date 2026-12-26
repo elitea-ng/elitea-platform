@@ -170,6 +170,8 @@ type Handler struct {
 	toolkits ToolkitsReader
 	// agentVersions backs GenerateEvalDimensions; nil answers 503.
 	agentVersions AgentVersionReader
+	// appVersions backs Edit with AI (pipeline drafts); nil answers 501.
+	appVersions VersionReader
 }
 
 // Option configures a Handler at construction — same pattern

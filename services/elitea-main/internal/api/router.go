@@ -2855,6 +2855,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// mountMCPServerRoutes.
 	draftHandler := v2drafts.NewHandler(cfg.PredictCompleter,
 		v2drafts.WithAppsRepo(cfg.AppsRepo),
+		v2drafts.WithApplicationVersions(cfg.AppsRepo),
 		v2drafts.WithSkillsRepo(cfg.SkillsRepo),
 		v2drafts.WithSkillVersions(cfg.SkillsRepo),
 		v2drafts.WithPermissions(coreResolver),

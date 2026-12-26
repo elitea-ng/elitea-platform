@@ -110,9 +110,10 @@ func TestPipelineDraftRoutesAnswer503WithoutAGateway(t *testing.T) {
 	}
 }
 
-// Until the draft is built the answer is a typed "not yet", not a 404.
-func TestPipelineDraftRoutesAnswerATypedNotYetUntilTheyAreBuilt(t *testing.T) {
-	for _, r := range pipelineRoutes {
+// A deployment that composes no version reader cannot edit: the answer is a
+// typed "not available", before any completion is made.
+func TestEditRoutesAnswerATypedNotAvailableWithoutAVersionReader(t *testing.T) {
+	for _, r := range pipelineRoutes[2:] {
 		t.Run(r.name, func(t *testing.T) {
 			completer := &stubCompleter{}
 			recorder := servePipeline(t, r, v2drafts.NewHandler(completer), r.body)
@@ -120,7 +121,7 @@ func TestPipelineDraftRoutesAnswerATypedNotYetUntilTheyAreBuilt(t *testing.T) {
 				t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
 			}
 			if completer.called != 0 {
-				t.Error("the stub called the gateway")
+				t.Error("a completion was made")
 			}
 		})
 	}
