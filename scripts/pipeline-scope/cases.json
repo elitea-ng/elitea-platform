@@ -1,0 +1,12 @@
+{
+  "note": "Evaluation set for the scope budget of Edit with AI (ADR-0037 amendment 1, decision 5). Each case describes a generated linear pipeline and one edit. Run measure.mjs for the size table; run the quality pass against a real model as the header of measure.mjs says.",
+  "budgets_kib": [16, 32, 48, 64, 96],
+  "cases": [
+    { "name": "small-whole", "nodes": 8, "node_bytes": 400, "selected": ["s004"], "request": "Make step 4 shorter.", "expect_touched": ["s004"] },
+    { "name": "medium-edge", "nodes": 30, "node_bytes": 900, "selected": ["s015"], "request": "Add a check step after step 15.", "expect_touched": ["s015"] },
+    { "name": "large-rename", "nodes": 60, "node_bytes": 1200, "selected": ["s030"], "request": "Say in step 30 that the answer must be in English.", "expect_touched": ["s030"] },
+    { "name": "large-two-nodes", "nodes": 60, "node_bytes": 1200, "selected": ["s010", "s011"], "request": "Swap the order of steps 10 and 11.", "expect_touched": ["s010", "s011"] },
+    { "name": "very-large-first", "nodes": 120, "node_bytes": 1500, "selected": ["s000"], "request": "Change the first step to ask for a title.", "expect_touched": ["s000"] },
+    { "name": "very-large-last", "nodes": 120, "node_bytes": 1500, "selected": ["s119"], "request": "Make the last step output a list.", "expect_touched": ["s119"] }
+  ]
+}

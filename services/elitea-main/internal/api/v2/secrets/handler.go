@@ -380,11 +380,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		vaultUnreadable(w, r, err)
 		return
 	}
-	items := make([]SecretListItem, 0, len(vault.Secrets))
-	for name := range vault.Secrets {
-		if policy.isDefault(name) && policy.suppressed(vault, r) {
-			continue
-		}
+	visible := policy.visibleNames(vault, r)
+	items := make([]SecretListItem, 0, len(visible))
+	for _, name := range visible {
 		items = append(items, SecretListItem{
 			Name:       name,
 			IsDefault:  policy.isDefault(name),

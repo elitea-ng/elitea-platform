@@ -210,7 +210,7 @@ const (
 // them. The second part gives a GUID to the objects that the first left as numbers;
 // the third removes the second id of an object.
 var unreleasedLocks = map[string]string{
-	"v2.lock.json": "8d98ca4ee1d63d6af166910581542ba049238704117f873bce69e07a9684862d",
+	"v2.lock.json": "28e914a3d8c8d34f1ac8d5ed9d2b98a9ae374f4cc4f576fd3aa86ff148ffe3b9",
 }
 
 func unreleasedLock(name string, data []byte) bool {

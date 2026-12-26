@@ -301,6 +301,12 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// gated with it so only builders reach it.
 	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
 	{http.MethodGet, "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	// ADR-0037 amendment 1: pipeline drafts. Build takes the create permission, Edit the version update one.
+	{http.MethodPost, "/api/v2/elitea_core/generate_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/edit_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/edit_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.version.update"},
+	{http.MethodPost, "/api/v2/elitea_core/edit_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/edit_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.version.update"},
+	{http.MethodGet, "/api/v2/elitea_core/pipeline_schema/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/pipeline_schema/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
 	{http.MethodPost, "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.create"},
 	{http.MethodPost, "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.project_context.edit"},
 

@@ -75,6 +75,15 @@ function coalesce(entries: readonly { kind: DiffKind; line: string }[]): DiffPar
  * `unchanged` or `added`. A renderer can therefore show the whole document
  * without consulting the inputs again.
  */
+function tooLargeToCompare(a: readonly string[], b: readonly string[]): boolean {
+  return a.length > MAX_LINES || b.length > MAX_LINES;
+}
+
+/** True when `lineDiff` of these texts is the whole-block replace and not a line-by-line comparison: a caller says so rather than showing it as a real diff. */
+export function lineDiffIsWholeBlock(before: string, after: string): boolean {
+  return tooLargeToCompare(splitLines(before), splitLines(after));
+}
+
 /** The degraded answer when a document is too large to diff. */
 function wholeBlockReplace(a: readonly string[], b: readonly string[]): DiffPart[] {
   const parts: DiffPart[] = [];
@@ -145,6 +154,6 @@ export function lineDiff(before: string, after: string): DiffPart[] {
   const a = splitLines(before);
   const b = splitLines(after);
   if (a.length === 0 && b.length === 0) return [];
-  if (a.length > MAX_LINES || b.length > MAX_LINES) return wholeBlockReplace(a, b);
+  if (tooLargeToCompare(a, b)) return wholeBlockReplace(a, b);
   return coalesce(walk(a, b, buildTable(a, b)));
 }

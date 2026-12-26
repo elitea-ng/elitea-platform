@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinedraft"
 	"net/http"
 	"slices"
 	"sort"
@@ -272,130 +273,18 @@ func (h *Handler) executeAddOrUpdateNodes(
 		return internalApplicationExecution{}, err
 	}
 
-	// Build candidate node list atomically without mutating sess until validated.
-	candidateNodes := make([]map[string]any, 0, len(doc.Nodes)+len(rawBatch))
-	indexByID := make(map[string]int, len(doc.Nodes)+len(rawBatch))
-	for _, existing := range doc.Nodes {
-		cp := normalizeYAMLMap(existing)
-		id, _ := cp["id"].(string)
-		indexByID[id] = len(candidateNodes)
-		candidateNodes = append(candidateNodes, cp)
-	}
-
-	admittedSet := make(map[string]struct{}, len(pipelinelimits.AdmittedNodeTypes()))
-	for _, nt := range pipelinelimits.AdmittedNodeTypes() {
-		admittedSet[nt] = struct{}{}
-	}
-
-	stateTypes, stateReducers, _ := validatePipelineStateMap(doc.State)
-	knownVars := make(map[string]string, len(stateTypes)+len(builtInStateChannels))
-	for k, v := range builtInStateChannels {
-		knownVars[k] = v
-	}
-	for k, v := range stateTypes {
-		knownVars[k] = v
-	}
-
-	appliedIDs := make([]string, 0, len(rawBatch))
-	var batchErrors []string
-	var batchWarnings []string
-
-	// Upsert nodes into candidateNodes first so cross-references within a batch resolve.
-	batchMap := make([]map[string]any, 0, len(rawBatch))
-	for idx, rawItem := range rawBatch {
-		nodeObj, isMap := rawItem.(map[string]any)
-		if !isMap {
-			batchErrors = append(batchErrors, fmt.Sprintf("nodes[%d]: must be an object", idx))
-			continue
-		}
-		cp := normalizeYAMLMap(nodeObj)
-		nodeID, _ := cp["id"].(string)
-		if !pipelinelimits.ValidGraphID(nodeID) {
-			batchErrors = append(batchErrors, fmt.Sprintf("nodes[%d]: invalid id %q", idx, nodeID))
-			continue
-		}
-		nodeType, _ := cp["type"].(string)
-		if _, ok := admittedSet[nodeType]; !ok {
-			batchErrors = append(batchErrors, fmt.Sprintf("node %q: unsupported node type %q", nodeID, nodeType))
-			continue
-		}
-		if (sess.TriggerType == "schedule" || sess.TriggerType == "webhook") && (nodeType == "hitl" || nodeType == "printer") {
-			batchErrors = append(batchErrors, fmt.Sprintf("node %q: %s nodes are not allowed on %s pipelines", nodeID, nodeType, sess.TriggerType))
-			continue
-		}
-		if nodeType == "printer" {
-			batchWarnings = append(batchWarnings, fmt.Sprintf("node %q: 'printer' is deprecated; prefer hitl or state output", nodeID))
-		}
-
-		if existingIdx, exists := indexByID[nodeID]; exists {
-			candidateNodes[existingIdx] = cp
-		} else {
-			indexByID[nodeID] = len(candidateNodes)
-			candidateNodes = append(candidateNodes, cp)
-		}
-		batchMap = append(batchMap, cp)
-		appliedIDs = append(appliedIDs, nodeID)
-	}
-
-	if len(candidateNodes) > pipelinelimits.MaxNodes {
-		batchErrors = append(batchErrors, pipelinelimits.ErrTooManyNodes.Error())
-	}
+	// The shared patch (internal/domain/pipelinedraft) upserts the batch and
+	// checks each node; this handler then checks what needs the project.
+	patch := pipelinedraft.ApplyNodePatch(&doc, sess.ApplicationID, rawBatch)
+	candidateNodes, appliedIDs := patch.Nodes, patch.AppliedIDs
+	batchErrors := patch.Errors
+	batchWarnings := patch.Warnings
 
 	if len(batchErrors) == 0 {
-		// Validate node shapes, Jinja2, {var}, settings, HTTP/DB bounds, and referenced project resources.
-		allNodesMap := make(map[string]map[string]any, len(candidateNodes))
-		mapWorkerLocals := map[string]map[string]bool{}
-		fanoutOwned := map[string]bool{}
-		for _, n := range candidateNodes {
-			id, _ := n["id"].(string)
-			allNodesMap[id] = n
-			nt, _ := n["type"].(string)
-			switch nt {
-			case "map":
-				if w, _ := n["worker"].(string); w != "" {
-					fanoutOwned[w] = true
-					if mapWorkerLocals[w] == nil {
-						mapWorkerLocals[w] = map[string]bool{}
-					}
-					if itemK, _ := n["item"].(string); itemK != "" {
-						mapWorkerLocals[w][itemK] = true
-					}
-					if idxK, _ := n["index"].(string); idxK != "" {
-						mapWorkerLocals[w][idxK] = true
-					}
-				}
-			case "parallel":
-				if branches, ok := n["branches"].([]any); ok {
-					for _, b := range branches {
-						if bm, ok := b.(map[string]any); ok {
-							if target, _ := bm["node"].(string); target != "" {
-								fanoutOwned[target] = true
-							}
-						}
-					}
-				}
-			}
-		}
-
-		for _, n := range batchMap {
+		batchErrors = append(batchErrors, patch.NodeErrors...)
+		for _, n := range patch.Batch {
 			id, _ := n["id"].(string)
 			nt, _ := n["type"].(string)
-			localVars := make(map[string]string, len(knownVars)+2)
-			for k, v := range knownVars {
-				localVars[k] = v
-			}
-			for extra := range mapWorkerLocals[id] {
-				localVars[extra] = "any"
-			}
-
-			// Allow edges (`transition`, `routes`, `worker`, `branches`) to be connected later in connect_edges
-			// if omitted, EXCEPT still validate them if supplied.
-			tempReport := PipelineValidationReport{OK: true}
-			validateSingleNodeSemantics(id, nt, n, allNodesMap, fanoutOwned[id], localVars, stateReducers, doc.Name, sess.ApplicationID, true, &tempReport)
-			for _, iss := range tempReport.Errors {
-				batchErrors = append(batchErrors, iss.Message)
-			}
-
 			// Verify referenced toolkit_name / agent tool against actual project resources (fail-closed + paginated).
 			if nt == "toolkit" || nt == "mcp" {
 				tkName, _ := n["toolkit_name"].(string)

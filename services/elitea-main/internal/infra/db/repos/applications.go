@@ -2205,3 +2205,15 @@ func nonNotFound(err error) error {
 func NotSystemApplicationSQL(alias string) string {
 	return "COALESCE(to_jsonb(" + alias + ") -> 'meta' ->> 'system', '') = ''"
 }
+
+// CheckDraftComposition runs, for the text of a pipeline that is a draft of a
+// saved version, the composition check the save runs (cycles and depth over
+// the version and every version that attaches it). A refusal is an
+// *apierr.APIError; any other error is a failed read.
+func CheckDraftComposition(ctx context.Context, q relationReader, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+	schema, err := tenantschema.Quote(projectID)
+	if err != nil {
+		return apierr.NotFound("version not found")
+	}
+	return CheckVersionComposition(ctx, q, schema, applicationID, versionID, pipelineAgentType, instructions, true)
+}

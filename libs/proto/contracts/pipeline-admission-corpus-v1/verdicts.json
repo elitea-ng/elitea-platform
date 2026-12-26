@@ -1,0 +1,110 @@
+{
+  "contract": "pipeline-admission-corpus-v1",
+  "description": "One corpus of pipeline definitions with the verdict of worker admission. A definition that the Worker refuses is refused by the Go validator (the shared pipeline validator and pipelinelimits.CheckDefinition) too, and one that the Worker admits is not refused by it. Read by services/elitea-worker-rust src/agents/graph/pipeline_admission_corpus_tests.rs and by services/elitea-main internal/domain/pipelinedraft admission_corpus_test.go. Every <name>.yaml in this folder needs exactly one entry below, and every entry needs its file, so a shape cannot be added to one layer only. Shapes that only the Worker can judge (a toolkit argument the tool does not have, the code of a Code node, a toolkit that is not attached) are not in the corpus because the Go side has no verdict for them. 'since' names the issue that found the shape. The unknown-key-on-<type> cases and decision-with-transition carry one key the node type does not take and are refused for that key (the worker's parser has deny_unknown_fields for every node type); nodefields_test.go keeps the per-type key lists equal to the Rust structs.",
+  "cases": {
+    "base-echo": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "two-nodes-in-a-chain": {
+      "verdict": "admit"
+    },
+    "state-defaults-of-their-type": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "state-default-dict-is-text": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "llm-mapping-field-unknown": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "input-not-declared": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "output-not-declared": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "next-node-missing": {
+      "verdict": "refuse"
+    },
+    "entry-point-missing": {
+      "verdict": "refuse"
+    },
+    "unknown-top-level-key": {
+      "verdict": "refuse"
+    },
+    "duplicate-node-id": {
+      "verdict": "refuse"
+    },
+    "node-type-not-admitted": {
+      "verdict": "refuse"
+    },
+    "no-nodes": {
+      "verdict": "refuse"
+    },
+    "built-in-state-keys": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "chat-history-write": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "unknown-key-on-agent": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-aggregate": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-code": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-db": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-decision": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-hitl": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-http": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-llm": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-map": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-mcp": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-parallel": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-printer": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-router": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-split-out": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-state-modifier": {
+      "verdict": "refuse"
+    },
+    "unknown-key-on-toolkit": {
+      "verdict": "refuse"
+    },
+    "decision-with-transition": {
+      "verdict": "refuse"
+    }
+  }
+}

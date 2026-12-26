@@ -41,6 +41,8 @@ const PUBLIC_SURFACE = [
   // Issues 3541, 3545: the page's half of the node attachment plane.
   'usePipelineAttachmentsPlane',
   'PipelineAttachmentsList',
+  // ADR-0037 amendment 1: the AI draft dialog writes into the unsaved buffer and reads the selection.
+  'usePipelineDraftEditor',
 ] as const;
 
 describe('features/pipelines public surface', () => {
