@@ -1,0 +1,5 @@
+./internal/infra/db/repos
+./internal/api/v2/pipelinetriggers
+./internal/application/agentexecution
+./internal/runtimecomposition
+./internal/domain/webhookgrant
