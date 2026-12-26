@@ -2,13 +2,26 @@
 
 The runs of ADR-0055 Amendment 2 (phase Q0.5, issue 4713). The question: on
 questions that need several documents, does graph search answer better than
-today's hybrid search, and is it as good on simple questions? Four variants, one
-model, one set of chunks, one answer length:
+today's hybrid search, and is it as good on simple questions? Six variants, one
+model, one set of chunks, one answer length, one token budget for the passages
+an answer is given:
 
 * A: hybrid search over chunks (today);
 * B: the question split into parts by the model, hybrid search per part, fused;
 * C: graph search, one hop;
-* D: graph search, two hops.
+* D: graph search, two hops;
+* E: the chunks of A and the chunks of graph search (`merge_hops` hops, 1 unless
+  the settings say 2) merged by reciprocal rank in the same budget: the graph
+  as a helper to today's search;
+* F: the model gets today's search (A's) as a tool and may call it at most
+  `agent_searches` (5) times, writing the query itself; everything it reads
+  shares the same token budget as the passages of the other variants, and its
+  final answer has the same length limit. This is what an agent does today, the
+  baseline B, C, D and E must be read against.
+
+The pass marks are those of ADR-0055 Amendment 2 and concern A to D only. E and F
+are extra information; the report says plainly whether the best variant also
+beats F (a mean difference above zero and a 95% interval above zero).
 
 The runner is `graph-quality` in `libs/rust/graph-search-test`. It uses the
 code of the crates for everything that matters (the chunks of `elitea-doc-chunk`
@@ -63,6 +76,8 @@ after `report`, `report.md`, `analysis.json` and `verdict-sample.md`.
 
 Every setting is in one file of `settings/`. The questions are split by a rule of
 their ids (`../README.md`): 15% for tuning, the rest only for the final run.
+The tuning settings for the repeats are `tune-s1..s3.json`, the frozen ones
+`frozen.json` (temperature 0) and `frozen-s1..s3.json` (the three repeats).
 
 * Tune only on the `tune` split. Write every setting tried, with the numbers it
   gave, in `tuning-log.md`.
@@ -71,6 +86,38 @@ their ids (`../README.md`): 15% for tuning, the rest only for the final run.
   unchanged and has `"frozen": true`, and refuses a second final run unless
   `GQ_FINAL_AGAIN=1`. The binary also refuses the final split without frozen
   settings and records the file's SHA-256 and the commit in `run.json`.
+
+## Design changes after the first review (before any final run)
+
+* **Recall at the level of the chunk.** A document in the prompt is not yet the
+  supporting passage. Each question's supporting quote is looked for in the chunks:
+  a chunk holds it when the quote's words stand in it in order, or nine in ten of
+  its distinct words do. Only quotes that some chunk of their own document holds
+  can be judged (the report counts how many); recall is then the share of those a
+  chunk of the prompt holds, beside the share a returned chunk holds, the rank of
+  the first such chunk and whether the token budget cut it. The report cross-tabs
+  that with the points of the answer, per variant, for simple and multi-document
+  questions.
+* **Variant E and variant F** as above. F's passages are numbered across its
+  searches, added from the top of each search until one does not fit the
+  budget, and then it may no longer search. A search is the same hybrid search as
+  A's, with an embedding of the query it wrote; the facts of the graph are not
+  shown to the model in any variant.
+* **Noise.** `run.sh repeat` runs the whole set three times with other sampling
+  seeds (`sample_seed` 1, 2, 3 in `settings/*-s1..s3.json`, temperature
+  `sample_temperature` 0.3 for the answers, the verdicts and F's turns; the
+  searches and the split of B do not change). The score of a cell (a question and
+  a variant) is the mean of its three verdicts; the bootstrap is over questions
+  of those means. The report shows, per group and variant, the mean of each
+  repeat with the lowest, the highest and the standard deviation, the share of
+  cells whose verdict differed between repeats, and each repeat's own result for
+  the pass marks. The run at temperature 0 (settings without `sample_seed`) stays
+  as the reference of the tuning log.
+* **One judge.** No second model can be reached from the test (only the two model
+  addresses may be used), so the judge is still the model that answers. The
+  sample of 40 verdicts for a person now starts with the cells whose verdicts
+  differed between repeats (the least stable answers or judgements), then a
+  seeded random pick.
 
 ## What the statistics do
 
@@ -85,8 +132,11 @@ integration tests) and are not part of this run.
 
 ## Limits to keep in mind
 
-* The judge is the same model as the one that answers. `verdict-sample.md` holds
-  40 random verdicts, the variant hidden, for a person to check.
+* The judge is the same model as the one that answers (no second model was
+  reachable). `verdict-sample.md` holds 40 verdicts, the variant hidden, for a
+  person to check: the cells whose verdicts differed between repeats first.
+* A quote that no single chunk holds cannot be judged at the level of the chunk;
+  the report says how many these are.
 * Questions and reference answers are model work, checked by models; a person has
   reviewed a sample.
 * Token budgets are counted in cl100k, not in the chat model's own tokens.

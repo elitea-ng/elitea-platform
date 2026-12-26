@@ -74,6 +74,15 @@ pub struct Settings {
     pub json_attempts: u32,
     /// The seed of every shuffle.
     pub seed: u64,
+    /// The hops (1 or 2) of the graph search that variant E merges with A.
+    pub merge_hops: u8,
+    /// The most searches the model of variant F may make for one question.
+    pub agent_searches: usize,
+    /// A sampling seed for the answers, the verdicts and the agent's turns: a
+    /// repeat of the run to measure noise. None: temperature 0, no seed.
+    pub sample_seed: Option<u64>,
+    /// The temperature of a repeat (used only with `sample_seed`).
+    pub sample_temperature: f64,
 }
 
 impl Default for Settings {
@@ -109,6 +118,10 @@ impl Default for Settings {
             split_max_parts: 4,
             json_attempts: 3,
             seed: 20_261_225,
+            merge_hops: 1,
+            agent_searches: 5,
+            sample_seed: None,
+            sample_temperature: 0.3,
         }
     }
 }
@@ -127,6 +140,16 @@ impl Settings {
         let text = String::from_utf8_lossy(&bytes);
         let digest = digest_hex(&[text.as_ref()]);
         Ok((settings, digest))
+    }
+
+    /// The temperature and the seed of the answers, the verdicts and the
+    /// agent's turns.
+    #[must_use]
+    pub fn sampling(&self) -> (f64, Option<u64>) {
+        match self.sample_seed {
+            Some(seed) => (self.sample_temperature, Some(seed)),
+            None => (0.0, None),
+        }
     }
 
     /// Refuses a setting that cannot run.
@@ -149,6 +172,9 @@ impl Settings {
         }
         if self.chat_parallel > 8 {
             return Err("chat_parallel is at most 8: the model is shared".to_owned());
+        }
+        if !(1..=2).contains(&self.merge_hops) {
+            return Err("merge_hops is 1 or 2".to_owned());
         }
         if self.dimension == 0 {
             return Err("dimension must be above 0".to_owned());
@@ -187,6 +213,20 @@ mod tests {
             ..Settings::default()
         };
         assert!(s.check().is_err());
+    }
+
+    #[test]
+    fn a_repeat_samples_and_a_plain_run_does_not() {
+        let (t, seed) = Settings::default().sampling();
+        assert!(t.abs() < 1e-9);
+        assert_eq!(seed, None);
+        let repeat = Settings {
+            sample_seed: Some(2),
+            ..Settings::default()
+        };
+        let (t, seed) = repeat.sampling();
+        assert!((t - 0.3).abs() < 1e-9);
+        assert_eq!(seed, Some(2));
     }
 
     #[test]

@@ -50,3 +50,31 @@ test("the report names every pass mark and the limit of the judge", () => {
     assert.ok(md.includes(needle), needle);
   }
 });
+
+import { mergeRepeats } from "./stats.mjs";
+
+test("the sample of a repeated run starts with the cells whose verdicts differed", () => {
+  const one = rows(60);
+  const two = rows(60).map((r) => ({ ...r, verdict: r.id === "q3" && r.variant === "B" ? "wrong" : r.verdict }));
+  one.find((r) => r.id === "q3" && r.variant === "B").verdict = "correct";
+  const merged = mergeRepeats([one, two]);
+  const picked = verdictSample(merged, 10);
+  assert.equal(picked.length, 10);
+  assert.equal(picked[0].id, "q3");
+  assert.equal(picked[0].variant, "B");
+  assert.equal(picked[0].disagreement, "correct/wrong");
+  const md = sampleMarkdown(picked, new Map());
+  assert.ok(md.includes("correct/wrong"));
+  assert.ok(md.includes("no second model"));
+});
+
+test("a repeated run reports the spread, the chunk level and F", () => {
+  const mk = (flip) => rows(60).flatMap((r) => [r]).concat(rows(60).filter((r) => r.variant === "A").map((r) => ({ ...r, variant: "E" }))).concat(rows(60).filter((r) => r.variant === "A").map((r) => ({ ...r, variant: "F", searches: 2 }))).map((r) => (flip && r.id === "q1" ? { ...r, verdict: "wrong" } : r));
+  const a = mk(false);
+  const b = mk(true);
+  const analysis = analyse(mergeRepeats([a, b]), { extraction: null, run: { name: "t", split: "tune", summary: { left_out: [] } }, repeats: [a, b] });
+  const md = reportMarkdown(analysis);
+  for (const needle of ["## Noise: the repeats", "at the level of the chunk", "## F, the model that searches by itself", "beats F", "no second model"]) {
+    assert.ok(md.includes(needle), needle);
+  }
+});

@@ -8,6 +8,7 @@
 //! times that again. A failed call (network, 429, 5xx) is tried again after
 //! a wait that grows; a refused request (4xx) is not.
 
+use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -38,6 +39,9 @@ pub struct Params {
     pub max_tokens: u32,
     /// The temperature.
     pub temperature: f64,
+    /// The sampling seed sent with the request; none for the model's own.
+    /// Part of the cache key only when there is one.
+    pub seed: Option<u64>,
 }
 
 /// An answer of the model, with what it cost. This is what the cache holds.
@@ -197,6 +201,9 @@ impl Chat {
         if !params.effort.is_empty() {
             body["reasoning_effort"] = json!(params.effort);
         }
+        if let Some(seed) = params.seed {
+            body["seed"] = json!(seed);
+        }
         let mut last = CallError::Transient("no try was made".to_owned());
         for attempt in 1..=HTTP_TRIES {
             match self.once(&body).await {
@@ -302,10 +309,13 @@ impl Chat {
 /// The cache key of a call: the step, the model, the settings of the call and
 /// the prompt.
 fn cache_key(model: &str, step: &str, prompt: &str, params: &Params) -> String {
-    let input = format!(
+    let mut input = format!(
         "{}|{}|{}",
         params.effort, params.max_tokens, params.temperature
     );
+    if let Some(seed) = params.seed {
+        let _ = write!(input, "|seed={seed}");
+    }
     digest_hex(&[step, model, &input, prompt])
 }
 

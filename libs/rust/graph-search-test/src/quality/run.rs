@@ -1,11 +1,13 @@
-//! The questions through the four variants: search, answer, verdict.
+//! The questions through the six variants: search, answer, verdict.
 //!
 //! Phases, each resumable because every model answer is cached:
 //!
 //! 1. the split of each question into parts (variant B);
 //! 2. the embedding of the questions and the parts;
-//! 3. the four searches of each question, on the same Qdrant, one reader;
-//! 4. the answers, one prompt for every variant, the same passage budget;
+//! 3. the five searches of each question, on the same Qdrant, one reader;
+//! 4. the answers of A to E, one prompt for every variant, the same passage
+//!    budget, and the answers of F, a model that searches (today's search, at
+//!    most `agent_searches` times) under the same total passage budget;
 //! 5. the verdicts, one answer at a time, in a seeded random order, the judge
 //!    knowing the question, the reference answer and the needed facts but not
 //!    the variant.
@@ -26,7 +28,8 @@ use tokio::task::JoinSet;
 
 use super::Res;
 use super::answer::{
-    Context, answer_prompt, context, judge_prompt, read_parts, read_verdict, split_prompt,
+    Context, Passages, Step, agent_prompt, answer_prompt, check_supports, context, judge_prompt,
+    read_parts, read_step, read_verdict, split_prompt,
 };
 use super::chat::{CallError, Chat, Params, Reply};
 use super::embed::{Embedder, Role, query_text};
@@ -37,7 +40,7 @@ use super::settings::Settings;
 use crate::filter::Reader;
 use crate::layout::TestCollection;
 use crate::model::Scope;
-use crate::search::{Config, Outcome, Question as SearchQuestion, Searcher, Variant};
+use crate::search::{Config, Outcome, Question as SearchQuestion, Searcher, Timings, Variant};
 use crate::store::Store;
 
 type Job<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
@@ -93,6 +96,9 @@ pub struct Deps {
     pub scopes: HashMap<String, Scope>,
     /// The title of each document.
     pub titles: HashMap<String, String>,
+    /// The texts of the chunks of each document, to find the chunk that holds
+    /// a supporting quote.
+    pub corpus: HashMap<String, Vec<String>>,
     /// The progress file.
     pub progress: Arc<Progress>,
 }
@@ -108,7 +114,7 @@ pub struct Row {
     pub source: String,
     /// `tune` or `final`.
     pub split: String,
-    /// `A` to `D`.
+    /// `A` to `F`.
     pub variant: String,
     /// The supporting documents.
     pub supporting: Vec<String>,
@@ -120,6 +126,31 @@ pub struct Row {
     pub recall_returned: f64,
     /// Share of the supporting documents among the chunks of the prompt.
     pub recall_context: f64,
+    /// Supporting quotes some chunk of their document holds: only those can
+    /// be judged at the level of the chunk.
+    pub supports_judgeable: usize,
+    /// Of those, the ones a chunk of the prompt holds.
+    pub supports_in_context: usize,
+    /// Of those, the ones a returned chunk holds.
+    pub supports_in_returned: usize,
+    /// For each of them, the rank among the returned chunks of the first
+    /// chunk that holds it.
+    pub support_ranks: Vec<Option<usize>>,
+    /// Share of the judgeable supports a chunk of the prompt holds; none
+    /// when none can be judged.
+    pub chunk_recall_context: Option<f64>,
+    /// Share of the judgeable supports a returned chunk holds.
+    pub chunk_recall_returned: Option<f64>,
+    /// Chunks the search returned.
+    pub returned_chunks: usize,
+    /// Chunks in the prompt.
+    pub context_chunks: usize,
+    /// The point ids of the chunks of the prompt, in order.
+    pub context_ids: Vec<String>,
+    /// Searches the model made (F), else 0.
+    pub searches: usize,
+    /// What the model searched for (F).
+    pub queries: Vec<String>,
     /// Tokens of the passages of the prompt.
     pub context_tokens: usize,
     /// Facts the search returned (graph variants).
@@ -138,7 +169,7 @@ pub struct Row {
     pub verdict: String,
     /// The judge's reason.
     pub reason: String,
-    /// Model calls for this answer: the answer, the verdict and, for B, the split.
+    /// Model calls for this answer: the answer (F: every turn), the verdict and, for B, the split.
     pub calls: u64,
     /// Tokens of the prompts of those calls.
     pub prompt_tokens: u64,
@@ -260,10 +291,20 @@ async fn json_call(
     }
 }
 
+/// What the agent of variant F did for one question.
+struct Agent {
+    answer: String,
+    finish: String,
+    queries: Vec<String>,
+    usage: Usage,
+}
+
 struct Searched {
+    variant: &'static str,
     outcome: Outcome,
     context: Context,
     parts: usize,
+    agent: Option<Agent>,
 }
 
 fn micros(outcome: &Outcome, phase: &str) -> u64 {
@@ -299,6 +340,7 @@ async fn split_all(deps: &Deps, questions: &[Question]) -> Res<Split> {
         effort: settings.answer_effort.clone(),
         max_tokens: settings.answer_max_tokens,
         temperature: 0.0,
+        seed: None,
     };
     let jobs: Vec<Job<Verdicts>> = questions
         .iter()
@@ -348,6 +390,17 @@ async fn embed_questions(
     Ok(vectors)
 }
 
+fn search_config(settings: &Settings) -> Config {
+    Config {
+        top_chunks: settings.top_chunks,
+        top_facts: settings.top_facts,
+        seed_limit: settings.seed_limit,
+        facts_per_hop: settings.facts_per_hop,
+        chunk_candidates: settings.chunk_candidates,
+        merge_hops: settings.merge_hops,
+    }
+}
+
 async fn search_all(
     deps: &Deps,
     questions: &[Question],
@@ -356,14 +409,8 @@ async fn search_all(
 ) -> Res<Vec<Vec<Searched>>> {
     let settings = &deps.settings;
     deps.progress
-        .phase("search", u64::try_from(questions.len() * 4).unwrap_or(0));
-    let config = Config {
-        top_chunks: settings.top_chunks,
-        top_facts: settings.top_facts,
-        seed_limit: settings.seed_limit,
-        facts_per_hop: settings.facts_per_hop,
-        chunk_candidates: settings.chunk_candidates,
-    };
+        .phase("search", u64::try_from(questions.len() * 5).unwrap_or(0));
+    let config = search_config(settings);
     let reader = Reader::outsider();
     let mut found = Vec::new();
     let mut cursor = 0;
@@ -393,16 +440,18 @@ async fn search_all(
             config: &config,
         };
         let mut per_variant = Vec::new();
-        for variant in Variant::ALL {
+        for variant in Variant::QUALITY {
             let outcome = searcher
                 .run(variant, &question, &part_questions)
                 .await
                 .map_err(|e| format!("{} variant {}: {e}", q.id, variant.name()))?;
             let ctx = context(&outcome.chunks, &deps.titles, settings.context_tokens);
             per_variant.push(Searched {
+                variant: variant.name(),
                 outcome,
                 context: ctx,
                 parts: parts.len(),
+                agent: None,
             });
             deps.progress.tick(true, 0, 0);
         }
@@ -412,6 +461,7 @@ async fn search_all(
 }
 
 fn make_rows(
+    deps: &Deps,
     questions: &[Question],
     searched: &[Vec<Searched>],
     split_usage: &[Usage],
@@ -419,12 +469,19 @@ fn make_rows(
     let mut rows = Vec::new();
     for (qi, q) in questions.iter().enumerate() {
         let wanted = q.documents();
-        for (vi, variant) in Variant::ALL.iter().enumerate() {
-            let s = &searched[qi][vi];
+        for s in &searched[qi] {
             let returned = unique(s.outcome.chunks.iter().map(|c| c.document.clone()));
             let used = unique(s.context.used.iter().map(|(_, d)| d.clone()));
+            let used_ids: Vec<String> = s.context.used.iter().map(|(id, _)| id.clone()).collect();
+            let check = check_supports(q, &deps.corpus, &s.outcome.chunks, &used_ids);
+            let share = |n: usize| {
+                (check.judgeable > 0).then(|| {
+                    f64::from(u32::try_from(n).unwrap_or(u32::MAX))
+                        / f64::from(u32::try_from(check.judgeable).unwrap_or(u32::MAX))
+                })
+            };
             let mut usage = Usage::default();
-            if *variant == Variant::B {
+            if s.variant == "B" {
                 usage.plus(&split_usage[qi]);
             }
             rows.push(Row {
@@ -432,15 +489,30 @@ fn make_rows(
                 kind: q.kind.clone(),
                 source: q.source.clone(),
                 split: q.split.clone(),
-                variant: variant.name().to_owned(),
+                variant: s.variant.to_owned(),
                 supporting: wanted.iter().cloned().collect(),
                 recall_returned: recall(&wanted, &returned),
                 recall_context: recall(&wanted, &used),
                 returned_docs: returned,
                 context_docs: used,
+                supports_judgeable: check.judgeable,
+                supports_in_context: check.in_context,
+                supports_in_returned: check.in_returned,
+                chunk_recall_context: share(check.in_context),
+                chunk_recall_returned: share(check.in_returned),
+                support_ranks: check.ranks,
+                returned_chunks: s.outcome.chunks.len(),
+                context_chunks: used_ids.len(),
+                context_ids: used_ids,
+                searches: s.agent.as_ref().map_or(0, |a| a.queries.len()),
+                queries: s
+                    .agent
+                    .as_ref()
+                    .map(|a| a.queries.clone())
+                    .unwrap_or_default(),
                 context_tokens: s.context.tokens,
                 facts: s.outcome.facts.len(),
-                parts: if *variant == Variant::B { s.parts } else { 1 },
+                parts: if s.variant == "B" { s.parts } else { 1 },
                 search_us: micros(&s.outcome, "total"),
                 phases_us: s
                     .outcome
@@ -464,6 +536,156 @@ fn make_rows(
     rows
 }
 
+/// The parameters of an answer, a verdict or an agent turn: temperature 0
+/// and no seed, or the sampling of a repeat.
+fn sampled(settings: &Settings, effort: &str, max_tokens: u32) -> Params {
+    let (temperature, seed) = settings.sampling();
+    Params {
+        effort: effort.to_owned(),
+        max_tokens,
+        temperature,
+        seed,
+    }
+}
+
+/// Variant F for one question: the model searches (today's search) at most
+/// `agent_searches` times and answers; its passages share one budget.
+async fn agent_one(deps: &Deps, q: &Question) -> Res<Searched> {
+    let settings = &deps.settings;
+    let scope = deps
+        .scopes
+        .get(q.space())
+        .ok_or_else(|| format!("no index of the namespace {} was built", q.space()))?;
+    let reader = Reader::outsider();
+    let config = search_config(settings);
+    let searcher = Searcher {
+        store: &deps.store,
+        collection: &deps.collection,
+        scope,
+        reader: &reader,
+        config: &config,
+    };
+    let params = sampled(
+        settings,
+        &settings.answer_effort,
+        settings.answer_max_tokens,
+    );
+    let mut passages = Passages::default();
+    let mut queries: Vec<String> = Vec::new();
+    let mut usage = Usage::default();
+    let mut answer = String::new();
+    let mut finish = "no answer".to_owned();
+    for _ in 0..=settings.agent_searches {
+        let left = if passages.full {
+            0
+        } else {
+            settings.agent_searches - queries.len()
+        };
+        let prompt = agent_prompt(
+            &q.question,
+            &passages.text,
+            &queries,
+            left,
+            settings.answer_words,
+        );
+        let (result, used) = json_call(
+            deps.chat.clone(),
+            "agent",
+            prompt,
+            params.clone(),
+            settings.json_attempts,
+        )
+        .await;
+        usage.plus(&used);
+        deps.progress
+            .tick(result.is_ok(), used.prompt_tokens, used.completion_tokens);
+        match result.ok().and_then(|values| read_step(&values)) {
+            Some(Step::Search(query)) if left > 0 => {
+                let vectors = deps
+                    .embedder
+                    .embed(Role::Query, &[query_text(settings, &query)])
+                    .await?;
+                let vector = vectors
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| "no embedding for a search of the agent".to_owned())?;
+                let found = searcher
+                    .variant_a(&SearchQuestion {
+                        text: query.clone(),
+                        vector,
+                    })
+                    .await
+                    .map_err(|e| format!("{} agent search: {e}", q.id))?;
+                passages.add(&found.chunks, &deps.titles, settings.context_tokens);
+                queries.push(query);
+            }
+            Some(Step::Answer(text)) => {
+                answer = text;
+                "answer".clone_into(&mut finish);
+                break;
+            }
+            Some(Step::Search(_)) => {
+                "searched with none left".clone_into(&mut finish);
+                break;
+            }
+            None => {
+                "no step".clone_into(&mut finish);
+                break;
+            }
+        }
+    }
+    Ok(agent_found(
+        passages,
+        Agent {
+            answer,
+            finish,
+            queries,
+            usage,
+        },
+    ))
+}
+
+/// The search result F is reported as: every chunk its searches returned,
+/// and the passages its prompt held at the end.
+fn agent_found(passages: Passages, agent: Agent) -> Searched {
+    let context = Context {
+        text: passages.text.clone(),
+        used: passages
+            .used
+            .iter()
+            .map(|c| (c.id.clone(), c.document.clone()))
+            .collect(),
+        tokens: passages.tokens,
+    };
+    Searched {
+        variant: "F",
+        outcome: Outcome {
+            chunks: passages.returned,
+            facts: Vec::new(),
+            seed_names: Vec::new(),
+            timings: Timings::default(),
+        },
+        context,
+        parts: 1,
+        agent: Some(agent),
+    }
+}
+
+async fn agent_all(deps: &Deps, questions: &[Question], searched: &mut [Vec<Searched>]) -> Res<()> {
+    use futures_util::stream::{self, StreamExt};
+    deps.progress
+        .phase("agent", u64::try_from(questions.len()).unwrap_or(0));
+    let runs: Vec<Res<Searched>> = stream::iter(questions.iter())
+        .map(|q| agent_one(deps, q))
+        .buffered(deps.settings.chat_parallel * 2)
+        .collect()
+        .await;
+    for (list, run) in searched.iter_mut().zip(runs) {
+        list.push(run?);
+    }
+    Ok(())
+}
+
 async fn answer_all(
     deps: &Deps,
     questions: &[Question],
@@ -471,23 +693,35 @@ async fn answer_all(
     rows: &mut [Row],
 ) -> Res<()> {
     let settings = &deps.settings;
-    deps.progress
-        .phase("answer", u64::try_from(rows.len()).unwrap_or(0));
-    let params = Params {
-        effort: settings.answer_effort.clone(),
-        max_tokens: settings.answer_max_tokens,
-        temperature: 0.0,
-    };
+    let params = sampled(
+        settings,
+        &settings.answer_effort,
+        settings.answer_max_tokens,
+    );
     let mut jobs: Vec<Job<Result<Reply, CallError>>> = Vec::new();
+    let mut slots: Vec<usize> = Vec::new();
+    let mut index = 0;
     for (qi, q) in questions.iter().enumerate() {
         for found in &searched[qi] {
-            let prompt = answer_prompt(&q.question, &found.context.text, settings.answer_words);
-            let (chat, params) = (deps.chat.clone(), params.clone());
-            jobs.push(Box::pin(async move {
-                chat.complete("answer", &prompt, &params).await
-            }));
+            if let Some(agent) = &found.agent {
+                // The agent has answered already, turn by turn.
+                let row = &mut rows[index];
+                charge(row, &agent.usage);
+                row.answer = agent.answer.trim().to_owned();
+                row.answer_finish.clone_from(&agent.finish);
+            } else {
+                let prompt = answer_prompt(&q.question, &found.context.text, settings.answer_words);
+                let (chat, params) = (deps.chat.clone(), params.clone());
+                jobs.push(Box::pin(async move {
+                    chat.complete("answer", &prompt, &params).await
+                }));
+                slots.push(index);
+            }
+            index += 1;
         }
     }
+    deps.progress
+        .phase("answer", u64::try_from(jobs.len()).unwrap_or(0));
     let replies = bounded(jobs, settings.chat_parallel * 2, |r| match r {
         Ok(reply) => deps
             .progress
@@ -495,7 +729,8 @@ async fn answer_all(
         Err(_) => deps.progress.tick(false, 0, 0),
     })
     .await?;
-    for (row, reply) in rows.iter_mut().zip(replies) {
+    for (slot, reply) in slots.into_iter().zip(replies) {
+        let row = &mut rows[slot];
         match reply {
             Ok(reply) => {
                 let mut usage = Usage::default();
@@ -519,11 +754,7 @@ async fn judge_all(
     let settings = &deps.settings;
     let mut order: Vec<usize> = (0..rows.len()).collect();
     shuffle(&mut order, settings.seed);
-    let params = Params {
-        effort: settings.judge_effort.clone(),
-        max_tokens: settings.judge_max_tokens,
-        temperature: 0.0,
-    };
+    let params = sampled(settings, &settings.judge_effort, settings.judge_max_tokens);
     let by_id: HashMap<&str, &Question> = questions.iter().map(|q| (q.id.as_str(), q)).collect();
     let mut jobs: Vec<Job<Verdicts>> = Vec::new();
     let mut judged: Vec<usize> = Vec::new();
@@ -573,8 +804,11 @@ async fn judge_all(
 pub async fn run(deps: &Deps, questions: &[Question], answers: bool) -> Res<(Vec<Row>, Summary)> {
     let (parts_of, split_usage, split_failed) = split_all(deps, questions).await?;
     let vectors = embed_questions(deps, questions, &parts_of).await?;
-    let searched = search_all(deps, questions, &parts_of, &vectors).await?;
-    let mut rows = make_rows(questions, &searched, &split_usage);
+    let mut searched = search_all(deps, questions, &parts_of, &vectors).await?;
+    if answers {
+        agent_all(deps, questions, &mut searched).await?;
+    }
+    let mut rows = make_rows(deps, questions, &searched, &split_usage);
     let mut summary = Summary {
         questions: questions.len(),
         left_out: Vec::new(),

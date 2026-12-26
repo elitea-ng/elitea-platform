@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GROUPS, VARIANTS, points, mean, pairedSet, variantMeans } from "./stats.mjs";
+import { GROUPS, variantsIn, mean, pairedSet, variantMeans } from "./stats.mjs";
 
 const f1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : "-");
 
@@ -23,23 +23,26 @@ export function overrides(settings) {
 export function summaryRow(dir) {
   const rows = fs.readFileSync(path.join(dir, "results.jsonl"), "utf8").split("\n").filter((l) => l.trim() !== "").map((l) => JSON.parse(l));
   const settings = JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8"));
-  const recall = (test) => VARIANTS.map((v) => f1(100 * mean(rows.filter((r) => r.variant === v && test(r)).map((r) => r.recall_context)))).join(" / ");
+  const here = variantsIn(rows);
+  const recall = (test, field = "recall_context") =>
+    here.map((v) => f1(100 * mean(rows.filter((r) => r.variant === v && test(r) && typeof r[field] === "number").map((r) => r[field])))).join(" / ");
   const judged = rows.some((r) => ["correct", "partly", "wrong"].includes(r.verdict));
   const correct = (group) => {
     if (!judged) return "-";
     const set = pairedSet(rows, group[1]);
-    const m = variantMeans(set);
-    return `${VARIANTS.map((v) => f1(m[v])).join(" / ")} (n=${set.length})`;
+    const m = variantMeans(set, here);
+    return `${here.map((v) => f1(m[v])).join(" / ")} (n=${set.length})`;
   };
   const multi = GROUPS[0];
   const simple = GROUPS[3];
-  return `| ${settings.name} | ${overrides(settings)} | ${recall(multi[1])} | ${recall(simple[1])} | ${correct(multi)} | ${correct(simple)} |`;
+  const chunk = (g) => recall(g[1], "chunk_recall_context");
+  return `| ${settings.name} | ${overrides(settings)} | ${recall(multi[1])} | ${recall(simple[1])} | ${chunk(multi)} | ${chunk(simple)} | ${correct(multi)} | ${correct(simple)} |`;
 }
 
 export function table(dirs) {
   return [
-    "| run | settings changed | recall in prompt, multi, A / B / C / D | recall, simple | correct, multi | correct, simple |",
-    "| --- | --- | --- | --- | --- | --- |",
+    "| run | settings changed | document recall in prompt, multi, A / B / C / D (/ E / F) | document recall, simple | chunk recall in prompt, multi | chunk recall, simple | correct, multi | correct, simple |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ...dirs.map(summaryRow),
   ].join("\n");
 }

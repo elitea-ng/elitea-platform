@@ -4,7 +4,10 @@
 //! * **B**: the question split into parts by the caller, hybrid search per
 //!   part, the lists fused by reciprocal rank;
 //! * **C**: graph search with one hop;
-//! * **D**: graph search with two hops.
+//! * **D**: graph search with two hops;
+//! * **E**: the chunks of A and the chunks of graph search (the hops of
+//!   [`Config::merge_hops`]) merged by reciprocal rank: the graph as a helper
+//!   to today's search.
 //!
 //! Graph search: hybrid search over entities and relations gives the seeds;
 //! then ONE filtered read per hop finds the relations that touch the entities
@@ -52,6 +55,8 @@ pub struct Config {
     pub facts_per_hop: u64,
     /// The most chunks fetched for ranking.
     pub chunk_candidates: usize,
+    /// The hops (1 or 2) of the graph search that variant E merges with A.
+    pub merge_hops: u8,
 }
 
 impl Default for Config {
@@ -62,6 +67,7 @@ impl Default for Config {
             seed_limit: 10,
             facts_per_hop: 50,
             chunk_candidates: 100,
+            merge_hops: 1,
         }
     }
 }
@@ -77,11 +83,17 @@ pub enum Variant {
     C,
     /// Graph search, two hops.
     D,
+    /// A and graph search merged by rank.
+    E,
 }
 
 impl Variant {
     /// All four.
     pub const ALL: [Self; 4] = [Self::A, Self::B, Self::C, Self::D];
+
+    /// The five whose chunks the quality run compares (F, the agent, is not
+    /// a search variant).
+    pub const QUALITY: [Self; 5] = [Self::A, Self::B, Self::C, Self::D, Self::E];
 
     /// The letter.
     #[must_use]
@@ -91,6 +103,7 @@ impl Variant {
             Self::B => "B",
             Self::C => "C",
             Self::D => "D",
+            Self::E => "E",
         }
     }
 }
@@ -259,6 +272,7 @@ impl Searcher<'_> {
             Variant::B => self.variant_b(parts).await,
             Variant::C => self.graph(question, 1).await,
             Variant::D => self.graph(question, 2).await,
+            Variant::E => self.variant_e(question).await,
         }
     }
 
@@ -333,6 +347,47 @@ impl Searcher<'_> {
             chunks,
             timings,
             ..Outcome::default()
+        })
+    }
+
+    /// Variant E: the chunks of A and of graph search merged by reciprocal
+    /// rank, the first `top_chunks`; the facts are the graph's.
+    ///
+    /// # Errors
+    /// [`Error::Qdrant`] when a read fails.
+    pub async fn variant_e(&self, question: &Question) -> Result<Outcome, Error> {
+        let total = Instant::now();
+        let plain = self.variant_a(question).await?;
+        let graph = self
+            .graph(question, self.config.merge_hops.clamp(1, 2))
+            .await?;
+        let started = Instant::now();
+        let mut by_id: BTreeMap<&str, &ChunkHit> = BTreeMap::new();
+        for chunk in plain.chunks.iter().chain(graph.chunks.iter()) {
+            by_id.entry(chunk.id.as_str()).or_insert(chunk);
+        }
+        let order: Vec<Vec<String>> = [&plain, &graph]
+            .iter()
+            .map(|o| o.chunks.iter().map(|c| c.id.clone()).collect())
+            .collect();
+        let chunks: Vec<ChunkHit> = fuse(&order)
+            .into_iter()
+            .filter_map(|(id, score)| {
+                by_id.get(id.as_str()).map(|c| ChunkHit {
+                    score,
+                    ..(*c).clone()
+                })
+            })
+            .take(self.config.top_chunks)
+            .collect();
+        let mut timings = Timings::default();
+        timings.record("fuse", started);
+        timings.record("total", total);
+        Ok(Outcome {
+            chunks,
+            facts: graph.facts,
+            seed_names: graph.seed_names,
+            timings,
         })
     }
 
@@ -547,6 +602,8 @@ mod tests {
     fn the_variants_have_their_letters() {
         let names: Vec<&str> = Variant::ALL.into_iter().map(Variant::name).collect();
         assert_eq!(names, vec!["A", "B", "C", "D"]);
+        let all: Vec<&str> = Variant::QUALITY.into_iter().map(Variant::name).collect();
+        assert_eq!(all, vec!["A", "B", "C", "D", "E"]);
     }
 
     #[test]

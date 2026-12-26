@@ -89,3 +89,76 @@ test("the report holds every pair for every group and the search time", () => {
   assert.deepEqual(Object.keys(c[0].differences), ["B-A", "C-A", "D-A", "C-B", "D-B", "D-C"]);
   assert.equal(searchTime(r).A.n, 2);
 });
+
+import { mergeRepeats, spread, againstAgent, chunkDiagnosis, chunkRecallTable, judgeableTable, variantsIn } from "./stats.mjs";
+
+function six(kind, verdicts) {
+  // verdicts: {A: [...], ..., F: [...]}; extra fields of the rows for the chunk level
+  const out = [];
+  const n = verdicts.A.length;
+  for (let i = 0; i < n; i += 1) {
+    for (const v of Object.keys(verdicts)) {
+      out.push({
+        id: `${kind}-${i}`, kind, source: "platform-docs", variant: v, verdict: verdicts[v][i],
+        supporting: ["d"], supports_judgeable: 1, supports_in_context: v === "C" && i % 2 ? 0 : 1,
+        supports_in_returned: 1, chunk_recall_context: v === "C" && i % 2 ? 0 : 1, chunk_recall_returned: 1,
+        support_ranks: [v === "C" ? 8 : 2], context_chunks: 6, returned_chunks: 10, searches: v === "F" ? 2 : 0, calls: 1,
+      });
+    }
+  }
+  return out;
+}
+
+const all = (v) => ({ A: v, B: v, C: v, D: v, E: v, F: v });
+
+test("variants are the ones that have rows; F is never a pass mark", () => {
+  const r = six("simple", all(["correct", "wrong"]));
+  assert.deepEqual(variantsIn(r), ["A", "B", "C", "D", "E", "F"]);
+  const only = r.filter((x) => x.variant !== "F");
+  assert.deepEqual(variantsIn(only), ["A", "B", "C", "D", "E"]);
+  const set = pairedSet(only, GROUPS[3][1]);
+  assert.equal(set.length, 2);
+});
+
+test("repeats merge into cells whose score is the mean of the repeats", () => {
+  const one = six("simple", all(["correct", "wrong"]));
+  const two = six("simple", all(["wrong", "wrong"]));
+  const merged = mergeRepeats([one, two]);
+  assert.equal(merged.length, one.length);
+  const set = pairedSet(merged, GROUPS[3][1]);
+  assert.deepEqual(set.map((q) => q.scores.A), [0.5, 0]);
+  const sp = spread([one, two]);
+  const simple = sp.groups.find((g) => g.group === "simple").variants.A;
+  assert.equal(simple.lowest, 0);
+  assert.equal(simple.highest, 50);
+  assert.equal(sp.verdict_flips.A.differing, 1);
+});
+
+test("the best variant is compared with F and beats it only with an interval above zero", () => {
+  const n = 40;
+  const good = Array.from({ length: n }, (_, i) => (i < 30 ? "correct" : "wrong"));
+  const bad = Array(n).fill("wrong");
+  const r = six("multi", { A: bad, B: bad, C: bad, D: bad, E: good, F: bad });
+  const a = againstAgent(r, { seed: 1, resamples: 300 });
+  assert.equal(a.multi.best_of_a_to_e.variant, "E");
+  assert.ok(a.multi.best_of_a_to_e.beats);
+  const same = six("multi", all(good));
+  assert.ok(!againstAgent(same, { seed: 1, resamples: 300 }).multi.best_of_a_to_e.beats);
+  assert.equal(againstAgent(r.filter((x) => x.variant !== "F")), null);
+});
+
+test("the chunk level counts where the supporting chunk was and what that cost", () => {
+  const r = six("simple", { A: ["correct", "correct"], B: ["correct", "correct"], C: ["correct", "wrong"], D: ["correct", "correct"], E: ["correct", "correct"], F: ["correct", "correct"] });
+  const d = chunkDiagnosis(r).C;
+  assert.equal(d.cells, 2);
+  assert.equal(d.in_prompt, 1);
+  assert.equal(d.returned_but_cut, 1);
+  assert.equal(d.points_when_in_prompt, 100);
+  assert.equal(d.points_when_not_in_prompt, 0);
+  assert.equal(d.median_support_rank, 8);
+  const t = chunkRecallTable(r).find((x) => x.group === "simple").recall;
+  assert.equal(t.A, 100);
+  assert.equal(t.C, 50);
+  const j = judgeableTable(r).find((x) => x.group === "simple");
+  assert.equal(j.judgeable_supports, 2);
+});

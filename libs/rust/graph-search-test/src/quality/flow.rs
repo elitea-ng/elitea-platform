@@ -135,6 +135,7 @@ fn uncached_chunks(setup: &Setup) -> usize {
         effort: setup.settings.extract_effort.clone(),
         max_tokens: setup.settings.extract_max_tokens,
         temperature: 0.0,
+        seed: None,
     };
     setup
         .chunks
@@ -275,6 +276,17 @@ pub async fn run_questions(args: &Args) -> Res<()> {
             .iter()
             .map(|d| (d.id.clone(), d.title.clone()))
             .collect(),
+        corpus: {
+            let mut by_doc: std::collections::HashMap<String, Vec<String>> =
+                std::collections::HashMap::new();
+            for chunk in &setup.chunks {
+                by_doc
+                    .entry(chunk.document.clone())
+                    .or_default()
+                    .push(chunk.text.clone());
+            }
+            by_doc
+        },
         progress: Arc::clone(&setup.progress),
     };
     let answers = !args.has("no-answers");
@@ -298,6 +310,7 @@ pub async fn run_questions(args: &Args) -> Res<()> {
             "split": split,
             "ids": ids,
             "answers": answers,
+            "sample_seed": setup.settings.sample_seed,
             "summary": summary,
             "corpus": describe(&setup.docs, &setup.chunks),
             "extraction": report,

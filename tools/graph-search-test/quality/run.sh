@@ -5,8 +5,10 @@
 #   run.sh up                                    start Qdrant (container graphtest-qdrant, volume graphtest-qdrant)
 #   run.sh corpus SCOPE                          chunks and tokens of the scope (no model)
 #   run.sh extract SCOPE SETTINGS                read every chunk with the chat model (detached)
-#   run.sh run SCOPE SETTINGS SPLIT [NAME] [...] the questions through A, B, C, D (detached); extra arguments go to the runner
-#   run.sh report NAME                           statistics, report and the sample of verdicts for a person
+#   run.sh run SCOPE SETTINGS SPLIT [NAME] [...] the questions through A to F (detached); extra arguments go to the runner
+#   run.sh repeat SCOPE PREFIX SPLIT NAME        three repeats with other sampling seeds (settings PREFIX-s1, -s2, -s3), one after
+#                                                the other, then the report over the three (noise)
+#   run.sh report NAME [REPEAT_NAME...]          statistics, report and the sample of verdicts for a person; with repeats, over all of them
 #   run.sh all SCOPE SETTINGS SPLIT [NAME]       prepare, up, extract, run, report, one after the other
 #   run.sh status                                the progress files of the runs in flight
 #   run.sh down                                  remove the graphtest-* containers (the volume and the cache stay)
@@ -92,7 +94,21 @@ final_checks() { # SETTINGS NAME
   echo "$2 at $(git -C "$ROOT" rev-parse HEAD)" > "$GQ_DATA/final.lock"
 }
 
-report() { node "$HERE/report.mjs" "$GQ_DATA/runs/$1" "$GQ_DATA/runs"; }
+report() { # NAME [REPEAT_NAME...]
+  local dirs=() n
+  for n in "$@"; do dirs+=("$GQ_DATA/runs/$n"); done
+  node "$HERE/report.mjs" "${dirs[@]}"
+}
+
+repeat() { # SCOPE PREFIX SPLIT NAME
+  local scope="$1" prefix="$2" split="$3" name="$4" i
+  for i in 1 2 3; do
+    # The repeats of one final run are one run: the lock is taken by the first.
+    if [ "$i" -gt 1 ]; then export GQ_FINAL_AGAIN=1; fi
+    run_questions "$scope" "$prefix-s$i" "$split" "$name-r$i"; wait_for "run-$name-r$i"
+  done
+  report "$name-r1" "$name-r1" "$name-r2" "$name-r3"
+}
 
 case "${1:-}" in
   prepare) prepare "$2" ;;
@@ -101,7 +117,8 @@ case "${1:-}" in
             graph-quality corpus --docs "/data/docs/$2/docs.jsonl" ;;
   extract) extract "$2" "$3" ;;
   run) run_questions "$2" "$3" "$4" "${5:-$2-$3-$4}" "${@:6}" ;;
-  report) report "$2" ;;
+  repeat) repeat "$2" "$3" "$4" "$5" ;;
+  report) shift; report "$@" ;;
   all)
     scope="$2"; settings="$3"; split="$4"; name="${5:-$scope-$settings-$split}"
     prepare "$scope"; up

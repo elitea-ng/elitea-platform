@@ -229,6 +229,7 @@ async fn read_chunk(
         effort: settings.extract_effort.clone(),
         max_tokens: settings.extract_max_tokens,
         temperature: 0.0,
+        seed: None,
     };
     let ask = {
         let (chat, counters, attempt, base) = (

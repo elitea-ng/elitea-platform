@@ -21,7 +21,7 @@ test("a retrieval-only run has recall and no correct answers", () => {
   const rows = ["A", "B", "C", "D"].map((v, i) => ({ id: "q1", kind: "multi", source: "platform-docs", variant: v, recall_context: (i + 1) / 4, verdict: "not_judged" }));
   const dir = runDir({ name: "tune-x", seed_limit: 20 }, rows);
   const line = summaryRow(dir);
-  assert.match(line, /^\| tune-x \| seed_limit=20 \| 25\.0 \/ 50\.0 \/ 75\.0 \/ 100\.0 \| - \/ - \/ - \/ - \| - \| - \|$/);
+  assert.match(line, /^\| tune-x \| seed_limit=20 \| 25\.0 \/ 50\.0 \/ 75\.0 \/ 100\.0 \| - \/ - \/ - \/ - \| - \/ - \/ - \/ - \| - \/ - \/ - \/ - \| - \| - \|$/);
   assert.ok(table([dir]).split("\n").length === 3);
 });
 
