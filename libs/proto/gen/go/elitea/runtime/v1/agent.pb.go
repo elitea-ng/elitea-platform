@@ -2001,8 +2001,15 @@ type UnattendedGrantV1 struct {
 	// never answered by a grant. Empty: no browser ask is answered.
 	// 9 to 15 stay reserved: a reserved range is never narrowed.
 	BrowserSubmits []string `protobuf:"bytes,16,rep,name=browser_submits,json=browserSubmits,proto3" json:"browser_submits,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// True for the grant of an inbound webhook (ADR-0069 decision 14, #4588).
+	// The worker then asks Main at EVERY granted call (UseWebhookGrant) and runs
+	// the call only on an answer of yes; it never takes this grant for a nested
+	// agent. False or absent: the grant a person gave, applied as before. A
+	// worker from an earlier release refuses the unknown field, so workers are
+	// upgraded before Main.
+	WebhookGrant  bool `protobuf:"varint,18,opt,name=webhook_grant,json=webhookGrant,proto3" json:"webhook_grant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UnattendedGrantV1) Reset() {
@@ -2096,6 +2103,13 @@ func (x *UnattendedGrantV1) GetBrowserSubmits() []string {
 		return x.BrowserSubmits
 	}
 	return nil
+}
+
+func (x *UnattendedGrantV1) GetWebhookGrant() bool {
+	if x != nil {
+		return x.WebhookGrant
+	}
+	return false
 }
 
 // One named sensitive tool: the toolkit name as the agent configures it,
@@ -3178,7 +3192,7 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\acontrol\x18\x01 \x01(\tR\acontrol\x12\x1d\n" +
 	"\n" +
 	"tool_steps\x18\x02 \x01(\bR\ttoolSteps\x12$\n" +
-	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\xe6\x03\n" +
+	"\x0eoff_with_tools\x18\x03 \x01(\bR\foffWithToolsJ\x04\b\x04\x10\x10\"\x8b\x04\n" +
 	"\x11UnattendedGrantV1\x12\x19\n" +
 	"\bgrant_id\x18\x01 \x01(\tR\agrantId\x125\n" +
 	"\x17chain_root_execution_id\x18\x02 \x01(\tR\x14chainRootExecutionId\x12\"\n" +
@@ -3188,7 +3202,8 @@ const file_elitea_runtime_v1_agent_proto_rawDesc = "" +
 	"\x15continue_output_limit\x18\x06 \x01(\bR\x13continueOutputLimit\x12@\n" +
 	"\x05chain\x18\a \x01(\v2*.elitea.runtime.v1.UnattendedChainLimitsV1R\x05chain\x12-\n" +
 	"\x12continuation_index\x18\b \x01(\rR\x11continuationIndex\x12'\n" +
-	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmitsJ\x04\b\t\x10\x10J\x04\b\x03\x10\x04\"]\n" +
+	"\x0fbrowser_submits\x18\x10 \x03(\tR\x0ebrowserSubmits\x12#\n" +
+	"\rwebhook_grant\x18\x12 \x01(\bR\fwebhookGrantJ\x04\b\t\x10\x10J\x04\b\x03\x10\x04\"]\n" +
 	"\x15UnattendedGrantToolV1\x12!\n" +
 	"\ftoolkit_name\x18\x01 \x01(\tR\vtoolkitName\x12\x1b\n" +
 	"\ttool_name\x18\x02 \x01(\tR\btoolNameJ\x04\b\x03\x10\b\"\xa4\x01\n" +

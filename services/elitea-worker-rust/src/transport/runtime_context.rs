@@ -36,6 +36,7 @@ use crate::protocol::elitea::runtime::v1::{
     AdmitExternalWaitRequestV1, ExternalWaitAdmissionOutcomeV1, ForgetAgentMemoryRequestV1,
     HandFloorRequestV1, MarketplaceWorkforceRequestV1, ProposeAgentRequestV1,
     ProposeDismissalRequestV1, RecallAgentMemoryRequestV1, RememberAgentMemoryRequestV1,
+    UseWebhookGrantRequestV1,
 };
 use crate::protocol::elitea::runtime::v1::{
     BoundToolInvocationV1, CredentialEnvelopeKindV1, DigestAlgorithmV1, DigestV1,
@@ -90,6 +91,7 @@ const AGENT_MEMORY_RECALL_SCHEMA: &str = "elitea.runtime.agent-memory-recall.v1"
 const AGENT_MEMORY_FORGET_SCHEMA: &str = "elitea.runtime.agent-memory-forget.v1";
 /// The turn-taking hand-off's schema (ADR-0050 decision 11, #1611).
 const HAND_FLOOR_SCHEMA: &str = "elitea.runtime.hand-floor.v1";
+const WEBHOOK_GRANT_USE_SCHEMA: &str = "elitea.runtime.webhook-grant-use.v1";
 const EXTERNAL_WAIT_AUTHORITY_MALFORMED: &str = "the wait admission authority is malformed";
 /// The bound of an admission's tool result (ADR-0045 A1.1: the ledger's bound
 /// on a decision).
@@ -1034,6 +1036,48 @@ impl RuntimeContextClient {
         timeout(self.config.deadline, operation)
             .await
             .map_err(|_| RuntimeContextError::Timeout("the agent memory forget timed out"))?
+    }
+
+    /// Ask Main whether ONE call of a tool that the grant of an inbound webhook
+    /// names may run without asking (ADR-0069 decision 14.2a). Main writes the
+    /// ledger row of the use and takes the place of the day in the same step,
+    /// so a yes is also the record. Any error is the caller's "ask": it never
+    /// reads as a yes.
+    pub(crate) async fn use_webhook_grant(
+        &self,
+        authority: &ClaimBoundRuntimeContextAuthority,
+        request: &WebhookGrantUseRequest,
+    ) -> Result<WebhookGrantUseAnswer, RuntimeContextError> {
+        let binding = authority.redemption_binding();
+        validate_binding(&binding)?;
+        let request = scoped(
+            &binding,
+            UseWebhookGrantRequestV1 {
+                scope: Some(scope(&binding)),
+                request_json: encode_bounded_body(request, MAX_WEBHOOK_GRANT_USE_REQUEST_BYTES)?,
+            },
+            WEBHOOK_GRANT_USE_AUTHORITY_MALFORMED,
+        )?;
+        let mut rpc = self.rpc();
+        let operation = async {
+            let body = rpc
+                .use_webhook_grant(request)
+                .await
+                .map_err(|status| {
+                    context_status(
+                        status,
+                        Some(RuntimeContextError::Rejected(
+                            "the webhook grant check was refused",
+                        )),
+                    )
+                })?
+                .into_inner()
+                .response_json;
+            webhook_grant_use_response(&bounded_document(body, self.config.max_response_bytes)?)
+        };
+        timeout(self.config.deadline, operation)
+            .await
+            .map_err(|_| RuntimeContextError::Timeout("the webhook grant check timed out"))?
     }
 
     /// Hand the floor to other agents in the claimed run's conversation
@@ -2347,6 +2391,46 @@ pub(crate) struct AgentMemoryForgetRequest {
     pub(crate) target_application_id: Option<ApplicationId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) target_version_id: Option<ApplicationVersionId>,
+}
+
+/// The ask of one granted call (`RuntimeWebhookGrantUseRequest` in Main). The
+/// project, the execution and the grant are Main's: the claim names the run.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub(crate) struct WebhookGrantUseRequest {
+    pub(crate) interrupt_id: String,
+    pub(crate) toolkit_name: String,
+    pub(crate) toolkit_type: String,
+    pub(crate) tool_name: String,
+    pub(crate) argument_digest: String,
+    pub(crate) target: String,
+}
+
+/// Main's answer to one ask: `allowed`, and a reason when it is not.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WebhookGrantUseAnswer {
+    schema_version: String,
+    pub(crate) allowed: bool,
+    #[serde(default)]
+    pub(crate) reason: String,
+}
+
+const MAX_WEBHOOK_GRANT_USE_REQUEST_BYTES: usize = 4 * 1024;
+const WEBHOOK_GRANT_USE_AUTHORITY_MALFORMED: &str =
+    "the webhook grant check authority is malformed";
+
+/// Main's answer to an ask: the object of the expected schema, and nothing
+/// else. An answer that does not read is an error, never a yes.
+fn webhook_grant_use_response(body: &[u8]) -> Result<WebhookGrantUseAnswer, RuntimeContextError> {
+    let answer: WebhookGrantUseAnswer = serde_json::from_slice(body).map_err(|_| {
+        RuntimeContextError::InvalidResponse("the webhook grant check response is malformed")
+    })?;
+    if answer.schema_version != WEBHOOK_GRANT_USE_SCHEMA {
+        return Err(RuntimeContextError::InvalidResponse(
+            "the webhook grant check response has an unexpected schema",
+        ));
+    }
+    Ok(answer)
 }
 
 /// The `hand_floor` tool's request (`RuntimeHandFloorRequest` in Main).

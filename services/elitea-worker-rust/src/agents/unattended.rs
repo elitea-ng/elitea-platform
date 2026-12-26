@@ -56,6 +56,10 @@ pub(crate) struct UnattendedGrant {
     continue_step_limit: bool,
     /// Lowercase host names, at most `MAX_SUBMIT_HOSTS`.
     browser_submits: Vec<String>,
+    /// The grant of an inbound webhook (ADR-0069 decision 14.2a): the worker
+    /// asks Main at EVERY granted call and runs the call only on a yes. The
+    /// pause of the call is lifted by that answer and by nothing else.
+    webhook: bool,
 }
 
 impl UnattendedGrant {
@@ -84,6 +88,13 @@ impl UnattendedGrant {
         &self.browser_submits
     }
 
+    /// Whether this is the grant of an inbound webhook: each granted call is
+    /// checked with Main while the run is going.
+    #[must_use]
+    pub(crate) const fn is_webhook(&self) -> bool {
+        self.webhook
+    }
+
     /// Whether the run ends with `STEP_LIMIT_REACHED` at its step limit.
     #[must_use]
     pub(crate) const fn continue_step_limit(&self) -> bool {
@@ -102,7 +113,15 @@ impl UnattendedGrant {
                 .collect(),
             continue_step_limit,
             browser_submits: Vec::new(),
+            webhook: false,
         }
+    }
+
+    /// A grant for tests that is the grant of an inbound webhook.
+    #[cfg(test)]
+    pub(crate) fn as_webhook(mut self) -> Self {
+        self.webhook = true;
+        self
     }
 
     /// A grant for tests that names browser submit hosts.
@@ -173,6 +192,7 @@ fn grant_from(grant: &UnattendedGrantV1) -> Result<UnattendedGrant, AgentProtoco
         sensitive_tools,
         continue_step_limit: grant.continue_step_limit,
         browser_submits,
+        webhook: grant.webhook_grant,
     })
 }
 
@@ -214,6 +234,9 @@ pub(crate) struct GrantedApproval {
     /// The granted pair as the grant names it, not the model-visible name.
     toolkit_name: Box<str>,
     tool_name: Box<str>,
+    /// The grant of an inbound webhook: the call is checked with Main when it
+    /// is made, and Main writes the record. No approval event is projected.
+    live: bool,
 }
 
 impl GrantedApproval {
@@ -223,7 +246,35 @@ impl GrantedApproval {
             grant_id,
             toolkit_name: toolkit_name.into(),
             tool_name: tool_name.into(),
+            live: false,
         }
+    }
+
+    /// The approval of a webhook grant, checked with Main at each call.
+    #[must_use]
+    pub(crate) fn new_live(grant_id: Arc<str>, toolkit_name: &str, tool_name: &str) -> Self {
+        Self {
+            live: true,
+            ..Self::new(grant_id, toolkit_name, tool_name)
+        }
+    }
+
+    /// Whether Main is asked at each call (the grant of a webhook).
+    #[must_use]
+    pub(crate) const fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// The granted pair as the grant names it: the toolkit.
+    #[must_use]
+    pub(crate) fn toolkit_name(&self) -> &str {
+        &self.toolkit_name
+    }
+
+    /// The granted pair as the grant names it: the tool.
+    #[must_use]
+    pub(crate) fn tool_name(&self) -> &str {
+        &self.tool_name
     }
 
     /// The `response_metadata` of the approval event. `interrupt_id` is the
@@ -320,6 +371,20 @@ mod tests {
         assert!(!grant.names_tool("files", "read_file"));
         assert!(!grant.names_tool("other", "delete_file"));
         assert!(grant.continue_step_limit());
+    }
+
+    #[test]
+    fn the_webhook_marker_decodes_and_defaults_to_off() {
+        let plain = grant_from_input(&input(valid()))
+            .expect("valid")
+            .expect("present");
+        assert!(!plain.is_webhook());
+        let mut marked = valid();
+        marked.webhook_grant = true;
+        let decoded = grant_from_input(&input(marked))
+            .expect("valid")
+            .expect("present");
+        assert!(decoded.is_webhook());
     }
 
     #[test]

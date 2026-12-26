@@ -2836,6 +2836,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		}
 		contentServer = contentServer.WithRuntimeHandFloor(handFloor)
 	}
+	// The check of a granted call (ADR-0069 decision 14.2a, #4588): the same
+	// claim and pool. Absent wherever agent execution is not dispatched, so the
+	// route answers Unimplemented and a worker asks a person.
+	if agentFloors != nil {
+		grantUse, grantUseErr := storage.NewRuntimeWebhookGrantService(contentRepository,
+			repos.NewWebhookGrantStore(dependencies.AdmissionPool,
+				platformconfig.WebhookGrantSettingsSource{Pool: dependencies.AdmissionPool}))
+		if grantUseErr != nil {
+			return nil, fmt.Errorf("construct webhook grant check: %w", grantUseErr)
+		}
+		contentServer = contentServer.WithRuntimeWebhookGrant(grantUse)
+	}
 	// propose_agent (#1615): the same claim and pool; the person's create
 	// permission is resolved at the call. Absent where hand_floor is.
 	if agentFloors != nil && dependencies.PermissionResolver != nil {

@@ -123,12 +123,32 @@ pub(crate) struct SensitiveToolCatalog {
     /// applied (the cloud workspace's `git_push` and `open_pull_request`)
     /// are granted too.
     unattended_grant: Option<Arc<UnattendedGrant>>,
+    /// The check of a webhook grant with Main (ADR-0069 decision 14.2a). A
+    /// granted entry of a webhook grant lifts its pause only while this is
+    /// set: a catalog without it keeps the pause, so a grant that nothing
+    /// checks never lets a call through.
+    live_checker: Option<Arc<dyn super::webhook_grant_gate::GrantUseChecker>>,
     /// Untrusted skill packages whose scripts require HITL confirmation with
     /// publisher, script path, SHA-256, and input artifact details.
     untrusted_skill_scripts: Option<super::skills_runtime::UntrustedSkillScriptCatalog>,
     /// Test-only: how often the unqualified names were rebuilt (budget test).
     #[cfg(test)]
     rebuilds: usize,
+}
+
+/// The approval a grant gives one tool: the grant of a webhook is checked with
+/// Main at each call, any other is applied by the worker.
+fn granted_approval(
+    grant: &UnattendedGrant,
+    toolkit_name: &str,
+    tool_name: &str,
+) -> GrantedApproval {
+    let grant_id = Arc::clone(grant.grant_id());
+    if grant.is_webhook() {
+        GrantedApproval::new_live(grant_id, toolkit_name, tool_name)
+    } else {
+        GrantedApproval::new(grant_id, toolkit_name, tool_name)
+    }
 }
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -152,6 +172,14 @@ struct SensitiveToolEntry {
 }
 
 impl SensitiveToolEntry {
+    /// The grant lifts this entry's own pause: a grant a person gave always
+    /// does, the grant of a webhook only when a check with Main is attached.
+    fn grant_lifts_pause(&self, checker_attached: bool) -> bool {
+        self.granted
+            .as_ref()
+            .is_some_and(|granted| !granted.is_live() || checker_attached)
+    }
+
     /// The tool is in `external_send` or `payment`: the categories the grant
     /// admission withholds or gates behind a `hitl` node, by the agent's tier.
     fn is_withholdable_category(&self, tool_name: &str) -> bool {
@@ -236,8 +264,49 @@ impl SensitiveToolCatalog {
     pub(crate) fn tool_names(&self) -> impl Iterator<Item = &str> {
         self.provider_entries
             .iter()
-            .filter(|(_, entry)| !entry.conditional && entry.granted.is_none())
+            .filter(|(_, entry)| {
+                !entry.conditional && !entry.grant_lifts_pause(self.live_checker.is_some())
+            })
             .map(|(name, _)| name.as_ref())
+    }
+
+    /// Attach the check of a webhook grant with Main. Until it is attached a
+    /// webhook grant lifts nothing (see `live_checker`).
+    #[must_use]
+    pub(crate) fn with_live_grant_checker(
+        mut self,
+        checker: Arc<dyn super::webhook_grant_gate::GrantUseChecker>,
+    ) -> Self {
+        self.live_checker = Some(checker);
+        self
+    }
+
+    /// `next` composed with the check of the webhook grant's tools: each call
+    /// of a granted tool asks Main (ADR-0069 decision 14.2a), and anything but
+    /// a yes asks a person. The outermost gate: it needs the id of the call,
+    /// which a gate that wraps it would not pass on. `next` itself when the
+    /// catalog holds no webhook grant or no check is attached.
+    pub(crate) fn webhook_grant_gate(
+        &self,
+        next: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    ) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+        let Some(checker) = self.live_checker.as_ref() else {
+            return next;
+        };
+        super::webhook_grant_gate::WebhookGrantGate::compose(
+            self.provider_entries
+                .iter()
+                .filter(|(_, entry)| !entry.conditional)
+                .filter_map(|(name, entry)| {
+                    entry
+                        .granted
+                        .as_ref()
+                        .filter(|granted| granted.is_live())
+                        .map(|granted| (&**name, entry.policy.toolkit_type(), granted.clone()))
+                }),
+            checker,
+            next,
+        )
     }
 
     /// Mark each sensitive tool that the run's unattended grant names
@@ -269,14 +338,20 @@ impl SensitiveToolCatalog {
         let Some(grant) = grant.filter(|grant| grant.has_sensitive_tools()) else {
             return self;
         };
+        // The grant of a webhook is for the root agent only: a nested agent
+        // has its own toolkits, which Main did not admit against the grant,
+        // so its calls pause as before (fail closed).
+        if nested && grant.is_webhook() {
+            return self;
+        }
         self.unattended_grant = Some(Arc::new(grant.clone()));
         for (identity, entry) in &mut self.scoped_entries {
             if nested && entry.is_withholdable_category(&identity.tool_name) {
                 continue;
             }
             if !entry.conditional && grant.names_tool(&identity.toolkit_name, &identity.tool_name) {
-                entry.granted = Some(GrantedApproval::new(
-                    Arc::clone(grant.grant_id()),
+                entry.granted = Some(granted_approval(
+                    grant,
                     &identity.toolkit_name,
                     &identity.tool_name,
                 ));
@@ -289,10 +364,13 @@ impl SensitiveToolCatalog {
     /// The grant approval of one model-visible tool name, if the run's
     /// unattended grant names that tool.
     #[must_use]
+    /// A webhook grant is not answered here: its calls are checked with Main
+    /// when they are made, and Main writes the record (`webhook_grant_gate`).
     pub(crate) fn granted_for(&self, tool_name: &str) -> Option<&GrantedApproval> {
         self.provider_entries
             .get(tool_name)
             .and_then(|entry| entry.granted.as_ref())
+            .filter(|granted| !granted.is_live())
     }
 
     /// Every name the catalog may confirm, conditional entries included: what
@@ -481,7 +559,7 @@ impl SensitiveToolCatalog {
                 .unattended_grant
                 .as_ref()
                 .filter(|grant| grant.names_tool(TOOLKIT, tool))
-                .map(|grant| GrantedApproval::new(Arc::clone(grant.grant_id()), TOOLKIT, tool));
+                .map(|grant| granted_approval(grant, TOOLKIT, tool));
             let entry = SensitiveToolEntry {
                 policy,
                 read_only: false,
@@ -1161,6 +1239,92 @@ mod tests {
                 "{tool}: nested"
             );
         }
+    }
+
+    /// A checker that always says yes, for the catalog tests.
+    struct AlwaysYes;
+
+    #[async_trait::async_trait]
+    impl super::super::webhook_grant_gate::GrantUseChecker for AlwaysYes {
+        async fn allows(&self, _: &super::super::webhook_grant_gate::GrantUseAsk<'_>) -> bool {
+            true
+        }
+    }
+
+    fn webhook_catalog() -> (SensitiveToolCatalog, UnattendedGrant) {
+        let runtime = json!({"toolkit_security": {"sensitive_tools": {"jira": ["create_issue"]}}});
+        let policy =
+            super::ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("object"))
+                .expect("policy");
+        let catalog = SensitiveToolCatalog::fixture(
+            "create_issue",
+            policy
+                .sensitive_tool("jira", "Kit", "create_issue")
+                .expect("policy"),
+            false,
+        )
+        .expect("catalog");
+        (
+            catalog,
+            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).as_webhook(),
+        )
+    }
+
+    /// ADR-0069 decision 14.2a: the grant of a webhook lifts a pause only when
+    /// the check with Main is attached. A catalog without it keeps the pause,
+    /// so a grant nothing checks never lets a call through.
+    #[test]
+    fn a_webhook_grant_without_its_check_lifts_no_pause() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog.with_unattended_grant(Some(&grant));
+        assert!(
+            catalog.tool_names().any(|name| name == "create_issue"),
+            "the call still pauses"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_none());
+    }
+
+    #[test]
+    fn a_webhook_grant_with_its_check_is_asked_at_each_call_and_not_projected() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog
+            .with_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(
+            !catalog.tool_names().any(|name| name == "create_issue"),
+            "the static pause is replaced by the check"
+        );
+        assert!(
+            catalog.granted_for("create_issue").is_none(),
+            "the worker writes no approval event; Main writes the row"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_some());
+    }
+
+    /// A grant a person gave is applied as before, even with a check attached.
+    #[test]
+    fn a_grant_of_a_person_is_not_a_live_grant() {
+        let (catalog, _) = webhook_catalog();
+        let grant = UnattendedGrant::fixture(&[("fixture", "create_issue")], false);
+        let catalog = catalog
+            .with_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(catalog.granted_for("create_issue").is_some());
+        assert!(catalog.webhook_grant_gate(None).is_none());
+    }
+
+    /// A nested agent never takes the grant of a webhook, whatever the tool.
+    #[test]
+    fn a_nested_agent_never_takes_the_grant_of_a_webhook() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog
+            .with_nested_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(
+            catalog.tool_names().any(|name| name == "create_issue"),
+            "the nested call pauses as before"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_none());
     }
 
     /// ADR-0034 decision 10 (amended 2026-10-26): `open_pull_request` is
