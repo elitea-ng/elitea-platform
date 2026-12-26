@@ -2,6 +2,7 @@
 
 A seeded random sample (seed `graph-search-test-review-1`) of 30 questions: 20 multi, 10 simple.
 For each: is the answer right, does it follow from the quotes, and (multi) does it really need every listed document?
+Reviewed on 2026-12-26: a model checked every question against its whole source documents, and the project owner read the questions, the answers and those findings and agreed. Two questions were changed; the text below is the corrected one.
 Write the verdict after `Verdict:` (ok, or the problem). A question that fails is fixed or removed in `questions.jsonl` (the check keeps the minimums).
 
 ## pd-multi-0118 (multi, bridge, platform-docs, final)
@@ -15,33 +16,33 @@ Write the verdict after `Verdict:` (ok, or the problem). A question that fails i
 - `apps/elitea-docs/src/content/docs/admin/roles/llm-manager.mdx`, section "What it can do": says the console asks for a recent sign-in and a reason
   > Changing a global provider's endpoint, credential or type is a critical action: the console asks for a recent sign-in and a reason
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0048 (multi, bridge, platform-docs, final)
 
 **Question:** A Context Budget panel does not show up in my conversation's participants panel. What do I have to turn on, and what is the default ceiling for conversation history it then works with?
 
-**Reference answer:** Turn on context management for the project in Settings Memory. The default Max Context Tokens ceiling is 64,000.
+**Reference answer:** Turn on context management for the project in Settings Memory. The panel then appears after your first message. The default Max Context Tokens ceiling is 64,000.
 
 - `apps/elitea-docs/src/content/docs/menus/chat.mdx`, section "Context budget": The panel appears only when context management is on (Settings Memory).
   > a **Context Budget** panel appears at the foot of the participants panel (the only place it is shown) after your first message
 - `apps/elitea-docs/src/content/docs/menus/settings/memory.mdx`, section "Context management": The default token ceiling of context management.
   > **Max Context Tokens** (default 64,000) — the ceiling for conversation history sent per request.
 
-Verdict: 
+Verdict: fixed: the answer now says that the panel appears after the first message.
 
 ## pd-multi-0154 (multi, comparison, platform-docs, final)
 
-**Question:** Can the name of a skill be longer than the name that the AI agent builder drafts?
+**Question:** Which can have the longer name: a skill, or an agent that Build with AI drafts?
 
-**Reference answer:** Yes. A skill name may have up to 128 characters, while the AI draft's name is up to 32 characters.
+**Reference answer:** A skill: its name may have up to 128 characters, while the name of an AI agent draft is up to 32 characters.
 
 - `apps/elitea-docs/src/content/docs/menus/skills.mdx`, section "Create a skill": A skill name is up to 128 characters.
   > Give it a **Name** (up to 128 characters;
 - `apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/build-agent-with-ai.mdx`, section "Generate a draft": The AI draft name is up to 32 characters.
   > Elitea returns a draft with **Name** (up to 32 characters), **Description**, **Instructions**, **Welcome message** (up to 768 characters)
 
-Verdict: 
+Verdict: fixed: the question now says that it compares a skill with an agent draft.
 
 ## bm-multi-0044 (multi, bridge, benchmark, final)
 
@@ -54,7 +55,7 @@ Verdict:
 - `musique:mq-81e79bd93e9d`, section "1993 Russian constitutional crisis"
   > Yeltsin narrowly survived an impeachment vote on March 28, votes for impeachment falling 72 short of the 689 votes needed for a 2/3 majority.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0005 (multi, bridge, platform-docs, final)
 
@@ -67,7 +68,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/reference/agent-file-format.mdx`, section "Agent file (elitea.agent/v1)": Lists the values the agent file's reasoning_effort key accepts
   > `auto`, `off`, `low`, `medium` or `high`.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0013 (multi, bridge, platform-docs, final)
 
@@ -80,7 +81,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/attach-a-specialist-agent.mdx`, section "The desktop and mobile apps": Says what bounds a nested agent running as a cloud turn
   > A nested agent runs as a cloud turn, so it is bounded by what its owner and the person running it may use.
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0050 (multi, bridge, benchmark, final)
 
@@ -93,7 +94,7 @@ Verdict:
 - `musique:mq-a0c716f3b284`, section "Benny Beaver"
   > Benny Beaver is the official mascot of Oregon State University and winner of the 2011 Capital One Mascot of the Year write - in campaign.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0010 (multi, bridge, platform-docs, final)
 
@@ -106,7 +107,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/forking.mdx`, section "When to fork instead of exporting": Says a fork never copies toolkit credentials
   > Toolkit credentials are never copied — reconfigure them manually in the target project after forking.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0147 (multi, comparison, platform-docs, final)
 
@@ -119,7 +120,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-folders-without-git.mdx`, section "Undo without git": Files over 64 MiB are left out of the undo copy.
   > Files over 64 MiB are left out of the copy and named too: a change to one of them cannot be undone.
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0034 (multi, bridge, benchmark, final)
 
@@ -134,7 +135,7 @@ Verdict:
 - `musique:mq-832be2e09f95`, section "South Central Coast"
   > South Central Coast (Vietnamese: Duyên hải Nam Trung Bộ) is one of the regions of Vietnam.
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0002 (multi, bridge, benchmark, final)
 
@@ -149,7 +150,7 @@ Verdict:
 - `musique:mq-12b37018dddd`, section "Super Nintendo Entertainment System"
   > tles released for the system—the company had to approve every game, each third-party developer could only release up to five games per year (but some third parties got around this by using different names, for example Konami's "Ultra Games" bra
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0052 (multi, bridge, benchmark, final)
 
@@ -162,7 +163,7 @@ Verdict:
 - `musique:mq-a2aee92e8c00`, section "Warsaw"
   > Other institutions for higher education include the Medical University of Warsaw, the largest medical school in Poland and one of the most prestigious, the National Defence University, highest militar
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0013 (multi, bridge, benchmark, tune)
 
@@ -175,7 +176,7 @@ Verdict:
 - `musique:mq-907754af39b0`, section "East Prussia"
   > While many fled from the Red Army during the evacuation of East Prussia, Curonians that remained behind were subsequently expelled by the Soviet Union.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0044 (multi, condition, platform-docs, tune)
 
@@ -188,7 +189,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/chat-conversations/desktop-computer-use.mdx`, section "Turn it on": Says a cloud run never has the computer tools
   > The next turn of a thread has the tools. Sub-agents never get them, and a cloud run never has them.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0007 (multi, condition, platform-docs, final)
 
@@ -201,7 +202,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/agents-pipelines/attach-a-specialist-agent.mdx`, section "The row says where the delegation stands": Says what the attached agent keeps using until it is approved again
   > The specialist changed after it was approved. It keeps using only what was approved, and anything new is left out until the delegation is approved again.
 
-Verdict: 
+Verdict: ok
 
 ## bm-multi-0020 (multi, bridge, benchmark, final)
 
@@ -216,7 +217,7 @@ Verdict:
 - `musique:mq-1c62e523420f`, section "Tucson, Arizona"
   > By 1900, 7,531 people lived in the city.
 
-Verdict: 
+Verdict: ok: the county has more than one city, the listed passages lead to Tucson.
 
 ## pd-multi-0067 (multi, comparison, platform-docs, tune)
 
@@ -229,7 +230,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/integrations/siem/splunk.mdx`, section "Splunk Cloud Platform": Splunk Cloud delivery is at least once.
   > The position moves when HEC answered 200. Delivery is at least once to the HEC endpoint.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0066 (multi, comparison, platform-docs, final)
 
@@ -242,7 +243,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/menus/agents.mdx`, section "Persona": The per-agent-version persona.
   > The **Persona** tab holds the version's persona: how the agent speaks and behaves.
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0119 (multi, bridge, platform-docs, final)
 
@@ -255,7 +256,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/development/overview.mdx`, section "How CI runs your pull request": says the kind smoke test is part of the heavy tier
   > the desktop host, and the Helm and kind smoke test
 
-Verdict: 
+Verdict: ok
 
 ## pd-multi-0137 (multi, list, platform-docs, final)
 
@@ -268,7 +269,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/integrations/siem/datadog.mdx`, section "(intro)": Datadog: OTLP receiver of a Datadog Agent or a collector with the Datadog exporter.
   > **OTLP through the Datadog Agent.** An OTLP sink sends log records to the OTLP receiver of a Datadog Agent (or an OpenTelemetry Collector with the Datadog exporter) that you run.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0190 (simple, lookup, platform-docs, final)
 
@@ -279,7 +280,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/deployment/cloud-browser-kubernetes.mdx`, section "What the supervisor enforces"
   > A session Pod has no service-account token, no DNS (the proxy resolves names), a read-only root
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0160 (simple, condition, platform-docs, final)
 
@@ -290,7 +291,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/admin/projects.mdx`, section "Approving a member's project request"
   > **Reject** requires a reason, exactly like any other app request, and creates nothing.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0032 (simple, lookup, platform-docs, final)
 
@@ -301,7 +302,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/indexing/index-sources.mdx`, section "Source-specific setup"
   > Toolkit type: `confluence`. Needs a Confluence credential (API token). Scope fields include the space key and optional label/CQL filters.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0042 (simple, condition, platform-docs, tune)
 
@@ -312,7 +313,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/pipelines/nodes/control-flow-nodes.mdx`, section "Decision"
   > Decision nodes are slower than Router (they make a model call) and cannot connect directly to another Decision node
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0105 (simple, lookup, platform-docs, final)
 
@@ -323,7 +324,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/menus/settings/desktop-account-menu.mdx`, section "What the menu holds"
   > Opens Settings in a window over the app. Close it with the × button, Escape or a click outside it to return to the page you were on.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0180 (simple, definition, platform-docs, final)
 
@@ -334,7 +335,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/development/overview.mdx`, section "How CI runs your pull request"
   > The **heavy tier** runs only when the pull request is not a draft and the fast tier passed
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0037 (simple, condition, platform-docs, tune)
 
@@ -345,7 +346,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/how-tos/pipelines/yaml.mdx`, section "Schema"
   > `input` and `messages` are built in — the editor seeds them automatically and they don't need an initial value.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0130 (simple, condition, platform-docs, final)
 
@@ -356,7 +357,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/integrations/apps/inventory.mdx`, section "Keep a source up to date"
   > A source follows its branch only when you switch on **Keep the graph up to date with the branch** in its Scope dialog. It is off for every source, and nothing switches it on for you.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0123 (simple, definition, platform-docs, final)
 
@@ -367,7 +368,7 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/menus/settings/analytics-and-usage.mdx`, section "Analytics"
   > A completed call is one the gateway answered with a status below 400.
 
-Verdict: 
+Verdict: ok
 
 ## pd-simple-0181 (simple, lookup, platform-docs, final)
 
@@ -378,5 +379,5 @@ Verdict:
 - `apps/elitea-docs/src/content/docs/development/frontend.mdx`, section "Dev server modes"
   > `vite.config.ts` branches on `mode` to choose the entry root, the base path, and the build output directory
 
-Verdict: 
+Verdict: ok
 

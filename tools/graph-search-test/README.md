@@ -89,9 +89,10 @@ final.
    The simple questions have one document by construction and one quote
    checked by `check.mjs`; they had no separate model pass.
 3. **Sample for a person.** `review-sample.md` is a seeded random sample of 30
-   (20 multi, 10 simple, seed `graph-search-test-review-1`). A person reviews it
-   and records a verdict per question. Until that is done, the set has been
-   checked by models only.
+   (20 multi, 10 simple, seed `graph-search-test-review-1`). Reviewed on
+   2026-12-26: a model checked the 30 against their whole source documents and
+   the project owner agreed with the result. 28 were right and two were
+   reworded. The other questions have been checked by models only.
 4. **A machine check** (`check.mjs`) runs in the `No Binaries` workflow on
    every pull request.
 
