@@ -9,6 +9,7 @@
 //   * benchmark passages come from benchmark/musique-sample.jsonl, id `musique:<passage id>`.
 //
 // Scopes (a document is in a scope when it is named below):
+//   smoke the documents of four tuning questions (SMOKE_IDS) and the passages of their pools: a few minutes of extraction, to see a run work;
 //   tune  the documents the tuning questions cite, and the passages of the tuning benchmark questions;
 //   core  every document some question cites, and every benchmark passage;
 //   full  every document of corpus.json and every benchmark passage.
@@ -23,8 +24,18 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SET = path.resolve(HERE, "..");
-export const SCOPES = ["tune", "core", "full"];
+export const SCOPES = ["smoke", "tune", "core", "full"];
 export const PREFIX = "musique:";
+/** The questions of the smoke scope: the first tuning question of each group, by id. */
+export function smokeIds(questions) {
+  const groups = new Map();
+  for (const q of [...questions].sort((a, b) => a.id.localeCompare(b.id))) {
+    if (q.split !== "tune") continue;
+    const key = `${q.source}/${q.kind}`;
+    if (!groups.has(key)) groups.set(key, q.id);
+  }
+  return [...groups.values()].sort();
+}
 const DOC_ROOT = "apps/elitea-docs/src/content/docs/";
 
 export function readJsonl(file) {
@@ -46,14 +57,15 @@ export function scopeIds(scope, questions, manifest, passages) {
   const cited = (list) => {
     for (const q of list) for (const s of q.supporting) if (known.has(s.doc)) ids.add(s.doc);
   };
-  if (scope === "tune") {
-    const tune = questions.filter((q) => q.split === "tune");
+  if (scope === "tune" || scope === "smoke") {
+    const chosen = scope === "smoke" ? new Set(smokeIds(questions)) : null;
+    const tune = questions.filter((q) => q.split === "tune" && (chosen === null || chosen.has(q.id)));
     cited(tune);
     for (const q of tune) for (const p of q.pool ?? []) ids.add(prefixed(typeof p === "string" ? p : p.id));
   } else {
     cited(questions);
   }
-  if (scope !== "tune") for (const p of passages) ids.add(PREFIX + p.id);
+  if (scope !== "tune" && scope !== "smoke") for (const p of passages) ids.add(PREFIX + p.id);
   return [...ids].sort();
 }
 
