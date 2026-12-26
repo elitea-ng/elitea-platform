@@ -19,7 +19,7 @@ export type WebhookDialog =
   | GrantDialogKind;
 
 function isGrantDialog(dialog: WebhookDialog): dialog is GrantDialogKind {
-  return dialog.kind === 'grant' || dialog.kind === 'withdraw-grant' || dialog.kind === 'withdraw-all' || dialog.kind === 'switch';
+  return dialog.kind === 'grant' || dialog.kind === 'renew-grant' || dialog.kind === 'withdraw-grant' || dialog.kind === 'withdraw-all' || dialog.kind === 'switch';
 }
 
 export interface WebhookDialogsProps {

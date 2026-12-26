@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Confirmez d’abord l’avertissement sur les données privées.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Les cibles autorisées de la boîte à outils ont changé. Rouvrez la boîte de dialogue et confirmez la nouvelle liste.",
   "entities.inboundWebhook.grantError.tool": "{{tool}} : {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Ces déclencheurs ont été créés avant que les webhooks soient une ressource à part. Ils fonctionnent toujours et ne peuvent pas être modifiés ici. Créez un webhook pour chaque expéditeur dans l’éditeur de sa version, puis révoquez le déclencheur à cet endroit.",
-  "entities.inboundWebhook.legacy.listTitle": "Anciens déclencheurs",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, version {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Seuls les 500 anciens déclencheurs les plus récents sont affichés.",
   "entities.inboundWebhook.switch.offBody": "Tous les choix de ce projet prennent fin immédiatement, et aucun propriétaire ne peut en faire de nouveau. Chaque webhook demande de nouveau à ces étapes.",
   "entities.inboundWebhook.switch.offConfirm": "Désactiver",
   "entities.inboundWebhook.switch.offTitle": "Désactiver l’exécution sans demander",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Chaque webhook de ce projet demandera de nouveau aux étapes qu’il avait le droit d’exécuter, quel que soit son propriétaire. Les exécutions lancées sous un choix sont arrêtées. Chaque propriétaire doit refaire son choix.",
   "entities.inboundWebhook.withdrawAll.confirm": "Tout retirer",
   "entities.inboundWebhook.withdrawAll.title": "Tout retirer",
-  "pages.settings.inboundWebhooks.title": "Webhooks entrants"
+  "pages.settings.inboundWebhooks.title": "Webhooks entrants",
+  "entities.inboundWebhook.action.renewGrant": "Renouveler l’exécution sans demander",
+  "entities.inboundWebhook.grant.reason.guardrail": "Un administrateur a marqué cet outil comme sensible. Un choix ne lève que l’approbation de la politique d’approbation, jamais un garde-fou : cet outil demande donc toujours.",
+  "entities.inboundWebhook.grant.spendNoMax": "Dépense par jour en dollars (la plateforme ne fixe aucun maximum ; 0 signifie aucune limite)",
+  "entities.inboundWebhook.grant.spendPerDay": "Dépense par jour en dollars (jusqu’à {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "Le choix a pris fin parce que {{why}}. Faites-en un nouveau.",
+  "entities.inboundWebhook.renew.body": "Cela repousse la fin du choix. Les outils et les limites restent tels quels, et le secret ne change pas. Si quelque chose pour quoi le choix avait été fait a changé, il prend fin et vous en faites un nouveau.",
+  "entities.inboundWebhook.renew.confirm": "Renouveler",
+  "entities.inboundWebhook.renew.title": "Renouveler l’exécution sans demander : {{name}}"
 }

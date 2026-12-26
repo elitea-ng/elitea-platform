@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "پہلے نجی ڈیٹا کے بارے میں انتباہ کی تصدیق کریں۔",
   "entities.inboundWebhook.grantError.targetsDiffer": "ٹول کٹ کے اجازت یافتہ اہداف بدل گئے۔ ڈائیلاگ دوبارہ کھولیں اور نئی فہرست کی تصدیق کریں۔",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "یہ ٹرگرز اس وقت بنے تھے جب Webhooks الگ وسیلہ نہیں تھے۔ یہ اب بھی کام کرتے ہیں اور یہاں تبدیل نہیں ہو سکتے۔ ہر بھیجنے والے کے لیے اس کے ورژن کے ایڈیٹر میں Webhook بنائیں، پھر وہیں ٹرگر منسوخ کریں۔",
-  "entities.inboundWebhook.legacy.listTitle": "پرانے ٹرگرز",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}، ورژن {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "صرف نئے ترین 500 پرانے ٹرگرز دکھائے گئے ہیں۔",
   "entities.inboundWebhook.switch.offBody": "اس پروجیکٹ کا ہر انتخاب فوراً ختم ہو جاتا ہے، اور کوئی مالک نیا انتخاب نہیں کر سکتا۔ ہر Webhook ان مراحل پر دوبارہ پوچھتا ہے۔",
   "entities.inboundWebhook.switch.offConfirm": "بند کریں",
   "entities.inboundWebhook.switch.offTitle": "بغیر پوچھے چلانا بند کریں",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "اس پروجیکٹ کا ہر Webhook، مالک کوئی بھی ہو، ان مراحل پر دوبارہ پوچھے گا جنہیں چلانے کی اسے اجازت تھی۔ کسی انتخاب کے تحت شروع ہونے والے رن روک دیے جاتے ہیں۔ ہر مالک کو دوبارہ انتخاب کرنا ہوگا۔",
   "entities.inboundWebhook.withdrawAll.confirm": "سب واپس لیں",
   "entities.inboundWebhook.withdrawAll.title": "سب واپس لیں",
-  "pages.settings.inboundWebhooks.title": "آنے والے Webhooks"
+  "pages.settings.inboundWebhooks.title": "آنے والے Webhooks",
+  "entities.inboundWebhook.action.renewGrant": "بغیر پوچھے چلانے کی تجدید",
+  "entities.inboundWebhook.grant.reason.guardrail": "ایک منتظم نے اس ٹول کو حساس قرار دیا ہے۔ انتخاب صرف منظوری کی پالیسی کی منظوری ہٹاتا ہے، گارڈ ریل کو کبھی نہیں، اس لیے یہ ٹول ہمیشہ پوچھتا ہے۔",
+  "entities.inboundWebhook.grant.spendNoMax": "روزانہ خرچ ڈالر میں (پلیٹ فارم کوئی زیادہ سے زیادہ حد مقرر نہیں کرتا؛ 0 کا مطلب کوئی حد نہیں)",
+  "entities.inboundWebhook.grant.spendPerDay": "روزانہ خرچ ڈالر میں (زیادہ سے زیادہ {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "انتخاب ختم ہو گیا کیونکہ {{why}}۔ نیا انتخاب کریں۔",
+  "entities.inboundWebhook.renew.body": "اس سے انتخاب کے اختتام کی تاریخ آگے بڑھ جاتی ہے۔ ٹولز اور حدود جوں کی توں رہتی ہیں اور سیکرٹ نہیں بدلتا۔ اگر وہ بات بدل گئی جس کے لیے انتخاب کیا گیا تھا تو انتخاب ختم ہو جاتا ہے اور آپ نیا انتخاب کرتے ہیں۔",
+  "entities.inboundWebhook.renew.confirm": "تجدید",
+  "entities.inboundWebhook.renew.title": "بغیر پوچھے چلانے کی تجدید: {{name}}"
 }

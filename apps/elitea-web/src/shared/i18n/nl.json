@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Bevestig eerst de waarschuwing over privégegevens.",
   "entities.inboundWebhook.grantError.targetsDiffer": "De toegestane doelen van de toolkit zijn veranderd. Open het dialoogvenster opnieuw en bevestig de nieuwe lijst.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Deze triggers zijn gemaakt voordat webhooks een eigen resource waren. Ze werken nog en kunnen hier niet worden gewijzigd. Maak voor elke afzender een webhook in de editor van zijn versie en trek de trigger daar in.",
-  "entities.inboundWebhook.legacy.listTitle": "Oude triggers",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, versie {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Alleen de 500 nieuwste oude triggers worden getoond.",
   "entities.inboundWebhook.switch.offBody": "Elke keuze in dit project eindigt direct en geen enkele eigenaar kan een nieuwe maken. Elke webhook vraagt bij die stappen weer.",
   "entities.inboundWebhook.switch.offConfirm": "Uitschakelen",
   "entities.inboundWebhook.switch.offTitle": "Uitvoeren zonder te vragen uitschakelen",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Elke webhook van dit project vraagt weer bij de stappen die hij mocht uitvoeren, ongeacht wie de eigenaar is. Uitvoeringen die onder een keuze zijn gestart, worden gestopt. Elke eigenaar moet opnieuw kiezen.",
   "entities.inboundWebhook.withdrawAll.confirm": "Alles intrekken",
   "entities.inboundWebhook.withdrawAll.title": "Alles intrekken",
-  "pages.settings.inboundWebhooks.title": "Inkomende webhooks"
+  "pages.settings.inboundWebhooks.title": "Inkomende webhooks",
+  "entities.inboundWebhook.action.renewGrant": "Uitvoeren zonder te vragen verlengen",
+  "entities.inboundWebhook.grant.reason.guardrail": "Een beheerder heeft deze tool als gevoelig gemarkeerd. Een keuze heft alleen de goedkeuring van het goedkeuringsbeleid op, nooit een guardrail, dus deze tool vraagt altijd.",
+  "entities.inboundWebhook.grant.spendNoMax": "Uitgaven per dag in dollars (het platform stelt geen maximum in; 0 betekent geen limiet)",
+  "entities.inboundWebhook.grant.spendPerDay": "Uitgaven per dag in dollars (maximaal {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "De keuze is beëindigd omdat {{why}}. Maak een nieuwe.",
+  "entities.inboundWebhook.renew.body": "Dit verschuift het einde van de keuze. De tools en de limieten blijven zoals ze zijn en het geheim verandert niet. Als iets waarvoor de keuze was gemaakt is veranderd, eindigt ze en maak je een nieuwe.",
+  "entities.inboundWebhook.renew.confirm": "Verlengen",
+  "entities.inboundWebhook.renew.title": "Uitvoeren zonder te vragen verlengen: {{name}}"
 }

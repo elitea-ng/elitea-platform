@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "أكّد أولًا التحذير بشأن البيانات الخاصة.",
   "entities.inboundWebhook.grantError.targetsDiffer": "تغيّرت الأهداف المسموح بها لمجموعة الأدوات. افتح مربع الحوار من جديد وأكّد القائمة الجديدة.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "أُنشئت هذه المشغِّلات قبل أن تصبح الـ Webhooks مورِدًا مستقلًا. ما زالت تعمل ولا يمكن تغييرها هنا. أنشئ Webhook لكل مرسل في محرر إصداره، ثم ألغِ المشغِّل هناك.",
-  "entities.inboundWebhook.legacy.listTitle": "المشغِّلات القديمة",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}، الإصدار {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "تُعرض فقط أحدث 500 مشغِّل قديم.",
   "entities.inboundWebhook.switch.offBody": "ينتهي كل اختيار في هذا المشروع فورًا، ولا يستطيع أي مالك اتخاذ اختيار جديد. يسأل كل Webhook من جديد عند تلك الخطوات.",
   "entities.inboundWebhook.switch.offConfirm": "إيقاف",
   "entities.inboundWebhook.switch.offTitle": "إيقاف التشغيل دون سؤال",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "سيسأل كل Webhook في هذا المشروع من جديد عند الخطوات التي كان مسموحًا له بتشغيلها، أيًّا كان مالكه. تتوقف عمليات التشغيل التي بدأت بموجب اختيار. على كل مالك أن يتخذ اختياره من جديد.",
   "entities.inboundWebhook.withdrawAll.confirm": "سحب الكل",
   "entities.inboundWebhook.withdrawAll.title": "سحب الكل",
-  "pages.settings.inboundWebhooks.title": "Webhooks الواردة"
+  "pages.settings.inboundWebhooks.title": "Webhooks الواردة",
+  "entities.inboundWebhook.action.renewGrant": "تجديد التشغيل دون سؤال",
+  "entities.inboundWebhook.grant.reason.guardrail": "وضع مسؤول علامة «حساس» على هذه الأداة. الاختيار يرفع فقط موافقة سياسة الموافقة ولا يرفع أبدًا حاجزًا واقيًا (guardrail)، لذا تسأل هذه الأداة دائمًا.",
+  "entities.inboundWebhook.grant.spendNoMax": "الإنفاق يوميًا بالدولار (لا تحدد المنصة حدًا أقصى؛ القيمة 0 تعني بلا حد)",
+  "entities.inboundWebhook.grant.spendPerDay": "الإنفاق يوميًا بالدولار (حتى {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "انتهى الاختيار لأن {{why}}. اتخذ اختيارًا جديدًا.",
+  "entities.inboundWebhook.renew.body": "يؤدي هذا إلى تأخير نهاية الاختيار. تبقى الأدوات والحدود كما هي ولا يتغير السر. إذا تغيّر ما اتُّخذ الاختيار من أجله، ينتهي الاختيار وتتخذ اختيارًا جديدًا.",
+  "entities.inboundWebhook.renew.confirm": "تجديد",
+  "entities.inboundWebhook.renew.title": "تجديد التشغيل دون سؤال: {{name}}"
 }

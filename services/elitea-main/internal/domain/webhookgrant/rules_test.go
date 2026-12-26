@@ -158,6 +158,24 @@ func TestCandidates(t *testing.T) {
 			want:  []want{{"get_issue", false, string(CategoryNotAllowed), false}},
 		},
 		{
+			label: "a write the administrators marked sensitive cannot be named: a grant never lifts a guardrail",
+			rules: Rules{Policy: approvalpolicy.DefaultPolicy()}, tier: agentlifecycle.TierLow,
+			tools: []Tool{{Toolkit: "jira", Name: "add_comment", Category: toolcategory.Write, Sensitive: true, HasTargets: false}},
+			want:  []want{{"add_comment", false, string(GuardrailSensitive), false}},
+		},
+		{
+			label: "a send the policy names and the administrators marked sensitive says guardrail, not target",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{{Toolkit: "github", Name: "create_issue_comment", Category: toolcategory.ExternalSend, Sensitive: true, HasTargets: true, Targets: []string{"acme/service"}}},
+			want:  []want{{"create_issue_comment", false, string(GuardrailSensitive), false}},
+		},
+		{
+			label: "a sensitive send that also asks after untrusted input says guardrail",
+			rules: highRules, tier: agentlifecycle.TierLow,
+			tools: []Tool{{Toolkit: "slack", Name: "post_message", Category: toolcategory.ExternalSend, Sensitive: true}},
+			want:  []want{{"post_message", false, string(GuardrailSensitive), false}},
+		},
+		{
 			label: "tools that can be named come first",
 			rules: highRules, tier: agentlifecycle.TierHigh,
 			tools: []Tool{send("github", "a_send", true), send("slack", "b_send", false)},
@@ -178,6 +196,32 @@ func TestCandidates(t *testing.T) {
 				if len(candidate.StopsBecause) == 0 {
 					t.Fatalf("candidate %s says nothing about why it stops a run", candidate.Name)
 				}
+			}
+		})
+	}
+}
+
+// A guardrail is not an approval of the approval policy. A grant lifts only the
+// second, so a tool the administrators marked sensitive is never named, and the
+// reasons that hold even without the guardrail keep their place first.
+func TestJudgeToolNeverLiftsAGuardrail(t *testing.T) {
+	rules := Rules{Policy: approvalpolicy.DefaultPolicy()}
+	cases := []struct {
+		name      string
+		tier      agentlifecycle.Tier
+		category  toolcategory.Category
+		sensitive bool
+		want      Verdict
+	}{
+		{"a write that is not marked", agentlifecycle.TierLow, toolcategory.Write, false, Holds},
+		{"a write that is marked", agentlifecycle.TierLow, toolcategory.Write, true, GuardrailSensitive},
+		{"a delete that is marked keeps the reason of its category", agentlifecycle.TierLow, toolcategory.Delete, true, CategoryNotAllowed},
+		{"the critical tier keeps its reason", agentlifecycle.TierCritical, toolcategory.Write, true, TierNotAllowed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rules.JudgeTool(tc.tier, tc.category, tc.sensitive); got != tc.want {
+				t.Fatalf("JudgeTool = %q, want %q", got, tc.want)
 			}
 		})
 	}

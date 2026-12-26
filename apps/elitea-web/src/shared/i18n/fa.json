@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "ابتدا هشدار دربارهٔ داده‌های خصوصی را تأیید کنید.",
   "entities.inboundWebhook.grantError.targetsDiffer": "مقصدهای مجاز جعبه‌ابزار تغییر کرده‌اند. پنجره را دوباره باز کنید و فهرست جدید را تأیید کنید.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "این محرک‌ها پیش از آن ساخته شدند که Webhook‌ها منبع مستقل شوند. هنوز کار می‌کنند و اینجا قابل تغییر نیستند. برای هر فرستنده در ویرایشگر نسخهٔ آن یک Webhook بسازید و سپس محرک را همان‌جا لغو کنید.",
-  "entities.inboundWebhook.legacy.listTitle": "محرک‌های قدیمی",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}، نسخهٔ {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "فقط ۵۰۰ محرک قدیمیِ تازه‌تر نشان داده می‌شود.",
   "entities.inboundWebhook.switch.offBody": "هر انتخاب در این پروژه بلافاصله پایان می‌یابد و هیچ مالکی نمی‌تواند انتخاب تازه‌ای انجام دهد. هر Webhook در آن گام‌ها دوباره می‌پرسد.",
   "entities.inboundWebhook.switch.offConfirm": "خاموش کردن",
   "entities.inboundWebhook.switch.offTitle": "خاموش کردن اجرا بدون پرسش",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "هر Webhook این پروژه، صرف‌نظر از مالکش، در گام‌هایی که اجازهٔ اجرایشان را داشت دوباره می‌پرسد. اجراهایی که با یک انتخاب شروع شده‌اند متوقف می‌شوند. هر مالک باید دوباره انتخاب کند.",
   "entities.inboundWebhook.withdrawAll.confirm": "پس‌گرفتن همه",
   "entities.inboundWebhook.withdrawAll.title": "پس‌گرفتن همه",
-  "pages.settings.inboundWebhooks.title": "Webhookهای ورودی"
+  "pages.settings.inboundWebhooks.title": "Webhookهای ورودی",
+  "entities.inboundWebhook.action.renewGrant": "تمدید اجرا بدون پرسش",
+  "entities.inboundWebhook.grant.reason.guardrail": "مدیری این ابزار را حساس علامت‌گذاری کرده است. انتخاب فقط تأیید سیاست تأیید را برمی‌دارد و هرگز یک گاردریل را برنمی‌دارد؛ بنابراین این ابزار همیشه می‌پرسد.",
+  "entities.inboundWebhook.grant.spendNoMax": "هزینه در روز به دلار (پلتفرم حداکثری تعیین نکرده است؛ ۰ یعنی بدون محدودیت)",
+  "entities.inboundWebhook.grant.spendPerDay": "هزینه در روز به دلار (حداکثر {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "انتخاب پایان یافت زیرا {{why}}. انتخاب تازه‌ای انجام دهید.",
+  "entities.inboundWebhook.renew.body": "این کار پایان انتخاب را به تعویق می‌اندازد. ابزارها و محدودیت‌ها همان‌طور می‌مانند و راز تغییر نمی‌کند. اگر آنچه انتخاب برای آن انجام شده بود تغییر کرده باشد، انتخاب پایان می‌یابد و انتخاب تازه‌ای انجام می‌دهید.",
+  "entities.inboundWebhook.renew.confirm": "تمدید",
+  "entities.inboundWebhook.renew.title": "تمدید اجرا بدون پرسش: {{name}}"
 }

@@ -13,25 +13,48 @@ function wholeNumber(text: string, max: number): number | undefined {
   return Number.isInteger(value) && value >= 1 && value <= max ? value : undefined;
 }
 
+/**
+ * The spend limit of a day, in dollars. The platform maximum is the most the
+ * grant may ask for; 0 means the platform sets no maximum, and then 0 is "no
+ * limit" and any amount is allowed. Under a maximum, 0 is not allowed: the
+ * owner may lower the limit and never lift it.
+ */
+function spendNumber(text: string, max: number): number | undefined {
+  if (text.trim() === '') return undefined;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) return undefined;
+  return max > 0 && (value === 0 || value > max) ? undefined : value;
+}
+
+function parseField(field: LimitField, text: string, max: number): number | undefined {
+  return field === 'spend' ? spendNumber(text, max) : wholeNumber(text, max);
+}
+
 const NO_LIMITS = {
-  defaults: { days: '', perHour: '', perDay: '' },
-  maxima: { days: 0, perHour: 0, perDay: 0 },
+  defaults: { days: '', perHour: '', perDay: '', spend: '' },
+  maxima: { days: 0, perHour: 0, perDay: 0, spend: 0 },
 } as const;
 
 function limitsOf(limits: InboundWebhookGrantCandidates['limits'] | undefined): { defaults: Record<LimitField, string>; maxima: Record<LimitField, number> } {
   if (limits === undefined) return NO_LIMITS;
   return {
-    defaults: { days: String(limits.default_days), perHour: String(limits.max_runs_per_hour), perDay: String(limits.max_uses_per_day) },
-    maxima: { days: limits.max_days, perHour: limits.max_runs_per_hour, perDay: limits.max_uses_per_day },
+    defaults: {
+      days: String(limits.default_days),
+      perHour: String(limits.max_runs_per_hour),
+      perDay: String(limits.max_uses_per_day),
+      spend: String(limits.max_spend_per_day),
+    },
+    maxima: { days: limits.max_days, perHour: limits.max_runs_per_hour, perDay: limits.max_uses_per_day, spend: limits.max_spend_per_day },
   };
 }
 
-type LimitField = 'days' | 'perHour' | 'perDay';
+export type LimitField = 'days' | 'perHour' | 'perDay' | 'spend';
 
 interface Numbers {
   readonly days: number | undefined;
   readonly perHour: number | undefined;
   readonly perDay: number | undefined;
+  readonly spend: number | undefined;
 }
 
 function buildRequest(
@@ -44,13 +67,14 @@ function buildRequest(
   const needsAnyTarget = chosen.some((tool) => tool.any_target);
   if (candidates?.can_grant !== true || chosen.length === 0) return undefined;
   if (!riskConfirmed || (needsAnyTarget && !anyTargetConfirmed)) return undefined;
-  const { days, perHour, perDay } = numbers;
-  if (days === undefined || perHour === undefined || perDay === undefined) return undefined;
+  const { days, perHour, perDay, spend } = numbers;
+  if (days === undefined || perHour === undefined || perDay === undefined || spend === undefined) return undefined;
   return {
     tools: chosen.map((tool) => ({ toolkit_name: tool.toolkit_name, tool_name: tool.tool_name, ...(tool.any_target ? {} : { targets: tool.targets }) })),
     expires_at: new Date(Date.now() + days * DAY_MS).toISOString(),
     max_runs_per_hour: perHour,
     max_uses_per_day: perDay,
+    max_spend_per_day: spend,
     confirm_private_data_can_leave: riskConfirmed,
     ...(needsAnyTarget ? { confirm_any_target: anyTargetConfirmed } : {}),
   };
@@ -76,7 +100,7 @@ export interface GrantForm {
  * The state of the grant dialog. Nothing is chosen for the person: no tool
  * is ticked and neither confirmation is pre-ticked; the limits start at what
  * the server says is the default, which is also the most it allows for the
- * runs. The server judges every tool again when the request arrives.
+ * runs and the spend. The server judges every tool again when the request arrives.
  */
 export function useGrantForm(candidates: InboundWebhookGrantCandidates | undefined): GrantForm {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -97,7 +121,7 @@ export function useGrantForm(candidates: InboundWebhookGrantCandidates | undefin
     },
     text,
     setText: (field, value) => setTyped({ ...typed, [field]: value }),
-    valid: (field) => wholeNumber(text(field), maxima[field]) !== undefined,
+    valid: (field) => parseField(field, text(field), maxima[field]) !== undefined,
     riskConfirmed,
     setRiskConfirmed,
     anyTargetConfirmed,
@@ -108,6 +132,7 @@ export function useGrantForm(candidates: InboundWebhookGrantCandidates | undefin
         days: wholeNumber(text('days'), maxima.days),
         perHour: wholeNumber(text('perHour'), maxima.perHour),
         perDay: wholeNumber(text('perDay'), maxima.perDay),
+        spend: spendNumber(text('spend'), maxima.spend),
       }),
   };
 }

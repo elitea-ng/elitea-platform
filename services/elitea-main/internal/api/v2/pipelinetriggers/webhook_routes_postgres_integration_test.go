@@ -59,7 +59,6 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 	router.Post("/api/v2/projects/{projectID}/webhook_grants:withdraw_all", handler.WithdrawAllWebhookGrants)
 	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant_candidates", handler.GetWebhookGrantCandidates)
 	router.Get("/api/v2/projects/{projectID}/webhook_waiting_runs", handler.ListWebhookWaitingRuns)
-	router.Get("/api/v2/projects/{projectID}/pipeline_inbound_triggers", handler.ListLegacyTriggers)
 	router.Get("/api/v2/projects/{projectID}/webhook_grant_settings", handler.GetWebhookGrantSettings)
 	router.Put("/api/v2/projects/{projectID}/webhook_grant_settings", handler.PutWebhookGrantSettings)
 }

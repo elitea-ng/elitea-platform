@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Confirm the warning about private data first.",
   "entities.inboundWebhook.grantError.targetsDiffer": "The allowed targets of the toolkit changed. Open the dialog again and confirm the new list.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "These triggers were made before webhooks were their own resource. They still work and cannot be changed here. Make a webhook for each sender in the editor of its version, then revoke the trigger there.",
-  "entities.inboundWebhook.legacy.listTitle": "Old triggers",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, version {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Only the newest 500 old triggers are shown.",
   "entities.inboundWebhook.switch.offBody": "Every choice in this project ends at once, and no owner can make a new one. Each webhook asks again at those steps.",
   "entities.inboundWebhook.switch.offConfirm": "Turn off",
   "entities.inboundWebhook.switch.offTitle": "Turn off run without asking",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Every webhook of this project will ask again at the steps it was allowed to run, whoever owns it. Runs that started under a choice are stopped. Each owner has to make their choice again.",
   "entities.inboundWebhook.withdrawAll.confirm": "Withdraw all",
   "entities.inboundWebhook.withdrawAll.title": "Withdraw all",
-  "pages.settings.inboundWebhooks.title": "Inbound webhooks"
+  "pages.settings.inboundWebhooks.title": "Inbound webhooks",
+  "entities.inboundWebhook.action.renewGrant": "Renew run without asking",
+  "entities.inboundWebhook.grant.reason.guardrail": "An administrator marked this tool as sensitive. A choice lifts only the approval of the approval policy, never a guardrail, so this tool always asks.",
+  "entities.inboundWebhook.grant.spendNoMax": "Spend a day in dollars (the platform sets no maximum; 0 is no limit)",
+  "entities.inboundWebhook.grant.spendPerDay": "Spend a day in dollars (up to {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "The choice ended because {{why}}. Make a new one.",
+  "entities.inboundWebhook.renew.body": "This moves the end of the choice. The tools and the limits stay as they are, and the secret does not change. If anything the choice was made for has changed, it ends and you make a new one.",
+  "entities.inboundWebhook.renew.confirm": "Renew",
+  "entities.inboundWebhook.renew.title": "Renew run without asking: {{name}}"
 }

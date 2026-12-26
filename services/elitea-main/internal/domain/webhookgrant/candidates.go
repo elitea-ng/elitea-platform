@@ -77,7 +77,7 @@ func (r Rules) Candidates(tier agentlifecycle.Tier, governed bool, tools []Tool)
 			continue
 		}
 		candidate := Candidate{Tool: tool, StopsBecause: stops}
-		switch verdict := r.Judge(tier, tool.Category); {
+		switch verdict := r.JudgeTool(tier, tool.Category, tool.Sensitive); {
 		case verdict != Holds:
 			candidate.Reason = string(verdict)
 		case tool.HasTargets && len(tool.Targets) == 0:

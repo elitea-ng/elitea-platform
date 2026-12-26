@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "请先确认关于私密数据的警告。",
   "entities.inboundWebhook.grantError.targetsDiffer": "工具包的允许目标已发生变化。请重新打开对话框并确认新的列表。",
   "entities.inboundWebhook.grantError.tool": "{{tool}}：{{text}}",
-  "entities.inboundWebhook.legacy.listNote": "这些触发器是在 Webhook 成为独立资源之前创建的。它们仍然有效，但无法在此处更改。请在各自版本的编辑器中为每个发送方创建 Webhook，然后在那里撤销触发器。",
-  "entities.inboundWebhook.legacy.listTitle": "旧触发器",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}，版本 {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "仅显示最新的 500 个旧触发器。",
   "entities.inboundWebhook.switch.offBody": "此项目中的所有选择都会立即结束，所有者也无法再做出新的选择。每个 Webhook 会在这些步骤再次询问。",
   "entities.inboundWebhook.switch.offConfirm": "关闭",
   "entities.inboundWebhook.switch.offTitle": "关闭无需询问的运行",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "无论所有者是谁，此项目的每个 Webhook 都会在其原本获准运行的步骤上再次询问。在某个选择下启动的运行会被停止。每位所有者都需要重新选择。",
   "entities.inboundWebhook.withdrawAll.confirm": "全部撤回",
   "entities.inboundWebhook.withdrawAll.title": "全部撤回",
-  "pages.settings.inboundWebhooks.title": "入站 Webhook"
+  "pages.settings.inboundWebhooks.title": "入站 Webhook",
+  "entities.inboundWebhook.action.renewGrant": "续期无需询问即运行",
+  "entities.inboundWebhook.grant.reason.guardrail": "管理员已将此工具标记为敏感。选择只能解除审批策略的批准，不能解除护栏，因此此工具始终会询问。",
+  "entities.inboundWebhook.grant.spendNoMax": "每天支出（美元，平台未设上限；0 表示不限）",
+  "entities.inboundWebhook.grant.spendPerDay": "每天支出（美元，最多 {{max}}）",
+  "entities.inboundWebhook.grantError.noLongerWhy": "该选择已结束，因为{{why}}。请重新选择。",
+  "entities.inboundWebhook.renew.body": "这会推迟该选择的结束时间。工具和限制保持不变，密钥也不会改变。如果做出该选择所依据的内容已发生变化，它会结束，需要重新选择。",
+  "entities.inboundWebhook.renew.confirm": "续期",
+  "entities.inboundWebhook.renew.title": "续期无需询问即运行：{{name}}"
 }

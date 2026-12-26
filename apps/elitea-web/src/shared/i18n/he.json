@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "אשר קודם את האזהרה על נתונים פרטיים.",
   "entities.inboundWebhook.grantError.targetsDiffer": "היעדים המותרים של ערכת הכלים השתנו. פתח את החלון מחדש ואשר את הרשימה החדשה.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "הטריגרים האלה נוצרו לפני ש-Webhooks הפכו למשאב נפרד. הם עדיין פועלים ואי אפשר לשנות אותם כאן. צור Webhook לכל שולח בעורך של הגרסה שלו, ואז בטל שם את הטריגר.",
-  "entities.inboundWebhook.legacy.listTitle": "טריגרים ישנים",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, גרסה {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "מוצגים רק 500 הטריגרים הישנים החדשים ביותר.",
   "entities.inboundWebhook.switch.offBody": "כל בחירה בפרויקט הזה מסתיימת מיד, ושום בעלים לא יכול לבחור מחדש. כל Webhook שואל שוב בשלבים האלה.",
   "entities.inboundWebhook.switch.offConfirm": "כבה",
   "entities.inboundWebhook.switch.offTitle": "כיבוי ההרצה ללא שאלה",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "כל Webhook בפרויקט הזה ישאל שוב בשלבים שהורשה להריץ, בלי קשר לבעלים. הרצות שהתחילו לפי בחירה ייעצרו. כל בעלים צריך לבחור מחדש.",
   "entities.inboundWebhook.withdrawAll.confirm": "משיכת הכול",
   "entities.inboundWebhook.withdrawAll.title": "משיכת הכול",
-  "pages.settings.inboundWebhooks.title": "Webhooks נכנסים"
+  "pages.settings.inboundWebhooks.title": "Webhooks נכנסים",
+  "entities.inboundWebhook.action.renewGrant": "חידוש הרצה ללא שאלה",
+  "entities.inboundWebhook.grant.reason.guardrail": "מנהל סימן את הכלי הזה כרגיש. בחירה מסירה רק את האישור של מדיניות האישורים, ולעולם לא מעקה בטיחות (guardrail), ולכן הכלי הזה תמיד שואל.",
+  "entities.inboundWebhook.grant.spendNoMax": "הוצאה ביום בדולרים (הפלטפורמה לא קובעת מקסימום; 0 משמעו ללא הגבלה)",
+  "entities.inboundWebhook.grant.spendPerDay": "הוצאה ביום בדולרים (עד {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "הבחירה הסתיימה כי {{why}}. בצע בחירה חדשה.",
+  "entities.inboundWebhook.renew.body": "פעולה זו מזיזה את סוף הבחירה. הכלים והמגבלות נשארים כפי שהם, והסוד לא משתנה. אם משהו שהבחירה נעשתה עבורו השתנה, הבחירה מסתיימת ואתה מבצע בחירה חדשה.",
+  "entities.inboundWebhook.renew.confirm": "חידוש",
+  "entities.inboundWebhook.renew.title": "חידוש הרצה ללא שאלה: {{name}}"
 }

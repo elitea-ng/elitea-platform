@@ -10,10 +10,11 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { InputBase } from '@/shared/ui/InputBase';
 
 import { residualRiskSentence } from '../model/grantText';
-import type { GrantForm } from '../model/useGrantForm';
+import type { GrantForm, LimitField } from '../model/useGrantForm';
 
-function Limit(props: { readonly form: GrantForm; readonly field: 'days' | 'perHour' | 'perDay'; readonly label: string; readonly max: number; readonly testId: string }): ReactNode {
+function Limit(props: { readonly form: GrantForm; readonly field: LimitField; readonly label: string; readonly max: number; readonly testId: string }): ReactNode {
   const { form, field, label, max, testId } = props;
+  const dollars = field === 'spend';
   return (
     <InputBase
       label={label}
@@ -21,9 +22,16 @@ function Limit(props: { readonly form: GrantForm; readonly field: 'days' | 'perH
       value={form.text(field)}
       onChange={(event) => form.setText(field, event.target.value)}
       error={!form.valid(field)}
-      slotProps={{ htmlInput: { 'data-testid': testId, min: 1, max } }}
+      slotProps={{ htmlInput: { 'data-testid': testId, min: dollars ? 0 : 1, max: max > 0 ? max : undefined, step: dollars ? 'any' : 1 } }}
     />
   );
+}
+
+/** The spend limit of a day with the platform maximum; 0 under no maximum says so. */
+function spendLabel(max: number): string {
+  return max > 0
+    ? t('entities.inboundWebhook.grant.spendPerDay', 'Spend a day in dollars (up to {{max}})', { max })
+    : t('entities.inboundWebhook.grant.spendNoMax', 'Spend a day in dollars (the platform sets no maximum; 0 is no limit)');
 }
 
 /** The end date and the two limits, each capped at what the platform allows. */
@@ -33,6 +41,7 @@ export function GrantLimitFields({ form, limits }: { readonly form: GrantForm; r
       <Limit form={form} field="days" max={limits.max_days} testId="inbound-webhook-grant-days" label={t('entities.inboundWebhook.grant.days', 'Days it lasts (up to {{max}})', { max: limits.max_days })} />
       <Limit form={form} field="perHour" max={limits.max_runs_per_hour} testId="inbound-webhook-grant-per-hour" label={t('entities.inboundWebhook.grant.perHour', 'Runs an hour (up to {{max}})', { max: limits.max_runs_per_hour })} />
       <Limit form={form} field="perDay" max={limits.max_uses_per_day} testId="inbound-webhook-grant-per-day" label={t('entities.inboundWebhook.grant.perDay', 'Uses of a tool a day (up to {{max}})', { max: limits.max_uses_per_day })} />
+      <Limit form={form} field="spend" max={limits.max_spend_per_day} testId="inbound-webhook-grant-spend" label={spendLabel(limits.max_spend_per_day)} />
     </Box>
   );
 }

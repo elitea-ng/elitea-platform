@@ -19,7 +19,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -108,6 +108,67 @@ func TestTheToolsThatStopARunAreJudgedByTheRulesOfTheCreateRoute(t *testing.T) {
 	// An active grant is the reason a second one cannot be made.
 	if body, _ := readCandidates(t, h, agent.hook.id); body["can_grant"] != false || body["blocked_by"] != "webhook_grant_exists" {
 		t.Fatalf("after a grant = %v", body)
+	}
+}
+
+// A grant lifts the approval of the approval policy and never a guardrail: a
+// tool the administrators marked as sensitive is listed with the reason, and
+// the create route refuses it with the same reason.
+func TestAToolTheAdministratorsMarkedSensitiveCannotBeNamed(t *testing.T) {
+	h := newWebhookHarness(t)
+	agent := h.seedGrantAgent(t)
+	h.allowGrants(t)
+	h.setTier(t, agent, "high")
+	h.markSensitive(t, `{"github":["comment_on_issue"]}`)
+
+	_, tools := readCandidates(t, h, agent.hook.id)
+	send := tools["github/comment_on_issue"]
+	if send.named || send.reason != "guardrail_sensitive" {
+		t.Fatalf("a marked send = %+v", send)
+	}
+	if !slices.Contains(send.stops, any("guardrail")) {
+		t.Fatalf("a marked send does not say a guardrail stops it: %v", send.stops)
+	}
+	if response := h.do(t, http.MethodPost, grantPath(agent.hook.id),
+		`{"tools":[{"toolkit_name":"github","tool_name":"comment_on_issue","targets":["acme/service"]}],"confirm_private_data_can_leave":true}`, nil); response.Code != 422 ||
+		decode(t, response)["reason"] != "guardrail_sensitive" {
+		t.Fatalf("the route and the list disagree on a marked tool: %d %s", response.Code, response.Body.String())
+	}
+}
+
+// The owner may lower the spend limit of a grant and never lift it: the maximum
+// is the one the candidates show.
+func TestTheSpendLimitOfAGrantMayBeLoweredAndNeverRaised(t *testing.T) {
+	h := newWebhookHarness(t)
+	agent := h.seedGrantAgent(t)
+	h.allowGrants(t)
+	h.setTier(t, agent, "high")
+	body, _ := readCandidates(t, h, agent.hook.id)
+	maximum := body["limits"].(map[string]any)["max_spend_per_day"].(float64)
+	with := func(spend string) string {
+		return `{"tools":[{"toolkit_name":"github","tool_name":"comment_on_issue","targets":["acme/service"]}],` +
+			`"confirm_private_data_can_leave":true,"max_spend_per_day":` + spend + `}`
+	}
+	if response := h.do(t, http.MethodPost, grantPath(agent.hook.id), with("-1"), nil); response.Code != http.StatusBadRequest ||
+		decode(t, response)["code"] != "webhook_grant_invalid" {
+		t.Fatalf("a negative limit: %d %s", response.Code, response.Body.String())
+	}
+	if maximum > 0 {
+		for _, spend := range []string{"0", fmt.Sprint(maximum * 2)} {
+			if response := h.do(t, http.MethodPost, grantPath(agent.hook.id), with(spend), nil); response.Code != http.StatusBadRequest ||
+				decode(t, response)["code"] != "webhook_grant_invalid" {
+				t.Fatalf("a limit of %s over the maximum %v: %d %s", spend, maximum, response.Code, response.Body.String())
+			}
+		}
+	}
+	want := maximum / 2
+	if maximum == 0 {
+		want = 5
+	}
+	h.makeGrant(t, agent.hook.id, with(fmt.Sprint(want)))
+	response := h.do(t, http.MethodGet, grantPath(agent.hook.id), "", nil)
+	if got := decode(t, response)["max_spend_per_day"]; got != want {
+		t.Fatalf("the limit of the grant = %v, want %v", got, want)
 	}
 }
 
@@ -231,44 +292,6 @@ func TestAListOfWebhooksNamesWhatEachRunsAndWhetherItHoldsAGrant(t *testing.T) {
 	}
 	if _, has := found[plain.hook.id]["grant"]; has {
 		t.Fatal("a webhook that never had a grant shows one")
-	}
-}
-
-func TestAnOldTriggerIsListedWithoutAddressOrSecretAndEndsTheListWhenRevoked(t *testing.T) {
-	h := newWebhookHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Old report", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version)
-	if response := h.do(t, http.MethodPost, target, "", nil); response.Code >= 300 {
-		t.Fatalf("make an old trigger: %d %s", response.Code, response.Body.String())
-	}
-	list := fmt.Sprintf("/api/v2/projects/%s/pipeline_inbound_triggers", homeProject)
-	response := h.do(t, http.MethodGet, list, "", nil)
-	if response.Code != http.StatusOK {
-		t.Fatalf("list: %d %s", response.Code, response.Body.String())
-	}
-	if text := response.Body.String(); strings.Contains(text, "secret") || strings.Contains(text, "token_id") || strings.Contains(text, "url") {
-		t.Fatalf("the list carries an address or a secret: %s", text)
-	}
-	items := decode(t, response)["items"].([]any)
-	if len(items) != 1 || items[0].(map[string]any)["version_id"] != version.String() {
-		t.Fatalf("items = %v", items)
-	}
-	// A manager sees triggers of others; a member does not.
-	if _, err := h.pool.Exec(context.Background(), fmt.Sprintf(
-		`UPDATE %s.pipeline_triggers SET created_by = $1 WHERE version_id = $2`, homeSchema), subjectUserID, version); err != nil {
-		t.Fatal(err)
-	}
-	if items := decode(t, h.do(t, http.MethodGet, list, "", nil))["items"].([]any); len(items) != 0 {
-		t.Fatalf("a member sees another member's old trigger: %v", items)
-	}
-	if items := decode(t, newManagerHarness(t, h).do(t, http.MethodGet, list, "", nil))["items"].([]any); len(items) != 1 {
-		t.Fatalf("an administrator sees %d old triggers, want 1", len(items))
-	}
-	if response := h.do(t, http.MethodDelete, target, "", nil); response.Code >= 300 {
-		t.Fatalf("revoke: %d", response.Code)
-	}
-	if items := decode(t, newManagerHarness(t, h).do(t, http.MethodGet, list, "", nil))["items"].([]any); len(items) != 0 {
-		t.Fatalf("a revoked trigger is listed: %v", items)
 	}
 }
 

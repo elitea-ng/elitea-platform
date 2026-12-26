@@ -32930,6 +32930,7 @@ components:
         confirm_any_target: { type: boolean, description: "Required when a tool belongs to a toolkit with no list of allowed targets: the owner confirms that it may reach every target its credential reaches." }
         max_runs_per_hour: { type: integer, minimum: 1, description: The platform maximum when absent. }
         max_uses_per_day: { type: integer, minimum: 1, description: The platform maximum when absent. }
+        max_spend_per_day: { type: number, minimum: 0, description: "The most the grant may spend in a day, in US dollars. The platform maximum when absent (`limits.max_spend_per_day` of the candidates). It may be lower; a value above it, or 0 when the platform sets a cap, is refused with `webhook_grant_invalid`." }
         secret: { type: string, description: "The new signing token, for a webhook the platform cannot make a secret for." }
     InboundWebhookGrantToolRequest:
       type: object
@@ -33000,7 +33001,7 @@ components:
         `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`,
         `tool_not_resolved`, `category_not_allowed`, `category_withheld`,
         `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`,
-        `target_list_required`, `targets_differ`, `any_target_not_confirmed`,
+        `guardrail_sensitive`, `target_list_required`, `targets_differ`, `any_target_not_confirmed`,
         `any_target_not_allowed_governed`, `private_data_not_confirmed`,
         `nested_agent`, `mandate_required` or `no_longer_holds`. `tool` names the tool the reason is about.
       required: [error, code, reason]
@@ -33009,6 +33010,9 @@ components:
         code: { type: string }
         reason: { type: string }
         tool: { type: string }
+        lapse_reason:
+          type: string
+          description: "With `no_longer_holds` (a renewal): what changed since the grant was made, one of the lapse reasons."
     InboundWebhookGrantCandidate:
       type: object
       required: [toolkit_name, tool_name, category, stops_because, can_be_named, has_target_list, targets, any_target]
@@ -33023,7 +33027,7 @@ components:
         reason:
           type: string
           description: Why the tool cannot be named. Absent when it can.
-          enum: [category_not_allowed, category_withheld, tier_not_allowed, tier_requires_hitl, conditional_candidate, target_list_required, any_target_not_allowed_governed]
+          enum: [category_not_allowed, category_withheld, tier_not_allowed, tier_requires_hitl, conditional_candidate, guardrail_sensitive, target_list_required, any_target_not_allowed_governed]
         has_target_list: { type: boolean, description: The toolkit is of a family that has a list of allowed targets. }
         targets: { type: array, items: { type: string }, description: The list of allowed targets of the toolkit; empty when none is set. }
         any_target: { type: boolean, description: The tool can be named and its toolkit has no list; the owner confirms that it reaches every target its credential reaches. }
@@ -33074,29 +33078,6 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/InboundWebhookWaitingRun' }
-    LegacyInboundTrigger:
-      type: object
-      description: An old inbound trigger, with no address and no secret.
-      required: [application_id, version_id, application_name, version_name, target_kind, provider, auth_mode, created_by, created_at]
-      properties:
-        application_id: { type: string, format: uuid }
-        version_id: { type: string, format: uuid }
-        application_name: { type: string }
-        version_name: { type: string }
-        target_kind: { type: string }
-        provider: { type: string }
-        auth_mode: { type: string }
-        created_by: { type: string, format: uuid }
-        created_at: { type: string, format: date-time }
-        last_used_at: { type: string, format: date-time }
-    LegacyInboundTriggerList:
-      type: object
-      required: [items, truncated]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/LegacyInboundTrigger' }
-        truncated: { type: boolean }
     InboundWebhookGrantSummary:
       type: object
       description: The newest grant of a webhook, in any state, as a list shows it.
@@ -72364,34 +72345,6 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InboundWebhookWaitingRunList' }
-        '401': { $ref: '#/components/responses/401' }
-        '403':
-          description: The caller lacks the permission in this project
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
-
-  /projects/{project_id}/pipeline_inbound_triggers:
-    parameters:
-      - $ref: '#/components/parameters/ProjectId'
-    get:
-      operationId: listLegacyInboundTriggers
-      summary: The old triggers of a project that end at the switch
-      description: |
-        ADR-0069 decision 4. The old inbound triggers that are not revoked,
-        newest first, at most 500 (`truncated` says when there are more). They
-        keep working until the switch to webhooks and end there; the list tells
-        an administrator which senders have not moved. It carries no address and
-        no secret. A member sees the triggers they made; a holder of
-        `models.applications.webhooks.manage` sees every one. Gated on
-        `models.applications.version.details` in the project.
-      tags: [applications]
-      responses:
-        '200':
-          description: The old triggers
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LegacyInboundTriggerList' }
         '401': { $ref: '#/components/responses/401' }
         '403':
           description: The caller lacks the permission in this project

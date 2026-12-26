@@ -59,6 +59,11 @@ const REASON_TEXT: Record<Reason, () => string> = {
     t('entities.inboundWebhook.grant.reason.hitl', 'The approval policy requires a person to approve this kind of tool at the tier of this agent.'),
   conditional_candidate: () =>
     t('entities.inboundWebhook.grant.reason.untrusted', 'This tool asks only after the agent has read content from outside, so a grant cannot cover it.'),
+  guardrail_sensitive: () =>
+    t(
+      'entities.inboundWebhook.grant.reason.guardrail',
+      'An administrator marked this tool as sensitive. A choice lifts only the approval of the approval policy, never a guardrail, so this tool always asks.',
+    ),
   target_list_required: () =>
     t('entities.inboundWebhook.grant.reason.targets', 'Its toolkit has no list of allowed targets. Set the list on the toolkit first.'),
   any_target_not_allowed_governed: () =>
@@ -167,12 +172,19 @@ const REFUSAL_TEXT: Readonly<Record<string, () => string>> = {
   targets_differ: () => t('entities.inboundWebhook.grantError.targetsDiffer', 'The allowed targets of the toolkit changed. Open the dialog again and confirm the new list.'),
   any_target_not_confirmed: () => t('entities.inboundWebhook.grantError.anyTarget', 'Confirm that a tool with no list of allowed targets can reach every target its credential reaches.'),
   private_data_not_confirmed: () => t('entities.inboundWebhook.grantError.privateData', 'Confirm the warning about private data first.'),
-  no_longer_holds: () => t('entities.inboundWebhook.grantError.noLonger', 'What the choice was made for has changed, so it ended. Make a new one.'),
 };
 
+/** A choice that no longer holds, with what changed when the server said it. */
+function noLongerHolds(lapse: string | undefined): string {
+  return lapse === undefined
+    ? t('entities.inboundWebhook.grantError.noLonger', 'What the choice was made for has changed, so it ended. Make a new one.')
+    : t('entities.inboundWebhook.grantError.noLongerWhy', 'The choice ended because {{why}}. Make a new one.', { why: lapseText(lapse) });
+}
+
 /** The words for a refused grant: the `reason` the create route sent, and the tool it is about. */
-export function grantRefusalText(reason: string | undefined, tool: string | undefined): string {
+export function grantRefusalText(reason: string | undefined, tool: string | undefined, lapse?: string): string {
   if (reason === undefined) return GENERIC();
+  if (reason === 'no_longer_holds') return noLongerHolds(lapse);
   const own = REFUSAL_TEXT[reason] ?? (reason in BLOCKED_TEXT ? () => blockedText(reason as Blocked) : undefined) ?? (reason in REASON_TEXT ? () => reasonText(reason as Reason) : undefined);
   if (own === undefined) return GENERIC();
   const text = own();

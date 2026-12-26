@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "먼저 비공개 데이터에 대한 경고를 확인하세요.",
   "entities.inboundWebhook.grantError.targetsDiffer": "툴킷의 허용된 대상이 바뀌었습니다. 대화 상자를 다시 열어 새 목록을 확인하세요.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "이 트리거는 웹훅이 별도 리소스가 되기 전에 만들어졌습니다. 계속 작동하지만 여기서는 변경할 수 없습니다. 각 발신자마다 해당 버전의 편집기에서 웹훅을 만든 뒤, 그곳에서 트리거를 취소하세요.",
-  "entities.inboundWebhook.legacy.listTitle": "이전 트리거",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, 버전 {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "최신 이전 트리거 500개만 표시됩니다.",
   "entities.inboundWebhook.switch.offBody": "이 프로젝트의 모든 선택이 즉시 끝나고, 어떤 소유자도 새로 선택할 수 없습니다. 각 웹훅은 그 단계에서 다시 묻습니다.",
   "entities.inboundWebhook.switch.offConfirm": "끄기",
   "entities.inboundWebhook.switch.offTitle": "묻지 않는 실행 끄기",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "이 프로젝트의 모든 웹훅은 소유자와 관계없이 실행이 허용되었던 단계에서 다시 묻습니다. 선택에 따라 시작된 실행은 중지됩니다. 각 소유자는 선택을 다시 해야 합니다.",
   "entities.inboundWebhook.withdrawAll.confirm": "모두 철회",
   "entities.inboundWebhook.withdrawAll.title": "모두 철회",
-  "pages.settings.inboundWebhooks.title": "수신 웹훅"
+  "pages.settings.inboundWebhooks.title": "수신 웹훅",
+  "entities.inboundWebhook.action.renewGrant": "묻지 않고 실행 갱신",
+  "entities.inboundWebhook.grant.reason.guardrail": "관리자가 이 도구를 민감한 도구로 표시했습니다. 선택은 승인 정책의 승인만 해제하며 가드레일은 해제하지 않으므로, 이 도구는 항상 묻습니다.",
+  "entities.inboundWebhook.grant.spendNoMax": "하루 지출(달러, 플랫폼이 최대치를 정하지 않음, 0은 제한 없음)",
+  "entities.inboundWebhook.grant.spendPerDay": "하루 지출(달러, 최대 {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "{{why}} 선택이 끝났습니다. 새로 선택하세요.",
+  "entities.inboundWebhook.renew.body": "선택의 종료일을 늦춥니다. 도구와 제한은 그대로이고 시크릿도 바뀌지 않습니다. 선택의 근거가 바뀌었다면 선택이 끝나며 새로 선택해야 합니다.",
+  "entities.inboundWebhook.renew.confirm": "갱신",
+  "entities.inboundWebhook.renew.title": "묻지 않고 실행 갱신: {{name}}"
 }

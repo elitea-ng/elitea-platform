@@ -64,6 +64,7 @@ export const InboundWebhookGrantCandidate = zod.object({
       "tier_not_allowed",
       "tier_requires_hitl",
       "conditional_candidate",
+      "guardrail_sensitive",
       "target_list_required",
       "any_target_not_allowed_governed",
     ])

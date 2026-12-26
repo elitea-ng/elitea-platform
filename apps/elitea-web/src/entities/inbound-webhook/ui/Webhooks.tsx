@@ -10,12 +10,11 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import type { VersionId } from '@elitea/client-core/ids';
 
 import { useCanManageWebhooks, useOwnerNames } from '../api/useManagerView';
-import { useGrantSettings, useLegacyTriggers, useWaitingRuns } from '../api/useProjectViews';
+import { useGrantSettings, useWaitingRuns } from '../api/useProjectViews';
 import { useVersionWebhooks, toWebhookScope } from '../api/useVersionWebhooks';
 import { useWebhookActions, type WebhookActions } from '../api/useWebhookActions';
 import type { WebhookTargetKind } from '../model/kinds';
 import { LegacyTrigger } from './LegacyTrigger';
-import { LegacyTriggerList } from './LegacyTriggerList';
 import { ProjectTools } from './ProjectTools';
 import { WaitingRuns } from './WaitingRuns';
 import { WebhookDialogs, type WebhookDialog } from './WebhookDialogs';
@@ -147,11 +146,6 @@ function ProjectHead({ project, manager, busy, onDialog }: { readonly project: s
   );
 }
 
-function ProjectTail({ project }: { readonly project: string }): ReactNode {
-  const oldTriggers = useLegacyTriggers(project);
-  return <LegacyTriggerList triggers={oldTriggers.items} truncated={oldTriggers.truncated} />;
-}
-
 /**
  * The inbound webhooks of one agent or pipeline version (ADR-0069), the one
  * component the agent editor and the pipeline editor both show.
@@ -165,8 +159,8 @@ function ProjectTail({ project }: { readonly project: string }): ReactNode {
  *
  * With `wholeProject` it is the Settings page: every webhook of the project (a
  * member's own, or every member's for a person with the manage permission),
- * with what each one runs, who owns it, whether it runs without asking, the
- * runs that wait, and the old triggers that end at the switch.
+ * with what each one runs, who owns it, whether it runs without asking, and the
+ * runs that wait.
  */
 export function Webhooks({ projectId, versionId, kind, isReadOnly, wholeProject = false }: WebhooksProps): ReactNode {
   const scope = toWebhookScope(projectId, versionId, wholeProject);
@@ -199,7 +193,6 @@ export function Webhooks({ projectId, versionId, kind, isReadOnly, wholeProject 
         owners={manager.names}
         onAction={onAction}
       />
-      {wholeProject && <ProjectTail project={scope.project} />}
       <LegacyTrigger trigger={legacy} isReadOnly={isReadOnly} busy={actions.busy} onRevoke={() => setDialog({ kind: 'revoke-legacy' })} />
       <WebhookDialogs
         dialog={dialog}

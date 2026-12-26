@@ -819,8 +819,6 @@ export * from "./inventoryInvocationStatus.zod";
 export * from "./inventoryInvokeRequest.zod";
 export * from "./invokeInventoryToolHeaders.zod";
 export * from "./languagePreference.zod";
-export * from "./legacyInboundTrigger.zod";
-export * from "./legacyInboundTriggerList.zod";
 export * from "./legacyPermissionReplaced.zod";
 export * from "./legacyPermissionRole.zod";
 export * from "./legacyPermissionRoles.zod";

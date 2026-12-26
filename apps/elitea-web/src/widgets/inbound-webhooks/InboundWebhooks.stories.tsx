@@ -4,15 +4,15 @@ import Box from '@mui/material/Box';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
-import { GrantToolList, LegacyTriggerList, WebhookTable } from '@/entities/inbound-webhook';
-import type { InboundWebhook, InboundWebhookGrantCandidates, LegacyInboundTrigger } from '@/shared/api/generated/model';
+import { GrantToolList, WebhookTable } from '@/entities/inbound-webhook';
+import type { InboundWebhook, InboundWebhookGrantCandidates } from '@/shared/api/generated/model';
 import { STORY_VARIANTS, expectVariant } from '@/test/storyVariants';
 import { StoryShell } from '@/test/StoryShell';
 
 /*
  * The parts of the Inbound webhooks page that are props only (ADR-0069, story
  * 4589): the table of the project, the tools of the grant dialog with the
- * reason a tool cannot be named, and the old triggers that end at the switch.
+ * reason a tool cannot be named.
  * The data is props: no mocked server. Each state is shown in the five
  * variants the page templates are shown in (ADR-0062 stage 3).
  */
@@ -82,24 +82,10 @@ const CANDIDATES: InboundWebhookGrantCandidates = {
     { toolkit_name: 'slack', tool_name: 'post_message', category: 'external_send', stops_because: ['policy'], can_be_named: true, has_target_list: false, targets: [], any_target: true },
     { toolkit_name: 'github', tool_name: 'merge_pull', category: 'write', stops_because: ['policy'], can_be_named: false, reason: 'tier_requires_hitl', has_target_list: true, targets: ['acme/support'], any_target: false },
     { toolkit_name: 'github', tool_name: 'push_file', category: 'write', stops_because: ['untrusted_input'], can_be_named: false, reason: 'conditional_candidate', has_target_list: true, targets: ['acme/support'], any_target: false },
+    { toolkit_name: 'slack', tool_name: 'delete_message_copy', category: 'external_send', stops_because: ['policy', 'guardrail'], can_be_named: false, reason: 'guardrail_sensitive', has_target_list: false, targets: [], any_target: false },
     { toolkit_name: 'jira', tool_name: 'comment', category: 'write', stops_because: ['policy'], can_be_named: false, reason: 'target_list_required', has_target_list: false, targets: [], any_target: false },
   ],
 };
-
-const OLD_TRIGGERS: readonly LegacyInboundTrigger[] = [
-  {
-    application_id: '00000007-0000-4000-8001-000000000000',
-    version_id: '00000013-0000-4000-8001-000000000000',
-    application_name: 'Release pipeline',
-    version_name: 'v1',
-    target_kind: 'pipeline',
-    provider: 'github',
-    auth_mode: 'hmac_sha256',
-    created_by: ME,
-    created_at: '2026-01-02T09:00:00Z',
-    last_used_at: '2026-12-20T10:00:00Z',
-  },
-];
 
 function Frame({ children }: { readonly children: ReactNode }): ReactNode {
   return <Box sx={{ padding: 3, display: 'flex', flexDirection: 'column', gap: 3 }}>{children}</Box>;
@@ -114,7 +100,6 @@ const STATES = {
   empty: { shown: 'You have no webhooks on this version yet.', node: <WebhookTable webhooks={[]} isReadOnly={false} busy={false} onAction={noop} /> },
   tools: { shown: 'Cannot be named', node: <GrantToolList candidates={CANDIDATES} selected={new Set(['github/create_issue'])} onToggle={noop} /> },
   noTools: { shown: 'low tier', node: <GrantToolList candidates={{ ...CANDIDATES, tier: 'low', tools: [] }} selected={new Set()} onToggle={noop} /> },
-  old: { shown: 'Ends at the switch', node: <LegacyTriggerList triggers={OLD_TRIGGERS} truncated={false} /> },
 } as const satisfies Record<string, { shown: string; node: ReactNode }>;
 
 type StateName = keyof typeof STATES;
@@ -178,8 +163,3 @@ export const NoToolsForeignBrand = story('noTools', 'foreign');
 export const NoToolsRightToLeft = story('noTools', 'rtl');
 export const NoToolsCompact = story('noTools', 'compact');
 
-export const OldTriggersDark = story('old', 'dark');
-export const OldTriggersLight = story('old', 'light');
-export const OldTriggersForeignBrand = story('old', 'foreign');
-export const OldTriggersRightToLeft = story('old', 'rtl');
-export const OldTriggersCompact = story('old', 'compact');

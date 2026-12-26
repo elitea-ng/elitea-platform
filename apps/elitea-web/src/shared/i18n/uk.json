@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Спершу підтвердьте попередження про приватні дані.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Дозволені цілі набору інструментів змінилися. Відкрийте вікно знову й підтвердьте новий список.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Ці тригери створено до того, як вебхуки стали окремим ресурсом. Вони й далі працюють, і тут їх не можна змінити. Створіть вебхук для кожного відправника в редакторі його версії, а потім відкличте тригер там.",
-  "entities.inboundWebhook.legacy.listTitle": "Старі тригери",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, версія {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Показано лише 500 найновіших старих тригерів.",
   "entities.inboundWebhook.switch.offBody": "Кожен вибір у цьому проєкті завершується одразу, і жоден власник не може зробити новий. Кожен вебхук знову питає на цих кроках.",
   "entities.inboundWebhook.switch.offConfirm": "Вимкнути",
   "entities.inboundWebhook.switch.offTitle": "Вимкнути запуск без запиту",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Кожен вебхук цього проєкту знову питатиме на кроках, які йому було дозволено виконувати, незалежно від власника. Запуски, розпочаті за вибором, зупиняються. Кожному власнику доведеться зробити вибір заново.",
   "entities.inboundWebhook.withdrawAll.confirm": "Відкликати все",
   "entities.inboundWebhook.withdrawAll.title": "Відкликати все",
-  "pages.settings.inboundWebhooks.title": "Вхідні вебхуки"
+  "pages.settings.inboundWebhooks.title": "Вхідні вебхуки",
+  "entities.inboundWebhook.action.renewGrant": "Продовжити запуск без запиту",
+  "entities.inboundWebhook.grant.reason.guardrail": "Адміністратор позначив цей інструмент як чутливий. Вибір знімає лише схвалення за політикою схвалення, але ніколи не знімає захисне обмеження (guardrail), тому цей інструмент завжди питає.",
+  "entities.inboundWebhook.grant.spendNoMax": "Витрати на день у доларах (платформа не задає максимум; 0 означає без обмеження)",
+  "entities.inboundWebhook.grant.spendPerDay": "Витрати на день у доларах (не більше {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "Вибір завершився, бо {{why}}. Зробіть новий.",
+  "entities.inboundWebhook.renew.body": "Це переносить кінець дії вибору. Інструменти й обмеження лишаються як є, секрет не змінюється. Якщо змінилося те, для чого було зроблено вибір, він завершується, і ви робите новий.",
+  "entities.inboundWebhook.renew.confirm": "Продовжити",
+  "entities.inboundWebhook.renew.title": "Продовжити запуск без запиту: {{name}}"
 }

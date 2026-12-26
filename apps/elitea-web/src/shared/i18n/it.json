@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Conferma prima l’avviso sui dati privati.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Le destinazioni consentite del toolkit sono cambiate. Riapri la finestra e conferma il nuovo elenco.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Questi trigger sono stati creati prima che i webhook diventassero una risorsa a sé. Funzionano ancora e qui non si possono modificare. Crea un webhook per ogni mittente nell’editor della sua versione, poi revoca lì il trigger.",
-  "entities.inboundWebhook.legacy.listTitle": "Vecchi trigger",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, versione {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Vengono mostrati solo i 500 vecchi trigger più recenti.",
   "entities.inboundWebhook.switch.offBody": "Ogni scelta in questo progetto termina subito e nessun proprietario può farne una nuova. Ogni webhook chiede di nuovo a quei passaggi.",
   "entities.inboundWebhook.switch.offConfirm": "Disattiva",
   "entities.inboundWebhook.switch.offTitle": "Disattiva l’esecuzione senza chiedere",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Ogni webhook di questo progetto chiederà di nuovo ai passaggi che poteva eseguire, chiunque ne sia il proprietario. Le esecuzioni avviate con una scelta vengono fermate. Ogni proprietario deve rifare la sua scelta.",
   "entities.inboundWebhook.withdrawAll.confirm": "Ritira tutto",
   "entities.inboundWebhook.withdrawAll.title": "Ritira tutto",
-  "pages.settings.inboundWebhooks.title": "Webhook in entrata"
+  "pages.settings.inboundWebhooks.title": "Webhook in entrata",
+  "entities.inboundWebhook.action.renewGrant": "Rinnova l’esecuzione senza chiedere",
+  "entities.inboundWebhook.grant.reason.guardrail": "Un amministratore ha contrassegnato questo strumento come sensibile. Una scelta rimuove solo l’approvazione della politica di approvazione, mai una guardrail, quindi questo strumento chiede sempre.",
+  "entities.inboundWebhook.grant.spendNoMax": "Spesa al giorno in dollari (la piattaforma non fissa un massimo; 0 significa nessun limite)",
+  "entities.inboundWebhook.grant.spendPerDay": "Spesa al giorno in dollari (fino a {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "La scelta è terminata perché {{why}}. Falla di nuovo.",
+  "entities.inboundWebhook.renew.body": "Questo sposta la fine della scelta. Gli strumenti e i limiti restano come sono e il segreto non cambia. Se qualcosa per cui la scelta era stata fatta è cambiato, la scelta termina e ne fai una nuova.",
+  "entities.inboundWebhook.renew.confirm": "Rinnova",
+  "entities.inboundWebhook.renew.title": "Rinnova l’esecuzione senza chiedere: {{name}}"
 }

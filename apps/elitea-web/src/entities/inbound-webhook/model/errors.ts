@@ -65,17 +65,22 @@ function codedText(code: string): string | undefined {
   }
 }
 
+function stringField(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The words for a refused grant: the reason, the tool it is about, and what changed when a choice no longer holds. */
+function refusedGrantText(raw: unknown): string {
+  const body = isRecord(raw) ? raw : {};
+  return grantRefusalText(stringField(body, 'reason'), stringField(body, 'tool'), stringField(body, 'lapse_reason'));
+}
+
 /** The sentence for a refused webhook call, in the person's language. */
 export function webhookErrorText(error: unknown): string {
   const failure = webhookFailureOf(error);
   if (failure === undefined) return t('entities.inboundWebhook.error.generic', 'That change could not be saved. Try again.');
-  if (failure.code === 'webhook_grant_refused') {
-    const body = isRecord(failure.body) ? failure.body : {};
-    return grantRefusalText(
-      typeof body['reason'] === 'string' ? body['reason'] : undefined,
-      typeof body['tool'] === 'string' ? body['tool'] : undefined,
-    );
-  }
+  if (failure.code === 'webhook_grant_refused') return refusedGrantText(failure.body);
   const coded = failure.code === undefined ? undefined : (grantCodeText(failure.code) ?? codedText(failure.code));
   if (coded !== undefined) return coded;
   if (failure.status === 403) {

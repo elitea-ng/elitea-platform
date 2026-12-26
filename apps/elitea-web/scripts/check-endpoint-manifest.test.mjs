@@ -1130,7 +1130,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
-const GENERATED_OPERATION_COUNT = 754;
+// 754 -> 763 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
+// settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page.
+const GENERATED_OPERATION_COUNT = 763;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1509,8 +1511,11 @@ const GENERATED_OPERATION_COUNT = 754;
  * entities/inbound-webhook. Generated.
  *
  * 439 -> 448 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw,
- * withdraw all, settings read and write, candidates), the waiting runs and the old triggers
- * of the Inbound webhooks page. Generated.
+ * withdraw all, settings read and write, candidates) and the waiting runs of the Inbound
+ * webhooks page. Generated.
+ *
+ * 448 -> 447 -> 448 (issue 4589 follow-up): the list of old triggers is removed (the old
+ * addresses end with the GUID switch) and the renewal of a grant is added.
  */
 const MANIFEST_ENTRY_COUNT = 448;
 

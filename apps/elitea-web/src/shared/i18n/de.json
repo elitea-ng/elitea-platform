@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Bestätige zuerst die Warnung zu privaten Daten.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Die erlaubten Ziele des Toolkits haben sich geändert. Öffne den Dialog erneut und bestätige die neue Liste.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Diese Trigger wurden angelegt, bevor Webhooks eine eigene Ressource waren. Sie funktionieren weiter und können hier nicht geändert werden. Lege im Editor der jeweiligen Version für jeden Absender einen Webhook an und widerrufe den Trigger dort.",
-  "entities.inboundWebhook.legacy.listTitle": "Alte Trigger",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, Version {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Es werden nur die neuesten 500 alten Trigger angezeigt.",
   "entities.inboundWebhook.switch.offBody": "Jede Freigabe in diesem Projekt endet sofort, und kein Eigentümer kann eine neue erteilen. Jeder Webhook fragt an diesen Schritten wieder nach.",
   "entities.inboundWebhook.switch.offConfirm": "Ausschalten",
   "entities.inboundWebhook.switch.offTitle": "Ausführung ohne Rückfrage ausschalten",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Jeder Webhook dieses Projekts fragt wieder an den Schritten nach, die er ausführen durfte, unabhängig vom Eigentümer. Läufe, die unter einer Freigabe gestartet wurden, werden angehalten. Jeder Eigentümer muss neu entscheiden.",
   "entities.inboundWebhook.withdrawAll.confirm": "Alle zurückziehen",
   "entities.inboundWebhook.withdrawAll.title": "Alle zurückziehen",
-  "pages.settings.inboundWebhooks.title": "Eingehende Webhooks"
+  "pages.settings.inboundWebhooks.title": "Eingehende Webhooks",
+  "entities.inboundWebhook.action.renewGrant": "Ohne Rückfrage ausführen verlängern",
+  "entities.inboundWebhook.grant.reason.guardrail": "Ein Administrator hat dieses Tool als sensibel markiert. Eine Freigabe hebt nur die Genehmigung der Genehmigungsrichtlinie auf, nie eine Guardrail; dieses Tool fragt daher immer nach.",
+  "entities.inboundWebhook.grant.spendNoMax": "Ausgaben pro Tag in Dollar (die Plattform legt kein Maximum fest; 0 bedeutet kein Limit)",
+  "entities.inboundWebhook.grant.spendPerDay": "Ausgaben pro Tag in Dollar (höchstens {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "Die Freigabe wurde beendet, weil {{why}}. Erteile eine neue.",
+  "entities.inboundWebhook.renew.body": "Damit wird das Ende der Freigabe verschoben. Die Tools und die Limits bleiben, wie sie sind, und das Geheimnis ändert sich nicht. Hat sich etwas geändert, wofür die Freigabe erteilt wurde, endet sie, und du erteilst eine neue.",
+  "entities.inboundWebhook.renew.confirm": "Verlängern",
+  "entities.inboundWebhook.renew.title": "Ohne Rückfrage ausführen verlängern: {{name}}"
 }

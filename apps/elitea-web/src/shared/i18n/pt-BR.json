@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Confirme primeiro o aviso sobre dados privados.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Os destinos permitidos do toolkit mudaram. Abra a janela de novo e confirme a nova lista.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Estes gatilhos foram criados antes de os webhooks serem um recurso próprio. Eles continuam funcionando e não podem ser alterados aqui. Crie um webhook para cada remetente no editor da versão dele e revogue o gatilho lá.",
-  "entities.inboundWebhook.legacy.listTitle": "Gatilhos antigos",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, versão {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Somente os 500 gatilhos antigos mais recentes são mostrados.",
   "entities.inboundWebhook.switch.offBody": "Toda escolha neste projeto termina na hora, e nenhum proprietário pode fazer uma nova. Cada webhook volta a perguntar nessas etapas.",
   "entities.inboundWebhook.switch.offConfirm": "Desativar",
   "entities.inboundWebhook.switch.offTitle": "Desativar a execução sem perguntar",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Todos os webhooks deste projeto voltarão a perguntar nas etapas que tinham permissão de executar, seja quem for o proprietário. As execuções iniciadas sob uma escolha são interrompidas. Cada proprietário precisa refazer a sua escolha.",
   "entities.inboundWebhook.withdrawAll.confirm": "Retirar tudo",
   "entities.inboundWebhook.withdrawAll.title": "Retirar tudo",
-  "pages.settings.inboundWebhooks.title": "Webhooks de entrada"
+  "pages.settings.inboundWebhooks.title": "Webhooks de entrada",
+  "entities.inboundWebhook.action.renewGrant": "Renovar executar sem perguntar",
+  "entities.inboundWebhook.grant.reason.guardrail": "Um administrador marcou esta ferramenta como sensível. Uma escolha só levanta a aprovação da política de aprovação, nunca uma guardrail, então esta ferramenta sempre pergunta.",
+  "entities.inboundWebhook.grant.spendNoMax": "Gasto por dia em dólares (a plataforma não define um máximo; 0 significa sem limite)",
+  "entities.inboundWebhook.grant.spendPerDay": "Gasto por dia em dólares (até {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "A escolha terminou porque {{why}}. Faça uma nova.",
+  "entities.inboundWebhook.renew.body": "Isto move o fim da escolha. As ferramentas e os limites ficam como estão, e o segredo não muda. Se algo para o qual a escolha foi feita mudou, ela termina e você faz uma nova.",
+  "entities.inboundWebhook.renew.confirm": "Renovar",
+  "entities.inboundWebhook.renew.title": "Renovar executar sem perguntar: {{name}}"
 }

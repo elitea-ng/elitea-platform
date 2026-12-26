@@ -129,7 +129,6 @@ import type {
   InboundWebhookList,
   InboundWebhookOwnerChange,
   InboundWebhookWaitingRunList,
-  LegacyInboundTriggerList,
   ListAgentAutomaticActions200,
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
@@ -20298,6 +20297,7 @@ export const getGetInboundWebhookGrantCandidatesResponseMock = (
         "tier_not_allowed",
         "tier_requires_hitl",
         "conditional_candidate",
+        "guardrail_sensitive",
         "target_list_required",
         "any_target_not_allowed_governed",
       ] as const),
@@ -20330,31 +20330,6 @@ export const getListInboundWebhookWaitingRunsResponseMock = (
     ]),
     can_answer: faker.datatype.boolean(),
   })),
-  ...overrideResponse,
-});
-
-export const getListLegacyInboundTriggersResponseMock = (
-  overrideResponse: Partial<Extract<LegacyInboundTriggerList, object>> = {},
-): LegacyInboundTriggerList => ({
-  items: Array.from(
-    { length: faker.number.int({ min: 1, max: 10 }) },
-    (_, i) => i + 1,
-  ).map(() => ({
-    application_id: faker.string.uuid(),
-    version_id: faker.string.uuid(),
-    application_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    target_kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    provider: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    auth_mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    created_by: faker.string.uuid(),
-    created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-    last_used_at: faker.helpers.arrayElement([
-      faker.date.past().toISOString().slice(0, 19) + "Z",
-      undefined,
-    ]),
-  })),
-  truncated: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -25731,32 +25706,6 @@ export const getListInboundWebhookWaitingRunsMockHandler = (
   );
 };
 
-export const getListLegacyInboundTriggersMockHandler = (
-  overrideResponse?:
-    | LegacyInboundTriggerList
-    | ((
-        info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<LegacyInboundTriggerList> | LegacyInboundTriggerList),
-  options?: RequestHandlerOptions,
-) => {
-  return http.get(
-    "*/projects/:projectId/pipeline_inbound_triggers",
-    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getListLegacyInboundTriggersResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
 export const getReceiveInboundWebhookMockHandler = (
   overrideResponse?:
     | PipelineInboundTriggerRunAccepted
@@ -26056,7 +26005,6 @@ export const getApplicationsMock = () => [
   getPutInboundWebhookGrantSettingsMockHandler(),
   getGetInboundWebhookGrantCandidatesMockHandler(),
   getListInboundWebhookWaitingRunsMockHandler(),
-  getListLegacyInboundTriggersMockHandler(),
   getReceiveInboundWebhookMockHandler(),
   getReceiveInboundWebhookForProviderMockHandler(),
   getRunPipelineInboundTriggerForProviderMockHandler(),

@@ -6,10 +6,12 @@ import { t } from '@/shared/i18n';
 import type { WebhookActions } from '../api/useWebhookActions';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GrantDialog } from './GrantDialog';
+import { RenewDialog } from './RenewDialog';
 
-/** The dialogs of "run without asking": the choice, and the three that end or switch it. Each asks before it acts. */
+/** The dialogs of "run without asking": the choice, its renewal, and the three that end or switch it. Each asks before it acts. */
 export type GrantDialogKind =
   | { readonly kind: 'grant'; readonly webhook: InboundWebhook }
+  | { readonly kind: 'renew-grant'; readonly webhook: InboundWebhook }
   | { readonly kind: 'withdraw-grant'; readonly webhook: InboundWebhook }
   | { readonly kind: 'withdraw-all' }
   | { readonly kind: 'switch'; readonly enable: boolean };
@@ -35,6 +37,19 @@ export function GrantDialogs({ dialog, project, actions, onClose, onDone }: Gran
           onGrant={(body) =>
             void actions.grant(dialog.webhook, body).then((result) => {
               if (result !== undefined) onDone(result);
+            })
+          }
+        />
+      );
+    case 'renew-grant':
+      return (
+        <RenewDialog
+          project={project}
+          webhook={dialog.webhook}
+          {...common}
+          onRenew={(expiresAt) =>
+            void actions.renewGrant(dialog.webhook, expiresAt).then((done) => {
+              if (done) onDone(undefined);
             })
           }
         />

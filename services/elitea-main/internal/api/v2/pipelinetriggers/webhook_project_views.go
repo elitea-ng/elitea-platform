@@ -1,15 +1,13 @@
 package pipelinetriggers
 
-// Two reads for the project-wide Webhooks page (ADR-0069, issue 4589): the
-// runs that wait for an answer, and the old triggers that end at the switch.
-// Both show a member their own and a holder of ManagePermission every one.
+// The read of the project-wide Webhooks page (ADR-0069, issue 4589): the runs
+// that wait for an answer. It shows a member their own and a holder of
+// ManagePermission every one.
 
 import (
 	"fmt"
 	"net/http"
 	"time"
-
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // webhookWaitingListLimit is the most waiting runs one answer lists.
@@ -78,75 +76,4 @@ SELECT DISTINCT ON (conversation.id) webhook.id::text, webhook.name, conversatio
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
-// legacyTriggerView is an old trigger, as the project page lists it: no
-// address and no secret, only what tells an administrator which senders have
-// not moved yet.
-type legacyTriggerView struct {
-	ApplicationID   objectids.ApplicationID        `json:"application_id"`
-	VersionID       objectids.ApplicationVersionID `json:"version_id"`
-	ApplicationName string                         `json:"application_name"`
-	VersionName     string                         `json:"version_name"`
-	TargetKind      string                         `json:"target_kind"`
-	Provider        string                         `json:"provider"`
-	AuthMode        string                         `json:"auth_mode"`
-	CreatedBy       objectids.UserID               `json:"created_by"`
-	CreatedAt       time.Time                      `json:"created_at"`
-	LastUsedAt      *time.Time                     `json:"last_used_at,omitempty"`
-}
-
-// ListLegacyTriggers lists the old triggers of the project that are not
-// revoked, newest first, at most webhookListLimit of them. They keep working
-// until the switch to webhooks and end there. A member sees their own; a
-// holder of ManagePermission sees every one.
-func (h *Handler) ListLegacyTriggers(w http.ResponseWriter, r *http.Request) {
-	route, ok := h.routeProject(w, r)
-	if !ok {
-		return
-	}
-	caller, ok := h.callerOf(w, r, route)
-	if !ok {
-		return
-	}
-	rows, err := h.pool.Query(r.Context(), fmt.Sprintf(`
-SELECT trigger.application_id, trigger.version_id, COALESCE(application.name, version.name), version.name,
-       trigger.target_kind, trigger.provider, trigger.auth_mode, trigger.created_by, trigger.created_at, trigger.last_used_at
-  FROM %[1]s.pipeline_triggers AS trigger
-  JOIN %[1]s.application_versions AS version ON version.id = trigger.version_id
-  JOIN %[1]s.applications AS application ON application.id = trigger.application_id
- WHERE trigger.revoked_at IS NULL AND ($1 OR trigger.created_by = $2)
- ORDER BY trigger.created_at DESC, trigger.id DESC
- LIMIT %[2]d`, route.schema, webhookListLimit+1), caller.Manages, caller.ID)
-	if err != nil {
-		if undefinedSchemaOrTable(err) {
-			writeJSON(w, http.StatusOK, map[string]any{"items": []legacyTriggerView{}, "truncated": false})
-			return
-		}
-		h.log().Error("pipelinetriggers: list the old triggers", "err", err)
-		writeError(w, http.StatusInternalServerError, "the old triggers could not be read")
-		return
-	}
-	defer rows.Close()
-	items := []legacyTriggerView{}
-	for rows.Next() {
-		var item legacyTriggerView
-		if err := rows.Scan(&item.ApplicationID, &item.VersionID, &item.ApplicationName, &item.VersionName,
-			&item.TargetKind, &item.Provider, &item.AuthMode, &item.CreatedBy, &item.CreatedAt, &item.LastUsedAt); err != nil {
-			h.log().Error("pipelinetriggers: read an old trigger", "err", err)
-			writeError(w, http.StatusInternalServerError, "the old triggers could not be read")
-			return
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		h.log().Error("pipelinetriggers: list the old triggers", "err", err)
-		writeError(w, http.StatusInternalServerError, "the old triggers could not be read")
-		return
-	}
-	truncated := len(items) > webhookListLimit
-	if truncated {
-		items = items[:webhookListLimit]
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }

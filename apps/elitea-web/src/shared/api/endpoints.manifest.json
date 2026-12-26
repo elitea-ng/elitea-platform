@@ -5302,6 +5302,18 @@
       ]
     },
     {
+      "id": "inboundWebhooks.renewGrant",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant:renew",
+      "operationId": "renewInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrant",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
       "id": "inboundWebhooks.withdrawGrant",
       "method": "DELETE",
       "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant",
@@ -5368,18 +5380,6 @@
       "operationId": "listInboundWebhookWaitingRuns",
       "source": "generated",
       "responseSchema": "InboundWebhookWaitingRunList",
-      "fixture": null,
-      "usedBy": [
-        "entities/inbound-webhook"
-      ]
-    },
-    {
-      "id": "inboundWebhooks.legacyTriggers",
-      "method": "GET",
-      "path": "/projects/{project_id}/pipeline_inbound_triggers",
-      "operationId": "listLegacyInboundTriggers",
-      "source": "generated",
-      "responseSchema": "LegacyInboundTriggerList",
       "fixture": null,
       "usedBy": [
         "entities/inbound-webhook"

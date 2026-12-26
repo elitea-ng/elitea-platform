@@ -18,7 +18,7 @@ import { Webhooks } from './Webhooks';
 /**
  * The Webhooks component on the Settings page (ADR-0069, story 4589): the
  * webhooks of the whole project, what each one runs, who owns it, "run without
- * asking" and the grant dialog, the runs that wait and the old triggers. Driven
+ * asking" and the grant dialog, the runs that wait. Driven
  * through msw against the real generated client with raw server bodies. The
  * server decides every verdict; these tests check that the screen shows it
  * and never decides itself.
@@ -88,8 +88,8 @@ interface Fixtures {
   readonly permissions?: string[];
   readonly candidates?: Record<string, unknown>;
   readonly waiting?: Record<string, unknown>[];
-  readonly legacy?: Record<string, unknown>[];
   readonly grantAnswer?: { status: number; body: unknown };
+  readonly renewAnswer?: { status: number; body: unknown };
   readonly settings?: Record<string, unknown>;
 }
 
@@ -114,7 +114,6 @@ function serve(fixtures: Fixtures = {}): Served {
       return HttpResponse.json({ items: fixtures.list ?? [], truncated: false });
     }),
     http.get('*/projects/:projectId/webhook_waiting_runs', () => HttpResponse.json({ items: fixtures.waiting ?? [] })),
-    http.get('*/projects/:projectId/pipeline_inbound_triggers', () => HttpResponse.json({ items: fixtures.legacy ?? [], truncated: false })),
     http.get('*/projects/:projectId/webhook_grant_settings', () =>
       fixtures.settings === undefined ? HttpResponse.json({ error: 'no' }, { status: 403 }) : HttpResponse.json(fixtures.settings),
     ),
@@ -126,6 +125,11 @@ function serve(fixtures: Fixtures = {}): Served {
     http.post('*/projects/:projectId/inbound_webhooks/:id/grant', async ({ request }) => {
       await note(request);
       const answer = fixtures.grantAnswer ?? { status: 201, body: { grant: { id: 'g' }, webhook: hook({ secret: 'whsec_new_secret' }) } };
+      return HttpResponse.json(answer.body as Record<string, unknown>, { status: answer.status });
+    }),
+    http.post('*/projects/:projectId/inbound_webhooks/:id/grant\\:renew', async ({ request }) => {
+      await note(request);
+      const answer = fixtures.renewAnswer ?? { status: 200, body: { id: 'g', state: 'active' } };
       return HttpResponse.json(answer.body as Record<string, unknown>, { status: answer.status });
     }),
     http.delete('*/projects/:projectId/inbound_webhooks/:id/grant', async ({ request }) => {
@@ -157,6 +161,13 @@ function renderPage(): void {
       </ThemeProvider>
     </QueryClientProvider>,
   );
+}
+
+const ACTIVE_GRANT = { id: 'g', state: 'active', expires_at: '2027-01-20T10:00:00Z', tool_count: 1 };
+
+async function openRenew(): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for Alerts' }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Renew run without asking' }));
 }
 
 async function openGrant(): Promise<void> {
@@ -198,20 +209,6 @@ describe('the page lists the project', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Owner' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Omar Other' }));
     await waitFor(() => expect(served.calls.some((call) => call.query.includes(`owner_id=${OTHER}`))).toBe(true));
-  });
-});
-
-describe('old triggers', () => {
-  it('are marked as ending at the switch, with the last call, and offer no change', async () => {
-    serve({
-      legacy: [{ application_id: AGENT, version_id: VERSION, application_name: 'Old pipeline', version_name: 'v1', target_kind: 'pipeline', provider: 'github', auth_mode: 'hmac_sha256', created_by: ME, created_at: '2026-01-01T00:00:00Z', last_used_at: '2026-12-20T10:00:00Z' }],
-    });
-    renderPage();
-    const list = await screen.findByTestId('inbound-webhook-legacy-list');
-    expect(within(list).getByText('Ends at the switch')).toBeInTheDocument();
-    expect(within(list).getByText(/Old pipeline, version v1/)).toBeInTheDocument();
-    expect(within(list).getByText(/Last call: /)).toBeInTheDocument();
-    expect(within(list).queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
@@ -401,5 +398,132 @@ describe('action needed', () => {
     renderPage();
     expect(await screen.findByTestId(`inbound-webhook-waiting-owner-only-${CONVERSATION}`)).toBeInTheDocument();
     expect(screen.queryByTestId(`inbound-webhook-waiting-open-${CONVERSATION}`)).not.toBeInTheDocument();
+  });
+});
+
+describe('the spend limit of the grant', () => {
+  async function chooseTool(): Promise<HTMLElement> {
+    await openGrant();
+    const dialog = await screen.findByTestId('inbound-webhook-grant-dialog');
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: /github \/ create_issue/ }));
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: RISK }));
+    return dialog;
+  }
+  const withMax = (max: number) => candidates({ limits: { default_days: 14, max_days: 30, max_runs_per_hour: 60, max_uses_per_day: 500, max_spend_per_day: max } });
+
+  it('shows the platform maximum, starts at it and sends it', async () => {
+    const served = serve({ list: [hook()], candidates: withMax(12.5) });
+    renderPage();
+    const dialog = await chooseTool();
+    const field = within(dialog).getByLabelText('Spend a day in dollars (up to 12.5)');
+    expect(field).toHaveValue(12.5);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Allow without asking' }));
+    await waitFor(() => expect(served.calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(served.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ max_spend_per_day: 12.5 });
+  });
+
+  it('may be lowered, and is sent as typed', async () => {
+    const served = serve({ list: [hook()], candidates: withMax(12.5) });
+    renderPage();
+    const dialog = await chooseTool();
+    const field = within(dialog).getByLabelText('Spend a day in dollars (up to 12.5)');
+    await userEvent.clear(field);
+    await userEvent.type(field, '3.25');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Allow without asking' }));
+    await waitFor(() => expect(served.calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(served.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ max_spend_per_day: 3.25 });
+  });
+
+  it.each(['12.51', '0', '-1', ''])('cannot be confirmed with %p under a maximum of 12.5', async (typed) => {
+    const served = serve({ list: [hook()], candidates: withMax(12.5) });
+    renderPage();
+    const dialog = await chooseTool();
+    const field = within(dialog).getByLabelText('Spend a day in dollars (up to 12.5)');
+    await userEvent.clear(field);
+    if (typed !== '') await userEvent.type(field, typed);
+    expect(within(dialog).getByRole('button', { name: 'Allow without asking' })).toBeDisabled();
+    expect(served.calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('says so when the platform sets no maximum, and then 0 is no limit', async () => {
+    const served = serve({ list: [hook()], candidates: withMax(0) });
+    renderPage();
+    const dialog = await chooseTool();
+    expect(within(dialog).getByLabelText(/the platform sets no maximum; 0 is no limit/)).toHaveValue(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Allow without asking' }));
+    await waitFor(() => expect(served.calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(served.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ max_spend_per_day: 0 });
+  });
+});
+
+describe('renewing the grant', () => {
+  it('is offered to the owner of an active grant, asks first, and moves the end within the platform maximum', async () => {
+    const served = serve({ list: [hook({ grant: ACTIVE_GRANT })] });
+    renderPage();
+    await openRenew();
+    const dialog = await screen.findByTestId('inbound-webhook-renew-dialog');
+    // Nothing was sent by opening the dialog.
+    expect(served.calls.some((call) => call.method === 'POST')).toBe(false);
+    const days = await within(dialog).findByLabelText('Days it lasts (up to 30)');
+    expect(days).toHaveValue(14);
+    await userEvent.clear(days);
+    await userEvent.type(days, '31');
+    expect(within(dialog).getByRole('button', { name: 'Renew' })).toBeDisabled();
+    await userEvent.clear(days);
+    await userEvent.type(days, '10');
+    const before = Date.now();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Renew' }));
+    await waitFor(() => expect(screen.queryByTestId('inbound-webhook-renew-dialog')).not.toBeInTheDocument());
+    const post = served.calls.find((call) => call.path.endsWith('/grant:renew'));
+    const end = Date.parse(String((post?.body as { expires_at?: string } | undefined)?.expires_at));
+    expect(end - before).toBeGreaterThan(10 * 86_400_000 - 60_000);
+    expect(end - before).toBeLessThan(10 * 86_400_000 + 60_000);
+  });
+
+  it('is not offered to an administrator who is not the owner, who may still withdraw', async () => {
+    serve({ list: [hook({ owner_id: OTHER, caller_is_owner: false, grant: ACTIVE_GRANT })], permissions: [PERMISSIONS.inboundWebhooks.manage] });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Alerts' }));
+    expect(screen.queryByRole('menuitem', { name: 'Renew run without asking' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Withdraw run without asking' })).toBeInTheDocument();
+  });
+
+  it('is not offered for a choice that ended: a new one is made', async () => {
+    serve({ list: [hook({ grant: { ...ACTIVE_GRANT, state: 'lapsed', lapse_reason: 'expired' } })] });
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Actions for Alerts' }));
+    expect(screen.queryByRole('menuitem', { name: 'Renew run without asking' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Run without asking' })).toBeInTheDocument();
+  });
+
+  it.each([
+    [{ reason: 'no_longer_holds', lapse_reason: 'tools_changed' }, /ended because the tools or the rules for them changed/],
+    [{ reason: 'no_longer_holds', lapse_reason: 'expired' }, /ended because it expired/],
+    [{ reason: 'no_longer_holds' }, /has changed, so it ended/],
+    [{ reason: 'mandate_required' }, /needs an active mandate/],
+    [{ reason: 'nested_agent' }, /calls another agent/],
+  ])('shows the refusal %o in words and keeps the dialog open', async (body, words) => {
+    serve({ list: [hook({ grant: ACTIVE_GRANT })], renewAnswer: { status: 422, body: { error: 'refused', code: 'webhook_grant_refused', ...body } } });
+    renderPage();
+    await openRenew();
+    const dialog = await screen.findByTestId('inbound-webhook-renew-dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Renew' }));
+    const alert = await within(dialog).findByTestId('inbound-webhook-error');
+    expect(alert).toHaveTextContent(words);
+    expect(alert).not.toHaveTextContent(/no_longer_holds|tools_changed/);
+  });
+});
+
+describe('a tool an administrator marked as sensitive', () => {
+  it('is listed with the reason a choice cannot cover it, and has no box', async () => {
+    serve({
+      list: [hook()],
+      candidates: candidates({ tools: [tool({ tool_name: 'create_issue', can_be_named: false, reason: 'guardrail_sensitive', stops_because: ['policy', 'guardrail'] })] }),
+    });
+    renderPage();
+    await openGrant();
+    const dialog = await screen.findByTestId('inbound-webhook-grant-dialog');
+    expect(await within(dialog).findByTestId('inbound-webhook-grant-tool-github/create_issue-reason')).toHaveTextContent(/never a guardrail, so this tool always asks/);
+    expect(within(dialog).getByRole('checkbox', { name: /github \/ create_issue/ })).toBeDisabled();
   });
 });

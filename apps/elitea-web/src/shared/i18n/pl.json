@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "Najpierw potwierdź ostrzeżenie o danych prywatnych.",
   "entities.inboundWebhook.grantError.targetsDiffer": "Dozwolone cele zestawu narzędzi się zmieniły. Otwórz okno ponownie i potwierdź nową listę.",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "Te wyzwalacze powstały, zanim webhooki stały się osobnym zasobem. Nadal działają i nie można ich tu zmieniać. Utwórz webhook dla każdego nadawcy w edytorze jego wersji, a potem tam odwołaj wyzwalacz.",
-  "entities.inboundWebhook.legacy.listTitle": "Stare wyzwalacze",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}, wersja {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "Pokazano tylko 500 najnowszych starych wyzwalaczy.",
   "entities.inboundWebhook.switch.offBody": "Każda zgoda w tym projekcie wygasa od razu i żaden właściciel nie może udzielić nowej. Każdy webhook znów pyta na tych krokach.",
   "entities.inboundWebhook.switch.offConfirm": "Wyłącz",
   "entities.inboundWebhook.switch.offTitle": "Wyłącz uruchamianie bez pytania",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "Każdy webhook tego projektu znów będzie pytać na krokach, które mógł uruchamiać, niezależnie od właściciela. Uruchomienia rozpoczęte na podstawie zgody zostaną zatrzymane. Każdy właściciel musi podjąć decyzję od nowa.",
   "entities.inboundWebhook.withdrawAll.confirm": "Wycofaj wszystko",
   "entities.inboundWebhook.withdrawAll.title": "Wycofaj wszystko",
-  "pages.settings.inboundWebhooks.title": "Webhooki przychodzące"
+  "pages.settings.inboundWebhooks.title": "Webhooki przychodzące",
+  "entities.inboundWebhook.action.renewGrant": "Odnów uruchamianie bez pytania",
+  "entities.inboundWebhook.grant.reason.guardrail": "Administrator oznaczył to narzędzie jako wrażliwe. Zgoda znosi tylko zatwierdzenie z polityki zatwierdzania, nigdy zabezpieczenia guardrail, więc to narzędzie zawsze pyta.",
+  "entities.inboundWebhook.grant.spendNoMax": "Wydatki dziennie w dolarach (platforma nie ustala maksimum; 0 oznacza brak limitu)",
+  "entities.inboundWebhook.grant.spendPerDay": "Wydatki dziennie w dolarach (maks. {{max}})",
+  "entities.inboundWebhook.grantError.noLongerWhy": "Zgoda wygasła, ponieważ {{why}}. Udziel nowej.",
+  "entities.inboundWebhook.renew.body": "To przesuwa koniec zgody. Narzędzia i limity pozostają bez zmian, a sekret się nie zmienia. Jeśli zmieniło się coś, czego dotyczyła zgoda, wygasa ona i udzielasz nowej.",
+  "entities.inboundWebhook.renew.confirm": "Odnów",
+  "entities.inboundWebhook.renew.title": "Odnów uruchamianie bez pytania: {{name}}"
 }

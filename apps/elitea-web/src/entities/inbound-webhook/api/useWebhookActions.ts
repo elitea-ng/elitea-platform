@@ -9,7 +9,6 @@ import {
   createInboundWebhookGrant,
   getGetPipelineInboundTriggerQueryKey,
   getListInboundWebhookWaitingRunsQueryKey,
-  getListLegacyInboundTriggersQueryKey,
   getListProjectInboundWebhooksQueryKey,
   getListVersionInboundWebhooksQueryKey,
   moveInboundWebhookToVersion,
@@ -22,6 +21,7 @@ import {
   withdrawAllInboundWebhookGrants,
   withdrawInboundWebhookGrant,
   putInboundWebhookGrantSettings,
+  renewInboundWebhookGrant,
   getGetInboundWebhookGrantSettingsQueryKey,
 } from '@/shared/api/generated/applications/applications';
 import type { CreateInboundWebhookGrantRequest, CreateInboundWebhookRequest, InboundWebhook } from '@/shared/api/generated/model';
@@ -46,6 +46,8 @@ export interface WebhookActions {
   readonly revokeLegacy: () => Promise<boolean>;
   /** Lets the runs of the webhook use the named tools without asking. The answer is the webhook with its NEW secret: making a grant replaces the secret. */
   readonly grant: (webhook: InboundWebhook, body: CreateInboundWebhookGrantRequest) => Promise<InboundWebhook | undefined>;
+  /** Moves the end of the grant to `expiresAt`. It widens nothing and keeps the secret; true when it went through. */
+  readonly renewGrant: (webhook: InboundWebhook, expiresAt: string) => Promise<boolean>;
   /** Ends the grant of the webhook; true when it went through. */
   readonly withdrawGrant: (webhook: InboundWebhook) => Promise<boolean>;
   /** Ends every grant of the project; the number ended, or undefined when refused. */
@@ -78,7 +80,6 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
     const version = scope.version;
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: getListProjectInboundWebhooksQueryKey(scope.project) }),
-      queryClient.invalidateQueries({ queryKey: getListLegacyInboundTriggersQueryKey(scope.project) }),
       queryClient.invalidateQueries({ queryKey: getListInboundWebhookWaitingRunsQueryKey(scope.project) }),
       ...(version === undefined
         ? []
@@ -138,6 +139,14 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
           const answer = await createInboundWebhookGrant(scope?.project ?? '', hook.id, body);
           return answer.status === 201 ? answer.data.webhook : undefined;
         }),
+      [run, scope],
+    ),
+    renewGrant: useCallback(
+      async (hook, expiresAt) =>
+        (await run(async () => {
+          await renewInboundWebhookGrant(scope?.project ?? '', hook.id, { expires_at: expiresAt });
+          return true;
+        })) === true,
       [run, scope],
     ),
     withdrawGrant: useCallback(

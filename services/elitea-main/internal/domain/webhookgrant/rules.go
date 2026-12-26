@@ -35,6 +35,11 @@ const (
 	// ConditionalCandidate: the tool asks only after an untrusted read, so the
 	// worker would not apply the grant to it.
 	ConditionalCandidate Verdict = "conditional_candidate"
+	// GuardrailSensitive: the administrators marked the tool as sensitive. A
+	// guardrail is not an approval of the approval policy, and a grant lifts
+	// only the second: the worker would answer the pause of such a tool with the
+	// grant, so a grant never names it.
+	GuardrailSensitive Verdict = "guardrail_sensitive"
 )
 
 // Allowed reports whether a tool of the category may be named at all: writes
@@ -81,6 +86,20 @@ func (r Rules) Judge(tier agentlifecycle.Tier, category toolcategory.Category) V
 		return ConditionalCandidate
 	}
 	return Holds
+}
+
+// JudgeTool is Judge for one tool, which also knows whether the administrators
+// marked it as sensitive (a guardrail). A grant may lift only the approval of
+// the approval policy, never a guardrail, so a sensitive tool cannot be named
+// whatever its category. The reasons that say the grant could not hold the tool
+// at all (the category, the tier, a withheld category, a hitl node) come first:
+// they are the reasons that stay true when the guardrail is taken off.
+func (r Rules) JudgeTool(tier agentlifecycle.Tier, category toolcategory.Category, sensitive bool) Verdict {
+	verdict := r.Judge(tier, category)
+	if sensitive && (verdict == Holds || verdict == ConditionalCandidate) {
+		return GuardrailSensitive
+	}
+	return verdict
 }
 
 // SignedMode reports whether the auth mode of a webhook signs each delivery.

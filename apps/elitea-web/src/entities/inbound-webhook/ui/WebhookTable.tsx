@@ -23,7 +23,7 @@ import { fullAddress, whenText } from '../model/address';
 import { approvalRuleLabel, authModeLabel, providerLabel } from '../model/kinds';
 import { GrantCell, OwnerCell, TargetCell } from './WebhookExtraCells';
 
-export type WebhookRowAction = 'pause' | 'resume' | 'rotate' | 'regenerate' | 'move' | 'revoke' | 'grant' | 'withdraw-grant';
+export type WebhookRowAction = 'pause' | 'resume' | 'rotate' | 'regenerate' | 'move' | 'revoke' | 'grant' | 'renew-grant' | 'withdraw-grant';
 
 export interface WebhookTableProps {
   readonly webhooks: readonly InboundWebhook[];
@@ -92,7 +92,11 @@ function stateNote(webhook: InboundWebhook): string | undefined {
 /** The choices about "run without asking". Only the owner of an agent webhook makes one; the server refuses anyone else. */
 function grantItems(webhook: InboundWebhook, item: (action: WebhookRowAction, label: string) => ControlsDropdownItem): ControlsDropdownItem[] {
   if (webhook.target_kind !== 'agent') return [];
-  if (webhook.grant?.state === 'active') return [item('withdraw-grant', t('entities.inboundWebhook.action.withdrawGrant', 'Withdraw run without asking'))];
+  if (webhook.grant?.state === 'active') {
+    const withdraw = item('withdraw-grant', t('entities.inboundWebhook.action.withdrawGrant', 'Withdraw run without asking'));
+    // Only the owner renews; an administrator may withdraw.
+    return webhook.caller_is_owner === false ? [withdraw] : [item('renew-grant', t('entities.inboundWebhook.action.renewGrant', 'Renew run without asking')), withdraw];
+  }
   return webhook.caller_is_owner === false ? [] : [item('grant', t('entities.inboundWebhook.action.grant', 'Run without asking'))];
 }
 

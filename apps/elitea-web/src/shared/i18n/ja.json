@@ -11182,10 +11182,6 @@
   "entities.inboundWebhook.grantError.privateData": "先に非公開データに関する警告を確認してください。",
   "entities.inboundWebhook.grantError.targetsDiffer": "ツールキットの許可されたターゲットが変わりました。ダイアログを開き直して、新しいリストを確認してください。",
   "entities.inboundWebhook.grantError.tool": "{{tool}}: {{text}}",
-  "entities.inboundWebhook.legacy.listNote": "これらのトリガーは、Webhook が独立したリソースになる前に作成されました。引き続き動作しますが、ここでは変更できません。各送信元について、そのバージョンのエディターで Webhook を作成し、そこでトリガーを取り消してください。",
-  "entities.inboundWebhook.legacy.listTitle": "古いトリガー",
-  "entities.inboundWebhook.legacy.rowName": "{{app}}、バージョン {{version}}",
-  "entities.inboundWebhook.legacy.truncated": "新しい順に 500 件の古いトリガーだけを表示しています。",
   "entities.inboundWebhook.switch.offBody": "このプロジェクトのすべての選択がすぐに終了し、所有者は新しい選択をできなくなります。各 Webhook はそれらのステップで再び確認します。",
   "entities.inboundWebhook.switch.offConfirm": "オフにする",
   "entities.inboundWebhook.switch.offTitle": "確認なしの実行をオフにする",
@@ -11214,5 +11210,13 @@
   "entities.inboundWebhook.withdrawAll.body": "このプロジェクトのすべての Webhook は、所有者に関係なく、実行を許可されていたステップで再び確認します。選択のもとで始まった実行は停止されます。各オーナーは選択をやり直す必要があります。",
   "entities.inboundWebhook.withdrawAll.confirm": "すべて取り下げる",
   "entities.inboundWebhook.withdrawAll.title": "すべて取り下げる",
-  "pages.settings.inboundWebhooks.title": "受信 Webhook"
+  "pages.settings.inboundWebhooks.title": "受信 Webhook",
+  "entities.inboundWebhook.action.renewGrant": "確認なしで実行を更新",
+  "entities.inboundWebhook.grant.reason.guardrail": "管理者がこのツールを機密として指定しています。選択で解除できるのは承認ポリシーによる承認だけで、ガードレールは解除できません。そのため、このツールは常に確認を求めます。",
+  "entities.inboundWebhook.grant.spendNoMax": "1 日あたりの支出（ドル。プラットフォームは上限を設けていません。0 は制限なし）",
+  "entities.inboundWebhook.grant.spendPerDay": "1 日あたりの支出（ドル、最大 {{max}}）",
+  "entities.inboundWebhook.grantError.noLongerWhy": "{{why}}ため、選択は終了しました。新しく選び直してください。",
+  "entities.inboundWebhook.renew.body": "選択の終了日を延ばします。ツールと制限はそのままで、シークレットも変わりません。選択の前提となった内容が変わっていた場合、選択は終了し、新しく選ぶ必要があります。",
+  "entities.inboundWebhook.renew.confirm": "更新",
+  "entities.inboundWebhook.renew.title": "確認なしで実行を更新: {{name}}"
 }
