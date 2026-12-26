@@ -1,6 +1,8 @@
 package applications
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
@@ -122,12 +124,18 @@ type Version struct {
 
 	// Column-backed fields — these are the write surface, one per
 	// application_versions column (migrations/001_initial.sql).
-	AuthorID             objectids.UserID `json:"author_id,omitzero"`
-	AgentType            string           `json:"agent_type,omitempty"`
-	Instructions         string           `json:"instructions,omitempty"`
-	WelcomeMessage       string           `json:"welcome_message,omitempty"`
-	LLMSettings          map[string]any   `json:"llm_settings,omitempty"`
-	ConversationStarters []any            `json:"conversation_starters,omitempty"`
+	AuthorID     objectids.UserID `json:"author_id,omitzero"`
+	AgentType    string           `json:"agent_type,omitempty"`
+	Instructions string           `json:"instructions,omitempty"`
+	// ExpectedInstructionsSHA256 is a precondition of an UPDATE: the hex SHA-256
+	// of the instructions the caller read. When it is set, the save is refused
+	// with InstructionsChangedMessage unless the stored instructions still have
+	// that digest, checked under the version's row lock in the same transaction
+	// as the write. Empty is no precondition.
+	ExpectedInstructionsSHA256 string         `json:"-"`
+	WelcomeMessage             string         `json:"welcome_message,omitempty"`
+	LLMSettings                map[string]any `json:"llm_settings,omitempty"`
+	ConversationStarters       []any          `json:"conversation_starters,omitempty"`
 	// Meta is the version's key bag: `step_limit`, `icon_meta`,
 	// `internal_tools`, `variables` (which have no column of their own) and
 	// the three fork-provenance keys. Each key belongs to a different
@@ -358,4 +366,21 @@ type PredictResponse struct {
 	MessageGroupUID string `json:"message_group_uid"`
 	Content         string `json:"content,omitempty"`
 	IsStreaming     bool   `json:"is_streaming"`
+}
+
+// InstructionsChangedMessage is the 409 answer of a version save whose
+// ExpectedInstructionsSHA256 no longer matches: someone else changed the
+// instructions after the caller read them. It is a code, so a client can tell
+// it from any other 409.
+const InstructionsChangedMessage = "version_instructions_changed"
+
+// InstructionsMatchDigest reports whether stored instructions have the hex
+// SHA-256 a save named in ExpectedInstructionsSHA256. An empty digest is no
+// precondition and always holds.
+func InstructionsMatchDigest(stored, digest string) bool {
+	if digest == "" {
+		return true
+	}
+	sum := sha256.Sum256([]byte(stored))
+	return hex.EncodeToString(sum[:]) == digest
 }

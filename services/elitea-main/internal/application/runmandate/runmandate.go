@@ -244,6 +244,22 @@ func (s *Service) Covers(ctx context.Context, mandateID string, target Target) e
 	return nil
 }
 
+// Standing reads what the grant of a webhook needs of its mandate: whether the
+// mandate is active now, and when it ends. A mandate that is not found is not
+// active. It reads the mandate only; the full check is Admit.
+func (s *Service) Standing(ctx context.Context, mandateID string) (bool, time.Time, error) {
+	m, err := s.mandates.Get(ctx, mandateID)
+	if errors.Is(err, mandate.ErrMandateNotFound) {
+		return false, time.Time{}, nil
+	}
+	if err != nil {
+		return false, time.Time{}, fmt.Errorf("runmandate: read the mandate: %w", err)
+	}
+	now := s.now().UTC()
+	active := m.EffectiveState(now) == mandate.StateActive && !now.Before(m.NotBefore)
+	return active, m.ExpiresAt, nil
+}
+
 // Admit is the fire-time check. An empty mandateID is ErrMandateRequired:
 // there is no fallback to a person or a system token.
 func (s *Service) Admit(ctx context.Context, mandateID string, target Target) (securitycontext.RunAuthority, error) {

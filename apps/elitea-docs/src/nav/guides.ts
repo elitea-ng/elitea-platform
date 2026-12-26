@@ -102,6 +102,9 @@ export const guidesTab: NavTab = {
         { kind: 'page', slug: 'how-tos/credentials-toolkits/test-toolkit-tools', title: 'Test toolkit tools' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/jira-automation-with-elitea', title: 'Automate Jira with Elitea' },
         { kind: 'page', slug: 'how-tos/credentials-toolkits/webhooks-and-triggers', title: 'Webhooks and pipeline triggers' },
+        { kind: 'page', slug: 'how-tos/credentials-toolkits/inbound-webhooks-page', title: 'The Inbound webhooks page' },
+        { kind: 'page', slug: 'how-tos/credentials-toolkits/run-without-asking', title: 'Run without asking' },
+        { kind: 'page', slug: 'how-tos/credentials-toolkits/move-a-sender-to-a-webhook', title: 'Move a sender to a webhook' },
       ],
     },
     {

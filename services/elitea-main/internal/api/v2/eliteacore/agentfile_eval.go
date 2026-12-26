@@ -575,7 +575,7 @@ func (h *Handler) checkWriteGates(ctx context.Context, q relationQuerier, in age
 	ev.plan.Bindings = bindings
 	permitted := ev.plan.RiskTier == "low" && !anyGrant(bindings)
 	ev.plan.AllowLive.Permitted = permitted
-	if len(bindings) > 0 && !(in.request.AllowLive && permitted) {
+	if len(bindings) > 0 && (!in.request.AllowLive || !permitted) {
 		problem, _ := liveBindingProblem(bindings, ev.plan.RiskTier)
 		ev.problem(problem)
 	}

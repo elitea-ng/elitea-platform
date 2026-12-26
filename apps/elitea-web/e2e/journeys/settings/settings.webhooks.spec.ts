@@ -13,8 +13,8 @@
  *
  * NOTE ON "triggering" THIS RESOURCE: a webhook registered here is a
  * destination Elitea calls OUT to (URL + events + secret) — the opposite
- * direction from a pipeline's own INBOUND trigger URL (`pipeline_triggers`,
- * covered by its own journeys), which a caller POSTs to in order to start a
+ * direction from a pipeline's own INBOUND webhook address (covered by its own
+ * journeys), which a caller POSTs to in order to start a
  * run. POSTing to an outbound webhook's own `url` field does not reach
  * Elitea at all — it is the address of an external receiver, not a route on
  * this server — so this journey does not attempt that. What it proves

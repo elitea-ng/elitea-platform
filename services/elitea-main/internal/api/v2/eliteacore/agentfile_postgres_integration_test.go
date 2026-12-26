@@ -33,9 +33,8 @@ const (
 )
 
 // afGrants is the test double of the webhook grants table: the ids of the
-// webhooks that hold an active grant. MARKER: it stands in for
-// inbound_webhook_grants (tenant 0279, the webhook grants branch) until that
-// table is on main; see TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable.
+// webhooks that hold an active grant. The shipped table is read by
+// TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable.
 type afGrants map[string]bool
 
 func (g afGrants) ActiveGrantWebhooks(_ context.Context, _ eliteacore.Querier, _ string, _ objectids.ApplicationVersionID) (map[string]bool, error) {
@@ -210,14 +209,6 @@ func (e *afEnv) mustApply(text string, flags map[string]any) map[string]any {
 		e.t.Fatalf("apply: %d %v", status, body)
 	}
 	return body
-}
-
-// currentRevision is the revision a plan names for the file.
-func (e *afEnv) currentRevision(text string) int {
-	e.t.Helper()
-	_, plan := e.plan(text, nil)
-	value, _ := plan["current_revision"].(float64)
-	return int(value)
 }
 
 // seedWebEdit changes the version the way the editor does.
@@ -524,7 +515,6 @@ func TestAgentFileLiveBindings(t *testing.T) {
 	reset := func() {
 		env.exec(`DELETE FROM ` + afSchema + `.inbound_webhooks`)
 		env.exec(`DELETE FROM ` + afSchema + `.pipeline_schedules`)
-		env.exec(`DELETE FROM ` + afSchema + `.pipeline_triggers`)
 		env.exec(`DELETE FROM elitea_lifecycle.agent_registry`)
 		for key := range grants {
 			delete(grants, key)
@@ -562,17 +552,6 @@ func TestAgentFileLiveBindings(t *testing.T) {
 		env.exec(`INSERT INTO `+afSchema+`.pipeline_schedules (application_id, version_id, cron, active, author_id) VALUES ($1, $2, '0 * * * *', false, $3)`, appID, versionID, importLinkPrincipal)
 		if status, body := env.apply(next(), map[string]any{"force": true}); status != 409 || body["code"] != "live_binding" {
 			t.Fatalf("%d %v", status, body)
-		}
-	})
-	t.Run("a trigger that is not revoked", func(t *testing.T) {
-		reset()
-		env.exec(`INSERT INTO `+afSchema+`.pipeline_triggers (application_id, version_id, token_id, token_hash, secret_name, created_by) VALUES ($1, $2, 't1', decode(repeat('cd', 32), 'hex'), 's', $3)`, appID, versionID, importLinkPrincipal)
-		if status, body := env.apply(next(), map[string]any{"force": true}); status != 409 || body["code"] != "live_binding" {
-			t.Fatalf("%d %v", status, body)
-		}
-		env.exec(`UPDATE ` + afSchema + `.pipeline_triggers SET revoked_at = now() AT TIME ZONE 'UTC'`)
-		if status, body := env.apply(next(), map[string]any{"force": true}); status != 200 {
-			t.Fatalf("a revoked trigger: %d %v", status, body)
 		}
 	})
 	t.Run("allow_live at the low tier", func(t *testing.T) {
@@ -914,19 +893,11 @@ func TestAgentFileDependencyCycle(t *testing.T) {
 }
 
 // TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable runs the DEFAULT
-// grant reader (no double) against a table with the columns of
-// inbound_webhook_grants (tenant 0279 of the webhook grants work). MARKER: the
-// table is made by this test, because 0279 is not on this branch; when it is,
-// delete the CREATE TABLE and the test reads the shipped table.
+// grant reader (no double) against inbound_webhook_grants.
 func TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable(t *testing.T) {
 	env := newAFEnv(t)
 	applied := env.mustApply(afFile("granted", "Granted", "v0", ""), nil)
 	appID, versionID := afStr(applied, "application_id"), afStr(applied, "version_id")
-	if env.count(`SELECT count(*) FROM to_regclass('`+afSchema+`.inbound_webhook_grants') t WHERE t IS NOT NULL`) == 0 {
-		env.exec(`CREATE TABLE ` + afSchema + `.inbound_webhook_grants (
-			id uuid PRIMARY KEY DEFAULT gen_random_uuid(), binding_kind varchar(16) NOT NULL DEFAULT 'webhook',
-			binding_id uuid NOT NULL, version_id uuid NOT NULL, state varchar(16) NOT NULL DEFAULT 'active')`)
-	}
 	var hook string
 	if err := env.pool.QueryRow(context.Background(), `INSERT INTO `+afSchema+`.inbound_webhooks
 		(id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by)
@@ -934,13 +905,16 @@ func TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable(t *testing.T) {
 		appID, versionID, importLinkPrincipal).Scan(&hook); err != nil {
 		t.Fatal(err)
 	}
-	env.exec(`INSERT INTO `+afSchema+`.inbound_webhook_grants (binding_id, version_id, state) VALUES ($1::uuid, $2, 'active')`, hook, versionID)
+	env.exec(`INSERT INTO `+afSchema+`.inbound_webhook_grants
+		(id, binding_id, version_id, owner_id, created_by, tools, tool_set_digest, expires_at, secret_rotated_at, max_runs_per_hour, max_uses_per_day)
+		VALUES (gen_random_uuid(), $1::uuid, $2, $3, $3, '[{"tool": "create_issue"}]'::jsonb, repeat('a', 64), now() + interval '1 day', now(), 1, 1)`,
+		hook, versionID, importLinkPrincipal)
 	status, body := env.apply(afFile("granted", "Granted", "v1", ""), map[string]any{"force": true, "allow_live": true})
 	if status != 409 || body["code"] != "live_binding" || firstProblem(body)["reason"] != "active_grant" {
 		t.Fatalf("%d %v", status, body)
 	}
 	// A lapsed grant does not count.
-	env.exec(`UPDATE ` + afSchema + `.inbound_webhook_grants SET state = 'lapsed'`)
+	env.exec(`UPDATE ` + afSchema + `.inbound_webhook_grants SET state = 'lapsed', lapse_reason = 'expired', ended_at = now()`)
 	if status, body = env.apply(afFile("granted", "Granted", "v1", ""), map[string]any{"force": true, "allow_live": true}); status != 200 {
 		t.Fatalf("%d %v", status, body)
 	}

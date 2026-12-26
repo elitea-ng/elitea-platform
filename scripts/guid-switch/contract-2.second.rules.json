@@ -208,6 +208,7 @@
     "MonitoringTurnFigure": "object",
     "MonitoringRunFigures": "object",
     "MonitoringTurnReading": "object",
+    "GovernanceChoice": "object",
     "AgentHeartbeatEntry": "object",
     "AccessReviewRoleChange": "object",
     "AccessReviewToken": "object",

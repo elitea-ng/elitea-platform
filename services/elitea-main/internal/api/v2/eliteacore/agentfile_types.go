@@ -78,7 +78,6 @@ const (
 	reasonActiveGrant       = "active_grant"
 	bindingKindWebhook      = "webhook"
 	bindingKindSchedule     = "schedule"
-	bindingKindTrigger      = "trigger"
 	actionCreate            = "create"
 	actionUpdate            = "update"
 	actionNoop              = "noop"

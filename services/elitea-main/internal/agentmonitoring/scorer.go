@@ -144,7 +144,10 @@ func parseJudgement(answer string) (score float64, rationale string, ok bool) {
 // returns a text that never holds a value that a pass of the masker reports. A
 // text the masker cannot settle becomes the empty string: the model cannot put
 // a value into storage by repeating one that the first pass left in.
-func maskRationale(text string) string {
+func maskRationale(text string) string { return maskRationaleTo(text, MaxRationaleRunes) }
+
+// maskRationaleTo is maskRationale with its own cap.
+func maskRationaleTo(text string, limit int) string {
 	// A control character (a NUL cannot be stored in a text column) becomes a
 	// space before masking.
 	if !utf8.ValidString(text) {
@@ -160,7 +163,7 @@ func maskRationale(text string) string {
 	if !ok {
 		return ""
 	}
-	return capRunes(masked, MaxRationaleRunes)
+	return capRunes(masked, limit)
 }
 
 // capRunes cuts text to at most limit runes without leaving half a token.

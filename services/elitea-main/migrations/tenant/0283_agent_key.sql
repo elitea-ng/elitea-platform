@@ -14,7 +14,7 @@
 -- inbound_webhooks_lock_version
 --   An apply of an agent file reads the live bindings of a draft and writes
 --   the draft in one transaction with the version row locked FOR UPDATE. A
---   schedule and an old trigger have a foreign key to the version, so making
+--   schedule has a foreign key to the version, so making
 --   one takes FOR KEY SHARE on that row and waits for the apply. A webhook has
 --   no foreign key, so this trigger takes the same lock when a row is made or
 --   moved to another version. The webhook then either commits first, and the

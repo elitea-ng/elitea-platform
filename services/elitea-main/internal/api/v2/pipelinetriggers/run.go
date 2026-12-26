@@ -37,6 +37,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/pipelineruns"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runmandate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialgovernance/profile"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -443,7 +444,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		return runOutcome{}, err
 	}
 
-	outcome, err := h.start.StartCurrentApplication(ctx, agentexecutionapp.CurrentApplicationStartRequest{
+	startRequest := agentexecutionapp.CurrentApplicationStartRequest{
 		ProjectID:           request.ProjectID,
 		ActorUserID:         request.ActorUserID,
 		ConversationUUID:    conversationUUID,
@@ -460,7 +461,36 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 		// active-user reads do not count ActorUserID as active because this
 		// unattended run executed under their name (legacy issue 6802).
 		TriggerOrigin: executionTriggerOrigin(request.Origin),
-	})
+	}
+	// The grant of the webhook (webhook_grant_admit.go): the run does not ask
+	// only if the stored grant still holds against the world as it is now.
+	// The start admits it again with the frozen toolkits of this very run.
+	var giveBackRun func()
+	startRequest.WebhookGrant, giveBackRun = h.webhookGrantFor(ctx, schema, request, target)
+	// The place the delivery took in the hour is given back when the run does not
+	// start, or starts without the grant, so a sender that retries is not counted
+	// twice.
+	defer func() {
+		if giveBackRun != nil && (startRequest.WebhookGrant == nil || err != nil) {
+			giveBackRun()
+		}
+	}()
+	outcome, err := h.start.StartCurrentApplication(ctx, startRequest)
+	if reason, refused := grantRefusalLapse(err); refused && startRequest.WebhookGrant != nil {
+		// The grant, not the run, was refused. It ends, and the run starts
+		// again as a run that asks.
+		if reason != "" {
+			if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), reason); voidErr != nil {
+				h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "reason", reason, "err", voidErr)
+			}
+		}
+		startRequest.WebhookGrant = nil
+		outcome, err = h.start.StartCurrentApplication(ctx, startRequest)
+	} else if errors.Is(err, safety.ErrExecutionSuspended) && startRequest.WebhookGrant != nil {
+		if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), repos.WebhookGrantLapseAgentSuspended); voidErr != nil {
+			h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "err", voidErr)
+		}
+	}
 	if err != nil {
 		// NOT relabelled as ErrInvalidInput, even when the use case answers
 		// ErrInvalidCurrentAgentStart. Every input refusal that use case can

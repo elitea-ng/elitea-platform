@@ -1034,3 +1034,36 @@ func TestAFailedReindexKeepsTheIndexSearchable(t *testing.T) {
 		t.Fatalf("catalog = %#v dropped=%d, want one searchable entry", catalog, dropped)
 	}
 }
+
+// The row keeps the target and branch the last run read; the next run's
+// replace them, and a result does not touch them (ADR-0044 amendment 2).
+func TestStartRunStoresTheTargetAndTheNextRunReplacesIt(t *testing.T) {
+	first := runFor(1)
+	first.Target, first.TargetBranch = "acme/widgets", "main"
+	row, _, err := StartRun(nil, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.IndexID = "11111111-1111-1111-1111-111111111111"
+	row.Job = RunJob{Found: true, State: executiondomain.JobRunning, DesiredState: "RUNNING"}
+	row.ObservedAt = t0
+	if row.Target != "acme/widgets" || row.TargetBranch != "main" {
+		t.Fatalf("target=%q branch=%q after the first run", row.Target, row.TargetBranch)
+	}
+	row, _, _, err = applyResult(row, resultFor(1, okSummary(nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Target != "acme/widgets" || row.TargetBranch != "main" {
+		t.Fatalf("a result changed the target: %q %q", row.Target, row.TargetBranch)
+	}
+	second := runFor(2)
+	second.Target = "acme/other"
+	next, _, err := StartRun(&row, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Target != "acme/other" || next.TargetBranch != "" {
+		t.Fatalf("target=%q branch=%q after the second run", next.Target, next.TargetBranch)
+	}
+}

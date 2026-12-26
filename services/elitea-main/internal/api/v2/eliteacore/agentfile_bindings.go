@@ -2,7 +2,7 @@ package eliteacore
 
 // What runs a version without a person (ADR-0070 decision 6, issue 4565).
 //
-// A webhook, a schedule and a trigger name a version by id, and the run
+// A webhook and a schedule name a version by id, and the run
 // reads that version's row when it fires, whatever its status
 // (pipelinetriggers.resolveRunTarget). The version an apply rewrites in place
 // therefore runs at the next call. These reads list every such binding of the
@@ -18,10 +18,9 @@ import (
 )
 
 // WebhookGrantReader says which webhooks of a version hold an active "run
-// without asking" grant. The grant table belongs to the webhook grants work
-// (inbound_webhook_grants, tenant 0279); until it exists in a database the
-// default reader answers that nothing is granted, which is true there. Tests
-// give it a double (WithWebhookGrantReader).
+// without asking" grant (inbound_webhook_grants, tenant 0282). In a
+// database without the table the default reader answers that nothing is
+// granted. Tests give it a double (WithWebhookGrantReader).
 type WebhookGrantReader interface {
 	// ActiveGrantWebhooks answers the ids of the webhooks bound to the
 	// version that hold an active grant. schema is the quoted tenant schema.
@@ -71,7 +70,7 @@ func (sqlWebhookGrantReader) ActiveGrantWebhooks(ctx context.Context, q Querier,
 const attachDepthLimit = 8
 
 // readAgentBindings lists what runs the version: its own webhooks and
-// schedules, and those (webhooks, schedules and triggers) of every agent that attaches the version, at any depth
+// schedules, and those (webhooks and schedules) of every agent that attaches the version, at any depth
 // up to attachDepthLimit, because the attachment runs the version as it is
 // when the outer agent is called. A table a fixture lacks is skipped; a table
 // that exists and cannot be read is an error, never "none".
@@ -198,20 +197,6 @@ func (h *Handler) versionBindings(ctx context.Context, q relationQuerier, schema
 			return nil, fmt.Errorf("read the schedules: %w", err)
 		}
 	}
-	if present, err := tableExists(ctx, q, schema, "pipeline_triggers"); err != nil {
-		return nil, err
-	} else if present {
-		// A trigger that is not revoked can still be rotated and then runs;
-		// the owner frees the version by revoking it.
-		var count int
-		if err := q.QueryRow(ctx, fmt.Sprintf(`
-			SELECT count(*) FROM %s.pipeline_triggers WHERE version_id = $1 AND revoked_at IS NULL`, schema), version).Scan(&count); err != nil {
-			return nil, fmt.Errorf("read the triggers: %w", err)
-		}
-		for range count {
-			bindings = append(bindings, agentBinding{Kind: bindingKindTrigger, State: "active", Via: via})
-		}
-	}
 	return bindings, nil
 }
 
@@ -234,7 +219,7 @@ func liveBindingProblem(bindings []agentBinding, tier string) (agentProblem, str
 	case tier != "low":
 		reason = reasonTierNotLow
 	}
-	message := "A webhook, a schedule or a trigger runs this version, or an agent that attaches it, so a change would run at the next call."
+	message := "A webhook or a schedule runs this version, or an agent that attaches it, so a change would run at the next call."
 	if reason == "" {
 		message += " Send allow_live to apply it anyway."
 	} else {

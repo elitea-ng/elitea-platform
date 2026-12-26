@@ -341,7 +341,7 @@ var (
 	bearerTokenPattern = regexp.MustCompile(`Bearer\s+[A-Za-z0-9._~+/=-]{20,}`)
 	privateKeyPattern  = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY`)
 	secretTokenChars   = func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_.-+/", r))
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("_.-+/", r)
 	}
 )
 

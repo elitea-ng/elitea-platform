@@ -471,6 +471,7 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 	if section.id == platformconfig.SectionNativeClientPolicy || section.id == platformconfig.SectionClientTelemetry {
 		h.invalidateNativeClientPolicy()
 	}
+	h.lapseWebhookGrantsAfterSave(r, section.id)
 	h.invalidateRunSafety(section.id)
 	h.invalidateDelegation(section.id)
 	h.invalidateApprovalPolicy(section.id)

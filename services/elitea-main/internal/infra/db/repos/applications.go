@@ -1544,6 +1544,17 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		return applications.Version{}, apierr.BadRequest("Published version can not be updated. Unpublish first.")
 	}
 
+	// A save that names the instructions it read is refused when they are not
+	// the stored ones any more. `before` was read under the version's row lock,
+	// in this transaction, so nothing can change them between the check and the
+	// write: a newer edit is never overwritten.
+	stored, _ := before["instructions"].(string)
+	if !applications.InstructionsMatchDigest(stored, v.ExpectedInstructionsSHA256) {
+		return applications.Version{}, &apierr.APIError{
+			Status: http.StatusConflict, Code: "version_instructions_changed", Message: applications.InstructionsChangedMessage,
+		}
+	}
+
 	args = append(args, applicationID, versionID)
 	// …and the owning agent's `updated_at`, for the reason insertVersion
 	// stamps it: a version save IS the save a user made to the agent.

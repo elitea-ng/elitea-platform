@@ -525,6 +525,7 @@ fn scan_agent_worker_command(raw: &[u8]) -> Result<(), ProtocolError> {
     scan_content_controls(&fields)?;
     scan_root_budget(&fields)?;
     scan_code_packages(&fields)?;
+    scan_run_origin(&fields)?;
     let input_reference = fields.length_field(16, "the input bundle reference is missing")?;
     let input_fields = scan_message(input_reference, Schema::InputBundleReference)?;
     let input_digest = input_fields.length_field(3, "the input bundle digest is missing")?;
@@ -690,6 +691,18 @@ fn scan_code_packages(fields: &ScannedFields<'_>) -> Result<(), ProtocolError> {
         scan_message(
             fields.length_field(73, "the Code package allowlist is missing")?,
             Schema::WorkerCodePackages,
+        )?;
+    }
+    Ok(())
+}
+
+/// Field 74 (ADR-0069 #4558): the run origin admits no unknown field. Only an
+/// agent execution that an inbound webhook started carries it.
+fn scan_run_origin(fields: &ScannedFields<'_>) -> Result<(), ProtocolError> {
+    if fields.contains(74) {
+        scan_message(
+            fields.length_field(74, "the worker run origin is missing")?,
+            Schema::WorkerRunOrigin,
         )?;
     }
     Ok(())

@@ -148,3 +148,18 @@ export function draftToRequest(draft: WebhookDraft, kind: WebhookTargetKind): Cr
     ...(needsSigningToken(draft.provider, draft.authMode) ? { secret: draft.signingToken.trim() } : {}),
   };
 }
+
+/**
+ * What a webhook of a kind that does not run its version does, in words. A webhook that runs the
+ * version needs no line: the version is named beside it. These two are made through the API only.
+ */
+export function kindNote(kind: string): string | undefined {
+  switch (kind) {
+    case 'workspace_thread':
+      return t('entities.inboundWebhook.kind.thread', 'Continues a chat thread when it is called. It runs no version.');
+    case 'external_condition_recheck':
+      return t('entities.inboundWebhook.kind.recheck', 'Only asks for an early check of a wait for CI. It starts no run.');
+    default:
+      return undefined;
+  }
+}

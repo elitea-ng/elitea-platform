@@ -123,6 +123,7 @@ import type {
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
   GlobalUserInviteResult,
+  GovernanceChoicePage,
   LegacyPermissionReplaced,
   LegacyPermissionRoles,
   LegalHold,
@@ -5389,6 +5390,14 @@ export const getGetAgentDefinitionDigestResponseMock = (
   ...overrideResponse,
 });
 
+export const getListGovernanceChoicesResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
+
 export const getListMandatesResponseMock = (
   overrideResponse: Partial<Extract<MandateListResponse, object>> = {},
 ): MandateListResponse => ({
@@ -5582,21 +5591,6 @@ export const getDetachPipelineScheduleMandateResponseMock =
     origin: "pipeline_schedule",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     resource_id: "00000000-0000-4000-8000-010000000003",
-  });
-
-export const getAttachPipelineTriggerMandateResponseMock =
-  (): MandateAttachment => ({
-    origin: "pipeline_trigger",
-    project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "00000000-0000-4000-8000-010000000005",
-    mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
-  });
-
-export const getDetachPipelineTriggerMandateResponseMock =
-  (): MandateAttachment => ({
-    origin: "pipeline_trigger",
-    project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "00000000-0000-4000-8000-010000000005",
   });
 
 export const getAttachIndexScheduleMandateResponseMock =
@@ -7536,6 +7530,14 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
       },
     ],
   ]);
+
+export const getListCredentialGrantToolkitsResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
 
 export const getListCredentialUseGrantsResponseMock = (
   overrideResponse: Partial<
@@ -11347,6 +11349,32 @@ export const getGetAgentDefinitionDigestMockHandler = (
   );
 };
 
+export const getListGovernanceChoicesMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/agent_identities/choices",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListGovernanceChoicesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListMandatesMockHandler = (
   overrideResponse?:
     | MandateListResponse
@@ -11522,58 +11550,6 @@ export const getDetachPipelineScheduleMandateMockHandler = (
             ? await overrideResponse(info)
             : overrideResponse
           : getDetachPipelineScheduleMandateResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getAttachPipelineTriggerMandateMockHandler = (
-  overrideResponse?:
-    | MandateAttachment
-    | ((
-        info: Parameters<Parameters<typeof http.put>[1]>[0],
-      ) => Promise<MandateAttachment> | MandateAttachment),
-  options?: RequestHandlerOptions,
-) => {
-  return http.put(
-    "*/admin/mandate_attachments/pipeline_triggers/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getAttachPipelineTriggerMandateResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
-export const getDetachPipelineTriggerMandateMockHandler = (
-  overrideResponse?:
-    | MandateAttachment
-    | ((
-        info: Parameters<Parameters<typeof http.delete>[1]>[0],
-      ) => Promise<MandateAttachment> | MandateAttachment),
-  options?: RequestHandlerOptions,
-) => {
-  return http.delete(
-    "*/admin/mandate_attachments/pipeline_triggers/:projectId/:versionId",
-    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getDetachPipelineTriggerMandateResponseMock(),
         { status: 200 },
       );
     },
@@ -12874,6 +12850,32 @@ export const getExportAuditTrailMockHandler = (
   );
 };
 
+export const getListCredentialGrantToolkitsMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/credential_grants/toolkits",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListCredentialGrantToolkitsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListCredentialUseGrantsMockHandler = (
   overrideResponse?:
     | CredentialUseGrantListResponse
@@ -13246,6 +13248,7 @@ export const getAdminMock = () => [
   getCancelCredentialGovernanceChangeMockHandler(),
   getListCredentialGovernanceWouldDenyMockHandler(),
   getGetAgentDefinitionDigestMockHandler(),
+  getListGovernanceChoicesMockHandler(),
   getListMandatesMockHandler(),
   getCreateMandateMockHandler(),
   getApproveMandateMockHandler(),
@@ -13253,8 +13256,6 @@ export const getAdminMock = () => [
   getRevokeMandateMockHandler(),
   getAttachPipelineScheduleMandateMockHandler(),
   getDetachPipelineScheduleMandateMockHandler(),
-  getAttachPipelineTriggerMandateMockHandler(),
-  getDetachPipelineTriggerMandateMockHandler(),
   getAttachIndexScheduleMandateMockHandler(),
   getDetachIndexScheduleMandateMockHandler(),
   getListCredentialReferencesMockHandler(),
@@ -13304,6 +13305,7 @@ export const getAdminMock = () => [
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),
   getExportAuditTrailMockHandler(),
+  getListCredentialGrantToolkitsMockHandler(),
   getListCredentialUseGrantsMockHandler(),
   getProposeCredentialUseGrantMockHandler(),
   getApproveCredentialUseGrantMockHandler(),

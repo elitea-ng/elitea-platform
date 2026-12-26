@@ -4,6 +4,7 @@
  * operator, and a recorder of every write the page sends.
  */
 import { fireEvent, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, http, type JsonBodyType } from 'msw';
 
 import type { AgentIdentityBinding, CredentialUseGrant, Mandate } from '@/shared/api/generated/model';
@@ -133,4 +134,37 @@ export function tomorrow(): string {
   const at = new Date(Date.now() + 86_400_000);
   const pad = (part: number): string => String(part).padStart(2, '0');
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+export interface ChoiceRow {
+  readonly id: string;
+  readonly name: string;
+  readonly detail?: string;
+}
+
+/**
+ * Serves a picker read the way the server does: the rows whose name holds `q`,
+ * `limit` of them from `offset`, and `has_more` when others follow. Returns
+ * the query string of every read.
+ */
+export function serveChoices(pattern: string, rows: readonly ChoiceRow[] | ((params: URLSearchParams) => readonly ChoiceRow[])): URLSearchParams[] {
+  const reads: URLSearchParams[] = [];
+  server.use(
+    http.get(pattern, ({ request }) => {
+      const params = new URL(request.url).searchParams;
+      reads.push(params);
+      const q = (params.get('q') ?? '').toLowerCase();
+      const limit = Number(params.get('limit') ?? 25);
+      const offset = Number(params.get('offset') ?? 0);
+      const found = (typeof rows === 'function' ? rows(params) : rows).filter((row) => row.name.toLowerCase().includes(q));
+      return HttpResponse.json({ rows: found.slice(offset, offset + limit), has_more: offset + limit < found.length });
+    }),
+  );
+  return reads;
+}
+
+/** Opens the picker with this test id and chooses the option with this name. */
+export async function pick(testId: string, name: RegExp | string): Promise<void> {
+  await userEvent.click(screen.getByTestId(testId));
+  await userEvent.click(await screen.findByRole('option', { name }));
 }

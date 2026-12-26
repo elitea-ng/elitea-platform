@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -35,6 +36,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -97,6 +99,10 @@ type secretChange struct {
 	// RequirePending says the change is an acceptance: the webhook must wait
 	// for NewOwner to accept.
 	RequirePending bool
+	// InSameWrite, when set, runs inside the transaction that replaces the
+	// secret, after the row is updated. When it fails the transaction is rolled
+	// back and the old secret is put back in the vault, so nothing changed.
+	InSameWrite func(ctx context.Context, tx pgx.Tx, updated webhookRow) error
 }
 
 // platformMakesSecret reports whether the platform can make the secret of the
@@ -227,6 +233,8 @@ func (h *Handler) replaceSecret(
 		return
 	}
 	h.deleteWebhookSecrets(r.Context(), stale)
+	// A new secret is not the secret the owner accepted a grant for.
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseSecretChanged)
 	action := webhookActionRotate
 	switch {
 	case change.Resume:
@@ -311,7 +319,22 @@ UPDATE %s.inbound_webhooks
 RETURNING %s`, schema, webhookColumns),
 			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume,
 			newOwnerOrNil(change.NewOwner)))
-		return readErr
+		if readErr != nil {
+			return readErr
+		}
+		// The keys kept for the life of the old secret are forgotten when that
+		// secret stops: at the end of its overlap, or now when it is cut.
+		var overlapEnd *time.Time
+		if change.Overlap > 0 {
+			overlapEnd = updated.PreviousValidUntil
+		}
+		if err := endDeliveryKeys(ctx, tx, schema, id.String(), overlapEnd); err != nil {
+			return err
+		}
+		if change.InSameWrite != nil {
+			return change.InSameWrite(ctx, tx, updated)
+		}
+		return nil
 	})
 	if err != nil {
 		h.putSecretBack(ctx, before, oldSecret, wrotePrevious)
@@ -579,6 +602,26 @@ func (job *WebhookSecretSweepJob) Execute(
 		return "", errors.New("pipelinetriggers: invalid scheduled occurrence")
 	}
 	if _, err := job.handler.SweepWebhookOverlaps(ctx); err != nil {
+		return "", err
+	}
+	// The grants: what has reached its end, and everything when the platform
+	// switch is off. A failure here must not hide the overlaps that ended.
+	if _, err := job.handler.SweepWebhookGrants(ctx); err != nil {
+		return "", err
+	}
+	// The delivery keys whose retention has ended.
+	if _, err := job.handler.SweepDeliveryKeys(ctx); err != nil {
+		return "", err
+	}
+	// The count of uses of each finished day, once for each day.
+	if _, err := job.handler.SendWebhookGrantUseCounts(ctx); err != nil {
+		return "", err
+	}
+	// The vault entries of the legacy triggers, whose address has ended. The
+	// pass goes on after a failure and reports how many there were.
+	if retired, err := job.handler.RetireLegacyTriggerSecrets(ctx); err != nil {
+		slog.WarnContext(ctx, "the retirement of the legacy trigger secrets did not finish",
+			"deleted", retired.Deleted, "failed", retired.Failed, "error", err)
 		return "", err
 	}
 	return schedulingapp.OutcomeLocalCompleted, nil

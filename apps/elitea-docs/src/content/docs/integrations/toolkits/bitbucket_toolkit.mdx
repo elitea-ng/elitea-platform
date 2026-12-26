@@ -89,6 +89,8 @@ When the list is not empty and the toolkit has both a project and a repository, 
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
 
+An index run reads the repository that the toolkit names when the run starts, and the index keeps it (with the branch, for a code toolkit). A scheduled run reads that repository again, even if the toolkit's own one was changed since, so the index keeps the content it was made from. If the list no longer holds it, the scheduled run does not start and fails with `target_not_allowed`; the failure shows in the history of the index and in a notification to the person who made the schedule. Index again by hand to read the toolkit's current repository.
+
 When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
 
 ## Common issues

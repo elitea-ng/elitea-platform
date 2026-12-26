@@ -65,6 +65,14 @@ const (
 	// code, no model. Only the platform dimension "Expected path" carries it,
 	// and it is not authorable (it is not in knownEngines).
 	EnginePath = "path"
+	// EnginePathGroup is the engine of a run's binding of a path dimension that
+	// scores one group of rules. Only a binding carries it, never a library row.
+	// It is a name that a server of the version before this one does not know,
+	// and such a server stores the result as `skipped` ("the engine is not
+	// scored by the orchestrator") where it would have scored every rule of the
+	// case as the combined dimension does. A run that straddles a rolling upgrade
+	// is therefore incomplete, never wrong.
+	EnginePathGroup = "path_group"
 )
 
 // Tier is the scope a dimension is authored at.
@@ -149,8 +157,12 @@ type Dimension struct {
 	// Code and ReturnContract are code-engine authoring only.
 	Code           string `json:"code"`
 	ReturnContract string `json:"return_contract"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
+	// PathRule is set on the built-in path dimensions that score one group of
+	// expected-path rules (PathGroupToolMatch and its siblings). It is not part
+	// of the library's response.
+	PathRule  string `json:"-"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	// PromotionPermitted is WRITE INTENT, never data: the update handler sets
 	// it when the caller also holds PermissionDimensionCreate, and
 	// ResolveTierUpdate refuses an `agent_adhoc` -> `project` promotion

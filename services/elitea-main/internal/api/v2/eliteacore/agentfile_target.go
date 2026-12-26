@@ -70,7 +70,7 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 
 	// The model settings.
 	fileLLM, _ := version["llm_settings"].(map[string]any)
-	llm := map[string]any{}
+	var llm map[string]any
 	switch {
 	case isNew:
 		if !ev.built.isPipeline {
@@ -99,7 +99,7 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 			for _, key := range agentLLMKeys {
 				if value, present := pinned[key]; present {
 					llm[key] = value
-				} else if key != "model_name" && emptyStoredLLM(key, llm[key]) == false {
+				} else if key != "model_name" && !emptyStoredLLM(key, llm[key]) {
 					delete(llm, key)
 				}
 			}
@@ -116,7 +116,7 @@ func (h *Handler) buildTarget(ctx context.Context, q relationQuerier, in agentIn
 		curMeta, _ := cur["meta"].(map[string]any)
 		meta = cloneMap(curMeta)
 		for _, key := range agentMetaControlled() {
-			if _, present := fileMeta[key]; !present && emptyStored(meta[key]) == false {
+			if _, present := fileMeta[key]; !present && !emptyStored(meta[key]) {
 				delete(meta, key)
 			}
 		}

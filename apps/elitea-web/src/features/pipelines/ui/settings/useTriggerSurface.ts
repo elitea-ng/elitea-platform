@@ -80,12 +80,11 @@ function resolveScope(input: TriggerSurfaceInput, ambient: PipelineTriggerScope 
   };
 }
 
-/** A REVOKED trigger is kept as evidence and refused by the inbound path, so it is not a configured webhook here either. */
+/** The kinds the version has: the schedule read and the webhook list. */
 function configuredKinds(triggers: UsePipelineTriggersResult, webhookCount: number): ConfiguredTriggerKinds {
   return {
     hasSchedule: triggers.schedule?.configured === true,
     hasWebhook: webhookCount > 0,
-    hasLegacyWebhook: triggers.webhook?.configured === true && triggers.webhook.revoked_at === undefined,
   };
 }
 
@@ -122,7 +121,6 @@ export function useTriggerSurface(input: TriggerSurfaceInput): TriggerSurface {
       hasSchedule: kinds.hasSchedule,
       cron: triggers.schedule?.cron,
       webhookCount: versionWebhooks.webhooks.length,
-      hasLegacyWebhook: kinds.hasLegacyWebhook,
       scheduleTarget: triggers.schedule,
     }),
     tooltip: buildTriggerTooltip(hasInteractiveElements),

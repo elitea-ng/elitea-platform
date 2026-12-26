@@ -13,4 +13,5 @@ pub(in crate::toolkits) mod changes;
 pub(in crate::toolkits) mod client;
 pub(in crate::toolkits) mod config;
 pub(in crate::toolkits) mod diff;
+pub(in crate::toolkits) mod search;
 pub(in crate::toolkits) mod tools;

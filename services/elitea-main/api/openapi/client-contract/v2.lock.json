@@ -32407,7 +32407,6 @@
                                   "type": "string",
                                   "enum": [
                                     "schedule",
-                                    "trigger",
                                     "webhook"
                                   ]
                                 },
@@ -32609,7 +32608,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },
@@ -32767,7 +32765,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },
@@ -32925,7 +32922,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },
@@ -33177,7 +33173,6 @@
                         "type": "string",
                         "enum": [
                           "schedule",
-                          "trigger",
                           "webhook"
                         ]
                       },
@@ -33293,7 +33288,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },
@@ -33509,7 +33503,6 @@
                                   "type": "string",
                                   "enum": [
                                     "schedule",
-                                    "trigger",
                                     "webhook"
                                   ]
                                 },
@@ -33711,7 +33704,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },
@@ -33869,7 +33861,6 @@
                               "type": "string",
                               "enum": [
                                 "schedule",
-                                "trigger",
                                 "webhook"
                               ]
                             },

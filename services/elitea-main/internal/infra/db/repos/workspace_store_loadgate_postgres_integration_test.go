@@ -401,11 +401,13 @@ func max2(a, b int) int {
 // loadGateFixture is one isolated database with 1,000 threads ready to
 // publish, Main's pool and the sampler connection.
 type loadGateFixture struct {
-	setup    *pgxpool.Pool
-	pool     *pgxpool.Pool
-	sampler  *pgx.Conn
-	service  *workspacestore.Service
-	threads  []loadGateThread
+	setup   *pgxpool.Pool
+	pool    *pgxpool.Pool
+	sampler *pgx.Conn
+	service *workspacestore.Service
+	threads []loadGateThread
+	// spare holds one more thread per connection; warm publishes on them.
+	spare    []loadGateThread
 	maxConns int32
 }
 
@@ -418,7 +420,8 @@ func newLoadGateFixture(t *testing.T, projects int) loadGateFixture {
 	store := workspacestoretest.New(true)
 	store.Checksum = true
 	service, _ := newWorkspaceStoreService(t, pool, store, defaultWorkspaceLimits())
-	threads := seedLoadGateThreads(t, setup, store, loadGateThreads, projects)
+	// One spare thread per connection of the pool, for warm.
+	threads := seedLoadGateThreads(t, setup, store, loadGateThreads+int(maxConns), projects)
 	// Each project's bucket exists, as it does after the upload grant that
 	// comes before every publish.
 	repo, err := NewWorkspaceStoreRepository(setup)
@@ -431,7 +434,8 @@ func newLoadGateFixture(t *testing.T, projects int) loadGateFixture {
 		}
 	}
 	setup.Reset()
-	return loadGateFixture{setup: setup, pool: pool, sampler: sampler, service: service, threads: threads, maxConns: maxConns}
+	return loadGateFixture{setup: setup, pool: pool, sampler: sampler, service: service,
+		threads: threads[:loadGateThreads], spare: threads[loadGateThreads:], maxConns: maxConns}
 }
 
 // close releases the fixture's pools and sampler before a re-measured
@@ -444,9 +448,24 @@ func (f loadGateFixture) close() {
 	_ = f.sampler.Close(context.Background())
 }
 
-// warm opens the fixture's pool before the measured window (warmPool).
+// warm opens the fixture's pool before the measured window (warmPool), and
+// each connection has published once.
 func (f loadGateFixture) warm(t *testing.T) loadGateFixture {
-	warmPool(t, f.pool, f.maxConns)
+	publishes := make([]func() error, 0, len(f.spare))
+	for index, thread := range f.spare {
+		publishes = append(publishes, f.publish(thread, "warm-"+strconv.Itoa(index)))
+	}
+	warmPool(t, f.pool, f.maxConns, publishes)
+	// The spare threads leave no segment: a case counts one per thread.
+	for _, table := range []string{"workspace_refs", "workspace_segments"} {
+		for _, thread := range f.spare {
+			if _, err := f.setup.Exec(context.Background(), `DELETE FROM elitea_runtime.`+table+` WHERE project_id = $1 AND conversation_uuid = $2::uuid`,
+				thread.thread.ProjectID, thread.thread.ConversationUUID); err != nil {
+				t.Fatalf("clean %s after the warm-up: %v", table, err)
+			}
+		}
+	}
+	f.setup.Reset()
 	return f
 }
 
@@ -458,11 +477,18 @@ func (f loadGateFixture) publish(thread loadGateThread, seed string) func() erro
 	}
 }
 
-// warmPool opens every connection of the pool and runs one query on each,
+// warmPool opens every connection of the pool and runs one publish on each,
 // outside the measured window, then collects garbage: a running Main has a
 // warm pool, and a cold pool makes the first publishes of a window pay the
-// connection setup.
-func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32) {
+// connection setup. An open connection is not enough: the first publish on
+// one prepares its statements and fills the backend's catalog caches. The 10
+// slowest of 1,000 publishes are the p99, and the first 10 of a window start
+// together on 10 such connections (p99 67 ms on a busy node, all 10 in the
+// first 34 ms, no wait event).
+//
+// publishes holds one publish per connection. Every other connection is held
+// while one runs, so it can only take the free one.
+func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32, publishes []func() error) {
 	t.Helper()
 	ctx := context.Background()
 	held := make([]*pgxpool.Conn, 0, maxConns)
@@ -478,6 +504,18 @@ func warmPool(t *testing.T, pool *pgxpool.Pool, maxConns int32) {
 	}
 	growWorkspaceTables(t, held[0])
 	settleDatabase(t, held[0])
+	// After the settling: its VACUUM ends the cached plans of every backend.
+	for index, publish := range publishes {
+		held[index].Release()
+		if err := publish(); err != nil {
+			t.Fatalf("warm the pool: publish %d: %v", index, err)
+		}
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			t.Fatalf("warm the pool: %v", err)
+		}
+		held[index] = conn
+	}
 	for _, conn := range held {
 		conn.Release()
 	}

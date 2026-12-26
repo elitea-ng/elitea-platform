@@ -161,6 +161,16 @@ service RuntimeContentService {
   rpc PublishCompiledSnapshot(PublishCompiledSnapshotRequestV1) returns (PublishCompiledSnapshotResponseV1);
   rpc FetchCompiledSnapshotFile(FetchCompiledSnapshotFileRequestV1) returns (stream FetchCompiledSnapshotFileResponseV1);
   rpc UploadCompiledSnapshotFile(stream UploadCompiledSnapshotFileRequestV1) returns (UploadCompiledSnapshotFileResponseV1);
+
+  // One call that the grant of an inbound webhook would let run without
+  // asking (ADR-0069 decision 14.2a, #4588). The worker asks at EVERY granted
+  // call. Main checks the grant row, applies the day's limits with one
+  // conditional increment and writes the ledger row of the use, in one
+  // transaction, so a use is never allowed without its row. The execution, the
+  // project, the grant and the webhook come from the claim and Main's own chain
+  // record; the request names only the call. An error, a refusal or a timeout
+  // is "ask": the worker pauses the call for a person and never goes on.
+  rpc UseWebhookGrant(UseWebhookGrantRequestV1) returns (UseWebhookGrantResponseV1);
 }
 
 // RuntimeContentScopeV1 names the execution and generation a claim-bound call
@@ -339,6 +349,23 @@ message ForgetAgentMemoryRequestV1 {
 }
 
 message ForgetAgentMemoryResponseV1 {
+  bytes response_json = 1;
+  reserved 2 to 15;
+}
+
+message UseWebhookGrantRequestV1 {
+  RuntimeContentScopeV1 scope = 1;
+  // {"interrupt_id": string (the id of the call), "toolkit_name": string,
+  //  "toolkit_type": string, "tool_name": string, "argument_digest": string
+  //  ("sha256:" and the hex digest of the canonical arguments), "target": string (what the
+  //  call acts on, from the worker's resolved target; may be empty)}
+  bytes request_json = 2;
+  reserved 3 to 15;
+}
+
+message UseWebhookGrantResponseV1 {
+  // {"schema_version": "elitea.runtime.webhook-grant-use.v1", "allowed": bool,
+  //  "reason": string (empty when allowed)}
   bytes response_json = 1;
   reserved 2 to 15;
 }

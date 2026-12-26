@@ -1250,6 +1250,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.path_rows_mixed",
+      "sentence": "The evaluation run selects the combined Expected path dimension together with one of its three groups.",
+      "action": "Select either Expected path, or Required tool calls, Forbidden tools and Tool call budget, then start the run again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.code_data_too_large",
       "sentence": "The case's input, output and expected output are too large to hand to validation code.",
       "action": "Shorten the case, or score the dimension with the AI or human engine.",
@@ -2058,6 +2066,78 @@
       "owner": "elitea-main"
     },
     {
+      "code": "monitoring.analysis_no_run",
+      "sentence": "The agent has no recent run on chat history with judged turns to analyse.",
+      "action": "Run the monitoring of the agent in History or Hybrid mode, then analyse it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_cap_reached",
+      "sentence": "The project has reached the number of analyses of chat history it may ask for today.",
+      "action": "Try again tomorrow, or ask a platform administrator to raise the limit.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_budget_exhausted",
+      "sentence": "The budget of the project is used up, so the model was not called.",
+      "action": "Ask the project owner to raise the budget, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_failed",
+      "sentence": "The model gave no answer that the platform can use, so there is no analysis.",
+      "action": "Try again in a moment.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_run_not_latest",
+      "sentence": "Only the latest run on chat history of the agent can be analysed, and this is not it.",
+      "action": "Open the latest run of the agent and analyse that one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_changed",
+      "sentence": "The instructions of the agent version changed after this run, so the run no longer says anything about them.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_gone",
+      "sentence": "The agent version that this run judged no longer exists.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_attempts_exhausted",
+      "sentence": "Too many analyses failed today, so no more are tried until tomorrow.",
+      "action": "Try again tomorrow, or ask a platform administrator to check the project's model.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_forbidden",
+      "sentence": "You may not read this agent version, so you cannot analyse it.",
+      "action": "Ask a project admin who may read the version.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "credential_governance.mode_locked",
       "sentence": "The deployment locks the credential governance mode, so it cannot be changed here.",
       "action": "Change the mode through the deployment configuration and restart.",
@@ -2314,14 +2394,6 @@
       "owner": "elitea-main"
     },
     {
-      "code": "webhook.legacy_create_refused",
-      "sentence": "A new webhook cannot be made with the old trigger route.",
-      "action": "Make the webhook with the webhook routes of the agent or pipeline version instead.",
-      "audience": "user",
-      "retryable": "no",
-      "owner": "elitea-main"
-    },
-    {
       "code": "webhook.name_taken",
       "sentence": "A webhook of this version already has this name.",
       "action": "Choose another name, or revoke the webhook that has it.",
@@ -2453,6 +2525,54 @@
       "code": "webhook.sample_event_ignored",
       "sentence": "The event of the sample is not one the webhook admits.",
       "action": "Use an event from the filter of the webhook, or change the filter.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_forbidden",
+      "sentence": "This platform does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the platform to allow it, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_project_off",
+      "sentence": "This project does not allow a webhook to run tools without asking.",
+      "action": "Ask an administrator of the project to turn it on, or let the runs of this webhook ask for approval.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_exists",
+      "sentence": "This webhook already has a grant to run tools without asking.",
+      "action": "Withdraw the grant first, then make a new one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_not_found",
+      "sentence": "This webhook has no grant to run tools without asking.",
+      "action": "Read the webhook to see its state.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_refused",
+      "sentence": "The grant cannot be made for this webhook or these tools.",
+      "action": "Read the reason in the answer, and change the webhook or the list of tools.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "webhook.grant_invalid",
+      "sentence": "The grant is outside the allowed limits.",
+      "action": "Use a shorter end date or lower limits.",
       "audience": "user",
       "retryable": "no",
       "owner": "elitea-main"

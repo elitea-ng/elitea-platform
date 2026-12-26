@@ -116,6 +116,9 @@ and argument fingerprint answers it. 2.3.0 added a live `ToolConfirmationHandler
 inside the tool executor; the check is asked there too, so a run with a handler
 cannot skip it. Unset, nothing changes. The worker uses it
 to ask before a destructive `run_command` of a cloud workspace.
+`requires_confirmation_for_call` is the same check with the id of the call, and
+the loop asks it at both places; its default is `requires_confirmation`. The
+worker's check of a webhook grant overrides it (ADR-0069 decision 14.2a).
 
 `steering_source` (steering during execution) adds a `SteeringSource` to
 `LlmAgentBuilder`. The loop asks it at each safe point: after the tool results

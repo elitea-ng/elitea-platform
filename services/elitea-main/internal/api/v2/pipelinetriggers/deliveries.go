@@ -52,6 +52,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // deliveryRetention is how long an admitted delivery is remembered. It is far
@@ -124,31 +125,33 @@ func signedDeliveryKey(trigger triggerRow, headers http.Header, raw []byte) stri
 // conflict arm re-claims only a row that is no longer a live claim — older
 // than the retention, or a claim abandoned without a run — so a stale row
 // never blocks a delivery forever and a live one is never taken over.
+//
+// keep is true for a webhook that keeps its keys for the life of its secret
+// (ADR-0069 decision 14, issue 4559). The row then has retain_until
+// 'infinity': the 72-hour rule does not forget it, and only the end of the
+// secret does (endDeliveryKeys). A webhook that was never given a grant
+// passes false and keeps the 72-hour rule.
 func (h *Handler) claimDelivery(
-	ctx context.Context, schema, tokenID, key string,
+	ctx context.Context, schema, tokenID, key string, keep bool,
 ) (deliveryState, admittedDelivery, error) {
-	// Pruning is opportunistic and failure-tolerant: a row it misses is
-	// pruned on the next call, and an expired row is re-claimable below
-	// whether or not it was deleted first.
-	if _, err := h.pool.Exec(ctx, fmt.Sprintf(
-		`DELETE FROM %s.pipeline_trigger_deliveries WHERE received_at < now() - make_interval(secs => $1)`,
-		schema), deliveryRetention.Seconds()); err != nil {
-		h.log().Warn("pipelinetriggers: prune delivery log", "err", err)
-	}
-
+	// No pruning here: this runs on every signed delivery. A row past its
+	// retention is re-claimable below whether or not it was deleted, and the
+	// scheduled sweep (SweepDeliveryKeys) deletes them in small batches.
 	var claimed bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.pipeline_trigger_deliveries AS existing (token_id, delivery_key)
-VALUES ($1, $2)
+INSERT INTO %s.pipeline_trigger_deliveries AS existing (token_id, delivery_key, retain_until)
+VALUES ($1, $2, CASE WHEN $5::boolean THEN 'infinity'::timestamptz END)
 ON CONFLICT (token_id, delivery_key) DO UPDATE SET
 	received_at = now(),
+	retain_until = CASE WHEN $5::boolean THEN 'infinity'::timestamptz END,
 	execution_id = NULL,
 	conversation_uuid = NULL,
 	version_id = NULL
-WHERE existing.received_at < now() - make_interval(secs => $3)
+WHERE (existing.retain_until IS NULL AND existing.received_at < now() - make_interval(secs => $3))
+   OR existing.retain_until < now()
    OR (existing.execution_id IS NULL AND existing.received_at < now() - make_interval(secs => $4))
 RETURNING TRUE`, schema),
-		tokenID, key, deliveryRetention.Seconds(), deliveryInFlightTimeout.Seconds(),
+		tokenID, key, deliveryRetention.Seconds(), deliveryInFlightTimeout.Seconds(), keep,
 	).Scan(&claimed)
 	if err == nil && claimed {
 		return deliveryNew, admittedDelivery{}, nil
@@ -189,6 +192,23 @@ SELECT execution_id, conversation_uuid::text, version_id
 	return deliveryAdmitted, admitted, nil
 }
 
+// endDeliveryKeys lets the keys of a webhook that were kept for the life of
+// its secret be forgotten: at the end of the overlap of a rotation (until is
+// the end), or now when the secret is cut or the webhook is revoked (until is
+// nil). It runs in the transaction that changes the secret, so a key is never
+// forgotten while its secret is still accepted. A row that has no
+// retain_until is not touched: the 72-hour rule is its rule.
+func endDeliveryKeys(ctx context.Context, tx pgx.Tx, schema, tokenID string, until *time.Time) error {
+	_, err := tx.Exec(ctx, fmt.Sprintf(`
+UPDATE %s.pipeline_trigger_deliveries
+   SET retain_until = COALESCE($2::timestamptz, now())
+ WHERE token_id = $1 AND retain_until = 'infinity'`, schema), tokenID, until)
+	if err != nil {
+		return fmt.Errorf("pipelinetriggers: end the kept delivery keys: %w", err)
+	}
+	return nil
+}
+
 // completeDelivery stamps the run a claim admitted, so a replay is answered
 // with it. A failure is logged and not returned: the run IS admitted, and the
 // worst a missing stamp does is let a copy re-claim the delivery after
@@ -221,4 +241,45 @@ DELETE FROM %s.pipeline_trigger_deliveries
 	); err != nil {
 		h.log().Warn("pipelinetriggers: release delivery claim", "err", err)
 	}
+}
+
+// deliveryPruneBatch is how many expired keys one sweep deletes in a project.
+const deliveryPruneBatch = 5000
+
+// SweepDeliveryKeys deletes the delivery keys whose retention has ended: the
+// 72-hour rule for a key with no end of its own, and the end date of a kept key.
+// Two predicates, each with its own index. It deletes a bounded batch for each
+// project, so a long backlog is taken over several runs and no run holds a lock
+// for long. It returns how many it deleted.
+func (h *Handler) SweepDeliveryKeys(ctx context.Context) (int, error) {
+	if h == nil || h.grantStore == nil || h.pool == nil {
+		return 0, nil
+	}
+	projects, err := h.grantStore.ProjectsWithWebhooks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pipelinetriggers: list the projects with webhooks: %w", err)
+	}
+	deleted := 0
+	for _, project := range projects {
+		if ctx.Err() != nil {
+			return deleted, ctx.Err()
+		}
+		schema, err := tenantschema.Quote(project.String())
+		if err != nil {
+			continue
+		}
+		tag, err := h.pool.Exec(ctx, fmt.Sprintf(`
+DELETE FROM %[1]s.pipeline_trigger_deliveries
+ WHERE ctid IN (
+     SELECT ctid FROM %[1]s.pipeline_trigger_deliveries
+      WHERE (retain_until IS NULL AND received_at < now() - make_interval(secs => $1))
+         OR retain_until < now()
+      LIMIT %[2]d)`, schema, deliveryPruneBatch), deliveryRetention.Seconds())
+		if err != nil {
+			h.log().Warn("pipelinetriggers: prune delivery keys", "err", err)
+			continue
+		}
+		deleted += int(tag.RowsAffected())
+	}
+	return deleted, nil
 }

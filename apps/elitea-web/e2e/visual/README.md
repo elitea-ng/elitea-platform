@@ -35,6 +35,16 @@ leave this command pointing at the old browser build;
 `scripts/check-playwright-image-tag.mjs` asserts the same agreement for the
 workflow files.
 
+## The desktop shell's shots
+
+Pages that render only in the desktop build (Settings > Trusted folders, #3075) are photographed on the desktop dev
+harness, not on the stack: `e2e/desktop/*.visual.spec.ts`, run by the `desktop-visual` project of
+`playwright.desktop.config.ts` (`npx playwright test -c playwright.desktop.config.ts --project desktop-visual`). The
+`desktop-journeys` job of `ci-web.yml` runs only `--project desktop-harness`. This job's snapshot step runs the visual
+project right after the stack's, in the same container, with the same update mode, and the baselines are written to
+`e2e/snapshots/desktop/`, so the `update_visual_baselines` dispatch returns them in the same `visual-baselines`
+artifact. A new desktop shot has no baseline until that dispatch has run once.
+
 ## Against a SECOND, parameterised stack
 
 `deploy/docker-compose.e2e-standalone.yml` and `scripts/e2e-stack.sh` take

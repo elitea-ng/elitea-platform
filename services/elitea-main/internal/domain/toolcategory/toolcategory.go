@@ -15,6 +15,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -175,4 +176,36 @@ func lookup(toolkitType, toolName string) (Category, bool) {
 func Parse(value string) (Category, bool) {
 	category := Category(strings.TrimSpace(value))
 	return category, category.Valid()
+}
+
+// declaredNames maps a canonical toolkit type to the tool names the contract
+// lists for it, as written there and sorted.
+var declaredNames = mustLoadNames(contractJSON)
+
+func mustLoadNames(raw []byte) map[string][]string {
+	var document contract
+	if err := json.Unmarshal(raw, &document); err != nil {
+		panic(err)
+	}
+	out := make(map[string][]string, len(document.Toolkits))
+	for toolkit, tools := range document.Toolkits {
+		names := make([]string, 0, len(tools))
+		for name := range tools {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		out[CanonicalKey(toolkit)] = names
+	}
+	return out
+}
+
+// DeclaredTools lists the tools the contract names for a toolkit type, as the
+// contract writes them. A type the contract does not list answers nothing: its
+// tools are not known here.
+func DeclaredTools(toolkitType string) []string {
+	key := CanonicalKey(toolkitType)
+	if alias, ok := storedTypes[key]; ok {
+		key = alias
+	}
+	return append([]string(nil), declaredNames[key]...)
 }

@@ -49,8 +49,13 @@ var reviewedApplicationQuerySites = map[string]int{
 	// accept it. A webhook is made through resolveRunTarget, which is reviewed
 	// above, so it cannot name the scorer.
 	"internal/api/v2/pipelinetriggers/webhook_owner_view.go": 1,
-	"internal/api/v2/skillpublish/attach.go":                 2,
-	"internal/api/v2/supportassistant/store.go":              1,
+	// The names of the agents and pipelines a list of webhooks runs, and the
+	// names of the versions of the old triggers: each row is bound through
+	// resolveRunTarget, which is reviewed above, so none can be the scorer.
+	"internal/api/v2/pipelinetriggers/webhook_list_extras.go":   1,
+	"internal/api/v2/pipelinetriggers/webhook_project_views.go": 1,
+	"internal/api/v2/skillpublish/attach.go":                    2,
+	"internal/api/v2/supportassistant/store.go":                 1,
 	// The test seed inserts the agent a test names. It reads and updates no
 	// other row, so no system agent can reach it.
 	"internal/infra/db/dbtest/seed.go":                   1,
@@ -76,6 +81,8 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/entitlements.go":            1,
 	"internal/infra/db/repos/entity_folders.go":          2,
 	"internal/infra/db/repos/eval_code_scorer_store.go":  2,
+	// The agent picker of the governance forms lists agents without the platform's own.
+	"internal/infra/db/repos/governance_choices.go": 2,
 	// The agent of a new run comes from the body: the statement refuses the scorer.
 	"internal/infra/db/repos/eval_runs.go": 1,
 	// The watch statement refuses the scorer, so it is never in monitored_agents

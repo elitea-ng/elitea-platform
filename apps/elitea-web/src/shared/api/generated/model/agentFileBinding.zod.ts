@@ -44,16 +44,14 @@ import * as zod from "zod";
 
 export const AgentFileBinding = zod.object({
   kind: zod
-    .enum(["webhook", "schedule", "trigger"])
+    .enum(["webhook", "schedule"])
     .describe(
-      "`webhook` is a row of the webhook table, `trigger` an old pipeline trigger, `schedule` a schedule.\n",
+      "`webhook` is a row of the webhook table, `schedule` a schedule.\n",
     ),
   id: zod
     .uuid()
     .nullish()
-    .describe(
-      "The GUID of the webhook. A schedule and an old trigger name none.",
-    ),
+    .describe("The GUID of the webhook. A schedule names none."),
   name: zod
     .string()
     .optional()
@@ -63,7 +61,7 @@ export const AgentFileBinding = zod.object({
   state: zod
     .string()
     .describe(
-      "For a webhook `active`, `paused`, `pending_acceptance` or `suspended`; for a schedule `active` or `inactive`; for an old trigger `active`.\n",
+      "For a webhook `active`, `paused`, `pending_acceptance` or `suspended`; for a schedule `active` or `inactive`.\n",
     ),
   grant: zod
     .boolean()
