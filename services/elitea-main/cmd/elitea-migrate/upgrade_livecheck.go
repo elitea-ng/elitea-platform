@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"io"
 	"log/slog"
 	"os"
@@ -44,6 +45,18 @@ func announceNotProven(ctx context.Context, log *slog.Logger, w io.Writer, lines
 	b.WriteString("====================================\n")
 	_, _ = io.WriteString(w, b.String())
 	log.ErrorContext(ctx, "NOT PROVEN BEFORE THE STOP", "count", len(lines), "items", lines)
+}
+
+// errorLeaves lists the errors that an errors.Join holds, one by one.
+func errorLeaves(err error) []error {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var out []error
+		for _, e := range joined.Unwrap() {
+			out = append(out, errorLeaves(e)...)
+		}
+		return out
+	}
+	return []error{err}
 }
 
 // tenantRows is the canonical form of a row of the tenant ledger: the current
@@ -117,8 +130,13 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 	} else {
 		defer release()
 		if err := secrets.CheckOpen(ctx, pool); err != nil {
-			for _, line := range strings.Split(err.Error(), "\n") {
-				problems = append(problems, errors.New(line))
+			for _, leaf := range errorLeaves(err) {
+				var pgErr *pgconn.PgError
+				if errors.As(leaf, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42703") {
+					// A column of a sealed store that this release adds: nothing is stored in it yet.
+					continue
+				}
+				problems = append(problems, leaf)
 			}
 		}
 	}

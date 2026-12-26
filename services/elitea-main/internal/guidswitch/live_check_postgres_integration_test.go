@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -147,4 +150,58 @@ func TestCheckLiveSaysWhatItDidNotRead(t *testing.T) {
 	require.Empty(t, found.Problems)
 	require.NotEmpty(t, found.NotProven)
 	require.Contains(t, found.NotProven[0], "time limit")
+}
+
+// The running database of an older release does not have the tables that a later
+// release adds. The check before the stop must go to the end without a refusal and
+// without a NOT PROVEN on an empty and on a seeded database, while the tables that
+// are newer than shared 0404 and tenant 0265 are taken away one after the other.
+func TestCheckLiveOnADatabaseOfAnOlderRelease(t *testing.T) {
+	pool := realDatabase(t)
+	ctx := context.Background()
+	canon := tenantCanon(t)
+	run := func(label string) {
+		found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, time.Minute)
+		require.NoError(t, err, label)
+		require.Empty(t, found.Problems, label)
+		require.Empty(t, found.NotProven, label)
+	}
+	run("empty, the current release")
+	exec(t, pool, realRows)
+	run("seeded, the current release")
+
+	create := regexp.MustCompile(`(?im)^\s*CREATE TABLE (?:IF NOT EXISTS )?([a-z_0-9]+(?:\.[a-z_0-9]+)?)\s*\(`)
+	var drops []string
+	for _, scope := range []struct {
+		dir   string
+		first int
+		pre   string
+	}{{"shared", 405, ""}, {"tenant", 266, "p_1."}} {
+		files, err := fs.Glob(platformmigrations.Files, scope.dir+"/*.sql")
+		require.NoError(t, err)
+		for _, name := range files {
+			number, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(name, scope.dir+"/"), "_", 2)[0])
+			require.NoError(t, err)
+			if number < scope.first {
+				continue
+			}
+			text, err := fs.ReadFile(platformmigrations.Files, name)
+			require.NoError(t, err)
+			for _, m := range create.FindAllStringSubmatch(string(text), -1) {
+				table := m[1]
+				if scope.pre != "" && !strings.Contains(table, ".") {
+					table = scope.pre + table
+				}
+				drops = append(drops, table)
+			}
+		}
+	}
+	require.NotEmpty(t, drops)
+	for i := len(drops) - 1; i >= 0; i-- {
+		exec(t, pool, `DROP TABLE IF EXISTS `+drops[i]+` CASCADE`)
+		if strings.HasPrefix(drops[i], "p_1.") {
+			exec(t, pool, `DROP TABLE IF EXISTS p_2.`+strings.TrimPrefix(drops[i], "p_1.")+` CASCADE`)
+		}
+		run("without " + drops[i])
+	}
 }

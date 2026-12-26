@@ -2,10 +2,12 @@ package guidswitch
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
@@ -15,6 +17,17 @@ import (
 // switch, and how many numbers have no object. It changes nothing: the data
 // is read in a read-only transaction.
 func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules) (Report, error) {
+	report, err := check(ctx, pool, rawList, rules, nil)
+	return report, err
+}
+
+// liveRun makes Check lenient for the live database of an older release: a
+// column whose query fails (a table or column that this release adds) does not
+// end the check. It is guarded by a savepoint, and is NOT PROVEN when the column
+// holds a value (see guardColumn). The check of the copy has none, and is strict.
+type liveRun struct{ NotProven []string }
+
+func check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules, live *liveRun) (Report, error) {
 	entries, err := LoadList(rawList)
 	if err != nil {
 		return Report{}, err
@@ -60,8 +73,8 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 			if !retypes(c) || c.Converted || c.Own || c.KindExpr != "" {
 				continue
 			}
-			n, err := countSharedOrphans(ctx, tx, t, c)
-			if err != nil {
+			var n int64
+			if err := guardColumn(ctx, tx, live, c, func(q pgx.Tx) (err error) { n, err = countSharedOrphans(ctx, q, t, c); return }, []string{t.Qualified("")}); err != nil {
 				return report, fmt.Errorf("check %s: %w", c.Key(), err)
 			}
 			add(c, "", n)
@@ -73,21 +86,32 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 				continue
 			}
 			var total int64
+			var targets []string
 			for _, n := range projects {
 				schema, err := projectSchema(n)
 				if err != nil {
 					return report, err
 				}
-				if exists, err := tableExists(ctx, tx, t.Qualified(schema)); err != nil {
-					return report, err
-				} else if !exists {
-					continue
+				targets = append(targets, t.Qualified(schema))
+			}
+			err := guardColumn(ctx, tx, live, c, func(q pgx.Tx) error {
+				total = 0
+				for i, n := range projects {
+					if exists, err := tableExists(ctx, q, targets[i]); err != nil {
+						return err
+					} else if !exists {
+						continue
+					}
+					count, err := countOrphans(ctx, q, targets[i], c, n, "")
+					if err != nil {
+						return fmt.Errorf("in project %d: %w", n, err)
+					}
+					total += count
 				}
-				count, err := countOrphans(ctx, tx, t.Qualified(schema), c, n, "")
-				if err != nil {
-					return report, fmt.Errorf("check %s in project %d: %w", c.Key(), n, err)
-				}
-				total += count
+				return nil
+			}, targets)
+			if err != nil {
+				return report, fmt.Errorf("check %s: %w", c.Key(), err)
 			}
 			add(c, "", total)
 		}
@@ -106,8 +130,8 @@ func Check(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Rules)
 					// by default (rewriteText); a name stays as it is.
 					continue
 				}
-				n, err := countComposed(ctx, tx, t, c, projects)
-				if err != nil {
+				var n int64
+				if err := guardColumn(ctx, tx, live, c, func(q pgx.Tx) (err error) { n, err = countComposed(ctx, q, t, c, projects); return }, tablesOf(t, projects)); err != nil {
 					return report, err
 				}
 				if n > 0 {
@@ -262,4 +286,107 @@ func (c *Column) checkScope() string {
 func (c *Column) inSharedTable() bool {
 	k, ok := lookupKind(c.Kind)
 	return ok && k.Shared
+}
+
+// guardColumn runs one column's query. Strict (live == nil): the error ends the
+// check. Live: the query runs under a savepoint, and when it fails the column is
+// looked at in the running database itself: no value in it (or no such column or
+// table) is fine and says nothing; a value in it makes the column NOT PROVEN for
+// this release, never a refusal, since a later migration can create the table the
+// numbers refer to and fill it. targets are the tables of the column when it is
+// not the table of the plan's own table list (nil: use none, so a failure stays
+// NOT PROVEN).
+func guardColumn(ctx context.Context, tx pgx.Tx, live *liveRun, c *Column, fn func(pgx.Tx) error, targets []string) error {
+	if live == nil {
+		return fn(tx)
+	}
+	sub, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	runErr := fn(sub)
+	if runErr == nil {
+		return sub.Commit(ctx)
+	}
+	_ = sub.Rollback(context.WithoutCancel(ctx))
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if holdsValue(ctx, tx, c, targets) {
+		live.NotProven = append(live.NotProven, fmt.Sprintf("%s: not checked, a table or column that this release adds is not in the running database yet, and the column holds values (%s)", c.Key(), shortPgReason(runErr)))
+	}
+	return nil
+}
+
+// holdsValue says whether the column has a non-null, non-zero value in any of the
+// tables. A table or column that is not there holds none. Any failure of the
+// question is answered "yes": it must not hide a value.
+func holdsValue(ctx context.Context, tx pgx.Tx, c *Column, tables []string) bool {
+	ident := pgx.Identifier{c.Column}.Sanitize()
+	if len(tables) == 0 {
+		return true
+	}
+	for _, table := range tables {
+		sub, err := tx.Begin(ctx)
+		if err != nil {
+			return true
+		}
+		if exists, err := tableExists(ctx, sub, table); err != nil {
+			_ = sub.Rollback(context.WithoutCancel(ctx))
+			return true
+		} else if !exists {
+			_ = sub.Commit(ctx)
+			continue
+		}
+		var has bool
+		var query string
+		switch c.Class {
+		case ClassArray:
+			query = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s IS NOT NULL AND cardinality(%s) > 0)`, table, ident, ident)
+		case ClassText:
+			query = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s IS NOT NULL AND %s::text <> '')`, table, ident, ident)
+		case ClassJSON:
+			query = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s IS NOT NULL)`, table, ident)
+		default:
+			query = fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE %s IS NOT NULL AND %s::text NOT IN ('0', ''))`, table, ident, ident)
+		}
+		err = sub.QueryRow(ctx, query).Scan(&has)
+		if err != nil {
+			_ = sub.Rollback(context.WithoutCancel(ctx))
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "42703" {
+				continue // the column is not in this release: it holds nothing
+			}
+			return true
+		}
+		_ = sub.Commit(ctx)
+		if has {
+			return true
+		}
+	}
+	return false
+}
+
+// shortPgReason names the cause of a failed query without any value: the message
+// of the database error (a relation or a column) or the Go error.
+func shortPgReason(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Message
+	}
+	return err.Error()
+}
+
+// tablesOf lists the tables of a plan table: the shared one, or one per project.
+func tablesOf(t *Table, projects []int64) []string {
+	if t.Scope == ScopeShared {
+		return []string{t.Qualified("")}
+	}
+	var out []string
+	for _, n := range projects {
+		if schema, err := projectSchema(n); err == nil {
+			out = append(out, t.Qualified(schema))
+		}
+	}
+	return out
 }

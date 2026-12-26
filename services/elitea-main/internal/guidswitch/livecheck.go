@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"sort"
 	"strings"
 	"time"
@@ -43,10 +44,12 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 	if err != nil {
 		return result, err
 	}
-	report, err := Check(ctx, pool, rawList, rules)
+	var live liveRun
+	report, err := check(ctx, pool, rawList, rules, &live)
 	if err != nil {
 		return result, fmt.Errorf("check the numbers: %w", err)
 	}
+	result.NotProven = append(result.NotProven, live.NotProven...)
 	for _, p := range report.Problems {
 		if strings.HasPrefix(p.Problem, "text that holds more than a number") || strings.HasPrefix(p.Problem, "numbers without an object, and the rule") {
 			result.Problems = append(result.Problems, fmt.Sprintf("%s: %s (%d rows)", p.Column, p.Problem, p.Count))
@@ -117,19 +120,32 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 			}
 			var more []string
 			var capped bool
+			// One failing column is NOT PROVEN, and the scan goes on: the query runs
+			// under a savepoint, because a failed statement aborts the transaction.
+			sub, err := tx.Begin(scanCtx)
+			if err != nil {
+				return result, err
+			}
 			switch tg.c.Class {
 			case ClassText:
-				more, capped, err = dryRunText(scanCtx, tx, rules, tg.c, qualified)
+				more, capped, err = dryRunText(scanCtx, sub, rules, tg.c, qualified)
 			case ClassJSON:
-				more, err = dryRunJSON(scanCtx, tx, tg.c, qualified)
+				more, err = dryRunJSON(scanCtx, sub, tg.c, qualified)
 			}
 			if err != nil {
+				_ = sub.Rollback(context.WithoutCancel(ctx))
 				if scanCtx.Err() != nil {
 					result.NotProven = append(result.NotProven, tg.c.Key()+": not read completely, the time limit of the scan ("+limit.String()+") was reached")
 					break
 				}
-				return result, fmt.Errorf("read %s: %w", tg.c.Key(), err)
+				var pgErr *pgconn.PgError
+				if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "42703") {
+					continue // the table or column is of a newer release: it holds nothing yet
+				}
+				result.NotProven = append(result.NotProven, tg.c.Key()+": not read ("+shortPgReason(err)+")")
+				continue
 			}
+			_ = sub.Commit(scanCtx)
 			if capped {
 				result.NotProven = append(result.NotProven, fmt.Sprintf("%s: only the first %d distinct values of a table were read", tg.c.Key(), liveShapeLimit))
 			}
@@ -140,11 +156,15 @@ func CheckLive(ctx context.Context, pool *pgxpool.Pool, rawList []byte, rules Ru
 	if exists, err := tableExists(ctx, tx, "elitea_runtime.schema_migrations"); err != nil {
 		return result, err
 	} else if exists {
-		ledger, err := CheckTenantLedgers(ctx, tx, canon)
-		if err != nil {
+		if sub, err := tx.Begin(ctx); err != nil {
 			return result, err
+		} else if ledger, err := CheckTenantLedgers(ctx, sub, canon); err != nil {
+			_ = sub.Rollback(context.WithoutCancel(ctx))
+			result.NotProven = append(result.NotProven, "tenant migration history: not read ("+shortPgReason(err)+")")
+		} else {
+			_ = sub.Commit(ctx)
+			result.Problems = append(result.Problems, ledger...)
 		}
-		result.Problems = append(result.Problems, ledger...)
 	}
 	result.Problems = uniqueSorted(result.Problems)
 	result.NotProven = uniqueSorted(result.NotProven)
