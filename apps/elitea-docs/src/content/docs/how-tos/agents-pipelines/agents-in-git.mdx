@@ -11,7 +11,7 @@ This page is the whole path: export what exists, check a pull request, apply on 
 
 CI writes drafts and nothing else. Apply never publishes, never changes a published version, never changes a toolkit, a tag, the risk tier or the owner, and never writes a credential or deletes anything. A file that would do one of these is refused, and the refusal is exit code 7. Evaluation datasets and memory notes in the file of an agent that exists are left alone, and the plan warns that they were ignored. See [What apply never carries](/reference/agent-file-format#what-apply-never-carries).
 
-Apply also refuses a version that a webhook or a schedule runs, because a change to it reaches the next unattended run with no release. Only for an agent at the **low** risk tier, and only when you pass `--allow-live`, apply may change such a version. [The command line in CI](/integrations/apps/elitea-cli-in-ci#allow-live) says when and why.
+Apply also refuses a version that a webhook or a schedule runs, because a change to it reaches the next unattended run with no release. Only for an agent at the **low** risk tier, and only when you pass `--allow-live`, apply may change such a version. [The command line in CI](/integrations/apps/elitea-cli-in-ci#--allow-live) says when and why.
 
 ## Start from what exists
 
