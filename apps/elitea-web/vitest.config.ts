@@ -151,6 +151,9 @@ export default defineConfig(withClientCoreAccess({
           name: 'scripts',
           environment: 'node',
           include: ['scripts/**/*.test.mjs', 'tools/lint-rules/**/*.test.mjs'],
+          // Most of these start the gate as a process of its own, several per
+          // test. The 5 s default of vitest was too short on a busy runner.
+          testTimeout: 20_000 * TIMEOUT_SCALE,
         },
       },
     ],
