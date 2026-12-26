@@ -1,0 +1,9 @@
+./internal/api/v2/pipelinetriggers
+./internal/api
+./cmd/elitea-main
+./internal/infra/db/repos
+./migrations
+./internal/infra/db/migrate
+./internal/application/agentexecution
+./internal/runtimecomposition
+./internal/infra/storage
