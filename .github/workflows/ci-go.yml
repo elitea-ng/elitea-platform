@@ -293,7 +293,8 @@ jobs:
   # Now the work is in parallel jobs:
   #
   #   test-plan    reads scripts/go/test-shards.json and the go tool's package
-  #                list, and FAILS if a package is in no shard or in two
+  #                list, and FAILS if a package is in no shard or in two, or if
+  #                a package that is split into parts lacks one of them
   #                (scripts/ci/go-test-shards.mjs). Its output is the matrix.
   #   test-checks  the checks that run one time: the generated OpenAPI
   #                server, the static API contract. (Go vet is golangci-lint's
@@ -712,8 +713,11 @@ jobs:
           # The limit of ONE package. The slowest are internal/guidswitch and
           # internal/api, 10 to 12 minutes each in December 2026.
           # internal/infra/db/repos makes its test databases ahead
-          # (dbtest.Run, #4696) and is faster than both. A test that waits for
-          # ever still ends with its stack.
+          # (dbtest.Run, #4696) and is faster than both, but it ran 610 to 825 s
+          # and reached this limit on a hosted runner (1200 s). It is split by
+          # test name over the shards db-storage and db-repos (scripts/go/
+          # test-shards.json, "path#1/2"), so each half is about half of that.
+          # A test that waits for ever still ends with its stack.
           ELITEA_GO_TEST_TIMEOUT: 20m
           S3_ENDPOINT_URL: "http://127.0.0.1:19000"
           S3_ACCESS_KEY: "testaccesskey"
@@ -870,7 +874,9 @@ jobs:
           pattern: coverage-go-*
           path: ${{ runner.temp }}/go-coverage-shards
       # One `coverage` artifact with <module>/coverage.out, as the single job
-      # uploaded. The shards hold different packages, so the join is exact.
+      # uploaded. The shards hold different packages, except the two halves of
+      # internal/infra/db/repos: they hold the same blocks, and the merge writes
+      # each block once with its counts added.
       - name: Merge coverage
         run: node scripts/ci/go-test-shards.mjs merge-coverage "${RUNNER_TEMP}/go-coverage-shards" "${RUNNER_TEMP}/go-coverage"
       - name: Upload coverage
