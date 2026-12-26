@@ -268,6 +268,14 @@ func TestPostgresARepeatedInterruptIDWithAnotherCallIsRefusedAndCountsNothing(t 
 	if answer, err := store.UseGrantedCall(t.Context(), first); err != nil || !answer.Allowed {
 		t.Fatalf("first: %+v, %v", answer, err)
 	}
+	// The run holds both tools, as the grant does.
+	if _, err := store.pool.Exec(t.Context(), `
+UPDATE elitea_runtime.run_chains
+   SET grant_json = jsonb_set(grant_json, '{sensitive_tools}',
+       (grant_json -> 'sensitive_tools') || '[{"toolkit_name": "github", "tool_name": "close_issue"}]'::jsonb)
+ WHERE root_execution_id = $1`, execution); err != nil {
+		t.Fatal(err)
+	}
 	other := first
 	other.ArgumentDigest = "sha256:" + strings.Repeat("d", 64)
 	otherTool := first
@@ -312,8 +320,8 @@ func TestPostgresTheSpendOfARunThatIsGoingRefusesAGrantedCall(t *testing.T) {
 	if _, err := store.pool.Exec(t.Context(), `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-SELECT now(), project_id, '00000000-0000-0000-0000-000000000007', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 6
-  FROM elitea_runtime.run_chains WHERE root_execution_id = $1`, execution); err != nil {
+SELECT now(), project_id, '00000000-0000-0000-0000-000000000007', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1::text, 'tool', 6
+  FROM elitea_runtime.run_chains WHERE root_execution_id::text = $1::text`, execution); err != nil {
 		t.Fatal(err)
 	}
 	answer, err := store.UseGrantedCall(t.Context(), liveCall(execution, "hitl_live_2"))
