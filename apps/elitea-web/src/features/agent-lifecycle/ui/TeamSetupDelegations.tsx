@@ -66,7 +66,7 @@ function approvalLabel(plan: TeamImportSetupPlan): string {
 
 function approvalNote(plan: TeamImportSetupPlan): string {
   if (plan.approval.mode === 'request') {
-    return t('features.agentLifecycle.import.setup.requestNote', 'This project needs a different person to decide. They find the request on the grant.');
+    return t('features.agentLifecycle.import.setup.requestNote', 'This project needs a different person to decide. That person finds the request on the grant.');
   }
   if (plan.approval.mode === 'none' && plan.approval.reason === 'second_approver_required') {
     return t('features.agentLifecycle.import.setup.secondNote', 'This project needs a second person to approve. The grants stay pending after the import.');
@@ -77,7 +77,7 @@ function approvalNote(plan: TeamImportSetupPlan): string {
       'You may not approve delegations in this project. The grants stay pending. A person who can edit the agents approves them with "Review delegation" on the Tools row of the lead.',
     );
   }
-  return t('features.agentLifecycle.import.setup.approveNote', 'Your approval is recorded under your name, as an approval on the Tools row is.');
+  return t('features.agentLifecycle.import.setup.approveNote', 'Your approval is recorded under your name, the same as an approval on the Tools row.');
 }
 
 export interface TeamSetupDelegationsProps {

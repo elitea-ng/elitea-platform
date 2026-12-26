@@ -321,7 +321,7 @@ describe('the setup step in the import dialog', () => {
     await screen.findByTestId('agents-setup-delegation');
     await user.click(screen.getByTestId('agents-import-confirm'));
     const result = await screen.findByTestId('agents-setup-result');
-    expect(result).toHaveTextContent('only part of what its member holds');
+    expect(result).toHaveTextContent('only part of what the agent it calls holds');
     expect(result).not.toHaveTextContent('Approved:');
   });
 
