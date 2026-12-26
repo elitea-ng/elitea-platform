@@ -11,14 +11,30 @@ const shown = (value: unknown): string => {
   return safeLine(text, 100);
 };
 const changeLine = (c: Change): string => `${safeLine(c.path, 80)}: ${shown(c.before)} -> ${shown(c.after)}`;
-const issueLine = (i: Issue): string => `${i.path ? `${safeLine(i.path, 80)}: ` : ""}${i.message}${i.code && i.code !== "problem" ? ` (${i.code})` : ""}`;
+const HINT: Record<string, string> = {
+  adopt_needed: "an agent of this name exists without a key; apply --adopt binds the file to it",
+  drift: "the version was saved after the last apply; --force writes the file over it",
+};
+function issueLine(i: Issue): string {
+  const named = [...(i.paths ?? []), ...(i.names ?? []), ...(i.bindings ?? []).map((b) => `${b.kind} ${b.state}${b.grant ? ", with a grant" : ""}`.trim())];
+  const hint = HINT[i.code] ? `; ${HINT[i.code]}` : "";
+  return `${i.path ? `${safeLine(i.path, 80)}: ` : ""}${i.message}${named.length ? ` (${named.slice(0, 10).join(", ")})` : ""}${i.code && i.code !== "problem" ? ` [${i.code}]` : ""}${hint}`;
+}
 
 /** The word for what the plan of a file says. */
 export function verdict(entry: Entry): string {
-  if (entry.problems.length > 0) return "problem";
-  if (!entry.plan) return "problem";
-  if (entry.plan.adoptNeeded) return "adopt needed";
+  if (entry.problems.length > 0 || !entry.plan) return "problem";
+  if (entry.plan.adopts) return "adopt";
   return entry.plan.action;
+}
+
+/** What `--allow-live` does for a version that runs live, in one sentence. */
+function allowLiveNote(plan: NonNullable<Entry["plan"]>): string {
+  const { requested, permitted } = plan.allowLive;
+  if (requested && permitted) return "--allow-live lifts the refusal for this file (low risk tier)";
+  if (requested) return "--allow-live is refused for this file: above the low risk tier, or a webhook holds a grant";
+  if (permitted) return "apply is refused without --allow-live; this agent is at the low risk tier";
+  return "apply is refused, and --allow-live would not lift it here: above the low risk tier, or a webhook holds a grant";
 }
 
 export function printCheck(io: Io, checked: Checked, options: { diff: boolean }): void {
@@ -27,14 +43,11 @@ export function printCheck(io: Io, checked: Checked, options: { diff: boolean })
     io.out(`${word.padEnd(12)} ${safeLine(entry.file.path, 120)}${entry.key && options.diff ? `  [${entry.key}${entry.plan?.derived ? ", key derived" : ""}]` : ""}\n`);
     for (const problem of entry.problems) io.out(`    problem: ${issueLine(problem)}\n`);
     for (const warning of entry.warnings) io.out(`    warning: ${issueLine(warning)}\n`);
-    if (entry.plan?.adoptNeeded) io.out("    an agent of this name exists without a key: apply --adopt binds the file to it\n");
     if (options.diff && entry.plan) {
       for (const c of entry.plan.changes) io.out(`    ${changeLine(c)}\n`);
-      for (const c of entry.plan.outside) io.out(`    changed outside Git: ${changeLine(c)}\n`);
-      for (const b of entry.plan.live) io.out(`    runs live: ${safeLine(b.kind, 40)}${b.state ? ` (${safeLine(b.state, 40)})` : ""}${b.granted ? ", with a grant to run without asking" : ""}\n`);
-      if (entry.plan.allowLive === "used") io.out("    --allow-live is used for this file\n");
-      if (entry.plan.allowLive === "refused") io.out("    --allow-live is refused for this file\n");
-      if (entry.plan.allowLive === "needed") io.out("    this version runs live: apply is refused without --allow-live, and --allow-live works only at the low risk tier\n");
+      if (entry.plan.changedOutsideGit) io.out("    changed outside Git: the version was saved after the last apply\n");
+      for (const b of entry.plan.bindings) io.out(`    runs live: ${safeLine(b.kind, 40)} (${safeLine(b.state, 40)})${b.grant ? ", with a grant to run without asking" : ""}\n`);
+      if (entry.plan.bindings.length > 0) io.out(`    ${allowLiveNote(entry.plan)}\n`);
     }
   }
   for (const s of checked.skipped) io.out(`problem      ${safeLine(s.path, 120)}: not read (${s.reason})\n`);
@@ -49,13 +62,16 @@ export function checkJson(project: string, checked: Checked): string {
     files: checked.entries.map((e) => ({
       path: e.file.path,
       key: e.key,
+      name: e.plan?.name ?? null,
+      version: e.plan?.version ?? null,
       key_derived: e.plan?.derived ?? false,
       action: e.plan?.action ?? null,
-      adopt_needed: e.plan?.adoptNeeded ?? false,
+      adopt: e.plan?.adopts ?? false,
+      risk_tier: e.plan?.riskTier ?? null,
       changes: e.plan?.changes ?? [],
-      changed_outside_git: e.plan?.outside ?? [],
-      live_bindings: e.plan?.live ?? [],
-      allow_live: e.plan?.allowLive ?? "not_needed",
+      changed_outside_git: e.plan?.changedOutsideGit ?? false,
+      live_bindings: e.plan?.bindings ?? [],
+      allow_live: e.plan?.allowLive ?? { requested: false, permitted: false },
       problems: e.problems,
       warnings: e.warnings,
     })),

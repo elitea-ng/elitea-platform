@@ -1,10 +1,11 @@
 /**
- * The two routes of the plan and the apply (ADR-0070 decision 3), as the rest
- * of the command line sees them. The wire shape is read here and nowhere else:
- * a change of the contract is a change of this file and of the fake deployment.
+ * The plan and the apply of an agent file (ADR-0070), as the rest of the
+ * command line sees them. The wire shape is read here and nowhere else.
  *
- * The CLI sends the bytes of a file and takes the server's reading of it. It
- * never looks inside a file, so it needs no parser and has no second set of rules.
+ * The routes are `planAgentFile` and `applyAgentFile` of `v2.yaml`. The command
+ * line sends the bytes of a file (base64, inside the JSON of the request) and takes
+ * the server's reading of it. It never looks inside a file, so it needs no
+ * parser and has no second set of rules.
  */
 import { ApiError, type ApiClient } from "../core/api.ts";
 import { safeLine } from "../core/safe-text.ts";
@@ -21,134 +22,179 @@ export interface Issue {
   code: string;
   message: string;
   path?: string;
+  /** What the problem is about: names that exist, tags, paths of a secret (never a value). */
+  names?: string[];
+  /** For `drift`: the paths that changed on the server. */
+  paths?: string[];
+  /** For `live_binding`: what runs the version. */
+  bindings?: LiveBinding[];
+  /** For `live_binding`: why `--allow-live` cannot lift it. */
+  reason?: string;
 }
 
 /** A webhook or a schedule that runs the target version. Never a secret or an address. */
 export interface LiveBinding {
   kind: string;
-  state?: string;
-  /** A webhook holding a grant of "run without asking". `--allow-live` is refused for this version. */
-  granted: boolean;
+  state: string;
+  name: string;
+  /** A webhook holding a grant of "run without asking". */
+  grant: boolean;
 }
 
 export interface FilePlan {
   action: "create" | "update" | "noop";
   key: string | null;
+  name: string;
+  version: string;
+  agentType: string;
+  riskTier: string;
   derived: boolean;
-  adoptNeeded: boolean;
+  /** Apply would write the key to an agent that has none. */
+  adopts: boolean;
   changes: Change[];
   problems: Issue[];
   warnings: Issue[];
-  /** What a write must name as `expected_revision`; null for a file that creates. */
-  revision: string | number | null;
-  /** Keys of the agents or pipelines this file attaches; they are written first. */
-  dependsOn: string[];
-  /** What was changed on the server after the last apply, path by path. */
-  outside: Change[];
-  live: LiveBinding[];
-  /** The plan says that `--allow-live` would be used (or refused) for this file. */
-  allowLive: "not_needed" | "used" | "refused" | "needed";
+  bindings: LiveBinding[];
+  /** What a write must name as `expected_revision`; null for a new version. */
+  revision: number | null;
+  changedOutsideGit: boolean;
+  /** Names of the agents this file says it attaches (`nested_not_applied`): they are written first. */
+  attaches: string[];
+  /** `--allow-live` was asked for, and would work here. */
+  allowLive: { requested: boolean; permitted: boolean };
 }
 
 export interface Applied {
-  action: "create" | "update" | "noop";
+  action: "created" | "updated" | "noop";
   key: string | null;
-  revision: string | number | null;
+  version: string;
+  revision: number | null;
 }
 
-// TODO(contract 4563/4565): paths and field names follow the ADR text until the contract commit lands.
-const base = (project: string): string => `/projects/${project}/agent_files`;
-const MEDIA = { md: "text/markdown", zip: "application/zip" } as const;
+/** The three options a plan and an apply both take. Each is on only when the person passed it. */
+export interface Flags {
+  adopt: boolean;
+  force: boolean;
+  allowLive: boolean;
+}
 
-const text = (value: unknown, max = 300): string => safeLine(typeof value === "string" ? value : "", max);
+const PLAN = "/elitea_core/agent_file_plan/prompt_lib";
+const APPLY = "/elitea_core/agent_file_apply/prompt_lib";
+
+const text = (value: unknown, max = 400): string => safeLine(typeof value === "string" ? value : "", max);
 const record = (value: unknown): Record<string, unknown> => (value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+const strings = (value: unknown): string[] => list(value).filter((v): v is string => typeof v === "string").map((v) => text(v, 120));
+
+function bindings(value: unknown): LiveBinding[] {
+  return list(value).map((item) => {
+    const o = record(item);
+    return { kind: text(o.kind, 40), state: text(o.state, 40), name: text(o.name, 80), grant: o.grant === true };
+  });
+}
 
 function issues(value: unknown): Issue[] {
   return list(value).map((item) => {
-    if (typeof item === "string") return { code: "problem", message: text(item) };
     const o = record(item);
-    return { code: text(o.code, 80) || "problem", message: text(o.message ?? o.msg ?? o.reason) || text(o.code, 80), ...(typeof o.path === "string" ? { path: text(o.path, 200) } : {}) };
+    const issue: Issue = { code: text(o.code, 80) || "problem", message: text(o.message) || text(o.code, 80) };
+    if (typeof o.path === "string" && o.path !== "") issue.path = text(o.path, 200);
+    if (Array.isArray(o.names)) issue.names = strings(o.names);
+    if (Array.isArray(o.paths)) issue.paths = strings(o.paths);
+    if (Array.isArray(o.bindings)) issue.bindings = bindings(o.bindings);
+    if (typeof o.reason === "string") issue.reason = text(o.reason, 40);
+    return issue;
   });
 }
 
-function changes(value: unknown): Change[] {
-  return list(value).map((item) => {
-    const o = record(item);
-    return { path: text(o.path, 200), before: o.before, after: o.after };
-  });
-}
+const changes = (value: unknown): Change[] => list(value).map((item) => {
+  const o = record(item);
+  return { path: text(o.path, 200), before: o.before, after: o.after };
+});
 
 export function readPlan(raw: unknown): FilePlan {
   const o = record(raw);
-  const action = o.action === "create" || o.action === "update" || o.action === "noop" ? o.action : "noop";
-  const revision = typeof o.current_revision === "string" || typeof o.current_revision === "number" ? o.current_revision : null;
-  const allow = o.allow_live === "used" || o.allow_live === "refused" || o.allow_live === "needed" ? o.allow_live : "not_needed";
+  const action = o.action === "create" || o.action === "update" ? o.action : "noop";
+  const warnings = issues(o.warnings);
+  const allow = record(o.allow_live);
   return {
     action,
     key: typeof o.key === "string" && o.key !== "" ? o.key : null,
-    derived: o.key_derived === true,
-    adoptNeeded: o.adopt_needed === true,
+    name: text(o.name, 120),
+    version: text(o.version, 80) || "base",
+    agentType: text(o.agent_type, 20),
+    riskTier: text(o.risk_tier, 20),
+    derived: warnings.some((w) => w.code === "key_derived"),
+    adopts: o.adopt === true,
     changes: changes(o.changes),
     problems: issues(o.problems),
-    warnings: issues(o.warnings),
-    revision,
-    dependsOn: list(o.depends_on).filter((k): k is string => typeof k === "string"),
-    outside: changes(o.changed_outside_git),
-    live: list(o.live_bindings).map((b) => ({ kind: text(record(b).kind, 40), state: text(record(b).state, 40) || undefined, granted: record(b).granted === true })),
-    allowLive: allow,
+    warnings,
+    bindings: bindings(o.bindings),
+    revision: typeof o.current_revision === "number" ? o.current_revision : null,
+    changedOutsideGit: o.changed_outside_git === true,
+    attaches: warnings.filter((w) => w.code === "nested_not_applied").flatMap((w) => w.names ?? []),
+    allowLive: { requested: allow.requested === true, permitted: allow.permitted === true },
+  };
+}
+
+function body(file: AgentFile, flags: Flags, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  // An option goes on the wire only when it is on: the server's default is off.
+  return {
+    file: { name: file.path.split("/").at(-1), content_base64: file.bytes.toString("base64") },
+    ...(flags.adopt ? { adopt: true } : {}),
+    ...(flags.force ? { force: true } : {}),
+    ...(flags.allowLive ? { allow_live: true } : {}),
+    ...extra,
   };
 }
 
 /** Asks the server what a file would do. Writes nothing. */
-export async function planFile(api: ApiClient, project: string, file: AgentFile, options: { allowLive: boolean; signal?: AbortSignal }): Promise<FilePlan> {
-  const response = await api.raw(`${base(project)}:plan${options.allowLive ? "?allow_live=true" : ""}`, {
-    method: "POST",
-    headers: { "content-type": MEDIA[file.kind], accept: "application/json" },
-    body: new Uint8Array(file.bytes),
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  return readPlan(await response.json());
-}
-
-export interface ApplyRequest {
-  expectedRevision: string | number | null;
-  adopt: boolean;
-  force: boolean;
-  /** Sent only when the person passed `--allow-live`; never anything else. */
-  allowLive: boolean;
-}
-
-/** Writes one file as a draft. A refusal of the server (409, 422) is a `Refused`, with the server's own code. */
-export async function applyFile(api: ApiClient, project: string, file: AgentFile, request: ApplyRequest, signal?: AbortSignal): Promise<Applied> {
-  const query = new URLSearchParams();
-  if (request.expectedRevision !== null) query.set("expected_revision", String(request.expectedRevision));
-  if (request.adopt) query.set("adopt", "true");
-  if (request.force) query.set("force", "true");
-  if (request.allowLive) query.set("allow_live", "true");
+export async function planFile(api: ApiClient, project: string, file: AgentFile, flags: Flags, signal?: AbortSignal): Promise<FilePlan> {
   try {
-    const response = await api.raw(`${base(project)}:apply${query.size ? `?${query}` : ""}`, {
-      method: "POST",
-      headers: { "content-type": MEDIA[file.kind], accept: "application/json" },
-      body: new Uint8Array(file.bytes),
-      ...(signal ? { signal } : {}),
-    });
-    const o = record(await response.json());
-    const action = o.action === "create" || o.action === "update" ? o.action : "noop";
-    return { action, key: typeof o.key === "string" ? o.key : null, revision: typeof o.revision === "string" || typeof o.revision === "number" ? o.revision : null };
+    return readPlan(await api.post(`${PLAN}/${project}`, body(file, flags), { ...(signal ? { signal } : {}), timeoutMs: 60_000 }));
   } catch (error) {
-    if (error instanceof ApiError && error.kind === "conflict") throw new Refused(refusalText(error));
-    throw error;
+    throw asRefusal(error);
   }
 }
 
-/** The server's refusal as one sentence: its code and its message, both made safe. */
-export function refusalText(error: ApiError): string {
-  const body = (() => {
-    try { return record(JSON.parse(error.body ?? "")); } catch { return {}; }
-  })();
-  const message = text(body.message, 400) || text(error.message, 400);
-  const code = error.code ? text(error.code, 60) : "";
-  const named = list(body.paths).filter((p): p is string => typeof p === "string").slice(0, 10).map((p) => text(p, 120));
-  return `${code ? `${code}: ` : ""}${message}${named.length ? ` (${named.join(", ")})` : ""}`;
+/** Writes one file as a draft. */
+export async function applyFile(api: ApiClient, project: string, file: AgentFile, flags: Flags, expectedRevision: number | null, signal?: AbortSignal): Promise<Applied> {
+  try {
+    const o = record(await api.post(`${APPLY}/${project}`, body(file, flags, expectedRevision === null ? {} : { expected_revision: expectedRevision }), { ...(signal ? { signal } : {}), timeoutMs: 60_000 }));
+    const action = o.action === "created" || o.action === "updated" ? o.action : "noop";
+    return { action, key: typeof o.key === "string" ? o.key : null, version: text(o.version, 80), revision: typeof o.revision === "number" ? o.revision : null };
+  } catch (error) {
+    throw asRefusal(error);
+  }
+}
+
+/** The refusal of the server (`AgentFileRefusal`: the first problem in `error`, every problem in `problems`). */
+export class PlanRefused extends Refused {
+  constructor(message: readonly string[] | string, readonly problems: Issue[]) {
+    super(Array.isArray(message) ? message.join(" ") : (message as string));
+    this.name = "PlanRefused";
+  }
+}
+
+/** A refusal with a body that names a code is a `PlanRefused` (exit 7); anything else (a bad key, a busy server) stays what it is. */
+function asRefusal(error: unknown): unknown {
+  if (!(error instanceof ApiError)) return error;
+  if (error.kind === "unauthenticated" || error.kind === "upgrade-required" || error.kind === "rate-limit" || error.kind === "server" || error.kind === "transport") return error;
+  let parsed: Record<string, unknown>;
+  try { parsed = record(JSON.parse(error.body ?? "")); } catch { return error; }
+  if (typeof parsed.code !== "string") return error;
+  const problems = issues(parsed.problems);
+  return new PlanRefused(refusalText(parsed, problems), problems);
+}
+
+/** One sentence for a refusal: the code, the server's sentence, and what it names (paths, names, kinds of bindings). */
+export function refusalText(parsed: Record<string, unknown>, problems: Issue[]): string {
+  const first = problems[0];
+  const detail = [
+    ...(first?.paths ?? []).slice(0, 10),
+    ...(first?.names ?? []).slice(0, 10),
+    ...(first?.bindings ?? []).slice(0, 5).map((b) => `${b.kind} ${b.state}`.trim()),
+  ];
+  const code = text(parsed.code, 60);
+  const message = text(parsed.error, 400) || first?.message || "";
+  return `${code}: ${message}${detail.length ? ` (${detail.join(", ")})` : ""}`;
 }

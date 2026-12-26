@@ -30,12 +30,12 @@ const snapshot = async (dir: string) => Promise.all((await readdir(dir)).sort().
 test("validate: a file with a problem exits 7 and names the path; the others are still checked", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
-    state.problems.set("broken", [{ code: "unknown_key", message: "the key tier is not part of the file", path: "tier" }]);
+    state.problems.set("broken", [{ code: "import_invalid", message: "tier is not part of the file", path: "meta.tier" }]);
     const dir = await directory({ "ok.agent.md": file("ok"), "sub/broken.agent.md": file("broken") });
     const result = await run(w.setup(), "agents", "validate", dir);
     assert.equal(result.code, 7);
     assert.match(result.out, /^problem\s+sub\/broken\.agent\.md$/m);
-    assert.match(result.out, /tier: the key tier is not part of the file \(unknown_key\)/);
+    assert.match(result.out, /meta\.tier: tier is not part of the file \[import_invalid\]/);
     assert.match(result.out, /^create\s+ok\.agent\.md$/m);
     assert.match(result.err, /2 files, 1 problem\./);
   });
@@ -51,7 +51,7 @@ test("validate: clean files exit 0, and nothing is written in the directory or o
     assert.equal(state.applies.length, 0);
     assert.equal(state.plans.length, 2);
     assert.deepEqual(await snapshot(dir), before);
-    assert.deepEqual(w.deployment.requests.filter((r) => r.method !== "GET" && !r.url.endsWith(":plan") && !r.url.includes("/auth/")).map((r) => r.method + r.url), []);
+    assert.deepEqual(w.deployment.requests.filter((r) => r.method !== "GET" && !r.url.includes("agent_file_plan") && !r.url.includes("/auth/")).map((r) => r.method + r.url), []);
   });
 });
 
@@ -59,7 +59,7 @@ test("validate --json: one stable document, the same twice, with exit 7 for a pr
   await inWorld({}, async (w) => {
     const state = await ready(w);
     w.deployment.apiKeys.add(KEY);
-    state.problems.set("b", [{ code: "bad", message: `the value ${KEY} is a credential` }]);
+    state.problems.set("b", [{ code: "secret_in_file", message: `the value ${KEY} is a credential` }]);
     const dir = await directory({ "a.agent.md": file("a"), "b.agent.md": file("b") });
     const env = { ...w.env, ELITEA_API_KEY: KEY };
     const first = await run({ env }, "agents", "validate", dir, "--json");
@@ -84,14 +84,17 @@ test("diff: shows each path that would change, what changed outside Git, and a s
       { id: guid(2), name: "Only On Server", key: "only-on-server", bytes: Buffer.alloc(0) },
     ]);
     const dir = await directory({ "changed.agent.md": file("changed", "new text") });
-    const result = await run(w.setup(), "agents", "diff", dir);
+    const drifted = await run(w.setup(), "agents", "diff", dir);
+    assert.equal(drifted.code, 7, "a version changed outside Git is refused by apply, so it is a problem");
+    assert.match(drifted.out, /\[drift\]/);
+    const result = await run(w.setup(), "agents", "diff", dir, "--force");
     assert.equal(result.code, 0, result.err);
     assert.match(result.out, /^update\s+changed\.agent\.md/m);
     assert.match(result.out, /instructions: "old" -> "new"/);
-    assert.match(result.out, /changed outside Git: instructions: "a" -> "b"/);
+    assert.match(result.out, /changed outside Git: the version was saved after the last apply/);
     assert.match(result.out, /^on server\s+only-on-server\s+\(Only On Server\): no file here; apply never deletes/m);
     const asJson = JSON.parse((await run(w.setup(), "agents", "diff", dir, "--json")).out);
-    assert.equal(asJson.files[0].changed_outside_git.length, 1);
+    assert.equal(asJson.files[0].changed_outside_git, true);
     assert.deepEqual(asJson.on_server_only, [{ key: "only-on-server", name: "Only On Server" }]);
   });
 });
@@ -101,24 +104,27 @@ test("diff: marks a version that runs live, and what --allow-live would do", asy
     const state = await ready(w);
     serveAgents(w.deployment, []);
     state.entities.set("nightly", { key: "nightly", revision: 1, digest: "x", appliedRevision: 1 });
-    state.live.set("nightly", [{ kind: "schedule" }, { kind: "webhook", state: "paused", granted: true }]);
+    state.bindings.set("nightly", [{ kind: "schedule", state: "active", grant: false }, { kind: "webhook", state: "paused", grant: true }]);
     const dir = await directory({ "nightly.agent.md": file("nightly", "changed") });
     const plain = await run(w.setup(), "agents", "diff", dir);
-    assert.match(plain.out, /runs live: schedule/);
+    assert.match(plain.out, /runs live: schedule \(active\)/);
     assert.match(plain.out, /runs live: webhook \(paused\), with a grant to run without asking/);
-    assert.match(plain.out, /apply is refused without --allow-live/);
+    assert.match(plain.out, /apply is refused, and --allow-live would not lift it here/, "a grant is on one of them");
     const allowed = await run(w.setup(), "agents", "diff", dir, "--allow-live");
-    assert.match(allowed.out, /--allow-live is used for this file/);
-    assert.equal(state.plans.at(-1)?.query.allow_live, "true");
-    assert.equal(state.plans.at(0)?.query.allow_live, undefined);
+    assert.match(allowed.out, /--allow-live is refused for this file/);
+    assert.equal(state.plans.at(-1)?.request.allow_live, true);
+    assert.equal(state.plans.at(0)?.request.allow_live, undefined);
+    state.bindings.set("nightly", [{ kind: "schedule", state: "active", grant: false }]);
+    assert.match((await run(w.setup(), "agents", "diff", dir)).out, /apply is refused without --allow-live; this agent is at the low risk tier/);
+    assert.match((await run(w.setup(), "agents", "diff", dir, "--allow-live")).out, /--allow-live lifts the refusal for this file/);
   });
 });
 
 test("validate: a symbolic link, two files with one key, a circle of attached agents and an empty directory are each reported", { skip: process.platform === "win32" }, async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
-    state.dependsOn.set("a", ["b"]);
-    state.dependsOn.set("b", ["a"]);
+    state.attaches.set("a", ["b"]);
+    state.attaches.set("b", ["a"]);
     const dir = await directory({ "a.agent.md": file("a"), "b.agent.md": file("b"), "x/dup.agent.md": file("a"), "ok.agent.md": file("ok") });
     const outside = await directory({ "real.agent.md": file("real") });
     await symlink(join(outside, "real.agent.md"), join(dir, "linked.agent.md"));
@@ -133,15 +139,15 @@ test("validate: a symbolic link, two files with one key, a circle of attached ag
   });
 });
 
-test("validate: a rejected file reading by the server (400) is that file's problem; signed out is exit 3", async () => {
+test("validate: a file the server cannot read (422) is that file's problem; signed out is exit 3", async () => {
   await inWorld({}, async (w) => {
     const dir = await directory({ "a.agent.md": file("a") });
     assert.equal((await run(w.setup(), "agents", "validate", dir)).code, 3, "not signed in");
     await ready(w);
     const inner = w.deployment.intercept;
     w.deployment.intercept = async (req, res) => {
-      if (req.url.endsWith(":plan")) {
-        res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: "invalid_file", message: "front matter is not valid YAML" }));
+      if (req.url.includes("agent_file_plan")) {
+        res.writeHead(422, { "content-type": "application/json" }).end(JSON.stringify({ error: "front matter is not valid YAML", code: "file_unreadable", problems: [{ code: "file_unreadable", path: "file", message: "front matter is not valid YAML" }] }));
         return true;
       }
       return (await inner?.(req, res)) ?? false;

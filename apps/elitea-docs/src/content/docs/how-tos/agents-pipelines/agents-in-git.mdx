@@ -29,7 +29,7 @@ It writes one file per agent or pipeline into `agents/`, named by its key: `bill
 Add `agents/` to Git. From now on a change to an agent or pipeline is a change to a file.
 </Step>
 <Step title="Check a change">
-`elitea agents validate agents` sends each file to the server and prints every problem. `elitea agents diff agents` shows what apply would change, path by path, and what someone changed in the web app after the last apply. Neither writes anything. A problem is exit code 7 and names the file.
+`elitea agents validate agents` sends each file to the server and prints every problem. `elitea agents diff agents` shows what apply would change, path by path, and what someone changed in the web app after the last apply. Neither writes anything. A problem is exit code 7 and names the file. Both take `--adopt`, `--force` and `--allow-live`, so the plan is the one that apply would run with those options.
 </Step>
 <Step title="Apply">
 `elitea agents apply agents --yes` writes the drafts. `--dry-run` shows the plan and writes nothing. In a terminal, apply asks first; outside one, `--yes` is needed.
@@ -38,17 +38,17 @@ Add `agents/` to Git. From now on a change to an agent or pipeline is a change t
 
 ## How a file finds its agent
 
-A file finds its agent by `key`. A name is not unique and an id is new on every import, so apply uses the key. Export writes the key of every agent. An agent that has none gets one from its name, and the plan says "derived".
+A file finds its agent by `key`. A name is not unique and an id is new on every import, so apply uses the key. Export writes the key of every agent. An agent that has none gets one from its name, and the plan says "key derived".
 
-An agent that was made by an import, a clone, a fork or an install has no key. If a file names an agent that has the same name and no key, the plan says `adopt needed`. Run `elitea agents apply agents --adopt` once: it binds the file to the one agent with that name and writes the key. It refuses when no agent or more than one agent has the name.
+An agent that was made by an import, a clone, a fork or an install has no key. If a file names an agent that has the same name and no key, the plan lists the problem `adopt_needed`. Run `elitea agents apply agents --adopt` once: it binds the file to the one agent with that name and writes the key. It refuses when no agent or more than one agent has the name.
 
 ## If someone changed the agent in the web app
 
-The plan names the version it started from. If the agent changed on the server after the last apply, apply is refused (exit 7) and nothing is written, so the web edit is not lost. `diff` shows the paths as "changed outside Git". Merge the change into the file, or pass `--force` to write the file over it.
+If the agent was saved in the web app after the last apply, the plan lists the problem `drift` with the paths that changed, and apply is refused (exit 7) with nothing written, so the web edit is not lost. `diff` shows it as "changed outside Git". Merge the change into the file, or pass `--force` to write the file over it. `apply` also sends the revision the plan named, so an edit that lands between the plan and the write is refused the same way.
 
 ## Several files
 
-The plan checks every file and every reference first and prints all problems. Apply then writes one agent or pipeline at a time, in dependency order: an agent that another one attaches comes first. It stops at the first refusal and prints what it wrote. There is no big transaction, so after you fix the cause, run the same command again: it goes on from there. A circle of agents that attach each other is a problem and nothing is written.
+The plan checks every file and every reference first and prints all problems. Apply then writes one agent or pipeline at a time, in dependency order: an agent that another one attaches comes first. It stops at the first refusal and prints what it wrote. The order comes from the attached agents that a file names; the server writes no attachment yet, so today the order only decides which file is tried first. There is no big transaction, so after you fix the cause, run the same command again: it goes on from there. A circle of agents that attach each other is a problem and nothing is written.
 
 ## A recipe for GitHub Actions
 

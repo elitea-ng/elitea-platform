@@ -30,8 +30,8 @@ test("apply: writes in dependency order, whatever the order of the files", async
   await inWorld({}, async (w) => {
     const state = await ready(w);
     // a attaches b, b attaches c: c, b, a. The file names sort the other way.
-    state.dependsOn.set("a", ["b"]);
-    state.dependsOn.set("b", ["c"]);
+    state.attaches.set("a", ["b"]);
+    state.attaches.set("b", ["c"]);
     const dir = await directory({ "a.agent.md": file("a"), "b.agent.md": file("b"), "c.agent.md": file("c") });
     const result = await run(w.setup(), "agents", "apply", dir, "--yes");
     assert.equal(result.code, 0, result.err);
@@ -48,7 +48,7 @@ test("apply: stops at the first refusal, says what was written, and a rerun cont
     const first = await run(w.setup(), "agents", "apply", dir, "--yes");
     assert.equal(first.code, 7);
     assert.deepEqual(applied(state), ["a", "b"], "c was not tried");
-    assert.match(first.out, /^applied\s+a\.agent\.md\s+\(create\)$/m);
+    assert.match(first.out, /^applied\s+a\.agent\.md\s+\(created\)$/m);
     assert.match(first.err, /Refused: b\.agent\.md: drift: the agent changed in the web app \(instructions\)/);
     assert.match(first.err, /1 draft was written before this\. The files after it were not tried/);
     state.refuse.clear();
@@ -66,12 +66,12 @@ test("apply: stops at the first refusal, says what was written, and a rerun cont
 test("apply: every file and reference is checked first; with a problem nothing is written (exit 7)", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
-    state.problems.set("c", [{ code: "reference_missing", message: "no toolkit named billing-db; the toolkits are: crm, docs" }]);
+    state.problems.set("c", [{ code: "reference_missing", path: "toolkits[0].ref", message: "No toolkit has the name billing-db.", names: ["crm", "docs"] }]);
     const dir = await directory({ "a.agent.md": file("a"), "b.agent.md": file("b"), "c.agent.md": file("c") });
     const result = await run(w.setup(), "agents", "apply", dir, "--yes");
     assert.equal(result.code, 7);
     assert.equal(state.applies.length, 0);
-    assert.match(result.out, /no toolkit named billing-db/);
+    assert.match(result.out, /toolkits\[0\]\.ref: No toolkit has the name billing-db\. \(crm, docs\) \[reference_missing\]/);
     assert.match(result.err, /1 problem in the files\. Nothing was written\./);
   });
 });
@@ -85,7 +85,7 @@ test("apply --dry-run: shows the plan, writes nothing, exit 0 (7 with a problem)
     assert.match(result.out, /^create\s+a\.agent\.md/m);
     assert.match(result.err, /Dry run: 1 draft would be written/);
     assert.equal(state.applies.length, 0);
-    state.problems.set("a", [{ code: "bad", message: "no" }]);
+    state.problems.set("a", [{ code: "import_invalid", path: "run_caps", message: "no" }]);
     assert.equal((await run(w.setup(), "agents", "apply", dir, "--dry-run")).code, 7);
   });
 });
@@ -116,33 +116,44 @@ test("apply --allow-live: sent only when it is on the command line; --yes, --for
     const state = await ready(w);
     state.entities.set("a", { key: "a", revision: 1, digest: "old", appliedRevision: 1 });
     const dir = await directory({ "a.agent.md": Buffer.from(`---\nschema: elitea.agent/v1\nname: a\nkey: a\nallow_live: true\nallow-live: true\n---\n\nnew\n`) });
+    assert.equal(state.plans.length, 0);
     const env = { ...w.env, ELITEA_ALLOW_LIVE: "1", ELITEA_ALLOW_LIVE_BINDINGS: "true", ALLOW_LIVE: "1" };
     const without = await run({ env }, "agents", "apply", dir, "--yes", "--force", "--adopt");
     assert.equal(without.code, 0, without.err);
-    assert.equal(state.applies.at(-1)?.query.allow_live, undefined);
-    assert.equal(state.plans.at(-1)?.query.allow_live, undefined);
-    assert.equal(state.applies.at(-1)?.query.force, "true");
+    assert.equal(state.applies.at(-1)?.request.allow_live, undefined);
+    assert.equal(state.plans.at(-1)?.request.allow_live, undefined);
+    assert.equal(state.applies.at(-1)?.request.force, true);
     state.entities.set("a", { key: "a", revision: 2, digest: "old", appliedRevision: 2 });
     const withFlag = await run({ env: w.env }, "agents", "apply", dir, "--yes", "--allow-live");
     assert.equal(withFlag.code, 0, withFlag.err);
-    assert.equal(state.applies.at(-1)?.query.allow_live, "true");
-    assert.equal(state.plans.at(-1)?.query.allow_live, "true");
+    assert.equal(state.applies.at(-1)?.request.allow_live, true);
+    assert.equal(state.plans.at(-1)?.request.allow_live, true);
   });
 });
 
-test("apply --allow-live: a refusal for a version that a granted webhook runs is exit 7 and names the code, not a secret", async () => {
+test("apply --allow-live: a version that a granted webhook runs is refused in the plan (nothing is written), and a refusal that comes later is exit 7 too, without a secret", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
     w.deployment.apiKeys.add(KEY);
     state.entities.set("hooked", { key: "hooked", revision: 1, digest: "old", appliedRevision: 1 });
-    state.live.set("hooked", [{ kind: "webhook", state: "active", granted: true }]);
-    state.refuse.set("hooked", { status: 409, code: "live_binding_granted", message: `a webhook with a grant runs this version (sent with ${KEY})` });
+    state.bindings.set("hooked", [{ kind: "webhook", state: "active", name: "Nightly trigger", grant: true }]);
+    state.problems.set("hooked", [{ code: "live_binding", path: "version", message: "A webhook runs this version.", reason: "active_grant", bindings: [{ kind: "webhook", state: "active", name: "Nightly trigger", grant: true }] }]);
     const dir = await directory({ "hooked.agent.md": file("hooked", "new") });
-    const result = await run({ env: { ...w.env, ELITEA_API_KEY: KEY } }, "agents", "apply", dir, "--yes", "--allow-live");
-    assert.equal(result.code, 7);
-    assert.match(result.err, /Refused: hooked\.agent\.md: live_binding_granted: a webhook with a grant runs this version/);
-    assert.ok(!`${result.out}${result.err}`.includes(KEY));
-    assert.equal(state.applies.at(-1)?.query.allow_live, "true", "the flag was passed on, the server decided");
+    const env = { ...w.env, ELITEA_API_KEY: KEY };
+    const planned = await run({ env }, "agents", "apply", dir, "--yes", "--allow-live");
+    assert.equal(planned.code, 7);
+    assert.equal(state.applies.length, 0, "the plan refused, so nothing was sent to apply");
+    assert.equal(state.plans.at(-1)?.request.allow_live, true, "the flag was passed on, the server decided");
+    assert.match(planned.out, /\[live_binding\]/);
+    assert.match(planned.out, /--allow-live is refused for this file: above the low risk tier, or a webhook holds a grant/);
+    // A refusal at the apply itself (the state changed after the plan).
+    state.problems.clear();
+    state.refuse.set("hooked", { status: 409, code: "live_binding", message: `a webhook with a grant runs this version (sent with ${KEY})` });
+    const raced = await run({ env }, "agents", "apply", dir, "--yes", "--allow-live");
+    assert.equal(raced.code, 7);
+    assert.match(raced.err, /Refused: hooked\.agent\.md: live_binding: a webhook with a grant runs this version/);
+    assert.ok(!`${planned.out}${planned.err}${raced.out}${raced.err}`.includes(KEY));
+    assert.equal(state.applies.at(-1)?.request.allow_live, true);
   });
 });
 
@@ -160,32 +171,31 @@ test("apply: a file that is removed removes nothing on the server, and the CLI h
   });
 });
 
-test("apply: sends the revision the plan named, --force and --adopt only when given, and refuses an adoption it was not asked for", async () => {
+test("apply: sends the revision the plan named, --force and --adopt only when given, and adopts only the file that needs it", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
     state.entities.set("a", { key: "a", revision: 7, digest: "old", appliedRevision: 7 });
-    state.adoptNeeded.add("n");
+    state.problems.set("n", [{ code: "adopt_needed", path: "key", message: "An agent of this name exists and has no key." }]);
     const dir = await directory({ "a.agent.md": file("a", "new"), "n.agent.md": file("n") });
     const refused = await run(w.setup(), "agents", "apply", dir, "--yes");
     assert.equal(refused.code, 7);
-    assert.match(refused.err, /n\.agent\.md has no key on the server, and an agent of the same name exists\. Run with --adopt/);
+    assert.match(refused.out, /An agent of this name exists and has no key\. \[adopt_needed\]; an agent of this name exists without a key; apply --adopt binds the file to it/);
     assert.equal(state.applies.length, 0, "nothing is written when one file needs adoption");
     const ok = await run(w.setup(), "agents", "apply", dir, "--yes", "--adopt");
     assert.equal(ok.code, 0, ok.err);
     const a = state.applies.find((x) => x.key === "a")!;
     const n = state.applies.find((x) => x.key === "n")!;
-    assert.equal(a.query.expected_revision, "7");
-    assert.equal(a.query.adopt, undefined, "only a file that needs adoption is adopted");
-    assert.equal(a.query.force, undefined);
-    assert.equal(n.query.adopt, "true");
+    assert.equal(a.request.expected_revision, 7);
+    assert.equal(a.request.adopt, undefined, "only a file that needs adoption is adopted");
+    assert.equal(a.request.force, undefined);
+    assert.equal(n.request.adopt, true);
   });
 });
 
 test("apply: the refusal of an adoption that matches none or several agents is the server's and is exit 7", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
-    state.adoptNeeded.add("n");
-    state.refuse.set("n", { status: 422, code: "adopt_ambiguous", message: "2 agents have the name n" });
+    state.refuse.set("n", { status: 409, code: "adopt_ambiguous", message: "2 agents have the name n" });
     const dir = await directory({ "n.agent.md": file("n") });
     const result = await run(w.setup(), "agents", "apply", dir, "--yes", "--adopt");
     assert.equal(result.code, 7);
@@ -193,17 +203,43 @@ test("apply: the refusal of an adoption that matches none or several agents is t
   });
 });
 
-test("apply: a changed definition is refused as drift, and --force goes on", async () => {
+test("apply: a definition changed in the web app is refused as drift before anything is written, and --force goes on", async () => {
   await inWorld({}, async (w) => {
     const state = await ready(w);
     state.entities.set("a", { key: "a", revision: 4, digest: "old", appliedRevision: 3 });
-    state.refuse.set("a", { status: 409, code: "drift", message: "changed in the web app", paths: ["instructions"] });
     const dir = await directory({ "a.agent.md": file("a", "new") });
-    assert.equal((await run(w.setup(), "agents", "apply", dir, "--yes")).code, 7);
-    state.refuse.clear();
+    const refused = await run(w.setup(), "agents", "apply", dir, "--yes");
+    assert.equal(refused.code, 7);
+    assert.match(refused.out, /changed outside Git: the version was saved after the last apply/);
+    assert.match(refused.out, /\(instructions\) \[drift\]; the version was saved after the last apply; --force writes the file over it/);
+    assert.equal(state.applies.length, 0);
     const forced = await run(w.setup(), "agents", "apply", dir, "--yes", "--force");
-    assert.equal(forced.code, 0);
-    assert.equal(state.applies.at(-1)?.query.force, "true");
+    assert.equal(forced.code, 0, forced.err);
+    assert.equal(state.plans.at(-1)?.request.force, true);
+    assert.equal(state.applies.at(-1)?.request.force, true);
+  });
+});
+
+test("apply: a refusal at the apply itself (the server moved after the plan) is exit 7 and names the paths", async () => {
+  await inWorld({}, async (w) => {
+    const state = await ready(w);
+    state.refuse.set("a", { status: 409, code: "drift", message: "The version was saved after revision 4.", paths: ["instructions"] });
+    const dir = await directory({ "a.agent.md": file("a") });
+    const result = await run(w.setup(), "agents", "apply", dir, "--yes");
+    assert.equal(result.code, 7);
+    assert.match(result.err, /Refused: a\.agent\.md: drift: The version was saved after revision 4\. \(instructions\)/);
+  });
+});
+
+test("apply: a token that is bound to another project is a refusal (exit 7), not a retry in another project", async () => {
+  await inWorld({}, async (w) => {
+    const state = await ready(w);
+    const dir = await directory({ "a.agent.md": file("a") });
+    state.boundTo = "850fe5f8-922f-41ae-9a89-10ad6999b6ab";
+    const result = await run(w.setup(), "agents", "apply", dir, "--yes");
+    assert.equal(result.code, 7, result.err);
+    assert.match(result.out, /token_project_mismatch/);
+    assert.equal(state.applies.length, 0);
   });
 });
 

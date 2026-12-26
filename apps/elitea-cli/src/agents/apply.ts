@@ -11,8 +11,6 @@ import { applyFile, type Applied } from "./routes.ts";
 
 export interface ApplyOptions extends CheckOptions {
   dryRun: boolean;
-  adopt: boolean;
-  force: boolean;
   yes: boolean;
 }
 
@@ -22,14 +20,12 @@ export async function apply(rt: Runtime, options: ApplyOptions): Promise<number>
   const jsonOut = (extra: Record<string, unknown>) => rt.io.out(`${json({ ...JSON.parse(checkJson(project.id, checked)) as object, dry_run: options.dryRun, ...extra })}\n`);
   if (!options.json) printCheck(rt.io, checked, { diff: true });
 
-  const unadopted = checked.entries.filter((e) => e.plan?.adoptNeeded && !options.adopt);
-  if (checked.problemCount > 0 || unadopted.length > 0) {
+  if (checked.problemCount > 0) {
     if (options.json) jsonOut({ applied: [], refused: null });
-    for (const e of unadopted) rt.io.err(`Not applied: ${safeLine(e.file.path, 120)} has no key on the server, and an agent of the same name exists. Run with --adopt to bind it.\n`);
-    return refuse(rt, options, checked.problemCount > 0 ? `${checked.problemCount} problem${checked.problemCount === 1 ? "" : "s"} in the files. Nothing was written.` : "Nothing was written.");
+    return refuse(rt, options, `${checked.problemCount} problem${checked.problemCount === 1 ? "" : "s"} in the files. Nothing was written.`);
   }
 
-  const writes = checked.order.filter((e) => e.plan && (e.plan.action !== "noop" || (options.adopt && e.plan.adoptNeeded)));
+  const writes = checked.order.filter((e) => e.plan && (e.plan.action !== "noop" || e.plan.adopts));
   if (options.dryRun) {
     if (options.json) jsonOut({ applied: [], refused: null });
     rt.io.err(`Dry run: ${writes.length} draft${writes.length === 1 ? "" : "s"} would be written. Nothing was written.\n`);
@@ -45,12 +41,7 @@ export async function apply(rt: Runtime, options: ApplyOptions): Promise<number>
   const applied: Array<{ path: string; result: Applied }> = [];
   for (const entry of writes) {
     try {
-      const result = await applyFile(connection.api, project.id, entry.file, {
-        expectedRevision: entry.plan?.revision ?? null,
-        adopt: options.adopt && entry.plan?.adoptNeeded === true,
-        force: options.force,
-        allowLive: options.allowLive,
-      }, rt.signal);
+      const result = await applyFile(connection.api, project.id, entry.file, { adopt: options.adopt && entry.plan?.adopts === true, force: options.force, allowLive: options.allowLive }, entry.plan?.revision ?? null, rt.signal);
       applied.push({ path: entry.file.path, result });
       if (!options.json) rt.io.out(`applied      ${safeLine(entry.file.path, 120)}  (${result.action})\n`);
     } catch (error) {

@@ -20,8 +20,8 @@ export interface AgentsOptions {
 /** Which flags each subcommand takes; the others are a usage error, so that no flag is ever ignored. */
 const FLAGS: Record<string, Array<keyof AgentsOptions>> = {
   export: [],
-  validate: [],
-  diff: ["allowLive"],
+  validate: ["adopt", "force", "allowLive"],
+  diff: ["adopt", "force", "allowLive"],
   apply: ["dryRun", "adopt", "force", "allowLive", "yes"],
 };
 const FLAG_NAME: Partial<Record<keyof AgentsOptions, string>> = { dryRun: "--dry-run", adopt: "--adopt", force: "--force", allowLive: "--allow-live", yes: "--yes" };

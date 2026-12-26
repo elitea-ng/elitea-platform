@@ -53,8 +53,8 @@ If the browser is on another machine, or none can be opened, use `elitea login -
 | `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its id (a GUID) and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
 | `elitea resume <conversation> <answer>` | Read the answer of an `ask` that was still running, waiting for a decision, or cut off |
 | `elitea agents export <dir>` | Write one file per agent or pipeline into the directory, named by its key |
-| `elitea agents validate <dir>` | Check every file with the server's rules. Writes nothing. Exits 7 when a file has a problem |
-| `elitea agents diff <dir>` | Show what apply would change, path by path, and what was changed on the server outside Git. Writes nothing |
+| `elitea agents validate <dir> [--adopt] [--force] [--allow-live]` | Check every file with the server's rules. Writes nothing. Exits 7 when a file has a problem |
+| `elitea agents diff <dir> [--adopt] [--force] [--allow-live]` | Show what apply would change, path by path, and what was changed on the server outside Git. Writes nothing |
 | `elitea agents apply <dir> [--dry-run] [--adopt] [--force] [--allow-live] [--yes]` | Write the files as drafts. Never publishes and never deletes |
 
 If the server does not confirm a revoke, `elitea logout` keeps the sign-in and exits 5; run it again, or use `--local`.

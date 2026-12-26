@@ -11,6 +11,9 @@ export interface CheckOptions {
   url?: string;
   project?: string;
   json: boolean;
+  /** The three options of a plan, each on only when the person passed it. */
+  adopt: boolean;
+  force: boolean;
   allowLive: boolean;
   words: string[];
 }
@@ -22,7 +25,7 @@ export async function prepare(rt: Runtime, options: CheckOptions, extra: { withS
   const resolution = await resolveProject(rt, connection, options.project);
   const project = resolution.project;
   rt.io.err(`Checking ${safeLine(options.words[0] ?? "", 80)} against ${safeLine(project.name, 80)} (#${project.id}, ${sourceNote(resolution)})...\n`);
-  const checked: Checked = await checkDirectory(rt, connection, project.id, dir, { allowLive: options.allowLive, withServerList: extra.withServerList });
+  const checked: Checked = await checkDirectory(rt, connection, project.id, dir, { flags: { adopt: options.adopt, force: options.force, allowLive: options.allowLive }, withServerList: extra.withServerList });
   return { connection, project, dir, checked };
 }
 

@@ -1,11 +1,10 @@
 /** The plan of a directory: every file asked of the server, then the checks that only the whole directory can make. */
-import { ApiError } from "../core/api.ts";
 import { safeLine } from "../core/safe-text.ts";
 import type { Connection } from "../connection.ts";
 import type { Runtime } from "../io.ts";
 import { UsageError } from "../paths.ts";
 import { walk, type AgentFile } from "./files.ts";
-import { planFile, refusalText, type FilePlan, type Issue } from "./routes.ts";
+import { PlanRefused, planFile, type FilePlan, type Flags, type Issue } from "./routes.ts";
 import { listAll } from "./server.ts";
 
 export interface Entry {
@@ -29,21 +28,21 @@ export interface Checked {
 }
 
 /** Asks the server about every file and adds the checks across files: one key once, and an order without a cycle. */
-export async function checkDirectory(rt: Runtime, connection: Connection, project: string, dir: string, options: { allowLive: boolean; withServerList: boolean }): Promise<Checked> {
+export async function checkDirectory(rt: Runtime, connection: Connection, project: string, dir: string, options: { flags: Flags; withServerList: boolean }): Promise<Checked> {
   const { files, skipped } = await walk(dir);
   if (files.length === 0 && skipped.length === 0) throw new UsageError(`${safeLine(dir, 120)} holds no *.agent.md or *.agent.zip file.`);
   const entries: Entry[] = [];
   for (const file of files) {
     const entry: Entry = { file, key: file.nameKey, plan: null, problems: [], warnings: [] };
     try {
-      entry.plan = await planFile(connection.api, project, file, { allowLive: options.allowLive, signal: rt.signal });
+      entry.plan = await planFile(connection.api, project, file, options.flags, rt.signal);
       entry.key = entry.plan.key ?? entry.key;
       entry.problems.push(...entry.plan.problems);
       entry.warnings.push(...entry.plan.warnings);
     } catch (error) {
       // A file the server cannot read or refuses to plan is that file's problem; the others are still checked.
-      if (!(error instanceof ApiError) || (error.kind !== "bad-input" && error.kind !== "conflict")) throw error;
-      entry.problems.push({ code: error.code ?? "unreadable", message: refusalText(error) });
+      if (!(error instanceof PlanRefused)) throw error;
+      entry.problems.push(...(error.problems.length > 0 ? error.problems : [{ code: "refused", message: error.message }]));
     }
     entries.push(entry);
   }
@@ -57,19 +56,21 @@ export async function checkDirectory(rt: Runtime, connection: Connection, projec
     if (entry.file.nameKey !== null && entry.file.nameKey !== entry.key) entry.warnings.push({ code: "file_name", message: `the file is named for the key "${entry.file.nameKey}" and holds the key "${entry.key}"` });
   }
 
-  const order = ordered(entries, owner);
+  const order = ordered(entries);
   const serverOnly = options.withServerList ? await onlyOnServer(rt, connection, project, owner) : [];
   const problemCount = entries.reduce((n, e) => n + e.problems.length, 0) + skipped.length;
   return { entries, order, skipped, serverOnly, problemCount };
 }
 
 /** Dependencies first, ties by path. A cycle is a problem of the files in it, and they are left out of the order. */
-function ordered(entries: Entry[], owner: Map<string, Entry>): Entry[] {
+function ordered(entries: Entry[]): Entry[] {
+  const byName = new Map<string, Entry>();
+  for (const entry of entries) if (entry.plan?.name) byName.set(entry.plan.name, entry);
   const waiting = new Map<Entry, Set<Entry>>();
   for (const entry of entries) {
     const needs = new Set<Entry>();
-    for (const key of entry.plan?.dependsOn ?? []) {
-      const dependency = owner.get(key);
+    for (const name of entry.plan?.attaches ?? []) {
+      const dependency = byName.get(name);
       if (dependency && dependency !== entry) needs.add(dependency);
     }
     waiting.set(entry, needs);

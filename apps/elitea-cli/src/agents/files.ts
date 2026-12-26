@@ -15,7 +15,7 @@ import { UsageError } from "../paths.ts";
 export const KEY = /^[a-z0-9_-]{1,64}$/;
 export const FILE_NAME = /^([a-z0-9_-]{1,64})\.agent\.(md|zip)$/;
 export const MAX_FILES = 500;
-export const MAX_FILE_BYTES = 16 * 1024 * 1024;
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_DEPTH = 6;
 const SKIPPED_DIRECTORIES = new Set(["node_modules"]);
 
