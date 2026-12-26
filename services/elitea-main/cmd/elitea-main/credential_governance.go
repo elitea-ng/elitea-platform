@@ -746,6 +746,11 @@ func credentialBrokerAtBoot(
 			cfg.Exchanger, cfg.Custody = entra.AgentOBO, entra.Delegations
 		}
 	}
+	// A governed GitHub App wait for CI mints its narrowed token here, through
+	// the poller's guarded client and its egress allowlist (ADR-0045, A1.6).
+	if cfg.GitHub, err = githubAppMinterAtBoot(os.LookupEnv); err != nil {
+		return nil, err
+	}
 	broker, err := credentialbroker.New(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("construct the credential broker: %w", err)

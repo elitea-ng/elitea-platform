@@ -985,11 +985,12 @@ func derefString(value *string) string {
 }
 
 const targetWaitColumns = `w.wait_id::text, w.project_id, COALESCE(w.application_id, '00000000-0000-0000-0000-000000000000'::uuid), w.actor_user_id, w.spec::text,
-       w.created_at, w.wait_until, w.timeout_lowered, w.governed, w.toolkit_id`
+       w.created_at, w.wait_until, w.timeout_lowered, w.governed, w.toolkit_id,
+       w.parked_execution_id, w.parked_generation`
 
 func targetWaitDest(wait *conditionwait.TargetWait, spec *string) []any {
 	return []any{&wait.WaitID, &wait.ProjectID, &wait.ApplicationID, &wait.ActorUserID, spec, &wait.CreatedAt,
-		&wait.WaitUntil, &wait.TimeoutLowered, &wait.Governed, &wait.ToolkitID}
+		&wait.WaitUntil, &wait.TimeoutLowered, &wait.Governed, &wait.ToolkitID, &wait.ExecutionID, &wait.Generation}
 }
 
 func decodeTargetWaitSpec(wait *conditionwait.TargetWait, spec string) error {
@@ -1045,7 +1046,7 @@ WITH due AS (
 UPDATE elitea_runtime.external_condition_targets t
 SET leased_until = $1::timestamptz + make_interval(secs => $3::double precision), updated_at = clock_timestamp()
 FROM due WHERE t.target_id = due.target_id
-RETURNING t.target_id::text, t.provider, t.host, t.repository, t.sha, t.credential_key, t.project_id, t.toolkit_id,
+RETURNING t.target_id::text, t.provider, t.host, t.api_path, t.repository, t.sha, t.credential_key, t.project_id, t.toolkit_id,
           t.governed, t.poll_count, COALESCE(t.error_kind, ''), t.error_streak, t.transient_streak, t.etags::text,
           t.last_state, t.first_check_seen_at, t.last_polled_at`, now.UTC(), limit, lease.Seconds(), onlyWait)
 	if err != nil {
@@ -1056,7 +1057,7 @@ RETURNING t.target_id::text, t.provider, t.host, t.repository, t.sha, t.credenti
 		var etags string
 		var lastState []byte
 		var firstSeen, lastPolled *time.Time
-		if err := row.Scan(&t.ID, &t.Provider, &t.Host, &t.Repository, &t.SHA, &t.CredentialKey, &t.ProjectID,
+		if err := row.Scan(&t.ID, &t.Provider, &t.Host, &t.APIPath, &t.Repository, &t.SHA, &t.CredentialKey, &t.ProjectID,
 			&t.ToolkitID, &t.Governed, &t.PollCount, &t.ErrorKind, &t.ErrorStreak, &t.TransientStreak, &etags,
 			&lastState, &firstSeen, &lastPolled); err != nil {
 			return t, err

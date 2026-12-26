@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -47,6 +48,13 @@ func (g *stubGitHub) set(runs ...externalwait.CheckRun) {
 }
 
 func (g *stubGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (conditionwait.Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.opens++
+	return &stubSession{g}, nil
+}
+
+func (g *stubGitHub) OpenWithToken(context.Context, objectids.ProjectID, *url.URL, string, string, time.Time, bool) (conditionwait.Session, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.opens++

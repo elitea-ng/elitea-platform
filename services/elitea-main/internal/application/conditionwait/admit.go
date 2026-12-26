@@ -20,6 +20,7 @@ type Service struct {
 	store       Store
 	toolkits    Toolkits
 	github      GitHub
+	governed    Governed
 	suspensions Suspensions
 	settings    Settings
 	resumes     Kicker
@@ -34,9 +35,12 @@ type Service struct {
 // Config is the service's dependencies. Suspensions and Resumes may be nil
 // in tests only.
 type Config struct {
-	Store       Store
-	Toolkits    Toolkits
-	GitHub      GitHub
+	Store    Store
+	Toolkits Toolkits
+	GitHub   GitHub
+	// Governed asks the credential broker for a governed run's polls; nil
+	// where credential governance is off.
+	Governed    Governed
 	Suspensions Suspensions
 	Settings    Settings
 	Resumes     Kicker
@@ -64,7 +68,7 @@ func NewService(cfg Config) (*Service, error) {
 	if cfg.Draw == nil {
 		cfg.Draw = rand.Float64
 	}
-	return &Service{store: cfg.Store, toolkits: cfg.Toolkits, github: cfg.GitHub, suspensions: cfg.Suspensions,
+	return &Service{store: cfg.Store, toolkits: cfg.Toolkits, github: cfg.GitHub, governed: cfg.Governed, suspensions: cfg.Suspensions,
 		settings: cfg.Settings, resumes: cfg.Resumes, poller: cfg.Poller, actions: cfg.Actions, metrics: cfg.Metrics, logger: cfg.Logger, now: cfg.Now,
 		draw: cfg.Draw}, nil
 }
@@ -141,35 +145,47 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 			return AdmitResult{}, "", err
 		}
 	}
-	toolkit, err := s.toolkits.Toolkit(ctx, run.ProjectID, run.ActorUserID, request.ToolkitID)
-	switch {
-	case errors.Is(err, ErrToolkitNotFound):
-		return refused(externalwait.RefusalToolkitUnsupported), "", nil
-	case errors.Is(err, githubci.ErrCredentialUnsupported):
-		return refused(externalwait.RefusalCredentialUnsupported), "", nil
-	case errors.Is(err, githubci.ErrInvalid):
-		return refused(externalwait.RefusalToolkitUnsupported), "", nil
-	case err != nil:
-		return AdmitResult{}, "", err
-	}
-	if toolkit.Type != externalwait.ToolkitTypeGitHub {
-		return refused(externalwait.RefusalToolkitUnsupported), "", nil
+	var toolkit Toolkit
+	var source GovernedSource
+	if run.Governed {
+		// A governed run's toolkit is read without its secret (A1.6).
+		if s.governed == nil {
+			return refused(externalwait.ReasonCredentialUseRefused), "", nil
+		}
+		source, err = s.governed.Source(ctx, run.ExecutionID, run.ProjectID, run.ActorUserID, request.ToolkitID)
+		switch {
+		case errors.Is(err, ErrToolkitNotFound):
+			return refused(externalwait.RefusalToolkitUnsupported), "", nil
+		case err != nil:
+			return AdmitResult{}, "", err
+		case source.ToolkitType != externalwait.ToolkitTypeGitHub:
+			return refused(externalwait.RefusalToolkitUnsupported), "", nil
+		}
+		toolkit = governedToolkit(request.ToolkitID, source)
+	} else {
+		toolkit, err = s.toolkits.Toolkit(ctx, run.ProjectID, run.ActorUserID, request.ToolkitID)
+		switch {
+		case errors.Is(err, ErrToolkitNotFound):
+			return refused(externalwait.RefusalToolkitUnsupported), "", nil
+		case errors.Is(err, githubci.ErrCredentialUnsupported):
+			return refused(externalwait.RefusalCredentialUnsupported), "", nil
+		case errors.Is(err, githubci.ErrInvalid):
+			return refused(externalwait.RefusalToolkitUnsupported), "", nil
+		case err != nil:
+			return AdmitResult{}, "", err
+		}
+		if toolkit.Type != externalwait.ToolkitTypeGitHub {
+			return refused(externalwait.RefusalToolkitUnsupported), "", nil
+		}
 	}
 	spec, err := externalwait.ParseSpec(request.Spec, toolkit.Source.Repository)
 	if err != nil {
 		return refused(externalwait.RefusalInvalidSpec), "", nil
 	}
-	if run.Governed {
+	if run.Governed && !governedRepositoryAllowed(source, spec.Repository) {
 		// A1.6: a governed run waits only on its toolkit's saved repository,
-		// with an App or a static token (the source refused anything else).
-		if !strings.EqualFold(spec.Repository, toolkit.Source.Repository) {
-			return refused(externalwait.RefusalRepositoryNotAllowed), spec.Repository, nil
-		}
-		// Each poll of a governed run must pass the credential-use decision
-		// with the run's actor chain. Main has no such decision outside the
-		// credential broker's redemption to a worker yet, so a governed wait
-		// is refused rather than polled without it (see the PR notes).
-		return refused(externalwait.ReasonCredentialUseRefused), spec.Repository, nil
+		// inside the toolkit's allowed targets (ADR-0044 Amendment 2).
+		return refused(externalwait.RefusalRepositoryNotAllowed), spec.Repository, nil
 	}
 	now := s.now()
 	minutes, lowered := settings.Timeout(spec)
@@ -177,7 +193,19 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 	if !ok {
 		return refused(externalwait.RefusalChainDeadline), spec.Repository, nil
 	}
-	session, err := s.github.Open(ctx, run.ProjectID, toolkit.Source, spec.Repository)
+	var session Session
+	if run.Governed {
+		// The first poll of a governed wait is a credential-use decision like
+		// every later one.
+		session, err = s.openGoverned(ctx, GovernedPoll{ExecutionID: run.ExecutionID, Generation: run.Generation,
+			ProjectID: run.ProjectID, ToolkitID: toolkit.ID, ProviderType: source.ProviderType,
+			Repository: spec.Repository, WaitID: "admission"}, source)
+		if errors.Is(err, ErrCredentialUseRefused) {
+			return refused(externalwait.ReasonCredentialUseRefused), spec.Repository, nil
+		}
+	} else {
+		session, err = s.github.Open(ctx, run.ProjectID, toolkit.Source, spec.Repository)
+	}
 	if errors.Is(err, githubci.ErrEgressRefused) {
 		// The host is not on the poller's allowlist: nothing could ever
 		// poll this wait.

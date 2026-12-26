@@ -198,18 +198,28 @@ func (s *Service) pollTarget(ctx context.Context, target Target) (decided int, p
 		s.metrics.rateDelay(ctx)
 		return decided, false, true, s.store.RecordPoll(ctx, record)
 	}
-	toolkit, err := s.toolkits.Toolkit(ctx, target.ProjectID, open[0].ActorUserID, target.ToolkitID)
-	switch {
-	case errors.Is(err, ErrToolkitNotFound), errors.Is(err, githubci.ErrInvalid):
-		// The toolkit is gone or no longer a GitHub toolkit.
-		return s.definite(ctx, target, open, record, externalwait.ReasonNotFound, now)
-	case errors.Is(err, githubci.ErrCredentialUnsupported):
-		return s.definite(ctx, target, open, record, externalwait.ReasonLacksPermission, now)
-	case err != nil:
-		// A settings or secret store blip: back off and keep waiting.
-		return s.failed(ctx, target, open, record, githubci.ErrTransient, now)
+	var session Session
+	if target.Governed {
+		var done bool
+		session, done, err = s.openGovernedPoll(ctx, target, open[0])
+		if done {
+			return s.governedDefinite(ctx, target, open, record, err, now)
+		}
+	} else {
+		var toolkit Toolkit
+		toolkit, err = s.toolkits.Toolkit(ctx, target.ProjectID, open[0].ActorUserID, target.ToolkitID)
+		switch {
+		case errors.Is(err, ErrToolkitNotFound), errors.Is(err, githubci.ErrInvalid):
+			// The toolkit is gone or no longer a GitHub toolkit.
+			return s.definite(ctx, target, open, record, externalwait.ReasonNotFound, now)
+		case errors.Is(err, githubci.ErrCredentialUnsupported):
+			return s.definite(ctx, target, open, record, externalwait.ReasonLacksPermission, now)
+		case err != nil:
+			// A settings or secret store blip: back off and keep waiting.
+			return s.failed(ctx, target, open, record, githubci.ErrTransient, now)
+		}
+		session, err = s.github.Open(ctx, target.ProjectID, toolkit.Source, target.Repository)
 	}
-	session, err := s.github.Open(ctx, target.ProjectID, toolkit.Source, target.Repository)
 	if err != nil {
 		return s.failed(ctx, target, open, record, err, now)
 	}
@@ -375,4 +385,49 @@ func (s *Service) definite(ctx context.Context, target Target, open []TargetWait
 	}
 	record.NextPollAt = now.Add(externalwait.SteadyInterval)
 	return decided, true, false, s.store.RecordPoll(ctx, record)
+}
+
+// openGovernedPoll makes one governed poll's credential-use decision and
+// opens the session with the token it released (A1.6). done is true for an
+// answer that ends the wait: the err then says why (a refusal, a repository
+// the toolkit no longer allows, a toolkit that is gone). Any other error is
+// returned with done false: the poll is tried again.
+func (s *Service) openGovernedPoll(ctx context.Context, target Target, wait TargetWait) (Session, bool, error) {
+	if s.governed == nil {
+		return nil, true, ErrCredentialUseRefused
+	}
+	source, err := s.governed.Source(ctx, wait.ExecutionID, target.ProjectID, wait.ActorUserID, target.ToolkitID)
+	switch {
+	case errors.Is(err, ErrToolkitNotFound):
+		return nil, true, ErrToolkitNotFound
+	case err != nil:
+		return nil, false, githubci.ErrTransient
+	case source.ToolkitType != externalwait.ToolkitTypeGitHub || !governedRepositoryAllowed(source, target.Repository):
+		// The toolkit's saved repository or allowed targets changed since the
+		// wait began: the credential is not used on another repository.
+		return nil, true, errRepositoryNotAllowed
+	}
+	session, err := s.openGoverned(ctx, GovernedPoll{ExecutionID: wait.ExecutionID, Generation: wait.Generation,
+		ProjectID: target.ProjectID, ToolkitID: target.ToolkitID, ProviderType: source.ProviderType,
+		Repository: target.Repository, WaitID: wait.WaitID}, source)
+	if errors.Is(err, ErrCredentialUseRefused) {
+		return nil, true, err
+	}
+	return session, false, err
+}
+
+var errRepositoryNotAllowed = errors.New("repository not allowed")
+
+// governedDefinite resumes the wait of a governed poll that ended it.
+func (s *Service) governedDefinite(ctx context.Context, target Target, open []TargetWait, record PollRecord, err error,
+	now time.Time) (int, bool, bool, error) {
+	reason := externalwait.ReasonCredentialUseRefused
+	switch {
+	case errors.Is(err, ErrToolkitNotFound):
+		reason = externalwait.ReasonNotFound
+	case errors.Is(err, errRepositoryNotAllowed):
+		reason = externalwait.RefusalRepositoryNotAllowed
+	}
+	s.metrics.poll(ctx, reason, false)
+	return s.definite(ctx, target, open, record, reason, now)
 }

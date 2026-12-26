@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
@@ -85,6 +86,15 @@ func (g conditionWaitGitHub) Open(ctx context.Context, projectID objectids.Proje
 	return session, nil
 }
 
+func (g conditionWaitGitHub) OpenWithToken(ctx context.Context, projectID objectids.ProjectID, base *url.URL, repository, token string,
+	expiresAt time.Time, revoke bool) (conditionwait.Session, error) {
+	session, err := g.client.OpenWithToken(ctx, projectID, base, repository, token, expiresAt, revoke)
+	if err != nil {
+		return nil, err
+	}
+	return session, nil
+}
+
 // conditionWaitSuspensions adapts the kill switch's gate; nil checks
 // nothing (a deployment without the gate refuses no wait for it).
 type conditionWaitSuspensions struct{ gate *safety.Gate }
@@ -115,7 +125,7 @@ type externalWaitParts struct {
 func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repos.ExecutionInterruptRepository,
 	continuer agentexecutionapp.ConditionResumeContinuer, reader toolkitexecutionapp.CurrentMCPToolkitReader,
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver, gate *safety.Gate, logger *slog.Logger,
-	schedulerInstanceID string) (*externalWaitParts, error) {
+	schedulerInstanceID string, governed conditionwait.Governed) (*externalWaitParts, error) {
 	if pool == nil || interrupts == nil || continuer == nil || reader == nil || settings == nil {
 		return nil, nil
 	}
@@ -140,7 +150,7 @@ func composeExternalWaits(pool *pgxpool.Pool, allowlist string, interrupts *repo
 	}
 	service, err := conditionwait.NewService(conditionwait.Config{
 		Store: store, Poller: store, Actions: store, Toolkits: conditionWaitToolkits{reader: reader, settings: settings},
-		GitHub: conditionWaitGitHub{client: client}, Suspensions: conditionWaitSuspensions{gate: gate},
+		GitHub: conditionWaitGitHub{client: client}, Governed: governed, Suspensions: conditionWaitSuspensions{gate: gate},
 		Settings: platformconfig.ExternalWaitSettingsSource{Pool: pool}, Metrics: conditionwait.NewMetrics(nil),
 		Logger: logger,
 	})

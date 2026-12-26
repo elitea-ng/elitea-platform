@@ -1043,8 +1043,8 @@
     },
     {
       "code": "run.external_wait.credential_use_refused",
-      "sentence": "A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.",
-      "action": "Check CI from the run itself, or run the agent outside the governed profile.",
+      "sentence": "A governed run's wait needs a credential-use decision for each poll, and the credential broker refused it (or this deployment has none), so the run did not wait or stopped waiting.",
+      "action": "Ask an administrator to check the credential grant of the agent for the toolkit's repository, or check CI from the run itself.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"net/url"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -87,6 +88,10 @@ var ErrToolkitNotFound = errors.New("toolkit not found")
 // GitHub opens one poll's session.
 type GitHub interface {
 	Open(ctx context.Context, projectID objectids.ProjectID, source githubci.Source, repository string) (Session, error)
+	// OpenWithToken opens a governed poll's session with the token the
+	// credential broker released for it (A1.6).
+	OpenWithToken(ctx context.Context, projectID objectids.ProjectID, base *url.URL, repository, token string,
+		expiresAt time.Time, revoke bool) (Session, error)
 }
 
 // Session is one poll's reads (githubci.Session).
@@ -164,6 +169,10 @@ type TargetWait struct {
 	TimeoutLowered bool
 	Governed       bool
 	ToolkitID      objectids.ToolkitID
+	// ExecutionID and Generation are the parked run: the identity a governed
+	// poll's credential-use decision is made for.
+	ExecutionID string
+	Generation  int64
 }
 
 // Target is one claimed target with its open waits.
@@ -171,6 +180,7 @@ type Target struct {
 	ID               string
 	Provider         string
 	Host             string
+	APIPath          string
 	Repository       string
 	SHA              string
 	CredentialKey    string
