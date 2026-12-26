@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "در نسخهٔ ذخیره‌شده نیستند، پس ارسال نمی‌شوند: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "پایپ‌لاین ذخیره‌شده همان نیست که این پیش‌نویس برایش ساخته شد: تغییر کرده است، یا نسخهٔ دیگری را باز کرده‌اید. این پیش‌نویس را نمی‌توان اعمال کرد. به درخواست برگردید و دوباره بسازید.",
   "widgets.pipelineAiDraft.status.generating": "در حال تهیهٔ پیش‌نویس پایپ‌لاین شما. لطفاً صبر کنید.",
-  "widgets.pipelineAiDraft.status.ready": "پیش‌نویس آماده است. پیش از اعمال آن را مرور کنید."
+  "widgets.pipelineAiDraft.status.ready": "پیش‌نویس آماده است. پیش از اعمال آن را مرور کنید.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخرین اجرا متوقف شد: تعداد زیادی از اجراهای این محرک از قبل منتظر تأیید هستند (too_many_waiting)."
 }

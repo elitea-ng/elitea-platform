@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "محفوظ شدہ ورژن میں نہیں ہیں، اس لیے نہیں بھیجے جاتے: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "محفوظ شدہ پائپ لائن وہ نہیں ہے جس کے لیے یہ ڈرافٹ بنایا گیا تھا: وہ تبدیل ہو گئی، یا آپ نے دوسرا ورژن کھولا ہے۔ یہ ڈرافٹ لاگو نہیں ہو سکتا۔ درخواست پر واپس جائیں اور دوبارہ بنائیں۔",
   "widgets.pipelineAiDraft.status.generating": "آپ کی پائپ لائن کا ڈرافٹ تیار ہو رہا ہے۔ براہ کرم انتظار کریں۔",
-  "widgets.pipelineAiDraft.status.ready": "ڈرافٹ تیار ہے۔ لاگو کرنے سے پہلے اس کا جائزہ لیں۔"
+  "widgets.pipelineAiDraft.status.ready": "ڈرافٹ تیار ہے۔ لاگو کرنے سے پہلے اس کا جائزہ لیں۔",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخری رن روک دیا گیا: اس ٹرگر کے بہت زیادہ رن پہلے ہی منظوری کے منتظر ہیں (too_many_waiting)۔"
 }

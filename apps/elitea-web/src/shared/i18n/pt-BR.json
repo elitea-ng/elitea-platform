@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Não estão na versão salva, então não são enviados: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "O pipeline salvo não é aquele para o qual este rascunho foi feito: ele foi alterado, ou você abriu outra versão. Este rascunho não pode ser aplicado. Volte ao pedido e gere-o de novo.",
   "widgets.pipelineAiDraft.status.generating": "Redigindo seu pipeline. Aguarde.",
-  "widgets.pipelineAiDraft.status.ready": "O rascunho está pronto. Revise-o antes de aplicá-lo."
+  "widgets.pipelineAiDraft.status.ready": "O rascunho está pronto. Revise-o antes de aplicá-lo.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "A última execução foi interrompida: muitas execuções deste gatilho já aguardam uma aprovação (too_many_waiting)."
 }

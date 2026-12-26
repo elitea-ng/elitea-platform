@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Их нет в сохранённой версии, поэтому они не отправляются: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "Сохранённый пайплайн — не тот, для которого сделан этот черновик: он был изменён, или вы открыли другую версию. Этот черновик нельзя применить. Вернитесь к запросу и создайте его заново.",
   "widgets.pipelineAiDraft.status.generating": "Готовим ваш пайплайн. Подождите.",
-  "widgets.pipelineAiDraft.status.ready": "Черновик готов. Проверьте его, прежде чем применять."
+  "widgets.pipelineAiDraft.status.ready": "Черновик готов. Проверьте его, прежде чем применять.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Последний запуск остановлен: слишком много запусков этого триггера уже ждут одобрения (too_many_waiting)."
 }

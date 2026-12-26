@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Absents de la version enregistrée, ils ne sont donc pas envoyés : {{nodes}}",
   "widgets.pipelineAiDraft.stale": "Le pipeline enregistré n’est pas celui pour lequel ce brouillon a été fait : il a été modifié, ou vous avez ouvert une autre version. Ce brouillon ne peut pas être appliqué. Revenez à la demande et générez-le de nouveau.",
   "widgets.pipelineAiDraft.status.generating": "Rédaction de votre pipeline. Veuillez patienter.",
-  "widgets.pipelineAiDraft.status.ready": "Le brouillon est prêt. Examinez-le avant de l’appliquer."
+  "widgets.pipelineAiDraft.status.ready": "Le brouillon est prêt. Examinez-le avant de l’appliquer.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La dernière exécution a été arrêtée : trop d’exécutions de ce déclencheur attendent déjà une approbation (too_many_waiting)."
 }

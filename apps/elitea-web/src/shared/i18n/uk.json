@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Їх немає у збереженій версії, тому вони не надсилаються: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "Збережений пайплайн — не той, для якого створено цю чернетку: його змінено, або ви відкрили іншу версію. Цю чернетку не можна застосувати. Поверніться до запиту та створіть її знову.",
   "widgets.pipelineAiDraft.status.generating": "Готуємо ваш пайплайн. Зачекайте.",
-  "widgets.pipelineAiDraft.status.ready": "Чернетка готова. Перевірте її, перш ніж застосовувати."
+  "widgets.pipelineAiDraft.status.ready": "Чернетка готова. Перевірте її, перш ніж застосовувати.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Останній запуск зупинено: забагато запусків цього тригера вже очікують схвалення (too_many_waiting)."
 }

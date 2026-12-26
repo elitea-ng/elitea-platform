@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "不在已保存的版本中，因此不会发送：{{nodes}}",
   "widgets.pipelineAiDraft.stale": "已保存的流水线不是生成此草稿时所用的那一个：它已被更改，或者您打开了另一个版本。此草稿无法应用。请返回提示页面重新生成。",
   "widgets.pipelineAiDraft.status.generating": "正在起草您的流水线。请稍候。",
-  "widgets.pipelineAiDraft.status.ready": "草稿已就绪。应用前请先查看。"
+  "widgets.pipelineAiDraft.status.ready": "草稿已就绪。应用前请先查看。",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次运行已停止：此触发器已有太多运行在等待批准 (too_many_waiting)。"
 }

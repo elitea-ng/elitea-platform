@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "保存済みバージョンにないため、送信されません: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "保存済みのパイプラインは、この下書きの作成時のものではありません。変更されたか、別のバージョンを開いています。この下書きは適用できません。依頼の画面に戻って、もう一度生成してください。",
   "widgets.pipelineAiDraft.status.generating": "パイプラインを下書き中です。お待ちください。",
-  "widgets.pipelineAiDraft.status.ready": "下書きができました。適用する前に確認してください。"
+  "widgets.pipelineAiDraft.status.ready": "下書きができました。適用する前に確認してください。",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "このトリガーの実行がすでに多数、承認待ちのため、前回の実行は停止されました (too_many_waiting)。"
 }

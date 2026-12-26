@@ -79,10 +79,10 @@ Read these two first:
 
 1. After `upgrade.keepDays` (14 days) a daily job removes the old database, the old file names, the old vector points and the old counters. Keep your own backup longer.
 2. Keep the mapping of old numbers to GUIDs as long as audit evidence or an outside system may hold an old number.
-3. Decide on the optional features. All are off until you turn them on:
+3. Decide on the optional features. None of them does anything until you turn it on:
    - Agentic administration: **Configuration > Agentic Administration**.
    - Coding clients for the project MCP server and the model endpoint: **Configuration > Coding clients**.
-   - Webhook grants: **Webhook Grants** in the approvals section of the agent policies. Read [Runtime safety](/admin/enterprise-controls/runtime-safety) first.
+   - Webhook grants: the platform setting **Webhook Grants** starts as `allowed`, and every project has its own switch, which is off. Set the platform setting to `forbidden` if no project may use them. Read [Runtime safety](/admin/enterprise-controls/runtime-safety) first.
    - Monitoring of agents on chat history, and the second approver for delegation grants.
    - Native Python and Node.js for Code nodes: `sandboxKubernetes.code.pythonRuntime`.
    - Automatic refresh of Inventory sources.

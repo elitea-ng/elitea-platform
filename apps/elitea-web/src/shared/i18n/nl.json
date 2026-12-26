@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Niet in de opgeslagen versie, dus niet verzonden: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "De opgeslagen pipeline is niet degene waarvoor dit concept is gemaakt: hij is gewijzigd, of je hebt een andere versie geopend. Dit concept kan niet worden toegepast. Ga terug naar de opdracht en genereer het opnieuw.",
   "widgets.pipelineAiDraft.status.generating": "Je pipeline wordt opgesteld. Even geduld.",
-  "widgets.pipelineAiDraft.status.ready": "Het concept is klaar. Controleer het voordat je het toepast."
+  "widgets.pipelineAiDraft.status.ready": "Het concept is klaar. Controleer het voordat je het toepast.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "De laatste run is gestopt: te veel runs van deze trigger wachten al op een goedkeuring (too_many_waiting)."
 }

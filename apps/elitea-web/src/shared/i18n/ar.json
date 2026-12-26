@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "غير موجودة في النسخة المحفوظة، لذا لا تُرسل: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "خط المعالجة المحفوظ ليس الذي أُعدّت له هذه المسودة: فقد تغيّر، أو فتحت نسخة أخرى. لا يمكن تطبيق هذه المسودة. ارجع إلى الطلب وأنشئها من جديد.",
   "widgets.pipelineAiDraft.status.generating": "جارٍ إعداد مسودة خط المعالجة. يُرجى الانتظار.",
-  "widgets.pipelineAiDraft.status.ready": "المسودة جاهزة. راجعها قبل تطبيقها."
+  "widgets.pipelineAiDraft.status.ready": "المسودة جاهزة. راجعها قبل تطبيقها.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "أُوقف آخر تشغيل: عدد كبير جدًا من عمليات تشغيل هذا المُشغِّل ينتظر موافقة بالفعل (too_many_waiting)."
 }

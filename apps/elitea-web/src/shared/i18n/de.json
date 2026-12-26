@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Nicht in der gespeicherten Version vorhanden, daher werden sie nicht gesendet: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "Die gespeicherte Pipeline ist nicht die, für die dieser Entwurf erstellt wurde: Sie wurde geändert, oder Sie haben eine andere Version geöffnet. Dieser Entwurf kann nicht angewendet werden. Gehen Sie zurück zur Eingabe und erstellen Sie ihn erneut.",
   "widgets.pipelineAiDraft.status.generating": "Ihre Pipeline wird entworfen. Bitte warten.",
-  "widgets.pipelineAiDraft.status.ready": "Der Entwurf ist fertig. Prüfen Sie ihn, bevor Sie ihn anwenden."
+  "widgets.pipelineAiDraft.status.ready": "Der Entwurf ist fertig. Prüfen Sie ihn, bevor Sie ihn anwenden.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Der letzte Lauf wurde gestoppt: Zu viele Läufe dieses Triggers warten bereits auf eine Genehmigung (too_many_waiting)."
 }

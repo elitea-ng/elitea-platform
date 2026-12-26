@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "不在已儲存的版本中，因此不會傳送：{{nodes}}",
   "widgets.pipelineAiDraft.stale": "已儲存的管線不是產生此草稿時所用的那一個：它已被變更，或您開啟了另一個版本。此草稿無法套用。請返回提示頁面重新產生。",
   "widgets.pipelineAiDraft.status.generating": "正在起草您的管線。請稍候。",
-  "widgets.pipelineAiDraft.status.ready": "草稿已就緒。套用前請先檢視。"
+  "widgets.pipelineAiDraft.status.ready": "草稿已就緒。套用前請先檢視。",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次執行已停止：此觸發器已有太多執行在等待核准 (too_many_waiting)。"
 }

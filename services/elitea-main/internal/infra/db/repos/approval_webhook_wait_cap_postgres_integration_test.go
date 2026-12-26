@@ -38,7 +38,7 @@ func TestApprovalWaitLimitOfAWebhookEndsTheNextRunAsFailed(t *testing.T) {
 		t.Fatalf("second outcome = %v, want the wait limit", outcome)
 	}
 	meta := h.responseMeta(second)
-	if meta["error_code"] != ApprovalRequiredUnattendedCode || meta["error"] != approvalWaitLimitMessage {
+	if meta["error_code"] != ApprovalTooManyWaitingCode || meta["error"] != approvalWaitLimitMessage {
 		t.Fatalf("second response meta = %v", meta)
 	}
 	var waiting int

@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Non sono nella versione salvata, quindi non vengono inviati: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "La pipeline salvata non è quella per cui è stata fatta questa bozza: è stata modificata, oppure hai aperto un’altra versione. Questa bozza non può essere applicata. Torna alla richiesta e generala di nuovo.",
   "widgets.pipelineAiDraft.status.generating": "Redazione della tua pipeline. Attendi.",
-  "widgets.pipelineAiDraft.status.ready": "La bozza è pronta. Rivedila prima di applicarla."
+  "widgets.pipelineAiDraft.status.ready": "La bozza è pronta. Rivedila prima di applicarla.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "L’ultima esecuzione è stata interrotta: troppe esecuzioni di questo trigger sono già in attesa di un’approvazione (too_many_waiting)."
 }

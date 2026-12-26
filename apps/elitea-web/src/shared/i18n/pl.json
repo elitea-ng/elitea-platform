@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Nie ma ich w zapisanej wersji, więc nie są wysyłane: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "Zapisany pipeline nie jest tym, dla którego powstał ten szkic: został zmieniony albo otwarto inną wersję. Tego szkicu nie można zastosować. Wróć do polecenia i wygeneruj go ponownie.",
   "widgets.pipelineAiDraft.status.generating": "Przygotowywanie Twojego pipeline’u. Proszę czekać.",
-  "widgets.pipelineAiDraft.status.ready": "Szkic jest gotowy. Przejrzyj go, zanim go zastosujesz."
+  "widgets.pipelineAiDraft.status.ready": "Szkic jest gotowy. Przejrzyj go, zanim go zastosujesz.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Ostatnie uruchomienie zostało zatrzymane: zbyt wiele uruchomień tego wyzwalacza już czeka na zatwierdzenie (too_many_waiting)."
 }

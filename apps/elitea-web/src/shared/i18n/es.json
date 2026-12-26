@@ -11350,5 +11350,6 @@
   "widgets.pipelineAiDraft.selection.leftOut": "No están en la versión guardada, así que no se envían: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "El pipeline guardado no es aquel para el que se hizo este borrador: se cambió, o abriste otra versión. Este borrador no se puede aplicar. Vuelve a la petición y genéralo de nuevo.",
   "widgets.pipelineAiDraft.status.generating": "Redactando tu pipeline. Espera un momento.",
-  "widgets.pipelineAiDraft.status.ready": "El borrador está listo. Revísalo antes de aplicarlo."
+  "widgets.pipelineAiDraft.status.ready": "El borrador está listo. Revísalo antes de aplicarlo.",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La última ejecución se detuvo: demasiadas ejecuciones de este disparador ya esperan una aprobación (too_many_waiting)."
 }

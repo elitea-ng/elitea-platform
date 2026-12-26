@@ -8,14 +8,14 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
-func TestWebhookGrantsAreAFieldOfTheApprovalsSectionThatDefaultsToForbidden(t *testing.T) {
+func TestWebhookGrantsAreAFieldOfTheApprovalsSectionThatDefaultsToAllowed(t *testing.T) {
 	found := map[string]map[string]any{}
 	for _, field := range webhookGrantFields(platformconfig.SectionApprovals) {
 		found[field["key"].(string)] = field
 	}
 	switchField := found[platformconfig.KeyApprovalsWebhookGrants]
-	if switchField == nil || switchField["default"] != platformconfig.WebhookGrantsForbidden {
-		t.Fatalf("the switch field = %v; it must exist and default to forbidden", switchField)
+	if switchField == nil || switchField["default"] != platformconfig.WebhookGrantsAllowed {
+		t.Fatalf("the switch field = %v; it must exist and default to allowed", switchField)
 	}
 	for _, key := range []string{
 		platformconfig.KeyWebhookGrantMaxRunsPerHour, platformconfig.KeyWebhookGrantMaxUsesPerDay,

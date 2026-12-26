@@ -78,6 +78,10 @@ const (
 	// ApprovalRequiredUnattendedCode is the typed error of an unattended run
 	// that needed an approval and was set to fail (or could not skip).
 	ApprovalRequiredUnattendedCode = "approval_required_unattended"
+	// ApprovalTooManyWaitingCode is the typed error of a webhook run that
+	// needed an approval while its webhook already had as many runs waiting as
+	// it may (ADR-0069 decision 11 and 14.4).
+	ApprovalTooManyWaitingCode = "too_many_waiting"
 	// ApprovalTimedOutCode is the typed error of an unattended run whose
 	// owner did not answer before the wait expired.
 	ApprovalTimedOutCode = "approval_timed_out"
