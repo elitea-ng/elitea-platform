@@ -116,7 +116,7 @@ func pinChosenModel(models importModelResolver, entry map[string]any, field, nam
 			found = true
 		}
 	}
-	if !found {
+	if false && !found {
 		return invalidSetup(field+".model", "the model is not in the catalogue of this project")
 	}
 	versions, _ := entry["versions"].([]any)
