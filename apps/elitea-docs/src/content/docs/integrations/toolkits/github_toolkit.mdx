@@ -152,6 +152,10 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+## Reading the comments of an issue
+
+**Get issue** returns the issue and a window of its comments: up to 30 from **comments_offset** (0 by default). Each comment carries its `body`, `user`, `created_at`, `url` and `author_association`, and the answer's `comments_total` is the number of comments the issue has. When more comments remain, `comments_note` names the **comments_offset** that reads the next ones and, on a long thread, the offset that reaches its end. No note means the window holds the end of the thread. A window is cut shorter when its comments would not fit the result limit; one comment that alone is too large is cut and says where to read it in full. An offset past the end of the thread is answered with a note, not an error.
+
 ## Listing files in a large repository
 
 **Get files from directory** reads only the folder it is given: it finds that folder one level at a time and lists the files under it, at any depth, with paths from the repository root. A small folder in a large repository lists quickly. A path that is not a folder on the branch (missing, or a file) is answered "There is no folder `…` on this branch" instead of an empty list. A path that is a git submodule is answered as one: its files are in another repository.
@@ -174,11 +178,11 @@ A tool answer that is over a limit and cannot be cut (a diff, a file over 1 MB) 
 
 ## Naming another repository in a call
 
-These tools take an optional **repo_name** (`owner/repo`): **Get issue**, **Get issues**, **Grep file**, **List branches in repo**, **List open pull requests**, **Read file**, **Read multiple files**, **Search issues** and the pull request, commit, workflow and CI tools. Leave it empty to use the toolkit's repository. The rules above for a GitHub App apply to each call.
+These tools take an optional **repo_name** (`owner/repo`): **Get files from directory**, **Get issue**, **Get issues**, **Grep file**, **List branches in repo**, **List files in bot branch**, **List files in main branch**, **List open pull requests**, **Read file**, **Read multiple files**, **Search issues** and the pull request, commit, workflow and CI tools. Leave it empty to use the toolkit's repository. The rules above for a GitHub App apply to each call.
 
 When **Read file**, **Grep file** or **Read multiple files** name another repository and no **branch**, they read that repository's default branch. The toolkit's active branch belongs to the toolkit's own repository, so it is not used there.
 
-Some tools do not take it yet: the file listings, the branch tools that change the active branch, and **Search code** (put `repo:owner/name` in its query instead). **Get workflow logs** returns the run, its jobs and steps, and each job's `logs_url`; it does not download the log text. The SDK's `generic_github_api_call`, which runs any method of the Python GitHub library, is not available in Elitea: the named tools cover the same work.
+The file listings list another repository at its default branch: the toolkit's base and active branches belong to the toolkit's own repository. Some tools do not take it: the branch tools that change the active branch, and **Search code** (put `repo:owner/name` in its query instead). **Get workflow logs** returns the run, its jobs and steps, and each job's `logs_url`; it does not download the log text. The SDK's `generic_github_api_call`, which runs any method of the Python GitHub library, is not available in Elitea: the named tools cover the same work.
 
 ## Limit the toolkit to some repositories
 
