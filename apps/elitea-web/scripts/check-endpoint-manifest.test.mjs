@@ -1510,8 +1510,12 @@ const GENERATED_OPERATION_COUNT = 759;
  *
  * 431 -> 439 (issues 4552, 4553 and 4556, 2026-12-24): the inbound webhook hooks of
  * entities/inbound-webhook. Generated.
+ *
+ * 439 -> 443 (issue 4579, 2026-12-25): the four pipeline draft routes of Build with AI and Edit with AI
+ * (generatePipelineDraft, editPipelineDraft and their streams), called by widgets/pipeline-ai-draft through
+ * eliteaFetch like the agent drafts. Hand-written.
  */
-const MANIFEST_ENTRY_COUNT = 439;
+const MANIFEST_ENTRY_COUNT = 443;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

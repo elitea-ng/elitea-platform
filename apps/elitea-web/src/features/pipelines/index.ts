@@ -27,7 +27,6 @@ export { useFStringInputAutocomplete } from './model/useFStringInputAutocomplete
 
 
 export { YamlCodeEditor } from './ui/YamlCodeEditor';
-export type { YamlCodeEditorProps } from './ui/YamlCodeEditor';
 
 /**
  * Sub-unit A2l's ("PipelineEditor.jsx composition + chat-integration hooks
@@ -154,3 +153,10 @@ export type { PipelineAttachmentsPlane } from './model/usePipelineAttachmentsPla
  * page's tools panel (`pages/pipelines/ui/EditPipelineToolsPanel.tsx`).
  */
 export { PipelineAttachmentsList } from './ui/tool-picker/PipelineAttachmentsList';
+
+/**
+ * The AI draft dialog's two doors into the editor (ADR-0037 amendment 1): write
+ * a draft into the unsaved buffer, and read whether the buffer holds unsaved
+ * edits and which nodes are selected on the canvas.
+ */
+export { usePipelineDraftEditor } from './lib/pipelineDraftBridge';
