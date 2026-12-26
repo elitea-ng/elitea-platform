@@ -49,4 +49,4 @@ the mobile app, the command line or the Pi extension.
 **What to do.** Read the ids again from the API and send them as text. Do not compare ids with `<` or `>` and do not sort by them: use the
 time field or the order of the answer. In the administration pages, enter users by the GUID that the Users page shows.
 To release a legal hold, type the 8 characters that the row shows, not the whole id. Install the newest
-clients (2.0.2 of the command line and of the Pi extension). In a script, read `id` where it read `uuid` or `uid`, and use the new addresses. What stays a number is in the page "Object ids and client contract 2.0".
+clients (2.0.2 or newer of the command line and of the Pi extension). In a script, read `id` where it read `uuid` or `uid`, and use the new addresses. What stays a number is in the page "Object ids and client contract 2.0".
