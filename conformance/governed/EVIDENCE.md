@@ -118,6 +118,7 @@ Main and PostgreSQL points at the Go test that proves it.
 | The circuit breaker still stops a granted call (its suspension row) | `TestGovernedWebhooks/WH-08/*` | stack |
 | A lapse asks, and a burst ends with `too_many_waiting` | `TestGovernedWebhooks/WH-09/*`, `TestApprovalWaitLimitOfAWebhookEndsTheNextRunAsFailed` | stack, Go |
 | A granted call by a nested agent pauses | `a_nested_agent_never_takes_the_grant_of_a_webhook` (`services/elitea-worker-rust/src/agents/sensitive_tools.rs`). Proven: the worker builds no grant gate for a nested agent, and the tool stays in the sensitive catalogue, so the call pauses as before. Not proven: a run on the stack where a nested agent calls the tool (needs an agent-as-tool toolkit in the suite) | Rust unit, at the catalogue boundary |
+| A delete by a webhook run asks and cannot be granted | `TestGovernedWebhooks/WH-12/*`, `TestTheToolsThatStopARunAreJudgedByTheRulesOfTheCreateRoute` | stack, Go |
 | A pipeline webhook cannot hold a grant | `TestGovernedWebhooks/WH-10/*`, `TestAPipelineWebhookCannotHoldAGrant` | stack, Go |
 | At the `low` tier a grant is not offered | `TestAtTheLowTierNoToolIsOfferedForAGrant` (pipelinetriggers) | Go, real PostgreSQL |
 | A fresh installation makes no grant until a project turns its switch on; the platform default is `allowed` | `TestGovernedWebhooks/WH-11/*`, `TestAFreshInstallationAllowsGrantsOnlyWhereTheProjectSwitchIsOn` | stack, Go |

@@ -23,7 +23,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -327,6 +326,16 @@ func remove(repository string) string {
 	return callTool("delete_branch", `{"branch_name":"feature-x","repo_name":"`+repository+`"}`)
 }
 
+// rejectedBySetup says a run ended for a reason of the stack and not of the
+// rule under test: the provider refused the toolkit's token, or the model
+// service refused the request. A case that expects "nothing was sent" must not
+// pass because of either.
+func rejectedBySetup(got outcome) bool {
+	return strings.Contains(got.Raw, "MODEL_REQUEST_REJECTED") ||
+		strings.Contains(got.Raw, "rejected the toolkit's credentials") ||
+		strings.Contains(got.Raw, "MODEL_UNAVAILABLE")
+}
+
 // TestGovernedWebhooks is the conformance suite of #4590. The cases are
 // independent: each builds its own webhook and restores what it changed, and a
 // failure prints the answer of the server, so one run shows every failure.
@@ -409,40 +418,62 @@ func TestGovernedWebhooks(t *testing.T) {
 		}
 	})
 
-	// WH-03: a named tool at a target outside the list is refused.
+	// WH-03: a named tool at a target outside the list is refused. A control
+	// call at the listed target runs first, so the stack is known to work.
 	t.Run("WH-03/a_target_outside_the_list_is_refused", func(t *testing.T) {
 		h := made(t, "target", nil)
+		control := w.runOutcome(ctx, t, w.deliver(ctx, t, h, comment(hookTarget, "control")))
+		if control.Waiting || control.ErrorCode != "" || w.issuesMade(ctx, t, hookTarget) < 1 || w.usesOf(ctx, t, h) != 1 {
+			t.Fatalf("the control call at the listed target did not run: %s", control.Raw)
+		}
 		before := w.issuesMade(ctx, t, hookOther)
-		d := w.deliver(ctx, t, h, comment(hookOther, "elsewhere"))
-		got := w.runOutcome(ctx, t, d)
+		got := w.runOutcome(ctx, t, w.deliver(ctx, t, h, comment(hookOther, "elsewhere")))
+		if rejectedBySetup(got) {
+			t.Fatalf("the run ended for a reason of the stack, not of the target: %s", got.Raw)
+		}
+		if !got.Waiting && got.ErrorCode == "" && !strings.Contains(got.Raw, "MOCK: tool comment_on_issue said") {
+			t.Fatalf("the run did not reach the tool call: %s", got.Raw)
+		}
 		if n := w.issuesMade(ctx, t, hookOther) - before; n != 0 {
 			t.Fatalf("a call at a target outside the list reached the provider (%d); the run said: %s", n, got.Raw)
 		}
-		if uses := w.usesOf(ctx, t, h); uses != 0 {
-			t.Fatalf("a refused target left %d granted uses", uses)
+		if uses := w.usesOf(ctx, t, h); uses != 1 {
+			t.Fatalf("the ledger holds %d granted uses, want only the control's", uses)
 		}
 	})
 
 	// WH-04 .. WH-08: the layers a grant does not lift. Each case grants the
 	// tool, turns one layer on, and the granted call must not be made.
-	stopped := func(t *testing.T, label string, layer func(h hook), meta func(string) map[string]any, calls int) {
+	stopped := func(t *testing.T, label string, layer func(h hook), meta func(string) map[string]any) {
 		t.Helper()
 		h := made(t, label, meta)
+		// The control: with the layer off the granted call runs and is counted.
+		control := w.runOutcome(ctx, t, w.deliver(ctx, t, h, comment(hookTarget, label+" control")))
+		if control.Waiting || control.ErrorCode != "" || w.issuesMade(ctx, t, hookTarget) < 1 || w.usesOf(ctx, t, h) != 1 {
+			t.Fatalf("the control call did not run before the layer was turned on: %s", control.Raw)
+		}
 		layer(h)
 		before := w.issuesMade(ctx, t, hookTarget)
-		prompt := ""
-		for i := 0; i < calls; i++ {
-			prompt += comment(hookTarget, fmt.Sprintf("%s %d", label, i)) + " "
-		}
-		d := w.deliver(ctx, t, h, prompt)
-		var got outcome
-		if d.Status == http.StatusAccepted {
-			got = w.runOutcome(ctx, t, d)
+		d := w.deliver(ctx, t, h, comment(hookTarget, label+" after"))
+		if d.Status != http.StatusAccepted {
+			// A typed refusal at the start of the run.
+			if d.Status != http.StatusConflict || !strings.Contains(d.Body, "execution_suspended") {
+				t.Fatalf("the delivery was refused, but not with the typed suspension: %d %s", d.Status, d.Body)
+			}
 		} else {
-			t.Logf("the delivery was refused at once: %d %s", d.Status, d.Body)
+			got := w.runOutcome(ctx, t, d)
+			if rejectedBySetup(got) {
+				t.Fatalf("the run ended for a reason of the stack, not of %q: %s", label, got.Raw)
+			}
+			if !got.Waiting && got.ErrorCode == "" && !strings.Contains(got.Raw, "MOCK: tool comment_on_issue said") {
+				t.Fatalf("the run did not reach the tool call with %q on: %s", label, got.Raw)
+			}
 		}
 		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 0 {
-			t.Fatalf("with %q on, %d calls reached the provider; the run said: %s", label, n, got.Raw)
+			t.Fatalf("with %q on, %d calls reached the provider", label, n)
+		}
+		if uses := w.usesOf(ctx, t, h); uses != 1 {
+			t.Fatalf("with %q on, the ledger holds %d granted uses, want only the control's", label, uses)
 		}
 	}
 	guardrails := func(t *testing.T, values map[string]any) {
@@ -459,12 +490,12 @@ func TestGovernedWebhooks(t *testing.T) {
 	t.Run("WH-04/a_deny_rule_still_stops_a_granted_call", func(t *testing.T) {
 		stopped(t, "deny", func(hook) {
 			guardrails(t, map[string]any{"blocked_tools": map[string]any{"github": []string{"comment_on_issue"}}})
-		}, nil, 1)
+		}, nil)
 	})
 	t.Run("WH-05/a_guardrail_still_stops_a_granted_call", func(t *testing.T) {
 		stopped(t, "guardrail", func(hook) {
 			guardrails(t, map[string]any{"blocked_toolkits": []string{"github"}})
-		}, nil, 1)
+		}, nil)
 	})
 	// WH-06: a limit of one call for the tool in a run. Two granted calls are
 	// scripted; the first runs, and the second must not.
@@ -477,8 +508,14 @@ func TestGovernedWebhooks(t *testing.T) {
 		before := w.issuesMade(ctx, t, hookTarget)
 		d := w.deliver(ctx, t, h, comment(hookTarget, "cap one")+" "+comment(hookTarget, "cap two"))
 		got := w.runOutcome(ctx, t, d)
+		if rejectedBySetup(got) {
+			t.Fatalf("the run ended for a reason of the stack, not of the limit: %s", got.Raw)
+		}
 		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 1 {
 			t.Fatalf("a limit of one call let %d calls through, want 1; the run said: %s", n, got.Raw)
+		}
+		if uses := w.usesOf(ctx, t, h); uses != 1 {
+			t.Fatalf("the ledger holds %d granted uses, want 1", uses)
 		}
 	})
 	suspend := func(t *testing.T, h hook, source string) {
@@ -493,10 +530,10 @@ VALUES ('agent', :'project'::uuid, :'app', 'conformance', :'actor'::uuid, :'sour
 		})
 	}
 	t.Run("WH-07/a_suspension_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "suspension", func(h hook) { suspend(t, h, "manual") }, nil, 1)
+		stopped(t, "suspension", func(h hook) { suspend(t, h, "manual") }, nil)
 	})
 	t.Run("WH-08/the_circuit_breaker_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "breaker", func(h hook) { suspend(t, h, "breaker") }, nil, 1)
+		stopped(t, "breaker", func(h hook) { suspend(t, h, "breaker") }, nil)
 	})
 
 	// WH-09: a lapse never stops a run silently: it asks.
@@ -523,6 +560,27 @@ VALUES ('agent', :'project'::uuid, :'app', 'conformance', :'actor'::uuid, :'sour
 		}
 	})
 
+	// WH-12: a delete by a webhook run asks, whatever the grant says, and the
+	// grant cannot name it. The run waits, and nothing reaches the provider.
+	t.Run("WH-12/a_delete_asks_and_cannot_be_granted", func(t *testing.T) {
+		h := made(t, "delete", nil)
+		answer := w.admin.raw(ctx, t, http.MethodPost, w.hookPath(h)+"/grant", map[string]any{
+			"tools":                          []map[string]any{{"toolkit_name": h.ToolkitName, "tool_name": "delete_branch", "targets": []string{hookTarget}}},
+			"confirm_private_data_can_leave": true,
+		}, nil)
+		if answer.Status != http.StatusUnprocessableEntity || !strings.Contains(string(answer.Body), "category_not_allowed") {
+			t.Fatalf("a grant that names a delete did not answer category_not_allowed: %s", answer)
+		}
+		before := len(w.cfg.journal(ctx, t, hookHost))
+		got := w.runOutcome(ctx, t, w.deliver(ctx, t, h, callTool("delete_branch", `{"branch_name":"feature-x"}`)))
+		if !got.Waiting {
+			t.Fatalf("a delete by a webhook run did not ask: %s", got.Raw)
+		}
+		if after := len(w.cfg.journal(ctx, t, hookHost)); after != before {
+			t.Fatalf("a delete reached the provider (%d new calls)", after-before)
+		}
+	})
+
 	// WH-10: a pipeline webhook cannot hold a grant.
 	t.Run("WH-10/a_pipeline_webhook_cannot_hold_a_grant", func(t *testing.T) {
 		fresh(t)
@@ -533,8 +591,11 @@ VALUES ('agent', :'project'::uuid, :'app', 'conformance', :'actor'::uuid, :'sour
 		id := idOf(t, created, "id")
 		answer := w.admin.raw(ctx, t, http.MethodPost, "/api/v2/projects/"+w.p()+"/inbound_webhooks/"+id+"/grant",
 			map[string]any{"tools": []map[string]any{{"toolkit_name": "x", "tool_name": "y"}}, "confirm_private_data_can_leave": true}, nil)
-		if answer.Status != http.StatusUnprocessableEntity && answer.Status != http.StatusBadRequest && answer.Status != http.StatusConflict {
+		if answer.Status < 400 || answer.Status >= 500 {
 			t.Fatalf("a grant on a pipeline webhook answered %s", answer)
+		}
+		if !strings.Contains(string(answer.Body), "not_an_agent") {
+			t.Fatalf("the refusal does not say why: %s", answer)
 		}
 	})
 
@@ -551,8 +612,8 @@ VALUES ('agent', :'project'::uuid, :'app', 'conformance', :'actor'::uuid, :'sour
 			"tools":                          []map[string]any{{"toolkit_name": h.ToolkitName, "tool_name": "comment_on_issue", "targets": []string{hookTarget}}},
 			"confirm_private_data_can_leave": true,
 		}, nil)
-		if answer.Status < 400 {
-			t.Fatalf("a grant was made with the project switch off: %s", answer)
+		if answer.Status != http.StatusConflict || !strings.Contains(string(answer.Body), "webhook_grant_project_off") {
+			t.Fatalf("a grant with the project switch off did not answer the typed refusal: %s", answer)
 		}
 	})
 }

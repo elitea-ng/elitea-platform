@@ -13,6 +13,8 @@ This choice is for webhooks only. A pipeline webhook always asks. A schedule doe
 
 ## Before an owner can make a grant
 
+A grant has an effect only once an administrator has saved **Agent rules › Approval Policy**: until then no tool asks because of its category, so there is nothing for a grant to lift.
+
 Two switches must allow it:
 
 - The platform setting **Webhook Grants**, in the approvals section of the agent policies, is `allowed`. An administrator can set it to `forbidden`, which refuses every grant and ends the ones that exist. It is `allowed` on a new installation.
@@ -33,7 +35,7 @@ The webhook itself must be active, belong to an agent, check a signature on each
 8. Select **Allow without asking**, copy the new secret from the window that follows, and update the sender. The secret is not shown again.
 </Steps>
 
-A grant lifts only the approval of the approval policy, never a guardrail. A tool that an administrator marked as sensitive cannot be named, and a tool that asks only after the agent has read content from outside cannot be named. Only a tool that writes or sends can be named. A delete, a payment and a code run always ask. An agent at the critical tier, an agent that calls another agent, and a version with two toolkits of one name cannot have a grant. At most 16 tools can be named in one grant.
+A grant lifts only the approval of the approval policy, never a guardrail. A tool that an administrator marked as sensitive cannot be named, and a tool that asks only after the agent has read content from outside cannot be named. Only a tool that writes or sends can be named. A delete, a payment and a code run ask whenever the approval policy applies, and a grant cannot name them. An agent at the critical tier, an agent that calls another agent, and a version with two toolkits of one name cannot have a grant. At most 16 tools can be named in one grant.
 
 ## What happens next
 
