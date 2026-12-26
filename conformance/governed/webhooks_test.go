@@ -270,9 +270,11 @@ func TestGovernedWebhooks(t *testing.T) {
 	if answer := w.projectSwitch(ctx, t, true); answer.Status != http.StatusOK {
 		t.Fatalf("the project switch: %s", answer)
 	}
-	// Whatever a case leaves behind, the stack goes back to a fresh install.
+	// Whatever a case leaves behind, the platform setting goes back to its
+	// default (allowed) and the project switch to off, as on a fresh install.
 	t.Cleanup(func() {
-		w.allowGrants(context.Background(), t, "forbidden")
+		w.allowGrants(context.Background(), t, "allowed")
+		w.projectSwitch(context.Background(), t, false)
 	})
 
 	create := func(args string) string { return callTool("create_issue", args) }

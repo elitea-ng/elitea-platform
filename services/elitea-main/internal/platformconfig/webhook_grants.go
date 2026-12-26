@@ -15,10 +15,11 @@ import (
 // grant a person gives when they start a run; turning one off must not turn
 // the other off. A webhook grant can exist only when this switch says
 // `allowed` AND the project's own switch is on (the tenant table
-// inbound_webhook_project_settings). The default is `forbidden`: a fresh
-// installation refuses every webhook grant until an administrator allows it.
+// inbound_webhook_project_settings). The platform default is `allowed`; the
+// project switch is off until a project turns it on, so a fresh installation
+// makes no grant until a project does. An administrator can set `forbidden`.
 const (
-	// KeyApprovalsWebhookGrants is `allowed` or `forbidden`. Default forbidden.
+	// KeyApprovalsWebhookGrants is `allowed` or `forbidden`. Default allowed (the project switch is off).
 	KeyApprovalsWebhookGrants = "webhook_grants"
 	// KeyWebhookGrantMaxRunsPerHour is the most runs one grant lets start in
 	// an hour. Default 20. An owner may name a lower number.
@@ -75,8 +76,10 @@ type WebhookGrantSettings struct {
 	MaxDays     int
 }
 
-// DefaultWebhookGrantSettings is a deployment that never saved the keys. It
-// forbids every grant.
+// DefaultWebhookGrantSettings is what a store with no reader of the settings
+// uses. It forbids every grant, so that a missing reader is never a yes. A
+// deployment that never saved the keys is read by WebhookGrantSettingsFromValues,
+// which allows them.
 func DefaultWebhookGrantSettings() WebhookGrantSettings {
 	return WebhookGrantSettings{
 		Allowed:         false,
@@ -88,13 +91,17 @@ func DefaultWebhookGrantSettings() WebhookGrantSettings {
 	}
 }
 
-// WebhookGrantSettingsFromValues is the overlay of SectionApprovals. Any value
-// but the text `allowed` keeps the grants forbidden. A value of the wrong type
+// WebhookGrantSettingsFromValues is the overlay of SectionApprovals. A key that
+// was never saved means `allowed`; any saved value but the text `allowed`
+// forbids the grants. A value of the wrong type
 // keeps the default, a value out of range is clamped, and a default above its
 // maximum is lowered to it.
 func WebhookGrantSettingsFromValues(values Values) WebhookGrantSettings {
 	settings := DefaultWebhookGrantSettings()
-	settings.Allowed = values.String(KeyApprovalsWebhookGrants, WebhookGrantsForbidden) == WebhookGrantsAllowed
+	settings.Allowed = true
+	if _, saved := values[KeyApprovalsWebhookGrants]; saved {
+		settings.Allowed = values.String(KeyApprovalsWebhookGrants, WebhookGrantsForbidden) == WebhookGrantsAllowed
+	}
 	settings.MaxRunsPerHour = int(wholeInRange(values, KeyWebhookGrantMaxRunsPerHour,
 		DefaultWebhookGrantRunsPerHour, 1, MaxWebhookGrantRunsPerHourBound))
 	settings.MaxUsesPerDay = int(wholeInRange(values, KeyWebhookGrantMaxUsesPerDay,
@@ -121,6 +128,10 @@ func (s WebhookGrantSettings) SpendPerDay(perRunUSD float64) float64 {
 // LoadWebhookGrantSettings reads the webhook grant settings. A database
 // without the table never saved them and answers the defaults: forbidden.
 func LoadWebhookGrantSettings(ctx context.Context, pool *pgxpool.Pool) (WebhookGrantSettings, error) {
+	if pool == nil {
+		// No database is no answer, and no answer is never a yes.
+		return DefaultWebhookGrantSettings(), nil
+	}
 	values, err := Load(ctx, pool, SectionApprovals)
 	if UndefinedTable(err) {
 		return DefaultWebhookGrantSettings(), nil

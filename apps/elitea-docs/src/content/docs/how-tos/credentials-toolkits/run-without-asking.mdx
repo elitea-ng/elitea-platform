@@ -15,7 +15,7 @@ This choice is for webhooks only. A pipeline webhook always asks. A schedule doe
 
 Two switches must allow it:
 
-- A platform administrator sets **Webhook Grants** to `allowed` in the approvals section of the agent policies. It is `forbidden` on a new installation.
+- The platform setting **Webhook Grants**, in the approvals section of the agent policies, is `allowed`. An administrator can set it to `forbidden`, which refuses every grant and ends the ones that exist. It is `allowed` on a new installation.
 - A project administrator turns it on for the project, on the Inbound webhooks page.
 
 The webhook itself must be active, belong to an agent, check a signature on each call, and run a released version. A version that is the draft cannot have a grant. If any of this is not so, the dialog says which and offers nothing to tick.

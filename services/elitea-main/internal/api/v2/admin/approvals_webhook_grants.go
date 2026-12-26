@@ -71,11 +71,11 @@ func webhookGrantFields(section string) []map[string]any {
 			"type":  "string",
 			"title": "Webhook Grants",
 			"description": "Whether the owner of an inbound webhook may let named tools run without asking. " +
-				"forbidden (the default) refuses every grant and ends the ones that exist. allowed lets a project " +
-				"turn grants on for itself. This is not the switch for the grants a person gives when they " +
+				"forbidden refuses every grant and ends the ones that exist. allowed (the default) lets a project " +
+				"turn grants on for itself; a project's own switch is off until it does. This is not the switch for the grants a person gives when they " +
 				"start a run.",
 			"section": section,
-			"default": platformconfig.WebhookGrantsForbidden,
+			"default": platformconfig.WebhookGrantsAllowed,
 			"enum":    []string{platformconfig.WebhookGrantsForbidden, platformconfig.WebhookGrantsAllowed},
 		},
 		whole(platformconfig.KeyWebhookGrantMaxRunsPerHour, "Webhook Grants: Runs Started per Hour",

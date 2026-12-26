@@ -1,10 +1,10 @@
 # Webhooks that run tools without asking (#4559 #4560 #4587 #4588 #4589 #4591, ADR-0069)
 
-**What changed.** The owner of an agent webhook can make a grant that lets named tools run without asking. The platform has a new setting, **Webhook Grants** (`approvals.webhook_grants`), in the approvals section of the agent policies. It is `forbidden` by default, and each project has a switch that is off by default. Nothing changes until an administrator sets it to `allowed` and a project turns it on.
+**What changed.** The owner of an agent webhook can make a grant that lets named tools run without asking. The platform has a new setting, **Webhook Grants** (`approvals.webhook_grants`), in the approvals section of the agent policies. It is `allowed` by default, and each project has a switch that is off by default. Nothing changes until a project turns it on.
 
 | Setting | Default | Range |
 | --- | --- | --- |
-| `approvals.webhook_grants` | forbidden | `allowed` or `forbidden` |
+| `approvals.webhook_grants` | allowed | `allowed` or `forbidden` |
 | `approvals.webhook_grant_max_runs_per_hour` | 20 | 1 to 1000 |
 | `approvals.webhook_grant_max_uses_per_day` | 100 | 1 to 10000 |
 | `approvals.webhook_grant_spend_multiplier` | 10 | 1 to 1000 |
