@@ -29,6 +29,12 @@ function failureText(code: string | undefined): string {
       'The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended).',
     );
   }
+  if (code === 'too_many_waiting') {
+    return t(
+      'pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting',
+      'The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting).',
+    );
+  }
   if (code) {
     return t('pages.pipelines.editPipeline.triggers.lastRun.failedCode', 'The last run failed ({{code}}).', { code });
   }

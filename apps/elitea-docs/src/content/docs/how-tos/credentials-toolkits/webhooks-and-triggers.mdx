@@ -56,6 +56,7 @@ Under **Next run**, the schedule card says what its last fire did. "The last run
 | The last run finished. | The run ended with an answer. |
 | The last run was stopped. | A person stopped the run. |
 | The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended). | The run reached a sensitive step or a review node, and the approval action is `fail`. Nothing after that step ran. |
+| The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting). | The webhook already has as many waiting runs as its limit, so this run ended as failed without waiting. Answer or cancel the waiting runs. |
 | The last run failed (code). | The run ended with an error; the code names it. |
 
 **Open the run** opens the run's chat, "Schedule: *pipeline name*" or the trigger's, where the full reason is. Through the API the same outcome is `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the schedule and the trigger (client contract 1.114).
@@ -209,7 +210,7 @@ A webhook, for an agent or for a pipeline, has four limits. A call over a limit 
 | Runs in flight, per webhook | 4 | `429` with `Retry-After` |
 | Runs started in 10 minutes, per webhook | 30 | `429` with `Retry-After` |
 | Runs in flight, per project (all its webhooks) | 10 | `429` with `Retry-After` |
-| Runs that wait for an approval, per webhook | 10 | The next run that would wait ends as failed, with a message that says why |
+| Runs that wait for an approval, per webhook | 10 | The next run that would wait ends as failed, with the reason `too_many_waiting` and a message that says why |
 
 A run that waits for an approval is not a run in flight: it counts against the fourth limit only. The sender gets `Retry-After` of 60 seconds with each `429`, and a `429` is a normal answer that a sender can retry, so it is not an error of the webhook.
 

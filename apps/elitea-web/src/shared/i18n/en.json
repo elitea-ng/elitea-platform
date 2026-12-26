@@ -8889,6 +8889,7 @@
   "pages.pipelines.editPipeline.triggers.lastRun.failed": "The last run failed.",
   "pages.pipelines.editPipeline.triggers.lastRun.failedApproval": "The last run stopped: a step needs an approval, and no person was there to give it (approval_required_unattended).",
   "pages.pipelines.editPipeline.triggers.lastRun.failedCode": "The last run failed ({{code}}).",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "The last run was stopped: too many runs of this trigger already wait for an approval (too_many_waiting).",
   "pages.pipelines.editPipeline.triggers.lastRun.openRun": "Open the run",
   "pages.pipelines.editPipeline.triggers.lastRun.running": "The last run is running.",
   "pages.pipelines.editPipeline.triggers.lastRun.stopped": "The last run was stopped.",
