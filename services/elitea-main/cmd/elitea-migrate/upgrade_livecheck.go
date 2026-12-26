@@ -15,6 +15,7 @@ import (
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -168,8 +169,8 @@ func settingsRefusals(facts selfCheckFacts, get func(string) string) []string {
 	if (facts.nativeClients || get("NATIVE_CLIENTS_PATH") != "") && get("DEPLOYMENT_URL") == "" {
 		out = append(out, "a native client is registered and DEPLOYMENT_URL is not set: the new server refuses to start without the public origin")
 	}
-	if (facts.signIn || get("OIDC_ISSUER_URL") != "") && get("APPLICATION_SECRET_KEY") == "" && get("ELITEA_KEYS_FILE") == "" {
-		out = append(out, "single sign-on is configured and neither APPLICATION_SECRET_KEY nor ELITEA_KEYS_FILE is set: the new server refuses to start without the session key")
+	if (facts.signIn || get("OIDC_ISSUER_URL") != "") && !keys.ApplicationSecretConfigured(get) && get(keys.FileEnv) == "" {
+		out = append(out, "single sign-on is configured and neither "+keys.ApplicationSecretEnv+" nor "+keys.FileEnv+" is set: the new server refuses to start without the session key")
 	}
 	out = append(out, vaultKeySettings(get)...)
 	if get("ELITEA_AI_PROJECT_ID") != "" && get("ELITEA_CONFIGURATIONS_ENABLED") != "true" {
