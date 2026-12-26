@@ -44,7 +44,7 @@ Read these two first:
     - Receivers of outgoing webhooks: `project_id` is a GUID.
     - Owners of MCP clients: the address has a GUID, and they sign in again.
     - Owners of scripts and the SDK: ids are strings, a number gives `403` or `404`.
-    - People with desktop, mobile, command line and Pi clients: update to version 2.0.0 or later.
+    - People with the desktop and mobile apps: update to version 2.0.0 or later. People with the command line or the Pi extension: update to 2.0.2 or later.
     - Owners of the identity provider: restart provisioning after the upgrade.
     - Everyone: old links with a number open "Page not found", and everyone signs in again.
 13. **Check tokens and automation.** Personal tokens in an old format are refused. A call to a dangerous administration action needs a reason. A critical administration action needs a browser session. See "If you come from 7.x" below.
@@ -67,7 +67,7 @@ Read these two first:
 4. **Create the webhooks** for the senders of old triggers and give them their new address and secret. See "Two things to plan".
 5. Restart provisioning (SCIM) in the identity provider so that it finds people and groups under their GUID.
 6. Read **Access > Posture**. `no_emergency_path`, `legacy_format_tokens` and the count of `inherit` tokens must pass.
-7. Register the native clients you use: `pi-extension` and `elitea-cli`. Use the client versions 2.0.0 or later.
+7. Register the native clients you use: `pi-extension` and `elitea-cli`. Both clients must be version 2.0.2 or later.
 8. Change the SIEM rules, dashboards and scripts from numbers to GUIDs. Use the mapping `elitea_audit.guid_number_map` (owner role) or `elitea-migrate upgrade mapping-export` to find the GUID of an old number.
 9. Replace project numbers by GUIDs in `ELITEA_ENTRA_AGENT_ID_SPONSOR_GROUPS` and in the file named by `ELITEA_ENTRA_AGENT_ID_CONFIG_FILE`. The log of elitea-main names them.
 10. Project roles that keep their own list of permissions need `models.applications.webhooks.manage`, the four icon permissions of skills (`models.applications.skills.upload_icon.get`, `.post`, `.update`, `.delete`) and the four permissions of monitoring. See the upgrade notes of those changes.
