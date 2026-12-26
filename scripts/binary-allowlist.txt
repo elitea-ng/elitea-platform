@@ -41,6 +41,8 @@ apps/elitea-web/src/entries/maintenance/assets/chat-welcome.png
 # adversarial ones (e2e/mutant.png, e2e/snapshots/evil.png, src/assets/sneaky.png,
 # dist/bundle.png) — only the baseline matched.
 apps/elitea-web/e2e/snapshots/visual/*-snapshots/*.png
+# The same for the desktop shell (playwright.desktop.config.ts), under the same size cap.
+apps/elitea-web/e2e/snapshots/desktop/*-snapshots/*.png
 
 # Entity list-page empty-state illustrations (three pairs, one per family).
 #

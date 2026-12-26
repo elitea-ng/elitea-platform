@@ -117,8 +117,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     document.head.append(wallpaper);
     document.documentElement.dataset['harnessWallpaper'] = '';
   }
-  // Settings › Trusted folders (`&at=/settings/trusted-folders`): two folders, `__harness.trust.revoked` lists each Revoke.
-  const trust = harnessTrustIpc();
+  // Settings › Trusted folders (`&at=/settings/trusted-folders`): two folders (`&trustEmpty`: none), `__harness.trust.revoked` lists each Revoke.
+  const trust = harnessTrustIpc(params.has('trustEmpty'));
   // Thread settings and Settings › Additional folders; `__harness.additionalFolders.calls` lists each command.
   const additionalFolders = harnessAdditionalFoldersIpc();
   const appIpc = createFakeAppIpc(
