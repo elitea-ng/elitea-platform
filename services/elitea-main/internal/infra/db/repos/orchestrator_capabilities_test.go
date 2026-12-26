@@ -92,6 +92,7 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 			}
 			f.usedSpawns++
 			*dest[0].(*int32) = f.usedSpawns
+			*dest[1].(*int64) = int64(f.usedSpawns) + 1
 			return nil
 		case strings.Contains(sql, "FROM elitea_runtime.execution_root_budgets"):
 			if f.budgetMissing {
@@ -141,6 +142,15 @@ func (f *fakeOrchTx) Query(_ context.Context, sql string, _ ...any) (sqlRows, er
 				*dest[6].(*string) = row[6].(string)
 				*dest[7].(*string) = row[7].(string)
 				*dest[8].(*bool) = row[8].(bool)
+				if len(row) > 9 && row[9] != nil {
+					*dest[9].(**objectids.UserID) = row[9].(*objectids.UserID)
+				}
+				if len(row) > 10 && row[10] != nil {
+					*dest[10].(**objectids.UserID) = row[10].(*objectids.UserID)
+				}
+				if len(row) > 11 && row[11] != nil {
+					*dest[11].(*bool) = row[11].(bool)
+				}
 				return nil
 			})
 		}
@@ -259,10 +269,14 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 			budgetSpawns:   5,
 			budgetDepth:    3,
 			detailsJSON:    `{"tools":[]}`,
-			grants: [][]any{{
-				objectids.V4FromTestNumber[objectids.ObjectID](77), na(1), na(15), "sub_agent", nv(25),
-				json.RawMessage(`{"toolkits":{}}`), strings.Repeat("a", 64), "approved", true,
-			}},
+			grants: [][]any{func() []any {
+				proposer := objectids.UserIDFromTestNumber(11)
+				approver := objectids.UserIDFromTestNumber(12)
+				return []any{
+					objectids.V4FromTestNumber[objectids.ObjectID](77), na(1), na(15), "sub_agent", nv(25),
+					json.RawMessage(`{"toolkits":{}}`), strings.Repeat("a", 64), "approved", true, &proposer, &approver,
+				}
+			}()},
 		}},
 		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil

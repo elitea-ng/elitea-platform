@@ -404,6 +404,7 @@ func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitte
 	if boundThread != admitted.SavedChildThread {
 		return httpPolicyDenied(nil)
 	}
+	chain := []scope.Wire{leaf}
 	seen := map[string]bool{leaf.ScopeID: true}
 	current := leaf
 	for depth := 0; current.Parent != nil; depth++ {
@@ -421,7 +422,14 @@ func lockActiveSavedChildScopeChain(ctx context.Context, tx sqlExecutor, admitte
 		if _, err := parent.Member(current.Family.ParentThreadID); err != nil {
 			return httpPolicyDenied(nil)
 		}
+		chain = append(chain, parent)
 		current = parent
+	}
+	if err := verifyDelegatedLaunchChainTx(ctx, tx, chain); err != nil {
+		if errors.Is(err, scope.ErrDenied) {
+			return httpPolicyDenied(nil)
+		}
+		return app.ErrUnavailable
 	}
 	return nil
 }
