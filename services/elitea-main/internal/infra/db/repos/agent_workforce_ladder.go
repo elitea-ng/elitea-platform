@@ -595,7 +595,6 @@ type retireSnapshot struct {
 	Rosters       []snapshotRoster     `json:"rosters"`
 	Leads         []snapshotLead       `json:"leads"`
 	Schedules     []objectids.ObjectID `json:"schedules"`
-	Triggers      []objectids.ObjectID `json:"triggers"`
 	Teams         []snapshotTeam       `json:"teams"`
 	// Heartbeat: retirement disabled the agent's heartbeat row (#1618).
 	Heartbeat bool `json:"heartbeat,omitempty"`
@@ -765,19 +764,6 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 		}); err != nil {
 			return nil, fmt.Errorf("agent workforce: turn the schedules off: %w", err)
 		}
-		if err := collect(ctx, tx, fmt.Sprintf(`
-	UPDATE %s.pipeline_triggers SET revoked_at = now(), revoked_by = $2
-	WHERE application_id = $1 AND revoked_at IS NULL RETURNING id`, schema), []any{agent.ApplicationID, nullableID(actorID)},
-			func(rows pgx.Rows) error {
-				var id objectids.ObjectID
-				if err := rows.Scan(&id); err != nil {
-					return err
-				}
-				snap.Triggers = append(snap.Triggers, id)
-				return nil
-			}); err != nil {
-			return nil, fmt.Errorf("agent workforce: revoke the triggers: %w", err)
-		}
 	}
 
 	if snap.Heartbeat, err = stopHeartbeat(ctx, tx, schema, agent.ApplicationID); err != nil {
@@ -814,7 +800,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`,
 	return map[string]any{
 		"unpublished_versions": len(snap.PublishedVersions), "withdrawn_releases": len(snap.WithdrawnReleases),
 		"rosters_left": len(snap.Rosters), "leads_removed": len(snap.Leads), "teams_left": len(snap.Teams),
-		"schedules_off": len(snap.Schedules), "triggers_revoked": len(snap.Triggers),
+		"schedules_off":     len(snap.Schedules),
 		"heartbeat_stopped": snap.Heartbeat, "cancelled_runs": cancelled, "reinstate_until": reinstateUntil, "retired_at": now,
 	}, nil
 }
@@ -1098,13 +1084,6 @@ UPDATE %s.pipeline_schedules SET active = true, updated_at = now() WHERE id = AN
 			return nil, fmt.Errorf("agent workforce: turn the schedules back on: %w", err)
 		}
 	}
-	if len(snap.Triggers) > 0 {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-UPDATE %s.pipeline_triggers SET revoked_at = NULL, revoked_by = NULL WHERE id = ANY($1::uuid[]) AND application_id = $2`, schema),
-			snap.Triggers, agent.ApplicationID); err != nil {
-			return nil, fmt.Errorf("agent workforce: restore the triggers: %w", err)
-		}
-	}
 	if snap.Heartbeat {
 		// The next wake is now, not the stale next_wake_at of before the
 		// retirement; a pause from back then is over.
@@ -1303,11 +1282,27 @@ SELECT
 		return WorkforceImpact{}, err
 	}
 	if pipelines {
-		if err := q.QueryRow(ctx, fmt.Sprintf(`
-SELECT (SELECT count(*) FROM %[1]s.pipeline_schedules WHERE application_id = $1 AND active),
-       (SELECT count(*) FROM %[1]s.pipeline_triggers WHERE application_id = $1 AND revoked_at IS NULL)`, schema),
-			applicationID).Scan(&impact.Schedules, &impact.Triggers); err != nil {
+		if err := q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT count(*) FROM %s.pipeline_schedules WHERE application_id = $1 AND active`, schema),
+			applicationID).Scan(&impact.Schedules); err != nil {
 			return WorkforceImpact{}, fmt.Errorf("agent workforce: read the schedules: %w", err)
+		}
+	}
+	// `triggers` counts the webhooks of the agent that are not revoked. A
+	// retirement does NOT end them: a webhook keeps its address and its secret,
+	// and its deliveries are answered by the state of the agent, not by this
+	// count. The figure says how many senders are still wired to the agent, so a
+	// person can tell them. The rows of the old per-version trigger are
+	// evidence and are never counted.
+	hooks, err := relationExists(ctx, q, schema+".inbound_webhooks")
+	if err != nil {
+		return WorkforceImpact{}, err
+	}
+	if hooks {
+		if err := q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT count(*) FROM %s.inbound_webhooks WHERE application_id = $1 AND state <> 'revoked'`, schema),
+			applicationID).Scan(&impact.Triggers); err != nil {
+			return WorkforceImpact{}, fmt.Errorf("agent workforce: read the webhooks: %w", err)
 		}
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`

@@ -46,6 +46,7 @@ describe('buildSettingsSections — PROJECT', () => {
       'project-params',
       'secrets',
       'webhooks',
+      'inbound-webhooks',
       'agent-workforce',
       'security',
       'monitoring',

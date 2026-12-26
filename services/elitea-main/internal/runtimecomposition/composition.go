@@ -21,6 +21,7 @@ import (
 
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	indexingapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -47,6 +48,7 @@ import (
 	workeregressapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeregress"
 	workeroutputcontractapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workeroutputcontract"
 	workerruncapsapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
+	workerrunoriginapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerrunorigin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -910,6 +912,18 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, err
 		}
 		agentProducer.WithContentControls(contentControls)
+		// The origin of a webhook run (ADR-0069 decision 14.3): from the
+		// stored execution, so the worker raises the untrusted-read flag
+		// before the first call. Absent for every other run.
+		runOriginReader, err := repos.NewRunOriginReader(dependencies.AdmissionPool)
+		if err != nil {
+			return nil, err
+		}
+		runOrigin, err := workerrunoriginapp.NewResolver(runOriginReader)
+		if err != nil {
+			return nil, err
+		}
+		agentProducer.WithRunOrigin(runOrigin)
 		// The Code package allowlist (#2969). A governed run always carries
 		// allowlist mode; the pin reader is built only where governed pins
 		// can exist.
@@ -2825,6 +2839,29 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return nil, fmt.Errorf("construct hand floor tool: %w", floorErr)
 		}
 		contentServer = contentServer.WithRuntimeHandFloor(handFloor)
+	}
+	// The check of a granted call (ADR-0069 decision 14.2a, #4588): the same
+	// claim and pool. Absent wherever agent execution is not dispatched, so the
+	// route answers Unimplemented and a worker asks a person.
+	if agentFloors != nil {
+		// The check judges each call against the world as it is now: the marks,
+		// the rules, the access of the owner and the suspensions. Without a
+		// permission resolver the owner's access cannot be read, which is a
+		// "no" (the worker asks a person).
+		grantWorld, grantUseErr := repos.NewPostgresWebhookGrantWorld(dependencies.AdmissionPool,
+			func(ctx context.Context, projectID objectids.ProjectID, owner objectids.UserID) (bool, error) {
+				return pipelinetriggers.HoldsRunPermission(ctx, dependencies.PermissionResolver, projectID, owner)
+			})
+		if grantUseErr != nil {
+			return nil, fmt.Errorf("construct webhook grant world: %w", grantUseErr)
+		}
+		grantUse, grantUseErr := storage.NewRuntimeWebhookGrantService(contentRepository,
+			repos.NewWebhookGrantStore(dependencies.AdmissionPool,
+				platformconfig.WebhookGrantSettingsSource{Pool: dependencies.AdmissionPool}).WithWorld(grantWorld))
+		if grantUseErr != nil {
+			return nil, fmt.Errorf("construct webhook grant check: %w", grantUseErr)
+		}
+		contentServer = contentServer.WithRuntimeWebhookGrant(grantUse)
 	}
 	// propose_agent (#1615): the same claim and pool; the person's create
 	// permission is resolved at the call. Absent where hand_floor is.

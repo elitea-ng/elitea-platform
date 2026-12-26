@@ -211,7 +211,10 @@ UPDATE %s.inbound_webhooks
        previous_valid_until = now()
  WHERE id = $1::uuid
 RETURNING %s`, schema, webhookColumns), id.String(), actorID))
-		return err
+		if err != nil {
+			return err
+		}
+		return endDeliveryKeys(ctx, tx, schema, id.String(), nil)
 	})
 	if err != nil {
 		return webhookRow{}, err

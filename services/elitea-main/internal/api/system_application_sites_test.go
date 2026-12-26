@@ -44,8 +44,13 @@ var reviewedApplicationQuerySites = map[string]int{
 	// accept it. A webhook is made through resolveRunTarget, which is reviewed
 	// above, so it cannot name the scorer.
 	"internal/api/v2/pipelinetriggers/webhook_owner_view.go": 1,
-	"internal/api/v2/skillpublish/attach.go":                 2,
-	"internal/api/v2/supportassistant/store.go":              1,
+	// The names of the agents and pipelines a list of webhooks runs, and the
+	// names of the versions of the old triggers: each row is bound through
+	// resolveRunTarget, which is reviewed above, so none can be the scorer.
+	"internal/api/v2/pipelinetriggers/webhook_list_extras.go":   1,
+	"internal/api/v2/pipelinetriggers/webhook_project_views.go": 1,
+	"internal/api/v2/skillpublish/attach.go":                    2,
+	"internal/api/v2/supportassistant/store.go":                 1,
 	// The test seed inserts the agent a test names. It reads and updates no
 	// other row, so no system agent can reach it.
 	"internal/infra/db/dbtest/seed.go":                   1,

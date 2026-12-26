@@ -1133,7 +1133,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 754 -> 755 (issue 4130, 2026-12-25): analyzeMonitoredAgent, Analyze with AI on real traffic. The run dialog calls it.
 // 755 -> 757 (issue 4133, 2026-12-25): listGovernanceChoices and listCredentialGrantToolkits, the name pickers of the
 // identity, grant and mandate forms. The admin console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 757;
+// 757 -> 760 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
+// settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page, less the six operations
+// of the old per-version trigger.
+const GENERATED_OPERATION_COUNT = 760;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1512,8 +1515,12 @@ const GENERATED_OPERATION_COUNT = 757;
  * entities/inbound-webhook. Generated.
  *
  * 439 -> 440 (issue 4130, 2026-12-25): agentMonitoring.analyze. Generated.
+ *
+ * 440 -> 445 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw,
+ * withdraw all, settings read and write, candidates) and the waiting runs of the Inbound
+ * webhooks page, and the renewal of a grant, less the list of old triggers. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 440;
+const MANIFEST_ENTRY_COUNT = 445;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

@@ -2,6 +2,8 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { InboundWebhookConnectionsRefusal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { grantCodeText, grantRefusalText } from './grantText';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -56,18 +58,28 @@ function codedText(code: string): string | undefined {
       return t('entities.inboundWebhook.error.otherApplication', 'Choose a version of the same agent or pipeline.');
     case 'webhook_kind_differs':
       return t('entities.inboundWebhook.error.kindDiffers', 'That version is of another kind, so the webhook cannot run it.');
-    case 'webhook_legacy_create_refused':
-      return t('entities.inboundWebhook.error.legacyCreate', 'The old trigger route no longer makes webhooks. Reload the page and use Create webhook.');
     default:
       return undefined;
   }
+}
+
+function stringField(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The words for a refused grant: the reason, the tool it is about, and what changed when a choice no longer holds. */
+function refusedGrantText(raw: unknown): string {
+  const body = isRecord(raw) ? raw : {};
+  return grantRefusalText(stringField(body, 'reason'), stringField(body, 'tool'), stringField(body, 'lapse_reason'));
 }
 
 /** The sentence for a refused webhook call, in the person's language. */
 export function webhookErrorText(error: unknown): string {
   const failure = webhookFailureOf(error);
   if (failure === undefined) return t('entities.inboundWebhook.error.generic', 'That change could not be saved. Try again.');
-  const coded = failure.code === undefined ? undefined : codedText(failure.code);
+  if (failure.code === 'webhook_grant_refused') return refusedGrantText(failure.body);
+  const coded = failure.code === undefined ? undefined : (grantCodeText(failure.code) ?? codedText(failure.code));
   if (coded !== undefined) return coded;
   if (failure.status === 403) {
     return t('entities.inboundWebhook.error.forbidden', 'You do not have the permission to do this in this project.');
@@ -87,4 +99,14 @@ export function connectionReasonText(reason: string): string {
     default:
       return t('entities.inboundWebhook.connection.notResolved', 'It could not be found for the owner');
   }
+}
+
+/**
+ * Whether a write may have gone through although no answer came: the connection broke or ran out,
+ * or a gateway answered for a server that may have committed. A refusal the server wrote is never this.
+ */
+export function answerMayBeLost(error: unknown): boolean {
+  if (!(error instanceof EliteaApiError)) return false;
+  const failure = error.failure;
+  return failure.kind === 'network' || failure.kind === 'aborted' || (failure.kind === 'http' && failure.status >= 500);
 }

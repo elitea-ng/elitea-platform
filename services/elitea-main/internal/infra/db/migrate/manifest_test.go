@@ -2051,7 +2051,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 441: shared/0441_index_registry_target.sql, the target and the branch an
 	// index run read, kept on the registry row so a scheduled run reads them
 	// again (ADR-0044 amendment 2, issue 4593). No permission.
-	require.EqualValues(t, 441, Head(shared))
+	//
+	// 442: shared/0442_webhook_grant_ledger.sql, the ledger reason webhook_grant
+	// and the webhook and the target of the call on a ledger row (ADR-0069
+	// decision 14, issues 4560 and 4588). No permission.
+	require.EqualValues(t, 442, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2514,7 +2518,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// not_applicable result status, the digest of the instructions a monitoring
 	// run judged and the state of an analysis slot (issues 4135 and 4130). No
 	// permission.
-	require.EqualValues(t, 281, Head(tenant))
+	//
+	// 282: tenant/0282_inbound_webhook_grants.sql, the grant of "run without
+	// asking" of a webhook with its counters and project switch, and delivery
+	// keys that live as long as the secret (ADR-0069 decision 14, issues 4559 and
+	// 4560). No permission.
+	require.EqualValues(t, 282, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

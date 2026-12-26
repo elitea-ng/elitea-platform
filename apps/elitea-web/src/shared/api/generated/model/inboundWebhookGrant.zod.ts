@@ -41,14 +41,57 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { InboundWebhookGrantTool } from "./inboundWebhookGrantTool.zod";
 
-export const RunPipelineInboundTriggerParams = zod.object({
-  token: zod.string().optional(),
-});
+export const InboundWebhookGrant = zod
+  .object({
+    id: zod.uuid(),
+    version_id: zod.uuid(),
+    owner_id: zod.uuid(),
+    tools: zod.array(InboundWebhookGrantTool),
+    state: zod.enum(["active", "lapsed", "withdrawn"]),
+    lapse_reason: zod
+      .enum([
+        "owner_change",
+        "owner_lost_access",
+        "version_moved",
+        "tools_changed",
+        "webhook_suspended",
+        "webhook_revoked",
+        "secret_changed",
+        "auth_mode_changed",
+        "expired",
+        "platform_switch_off",
+        "project_switch_off",
+        "agent_suspended",
+        "mandate_ended",
+        "policy_changed",
+      ])
+      .optional(),
+    expires_at: zod.iso.datetime({ offset: true }),
+    max_runs_per_hour: zod.int(),
+    max_uses_per_day: zod.int(),
+    max_spend_per_day: zod.number().describe("US dollars; 0 is no limit."),
+    confirmations: zod
+      .object({
+        private_data_can_leave: zod.boolean().optional(),
+        any_target: zod
+          .boolean()
+          .optional()
+          .describe(
+            "Present when a tool has no list of allowed targets and the owner confirmed it may reach every target its credential reaches.",
+          ),
+        confirmed_by: zod.uuid().optional(),
+        confirmed_at: zod.iso.datetime({ offset: true }).optional(),
+      })
+      .describe("What the owner confirmed when the grant was made."),
+    created_at: zod.iso.datetime({ offset: true }),
+    renewed_at: zod.iso.datetime({ offset: true }).optional(),
+    ended_at: zod.iso.datetime({ offset: true }).optional(),
+  })
+  .describe(
+    "ADR-0069 decision 14. The grant of a webhook. `state` is `active`, `lapsed` (something it depends on changed; `lapse_reason` says what) or `withdrawn`.\n",
+  );
 
-export type RunPipelineInboundTriggerParams = zod.input<
-  typeof RunPipelineInboundTriggerParams
->;
-export type RunPipelineInboundTriggerParamsOutput = zod.output<
-  typeof RunPipelineInboundTriggerParams
->;
+export type InboundWebhookGrant = zod.input<typeof InboundWebhookGrant>;
+export type InboundWebhookGrantOutput = zod.output<typeof InboundWebhookGrant>;

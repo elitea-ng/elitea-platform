@@ -48,7 +48,7 @@ describe('computeHasInteractiveElements', () => {
   });
 });
 
-const NONE = { hasSchedule: false, hasWebhook: false, hasLegacyWebhook: false };
+const NONE = { hasSchedule: false, hasWebhook: false };
 
 describe('currentTriggerKind', () => {
   it('reads Chat Message as the absence of every facility', () => {
@@ -63,10 +63,6 @@ describe('currentTriggerKind', () => {
     expect(currentTriggerKind({ ...NONE, hasWebhook: true })).toBe(TRIGGER_TYPES.webhook);
   });
 
-  it('shows the webhook when only the old trigger is left, which ends at the switch', () => {
-    expect(currentTriggerKind({ ...NONE, hasLegacyWebhook: true })).toBe(TRIGGER_TYPES.webhook);
-  });
-
   /** Both CAN exist — the backend has two independent facilities — and the single-valued control shows the one that starts runs by itself. The other is still listed. */
   it('prefers the schedule when both exist', () => {
     expect(currentTriggerKind({ ...NONE, hasSchedule: true, hasWebhook: true })).toBe(TRIGGER_TYPES.schedule);
@@ -74,22 +70,16 @@ describe('currentTriggerKind', () => {
 });
 
 describe('buildTriggerList', () => {
-  const noWebhook = { webhookCount: 0, hasLegacyWebhook: false };
+  const noWebhook = { webhookCount: 0 };
 
   it('lists nothing when neither facility is configured', () => {
     expect(buildTriggerList({ hasSchedule: false, cron: undefined, ...noWebhook })).toEqual([]);
   });
 
   it('lists both kinds, schedule first, each with its own detail', () => {
-    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', webhookCount: 2, hasLegacyWebhook: false })).toEqual([
+    expect(buildTriggerList({ hasSchedule: true, cron: '0 9 * * 1', webhookCount: 2 })).toEqual([
       { kind: 'schedule', label: 'Schedule', detail: '0 9 * * 1' },
       { kind: 'webhook', label: 'Webhook', detail: '2 webhook(s)' },
-    ]);
-  });
-
-  it('says that the old trigger ends at the switch', () => {
-    expect(buildTriggerList({ hasSchedule: false, cron: undefined, webhookCount: 1, hasLegacyWebhook: true })).toEqual([
-      { kind: 'webhook', label: 'Webhook', detail: '1 webhook(s), old trigger, ends at the switch' },
     ]);
   });
 
@@ -160,17 +150,6 @@ describe('useAutoResetTriggerOnInteractive', () => {
     expect(onNotifyError).not.toHaveBeenCalled();
   });
 
-  it('removes the old trigger too', async () => {
-    const { rerender, removeAll, initialProps } = setup({ kinds: { ...NONE, hasLegacyWebhook: true } });
-
-    await act(async () => {
-      rerender({ ...initialProps, hasInteractiveElements: true });
-      await Promise.resolve();
-    });
-
-    expect(removeAll).toHaveBeenCalledOnce();
-  });
-
   /** A webhook belongs to its owner and is revoked by them; a graph that becomes interactive never revokes one. */
   it('leaves the webhooks of the version alone', async () => {
     const { rerender, removeAll, initialProps } = setup({ kinds: { ...NONE, hasWebhook: true } });
@@ -222,11 +201,9 @@ describe('useTriggerActions', () => {
   function makeTriggers(overrides: Partial<UsePipelineTriggersResult> = {}) {
     return {
       schedule: undefined,
-      webhook: undefined,
       isFetching: false,
       saveSchedule: vi.fn().mockResolvedValue(undefined),
       removeSchedule: vi.fn().mockResolvedValue(undefined),
-      removeWebhook: vi.fn().mockResolvedValue(undefined),
       ...overrides,
     } as unknown as UsePipelineTriggersResult;
   }
@@ -259,32 +236,29 @@ describe('useTriggerActions', () => {
       expect(triggers.saveSchedule).not.toHaveBeenCalled();
     });
 
-    /** The old route no longer makes a trigger (409 webhook_legacy_create_refused): choosing Webhook opens the window of the webhook routes and writes nothing itself. */
+    /** The old route no longer makes a trigger (the old route is gone): choosing Webhook opens the window of the webhook routes and writes nothing itself. */
     it('opens the Webhooks window and writes nothing for webhook', async () => {
       const { result, triggers, setIsUpdating, setIsWebhookModalOpen } = setup();
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.webhook);
       expect(setIsWebhookModalOpen).toHaveBeenCalledWith(true);
-      expect(triggers.removeWebhook).not.toHaveBeenCalled();
       expect(triggers.saveSchedule).not.toHaveBeenCalled();
       expect(setIsUpdating).not.toHaveBeenCalled();
     });
 
-    it('removes the schedule and the old trigger when Chat Message is chosen', async () => {
-      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: false, hasLegacyWebhook: true } });
+    it('removes the schedule when Chat Message is chosen', async () => {
+      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: false } });
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.chat_message);
       expect(triggers.removeSchedule).toHaveBeenCalledOnce();
-      expect(triggers.removeWebhook).toHaveBeenCalledOnce();
       expect(onNotifySuccess).toHaveBeenCalledWith('Trigger updated to Chat Message');
     });
 
     /** A webhook belongs to its owner: choosing Chat Message must not revoke one as a side effect. */
     it('revokes nothing and opens the Webhooks window when the version still has webhooks', async () => {
       const { result, triggers, setIsWebhookModalOpen, onNotifyError, onNotifySuccess } = setup({
-        kinds: { hasSchedule: true, hasWebhook: true, hasLegacyWebhook: true },
+        kinds: { hasSchedule: true, hasWebhook: true },
       });
       await result.current.handleTriggerTypeChange(TRIGGER_TYPES.chat_message);
       expect(triggers.removeSchedule).not.toHaveBeenCalled();
-      expect(triggers.removeWebhook).not.toHaveBeenCalled();
       expect(setIsWebhookModalOpen).toHaveBeenCalledWith(true);
       expect(onNotifyError).toHaveBeenCalledWith('This version still has webhooks. Revoke them in the Webhooks window first.');
       expect(onNotifySuccess).not.toHaveBeenCalled();
@@ -320,10 +294,9 @@ describe('useTriggerActions', () => {
 
   describe('handleDeleteSchedule', () => {
     it('deletes the schedule alone', async () => {
-      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: true, hasLegacyWebhook: true } });
+      const { result, triggers, onNotifySuccess } = setup({ kinds: { hasSchedule: true, hasWebhook: true } });
       await result.current.handleDeleteSchedule();
       expect(triggers.removeSchedule).toHaveBeenCalledOnce();
-      expect(triggers.removeWebhook).not.toHaveBeenCalled();
       expect(onNotifySuccess).toHaveBeenCalledWith('Schedule removed');
     });
 
@@ -340,7 +313,6 @@ describe('useTriggerActions', () => {
       const { result, triggers } = setup();
       await result.current.removeAll();
       expect(triggers.removeSchedule).not.toHaveBeenCalled();
-      expect(triggers.removeWebhook).not.toHaveBeenCalled();
     });
   });
 });

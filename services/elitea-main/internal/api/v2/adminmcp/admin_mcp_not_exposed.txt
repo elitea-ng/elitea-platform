@@ -49,7 +49,6 @@ DELETE /api/v2/admin/gateway/providers/{configID} | plan_pending | Deletes a glo
 DELETE /api/v2/admin/identity_providers/administration/{key} | console_only | Removes a sign-in identity provider: a change of identity trust, marked console_only and sealed against elevation, so no plan applies it from a client
 DELETE /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Detaches a mandate from one index schedule of a project toolkit; mandates have no plan tool in the first set
 DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Detaches a mandate from the schedule of one pipeline version; mandates have no plan tool in the first set
-DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} | write_console | Detaches a mandate from the trigger of one pipeline version; mandates have no plan tool in the first set
 DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key} | plan_pending | Removes a pre-built MCP server from the catalogue of allowed servers; the allow-list is what plan_toolkit_access will plan, and it does not exist yet
 DELETE /api/v2/admin/modes/administration | console_only | Removes a person from an administration role: the assignment and removal of administrator roles is console_only and token: never
 DELETE /api/v2/admin/native_clients/administration/{clientID} | write_console | Deletes a registered native or MCP client, which ends its sign-ins; no plan tool registers or removes clients, and the client list decides who may connect
@@ -274,7 +273,6 @@ PUT /api/v2/admin/identity_providers/administration/{key} | console_only | Chang
 PUT /api/v2/admin/maintenance/{mode} | write_console | Sets the maintenance window, which shuts people out of the platform; a platform operation with no plan tool
 PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} | write_console | Attaches a mandate to one index schedule of a project toolkit; mandates have no plan tool
 PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} | write_console | Attaches a mandate to the schedule of one pipeline version; mandates have no plan tool
-PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} | write_console | Attaches a mandate to the trigger of one pipeline version; mandates have no plan tool
 PUT /api/v2/admin/mcp_prebuilt_servers/administration/{key} | plan_pending | Adds or changes a pre-built MCP server in the allow-list, an outside endpoint; a step of plan_toolkit_access, not built yet
 PUT /api/v2/admin/microsoft_oauth_apps/settings | write_console | Allows or refuses Custom app mode for Microsoft sign-ins; a sign-in setting with no plan tool
 PUT /api/v2/admin/microsoft_oauth_apps/{id} | write_console | Changes a registered Microsoft app, including its client id and secret reference; app registration has no plan tool

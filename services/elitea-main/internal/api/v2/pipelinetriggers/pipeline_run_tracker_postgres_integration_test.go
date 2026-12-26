@@ -81,9 +81,8 @@ func newHarnessWithRunTracker(t *testing.T) (*harness, *fakeRunTracker) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
-	router.Post("/api/v2/pipeline_triggers/prompt_lib/{projectID}/{versionID}", handler.CreateOrRotateTrigger)
 	router.Put("/api/v2/pipeline_schedules/prompt_lib/{projectID}/{versionID}", handler.SaveSchedule)
-	router.Post(pipelinetriggers.InboundPath, handler.Trigger)
+	router.Post(pipelinetriggers.WebhookPath, handler.Webhook)
 	return &harness{pool: pool, start: start, vault: vault, recorder: recorder, handler: handler, router: router}, tracker
 }
 
@@ -92,10 +91,11 @@ func newHarnessWithRunTracker(t *testing.T) (*harness, *fakeRunTracker) {
 // admitted run itself carries, in the SAME request as the 202.
 func TestInboundTriggerRecordsAPipelineRunTrackerRow(t *testing.T) {
 	h, tracker := newHarnessWithRunTracker(t)
-	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
+	hook := h.seedWebhook(t, webhookSeed{name: "Nightly report"})
+	versionID := hook.version
 
-	response := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID),
-		`{"input":"run it"}`, map[string]string{"Authorization": "Bearer " + secret})
+	response := h.do(t, http.MethodPost, hookTarget(hook.id),
+		`{"input":"run it"}`, map[string]string{"Authorization": "Bearer " + hook.secret})
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}

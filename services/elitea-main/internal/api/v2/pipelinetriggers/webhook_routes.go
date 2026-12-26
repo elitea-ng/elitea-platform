@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -256,6 +257,9 @@ func (h *Handler) writeWebhookList(
 	for _, hook := range hooks {
 		items = append(items, h.webhookViewOf(r.Context(), hook, now))
 	}
+	// The caller was read by the filter of the list, so this read cannot fail.
+	caller, _ := h.actorID(w, r)
+	h.addListExtras(r.Context(), route, caller, hooks, items)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }
 
@@ -302,7 +306,9 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
+	// A re-check and a thread turn run no tool of the version, so there is no
+	// connection to check; the thread turn runs the thread's own agent.
+	if webhookKindRunsVersion(input.TargetKind) && h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
 		return
 	}
 	input.OwnerID, input.CreatedBy = actorID, actorID
@@ -363,17 +369,13 @@ func (h *Handler) parseWebhookCreate(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return webhookInput{}, runTarget{}, false
 	}
-	kind := targetKindOf(target)
-	if body.TargetKind != "" && body.TargetKind != kind {
-		writeError(w, http.StatusBadRequest, "`target_kind` must be `"+kind+"`, the kind of this version")
+	kinded, ok := h.createKind(w, r, route, versionID, raw, createKindInput{
+		mode: mode, requested: requested, onApproval: onApproval, bodyKind: body.TargetKind, versionKind: targetKindOf(target),
+	})
+	if !ok {
 		return webhookInput{}, runTarget{}, false
 	}
-	controls, err := resolveControlsForKind(requested, mode, true, triggerRow{}, false, kind)
-	if err != nil {
-		writeError(w, http.StatusBadRequest,
-			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
-		return webhookInput{}, runTarget{}, false
-	}
+	controls, thread, kind := kinded.controls, kinded.thread, kinded.kind
 	return webhookInput{
 		ProjectID:              route.projectID,
 		ApplicationID:          target.ApplicationID,
@@ -381,6 +383,7 @@ func (h *Handler) parseWebhookCreate(
 		Name:                   body.Name,
 		Description:            body.Description,
 		TargetKind:             kind,
+		Target:                 thread,
 		Mode:                   mode,
 		Secret:                 body.Secret,
 		EventFilter:            controls.EventFilter,
@@ -433,6 +436,10 @@ func (h *Handler) parseWebhookChanges(
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
 		return webhookChanges{}, false
 	}
+	if message := kindChangeRefusal(hook.TargetKind, raw); message != "" {
+		writeError(w, http.StatusBadRequest, message)
+		return webhookChanges{}, false
+	}
 	changes := webhookChanges{}
 	if body.Name != nil {
 		name, err := cleanWebhookName(*body.Name)
@@ -460,13 +467,20 @@ func (h *Handler) parseWebhookChanges(
 	// The events are checked against the stored mode: a custom sender names no
 	// provider event, so a filter on it would refuse every call.
 	if _, err := resolveControlsForKind(requested, storedAuthMode(hook.asTrigger()), false,
-		hook.asTrigger(), true, hook.TargetKind); err != nil {
+		hook.asTrigger(), true, hook.TargetKind); errors.Is(err, errInvalidRecheckEvents) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return webhookChanges{}, false
+	} else if err != nil {
 		writeError(w, http.StatusBadRequest,
 			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
 		return webhookChanges{}, false
 	}
 	if requested.eventsNamed {
 		events := requested.events
+		if hook.TargetKind == TargetKindExternalConditionRecheck {
+			// `*` means the four events a re-check takes, never every event.
+			events, _ = recheckEventFilter(requested, false, nil)
+		}
 		changes.EventFilter = &events
 	}
 	if requested.overridesNamed {
@@ -561,6 +575,7 @@ func (h *Handler) RevokeWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "revoke a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseRevoked)
 	h.removeRevokedSecrets(r.Context(), route.schema, hook.ID)
 	h.annotateWebhook(r, webhookActionRevoke, revoked, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, revoked)
@@ -637,6 +652,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "move a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseVersionMoved)
 	h.annotateWebhook(r, webhookActionMove, moved, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, moved)
 }
@@ -656,7 +672,7 @@ func (h *Handler) moveTarget(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return runTarget{}, false
 	}
-	if targetKindOf(target) != hook.TargetKind {
+	if webhookKindRunsVersion(hook.TargetKind) && targetKindOf(target) != hook.TargetKind {
 		writeCodedError(w, http.StatusConflict, codeKindDiffers,
 			"the chosen version is not the same kind as the webhook was made for")
 		return runTarget{}, false
@@ -667,38 +683,6 @@ func (h *Handler) moveTarget(
 		return runTarget{}, false
 	}
 	return target, true
-}
-
-// legacyCreateAllowed is the refusal of a NEW old-style trigger (ADR-0069
-// decision 4, issue 4552). The route stays for the rotation of a trigger that
-// is live: that acts on the old row only and never touches a webhook. A
-// version with no old trigger, or with a revoked one, would get a new old
-// address, which ends at the switch; it is answered 409 and points to the
-// routes that make a webhook. It reports whether the request goes on.
-func (h *Handler) legacyCreateAllowed(
-	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID,
-) bool {
-	if legacyCreateOpen {
-		return true
-	}
-	previous, err := h.triggerByVersion(r.Context(), schema, versionID)
-	switch {
-	case err == nil && previous.RevokedAt == nil:
-		return true
-	case err == nil || errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "a new webhook is made with the webhook routes of the version; " +
-				"this route only rotates the secret of an old trigger that is still live",
-			"code": codeLegacyCreateRefused,
-			"webhooks_url": "/api/v2/projects/" + projectID.String() +
-				"/application_versions/" + versionID.String() + "/inbound_webhooks",
-		})
-		return false
-	default:
-		h.log().Error("pipelinetriggers: read trigger", "err", err)
-		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
-		return false
-	}
 }
 
 // webhookParam reads the webhook id out of the route. The plain routes name it

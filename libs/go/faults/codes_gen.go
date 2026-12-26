@@ -892,10 +892,20 @@ const (
 	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// The owner's connections for this version are not ready for a run without a person.
 	WebhookConnectionsRefused Code = "webhook.connections_refused"
+	// This webhook already has a grant to run tools without asking.
+	WebhookGrantExists Code = "webhook.grant_exists"
+	// This platform does not allow a webhook to run tools without asking.
+	WebhookGrantForbidden Code = "webhook.grant_forbidden"
+	// The grant is outside the allowed limits.
+	WebhookGrantInvalid Code = "webhook.grant_invalid"
+	// This webhook has no grant to run tools without asking.
+	WebhookGrantNotFound Code = "webhook.grant_not_found"
+	// This project does not allow a webhook to run tools without asking.
+	WebhookGrantProjectOff Code = "webhook.grant_project_off"
+	// The grant cannot be made for this webhook or these tools.
+	WebhookGrantRefused Code = "webhook.grant_refused"
 	// The chosen version is not the same kind as the webhook was made for.
 	WebhookKindDiffers Code = "webhook.kind_differs"
-	// A new webhook cannot be made with the old trigger route.
-	WebhookLegacyCreateRefused Code = "webhook.legacy_create_refused"
 	// Only a project administrator may do this to a webhook.
 	WebhookManageRequired Code = "webhook.manage_required"
 	// A webhook of this version already has this name.

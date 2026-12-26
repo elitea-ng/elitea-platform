@@ -2960,58 +2960,6 @@
       ]
     },
     {
-      "$comment": "READ. Reports that a trigger exists and when it was last used. The URL it returns carries NO credential; revealing one is a separate operation with the write permission on it.",
-      "id": "pipelines.getTrigger",
-      "method": "GET",
-      "path": "/pipeline_triggers/prompt_lib/{projectId}/{versionId}",
-      "operationId": "getPipelineInboundTrigger",
-      "source": "generated",
-      "responseSchema": "PipelineInboundTrigger",
-      "fixture": null,
-      "usedBy": [
-        "entities/inbound-webhook",
-        "features/pipelines",
-        "features/agents"
-      ]
-    },
-    {
-      "$comment": "A GET carrying the WRITE permission. It hands back a live credential, which is a different act from reporting that one exists. No first-party client calls it any more: a webhook is made and rotated on the inbound_webhooks routes (ADR-0069), and the old trigger is read and revoked only.",
-      "id": "pipelines.revealTrigger",
-      "method": "GET",
-      "path": "/pipeline_triggers/secret/prompt_lib/{projectId}/{versionId}",
-      "operationId": "revealPipelineInboundTrigger",
-      "source": "generated",
-      "responseSchema": "PipelineInboundTrigger",
-      "fixture": null,
-      "usedBy": []
-    },
-    {
-      "$comment": "Create AND rotate. They differ only in whether a row was already there, and two operations would be two chances to implement rotation differently from creation. No first-party client calls it any more: a webhook is made and rotated on the inbound_webhooks routes (ADR-0069), and the old trigger is read and revoked only.",
-      "id": "pipelines.rotateTrigger",
-      "method": "POST",
-      "path": "/pipeline_triggers/prompt_lib/{projectId}/{versionId}",
-      "operationId": "rotatePipelineInboundTrigger",
-      "source": "generated",
-      "responseSchema": "PipelineInboundTrigger",
-      "fixture": null,
-      "usedBy": []
-    },
-    {
-      "$comment": "The row is kept and stamped rather than deleted: a revoked trigger is the evidence that answers 'was this live last Tuesday'.",
-      "id": "pipelines.revokeTrigger",
-      "method": "DELETE",
-      "path": "/pipeline_triggers/prompt_lib/{projectId}/{versionId}",
-      "operationId": "revokePipelineInboundTrigger",
-      "source": "generated",
-      "responseSchema": "PipelineInboundTrigger",
-      "fixture": null,
-      "usedBy": [
-        "entities/inbound-webhook",
-        "features/pipelines",
-        "features/agents"
-      ]
-    },
-    {
       "$comment": "READ. `next_run` is computed by the parser that will fire the row, so the preview cannot disagree with the behaviour.",
       "id": "pipelines.getSchedule",
       "method": "GET",
@@ -5284,6 +5232,114 @@
       "operationId": "regenerateInboundWebhookSecret",
       "source": "generated",
       "responseSchema": "InboundWebhook",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.listProject",
+      "method": "GET",
+      "path": "/projects/{project_id}/inbound_webhooks",
+      "operationId": "listProjectInboundWebhooks",
+      "source": "generated",
+      "responseSchema": "InboundWebhookList",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grant",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant",
+      "operationId": "createInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantCreated",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.renewGrant",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant:renew",
+      "operationId": "renewInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrant",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.withdrawGrant",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant",
+      "operationId": "withdrawInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrant",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.withdrawAllGrants",
+      "method": "POST",
+      "path": "/projects/{project_id}/webhook_grants:withdraw_all",
+      "operationId": "withdrawAllInboundWebhookGrants",
+      "source": "generated",
+      "responseSchema": null,
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grantSettings",
+      "method": "GET",
+      "path": "/projects/{project_id}/webhook_grant_settings",
+      "operationId": "getInboundWebhookGrantSettings",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantSettings",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.setGrantSettings",
+      "method": "PUT",
+      "path": "/projects/{project_id}/webhook_grant_settings",
+      "operationId": "putInboundWebhookGrantSettings",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantSettings",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grantCandidates",
+      "method": "GET",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant_candidates",
+      "operationId": "getInboundWebhookGrantCandidates",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantCandidates",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.waitingRuns",
+      "method": "GET",
+      "path": "/projects/{project_id}/webhook_waiting_runs",
+      "operationId": "listInboundWebhookWaitingRuns",
+      "source": "generated",
+      "responseSchema": "InboundWebhookWaitingRunList",
       "fixture": null,
       "usedBy": [
         "entities/inbound-webhook"

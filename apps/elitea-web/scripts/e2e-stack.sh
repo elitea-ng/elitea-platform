@@ -1098,6 +1098,18 @@ FROM auth_core__project_role r
 WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
+-- ADR-0069 decision 12 (#4554, #4589): the owner filter and the project
+-- switch of Settings > Inbound webhooks need
+-- `models.applications.webhooks.manage`. Shared 0438 grants it to the central
+-- default-mode admin role and to the `admin` role of every project that had
+-- per-project rows when it ran. This seed writes project 1's rows afterwards,
+-- so it grants the permission here, as 0438 would have.
+INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
+SELECT :'default_project'::uuid, r.id, 'models.applications.webhooks.manage'
+FROM auth_core__project_role r
+WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
+ON CONFLICT (project_id, role_id, permission) DO NOTHING;
+
 -- Assign e2e-admin as project admin, e2e-member as project editor.
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT :'default_project'::uuid, u.id, r.id

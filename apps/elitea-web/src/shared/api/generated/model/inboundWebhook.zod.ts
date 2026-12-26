@@ -41,6 +41,8 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
+import { InboundWebhookGrantSummary } from "./inboundWebhookGrantSummary.zod";
 
 export const inboundWebhookNameMax = 128;
 
@@ -55,7 +57,25 @@ export const InboundWebhook = zod
     description: zod.string().max(inboundWebhookDescriptionMax).optional(),
     application_id: zod.uuid(),
     version_id: zod.uuid(),
-    target_kind: zod.enum(["pipeline", "agent"]),
+    target_kind: zod.enum([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ]),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "`workspace_thread` only: the handed-off thread each call continues.",
+      ),
+    prompt: zod
+      .string()
+      .optional()
+      .describe(
+        "`workspace_thread` only: the message each call starts the turn with.",
+      ),
+    thread_grant: ChatUnattendedRequest.optional(),
     state: zod.enum([
       "active",
       "paused",
@@ -136,6 +156,23 @@ export const InboundWebhook = zod
       .describe(
         "While a rotation runs, when the previous secret stops working.",
       ),
+    application_name: zod
+      .string()
+      .optional()
+      .describe("The name of the agent or pipeline. Only in a list."),
+    version_name: zod
+      .string()
+      .optional()
+      .describe("The name of the version. Only in a list."),
+    caller_is_owner: zod
+      .boolean()
+      .optional()
+      .describe(
+        "The caller owns the webhook: only the owner makes a grant and answers a waiting run. Only in a list.",
+      ),
+    grant: InboundWebhookGrantSummary.optional().describe(
+      "The newest grant of run without asking, in any state. Only in a list, and only for a webhook that ever had one.",
+    ),
     secret: zod.string().optional().describe("The secret, shown once."),
     secret_url: zod
       .string()
@@ -145,7 +182,7 @@ export const InboundWebhook = zod
       ),
   })
   .describe(
-    "Client contract 1.153 (ADR-0069). An inbound webhook: a named address that runs one agent version when a sender calls it. `secret` and `secret_url` are present ONLY in the answer of create, rotate, regenerate and the resume of a suspended webhook.\n",
+    "Client contract 1.153 (ADR-0069). An inbound webhook: a named address that a sender calls. `target_kind` says what a call does: `pipeline` or `agent` runs that version; `workspace_thread` continues a handed-off chat thread of the owner (`conversation_uuid`, `prompt` and `thread_grant` are set); `external_condition_recheck` only moves the next poll of a wait for CI to now (GitHub, signed with HMAC, the four events of a check, no variables, no choice at an approval step, no limits; it does anything only while the platform setting `external_wait_webhook_recheck` is on). A grant of run without asking is never made for the last two. `secret` and `secret_url` are present ONLY in the answer of create, rotate, regenerate and the resume of a suspended webhook.\n",
   );
 
 export type InboundWebhook = zod.input<typeof InboundWebhook>;
