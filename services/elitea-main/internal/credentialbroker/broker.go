@@ -139,8 +139,11 @@ type Config struct {
 	ProviderAuthorizations provideroauth.AuthorizationReferences
 	// Store wraps the security audit appender: the decision and the
 	// redemption events are appended in the store's transactions.
-	Store    Store
-	Pins     profile.PinReader
+	Store Store
+	// GitHub mints the narrowed installation token of a github_app use.
+	// Optional: without it a github_app use is refused (CLASS_NOT_SUPPORTED).
+	GitHub GitHubMinter
+	Pins   profile.PinReader
 	Sessions SessionOpener
 	Catalog  OperationCatalog
 	// Epochs re-reads the revocation epochs of every permitted redemption

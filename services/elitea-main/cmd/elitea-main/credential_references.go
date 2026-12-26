@@ -50,7 +50,7 @@ func credentialReferencesAdmin(admission profile.Admission, revision profile.Pol
 	if err != nil {
 		return nil, err
 	}
-	registry, err := credentialadapters.NewBuiltinRegistry()
+	registry, err := credentialadapters.NewGovernedRegistry()
 	if err != nil {
 		return nil, fmt.Errorf("credential reference admin provider registry: %w", err)
 	}
