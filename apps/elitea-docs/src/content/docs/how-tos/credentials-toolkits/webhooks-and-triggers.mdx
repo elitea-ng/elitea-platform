@@ -266,7 +266,8 @@ With the permission an administrator can:
 - pause another member's webhook;
 - set the limits of a webhook, also above the platform default and up to the ceiling;
 - change the owner of a webhook, and resume a suspended webhook;
-- cancel a request to change an owner.
+- cancel a request to change an owner;
+- cancel a run that waits for an approval. An administrator cannot answer it: only the owner of the webhook answers a waiting run.
 
 An administrator cannot change the name, the filters or the secret of a webhook that is not theirs, and cannot revoke it. The owner of a webhook has no right to give it to another member.
 
