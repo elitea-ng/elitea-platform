@@ -269,6 +269,11 @@ func (h *Handler) refuseUnresolvableToolkitSettings(
 	if h.refuseMalformedAllowedTargets(w, r, save, toolkitType, settings) {
 		return true
 	}
+	// The toolkit target scope (ADR-0044 amendment 2, A2.3): under `required`
+	// a toolkit that can write is saved only with a list.
+	if h.refuseMissingAllowedTargets(w, r, save, toolkitType, settings) {
+		return true
+	}
 	// The bucket the file-store toolkits keep their files in and the server
 	// URL of a Remote MCP, which their schemas declare required and nothing
 	// else enforces on save: like the memory rules, unconditional.

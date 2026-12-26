@@ -858,6 +858,8 @@ const (
 	StartTurnNotStored Code = "start.turn_not_stored"
 	// The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.
 	ToolkitAllowedTargetsInvalid Code = "toolkit.allowed_targets_invalid"
+	// The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved.
+	ToolkitAllowedTargetsRequired Code = "toolkit.allowed_targets_required"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
