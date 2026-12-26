@@ -229,3 +229,30 @@ func TestSecretStoreLocatorsReadMetadataOnly(t *testing.T) {
 }
 
 var _ Providers = (*credentialadapters.Registry)(nil)
+
+// ADR-0045 Amendment 1 (#4127): the two read-only GitHub providers are
+// accepted by the admin API (v2.yaml names provider_type as a plain string
+// with examples, not an enum), each bound to its API base URL.
+func TestCreateAcceptsTheGovernedGitHubProviders(t *testing.T) {
+	for _, provider := range []string{"github", "github_app"} {
+		t.Run(provider, func(t *testing.T) {
+			store := &fakeStore{}
+			locators := &fakeLocators{versions: map[string][]int64{"vault:" + vaultLocator: {1}}}
+			rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references",
+				createRequest(map[string]any{"provider_type": provider, "target_identity": "https://API.github.com/"}))
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("create %s = %d %s", provider, rec.Code, rec.Body)
+			}
+			if len(store.staged) != 1 || store.staged[0].ProviderType != provider || store.staged[0].TargetIdentity != "https://api.github.com" {
+				t.Fatalf("staged = %+v", store.staged)
+			}
+		})
+	}
+	// An unknown provider is still refused.
+	locators := &fakeLocators{versions: map[string][]int64{"vault:" + vaultLocator: {1}}}
+	rec := serve(t, routerWith(t, &fakeStore{}, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references",
+		createRequest(map[string]any{"provider_type": "gitlab"}))
+	if rec.Code == http.StatusCreated {
+		t.Fatalf("an unknown provider was accepted: %s", rec.Body)
+	}
+}

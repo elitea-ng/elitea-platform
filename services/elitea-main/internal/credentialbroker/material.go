@@ -44,6 +44,11 @@ func (b *Broker) acquire(ctx context.Context, req RedeemRequest, facts requestFa
 	cacheable := b.cache != nil && len(current) > 0
 	switch reference.Class {
 	case credentialgrant.ClassStaticSecret:
+		if reference.ProviderType == ProviderGitHubApp {
+			// An App's private key is never cached and never released: the
+			// broker mints one narrowed token for this use.
+			return b.githubAppToken(ctx, req, facts, decision, keys)
+		}
 		cacheable = cacheable && b.revisions.staticAllowed(ctx, facts.request.Context.PolicyRevisionID)
 		var key cache.PartitionKey
 		if cacheable {

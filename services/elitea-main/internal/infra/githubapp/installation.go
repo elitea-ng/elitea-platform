@@ -281,3 +281,10 @@ func graphic(value string) bool {
 	}
 	return true
 }
+
+// TokenFromValue wraps an installation token minted elsewhere (by the
+// credential broker) so the caller that used it can revoke it with Revoke.
+// It prints as "[redacted]" like every Token.
+func TokenFromValue(value string, expiresAt time.Time) Token {
+	return Token{value: value, expiresAt: expiresAt}
+}

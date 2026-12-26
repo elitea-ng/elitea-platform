@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -52,6 +53,15 @@ func (g *stubGitHub) Open(context.Context, objectids.ProjectID, githubci.Source,
 	g.opens++
 	return &stubSession{g}, nil
 }
+
+func (g *stubGitHub) OpenWithToken(context.Context, objectids.ProjectID, *url.URL, string, string, time.Time, bool) (conditionwait.Session, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.opens++
+	return &stubSession{g}, nil
+}
+
+func (g *stubGitHub) RevokeToken(context.Context, *url.URL, string, time.Time) {}
 
 type stubSession struct{ g *stubGitHub }
 

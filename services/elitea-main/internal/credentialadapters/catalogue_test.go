@@ -14,6 +14,10 @@ import (
 type catalogueFile struct {
 	Schema    string              `json:"schema"`
 	Providers []catalogueProvider `json:"providers"`
+	// ReadOnlyGoverned are the providers of a governed wait for CI: the Rust
+	// worker only registers the wait for them and holds no adapter that
+	// redeems their credential.
+	ReadOnlyGoverned []catalogueProvider `json:"read_only_governed_providers"`
 }
 
 type catalogueProvider struct {
@@ -145,6 +149,26 @@ func TestProviderNotes(t *testing.T) {
 	for _, d := range []AdapterDescriptor{Jira(), Confluence()} {
 		if d.RateLimitHint != atlassianRateLimit {
 			t.Errorf("%s has no Atlassian rate-limit hint", d.ProviderType)
+		}
+	}
+}
+
+// The governed GitHub descriptors equal the catalogue's read-only governed
+// providers exactly, and stay out of the list the Rust tool mapping covers.
+func TestGitHubDescriptorsMatchTheCataloguesReadOnlyGovernedProviders(t *testing.T) {
+	catalogue := loadCatalogue(t)
+	descriptors := []AdapterDescriptor{GitHub(), GitHubApp()}
+	if len(catalogue.ReadOnlyGoverned) != len(descriptors) {
+		t.Fatalf("the catalogue lists %d read-only governed providers, want %d", len(catalogue.ReadOnlyGoverned), len(descriptors))
+	}
+	for i, want := range catalogue.ReadOnlyGoverned {
+		if got := toCatalogue(descriptors[i]); !reflect.DeepEqual(got, want) {
+			t.Errorf("provider %d differs from the catalogue\n got: %+v\nwant: %+v", i, got, want)
+		}
+		for _, op := range descriptors[i].Operations {
+			if op.Class != OperationRead {
+				t.Errorf("%s serves a %s operation", descriptors[i].ProviderType, op.Class)
+			}
 		}
 	}
 }

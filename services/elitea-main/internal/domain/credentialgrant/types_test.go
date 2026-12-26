@@ -200,3 +200,16 @@ func TestValidUUIDReadsCanonicalGUIDsOnly(t *testing.T) {
 		}
 	}
 }
+
+// A grant for the read-only GitHub providers (ADR-0045 Amendment 1) passes
+// the proposal check with its operation and one repository as resource scope.
+func TestProposalAcceptsTheGitHubReadOperationAndARepositoryScope(t *testing.T) {
+	for _, operation := range []string{"github.checks.read", "github_app.checks.read"} {
+		p := validProposal()
+		p.OperationScopes = []string{operation}
+		p.ResourceScopes = []string{"acme/service"}
+		if err := p.Validate(now); err != nil {
+			t.Errorf("%s with a repository scope refused: %v", operation, err)
+		}
+	}
+}
