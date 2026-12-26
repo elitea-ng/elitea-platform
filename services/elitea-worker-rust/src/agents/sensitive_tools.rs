@@ -901,7 +901,7 @@ pub(crate) fn resolved_target_text(
     // (an MCP server or a Jira toolkit of the same name) is not this call's.
     let target = targets
         .filter(|targets| targets.is_of_type(policy.toolkit_type()))?
-        .of(policy.action_name(), arguments)
+        .of(policy.tool_name(), arguments)
         .filter(|target| target.len() <= 256)?;
     Some(format!("{}: {target}", policy.toolkit_type()))
 }
@@ -1810,6 +1810,147 @@ mod tests {
         let github = shipped_policy("github", "remove_index");
         assert_eq!(
             catalog.resolved_target(&github, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
+    }
+
+    /// The policy of `tool` of the toolkit `kit` of `family`, with `tool`
+    /// marked sensitive for every family.
+    fn marked_policy(family: &str, tool: &str) -> SensitiveToolPolicy {
+        policy(json!({"sensitive_tools": {"*": [tool]}}))
+            .sensitive_tool(family, "kit", tool)
+            .expect("the tool is marked sensitive")
+    }
+
+    /// A catalog that resolves the targets of the toolkit `kit` of `family`.
+    fn family_targets(family: &str, settings: Value) -> SensitiveToolCatalog {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            family,
+            settings.as_object().expect("settings object"),
+        )
+        .expect("the family has targets");
+        SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([(
+            Box::from("kit"),
+            targets,
+        )]))
+    }
+
+    #[test]
+    fn the_card_reads_the_rule_of_the_tool_by_its_bare_name() {
+        // The list tool of each family acts on no target, and the rule is
+        // read by the tool's own name: the action name is "kit.<tool>".
+        // `(family, settings, tool that names a target, list tool)`.
+        let families = [
+            (
+                "github",
+                json!({"repository": "acme/widgets"}),
+                "list_branches_in_repo",
+                "list_repositories",
+            ),
+            (
+                "bitbucket",
+                json!({"project": "PRJ", "repository": "app"}),
+                "list_branches",
+                "list_repositories",
+            ),
+            (
+                "ado_repos",
+                json!({"project": "Proj", "repository_id": "Repo"}),
+                "list_branches_in_repo",
+                "list_repositories",
+            ),
+            (
+                "ado_boards",
+                json!({"project": "Proj"}),
+                "search_work_items",
+                "list_projects",
+            ),
+            (
+                "qtest",
+                json!({"qtest_project_id": 7}),
+                "find_test_cases_by_requirement_id",
+                "list_projects",
+            ),
+        ];
+        for (family, settings, tool, list_tool) in families {
+            let catalog = family_targets(family, settings);
+            let shown = catalog.resolved_target(&marked_policy(family, tool), &json!({}));
+            assert!(
+                shown.is_some_and(|text| text.starts_with(&format!("{family}: "))),
+                "{family}: a tool that acts on the default target shows it"
+            );
+            assert_eq!(
+                catalog.resolved_target(&marked_policy(family, list_tool), &json!({})),
+                None,
+                "{family}: {list_tool} acts on no target"
+            );
+        }
+    }
+
+    #[test]
+    fn a_github_tool_that_acts_on_no_repository_shows_no_target() {
+        let catalog = family_targets("github", json!({"repository": "acme/widgets"}));
+        assert_eq!(
+            catalog.resolved_target(&marked_policy("github", "get_me"), &json!({})),
+            None
+        );
+        // A code search that names its own scope is judged by the scope.
+        assert_eq!(
+            catalog.resolved_target(
+                &marked_policy("github", "search_code"),
+                &json!({"query": "fn main repo:acme/other"})
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_github_tool_that_names_its_target_in_another_field_shows_that_one() {
+        let catalog = family_targets("github", json!({"repository": "acme/widgets"}));
+        assert_eq!(
+            catalog
+                .resolved_target(
+                    &marked_policy("github", "create_issue_on_project"),
+                    &json!({"board_repo": "acme/board"})
+                )
+                .as_deref(),
+            Some("github: acme/board")
+        );
+        assert_eq!(
+            catalog
+                .resolved_target(
+                    &marked_policy("github", "wait_for_ci"),
+                    &json!({"repository": "acme/ci"})
+                )
+                .as_deref(),
+            Some("github: acme/ci")
+        );
+    }
+
+    #[test]
+    fn a_toolkit_name_with_a_dot_does_not_change_the_rule_of_the_tool() {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            "github",
+            json!({"repository": "acme/widgets"})
+                .as_object()
+                .expect("settings object"),
+        )
+        .expect("github has targets");
+        let catalog =
+            SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([
+                (Box::from("kit.get"), targets),
+            ]));
+        let marked = policy(json!({"sensitive_tools": {"*": ["get_me", "list_branches_in_repo"]}}));
+        let get_me = marked
+            .sensitive_tool("github", "kit.get", "get_me")
+            .expect("marked");
+        assert_eq!(get_me.tool_name(), "get_me");
+        assert_eq!(catalog.resolved_target(&get_me, &json!({})), None);
+        let branches = marked
+            .sensitive_tool("github", "kit.get", "list_branches_in_repo")
+            .expect("marked");
+        assert_eq!(
+            catalog.resolved_target(&branches, &json!({})).as_deref(),
             Some("github: acme/widgets")
         );
     }

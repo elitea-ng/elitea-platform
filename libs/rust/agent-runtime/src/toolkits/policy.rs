@@ -129,6 +129,10 @@ pub struct SensitiveToolPolicy {
     toolkit_type: Box<str>,
     toolkit_name: Box<str>,
     action_name: Box<str>,
+    /// The tool's own name, as the toolkit names it. `action_name` is
+    /// "<toolkit>.<tool>" for the person who reads it, and a toolkit name may
+    /// hold a dot: a rule that depends on the tool reads this field.
+    tool_name: Box<str>,
     policy_message: Box<str>,
     rule: ApprovalRule,
 }
@@ -147,6 +151,12 @@ impl SensitiveToolPolicy {
     #[must_use]
     pub const fn action_name(&self) -> &str {
         &self.action_name
+    }
+
+    /// The tool's own name, with no toolkit in front of it.
+    #[must_use]
+    pub const fn tool_name(&self) -> &str {
+        &self.tool_name
     }
 
     #[must_use]
@@ -615,6 +625,7 @@ impl ToolAdmissionPolicy {
             toolkit_type: toolkit_type.trim().into(),
             toolkit_name: toolkit_name.trim().into(),
             action_name: action_name.into(),
+            tool_name: tool_name.into(),
             policy_message: policy_message.into(),
             rule,
         }
