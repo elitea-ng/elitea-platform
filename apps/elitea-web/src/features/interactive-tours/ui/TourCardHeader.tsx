@@ -29,7 +29,6 @@ const TourCardHeader = memo((props: TourCardHeaderProps) => {
       <Typography
         id={titleId}
         variant="headingMedium"
-        color="text.secondary"
         align="center"
       >
         {children}
@@ -47,7 +46,7 @@ const tourCardHeaderStyles = (): Record<string, SxProps<Theme>> => ({
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: '0.75rem',
+    gap: 1.5,
   },
   icon: {
     width: '1.5rem',

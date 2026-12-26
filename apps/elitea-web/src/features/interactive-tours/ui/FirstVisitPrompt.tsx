@@ -75,7 +75,6 @@ const FirstVisitPrompt = memo((props: FirstVisitPromptProps) => {
             <Typography
               id={DESCRIPTION_ID}
               variant="headingSmall"
-              color="text.secondary"
               align="center"
             >
               {BODY_COPY}
@@ -117,15 +116,15 @@ const firstVisitPromptStyles = (): Record<string, import('@mui/material/styles')
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: '0.75rem',
+    paddingTop: 1.5,
   },
   footer: {
     display: 'flex',
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingTop: '0.75rem',
-    gap: '0.75rem',
+    paddingTop: 1.5,
+    gap: 1.5,
   },
 });
 

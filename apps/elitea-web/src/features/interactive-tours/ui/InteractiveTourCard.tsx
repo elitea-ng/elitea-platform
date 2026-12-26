@@ -214,7 +214,7 @@ const tourCardStyles = (): Record<string, SxProps<Theme>> => ({
   stepContent: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.75rem',
+    gap: 1.5,
     flex: 1,
     minHeight: 0,
     animation: `${stepFadeIn} 0.25s ease forwards`,
@@ -230,7 +230,7 @@ const tourCardStyles = (): Record<string, SxProps<Theme>> => ({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: '0.5rem',
+    paddingTop: 1,
   },
   counter: (theme) => ({
     color: (theme.vars.palette.background.interactiveTourPrompt.counter as string | undefined) ?? undefined,
@@ -238,7 +238,7 @@ const tourCardStyles = (): Record<string, SxProps<Theme>> => ({
   footerButtons: {
     display: 'flex',
     flexDirection: 'row',
-    gap: '0.5rem',
+    gap: 1,
     alignItems: 'center',
   },
 }) as Record<string, SxProps<Theme>>;
