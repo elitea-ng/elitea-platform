@@ -117,8 +117,13 @@ func (w *world) hookPath(h hook) string {
 // allowGrants turns the platform switch and the project switch on.
 func (w *world) allowGrants(ctx context.Context, t *testing.T, platform string) {
 	t.Helper()
-	w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/approvals",
-		map[string]any{"values": map[string]any{"webhook_grants": platform}}, http.StatusOK)
+	// The approvals section needs the agent governance permission, which the
+	// stack's admin account does not hold; the setting is saved as the admin
+	// page saves it, and every reader loads it again at each use.
+	w.cfg.psql(ctx, t, `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('approvals', 'webhook_grants', to_jsonb(:'mode'::text), now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value;`, map[string]string{"mode": platform})
 }
 
 func (w *world) projectSwitch(ctx context.Context, t *testing.T, on bool) response {
