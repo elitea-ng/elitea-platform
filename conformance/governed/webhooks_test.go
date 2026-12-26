@@ -23,7 +23,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -359,26 +358,6 @@ func TestGovernedWebhooks(t *testing.T) {
 	// the cases start after the cache has seen it.
 	w.approvalPolicy(ctx, t)
 	time.Sleep(20 * time.Second)
-	// The first model request of a person who has no personal project yet is
-	// answered "could not resolve project for caller": the project is made in
-	// the background and the next request finds it (the personal project
-	// resolver never blocks a call). A plain run is delivered until one is
-	// answered, so that no case below meets this first request.
-	t.Run("warm_up", func(t *testing.T) {
-		for attempt := 0; ; attempt++ {
-			// A webhook keeps one conversation, and its last message is the
-			// answer a run is read by: each attempt has a webhook of its own.
-			h := w.newHook(ctx, t, hookOptions{Label: fmt.Sprintf("warm%d", attempt), Targets: []string{hookTarget}})
-			got := w.runOutcome(ctx, t, w.deliver(ctx, t, h, "say hello"))
-			if !rejectedBySetup(got) {
-				return
-			}
-			if attempt == 5 {
-				t.Fatalf("the model service still refuses the first requests: %s", got.Raw)
-			}
-			time.Sleep(10 * time.Second)
-		}
-	})
 	// Each case starts from the same state.
 	fresh := func(t *testing.T) {
 		t.Helper()
