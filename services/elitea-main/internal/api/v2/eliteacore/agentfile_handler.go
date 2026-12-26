@@ -218,6 +218,9 @@ func (h *Handler) applyAgentFile(w http.ResponseWriter, r *http.Request, in agen
 	case errors.Is(err, errAgentKeyTaken):
 		refuseAgentFile(w, agentProblem{Code: problemKeyConflict, Path: "key", Message: "Another agent holds this key."})
 		return
+	case errors.Is(err, errToolkitTargetsRequired), errors.Is(err, errToolkitTargetScopeUnreadable):
+		refuseAgentFile(w, agentProblem{Code: problemImportInvalid, Path: "toolkits", Message: err.Error() + "."})
+		return
 	case errors.Is(err, errAgentVersionTaken):
 		refuseAgentFile(w, agentProblem{Code: problemDrift, Path: "version", Message: "The version was made by another request. Plan again."})
 		return

@@ -24,6 +24,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/rustonly"
 )
 
 // SettingKey is the settings key that holds the list.
@@ -66,6 +69,50 @@ var families = map[string]kind{
 func HasTargets(toolkitType string) bool {
 	_, ok := families[toolkitType]
 	return ok
+}
+
+// WriteCapable reports whether a toolkit type with a list has at least one tool
+// of a write category: any category but read (write, delete, external send,
+// payment, code execution). The tools are the ones the category contract names
+// for the type and the ones only the Rust worker serves; a tool in neither is
+// `write` by default, and so is a type with no known tool. It reads the
+// contract, so a family changes class when the contract changes and no list
+// of families can drift.
+func WriteCapable(toolkitType string) bool {
+	if !HasTargets(toolkitType) {
+		return false
+	}
+	names := toolcategory.DeclaredTools(toolkitType)
+	for name := range rustonly.ToolNames()[toolkitType] {
+		names = append(names, name)
+	}
+	return anyWrite(names, func(tool string) toolcategory.Category {
+		return toolcategory.Of(toolkitType, tool)
+	})
+}
+
+func anyWrite(tools []string, categoryOf func(string) toolcategory.Category) bool {
+	if len(tools) == 0 {
+		return true
+	}
+	for _, tool := range tools {
+		if categoryOf(tool) != toolcategory.Read {
+			return true
+		}
+	}
+	return false
+}
+
+// MissingRequired reports whether a toolkit of this type and settings has no
+// list although its family can write: the case `toolkit_target_scope:
+// required` refuses at save. A list that cannot be read is not judged here (the
+// form check refuses it first).
+func MissingRequired(toolkitType string, settings map[string]any) bool {
+	if !WriteCapable(toolkitType) {
+		return false
+	}
+	list, err := Parse(toolkitType, settings)
+	return err == nil && len(list) == 0
 }
 
 // Types lists the toolkit types that have a list, sorted.

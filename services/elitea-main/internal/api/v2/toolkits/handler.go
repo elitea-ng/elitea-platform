@@ -979,6 +979,14 @@ func (h *Handler) ForkToolkit(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A fork is a new toolkit with the settings of its source: the target scope
+	// judges them as a save.
+	if source, err := h.repo.GetToolkit(r.Context(), projectID, guidText(body["source_id"])); err == nil {
+		sourceType, _ := source["type"].(string)
+		if h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "fork_toolkit", body), sourceType, settingsOf(source)) {
+			return
+		}
+	}
 	tool, err := h.repo.ForkToolkit(r.Context(), projectID, body)
 	if err != nil {
 		// This route answers `{"ok": false, …}`, so it uses the index helper
@@ -1396,6 +1404,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
 		return
 	}
+	// A create with no settings has no list either: judged as empty settings.
+	if _, hasSettings := body["settings"].(map[string]any); !hasSettings &&
+		h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "create_toolkit", body), createdType, map[string]any{}) {
+		return
+	}
 	// The credential gate, between the type refusal and the write, so a refused
 	// save persists nothing. validateToolkitCreate above only checks that a
 	// github body NAMES a `github_configuration` key; this is the only thing on
@@ -1561,6 +1574,14 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			}
 			storedType, _ := stored["type"].(string)
 			if storedType != updatedType && h.refuseMissingRequiredSetting(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, storedSettings) {
+				return
+			}
+		}
+		// A type-only change into a family that can write keeps the stored
+		// settings, so it is judged against them like a save with settings.
+		if stored, err := h.repo.GetToolkit(r.Context(), projectID, toolkitID); err == nil {
+			if storedType, _ := stored["type"].(string); storedType != updatedType &&
+				h.refuseMissingAllowedTargets(w, r, newToolkitSave(r, "update_toolkit", body), updatedType, settingsOf(stored)) {
 				return
 			}
 		}

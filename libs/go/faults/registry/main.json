@@ -762,6 +762,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "toolkit.allowed_targets_required",
+      "sentence": "The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved.",
+      "action": "Add the repositories or projects the toolkit may reach to its list of allowed targets, then save again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "toolkit.operation_failed",
       "sentence": "The server failed to complete the toolkit request.",
       "action": "Try again; if it repeats, report the support reference to the platform team.",
