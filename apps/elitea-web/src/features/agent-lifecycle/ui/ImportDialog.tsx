@@ -22,13 +22,18 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import type { ImportOutcome } from '../api/lifecycleApi';
 import type { ReadImportResult } from '../lib/importTypes';
+import { setupNames } from '../lib/teamSetupNames';
 import { useConvertedImport, type ConvertedImport } from '../model/useConvertedImport';
 import { useImportAvatarUrls } from '../model/useImportAvatarUrls';
+import { useTeamSetupChoices, type TeamSetupChoices } from '../model/useTeamSetupChoices';
+import { useTeamSetupPlan, type TeamSetupPlanState } from '../model/useTeamSetupPlan';
 import { useToolkitImportCheck, type ToolkitImportCheck } from '../model/useToolkitImportCheck';
 import { useImportDialogFlow, type ImportDialogFlow, type ImportRequest } from '../model/useImportDialogFlow';
 import { ImportFollowUpsView } from './ImportFollowUpsView';
 import { ImportPreview, type RenderImportAvatar } from './ImportPreview';
 import { ImportToolkitChoices } from './ImportToolkitChoices';
+import { TeamSetupResult } from './TeamSetupResult';
+import { TeamSetupStep } from './TeamSetupStep';
 
 export interface ImportDialogProps {
   /** The file read for import; the dialog is open while it is set. */
@@ -107,12 +112,23 @@ interface ImportDialogContentProps {
   readonly avatarUrls: ReturnType<typeof useImportAvatarUrls>;
   readonly renderAvatar: RenderImportAvatar | undefined;
   readonly toolkitCheck: ToolkitImportCheck;
+  readonly setupPlan: TeamSetupPlanState;
+  readonly setupChoices: TeamSetupChoices;
+  readonly projectId: string | undefined;
   readonly testIdPrefix: string;
 }
 
 /** The preview before the write, then what is left to connect after it. */
-function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvatar, toolkitCheck, testIdPrefix }: ImportDialogContentProps): ReactNode {
-  if (done !== undefined) return <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />;
+function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvatar, toolkitCheck, setupPlan, setupChoices, projectId, testIdPrefix }: ImportDialogContentProps): ReactNode {
+  if (done !== undefined) {
+    const names = done.setup === undefined ? undefined : setupNames(done.document, done.setup);
+    return (
+      <>
+        <ImportFollowUpsView names={done.names} followUps={done.followUps} testIdPrefix={testIdPrefix} />
+        {done.setup !== undefined && names !== undefined && <TeamSetupResult result={done.setup} names={names.agents} toolkitNames={names.toolkits} testIdPrefix={testIdPrefix} />}
+      </>
+    );
+  }
   if (converted === undefined) return null;
   return (
     <ImportPreview
@@ -122,19 +138,42 @@ function ImportDialogContent({ done, converted, refusal, avatarUrls, renderAvata
       renderAvatar={renderAvatar}
       testIdPrefix={testIdPrefix}
       legacyReports={converted.reports}
-      toolkitChoices={<ImportToolkitChoices check={toolkitCheck} testIdPrefix={testIdPrefix} />}
+      toolkitChoices={
+        <>
+          <ImportToolkitChoices check={toolkitCheck} testIdPrefix={testIdPrefix} />
+          <TeamSetupStep state={setupPlan} choices={setupChoices} projectId={projectId} reused={reusedToolkits(toolkitCheck)} testIdPrefix={testIdPrefix} />
+        </>
+      }
     />
   );
 }
 
-/** A legacy pipeline that cannot be converted, or a toolkit check still running (its answer would miss the import). */
-function isBlocked(converted: ConvertedImport | undefined, toolkitCheck: ToolkitImportCheck): boolean {
-  return converted?.blocked === true || toolkitCheck.status === 'checking';
+/** A legacy pipeline that cannot be converted, a toolkit check still running (its answer would miss the import), or a team setup the person cannot see yet. */
+function isBlocked(converted: ConvertedImport | undefined, toolkitCheck: ToolkitImportCheck, setupPlan: TeamSetupPlanState): boolean {
+  return converted?.blocked === true || toolkitCheck.status === 'checking' || setupPlan.status === 'loading' || setupPlan.status === 'failed';
+}
+
+/** The toolkits of the file the person replaced with an existing one: they take no credential here. */
+function reusedToolkits(toolkitCheck: ToolkitImportCheck): ReadonlySet<string> {
+  return new Set(toolkitCheck.rows.filter((row) => row.choice.useExisting).map((row) => row.key));
+}
+
+/** The team setup step's plan and the person's choices; the toolkits replaced by an existing one take no credential. */
+function useTeamSetup(
+  projectId: string | undefined,
+  document: ConvertedImport['document'] | undefined,
+  team: ReadImportResult['team'] | undefined,
+  toolkitCheck: ToolkitImportCheck,
+): { readonly setupPlan: TeamSetupPlanState; readonly setupChoices: TeamSetupChoices; readonly setup: TeamSetupChoices['setup'] | undefined } {
+  const setupPlan = useTeamSetupPlan(projectId, document, team);
+  const setupChoices = useTeamSetupChoices(setupPlan.status === 'ready' ? setupPlan.plan : undefined, reusedToolkits(toolkitCheck));
+  return { setupPlan, setupChoices, setup: setupPlan.status === 'ready' ? setupChoices.setup : undefined };
 }
 
 export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPrefix, renderAvatar, projectId }: ImportDialogProps): ReactNode {
   const converted = useConvertedImport(pending);
   const toolkitCheck = useToolkitImportCheck(projectId, converted?.document);
+  const { setupPlan, setupChoices, setup } = useTeamSetup(projectId, converted?.document, pending?.team, toolkitCheck);
   const { refusal, done, close, confirm } = useImportDialogFlow({
     pending,
     converted,
@@ -143,8 +182,9 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
     onClose,
     applyChoices: toolkitCheck.apply,
     onReuseRefused: toolkitCheck.refuse,
+    setup,
   });
-  const blocked = isBlocked(converted, toolkitCheck);
+  const blocked = isBlocked(converted, toolkitCheck, setupPlan);
   const avatarUrls = useImportAvatarUrls(pending?.avatars, converted?.summary.agents);
   const isTeam = converted?.summary.team !== undefined;
 
@@ -181,6 +221,9 @@ export function ImportDialog({ pending, isImporting, onImport, onClose, testIdPr
           avatarUrls={avatarUrls}
           renderAvatar={renderAvatar}
           toolkitCheck={toolkitCheck}
+          setupPlan={setupPlan}
+          setupChoices={setupChoices}
+          projectId={projectId}
           testIdPrefix={testIdPrefix}
         />
       }

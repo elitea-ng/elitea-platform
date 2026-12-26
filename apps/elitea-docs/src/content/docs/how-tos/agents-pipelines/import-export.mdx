@@ -78,6 +78,31 @@ floor_policy: lead                             # optional: addressed (default wi
 
 Only the member files are read, so a README beside them is fine. A zip without `team.yaml` imports its `.md` files as separate agents, as before.
 
+### The setup step
+
+A team import has one setup step before it writes anything. It shows what the team needs and takes your choices:
+
+- **Delegation grants.** Each agent that may call another agent of the team is listed with the toolkits and tools of the call, read and write marked apart. Tick **Approve these N delegation grants** to approve them as you. The box is off when you do not hold the right to edit the agents. Then the grants stay pending, and the result says that a person who can edit the agent approves them with **Review delegation** on the **Tools** row. Under the governed credential profile the box reads **Request approval**, and a different person decides.
+- **Credentials.** For each toolkit that needs one, choose a credential you may use and of the type the toolkit needs. A toolkit with no credential is marked, and is saved with no credential, never with an empty one that looks set.
+- **Risk tier and model.** Each agent shows its tier with the tool-call cap of that tier, and the models of the project. A tier whose cap is below a cap in the agent's own file is refused.
+- **Always draft.** A GitHub toolkit shows **Open every pull request as a draft**, on where the file recommends it.
+
+A file never approves anything. The `setup` block of `team.yaml` only suggests a tier and a model capability per member, a credential type per toolkit and the draft setting. You confirm each one in the step. The grants themselves are not in the file: the server reads them from the members that hold another member as a sub-agent. A file without a `setup` block imports as before.
+
+```yaml
+setup:
+  agents:
+    - agent: agents/implementer.agent.md     # a member
+      risk_tier: medium                      # low | medium | high | critical
+      model_capability: reasoning            # reasoning | vision | low_tier | high_tier
+  toolkits:
+    - toolkit: repo-github                   # the toolkit's name in the agent files
+      credential_type: github
+      always_draft: true
+```
+
+A script does the same with two calls. `POST /api/v2/elitea_core/team_import_setup/prompt_lib/{project_id}` reads the setup of a team document and writes nothing. `POST /api/v2/elitea_core/team_import/prompt_lib/{project_id}` takes your choices in a top-level `setup`: `approve_delegations`, a credential, a tier and a model per entry, and `always_draft`. A `setup` that you do not send approves nothing. A request to approve from a person without the right is refused with `403` (`delegation_approval_forbidden`), and a choice the server cannot accept is refused with `422` (`team_setup_invalid`): a credential you may not use or of another type, a model that is not in the catalogue, or a tier whose cap is below the agent's own. Nothing is created in either case. The answer lists each delegation as `approved`, `approval_requested` or `pending` with the reason, and each toolkit as `bound`, `missing` or `not_needed`. See the API reference for the fields.
+
 ## Export and import a skill
 
 Skills export as a Markdown file (`Export` on a skill's page) and import the same way, from the **Skills** list's **Import** button. When a skill of the same name exists, the import asks whether to cancel, create a duplicate under the next free name, or replace the skill in place and keep its old text as a version. See [Create and share a skill](/menus/skills) for the full skill lifecycle.
