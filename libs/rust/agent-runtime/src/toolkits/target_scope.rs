@@ -454,6 +454,28 @@ impl TargetScope {
         !self.list.is_empty()
     }
 
+    /// Whether the list allows a target (the empty list allows every one).
+    pub(crate) fn allows_target(&self, target: &str) -> bool {
+        allows(&self.list, target)
+    }
+
+    /// The refusal of a call that reaches a work item (or a tree path) of a
+    /// project the list does not allow, or whose project could not be read.
+    /// It is the answer of a project that is not on the list, and it names
+    /// no project: the one the work item lies in is not the caller's to learn.
+    pub(crate) fn work_item_refusal(&self) -> Refusal {
+        let noun = self.family.noun();
+        Refusal {
+            code: TARGET_NOT_ALLOWED,
+            category: ErrorCategory::Forbidden,
+            message: format!(
+                "The {noun} of this work item is not on this toolkit's allowed list, so nothing was sent. The toolkit's default {noun} is {}. Allowed targets: {}. Use one of these, or ask the toolkit owner to add it.",
+                self.default_text(),
+                self.list_text()
+            ),
+        }
+    }
+
     /// Resolve the target of a call of `tool` with `arguments`: the argument,
     /// else the default, else [`TARGET_REQUIRED`]; refused with
     /// [`TARGET_NOT_ALLOWED`] when the list does not allow it. `Ok(None)` is a

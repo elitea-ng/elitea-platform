@@ -511,10 +511,12 @@ pub(crate) fn build_ado_boards_toolset(
             "Azure DevOps tools that need the artifact store or chat model are left out"
         );
     }
+    let scope = config.scope();
     let (config, images) = config.into_parts();
     let client = Arc::new(
         AdoBoardsClient::new(config)?
             .with_image_defaults(images)
+            .with_scope(scope)
             .with_attachments(attachments),
     );
     build_with_client(toolkit_name, &selected, policy, client)
@@ -580,9 +582,11 @@ async fn dispatch(
                     "comment",
                 ],
             )?;
+            let work_item_id = required_id(arguments, "work_item_id")?;
+            client.require_work_items(&[work_item_id]).await?;
             client
                 .attach_file_to_work_item(AttachFile {
-                    work_item_id: required_id(arguments, "work_item_id")?,
+                    work_item_id,
                     filepath: required_str(arguments, "filepath", MAX_PATH_BYTES)?,
                     filename: optional_str(arguments, "filename", MAX_NAME_BYTES)?,
                     inline_field: optional_str(arguments, "inline_field", MAX_IDENTIFIER_BYTES)?,
@@ -645,25 +649,25 @@ async fn dispatch(
             if work_item_type.trim().is_empty() {
                 return Err(invalid_arguments());
             }
-            client
-                .create_work_item(
-                    required_str(arguments, "work_item_json", MAX_TEXT_BYTES)?,
-                    work_item_type,
-                )
-                .await
+            let document = required_str(arguments, "work_item_json", MAX_TEXT_BYTES)?;
+            client.require_fields(document)?;
+            client.create_work_item(document, work_item_type).await
         }
         AdoBoardsToolKind::UpdateWorkItem => {
             reject_unknown_keys(arguments, &["id", "work_item_json"])?;
-            client
-                .update_work_item(
-                    &required_id_text(arguments, "id")?,
-                    required_str(arguments, "work_item_json", MAX_TEXT_BYTES)?,
-                )
-                .await
+            let document = required_str(arguments, "work_item_json", MAX_TEXT_BYTES)?;
+            client.require_fields(document)?;
+            let id = required_id_text(arguments, "id")?;
+            if let Ok(numeric) = id.trim().parse::<u64>() {
+                client.require_work_items(&[numeric]).await?;
+            }
+            client.update_work_item(&id, document).await
         }
         AdoBoardsToolKind::DeleteWorkItem => {
             reject_unknown_keys(arguments, &["id"])?;
-            client.delete_work_item(required_id(arguments, "id")?).await
+            let id = required_id(arguments, "id")?;
+            client.require_work_items(&[id]).await?;
+            client.delete_work_item(id).await
         }
         AdoBoardsToolKind::GetWorkItem => {
             reject_unknown_keys(
@@ -685,9 +689,11 @@ async fn dispatch(
             let process_images = client.images.process_images(arguments, true)?;
             let prompt = client.images.image_description_prompt(arguments)?;
             let fields = optional_string_list(arguments, "fields")?;
+            let id = required_id(arguments, "id")?;
+            client.require_work_items(&[id]).await?;
             let item = client
                 .get_work_item(
-                    required_id(arguments, "id")?,
+                    id,
                     fields.as_deref(),
                     optional_str(arguments, "as_of", MAX_IDENTIFIER_BYTES)?,
                     optional_str(arguments, "expand", MAX_IDENTIFIER_BYTES)?,
@@ -712,10 +718,14 @@ async fn dispatch(
                 Some(Value::Object(attributes)) => Some(attributes),
                 Some(_) => return Err(invalid_arguments()),
             };
+            let source = required_id(arguments, "source_id")?;
+            let target = required_id(arguments, "target_id")?;
+            // Both ends: a link reads and changes the work item of each.
+            client.require_work_items(&[source, target]).await?;
             client
                 .link_work_items(
-                    required_id(arguments, "source_id")?,
-                    required_id(arguments, "target_id")?,
+                    source,
+                    target,
                     required_str(arguments, "link_type", MAX_IDENTIFIER_BYTES)?,
                     attributes,
                 )
@@ -746,9 +756,11 @@ async fn dispatch(
                 ],
             )?;
             let image_description_prompt = client.images.image_description_prompt(arguments)?;
+            let work_item_id = required_id(arguments, "work_item_id")?;
+            client.require_work_items(&[work_item_id]).await?;
             client
                 .get_comments(GetComments {
-                    work_item_id: required_id(arguments, "work_item_id")?,
+                    work_item_id,
                     limit_total: optional_i64(arguments, "limit_total")?,
                     include_deleted: optional_bool(arguments, "include_deleted", false)?,
                     expand: Some(
@@ -773,6 +785,8 @@ async fn dispatch(
             if wiki.is_empty() {
                 return Err(invalid_arguments());
             }
+            // Every work item is judged before any is linked or unlinked.
+            client.require_work_items(&ids).await?;
             if kind == AdoBoardsToolKind::LinkWorkItemsToWikiPage {
                 client.link_work_items_to_wiki_page(&ids, wiki, page).await
             } else {

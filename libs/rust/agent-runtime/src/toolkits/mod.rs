@@ -64,6 +64,8 @@ pub mod tool_binding;
 pub mod workspace_pull_request;
 
 #[cfg(test)]
+mod ado_boards_scope_tests;
+#[cfg(test)]
 mod ado_boards_tests;
 #[cfg(test)]
 mod ado_plans_tests;

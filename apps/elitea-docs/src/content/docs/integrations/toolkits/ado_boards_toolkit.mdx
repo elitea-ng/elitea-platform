@@ -80,7 +80,14 @@ Free-text search is served by the Azure DevOps Search service, on its own addres
 
 ## Limit the toolkit to some projects
 
-In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names. Work item ids, queries and attachment links are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
+In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names, and it also checks the work items a call reaches:
+
+- A call that takes a work item id (**Get work item**, **Update work item**, **Delete work item**, **Link work items**, **Get comments**, **Attach file to work item** and the two wiki page link tools) first reads the project of the work item. If the project is not on the list, or cannot be read, the call is refused with `toolkit.target_not_allowed` and nothing is changed. The answer does not say which project the work item is in. **Link work items** checks both work items, and a call for several work items checks all of them before it changes any.
+- **Search work items** (WIQL) returns only work items of projects on the list, even when the query names other projects. A query that matches only other projects answers "No work items found." A search that matches too many work items does not give the count. The limit of the call is applied before the list, so a call may return fewer work items than its limit.
+- **Search work items by text** returns only results of projects on the list.
+- **Create work item** and **Update work item** refuse a work item whose project, area path or iteration path is in a project that is not on the list, so a work item cannot be moved out of the list.
+
+Attachment links (**Get image by URL**) are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
 
 When the list is not empty, the toolkit's **Project** (if it has one) must be on it, or the toolkit is not saved.
 

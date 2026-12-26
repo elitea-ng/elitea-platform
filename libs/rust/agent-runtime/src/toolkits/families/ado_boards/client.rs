@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use reqwest::Method;
@@ -26,6 +27,7 @@ use crate::toolkits::families::ado::work_items::{
 };
 use crate::toolkits::families::attachment_host::AttachmentHost;
 use crate::toolkits::families::python_repr::repr as python_repr;
+use crate::toolkits::target_scope::TargetScope;
 
 use super::tools::TOOLKIT_TYPE;
 
@@ -67,6 +69,9 @@ pub(crate) struct AdoBoardsClient {
     /// The instance's `process_images` and `image_description_prompt`
     /// defaults (#985).
     pub(super) images: AdoImageDefaults,
+    /// The toolkit's list of allowed projects, when it has one: what a call
+    /// reaches by work item id or by WIQL is judged against it (scope.rs).
+    pub(super) scope: Option<Arc<TargetScope>>,
     relation_types: Mutex<Option<BTreeMap<String, String>>>,
     type_fields: Mutex<BTreeMap<String, Vec<FieldDefinition>>>,
 }
@@ -91,6 +96,7 @@ impl AdoBoardsClient {
             limit,
             attachments: None,
             images: AdoImageDefaults::default(),
+            scope: None,
             relation_types: Mutex::new(None),
             type_fields: Mutex::new(BTreeMap::new()),
         }
@@ -100,6 +106,13 @@ impl AdoBoardsClient {
     #[must_use]
     pub(crate) fn with_image_defaults(mut self, images: AdoImageDefaults) -> Self {
         self.images = images;
+        self
+    }
+
+    /// The same client, held to the toolkit's list of allowed projects.
+    #[must_use]
+    pub(crate) fn with_scope(mut self, scope: Option<Arc<TargetScope>>) -> Self {
+        self.scope = scope;
         self
     }
 
@@ -139,10 +152,18 @@ impl AdoBoardsClient {
             return Ok(Value::String("No work items found.".to_owned()));
         }
         if work_items.len() > MAX_SEARCH_ITEMS {
-            return Ok(Value::String(format!(
-                "The WIQL query matched {} work items, more than the {MAX_SEARCH_ITEMS} one search returns. Narrow the query or pass a limit of at most {MAX_SEARCH_ITEMS}.",
-                work_items.len()
-            )));
+            // With a list the count is not given: it would count the work
+            // items of projects the list does not allow too.
+            return Ok(Value::String(if self.scope.is_some() {
+                format!(
+                    "The WIQL query matched more work items than the {MAX_SEARCH_ITEMS} one search returns. Narrow the query or pass a limit of at most {MAX_SEARCH_ITEMS}."
+                )
+            } else {
+                format!(
+                    "The WIQL query matched {} work items, more than the {MAX_SEARCH_ITEMS} one search returns. Narrow the query or pass a limit of at most {MAX_SEARCH_ITEMS}.",
+                    work_items.len()
+                )
+            }));
         }
         let fields = request
             .fields
@@ -155,6 +176,7 @@ impl AdoBoardsClient {
             .into_iter()
             .filter(|field| !field.contains("System.Id") && !field.contains("System.WorkItemType"))
             .collect::<Vec<_>>();
+        let requested = self.fields_to_fetch(&fields);
         let mut parsed = Vec::with_capacity(work_items.len());
         for item in &work_items {
             let id = item
@@ -164,11 +186,16 @@ impl AdoBoardsClient {
             let raw = get_work_item(
                 &self.ado,
                 id,
-                (!fields.is_empty()).then_some(fields.as_slice()),
+                (!requested.is_empty()).then_some(requested.as_slice()),
                 None,
                 None,
             )
             .await?;
+            // A query may name other projects: only the work items of the
+            // allowed ones are returned, and the rest is not counted.
+            if !self.work_item_in_scope(&raw) {
+                continue;
+            }
             let mut result = Map::new();
             let id_value = raw.get("id").cloned().ok_or_else(invalid_response)?;
             result.insert(
@@ -191,6 +218,9 @@ impl AdoBoardsClient {
                 );
             }
             parsed.push(Value::Object(result));
+        }
+        if parsed.is_empty() {
+            return Ok(Value::String("No work items found.".to_owned()));
         }
         bounded_output(Value::Array(parsed))
     }
@@ -687,6 +717,7 @@ impl AdoRetarget for AdoBoardsClient {
             limit: self.limit,
             attachments: self.attachments.clone(),
             images: self.images.clone(),
+            scope: self.scope.clone(),
             relation_types: Mutex::new(None),
             type_fields: Mutex::new(BTreeMap::new()),
         })
