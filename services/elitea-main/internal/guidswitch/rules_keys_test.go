@@ -171,3 +171,17 @@ func TestEquivalentCheckNames(t *testing.T) {
 		t.Fatalf("a check with another definition stays a difference: %v / %v", c, f)
 	}
 }
+
+// The dry run of the live check answers every number with its own GUID: a
+// document whose keys are ids (eval_runs.snapshot) must not collide on one.
+func TestLiveDryRunKeepsKeysApart(t *testing.T) {
+	path, err := ParsePath("$.dimensions.~")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &rewriter{path: path, onDelete: OnRemoveElement, where: "test",
+		resolve: func(n int64) (string, bool, error) { return liveDummyGUID(n), true, nil }}
+	if _, _, err := w.rewrite([]byte(`{"dimensions":{"11":{},"12":{},"13":{}}}`)); err != nil {
+		t.Fatalf("three ids as keys: %v", err)
+	}
+}

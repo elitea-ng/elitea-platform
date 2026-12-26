@@ -12,8 +12,11 @@ import (
 )
 
 // liveDummyGUID answers every number of a dry run: only the form of a value is
-// asked there, not the object.
-const liveDummyGUID = "00000000-0000-4000-8000-000000000001"
+// asked there, not the object. Each number gets its own answer, as the map gives
+// it, because a document whose keys are ids must not collide on one.
+func liveDummyGUID(number int64) string {
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", number%1_000_000_000_000)
+}
 
 // CheckLive says what would stop the conversion, from the data of the database
 // that still serves. It is read-only, it needs none of the helper tables of the
@@ -169,7 +172,9 @@ func dryRunText(ctx context.Context, tx pgx.Tx, rules Rules, c *Column, qualifie
 	if err != nil {
 		return nil, err
 	}
-	found := func(kind string, project, number int64) (string, bool, error) { return liveDummyGUID, true, nil }
+	found := func(kind string, project, number int64) (string, bool, error) {
+		return liveDummyGUID(number), true, nil
+	}
 	var bad int
 	for _, value := range values {
 		var err error
@@ -217,7 +222,7 @@ func dryRunJSON(ctx context.Context, tx pgx.Tx, c *Column, qualified string) ([]
 		}
 		read++
 		w := &rewriter{path: c.Path, inner: c.Inner, onDelete: c.OnDeleted, where: c.Key(),
-			resolve: func(int64) (string, bool, error) { return liveDummyGUID, true, nil }}
+			resolve: func(number int64) (string, bool, error) { return liveDummyGUID(number), true, nil }}
 		if _, _, err := w.rewrite([]byte(doc)); err != nil && errors.Is(err, ErrShape) {
 			bad++
 		} else if err != nil {
