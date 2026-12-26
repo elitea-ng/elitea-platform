@@ -1,0 +1,16 @@
+./internal/api
+./cmd/elitea-main
+./internal/infra/db/repos
+./internal/infra/db/migrate
+./migrations
+./internal/api/v2/evaluation
+./internal/agentmonitoring
+./internal/api/v2/agentmonitoring
+./internal/releasegate
+./internal/api/v2/applications
+./internal/domain/applications
+./internal/api/v2/agentidentity
+./internal/api/v2/credentialgrants
+./internal/api/clientcontract
+./internal/agenticadmin/reads
+./internal/adminaccess
