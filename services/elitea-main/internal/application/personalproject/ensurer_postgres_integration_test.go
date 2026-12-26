@@ -642,3 +642,40 @@ func newPersonalProjectPool(t *testing.T) *pgxpool.Pool {
 	}
 	return pool
 }
+
+// The first request of a new account waits on the channel EnsureStarted gives
+// it, and reads the project the moment the channel closes. Two callers of one
+// account share the one creation, and a read right after the close finds a
+// project the caller is a member of: nothing about it may still be pending.
+func TestEnsureStartedClosesOnlyOnceTheProjectCanBeRead(t *testing.T) {
+	ctx := context.Background()
+	pool := newPersonalProjectPool(t)
+	ensurer := newTestEnsurer(t, pool)
+	userID := seedUser(t, pool, "firstrequest@autotest.local", "FirstRequest")
+
+	first := ensurer.EnsureStarted(userID)
+	second := ensurer.EnsureStarted(userID)
+	if first == nil || second == nil {
+		t.Fatalf("EnsureStarted gave no channel for a new account (first=%v second=%v)", first, second)
+	}
+	for name, done := range map[string]<-chan struct{}{"first": first, "second": second} {
+		select {
+		case <-done:
+		case <-time.After(120 * time.Second):
+			t.Fatalf("the %s caller's channel never closed", name)
+		}
+		if resolved := resolveAuthorPersonalProjectID(ctx, t, pool, userID); resolved.IsZero() {
+			t.Fatalf("the %s caller's channel closed before the personal project could be read", name)
+		}
+	}
+
+	var projects int
+	if err := pool.QueryRow(ctx,
+		`SELECT count(*) FROM centry.project WHERE name = $1`, personalproject.Name(userID),
+	).Scan(&projects); err != nil {
+		t.Fatalf("count personal projects: %v", err)
+	}
+	if projects != 1 {
+		t.Fatalf("two callers of one account made %d personal projects, want 1", projects)
+	}
+}

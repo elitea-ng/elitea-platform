@@ -114,7 +114,7 @@ The command never takes a token or a key as an option, so one cannot end up in t
 Tools that call a model gateway can run a command to get their key. `elitea token` is that command: it prints the token and nothing else, refreshes it when needed, and exits non-zero when you are signed out, which these tools show as a failed helper. The token is a bearer token for the deployment's gateway at `/llm`, where the model calls of those tools are served, with the permissions of your sign-in.
 
 <Note>
-The gateway picks the project of a call from the header `X-Project-Id`, and uses your personal project when there is none. A tool that takes only a key sends no header on its own, so set it in the tool (examples below) when the calls should count against another project.
+The gateway picks the project of a call from the header `X-Project-Id`, and uses your personal project when there is none. For a new account the personal project is created by the first call, which waits for it for up to 10 seconds. A tool that takes only a key sends no header on its own, so set it in the tool (examples below) when the calls should count against another project.
 </Note>
 
 ### Claude Code

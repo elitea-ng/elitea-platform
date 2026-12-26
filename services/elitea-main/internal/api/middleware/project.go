@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -296,8 +297,15 @@ func resolveEdgeProject(
 		return projectID, ok
 	}
 
-	projectID, err := resolveProjectID(ctx, cfg, user)
+	projectID, waited, err := resolveProjectID(ctx, cfg, user)
 	if err != nil || !projectID.Valid() {
+		if waited {
+			// The caller waited for its personal project and still has none:
+			// the creation failed or is slower than the bound. It goes on in
+			// the background, so the next request is expected to succeed.
+			slog.WarnContext(ctx, "no personal project after waiting for its creation; refusing the request",
+				"user_id", callerUserID(user), "err", err)
+		}
 		writeJSONError(w, http.StatusBadRequest, errTypeInvalidRequest, codeProjectNotResolved,
 			"could not resolve project for caller")
 		return objectids.ProjectID{}, false
@@ -600,10 +608,14 @@ func uniqueProjectSelectorHeader(h http.Header, name string) (string, bool, bool
 // production condition, so it makes the branch safe now and leaves the deletion
 // to Stage 3. A checked branch is not the end state. It is the end state minus
 // one scheduled removal.
-func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (objectids.ProjectID, error) {
+//
+// The second result reports that the lookup waited for the caller's personal
+// project to be created (see awaitingResolver). Only this reader waits: it
+// refuses a caller that has none.
+func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (objectids.ProjectID, bool, error) {
 	if id, ok := projectIDFromUserName(user.Name); ok {
 		if isEntitledToProject(ctx, cfg.Membership, user, id) {
-			return id, nil
+			return id, false, nil
 		}
 		// The name asked for a project the caller may not use. Fall through to
 		// the caller's own project. The refusal is silent, for the same reason the
@@ -614,9 +626,20 @@ func resolveProjectID(ctx context.Context, cfg ProjectConfig, user auth.User) (o
 	}
 
 	if cfg.Resolver == nil {
-		return objectids.ProjectID{}, nil
+		return objectids.ProjectID{}, false, nil
 	}
-	return cfg.Resolver.PersonalProjectID(ctx, user.ID)
+	if awaiting, ok := cfg.Resolver.(awaitingResolver); ok {
+		return awaiting.PersonalProjectIDAwaiting(ctx, user.ID)
+	}
+	id, err := cfg.Resolver.PersonalProjectID(ctx, user.ID)
+	return id, false, err
+}
+
+// awaitingResolver is the optional half of a PersonalProjectResolver that waits,
+// within a bound, for a personal project it just asked to be created. A
+// resolver without it answers at once, as every resolver did before.
+type awaitingResolver interface {
+	PersonalProjectIDAwaiting(ctx context.Context, userID string) (objectids.ProjectID, bool, error)
 }
 
 // projectIDFromUserName parses the project id from a system project-user name of
