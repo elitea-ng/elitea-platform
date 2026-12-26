@@ -82,13 +82,16 @@ func (p Postgres) Toolkits(ctx context.Context) ([]Toolkit, error) {
 	return out, nil
 }
 
-// Calls counts the tool_call step records of each toolkit since a time.
+// Calls counts the tool_call step records of each toolkit since a time. A step
+// written after the switch to GUIDs names the project in project_guid and the
+// toolkit by its GUID; an older step keeps the number in both, and is counted
+// under that number, so it matches no toolkit of today.
 func (p Postgres) Calls(ctx context.Context, since time.Time) (map[Key]Calls, error) {
 	rows, err := p.Pool.Query(ctx, `
-SELECT project_id::text, toolkit_id, count(*), max(started_at)
+SELECT COALESCE(project_guid::text, project_id::text), toolkit_id, count(*), max(started_at)
   FROM elitea_runtime.run_steps
  WHERE kind = 'tool_call' AND toolkit_id <> '' AND started_at >= $1
- GROUP BY project_id::text, toolkit_id`, since)
+ GROUP BY 1, toolkit_id`, since)
 	if err != nil {
 		return nil, fmt.Errorf("count tool calls: %w", err)
 	}
