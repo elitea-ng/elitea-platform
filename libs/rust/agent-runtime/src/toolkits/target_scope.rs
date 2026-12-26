@@ -55,6 +55,37 @@ const NAMED_TARGET_CHARS: usize = 100;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ListError;
 
+/// The target a call acts on, for the record of a use of a webhook grant
+/// (ADR-0069 decision 14.2a). It is the target the guard of the same toolkit
+/// resolves ([`TargetScope::resolve`]): the argument, else the default. A call
+/// the guard would refuse, a tool with no target and a toolkit of a family
+/// with no targets all answer `None`; the guard still refuses at the call, so
+/// the answer is a record and never a permission.
+pub struct CallTargets {
+    scope: TargetScope,
+}
+
+impl CallTargets {
+    /// The resolver of one toolkit, or `None` for a type with no targets or a
+    /// list the family cannot read.
+    #[must_use]
+    pub fn for_toolkit(tool_type: &str, settings: &Map<String, Value>) -> Option<Self> {
+        TargetScope::from_settings(tool_type, settings)
+            .ok()
+            .flatten()
+            .map(|scope| Self { scope })
+    }
+
+    /// The target of one call of `tool` with `arguments`.
+    #[must_use]
+    pub fn of(&self, tool: &str, arguments: &Value) -> Option<String> {
+        self.scope
+            .resolve(tool, arguments.as_object()?)
+            .ok()
+            .flatten()
+    }
+}
+
 /// The families that have targets, and what a target of each looks like.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Family {

@@ -337,6 +337,7 @@ pub use snapshot::{
     AdmittedToolSnapshot, FrozenToolKind, FrozenToolSnapshot, FrozenToolSnapshotError,
     FrozenToolSnapshotErrorCode,
 };
+pub use target_scope::CallTargets;
 pub use tool_binding::{
     FrozenToolset, MAX_PROVIDER_TOOL_NAME_LENGTH, ToolBindingError, ToolBindingPlan,
     bind_frozen_toolsets, bind_toolsets, freeze_toolsets,

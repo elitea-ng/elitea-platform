@@ -57,6 +57,7 @@ mod tool_notices;
 pub(crate) mod turn_hold;
 pub(crate) mod unattended;
 pub(crate) mod untrusted_gate;
+pub(crate) mod webhook_grant_gate;
 pub(crate) use elitea_agent_runtime::tool_namespacing;
 pub(crate) mod variables;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

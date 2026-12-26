@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
 use super::{
-    SETTING_KEY, TARGET_NOT_ALLOWED, TARGET_REQUIRED, TargetScope, allows, covers, default_target,
-    guard_toolset, list_tool_name, parse_list, required_error,
+    CallTargets, SETTING_KEY, TARGET_NOT_ALLOWED, TARGET_REQUIRED, TargetScope, allows, covers,
+    default_target, guard_toolset, list_tool_name, parse_list, required_error,
 };
 
 fn object(value: &Value) -> Map<String, Value> {
@@ -1080,4 +1080,31 @@ async fn the_list_tool_runs_for_a_toolkit_with_a_list_and_its_answer_is_cut() {
         .await
         .expect_err("outside the list");
     assert_eq!(error.code, TARGET_NOT_ALLOWED);
+}
+
+/// The record of a use of a webhook grant names the target the guard resolves:
+/// the argument, else the toolkit's default, and nothing for a call the guard
+/// would refuse or a toolkit of a family with no targets.
+#[test]
+fn the_target_of_a_call_is_the_argument_else_the_default() {
+    let settings = object(
+        &json!({ "allowed_targets": ["acme/service", "acme/web"], "repository": "acme/web" }),
+    );
+    let targets = CallTargets::for_toolkit("github", &settings).expect("github has targets");
+    assert_eq!(
+        targets.of("create_issue", &json!({ "repo_name": "acme/service" })),
+        Some("acme/service".to_owned())
+    );
+    assert_eq!(
+        targets.of("create_issue", &json!({})),
+        Some("acme/web".to_owned()),
+        "the default of the toolkit"
+    );
+    assert_eq!(
+        targets.of("create_issue", &json!({ "repo_name": "other/repo" })),
+        None,
+        "a target the list refuses is not recorded; the guard refuses the call"
+    );
+    assert_eq!(targets.of("create_issue", &json!("not an object")), None);
+    assert!(CallTargets::for_toolkit("jira", &settings).is_none());
 }

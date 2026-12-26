@@ -104,6 +104,14 @@ func TestAdmitWebhookGrantHolds(t *testing.T) {
 	if !ValidUnattendedGrant(grant) {
 		t.Fatal("the admitted grant is not valid")
 	}
+	// The worker asks Main at every call of this grant, and of its
+	// continuations (the chain's stored grant carries the marker).
+	if !grant.GetWebhookGrant() {
+		t.Fatal("the grant of a webhook does not tell the worker to ask at every call")
+	}
+	if !grantProto(start.Grant, start.OwnerUserID, "root-1", 1, start.Limits, 0).GetWebhookGrant() {
+		t.Fatal("a continuation of a webhook run lost the marker")
+	}
 	// A retried start has the same grant id.
 	again, _, err := service.admitUnattended(t.Context(), target)
 	if err != nil || again.GetGrantId() != grant.GetGrantId() {
@@ -202,5 +210,13 @@ func TestWebhookGrantWithARequestIsInvalid(t *testing.T) {
 	target.request = &unattended.Request{ContinueStepLimit: true}
 	if _, _, err := webhookGrantService("low").admitUnattended(t.Context(), target); !errors.Is(err, ErrInvalidCurrentAgentStart) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A grant that a person gave is applied by the worker as before: no marker.
+func TestAGrantOfAPersonHasNoWebhookMarker(t *testing.T) {
+	stored := unattended.Grant{GrantID: "g", SensitiveTools: []unattended.Tool{{ToolkitName: "jira", ToolName: "create_issue"}}}
+	if grantProto(stored, objectids.UserIDFromTestNumber(1), "", 0, unattended.Limits{}, 0).GetWebhookGrant() {
+		t.Fatal("a grant without a webhook carries the webhook marker")
 	}
 }

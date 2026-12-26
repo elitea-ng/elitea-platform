@@ -8,3 +8,5 @@ The owner of an agent webhook can now make a grant for it. The grant names up to
 An administrator sets **Webhook Grants** in the approvals section of the agent policies. It is `forbidden` on a new installation, and each project must also turn it on. The platform checks the grant again before every run. When the version, the tools, the owner, the secret, the way the webhook is signed or a rule of the platform has changed, the grant ends, the owner gets a notice, and the run asks for approval again.
 
 A grant has three limits: runs per hour, uses of the named tools per day, and spend per day. Each use is a row in the approval ledger. The owner or a project administrator can withdraw a grant, and the runs that started under it are stopped. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#run-without-asking).
+
+The worker checks the grant with the platform at every granted call, so a call that starts after the grant has ended, or at a limit of the day, asks a person. The payload of a webhook counts as an untrusted read from the first call of every run it starts.

@@ -422,6 +422,10 @@ func grantProto(
 			MaxSpendUsd:      limits.MaxSpendUSD, DeadlineUnixSeconds: deadline,
 		},
 		ContinuationIndex: index,
+		// The grant of an inbound webhook: the worker asks Main at every
+		// granted call (ADR-0069 decision 14.2a). A chain carries it to its
+		// continuations, so the marker follows the stored grant.
+		WebhookGrant: grant.WebhookGrantID != "",
 	}
 }
 
