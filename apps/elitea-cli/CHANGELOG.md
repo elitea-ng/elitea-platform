@@ -4,6 +4,11 @@ Each release of the `elitea` command line has one entry. The newest entry must b
 for the version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs`, run
 for this package, fails the pull request otherwise).
 
+## 2.1.0 - 2026-12-25
+
+- A pipeline can sign in with a personal access token: set `ELITEA_API_KEY` and `ELITEA_URL`. There is no flag for the key. The key is never printed, no session file is written, and a value that starts with `elitea_pat_` is hidden in every output. A key the deployment rejects exits with 3.
+- A request that is answered with a redirect now fails. A credential is never sent on to the address of a redirect.
+
 ## 2.0.2 - 2026-12-25
 
 - A chat has one id, its GUID, and a question names the chat only once. Nothing changes in what you type. This version needs a server with the final contract 2.0.

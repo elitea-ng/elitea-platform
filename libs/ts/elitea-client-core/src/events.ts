@@ -185,7 +185,7 @@ export async function readEvents(
     const headers = requestHeaders({ accept: "text/event-stream" });
     if (options.token) headers.authorization = `Bearer ${options.token}`;
     if (cursor) headers["last-event-id"] = cursor;
-    const response = await fetch(url, { headers, signal: controller.signal });
+    const response = await fetch(url, { headers, signal: controller.signal, redirect: "error" });
     if (!response.ok || !response.body) {
       const text = await response.text().catch(() => "");
       throw apiErrorFrom(response.status, text, retryAfterMs(response));

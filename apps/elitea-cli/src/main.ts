@@ -8,6 +8,7 @@ import { login, logout } from "./login.ts";
 import { json } from "./output.ts";
 import { UsageError } from "./paths.ts";
 import { CLIENT_VERSION } from "./profile.ts";
+import { scrub } from "./secrets.ts";
 
 const HELP = `elitea ${CLIENT_VERSION}: the Elitea command line
 
@@ -57,7 +58,10 @@ type Command = keyof typeof OPTIONS;
 const isCommand = (word: string): word is Command => Object.hasOwn(OPTIONS, word);
 
 /** Runs one command line and returns its exit code. Never throws. */
-export async function main(argv: string[], rt: Runtime): Promise<number> {
+export async function main(argv: string[], runtime: Runtime): Promise<number> {
+  // Every line that leaves the process passes the scrub, so a key in a server's answer or an error is never shown.
+  const key = runtime.env.ELITEA_API_KEY?.trim() || undefined;
+  const rt: Runtime = { ...runtime, io: { ...runtime.io, out: (text) => runtime.io.out(scrub(text, key)), err: (text) => runtime.io.err(scrub(text, key)) } };
   const [first, ...rest] = argv;
   if (first === undefined || first === "help" || first === "--help" || first === "-h") {
     rt.io.out(HELP);
@@ -89,7 +93,10 @@ export async function main(argv: string[], rt: Runtime): Promise<number> {
       case "resume": return await resume(rt, { url, project: v.project as string | undefined, timeout: v.timeout as string | undefined, json: asJson, words });
     }
   } catch (error) {
-    const failure = rt.signal.aborted ? { code: EXIT.interrupted, kind: "interrupted", message: "Interrupted." } : errorOf(error);
+    let failure = rt.signal.aborted ? { code: EXIT.interrupted, kind: "interrupted", message: "Interrupted." } : errorOf(error);
+    if (key !== undefined && failure.kind === "signed_out") {
+      failure = { ...failure, message: "The deployment did not accept the key in ELITEA_API_KEY. Check that the token is current, has not expired or been revoked, and was made on this deployment." };
+    }
     if (asJson) rt.io.out(`${json({ error: { kind: failure.kind, message: failure.message } })}\n`);
     else rt.io.err(`elitea: ${failure.message}\n`);
     return failure.code;
