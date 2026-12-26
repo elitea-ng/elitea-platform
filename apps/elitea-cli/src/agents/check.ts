@@ -17,7 +17,7 @@ export interface CheckOptions {
 
 /** The deployment, the project and the plan of the directory: the start of all three commands that read files. */
 export async function prepare(rt: Runtime, options: CheckOptions, extra: { withServerList: boolean }) {
-  const dir = await directoryOf(options.words[0], "validate");
+  const dir = await directoryOf(rt.cwd, options.words[0], "validate");
   const connection = await connect(rt, options.url);
   const resolution = await resolveProject(rt, connection, options.project);
   const project = resolution.project;

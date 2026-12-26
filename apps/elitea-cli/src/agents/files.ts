@@ -35,9 +35,9 @@ export interface Walk {
 }
 
 /** The directory a command works on: it must exist, and is named by the person (a link to a directory is theirs to choose). */
-export async function directoryOf(word: string | undefined, what: string): Promise<string> {
+export async function directoryOf(cwd: string, word: string | undefined, what: string): Promise<string> {
   if (word === undefined || word.trim() === "") throw new UsageError(`elitea agents ${what} needs a directory: elitea agents ${what} <dir>`);
-  const dir = resolve(word);
+  const dir = resolve(cwd, word);
   let info;
   try {
     info = await lstat(dir);
@@ -50,9 +50,9 @@ export async function directoryOf(word: string | undefined, what: string): Promi
 }
 
 /** The directory an export writes to: made when it does not exist, never a file or a link to one. */
-export async function exportDirectory(word: string | undefined): Promise<string> {
+export async function exportDirectory(cwd: string, word: string | undefined): Promise<string> {
   if (word === undefined || word.trim() === "") throw new UsageError("elitea agents export needs a directory: elitea agents export <dir>");
-  const dir = resolve(word);
+  const dir = resolve(cwd, word);
   const info = await stat(dir).catch(() => null);
   if (info === null) await mkdir(dir, { recursive: true });
   else if (!info.isDirectory()) throw new UsageError(`${safeLine(word, 120)} exists and is not a directory.`);

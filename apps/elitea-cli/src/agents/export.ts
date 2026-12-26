@@ -27,7 +27,7 @@ interface Problem {
 
 export async function exportAgents(rt: Runtime, options: { url?: string; project?: string; json: boolean; words: string[] }): Promise<number> {
   const [dirWord] = options.words;
-  const dir = await exportDirectory(dirWord);
+  const dir = await exportDirectory(rt.cwd, dirWord);
   const connection = await connect(rt, options.url);
   const { project, ...resolution } = await resolveProject(rt, connection, options.project);
   rt.io.err(`Exporting the agents and pipelines of ${safeLine(project.name, 80)} (#${project.id}, ${sourceNote({ project, ...resolution })})...\n`);
