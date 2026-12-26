@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	osexec "os/exec"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -21,7 +20,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -34,15 +32,7 @@ func (s streamCount) Pending(context.Context) (int64, error) { return int64(s), 
 func runtimeDatabases(t *testing.T) (main, agent *pgxpool.Pool, mainName, agentName string) {
 	t.Helper()
 	ctx := context.Background()
-	main, mainName = newEmptyDatabase(t)
-	exec(t, main, bootstrapschema.Initial)
-	runner := migrate.New(main, platformmigrations.Files)
-	require.NoError(t, runner.ApplyShared(ctx))
-	exec(t, main, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
-	exec(t, main, `SELECT create_tenant_schema('p_2')`)
-	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
-	}
+	main, mainName = migratedDatabase(t)
 	exec(t, main, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	exec(t, main, realRows)
 	// One run that is open (exec-1, from realRows), one that is paused, one that has ended.
