@@ -16,15 +16,15 @@ import (
 
 type reportSource struct{ toolkits []toolkittargetreport.Toolkit }
 
-func (s reportSource) Toolkits(context.Context) ([]toolkittargetreport.Toolkit, error) {
-	return s.toolkits, nil
+func (s reportSource) Toolkits(context.Context) (toolkittargetreport.ToolkitList, error) {
+	return toolkittargetreport.ToolkitList{Toolkits: s.toolkits}, nil
 }
 
-func (reportSource) Calls(context.Context, time.Time) (map[toolkittargetreport.Key]toolkittargetreport.Calls, error) {
+func (reportSource) Calls(context.Context, time.Time, []toolkittargetreport.Key) (map[toolkittargetreport.Key]toolkittargetreport.Calls, error) {
 	return nil, nil
 }
 
-func (reportSource) IndexTargets(context.Context, time.Time) (map[toolkittargetreport.Key][]toolkittargetreport.Target, error) {
+func (reportSource) IndexTargets(context.Context, time.Time, []toolkittargetreport.Key) (map[toolkittargetreport.Key][]toolkittargetreport.Target, error) {
 	return nil, nil
 }
 

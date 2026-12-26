@@ -1828,15 +1828,10 @@ enum SensitiveDirectToolDecision {
 }
 
 impl DirectToolNode {
-    fn sensitive_decision(
-        &self,
-        context: &NodeContext,
-        arguments: &Value,
-        call_id: &str,
-        policy: &SensitiveToolPolicy,
-        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
-    ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
-        if [
+    /// True when a name or the policy message of the pause is empty, too long
+    /// or holds a control character: such a card is not shown.
+    fn confirmation_text_is_unbounded(&self, policy: &SensitiveToolPolicy) -> bool {
+        [
             self.name(),
             self.definition.selection().tool(),
             policy.toolkit_name(),
@@ -1854,7 +1849,17 @@ impl DirectToolNode {
                 character == '\0'
                     || (character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
             })
-        {
+    }
+
+    fn sensitive_decision(
+        &self,
+        context: &NodeContext,
+        arguments: &Value,
+        call_id: &str,
+        policy: &SensitiveToolPolicy,
+        targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
+    ) -> Result<SensitiveDirectToolDecision, DirectToolExecutionError> {
+        if self.confirmation_text_is_unbounded(policy) {
             return Err(DirectToolExecutionError::ResourceExhausted);
         }
         // Confirmation carries arguments in a browser event; ordinary calls do not.

@@ -130,7 +130,7 @@ pub struct SensitiveToolPolicy {
     toolkit_name: Box<str>,
     action_name: Box<str>,
     /// The tool's own name, as the toolkit names it. `action_name` is
-    /// "<toolkit>.<tool>" for the person who reads it, and a toolkit name may
+    /// `<toolkit>.<tool>` for the person who reads it, and a toolkit name may
     /// hold a dot: a rule that depends on the tool reads this field.
     tool_name: Box<str>,
     policy_message: Box<str>,

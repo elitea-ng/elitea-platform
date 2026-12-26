@@ -426,7 +426,8 @@ export const getGetToolkitTargetReportUrl = () => {
  * is turned on: the toolkits of a family that can write which have no
  * list of allowed targets, with the calls and the targets that the
  * records of the last 30 days hold, and the scope in force now. Needs
- * `toolkit_catalogue.type.manage`. Reads only.
+ * `agents.governance.view` or `agents.governance.manage`, the permission
+ * of the page that holds the setting. Reads only.
  * @summary The toolkits the setting toolkit_target_scope would refuse
  */
 export const getToolkitTargetReport = async (

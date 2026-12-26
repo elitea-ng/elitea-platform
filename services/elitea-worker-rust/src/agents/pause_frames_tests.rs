@@ -435,6 +435,50 @@ fn a_member_pause_card_shows_the_target_by_the_bare_tool_name() {
     assert!(none["display"].get("resolved_target").is_none(), "{none}");
 }
 
+/// A target the model sent is not trusted to be plain text: one with a line
+/// break or a right-to-left override is not shown, and the card of the branch
+/// is still built (it must never fail its schema because of a target).
+#[test]
+fn a_member_pause_card_drops_a_target_that_is_not_plain_text() {
+    use super::events::fanout_member_card;
+    let runtime =
+        json!({"toolkit_security": {"sensitive_tools": {"*": ["list_branches_in_repo"]}}});
+    let admission = ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("runtime"))
+        .expect("runtime policy");
+    for repo in [
+        "acme/wid\ngets",
+        "acme/wid\u{202E}gets",
+        "acme/wid\u{2028}gets",
+        "acme/wid\u{200B}gets",
+        "acme/wid\u{0007}gets",
+    ] {
+        let policy = admission
+            .sensitive_tool("github", "kit", "list_branches_in_repo")
+            .expect("marked sensitive");
+        let catalog = SensitiveToolCatalog::fixture("list_branches_in_repo", policy, false)
+            .expect("fixture catalog")
+            .with_call_targets(std::collections::BTreeMap::from([(
+                Box::from("kit"),
+                elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+                    "github",
+                    json!({"repository": "acme/widgets"})
+                        .as_object()
+                        .expect("settings"),
+                )
+                .expect("github has targets"),
+            )]));
+        let card = fanout_member_card(
+            &confirmation_event("list_branches_in_repo", &json!({"repo_name": repo})),
+            &catalog,
+        )
+        .expect("the card is still built");
+        assert!(
+            card["display"].get("resolved_target").is_none(),
+            "{repo:?}: {card}"
+        );
+    }
+}
+
 /// A pause no member card can express is refused, and a descriptor that is
 /// not exactly a member card never reads back as one.
 #[test]

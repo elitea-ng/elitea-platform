@@ -3,26 +3,35 @@ package toolkittargetreport
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
 
 type fakeSource struct {
 	toolkits []Toolkit
+	skipped  []string
+	capped   bool
 	calls    map[Key]Calls
 	indexes  map[Key][]Target
 	err      error
+	callsErr error
+	indexErr error
 	reads    int
+	asked    []Key
 }
 
-func (f *fakeSource) Toolkits(context.Context) ([]Toolkit, error) { return f.toolkits, f.err }
-func (f *fakeSource) Calls(context.Context, time.Time) (map[Key]Calls, error) {
-	f.reads++
-	return f.calls, nil
+func (f *fakeSource) Toolkits(context.Context) (ToolkitList, error) {
+	return ToolkitList{Toolkits: f.toolkits, SkippedProjects: f.skipped, Capped: f.capped}, f.err
 }
-func (f *fakeSource) IndexTargets(context.Context, time.Time) (map[Key][]Target, error) {
+func (f *fakeSource) Calls(_ context.Context, _ time.Time, keys []Key) (map[Key]Calls, error) {
 	f.reads++
-	return f.indexes, nil
+	f.asked = keys
+	return f.calls, f.callsErr
+}
+func (f *fakeSource) IndexTargets(context.Context, time.Time, []Key) (map[Key][]Target, error) {
+	f.reads++
+	return f.indexes, f.indexErr
 }
 
 var now = time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
@@ -82,5 +91,63 @@ func TestAnEmptyReportReadsNoRecords(t *testing.T) {
 func TestASourceErrorStopsTheReport(t *testing.T) {
 	if _, err := Build(context.Background(), &fakeSource{err: errors.New("down")}, now); err == nil {
 		t.Fatal("no error")
+	}
+}
+
+func notesText(report Report) string {
+	var text string
+	for _, note := range report.Notes {
+		text += note + "\n"
+	}
+	return text
+}
+
+// Only the toolkits that lack a list are asked about: the calls and the
+// indexes of the others are never read.
+func TestOnlyTheToolkitsWithNoListAreAskedAbout(t *testing.T) {
+	src := &fakeSource{toolkits: []Toolkit{
+		{ProjectID: "p1", ID: "t1", Type: "github"},
+		{ProjectID: "p1", ID: "t2", Type: "github", Settings: map[string]any{"allowed_targets": []any{"acme/a"}}},
+	}}
+	if _, err := Build(context.Background(), src, now); err != nil {
+		t.Fatal(err)
+	}
+	if len(src.asked) != 1 || src.asked[0] != (Key{"p1", "t1"}) {
+		t.Fatalf("asked %v, want only p1/t1", src.asked)
+	}
+}
+
+// A count that runs into its time limit does not stop the report: the toolkits
+// are listed and a note says that the calls were not counted.
+func TestAFailedCountStillListsTheToolkitsAndSaysSo(t *testing.T) {
+	src := &fakeSource{
+		toolkits: []Toolkit{{ProjectID: "p1", ID: "t1", Type: "github"}},
+		callsErr: context.DeadlineExceeded,
+		indexErr: errors.New("canceling statement due to statement timeout"),
+	}
+	report, err := Build(context.Background(), src, now)
+	if err != nil || len(report.Toolkits) != 1 {
+		t.Fatalf("report %+v, err %v", report, err)
+	}
+	text := notesText(report)
+	if !strings.Contains(text, "were not counted") || !strings.Contains(text, "were not read") {
+		t.Fatalf("notes do not say what was not read:\n%s", text)
+	}
+}
+
+// A broken project and the cap are named, and the rest is listed.
+func TestSkippedProjectsAndTheCapAreNamedInTheNotes(t *testing.T) {
+	src := &fakeSource{
+		toolkits: []Toolkit{{ProjectID: "p1", ID: "t1", Type: "github"}},
+		skipped:  []string{"broken-project"},
+		capped:   true,
+	}
+	report, err := Build(context.Background(), src, now)
+	if err != nil || len(report.Toolkits) != 1 {
+		t.Fatalf("report %+v, err %v", report, err)
+	}
+	text := notesText(report)
+	if !strings.Contains(text, "broken-project") || !strings.Contains(text, "stops at") {
+		t.Fatalf("notes:\n%s", text)
 	}
 }

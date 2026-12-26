@@ -18,7 +18,9 @@ package toolkittargetreport
 
 import (
 	"context"
+	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
@@ -56,16 +58,33 @@ type Target struct {
 // SourceIndexRegistry is the Target.Source of the target stored with an index.
 const SourceIndexRegistry = "index_registry"
 
-// Source reads the recorded data.
+// MaxToolkits is the most toolkits the report reads. A deployment with more
+// toolkits of a family with no list gets the first ones and a note.
+const MaxToolkits = 2000
+
+// ToolkitList is what a Source read of the stored toolkits.
+type ToolkitList struct {
+	Toolkits []Toolkit
+	// SkippedProjects are the projects whose toolkits could not be read (for
+	// example a project schema that is broken). The report names them.
+	SkippedProjects []string
+	// Capped is true when the read stopped at MaxToolkits.
+	Capped bool
+}
+
+// Source reads the recorded data. Every read is bounded: it may end with an
+// error when its time limit is reached, and the report then says so.
 type Source interface {
-	// Toolkits lists the stored toolkits of the families with targets, in
-	// every project.
-	Toolkits(ctx context.Context) ([]Toolkit, error)
-	// Calls counts the tool_call step records of each toolkit since a time.
-	Calls(ctx context.Context, since time.Time) (map[Key]Calls, error)
-	// IndexTargets lists the targets stored with the indexes of each toolkit,
-	// for indexes that changed since a time.
-	IndexTargets(ctx context.Context, since time.Time) (map[Key][]Target, error)
+	// Toolkits lists the stored toolkits of the families with targets that
+	// hold no list, in every project that can be read. It reads only what the
+	// report needs, never the whole settings.
+	Toolkits(ctx context.Context) (ToolkitList, error)
+	// Calls counts the tool_call step records of the given toolkits since a
+	// time.
+	Calls(ctx context.Context, since time.Time, keys []Key) (map[Key]Calls, error)
+	// IndexTargets lists the targets stored with the indexes of the given
+	// toolkits, for indexes that changed since a time.
+	IndexTargets(ctx context.Context, since time.Time, keys []Key) (map[Key][]Target, error)
 }
 
 // Row is one toolkit of the report.
@@ -99,36 +118,46 @@ type Report struct {
 var notes = []string{
 	"Only the toolkits of a family that can write and that have no list are listed. A toolkit with a list is not.",
 	"The step record of a tool call holds the toolkit and the time. It does not hold the target: the arguments are in the object store, can be cut or filtered, and expire. So the target of a call is reported as not recorded.",
-	"The target of an index run is stored with the index. Those targets are listed for the indexes that changed in the window.",
+	"The target of an index run is stored with the index. Those targets are listed for the indexes that changed in the window. The approval ledger holds the target only of a call that asked for approval, so it cannot give the targets of all calls and is not read here.",
 	"A step record written before the switch to GUIDs names its toolkit by the old number. It is not matched to a toolkit here.",
 	"A toolkit that is already stored keeps running when the setting is turned on. Only a later save without a list is refused.",
 }
 
-// Build makes the report at a time.
+// Build makes the report at a time. The toolkits are always listed. The count
+// of calls and the targets of indexes are read only for the toolkits that are
+// listed; when one of those reads fails (for example it runs into its time
+// limit), the toolkits are still listed and a note says what was not read.
 func Build(ctx context.Context, src Source, now time.Time) (Report, error) {
 	since := now.AddDate(0, 0, -WindowDays)
-	toolkits, err := src.Toolkits(ctx)
+	list, err := src.Toolkits(ctx)
 	if err != nil {
 		return Report{}, err
 	}
 	var missing []Toolkit
-	for _, toolkit := range toolkits {
+	keys := make([]Key, 0, len(list.Toolkits))
+	for _, toolkit := range list.Toolkits {
 		if toolkittargets.MissingRequired(toolkit.Type, toolkit.Settings) {
 			missing = append(missing, toolkit)
-		}
-	}
-	calls := map[Key]Calls{}
-	indexes := map[Key][]Target{}
-	if len(missing) > 0 {
-		if calls, err = src.Calls(ctx, since); err != nil {
-			return Report{}, err
-		}
-		if indexes, err = src.IndexTargets(ctx, since); err != nil {
-			return Report{}, err
+			keys = append(keys, Key{ProjectID: toolkit.ProjectID, ToolkitID: toolkit.ID})
 		}
 	}
 	report := Report{GeneratedAt: now.UTC(), Since: since.UTC(), WindowDays: WindowDays,
 		Toolkits: []Row{}, Notes: append([]string(nil), notes...)}
+	report.Notes = append(report.Notes, readNotes(list)...)
+	calls := map[Key]Calls{}
+	indexes := map[Key][]Target{}
+	if len(missing) > 0 {
+		if calls, err = src.Calls(ctx, since, keys); err != nil {
+			calls = map[Key]Calls{}
+			report.Notes = append(report.Notes,
+				"The tool calls were not counted: the count did not finish in its time limit or could not be read. The calls of every toolkit show as 0.")
+		}
+		if indexes, err = src.IndexTargets(ctx, since, keys); err != nil {
+			indexes = map[Key][]Target{}
+			report.Notes = append(report.Notes,
+				"The targets of the indexes were not read: the read did not finish in its time limit or could not be read. No target is listed.")
+		}
+	}
 	for _, toolkit := range missing {
 		key := Key{ProjectID: toolkit.ProjectID, ToolkitID: toolkit.ID}
 		row := Row{ProjectID: toolkit.ProjectID, ToolkitID: toolkit.ID, Name: toolkit.Name, Type: toolkit.Type,
@@ -154,4 +183,22 @@ func Build(ctx context.Context, src Source, now time.Time) (Report, error) {
 		return a.ToolkitID < b.ToolkitID
 	})
 	return report, nil
+}
+
+// readNotes say what the read of the toolkits left out.
+func readNotes(list ToolkitList) []string {
+	var out []string
+	if len(list.SkippedProjects) > 0 {
+		shown := list.SkippedProjects
+		if len(shown) > 10 {
+			shown = shown[:10]
+		}
+		out = append(out, fmt.Sprintf(
+			"The toolkits of %d project(s) could not be read and are not listed: %s.",
+			len(list.SkippedProjects), strings.Join(shown, ", ")))
+	}
+	if list.Capped {
+		out = append(out, fmt.Sprintf("The report stops at %d toolkits; more toolkits have no list.", MaxToolkits))
+	}
+	return out
 }

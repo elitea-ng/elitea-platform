@@ -128,7 +128,7 @@ func TestGovernedTargets(t *testing.T) {
 			t.Fatalf("the catalogue does not say the governed profile requires a list: %v", catalogue)
 		}
 		// The report route says the same, with the stored value beside it. The
-		// fixture admin's token holds the scope `toolkit_catalogue.type.manage`.
+		// fixture admin's token holds the scope `agents.governance.manage`, the one the setting needs.
 		report := w.admin.do(ctx, t, http.MethodGet, "/api/v2/admin/toolkit_target_report", nil, http.StatusOK).Object(t)
 		if report["stored_scope"] != "open" || report["effective_scope"] != "required" || report["governed_profile"] != true {
 			t.Fatalf("the report does not say the governed profile requires a list: %v", report)

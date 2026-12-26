@@ -3961,7 +3961,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireToolkitCatalogue).
 					Get("/toolkit_types/administration", adminHandler.ToolkitTypeList)
 				// The report to read before `toolkit_target_scope` is turned on.
-				r.With(requireToolkitCatalogue).
+				// It is read with the permission of the agent rules page that
+				// holds the setting: its view or its manage permission.
+				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)).
 					Get("/toolkit_target_report", adminHandler.ToolkitTargetReport)
 				r.With(requireToolkitCatalogue).
 					Post("/toolkit_types/administration/bulk", adminHandler.ToolkitTypeBulk)

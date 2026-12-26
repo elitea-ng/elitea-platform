@@ -76,7 +76,7 @@ The rule applies to every way a toolkit is saved: the toolkit form and its API, 
 
 Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again. You can read it in three ways:
 
-- On **Admin › Toolkits**, in the section **Allowed targets**. It needs the permission `toolkit_catalogue.type.manage`.
+- On **Admin › Toolkits**, in the section **Allowed targets**. It needs the permission to see or change the Agent rules (`agents.governance.view` or `agents.governance.manage`), the same as the setting. It shows the targets of index runs. A call does not record its target, so the report cannot place calls. The approval ledger holds a target only for calls that asked for approval, so it is not read.
 - With the call `GET /api/v2/admin/toolkit_target_report`, which needs the same permission.
 - With the command of the service:
 

@@ -2520,15 +2520,7 @@ impl AgentEventProjector {
             &request.tool_name,
             &request.args,
         )
-        .map_err(|error| match error.code() {
-            super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => {
-                AgentEventProjectionError {
-                    code: AgentEventProjectionErrorCode::ResourceExhausted,
-                    protocol: None,
-                }
-            }
-            _ => AgentEventProjectionError::invalid_state(),
-        })?;
+        .map_err(confirmation_identity_error)?;
         // The ledger's argument digest covers the arguments BEFORE masking:
         // the masked `tool_args` the person sees are not evidence of the call.
         let argument_digest = unmasked_argument_digest(&active.arguments)?;
@@ -4953,6 +4945,20 @@ fn model_step_presentation(event: &Event) -> Result<(Value, Value), AgentEventPr
             )
         },
     ))
+}
+
+/// A call identity that could not be made: a full table is a resource limit,
+/// anything else is an invalid state.
+fn confirmation_identity_error(
+    error: super::direct_hitl::DirectHitlError,
+) -> AgentEventProjectionError {
+    match error.code() {
+        super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => AgentEventProjectionError {
+            code: AgentEventProjectionErrorCode::ResourceExhausted,
+            protocol: None,
+        },
+        _ => AgentEventProjectionError::invalid_state(),
+    }
 }
 
 fn validate_confirmation_event(

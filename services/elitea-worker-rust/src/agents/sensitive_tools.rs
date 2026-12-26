@@ -902,8 +902,30 @@ pub(crate) fn resolved_target_text(
     let target = targets
         .filter(|targets| targets.is_of_type(policy.toolkit_type()))?
         .of(policy.tool_name(), arguments)
-        .filter(|target| target.len() <= 256)?;
+        .filter(|target| target.len() <= 256 && is_plain_text(target))?;
     Some(format!("{}: {target}", policy.toolkit_type()))
+}
+
+/// Whether a target is text a person can read as it is written: no control
+/// character, no line or paragraph separator, and no format character that
+/// reorders or hides text (bidirectional marks and overrides, zero-width
+/// characters, the soft hyphen, the byte order mark). A name the model sent is
+/// not trusted to be one; a card that cannot show it shows no target.
+fn is_plain_text(text: &str) -> bool {
+    !text.chars().any(|character| {
+        character.is_control()
+            || matches!(
+                character,
+                '\u{00AD}'
+                    | '\u{061C}'
+                    | '\u{180E}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    })
 }
 
 /// Enumerate static, already-materialized toolsets and bind runtime sensitivity.
@@ -1732,7 +1754,7 @@ mod tests {
     }
 
     /// A catalog that resolves the targets of the GitHub toolkit `kit`.
-    fn github_targets(settings: Value) -> SensitiveToolCatalog {
+    fn github_targets(settings: &Value) -> SensitiveToolCatalog {
         let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
             "github",
             settings.as_object().expect("settings object"),
@@ -1746,7 +1768,7 @@ mod tests {
 
     #[test]
     fn the_card_names_the_default_target_when_the_call_names_none() {
-        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
         let policy = shipped_policy("github", "remove_index");
         assert_eq!(
             catalog.resolved_target(&policy, &json!({})).as_deref(),
@@ -1756,7 +1778,7 @@ mod tests {
 
     #[test]
     fn the_card_names_the_target_the_call_names() {
-        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
         let policy = shipped_policy("github", "remove_index");
         assert_eq!(
             catalog
@@ -1768,7 +1790,7 @@ mod tests {
 
     #[test]
     fn with_a_list_of_several_targets_the_card_names_the_one_of_the_call() {
-        let catalog = github_targets(json!({
+        let catalog = github_targets(&json!({
             "repository": "acme/widgets",
             "allowed_targets": ["acme/widgets", "acme/other"]
         }));
@@ -1794,7 +1816,7 @@ mod tests {
             SensitiveToolCatalog::default().resolved_target(&policy, &json!({})),
             None
         );
-        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
         assert_eq!(catalog.resolved_target(&policy, &json!({})), None);
     }
 
@@ -1802,7 +1824,7 @@ mod tests {
     fn a_toolkit_of_another_type_with_the_same_name_shows_no_target() {
         // The resolver is the GitHub toolkit `kit`; an MCP server and a Jira
         // toolkit are also called `kit`, and their calls get no target.
-        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
         let mcp = shipped_policy("mcp", "delete_file");
         assert_eq!(catalog.resolved_target(&mcp, &json!({})), None);
         let jira = shipped_policy("jira", "delete_file");
@@ -1823,7 +1845,7 @@ mod tests {
     }
 
     /// A catalog that resolves the targets of the toolkit `kit` of `family`.
-    fn family_targets(family: &str, settings: Value) -> SensitiveToolCatalog {
+    fn family_targets(family: &str, settings: &Value) -> SensitiveToolCatalog {
         let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
             family,
             settings.as_object().expect("settings object"),
@@ -1873,7 +1895,7 @@ mod tests {
             ),
         ];
         for (family, settings, tool, list_tool) in families {
-            let catalog = family_targets(family, settings);
+            let catalog = family_targets(family, &settings);
             let shown = catalog.resolved_target(&marked_policy(family, tool), &json!({}));
             assert!(
                 shown.is_some_and(|text| text.starts_with(&format!("{family}: "))),
@@ -1889,7 +1911,7 @@ mod tests {
 
     #[test]
     fn a_github_tool_that_acts_on_no_repository_shows_no_target() {
-        let catalog = family_targets("github", json!({"repository": "acme/widgets"}));
+        let catalog = family_targets("github", &json!({"repository": "acme/widgets"}));
         assert_eq!(
             catalog.resolved_target(&marked_policy("github", "get_me"), &json!({})),
             None
@@ -1906,7 +1928,7 @@ mod tests {
 
     #[test]
     fn a_github_tool_that_names_its_target_in_another_field_shows_that_one() {
-        let catalog = family_targets("github", json!({"repository": "acme/widgets"}));
+        let catalog = family_targets("github", &json!({"repository": "acme/widgets"}));
         assert_eq!(
             catalog
                 .resolved_target(
@@ -1957,7 +1979,7 @@ mod tests {
 
     #[test]
     fn a_target_the_guard_refuses_is_not_shown() {
-        let catalog = github_targets(json!({
+        let catalog = github_targets(&json!({
             "repository": "acme/widgets",
             "allowed_targets": ["acme/widgets"]
         }));

@@ -70,3 +70,23 @@ func TestInsertImportedToolkitRefusesBeforeItWrites(t *testing.T) {
 		t.Fatalf("err = %v, want the target refusal", err)
 	}
 }
+
+// A list the form would refuse is refused on an import, a fork and an agent
+// file too, whatever the scope is.
+func TestAMalformedListIsRefusedWhateverTheScope(t *testing.T) {
+	ctx := context.Background()
+	for _, scope := range []platformconfig.ToolkitTargetScope{platformconfig.ToolkitTargetScopeOpen, platformconfig.ToolkitTargetScopeRequired} {
+		handler := scopeHandler(t, scope, false, nil)
+		for name, settings := range map[string]map[string]any{
+			"not a list":     {"allowed_targets": "acme/widgets"},
+			"entry not read": {"allowed_targets": []any{"not-a-repository"}},
+		} {
+			if err := handler.toolkitTargetScopeRefusal(ctx, "github", settings); !errors.Is(err, errToolkitTargetsInvalid) {
+				t.Fatalf("scope %q, %s: %v", scope, name, err)
+			}
+		}
+		if err := handler.toolkitTargetScopeRefusal(ctx, "jira", map[string]any{"allowed_targets": "x"}); err != nil {
+			t.Fatalf("a family with no list is not judged: %v", err)
+		}
+	}
+}

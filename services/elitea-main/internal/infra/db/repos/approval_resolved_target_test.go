@@ -22,3 +22,15 @@ func TestApprovalCallKeepsTheResolvedTargetOfTheCard(t *testing.T) {
 		t.Fatalf("a call with no target records %q", got)
 	}
 }
+
+// A target with a line break or a bidirectional override is not recorded; the
+// call is, with the rest of the card.
+func TestApprovalCallDropsATargetThatIsNotPlainText(t *testing.T) {
+	for _, target := range []string{"github: acme/wid\ngets", "github: acme/wid\u202egets",
+		"github: acme/wid\u2028gets", "github: acme/wid\u200bgets", "github: acme/wid\u0007gets"} {
+		call := approvalCallOf(map[string]any{"tool_name": "create_issue", "resolved_target": target})
+		if call.ResolvedTarget != "" || call.ToolName != "create_issue" {
+			t.Fatalf("%q: target %q, tool %q", target, call.ResolvedTarget, call.ToolName)
+		}
+	}
+}

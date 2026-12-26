@@ -4,7 +4,7 @@
  * scope in force, and what an unreadable report says).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -12,6 +12,11 @@ import { server } from '@/test/setup';
 
 import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
 import { renderAdminRoute } from './__tests__/testRouter';
+
+/** The report is read on a click, not when the page opens. */
+function showReport() {
+  fireEvent.click(screen.getByTestId('toolkit-targets-show'));
+}
 
 const REPORT_PATTERN = '*/admin/toolkit_target_report';
 
@@ -48,6 +53,7 @@ describe('ToolkitTargetReportPanel', () => {
   it('lists the toolkits the setting would refuse, with their calls and the targets seen', async () => {
     server.use(http.get(REPORT_PATTERN, () => HttpResponse.json(REPORT)));
     renderAdminRoute(<ToolkitTargetReportPanel />);
+    showReport();
 
     const row = await screen.findByTestId('toolkit-targets-row-00000012-0000-4000-8001-000000000000');
     expect(within(row).getByText('Release repo')).toBeVisible();
@@ -60,6 +66,7 @@ describe('ToolkitTargetReportPanel', () => {
   it('says that the governed profile requires a list', async () => {
     server.use(http.get(REPORT_PATTERN, () => HttpResponse.json({ ...REPORT, effective_scope: 'required', governed_profile: true })));
     renderAdminRoute(<ToolkitTargetReportPanel />);
+    showReport();
 
     const scope = await screen.findByTestId('toolkit-targets-scope');
     expect(scope).toHaveTextContent('A list is required');
@@ -69,6 +76,7 @@ describe('ToolkitTargetReportPanel', () => {
   it('says that no toolkit is affected only when the report is empty and readable', async () => {
     server.use(http.get(REPORT_PATTERN, () => HttpResponse.json({ ...REPORT, toolkits: [] })));
     renderAdminRoute(<ToolkitTargetReportPanel />);
+    showReport();
 
     expect(await screen.findByTestId('toolkit-targets-empty')).toBeVisible();
     expect(screen.queryByTestId('toolkit-targets-table')).toBeNull();
@@ -77,8 +85,27 @@ describe('ToolkitTargetReportPanel', () => {
   it('says the report could not be read, and never shows an empty one, when the server answers 503', async () => {
     server.use(http.get(REPORT_PATTERN, () => new HttpResponse(null, { status: 503 })));
     renderAdminRoute(<ToolkitTargetReportPanel />);
+    showReport();
 
     expect(await screen.findByTestId('toolkit-targets-error')).toBeVisible();
     expect(screen.queryByTestId('toolkit-targets-empty')).toBeNull();
+  });
+
+  it('asks for nothing until the button is pressed', async () => {
+    let asked = 0;
+    server.use(
+      http.get(REPORT_PATTERN, () => {
+        asked += 1;
+        return HttpResponse.json(REPORT);
+      }),
+    );
+    renderAdminRoute(<ToolkitTargetReportPanel />);
+
+    expect(screen.getByTestId('toolkit-targets-show')).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked).toBe(0);
+    showReport();
+    expect(await screen.findByTestId('toolkit-targets-scope')).toBeVisible();
+    expect(asked).toBe(1);
   });
 });

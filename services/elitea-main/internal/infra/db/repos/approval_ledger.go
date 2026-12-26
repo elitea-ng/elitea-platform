@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -351,7 +352,7 @@ func approvalCallOf(pause map[string]any) approvalCall {
 		ToolkitName:   text("toolkit_name"),
 		ToolkitType:   text("toolkit_type"),
 		// The worker names it on the card; the ledger keeps the same text.
-		ResolvedTarget: strings.TrimSpace(text("resolved_target")),
+		ResolvedTarget: plainTarget(strings.TrimSpace(text("resolved_target"))),
 	}
 	// Only the worker can digest the arguments: it has them before masking.
 	// The `tool_args` (or `tool_args_json`) of a pause are the arguments the
@@ -488,6 +489,20 @@ WHERE execution_id = $1 AND interrupt_id = $2 AND state IN ('QUEUED', 'WAITING')
 }
 
 // boundedText answers value when it fits the column, else "".
+// plainTarget is the text of a card's target when a person can read it as it is
+// written, else "": a control character, a line or paragraph separator, and a
+// format character that reorders or hides text (bidirectional marks, zero-width
+// characters, the soft hyphen, the byte order mark) are refused. The card and
+// the approval stay; only the target is not recorded.
+func plainTarget(value string) string {
+	for _, r := range value {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ""
+		}
+	}
+	return value
+}
+
 func boundedText(value string, limit int) string {
 	if len(value) > limit || !utf8.ValidString(value) || strings.ContainsAny(value, "\x00") {
 		return ""

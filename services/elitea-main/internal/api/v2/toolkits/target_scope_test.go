@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
@@ -179,5 +180,31 @@ func TestRequiredScopeRefusesAForkOfAToolkitWithNoList(t *testing.T) {
 	repo.storedSettings = map[string]any{"repository": "acme/widgets", "allowed_targets": []any{"acme/widgets"}}
 	if recorder := doScope(t, router, http.MethodPost, "/fork_toolkit/prompt_lib/"+scopeProject, `{"source_id": "`+scopeKit+`"}`); recorder.Code != http.StatusOK || repo.forks != 1 {
 		t.Fatalf("a fork of a toolkit with a list: status %d forks %d", recorder.Code, repo.forks)
+	}
+}
+
+// A failed read answers with an error: a save or a fork whose stored toolkit
+// cannot be read is not made unjudged, under the scope `required`.
+func TestAFailedReadOfTheStoredToolkitAnswersWithAnErrorAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	for name, readErr := range map[string]error{"missing row": pgx.ErrNoRows, "store down": errors.New("connection refused")} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo := &scopeRepo{defaultsRecordingRepo: &defaultsRecordingRepo{storedType: "jira", getErr: readErr}}
+			router := newScopeRouter(t, repo, platformconfig.ToolkitTargetScopeRequired, false, nil)
+			// A type-only change into a family that can write.
+			update := doScope(t, router, http.MethodPut, "/tool/prompt_lib/"+scopeProject+"/"+scopeKit, `{"type": "github"}`)
+			if update.Code < http.StatusBadRequest || len(repo.updates) != 0 {
+				t.Fatalf("update: status %d, %d writes, body %s", update.Code, len(repo.updates), update.Body.String())
+			}
+			fork := doScope(t, router, http.MethodPost, "/fork_toolkit/prompt_lib/"+scopeProject, `{"source_id": "`+scopeKit+`"}`)
+			want := http.StatusInternalServerError
+			if errors.Is(readErr, pgx.ErrNoRows) {
+				want = http.StatusNotFound
+			}
+			if fork.Code != want || repo.forks != 0 {
+				t.Fatalf("fork: status %d (want %d), %d forks, body %s", fork.Code, want, repo.forks, fork.Body.String())
+			}
+		})
 	}
 }

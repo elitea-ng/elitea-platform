@@ -278,7 +278,7 @@ SET admin_access = 'scoped',
         'models.agent_identity.mandates.manage',
         'models.agent_identity.external.manage',
         'models.agent_identity.bindings.approve',
-        'toolkit_catalogue.type.manage']
+        'agents.governance.manage']
       WHEN 'e2e-gov-approver@autotest.local' THEN ARRAY[
         'connector.approve',
         'models.agent_identity.bindings.approve',

@@ -9,9 +9,15 @@
  * calls the records cannot place; it never shows an empty column as "no
  * target". A list of the toolkits is never empty by accident: an unreadable
  * report says so, and an empty list says that no toolkit would be refused.
+ *
+ * The report reads big tables on the server, so the page does not ask for it
+ * when it opens: a person asks with the button.
  */
+import { useState } from 'react';
+
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
@@ -113,7 +119,8 @@ function ReportBody({ report }: { readonly report: ToolkitTargetReport }) {
 }
 
 export function ToolkitTargetReportPanel() {
-  const query = useGetToolkitTargetReport();
+  const [requested, setRequested] = useState(false);
+  const query = useGetToolkitTargetReport({ query: { enabled: requested } });
   const report = unwrapBody(query.data) as ToolkitTargetReport | undefined;
   return (
     <Stack spacing={1} component="section" aria-label={t('pages.admin.toolkitTargets.title', 'Allowed targets')} data-testid="toolkit-targets-panel">
@@ -123,7 +130,14 @@ export function ToolkitTargetReportPanel() {
       <Typography variant="bodyMedium" component="p" sx={{ color: 'role.textMuted' }}>
         {t('pages.admin.toolkitTargets.intro', 'Toolkits that can write and have no list of allowed targets. Read this before you require a list: each of them is refused at the next save.')}
       </Typography>
-      {query.isPending ? <LinearProgress /> : null}
+      {requested ? null : (
+        <Box>
+          <Button variant="outlined" onClick={() => setRequested(true)} data-testid="toolkit-targets-show">
+            {t('pages.admin.toolkitTargets.show', 'Show report')}
+          </Button>
+        </Box>
+      )}
+      {requested && query.isPending ? <LinearProgress /> : null}
       {query.isError ? (
         <Alert severity="warning" data-testid="toolkit-targets-error">
           {t('pages.admin.toolkitTargets.error', 'The report could not be read.')}

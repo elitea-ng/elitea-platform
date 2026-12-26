@@ -5,14 +5,16 @@ package admin
 // write which have no list of allowed targets, with what the records of the
 // last 30 days say they reached, and the scope in force now.
 //
-// It sits beside the toolkit type catalogue and takes the same permission,
-// toolkit_catalogue.type.manage, resolved in the `administration` mode: the
-// person who decides what the platform offers is the person who reads what
-// the setting would refuse. It reads only. A deployment that did not wire the
+// It takes the permission of the page that holds the setting, the agent
+// rules: agents.governance.view or agents.governance.manage, resolved in the
+// `administration` mode. The person who may change the setting may read what
+// it would refuse, and nobody else: the report names toolkits, targets and
+// activity of every project. It reads only. A deployment that did not wire the
 // sources answers 503, never an empty report: "no toolkit is affected" must
 // not be what an unwired route says.
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -31,6 +33,9 @@ func WithToolkitTargetReport(gate *connectorapproval.Gate, source toolkittargetr
 		h.targetReportGate, h.targetReportSource = gate, source
 	}
 }
+
+// toolkitTargetReportTimeout is the time the whole report may take.
+const toolkitTargetReportTimeout = 20 * time.Second
 
 type toolkitTargetReportBody struct {
 	// StoredScope is the platform setting; EffectiveScope adds the governed
@@ -54,7 +59,11 @@ func (h *Handler) ToolkitTargetReport(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"error": "the platform setting could not be read"})
 		return
 	}
-	report, err := toolkittargetreport.Build(r.Context(), h.targetReportSource, time.Now())
+	// The report reads big tables: it has a time limit of its own, and what
+	// it could not read in time is named in its notes.
+	ctx, cancel := context.WithTimeout(r.Context(), toolkitTargetReportTimeout)
+	defer cancel()
+	report, err := toolkittargetreport.Build(ctx, h.targetReportSource, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable,
 			map[string]any{"error": "the report could not be made"})
