@@ -16,7 +16,7 @@ export interface ApplyOptions extends CheckOptions {
 
 /** `--allow-live` is read from the command line and from nowhere else: not from a file, not from the environment, not from --yes or --force. */
 export async function apply(rt: Runtime, options: ApplyOptions): Promise<number> {
-  const { connection, project, checked } = await prepare(rt, options, { withServerList: false });
+  const { connection, project, checked } = await prepare(rt, options, { withServerList: false, command: "apply" });
   const jsonOut = (extra: Record<string, unknown>) => rt.io.out(`${json({ ...JSON.parse(checkJson(project.id, checked)) as object, dry_run: options.dryRun, ...extra })}\n`);
   if (!options.json) printCheck(rt.io, checked, { diff: true });
 

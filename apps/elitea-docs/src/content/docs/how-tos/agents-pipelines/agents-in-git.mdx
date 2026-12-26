@@ -23,7 +23,7 @@ Run this in the repository, in a project you can use. `--project` takes the proj
 elitea agents export agents --project 254d24d7-d582-43db-8eba-218657890e39
 ```
 
-It writes one file per agent or pipeline into `agents/`, named by its key: `billing-helper.agent.md`. An agent with uploaded avatar files is `billing-helper.agent.zip`. No file holds a secret or an id. Run it twice and the second run changes no file.
+It writes one file per agent or pipeline into `agents/`, named by its key: `billing-helper.agent.md`. Each file is that agent alone, without the files of the agents it attaches; those have their own files. An agent with uploaded avatar files is `billing-helper.agent.zip`. No file holds a secret or an id. Run it twice and the second run changes no file.
 </Step>
 <Step title="Commit">
 Add `agents/` to Git. From now on a change to an agent or pipeline is a change to a file.
@@ -35,6 +35,10 @@ Add `agents/` to Git. From now on a change to an agent or pipeline is a change t
 `elitea agents apply agents --yes` writes the drafts. `--dry-run` shows the plan and writes nothing. In a terminal, apply asks first; outside one, `--yes` is needed.
 </Step>
 </Steps>
+
+## Which project
+
+`apply` (also with `--dry-run`) works only in a project that is named: `--project <GUID>` or the repository's `.elitea/project.json`. In a terminal, when none is named, it names the project it would use and asks. Outside a terminal it refuses (exit 2). With `ELITEA_API_KEY` set, all four commands need the project named. A saved choice, your personal project or the first usable project is never used to write drafts unasked.
 
 ## How a file finds its agent
 
@@ -48,7 +52,7 @@ If the agent was saved in the web app after the last apply, the plan lists the p
 
 ## Several files
 
-The plan checks every file and every reference first and prints all problems. Apply then writes one agent or pipeline at a time, in dependency order: an agent that another one attaches comes first. It stops at the first refusal and prints what it wrote. The order comes from the attached agents that a file names; the server writes no attachment yet, so today the order only decides which file is tried first. There is no big transaction, so after you fix the cause, run the same command again: it goes on from there. A circle of agents that attach each other is a problem and nothing is written.
+The plan checks every file and every reference first and prints all problems. Apply then writes one agent or pipeline at a time, in dependency order: an agent that another one attaches comes first. It stops at the first refusal and prints what it wrote. The order comes from `depends_on` in the plan, the agents and pipelines that a file attaches. The server does not write attachments yet (it warns), so today the order only decides which file is tried first. A circle is a problem (`dependency_cycle`) and nothing is written. There is no big transaction, so after you fix the cause, run the same command again: it goes on from there. A circle of agents that attach each other is a problem and nothing is written.
 
 ## A recipe for GitHub Actions
 
@@ -56,10 +60,12 @@ This recipe checks every pull request and applies drafts when a change is merged
 
 <Steps>
 <Step title="Make a dedicated user">
-Create a user that only this pipeline uses. Give it the **Editor** role in **one** project, and no other membership. The token can do what its user can do in that project, so a leaked token can edit every draft there and nothing else.
+Create a user that only this pipeline uses. Give it the **Editor** role in **one** project. Every user also has a personal project, and the user is a member of that too. Add no other membership.
+
+What a token can reach is what its user can reach: the memberships of the user. The project a token is bound to is checked on the plan and apply routes, not on every route, so do not count on the binding alone. A leaked token can edit every draft in each project the user belongs to, so the fewer memberships the user has, the less a leak costs.
 </Step>
 <Step title="Make a token">
-Sign in as that user and [create a personal access token](/getting-started/create-personal-access-token): bound to that project, with a short expiry (for example 30 days) and no administration access. Store it as the encrypted secret `ELITEA_API_KEY` of the repository. Set the repository variables `ELITEA_URL` (the address of the deployment) and `ELITEA_PROJECT` (the project's GUID).
+Sign in as that user and [create a personal access token](/getting-started/create-personal-access-token) bound to that project, with a short expiry (for example 30 days) and no administration access. Store it as the encrypted secret `ELITEA_API_KEY` of the repository. Set the repository variables `ELITEA_URL` (the address of the deployment) and `ELITEA_PROJECT` (the project's GUID).
 </Step>
 <Step title="Add the workflow">
 Put this in `.github/workflows/agents.yml`.
@@ -79,7 +85,8 @@ permissions:
 
 jobs:
   check:
-    if: github.event_name == 'pull_request'
+    # A pull request from a fork gets no secrets, so the check runs for branches of this repository only.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -90,9 +97,10 @@ jobs:
         env:
           ELITEA_URL: ${{ vars.ELITEA_URL }}
           ELITEA_API_KEY: ${{ secrets.ELITEA_API_KEY }}
+          ELITEA_PROJECT: ${{ vars.ELITEA_PROJECT }}
         run: |
-          npx --yes @elitea-ng/cli@2.1.0 agents validate agents --project "${{ vars.ELITEA_PROJECT }}"
-          npx --yes @elitea-ng/cli@2.1.0 agents diff agents --project "${{ vars.ELITEA_PROJECT }}"
+          npx --yes @elitea-ng/cli@2.1.0 agents validate agents --project "$ELITEA_PROJECT"
+          npx --yes @elitea-ng/cli@2.1.0 agents diff agents --project "$ELITEA_PROJECT"
 
   apply:
     if: github.event_name == 'push'
@@ -109,10 +117,11 @@ jobs:
         env:
           ELITEA_URL: ${{ vars.ELITEA_URL }}
           ELITEA_API_KEY: ${{ secrets.ELITEA_API_KEY }}
-        run: npx --yes @elitea-ng/cli@2.1.0 agents apply agents --project "${{ vars.ELITEA_PROJECT }}" --yes
+          ELITEA_PROJECT: ${{ vars.ELITEA_PROJECT }}
+        run: npx --yes @elitea-ng/cli@2.1.0 agents apply agents --project "$ELITEA_PROJECT" --yes
 ```
 
-The workflow pins the command line to one version, as it pins the actions. A pull request from a fork gets no secrets, so the check job fails there; run it for branches of the repository only, or add a condition on the head repository.
+The workflow pins the command line to one version, as it pins the actions. The project goes in through `env:` and is quoted in the shell, never written into the script text. With `ELITEA_API_KEY` set, every `elitea agents` command needs the project to be named, and an empty `--project` is refused (exit 2), so a variable that is not set stops the job instead of choosing a project.
 </Step>
 </Steps>
 

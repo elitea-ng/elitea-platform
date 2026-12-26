@@ -1,11 +1,12 @@
 /** `elitea agents export <dir>`: one file per agent or pipeline, named by its key. */
 import { ApiError } from "../core/api.ts";
 import { safeLine } from "../core/safe-text.ts";
-import { connect, resolveProject, sourceNote } from "../connection.ts";
+import { connect, sourceNote } from "../connection.ts";
 import { EXIT, Unsupported } from "../failure.ts";
 import type { Runtime } from "../io.ts";
 import { json } from "../output.ts";
 import { apiKeyOf } from "../secrets.ts";
+import { agentsProject } from "./project.ts";
 import { listAll } from "./server.ts";
 import { KEY, exportDirectory, frontMatterKey, walk, writeInto, type WriteResult } from "./files.ts";
 
@@ -29,7 +30,7 @@ export async function exportAgents(rt: Runtime, options: { url?: string; project
   const [dirWord] = options.words;
   const dir = await exportDirectory(rt.cwd, dirWord);
   const connection = await connect(rt, options.url);
-  const { project, ...resolution } = await resolveProject(rt, connection, options.project);
+  const { project, ...resolution } = await agentsProject(rt, connection, options.project, "export");
   rt.io.err(`Exporting the agents and pipelines of ${safeLine(project.name, 80)} (#${project.id}, ${sourceNote({ project, ...resolution })})...\n`);
 
   const { rows, keysSeen } = await listAll(rt, connection, project.id);
@@ -45,7 +46,7 @@ export async function exportAgents(rt: Runtime, options: { url?: string; project
     const label = safeLine(row.name, 80) || row.id;
     let response: Response;
     try {
-      response = await connection.api.raw(`/elitea_core/export_import/prompt_lib/${project.id}/${row.id}?format=md`, { headers: { accept: "*/*" }, signal: rt.signal });
+      response = await connection.api.raw(`/elitea_core/export_import/prompt_lib/${project.id}/${row.id}?format=md&include_nested=false`, { headers: { accept: "*/*" }, signal: rt.signal });
     } catch (error) {
       if (error instanceof ApiError && REFUSALS.has(error.kind)) {
         problems.push({ name: label, key: row.key, reason: `the server refused the export (${error.status ?? error.kind})` });

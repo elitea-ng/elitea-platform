@@ -69,7 +69,7 @@ function ordered(entries: Entry[]): Entry[] {
   const waiting = new Map<Entry, Set<Entry>>();
   for (const entry of entries) {
     const needs = new Set<Entry>();
-    for (const name of entry.plan?.attaches ?? []) {
+    for (const name of entry.plan?.dependsOn ?? []) {
       const dependency = byName.get(name);
       if (dependency && dependency !== entry) needs.add(dependency);
     }
@@ -84,6 +84,8 @@ function ordered(entries: Entry[]): Entry[] {
     pending.splice(pending.indexOf(ready), 1);
   }
   for (const entry of pending) {
+    // The server names a circle as `dependency_cycle` when it can see it; this covers a circle across files that it cannot.
+    if (entry.problems.some((p) => p.code === "dependency_cycle")) continue;
     const cycle = cycleOf(entry, waiting);
     entry.problems.push({ code: "cycle", message: `agents attach each other in a circle: ${cycle.map((e) => e.key ?? e.file.path).join(" -> ")}` });
   }

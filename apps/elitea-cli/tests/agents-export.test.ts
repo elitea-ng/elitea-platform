@@ -37,6 +37,17 @@ test("export: one file per agent or pipeline, named by its key; an agent with av
   });
 });
 
+test("export: asks for each agent's file alone, without the agents it attaches", async () => {
+  await inWorld({}, async (w) => {
+    serveAgents(w.deployment, three.slice(0, 1));
+    await w.signIn();
+    await exporting(w, await target());
+    const asked = w.deployment.requests.filter((r) => r.url.includes("/export_import/"));
+    assert.equal(asked.length, 1);
+    assert.match(asked[0].url, /format=md&include_nested=false$/);
+  });
+});
+
 test("export: a second run is byte-identical and touches no file", async () => {
   await inWorld({}, async (w) => {
     serveAgents(w.deployment, three);
@@ -128,7 +139,7 @@ test("export: a file that holds an access token is not written", async () => {
     w.deployment.apiKeys.add(KEY);
     const dir = await target();
     const env = { ...w.env, ELITEA_API_KEY: KEY };
-    const result = await run({ env }, "agents", "export", dir);
+    const result = await run({ env }, "agents", "export", dir, "--project", "254d24d7-d582-43db-8eba-218657890e39");
     assert.equal(result.code, 1);
     assert.deepEqual(await readdir(dir), ["clean.agent.md"]);
     assert.ok(!`${result.out}${result.err}`.includes(KEY));

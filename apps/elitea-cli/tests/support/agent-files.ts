@@ -49,7 +49,7 @@ export interface AgentFilesState {
   refuse: Map<string, Refusal>;
   /** Problems the plan reports for this key. */
   problems: Map<string, Problem[]>;
-  /** Names of the agents this key attaches (the warning `nested_not_applied`). */
+  /** Names of the agents this key attaches (`depends_on` of the plan). */
   attaches: Map<string, string[]>;
   bindings: Map<string, Array<{ kind: string; state: string; name?: string; grant: boolean }>>;
   tier: Map<string, string>;
@@ -105,7 +105,8 @@ export function serveAgentFiles(d: Deployment): AgentFilesState {
         risk_tier: tier,
         changes: action === "update" ? [{ path: "instructions", before: "old", after: "new" }] : action === "create" ? [{ path: "name", before: null, after: key }] : [],
         problems: request.adopt === true ? problems.filter((p) => p.code !== "adopt_needed") : problems,
-        warnings: [...(state.attaches.get(key) ?? []).length ? [{ code: "nested_not_applied", path: "nested_agents", message: "Attached agents are not written.", names: state.attaches.get(key) }] : []],
+        depends_on: (state.attaches.get(key) ?? []).map((name) => ({ name, kind: "agent" })),
+        warnings: (state.attaches.get(key) ?? []).length ? [{ code: "nested_not_applied", path: "nested_agents", message: "Attached agents are not written." }] : [],
         bindings: bindings.map((b) => ({ id: null, name: "", ...b })),
         current_revision: stored?.revision ?? null, last_applied_digest: null, changed_outside_git: outside, file_digest: digest,
         allow_live: { requested: request.allow_live === true, permitted: tier === "low" && !bindings.some((b) => b.grant) },

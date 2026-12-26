@@ -24,6 +24,8 @@ for (const [id, called] of [["planAgentFile", "/elitea_core/agent_file_plan/prom
     if (!found && (id === "planAgentFile" || id === "applyAgentFile")) return t.skip("the contract of this checkout has no plan and apply routes yet");
     assert.ok(found, `${id} is in the contract`);
     assert.ok(found.path.startsWith(called), `${id} is at ${found.path}`);
-    if (id !== "exportApplication") assert.match(found.block, /tags: \[[^\]]*\bclient\b/, `${id} is client-tagged`);
+    const tagged = /tags: \[[^\]]*\bclient\b/.test(found.block);
+    if (id === "exportApplication" && !tagged) return t.skip("the contract of this checkout does not tag the export route `client` yet");
+    assert.ok(tagged, `${id} is client-tagged`);
   });
 }

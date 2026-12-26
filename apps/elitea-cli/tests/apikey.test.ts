@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { json } from "./support/stub.ts";
 import { startStub } from "./support/stub.ts";
 import { run } from "./support/harness.ts";
-import { OTHER_PROJECT, PROJECT } from "./support/ids.ts";
+import { AGENT, OTHER_PROJECT, PROJECT } from "./support/ids.ts";
+import { chunk, finished } from "../../../extensions/pi-elitea/tests/support/elitea.ts";
 import { inWorld, type World } from "./support/world.ts";
 
 const KEY = "elitea_pat_0f9a8b7c_5e4d3c2b1a09f8e7d6c5b4a39281706f";
@@ -180,4 +181,19 @@ test("key: a project the token is not bound to is the server's refusal, and the 
     assert.notEqual(result.code, 0);
     assert.equal(w.deployment.requests.filter((r) => r.url.includes(PROJECT) && r.method === "POST").length, 0, "nothing was written to the default project");
   });
+});
+
+test("key: a token that an agent's answer spells over several pieces is hidden in the printed answer, text and --json", async () => {
+  const pieces = ["see elitea_pat_aaaa", "bbbb_cc", "ccdddd and the rest"];
+  // The answer is put together before anything is printed, and printed in one piece, so the scrub sees all of it.
+  for (const args of [[], ["--json"]]) {
+    await inWorld({ run: { frames: [...pieces.map(chunk), ...finished(pieces.join(""))] } }, async (w) => {
+      const env = await keyed(w);
+      const result = await run({ env }, "ask", AGENT, "q", ...args);
+      assert.equal(result.code, 0, result.err);
+      assert.ok(!everything(result).includes("aaaabbbb"), everything(result));
+      assert.ok(!everything(result).includes("ccccdddd"));
+      assert.match(result.out, /elitea_pat_\[hidden\]/);
+    });
+  }
 });

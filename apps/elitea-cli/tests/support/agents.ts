@@ -50,7 +50,7 @@ export function serveAgents(d: Deployment, agents: FakeAgent[]): { exports: stri
       return true;
     }
     const found = agents.find((a) => a.id === one![1]);
-    if (!found || url.searchParams.get("format") !== "md") {
+    if (!found || url.searchParams.get("format") !== "md" || url.searchParams.get("include_nested") !== "false") {
       json(res, 404, { error: "not found" });
       return true;
     }

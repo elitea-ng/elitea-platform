@@ -58,8 +58,8 @@ export interface FilePlan {
   /** What a write must name as `expected_revision`; null for a new version. */
   revision: number | null;
   changedOutsideGit: boolean;
-  /** Names of the agents this file says it attaches (`nested_not_applied`): they are written first. */
-  attaches: string[];
+  /** Names of the agents and pipelines this file attaches (`depends_on`): their files are written first. */
+  dependsOn: string[];
   /** `--allow-live` was asked for, and would work here. */
   allowLive: { requested: boolean; permitted: boolean };
 }
@@ -131,7 +131,7 @@ export function readPlan(raw: unknown): FilePlan {
     bindings: bindings(o.bindings),
     revision: typeof o.current_revision === "number" ? o.current_revision : null,
     changedOutsideGit: o.changed_outside_git === true,
-    attaches: warnings.filter((w) => w.code === "nested_not_applied").flatMap((w) => w.names ?? []),
+    dependsOn: list(o.depends_on).map((d) => text(record(d).name, 120)).filter((n) => n !== ""),
     allowLive: { requested: allow.requested === true, permitted: allow.permitted === true },
   };
 }

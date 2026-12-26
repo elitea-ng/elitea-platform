@@ -10,6 +10,7 @@ for this package, fails the pull request otherwise).
 - `elitea agents export <dir>` writes one file per agent or pipeline, named by its key. A second run changes no file.
 - `elitea agents validate <dir>` and `elitea agents diff <dir>` check the files with the deployment and write nothing. A problem is exit code 7, the new code for "refused".
 - `elitea agents apply <dir>` writes drafts in dependency order and stops at the first refusal. `--dry-run`, `--adopt`, `--force`, `--allow-live` and `--yes` are options of the command line only. It never publishes and never deletes. These commands need a deployment of this release; an older one answers with exit code 4.
+- `elitea agents apply` (also `--dry-run`) works only in a project that is named with `--project` or `.elitea/project.json`; in a terminal it names the project it would use and asks. With `ELITEA_API_KEY` set, all four `agents` commands need the project named, and an empty `--project` is refused.
 - A request that is answered with a redirect now fails. A credential is never sent on to the address of a redirect.
 
 ## 2.0.2 - 2026-12-25
