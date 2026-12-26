@@ -132,6 +132,43 @@ func slugify(text string) string {
 type orderedMap struct {
 	keys   []string
 	values map[string]any
+	// comments are line comments written after a key's value.
+	comments map[string]string
+}
+
+// markdownRootOnlyKey, set on the export document, renders the file of the
+// first application only (the `include_nested=false` export of ADR-0070).
+const markdownRootOnlyKey = "_markdown_root_only"
+
+// agentKeyDerivedNote is the comment a derived key carries in a file.
+const agentKeyDerivedNote = "derived from the name; this agent has no key yet"
+
+// derivedAgentKey is the key the name of an agent gives: lower-case letters and
+// digits, any other run of characters one "-", at most 64 characters. An agent
+// that has no key is exported with it, marked, so that the file can bind it.
+func derivedAgentKey(name string) string {
+	var builder strings.Builder
+	pendingDash := false
+	for _, char := range strings.ToLower(name) {
+		switch {
+		case (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || char == '_':
+			if pendingDash && builder.Len() > 0 {
+				builder.WriteByte('-')
+			}
+			pendingDash = false
+			builder.WriteRune(char)
+		default:
+			pendingDash = true
+		}
+	}
+	key := builder.String()
+	if len(key) > 64 {
+		key = strings.TrimRight(key[:64], "-")
+	}
+	if key == "" {
+		return "agent"
+	}
+	return key
 }
 
 func newOrderedMap() *orderedMap {
@@ -201,6 +238,7 @@ func (m *orderedMap) MarshalYAML() (any, error) {
 		if err := valueNode.Encode(m.values[key]); err != nil {
 			return nil, fmt.Errorf("encode frontmatter value for %q: %w", key, err)
 		}
+		valueNode.LineComment = m.comments[key]
 		node.Content = append(node.Content, keyNode, valueNode)
 	}
 	return node, nil
@@ -446,6 +484,12 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested ne
 
 	front := newOrderedMap()
 	front.setAlways("schema", AgentFileSchema)
+	if key, ok := app["key"].(string); ok && key != "" {
+		front.setAlways("key", key)
+		if derived, _ := app["key_derived"].(bool); derived {
+			front.comments = map[string]string{"key": agentKeyDerivedNote}
+		}
+	}
 	front.setAlways("name", app["name"])
 	front.setAlways("description", app["description"])
 	if versionName != "" && versionName != "base" {
@@ -541,7 +585,11 @@ func markdownFilesFor(result map[string]any) ([]exportedFile, []exportedFile, er
 
 	files := make([]exportedFile, 0, len(applications))
 	var media []exportedFile
-	for _, app := range applications {
+	rendered := applications
+	if rootOnly, _ := result[markdownRootOnlyKey].(bool); rootOnly && len(rendered) > 1 {
+		rendered = rendered[:1]
+	}
+	for _, app := range rendered {
 		appName, _ := app["name"].(string)
 		versions := toAnySlice(app["versions"])
 		for _, entry := range versions {
