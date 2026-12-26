@@ -85,8 +85,9 @@ func (w *world) newHook(ctx context.Context, t *testing.T, o hookOptions) hook {
 	t.Helper()
 	h := hook{}
 	h.ToolkitID, h.ToolkitName = w.githubToolkit(ctx, t, o.Label, o.Targets)
+	// A grant is made for a released version; the version named base is the draft.
 	version := map[string]any{
-		"name": "base", "agent_type": "openai",
+		"name": "v1", "agent_type": "openai",
 		"instructions": "You are the webhook conformance agent. Call the tool the message names.",
 		"llm_settings": map[string]any{"model_name": w.cfg.Model, "temperature": 0.1, "max_tokens": 512},
 		"meta":         map[string]any{"step_limit": 25, "internal_tools": []string{}},
