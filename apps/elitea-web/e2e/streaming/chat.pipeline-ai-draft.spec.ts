@@ -19,18 +19,22 @@
  * wire (dialog, stream, validator, editor buffer), and a click that is applied
  * and not saved leaves no pipeline behind.
  */
-import { expect, test, type Request } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
-import { API_BASE, clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../fixtures/api';
-import { DEFAULT_PROJECT_ID } from '../fixtures/project';
+import { API_BASE, clearMockLlmJournal, clickCreateButton, readCallerPersonalProjectId, readMockLlmJournal, type MockLlmJournalEntry } from '../fixtures/api';
 
 const PROBE_NODE_ID = 'autotest_draft_probe';
 const MARKER = '[[mock:pipeline_draft]]';
 /** The secret the mock's fixed pipeline reads. */
 const SECRET_NAME = 'autotest_draft_secret';
-const SECRETS_URL = `${API_BASE}/secrets/secrets/default/${DEFAULT_PROJECT_ID}`;
-const SECRET_URL = `${API_BASE}/secrets/secret/default/${DEFAULT_PROJECT_ID}/${SECRET_NAME}`;
+
+/** The project this persona works in, and so the project the draft is made in: its personal one. */
+async function draftProject(request: APIRequestContext): Promise<string> {
+  const projectId = await readCallerPersonalProjectId(request);
+  expect(projectId, 'the chat persona has a personal project').not.toBe('');
+  return projectId;
+}
 
 /** The mock sets `mode` from the marker in the prompt and from nothing else, so this is the journal filtered by the marker: other specs' calls on the same mock do not count. */
 const isDraftCall = (entry: MockLlmJournalEntry): boolean => entry.mode === 'pipeline_draft';
@@ -42,14 +46,16 @@ function isStoringRequest(request: Request): boolean {
 }
 
 test.beforeEach(async ({ request }) => {
-  const created = await request.post(SECRETS_URL, { data: { name: SECRET_NAME, value: 'autotest value' } });
+  const url = `${API_BASE}/secrets/secrets/default/${await draftProject(request)}`;
+  const created = await request.post(url, { data: { name: SECRET_NAME, value: 'autotest value' } });
   // 400: an earlier attempt that did not end left the secret behind.
-  expect([201, 400], `POST ${SECRETS_URL}: ${await created.text()}`).toContain(created.status());
+  expect([201, 400], `POST ${url}: ${await created.text()}`).toContain(created.status());
 });
 
 test.afterEach(async ({ request }) => {
-  const deleted = await request.delete(SECRET_URL);
-  expect(deleted.ok(), `DELETE ${SECRET_URL} -> ${deleted.status()}`).toBe(true);
+  const url = `${API_BASE}/secrets/secret/default/${await draftProject(request)}/${SECRET_NAME}`;
+  const deleted = await request.delete(url);
+  expect(deleted.ok(), `DELETE ${url} -> ${deleted.status()}`).toBe(true);
 });
 
 test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance, and nothing is saved', async ({ page }) => {

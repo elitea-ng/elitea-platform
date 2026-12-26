@@ -1546,6 +1546,12 @@ CROSS JOIN (VALUES
     -- reason.
     ('models.chat.task.delete'),
     ('models.monitoring.tracing.view'),
+    -- `e2e/streaming/chat.pipeline-ai-draft.spec.ts` creates one secret in
+    -- this project, because a draft may refer only to a secret that the caller
+    -- can list in the project it is drafted in.
+    ('configuration.secrets.secret.list'),
+    ('configuration.secrets.secret.create'),
+    ('configuration.secrets.secret.delete'),
     ('models.project_context.edit'),
     ('models.project_context.view'),
     ('models.promptlib_shared.search'),
