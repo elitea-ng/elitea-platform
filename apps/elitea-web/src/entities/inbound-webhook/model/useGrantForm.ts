@@ -7,6 +7,19 @@ export function toolKey(tool: InboundWebhookGrantCandidate): string {
 }
 
 const DAY_MS = 86_400_000;
+/** What is taken off the longest grant, so a browser clock a little ahead of the server's does not pass the maximum. */
+const CLOCK_MARGIN_MS = 10 * 60_000;
+
+/**
+ * The end of a choice that lasts `days` from now, as the server reads it. The
+ * contract takes a date, not a number of days, and the server measures the
+ * maximum from its own clock; the longest choice is therefore shortened by a
+ * margin. A clock further off than the margin is refused by the server, in words.
+ */
+export function grantEnd(days: number, maxDays: number): string {
+  const margin = days >= maxDays ? CLOCK_MARGIN_MS : 0;
+  return new Date(Date.now() + days * DAY_MS - margin).toISOString();
+}
 
 function wholeNumber(text: string, max: number): number | undefined {
   const value = Number(text);
@@ -71,7 +84,7 @@ function buildRequest(
   if (days === undefined || perHour === undefined || perDay === undefined || spend === undefined) return undefined;
   return {
     tools: chosen.map((tool) => ({ toolkit_name: tool.toolkit_name, tool_name: tool.tool_name, ...(tool.any_target ? {} : { targets: tool.targets }) })),
-    expires_at: new Date(Date.now() + days * DAY_MS).toISOString(),
+    expires_at: grantEnd(days, candidates.limits.max_days),
     max_runs_per_hour: perHour,
     max_uses_per_day: perDay,
     max_spend_per_day: spend,

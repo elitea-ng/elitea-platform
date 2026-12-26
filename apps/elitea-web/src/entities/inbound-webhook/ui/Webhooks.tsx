@@ -152,9 +152,8 @@ function ProjectHead({ project, manager, busy, onDialog }: { readonly project: s
  * It lists the webhooks of the version that the person owns (the server
  * lists only the caller's own); it makes one,
  * shows its address and secret once, and pauses, resumes, rotates,
- * regenerates, moves and revokes it. The old trigger of the version, made
- * before webhooks existed, is shown beneath, read only except revoke.
- * It draws nothing until the project and the version are known.
+ * regenerates, moves and revokes it, and, for an agent, lets the owner run
+ * without asking. It draws nothing until the project and the version are known.
  *
  * With `wholeProject` it is the Settings page: every webhook of the project (a
  * member's own, or every member's for a person with the manage permission),

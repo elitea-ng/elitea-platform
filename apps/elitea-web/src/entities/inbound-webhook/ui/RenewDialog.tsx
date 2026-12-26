@@ -8,9 +8,8 @@ import { t } from '@/shared/i18n';
 import { InputBase } from '@/shared/ui/InputBase';
 
 import { useGrantCandidates } from '../api/useProjectViews';
+import { grantEnd } from '../model/useGrantForm';
 import { ConfirmDialog } from './ConfirmDialog';
-
-const DAY_MS = 86_400_000;
 
 export interface RenewDialogProps {
   readonly project: string;
@@ -49,7 +48,7 @@ export function RenewDialog({ project, webhook, busy, error, onRenew, onClose }:
       busy={busy}
       error={error}
       onClose={onClose}
-      onConfirm={() => valid && onRenew(new Date(Date.now() + days * DAY_MS).toISOString())}
+      onConfirm={() => valid && onRenew(grantEnd(days, limits.max_days))}
     >
       {isLoading && <Typography variant="bodySmall">{t('entities.inboundWebhook.grant.loading', 'Reading the tools of this version…')}</Typography>}
       {limits !== undefined && (

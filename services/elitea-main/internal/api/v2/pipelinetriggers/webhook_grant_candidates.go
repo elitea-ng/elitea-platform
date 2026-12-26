@@ -193,7 +193,7 @@ func (h *Handler) grantBlocker(
 	switch {
 	case hook.State != webhookStateActive:
 		return grantRefusedNotActive, nil
-	case hook.TargetKind == TargetKindWorkspaceThread:
+	case !webhookKindRunsVersion(hook.TargetKind):
 		return grantRefusedNotAnAgent, nil
 	case !webhookgrant.SignedMode(hook.AuthMode):
 		return grantRefusedUnsignedMode, nil

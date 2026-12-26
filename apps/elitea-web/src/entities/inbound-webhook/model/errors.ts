@@ -100,3 +100,13 @@ export function connectionReasonText(reason: string): string {
       return t('entities.inboundWebhook.connection.notResolved', 'It could not be found for the owner');
   }
 }
+
+/**
+ * Whether a write may have gone through although no answer came: the connection broke or ran out,
+ * or a gateway answered for a server that may have committed. A refusal the server wrote is never this.
+ */
+export function answerMayBeLost(error: unknown): boolean {
+  if (!(error instanceof EliteaApiError)) return false;
+  const failure = error.failure;
+  return failure.kind === 'network' || failure.kind === 'aborted' || (failure.kind === 'http' && failure.status >= 500);
+}

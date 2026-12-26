@@ -8,6 +8,7 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { useGrantCandidates } from '../api/useProjectViews';
+import { answerMayBeLost } from '../model/errors';
 import { blockedText } from '../model/grantText';
 import { useGrantForm, type GrantForm } from '../model/useGrantForm';
 import { GrantConfirmations, GrantLimitFields } from './GrantFields';
@@ -74,7 +75,16 @@ export function GrantDialog({ project, webhook, busy, error, onGrant, onClose }:
             </Typography>
           )}
           {candidates?.can_grant === true && <Choice candidates={candidates} form={form} />}
-          <WebhookError error={error} />
+          {answerMayBeLost(error) ? (
+            <Typography variant="bodySmall" color="role.danger" role="alert" data-testid="inbound-webhook-grant-lost">
+              {t(
+                'entities.inboundWebhook.grant.answerLost',
+                'No answer came. The choice may have been made, and then the webhook has a new secret that you have not seen. Close this window and look at the row. If it runs without asking, withdraw it and make it again to get a new secret, or choose Rotate secret, which ends the choice.',
+              )}
+            </Typography>
+          ) : (
+            <WebhookError error={error} />
+          )}
         </Box>
       }
     />
