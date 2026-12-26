@@ -728,6 +728,8 @@ struct ToolState {
         (SkillId, SkillVersionId, String, String),
         pb::ReadSkillFileResponseV1,
     >,
+    skill_search: Option<pb::SearchSkillsResponseV1>,
+    skill_search_requests: Vec<pb::SearchSkillsRequestV1>,
     refusal: Option<(u16, Bytes)>,
     provider_listing: Option<pb::ProviderToolListResponseV1>,
     provider_result: Option<pb::ProviderToolResultV1>,
@@ -819,6 +821,20 @@ impl FakeInternalTools {
             resp,
         );
         self
+    }
+
+    /// `SearchSkills` answers this. Without it the service answers
+    /// `Unimplemented`, as an elitea-main older than the method does.
+    #[must_use]
+    pub fn with_skill_search(self, resp: pb::SearchSkillsResponseV1) -> Self {
+        self.state().skill_search = Some(resp);
+        self
+    }
+
+    /// The `SearchSkills` requests received, oldest first.
+    #[must_use]
+    pub fn skill_search_requests(&self) -> Vec<pb::SearchSkillsRequestV1> {
+        self.state().skill_search_requests.clone()
     }
 
     /// `tools/list` answers this JSON-RPC error.
@@ -1155,6 +1171,20 @@ impl InternalToolService for FakeInternalTools {
         out.truncated = end < resp.content.len();
         out.content = resp.content.slice(start..end);
         Ok(Response::new(out))
+    }
+
+    async fn search_skills(
+        &self,
+        request: Request<pb::SearchSkillsRequestV1>,
+    ) -> Result<Response<pb::SearchSkillsResponseV1>, Status> {
+        self.admit(request.metadata())?;
+        let mut state = self.state();
+        state.skill_search_requests.push(request.into_inner());
+        state
+            .skill_search
+            .clone()
+            .map(Response::new)
+            .ok_or_else(|| Status::unimplemented("SearchSkills"))
     }
 
     async fn list_provider_tools(
