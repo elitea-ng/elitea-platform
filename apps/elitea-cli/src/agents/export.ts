@@ -1,26 +1,16 @@
 /** `elitea agents export <dir>`: one file per agent or pipeline, named by its key. */
 import { ApiError } from "../core/api.ts";
 import { safeLine } from "../core/safe-text.ts";
-import { isObjectId } from "../core/ids.ts";
 import { connect, resolveProject, sourceNote } from "../connection.ts";
 import { EXIT, Unsupported } from "../failure.ts";
 import type { Runtime } from "../io.ts";
 import { json } from "../output.ts";
 import { apiKeyOf } from "../secrets.ts";
+import { listAll } from "./server.ts";
 import { KEY, exportDirectory, frontMatterKey, walk, writeInto, type WriteResult } from "./files.ts";
 
-const PAGE = 100;
 /** What one agent's export may be refused with and the rest still go on. */
 const REFUSALS = new Set(["permission", "not-found", "bad-input", "conflict"]);
-/** More than this is a sign of a loop, not of a project. */
-const MAX_ENTITIES = 5_000;
-
-interface Row {
-  id: string;
-  name: string;
-  key: string | null;
-  agentType: string;
-}
 
 interface Exported {
   key: string;
@@ -33,30 +23,6 @@ interface Problem {
   name: string;
   key: string | null;
   reason: string;
-}
-
-async function listAll(rt: Runtime, connection: Awaited<ReturnType<typeof connect>>, project: string): Promise<{ rows: Row[]; keysSeen: boolean }> {
-  const rows: Row[] = [];
-  let keysSeen = false;
-  for (let offset = 0; offset < MAX_ENTITIES; offset += PAGE) {
-    const page = await connection.api.get<{ rows?: Array<Record<string, unknown>>; total?: number }>(`/elitea_core/applications/prompt_lib/${project}`, {
-      params: { limit: PAGE, offset, sort_by: "created_at", sort_order: "asc" },
-      signal: rt.signal,
-    });
-    const batch = Array.isArray(page?.rows) ? page.rows : [];
-    for (const item of batch) {
-      if (!isObjectId(item.id)) continue;
-      if ("key" in item) keysSeen = true;
-      rows.push({
-        id: item.id,
-        name: typeof item.name === "string" ? item.name : "",
-        key: typeof item.key === "string" && item.key !== "" ? item.key : null,
-        agentType: typeof item.agent_type === "string" ? item.agent_type : "",
-      });
-    }
-    if (batch.length < PAGE || (typeof page.total === "number" && offset + PAGE >= page.total)) break;
-  }
-  return { rows, keysSeen };
 }
 
 export async function exportAgents(rt: Runtime, options: { url?: string; project?: string; json: boolean; words: string[] }): Promise<number> {
