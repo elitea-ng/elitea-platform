@@ -85,7 +85,7 @@ func TestAgentFileWritesNeedTheEditorsPermissions(t *testing.T) {
 			env.without(c.missing)
 			before := env.untouched()
 			status, plan := env.plan(c.file, c.flags)
-			if status != http.StatusForbidden || !strings.Contains(problemNames(plan), c.missing) {
+			if status != http.StatusOK || !hasCode(plan, "permission_missing") || !strings.Contains(problemNames(plan), c.missing) {
 				t.Fatalf("plan: %d %v", status, plan)
 			}
 			status, body := env.apply(c.file, c.flags)
@@ -165,7 +165,7 @@ func TestAgentFileLimitsUseTheRealTier(t *testing.T) {
 	env := newAFEnv(t, eliteacore.WithRunCapsChecker(checker), eliteacore.WithMemoryAutoGate(afMemoryGate{}))
 	caps := "run_caps:\n  max_tool_calls: 250\n"
 	// A new agent is low: 250 is above its cap of 100.
-	if status, body := env.plan(afFile("capped", "Capped", "x", caps), nil); status != 422 {
+	if status, body := env.plan(afFile("capped", "Capped", "x", caps), nil); status != 200 || !hasCode(body, "import_invalid") {
 		t.Fatalf("a new agent: %d %v", status, body)
 	}
 	env.mustApply(afFile("capped", "Capped", "x", "run_caps:\n  max_tool_calls: 50\n"), nil)
@@ -174,12 +174,12 @@ func TestAgentFileLimitsUseTheRealTier(t *testing.T) {
 		t.Fatalf("an agent at medium: %d %v", status, body)
 	}
 	over := "run_caps:\n  max_tool_calls: 350\n"
-	if status, body := env.plan(afFile("capped", "Capped", "y", over), map[string]any{"force": true}); status != 422 {
+	if status, body := env.plan(afFile("capped", "Capped", "y", over), map[string]any{"force": true}); status != 200 || !hasCode(body, "import_invalid") {
 		t.Fatalf("above the cap of medium: %d %v", status, body)
 	}
 	// memory.write auto is above the limit (low) for a medium agent, not for a new one.
 	memory := "memory:\n  enabled: true\n  write: auto\n"
-	if status, body := env.plan(afFile("capped", "Capped", "y", memory), map[string]any{"force": true}); status != 422 ||
+	if status, body := env.plan(afFile("capped", "Capped", "y", memory), map[string]any{"force": true}); status != 200 ||
 		firstProblem(body)["path"] != "meta.memory.write" {
 		t.Fatalf("memory auto at medium: %d %v", status, body)
 	}
@@ -203,7 +203,7 @@ func TestAgentFileAbsentMeansEmptyAndCreateOnlyKeysAreNamed(t *testing.T) {
 	for _, prefix := range []string{"soul", "pipeline_settings"} {
 		found := false
 		for path := range paths {
-			found = found || strings.HasPrefix(path, prefix)
+			found = found || strings.HasPrefix(path, "/"+prefix)
 		}
 		if !found {
 			t.Fatalf("the plan does not clear %s: %v", prefix, paths)
@@ -229,7 +229,7 @@ func TestAgentFileAbsentMeansEmptyAndCreateOnlyKeysAreNamed(t *testing.T) {
 	}
 	// Finding 8: the limits of the editor.
 	long := strings.Repeat("n", 129)
-	if status, body := env.plan(afFile("limits", long, "x", ""), nil); status != 422 || !hasCode(body, "import_invalid") {
+	if status, body := env.plan(afFile("limits", long, "x", ""), nil); status != 200 || !hasCode(body, "import_invalid") {
 		t.Fatalf("a long name: %d %v", status, body)
 	}
 }
@@ -267,11 +267,12 @@ func TestAgentFileTwoBlocksOfOneNewToolkit(t *testing.T) {
 	if env.count(`SELECT count(*) FROM `+afSchema+`.elitea_tools WHERE name = 'twin'`) != 1 {
 		t.Fatal("two equal blocks made two toolkits")
 	}
-	differ := afFile("twins2", "Twins Two", "x", "toolkits:\n"+block+"  - toolkit: twin\n    type: github\n    settings:\n      url: https://b.invalid\n")
+	block = strings.Replace(block, "twin", "twin-two", 1)
+	differ := afFile("twins2", "Twins Two", "x", "toolkits:\n"+block+"  - toolkit: twin-two\n    type: github\n    settings:\n      url: https://b.invalid\n")
 	if status, body := env.apply(differ, nil); status != 422 || body["code"] != "import_invalid" {
 		t.Fatalf("two different blocks: %d %v", status, body)
 	}
-	if env.count(`SELECT count(*) FROM `+afSchema+`.elitea_tools WHERE name = 'twin'`) != 1 {
+	if env.count(`SELECT count(*) FROM `+afSchema+`.elitea_tools WHERE name = 'twin-two'`) != 0 {
 		t.Fatal("a refused apply made a toolkit")
 	}
 }
@@ -282,7 +283,7 @@ func TestAgentFileDerivedKeyOfAnotherAgentIsRefused(t *testing.T) {
 	env.mustApply(afFile("shared-key", "The Owner", "x", ""), nil)
 	derived := afFile("shared-key", "A Different Agent", "x", "key_derived: true\n")
 	status, plan := env.plan(derived, nil)
-	if status != 409 || !hasCode(plan, "key_conflict") {
+	if status != 200 || !hasCode(plan, "key_conflict") {
 		t.Fatalf("plan: %d %v", status, plan)
 	}
 	if status, body := env.apply(derived, map[string]any{"force": true}); status != 409 || body["code"] != "key_conflict" {

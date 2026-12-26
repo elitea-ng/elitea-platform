@@ -831,7 +831,7 @@ func TestAgentFileApplyLeavesTheRestOfTheProjectAlone(t *testing.T) {
 	db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{Name: "bystander", Type: "github"})
 	db.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "Published", VersionName: "v1", Status: "published"})
 	applied := env.mustApply(afFile("safe", "Safe", "one", ""), nil)
-	env.exec(`INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier) VALUES ($1, $2, 'low')`, afProject, afStr(applied, "application_id"))
+	env.exec(`INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier) VALUES ($1, $2, 'low') ON CONFLICT DO NOTHING`, afProject, afStr(applied, "application_id"))
 	env.exec(`UPDATE ` + afSchema + `.applications SET meta = '{"keep":"me"}'::jsonb`)
 	before := env.untouched()
 	beforeOwner := env.text(`SELECT owner_id::text FROM ` + afSchema + `.applications WHERE "key" = 'safe'`)
