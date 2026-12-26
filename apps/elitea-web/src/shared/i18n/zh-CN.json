@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "每个必需调用单独一行：工具名称，后面可选地跟 JSON 对象形式的参数。",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} 不能同时是必需和禁止的。",
   "features.agentEvaluation.path.forbiddenLabel": "禁止的工具，用逗号分隔",
-  "features.agentEvaluation.path.help": "由平台在智能体运行的每一步判定（runtime_plane 模式），从不由模型判定。违反规则会使该用例在“预期路径”维度上失败，结果中会指明被违反的规则。",
   "features.agentEvaluation.path.maxLabel": "工具调用上限",
   "features.agentEvaluation.path.requiredLabel": "必需调用，每行一个（工具名，后面可选 JSON 参数）",
   "features.agentEvaluation.path.save": "保存预期路径",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "拆分输出",
   "pipelines.graphExtensions.values.stop": "停止",
   "pipelines.graphExtensions.values.sum_int": "整数求和",
-  "pipelines.graphExtensions.values.variable": "变量"
+  "pipelines.graphExtensions.values.variable": "变量",
+  "features.agentEvaluation.path.expectedVsActual": "预期与实际",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} 条路径规则被违反",
+  "features.agentEvaluation.path.helpGroups": "由平台在智能体运行的每一步判定（runtime_plane 模式），从不由模型判定。违反规则会使该用例在为其评分的路径维度（Required tool calls、Forbidden tools 或 Tool call budget）上失败，结果中会指明被违反的规则。"
 }

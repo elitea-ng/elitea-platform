@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "Escriba cada llamada requerida en su propia línea: el nombre de la herramienta y, opcionalmente, sus argumentos como objeto JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} no puede ser a la vez obligatoria y prohibida.",
   "features.agentEvaluation.path.forbiddenLabel": "Herramientas prohibidas, separadas por comas",
-  "features.agentEvaluation.path.help": "La plataforma lo juzga en cada paso de una ejecución del agente (modo runtime_plane), nunca un modelo. Una regla incumplida suspende el caso en la dimensión Ruta esperada y se nombra en el resultado.",
   "features.agentEvaluation.path.maxLabel": "Máximo de llamadas a herramientas",
   "features.agentEvaluation.path.requiredLabel": "Llamadas requeridas, una por línea (herramienta y, opcionalmente, argumentos en JSON)",
   "features.agentEvaluation.path.save": "Guardar la ruta esperada",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "dividir salida",
   "pipelines.graphExtensions.values.stop": "detener",
   "pipelines.graphExtensions.values.sum_int": "suma de enteros",
-  "pipelines.graphExtensions.values.variable": "variable"
+  "pipelines.graphExtensions.values.variable": "variable",
+  "features.agentEvaluation.path.expectedVsActual": "Esperado y real",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} regla(s) de ruta incumplida(s)",
+  "features.agentEvaluation.path.helpGroups": "La plataforma lo juzga en cada paso de una ejecución del agente (modo runtime_plane), nunca un modelo. Una regla incumplida suspende el caso en la dimensión de ruta que la puntúa (Required tool calls, Forbidden tools o Tool call budget) y se nombra en el resultado."
 }

@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "필수 호출은 한 줄에 하나씩 적습니다. 도구 이름 뒤에 선택적으로 인수를 JSON 객체로 적습니다.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}}은(는) 필수이면서 금지일 수 없습니다.",
   "features.agentEvaluation.path.forbiddenLabel": "금지 도구(쉼표로 구분)",
-  "features.agentEvaluation.path.help": "에이전트 실행(runtime_plane 모드)의 모든 단계를 플랫폼이 판정하며 모델은 쓰지 않습니다. 규칙을 어기면 해당 케이스는 기대 경로 차원에서 실패하고 결과에 규칙이 표시됩니다.",
   "features.agentEvaluation.path.maxLabel": "도구 호출 최대 횟수",
   "features.agentEvaluation.path.requiredLabel": "필수 호출, 한 줄에 하나(도구, 선택적으로 JSON 인수)",
   "features.agentEvaluation.path.save": "기대 경로 저장",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "분할 출력",
   "pipelines.graphExtensions.values.stop": "중지",
   "pipelines.graphExtensions.values.sum_int": "정수 합계",
-  "pipelines.graphExtensions.values.variable": "변수"
+  "pipelines.graphExtensions.values.variable": "변수",
+  "features.agentEvaluation.path.expectedVsActual": "기대와 실제",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "위반한 경로 규칙: {{count}}개",
+  "features.agentEvaluation.path.helpGroups": "에이전트 실행(runtime_plane 모드)의 모든 단계를 플랫폼이 판정하며 모델은 쓰지 않습니다. 규칙을 어기면 그 규칙을 채점하는 경로 차원(Required tool calls, Forbidden tools, Tool call budget)에서 케이스가 실패하고 결과에 규칙이 표시됩니다."
 }

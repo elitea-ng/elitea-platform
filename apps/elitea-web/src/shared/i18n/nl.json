@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "Schrijf elke vereiste aanroep op een eigen regel: de toolnaam, optioneel gevolgd door de argumenten als JSON-object.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} kan niet tegelijk vereist en verboden zijn.",
   "features.agentEvaluation.path.forbiddenLabel": "Verboden tools, gescheiden door komma’s",
-  "features.agentEvaluation.path.help": "Door het platform beoordeeld bij elke stap van een agentrun (modus runtime_plane), nooit door een model. Een overtreden regel laat het geval zakken op de dimensie Verwacht pad en wordt in het resultaat genoemd.",
   "features.agentEvaluation.path.maxLabel": "Maximum aantal toolaanroepen",
   "features.agentEvaluation.path.requiredLabel": "Vereiste aanroepen, één per regel (tool, dan optioneel argumenten als JSON)",
   "features.agentEvaluation.path.save": "Verwacht pad opslaan",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "uitsplitsen",
   "pipelines.graphExtensions.values.stop": "stoppen",
   "pipelines.graphExtensions.values.sum_int": "som (geheel getal)",
-  "pipelines.graphExtensions.values.variable": "variabele"
+  "pipelines.graphExtensions.values.variable": "variabele",
+  "features.agentEvaluation.path.expectedVsActual": "Verwacht en werkelijk",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} padregel(s) overtreden",
+  "features.agentEvaluation.path.helpGroups": "Door het platform beoordeeld bij elke stap van een agentrun (modus runtime_plane), nooit door een model. Een overtreden regel laat het geval zakken op de paddimensie die de regel scoort (Required tool calls, Forbidden tools of Tool call budget) en wordt in het resultaat genoemd."
 }

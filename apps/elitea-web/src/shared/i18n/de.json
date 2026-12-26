@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "Schreiben Sie jeden erforderlichen Aufruf in eine eigene Zeile: den Tool-Namen, optional gefolgt von den Argumenten als JSON-Objekt.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} kann nicht zugleich erforderlich und verboten sein.",
   "features.agentEvaluation.path.forbiddenLabel": "Verbotene Tools, durch Kommas getrennt",
-  "features.agentEvaluation.path.help": "Wird von der Plattform bei jedem Schritt eines Agentenlaufs (Modus runtime_plane) geprüft, nie von einem Modell. Eine verletzte Regel lässt den Fall in der Dimension „Erwarteter Pfad“ durchfallen und wird im Ergebnis genannt.",
   "features.agentEvaluation.path.maxLabel": "Höchstzahl an Tool-Aufrufen",
   "features.agentEvaluation.path.requiredLabel": "Erforderliche Aufrufe, einer pro Zeile (Tool, dann optional Argumente als JSON)",
   "features.agentEvaluation.path.save": "Erwarteten Pfad speichern",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "aufteilen",
   "pipelines.graphExtensions.values.stop": "stoppen",
   "pipelines.graphExtensions.values.sum_int": "Summe (Ganzzahl)",
-  "pipelines.graphExtensions.values.variable": "Variable"
+  "pipelines.graphExtensions.values.variable": "Variable",
+  "features.agentEvaluation.path.expectedVsActual": "Erwartet und tatsächlich",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} Pfadregel(n) verletzt",
+  "features.agentEvaluation.path.helpGroups": "Wird von der Plattform bei jedem Schritt eines Agentenlaufs (Modus runtime_plane) geprüft, nie von einem Modell. Eine verletzte Regel lässt den Fall in der Pfad-Dimension durchfallen, die sie bewertet (Required tool calls, Forbidden tools oder Tool call budget), und wird im Ergebnis genannt."
 }

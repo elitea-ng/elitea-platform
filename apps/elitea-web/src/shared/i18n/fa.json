@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "هر فراخوانی لازم را در یک خط جدا بنویسید: نام ابزار و سپس به‌دلخواه آرگومان‌ها به‌صورت شیء JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} نمی‌تواند هم لازم و هم ممنوع باشد.",
   "features.agentEvaluation.path.forbiddenLabel": "ابزارهای ممنوع، جداشده با ویرگول",
-  "features.agentEvaluation.path.help": "پلتفرم در هر گام اجرای عامل (حالت runtime_plane) داوری می‌کند و هرگز مدل داوری نمی‌کند. قاعدهٔ نقض‌شده مورد را در بُعد مسیر مورد انتظار رد می‌کند و در نتیجه نام برده می‌شود.",
   "features.agentEvaluation.path.maxLabel": "حداکثر فراخوانی ابزار",
   "features.agentEvaluation.path.requiredLabel": "فراخوانی‌های لازم، هر کدام در یک خط (ابزار و سپس آرگومان‌های اختیاری JSON)",
   "features.agentEvaluation.path.save": "ذخیرهٔ مسیر مورد انتظار",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "تفکیک خروجی",
   "pipelines.graphExtensions.values.stop": "توقف",
   "pipelines.graphExtensions.values.sum_int": "مجموع اعداد صحیح",
-  "pipelines.graphExtensions.values.variable": "متغیر"
+  "pipelines.graphExtensions.values.variable": "متغیر",
+  "features.agentEvaluation.path.expectedVsActual": "مورد انتظار و واقعی",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} قاعدهٔ مسیر نقض شده",
+  "features.agentEvaluation.path.helpGroups": "پلتفرم در هر گام اجرای عامل (حالت runtime_plane) داوری می‌کند و هرگز مدل داوری نمی‌کند. قاعدهٔ نقض‌شده مورد را در بُعد مسیری که آن را امتیاز می‌دهد (Required tool calls، Forbidden tools یا Tool call budget) رد می‌کند و در نتیجه نام برده می‌شود."
 }

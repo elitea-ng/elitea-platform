@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "اكتب كل استدعاء مطلوب في سطر مستقل: اسم الأداة ثم وسائطها اختياريًا ككائن JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "لا يمكن أن تكون {{tool}} مطلوبة ومحظورة معًا.",
   "features.agentEvaluation.path.forbiddenLabel": "الأدوات المحظورة، مفصولة بفواصل",
-  "features.agentEvaluation.path.help": "تحكم عليه المنصة في كل خطوة من تشغيل الوكيل (وضع runtime_plane) ولا يحكم عليه نموذج أبدًا. تؤدي القاعدة المخالفة إلى رسوب الحالة في بُعد المسار المتوقع ويُذكر اسمها في النتيجة.",
   "features.agentEvaluation.path.maxLabel": "الحد الأقصى لاستدعاءات الأدوات",
   "features.agentEvaluation.path.requiredLabel": "الاستدعاءات المطلوبة، واحد في كل سطر (الأداة ثم وسائط JSON اختيارية)",
   "features.agentEvaluation.path.save": "حفظ المسار المتوقع",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "تقسيم",
   "pipelines.graphExtensions.values.stop": "إيقاف",
   "pipelines.graphExtensions.values.sum_int": "مجموع الأعداد الصحيحة",
-  "pipelines.graphExtensions.values.variable": "متغير"
+  "pipelines.graphExtensions.values.variable": "متغير",
+  "features.agentEvaluation.path.expectedVsActual": "المتوقع والفعلي",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} من قواعد المسار مخالَفة",
+  "features.agentEvaluation.path.helpGroups": "تحكم عليه المنصة في كل خطوة من تشغيل الوكيل (وضع runtime_plane) ولا يحكم عليه نموذج أبدًا. تؤدي القاعدة المخالفة إلى رسوب الحالة في بُعد المسار الذي يقيّمها (Required tool calls أو Forbidden tools أو Tool call budget) ويُذكر اسمها في النتيجة."
 }

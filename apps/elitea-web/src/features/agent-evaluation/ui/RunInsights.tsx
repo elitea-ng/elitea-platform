@@ -20,6 +20,7 @@ import { gapOf } from '../lib/analyticsGap';
 import { compareRuns } from '../lib/runComparison';
 import { limitRows } from '../lib/runLimits';
 import { caseTurns, summarizeEfficiency } from '../lib/runInsights';
+import { pathLinesByCase } from '../lib/pathLines';
 import { summarizeTrajectory } from '../lib/trajectory';
 import { isRunTerminal } from '../model/useEvalRuns';
 import { usePreviousRun, useRunAnalytics } from '../model/useRunInsights';
@@ -57,6 +58,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
     () => (isAgentRun ? summarizeTrajectory(scorecard.results) : undefined),
     [isAgentRun, scorecard.results],
   );
+  const pathLines = useMemo(() => pathLinesByCase(scorecard.results), [scorecard.results]);
   const comparison = useMemo(() => {
     if (previous === undefined || previousScorecard.data === undefined) return undefined;
     return compareRuns(
@@ -81,7 +83,7 @@ export function RunInsights({ projectId, scorecard, dimensionNames }: RunInsight
       <RunCaseUsageCard analytics={analyticsQuery.data} results={scorecard.results} />
       <RunLimitsCard rows={limits} />
       <EfficiencyStrip efficiency={efficiency} trajectory={trajectory} />
-      {isAgentRun && <TrajectoryCard summary={trajectory} />}
+      {isAgentRun && <TrajectoryCard summary={trajectory} pathLines={pathLines} />}
       <ComparisonCard comparison={comparison} noPrevious={previous === undefined && !loading} dimensionNames={dimensionNames} />
     </Box>
   );

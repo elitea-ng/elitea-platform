@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "Scrivi ogni chiamata richiesta su una riga a sé: il nome dello strumento e, facoltativamente, i suoi argomenti come oggetto JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} non può essere sia richiesto sia vietato.",
   "features.agentEvaluation.path.forbiddenLabel": "Strumenti vietati, separati da virgole",
-  "features.agentEvaluation.path.help": "Giudicato dalla piattaforma a ogni passo di un'esecuzione dell'agente (modalità runtime_plane), mai da un modello. Una regola violata fa fallire il caso sulla dimensione Percorso atteso e viene indicata nel risultato.",
   "features.agentEvaluation.path.maxLabel": "Massimo di chiamate a strumenti",
   "features.agentEvaluation.path.requiredLabel": "Chiamate richieste, una per riga (strumento, poi argomenti facoltativi in JSON)",
   "features.agentEvaluation.path.save": "Salva il percorso atteso",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "dividi in uscita",
   "pipelines.graphExtensions.values.stop": "interrompi",
   "pipelines.graphExtensions.values.sum_int": "somma intera",
-  "pipelines.graphExtensions.values.variable": "variabile"
+  "pipelines.graphExtensions.values.variable": "variabile",
+  "features.agentEvaluation.path.expectedVsActual": "Atteso e reale",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} regola/e di percorso violata/e",
+  "features.agentEvaluation.path.helpGroups": "Giudicato dalla piattaforma a ogni passo di un'esecuzione dell'agente (modalità runtime_plane), mai da un modello. Una regola violata fa fallire il caso sulla dimensione di percorso che la valuta (Required tool calls, Forbidden tools o Tool call budget) e viene indicata nel risultato."
 }

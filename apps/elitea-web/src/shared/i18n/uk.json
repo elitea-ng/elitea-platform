@@ -5349,7 +5349,6 @@
   "features.agentEvaluation.path.badRequired": "Запишіть кожен обов’язковий виклик в окремому рядку: назва інструмента, далі за потреби його аргументи як об’єкт JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} не може бути одночасно обов’язковим і забороненим.",
   "features.agentEvaluation.path.forbiddenLabel": "Заборонені інструменти через кому",
-  "features.agentEvaluation.path.help": "Платформа перевіряє на кожному кроці прогону агента (режим runtime_plane), модель не бере участі. Порушене правило провалює випадок за виміром «Очікуваний шлях» і назване в результаті.",
   "features.agentEvaluation.path.maxLabel": "Максимум викликів інструментів",
   "features.agentEvaluation.path.requiredLabel": "Обов’язкові виклики, по одному в рядку (інструмент, далі за потреби аргументи в JSON)",
   "features.agentEvaluation.path.save": "Зберегти очікуваний шлях",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "розділити",
   "pipelines.graphExtensions.values.stop": "зупинити",
   "pipelines.graphExtensions.values.sum_int": "сума цілих",
-  "pipelines.graphExtensions.values.variable": "змінна"
+  "pipelines.graphExtensions.values.variable": "змінна",
+  "features.agentEvaluation.path.expectedVsActual": "Очікувалось і сталося",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "Порушено правил шляху: {{count}}",
+  "features.agentEvaluation.path.helpGroups": "Платформа перевіряє на кожному кроці прогону агента (режим runtime_plane), модель не бере участі. Порушене правило провалює випадок за тим виміром шляху, який його оцінює (Required tool calls, Forbidden tools або Tool call budget), і назване в результаті."
 }

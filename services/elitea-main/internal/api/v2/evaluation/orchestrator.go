@@ -645,7 +645,11 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 			}
 			if binding.Engine == EnginePath && agentErr == nil {
 				// Judged by code and not by a model: no judge call, no case limit.
-				scored := pathResult(ref, testCase, binding, output, pathCheck)
+				scoredCheck := pathCheck
+				if dimension.PathRule != "" {
+					scoredCheck = pathCheck.ForGroup(snapshotRules(run.Snapshot, testCase.ID), dimension.PathRule)
+				}
+				scored := pathResult(ref, testCase, binding, output, scoredCheck)
 				for key, value := range turnEvidence {
 					scored.Evidence[key] = value
 				}

@@ -214,6 +214,23 @@ type PathCheck struct {
 	// Rules is how many rules the case has (each required call, each forbidden
 	// tool, the match, the allowed repeats and the call budget).
 	Rules int
+	// Lines is one line per rule: what the case expected and what the run did.
+	// It names tools, argument names and counts, never an argument value.
+	Lines []PathLine
+	// Unreadable is why the arguments rules could not be judged, when they
+	// could not. It is also Skipped for the combined dimension.
+	Unreadable string
+}
+
+// PathLine is one rule of a case beside what the run did: the "Expected vs
+// actual" of the trajectory. Judged is false for a rule that could not be
+// judged (an argument that was not kept); Held is meaningful only when Judged.
+type PathLine struct {
+	Rule     string `json:"rule"`
+	Expected string `json:"expected"`
+	Actual   string `json:"actual"`
+	Held     bool   `json:"held"`
+	Judged   bool   `json:"judged"`
 }
 
 // Passed reports whether the rules were judged and none is broken.
@@ -237,11 +254,117 @@ func (c PathCheck) Evidence() map[string]any {
 	for _, entry := range c.Broken {
 		broken = append(broken, map[string]any{"rule": entry.Rule, "detail": cleanText(entry.Detail)})
 	}
-	figures := map[string]any{"rules": c.Rules, "tool_calls": c.ToolCalls, "broken": broken}
+	lines := make([]map[string]any, 0, len(c.Lines))
+	for _, line := range c.Lines {
+		lines = append(lines, map[string]any{
+			"rule": line.Rule, "expected": cleanText(line.Expected), "actual": cleanText(line.Actual),
+			"held": line.Held, "judged": line.Judged,
+		})
+	}
+	figures := map[string]any{"rules": c.Rules, "tool_calls": c.ToolCalls, "broken": broken, "lines": lines}
 	if c.Skipped != "" {
 		figures["skipped"] = c.Skipped
 	}
 	return figures
+}
+
+// The three groups of path rules, each scored by its own platform dimension
+// (issue 4135). A dimension with no path rule scores all of them in one.
+const (
+	PathGroupToolMatch      = "tool_match"
+	PathGroupForbiddenTools = "forbidden_tools"
+	PathGroupStepBudget     = "step_budget"
+)
+
+// PathGroups lists the groups in the order the library shows them.
+var PathGroups = []string{PathGroupToolMatch, PathGroupForbiddenTools, PathGroupStepBudget}
+
+// IsPathGroup reports whether name is one of the three groups.
+func IsPathGroup(name string) bool {
+	for _, group := range PathGroups {
+		if group == name {
+			return true
+		}
+	}
+	return false
+}
+
+// pathGroupOf names the group a rule belongs to.
+func pathGroupOf(rule string) string {
+	switch rule {
+	case PathRuleForbiddenTool:
+		return PathGroupForbiddenTools
+	case PathRuleMaxToolCalls, PathRuleAllowedRepeats:
+		return PathGroupStepBudget
+	default:
+		return PathGroupToolMatch
+	}
+}
+
+// ruleCount is how many rules of the case belong to the group.
+func (p *ExpectedPath) ruleCount(group string) int {
+	if p == nil {
+		return 0
+	}
+	count := 0
+	switch group {
+	case PathGroupToolMatch:
+		count = len(p.RequiredCalls)
+		if p.comparesOrder() {
+			count++
+		}
+	case PathGroupForbiddenTools:
+		count = len(p.ForbiddenTools)
+	case PathGroupStepBudget:
+		if p.MaxToolCalls != nil {
+			count++
+		}
+		if p.AllowedRepeats != nil {
+			count++
+		}
+	}
+	return count
+}
+
+// PathGroupSkipped is the reason a group has nothing to judge on a case.
+func PathGroupSkipped(group string) string {
+	switch group {
+	case PathGroupForbiddenTools:
+		return "this case has no forbidden tools"
+	case PathGroupStepBudget:
+		return "this case has no limit on tool calls or repeated calls"
+	default:
+		return "this case has no required calls"
+	}
+}
+
+// ForGroup narrows a judgement to the rules of one group. A case with no rule
+// in the group is skipped with the reason; a case that could not be judged at
+// all keeps that reason. Arguments that were not kept hold back only the
+// tool_match group, which is the one that compares them.
+func (c PathCheck) ForGroup(path *ExpectedPath, group string) PathCheck {
+	if c.Skipped != "" && c.Unreadable == "" {
+		return c
+	}
+	rules := path.ruleCount(group)
+	if rules == 0 {
+		return PathCheck{Skipped: PathGroupSkipped(group), ToolCalls: c.ToolCalls}
+	}
+	out := PathCheck{ToolCalls: c.ToolCalls, Rules: rules}
+	for _, broken := range c.Broken {
+		if pathGroupOf(broken.Rule) == group {
+			out.Broken = append(out.Broken, broken)
+		}
+	}
+	for _, line := range c.Lines {
+		if pathGroupOf(line.Rule) == group {
+			out.Lines = append(out.Lines, line)
+		}
+	}
+	if len(out.Broken) == 0 && group == PathGroupToolMatch && c.Unreadable != "" {
+		out.Skipped, out.Unreadable = c.Unreadable, c.Unreadable
+	}
+	return out
 }
 
 // Judgement reasons of a path result that is not a pass or a fail.
@@ -283,13 +406,20 @@ func CheckPath(path *ExpectedPath, steps []AgentStep) PathCheck {
 	}
 	unreadable := ""
 	for _, required := range path.RequiredCalls {
+		expected := "required: " + required.Tool
+		if len(required.Arguments) > 0 {
+			expected += " with " + strings.Join(argumentNames(required.Arguments), ", ")
+		}
 		candidates := calls[required.Tool]
 		if len(candidates) == 0 {
 			check.Broken = append(check.Broken, PathBreak{
 				Rule: PathRuleRequiredCall, Detail: fmt.Sprintf("required call: %s was not called", required.Tool)})
+			check.Lines = append(check.Lines, PathLine{Rule: PathRuleRequiredCall, Expected: expected, Actual: "not called", Judged: true})
 			continue
 		}
+		called := fmt.Sprintf("called %d time(s)", len(candidates))
 		if len(required.Arguments) == 0 {
+			check.Lines = append(check.Lines, PathLine{Rule: PathRuleRequiredCall, Expected: expected, Actual: called, Held: true, Judged: true})
 			continue
 		}
 		matched, unread := false, 0
@@ -305,48 +435,104 @@ func CheckPath(path *ExpectedPath, steps []AgentStep) PathCheck {
 		}
 		switch {
 		case matched:
+			check.Lines = append(check.Lines, PathLine{
+				Rule: PathRuleRequiredCall, Expected: expected, Actual: called + ", with the required arguments", Held: true, Judged: true})
 		case unread > 0:
 			if unreadable == "" {
 				unreadable = fmt.Sprintf("the arguments of %d call(s) of %s were not kept, so the required arguments (%s) cannot be judged; "+
 					"the suite must keep tool outputs and the run's author needs runs.evidence.read",
 					unread, required.Tool, strings.Join(argumentNames(required.Arguments), ", "))
 			}
+			check.Lines = append(check.Lines, PathLine{
+				Rule: PathRuleRequiredArguments, Expected: expected, Actual: called + ", arguments not kept"})
 		default:
 			check.Broken = append(check.Broken, PathBreak{
 				Rule: PathRuleRequiredArguments,
 				Detail: fmt.Sprintf("required call: %s was never called with the required arguments (%s)",
 					required.Tool, strings.Join(argumentNames(required.Arguments), ", "))})
+			check.Lines = append(check.Lines, PathLine{
+				Rule: PathRuleRequiredArguments, Expected: expected, Actual: called + ", never with the required arguments", Judged: true})
 		}
 	}
 	// The order is judged only when every required call is known to be there: a
 	// call that is missing is named above, and once is enough.
-	if len(check.Broken) == 0 && path.comparesOrder() {
-		broken, unread := judgeOrder(path, made)
-		if broken != nil {
-			check.Broken = append(check.Broken, *broken)
-		} else if unread && unreadable == "" {
-			unreadable = "the arguments of a required call were not kept, so the order of the calls cannot be judged; " +
-				"the suite must keep tool outputs and the run's author needs runs.evidence.read"
-		}
+	if path.comparesOrder() {
+		check.Lines = append(check.Lines, judgeOrderLine(path, made, len(check.Broken) == 0, &check, &unreadable))
 	}
 	for _, name := range path.ForbiddenTools {
-		if called := len(calls[name]); called > 0 {
+		called := len(calls[name])
+		if called > 0 {
 			check.Broken = append(check.Broken, PathBreak{
 				Rule: PathRuleForbiddenTool, Detail: fmt.Sprintf("forbidden tool called: %s (%d time(s))", name, called)})
 		}
+		actual := "not called"
+		if called > 0 {
+			actual = fmt.Sprintf("called %d time(s)", called)
+		}
+		check.Lines = append(check.Lines, PathLine{Rule: PathRuleForbiddenTool, Expected: "forbidden: " + name, Actual: actual, Held: called == 0, Judged: true})
 	}
-	if path.MaxToolCalls != nil && check.ToolCalls > *path.MaxToolCalls {
-		check.Broken = append(check.Broken, PathBreak{
-			Rule: PathRuleMaxToolCalls, Detail: fmt.Sprintf("tool calls %d / budget %d", check.ToolCalls, *path.MaxToolCalls)})
+	if path.MaxToolCalls != nil {
+		over := check.ToolCalls > *path.MaxToolCalls
+		if over {
+			check.Broken = append(check.Broken, PathBreak{
+				Rule: PathRuleMaxToolCalls, Detail: fmt.Sprintf("tool calls %d / budget %d", check.ToolCalls, *path.MaxToolCalls)})
+		}
+		check.Lines = append(check.Lines, PathLine{
+			Rule: PathRuleMaxToolCalls, Expected: fmt.Sprintf("at most %d tool call(s)", *path.MaxToolCalls),
+			Actual: fmt.Sprintf("%d tool call(s)", check.ToolCalls), Held: !over, Judged: true})
 	}
-	if repeats := repeatedCalls(made); path.AllowedRepeats != nil && repeats > *path.AllowedRepeats {
-		check.Broken = append(check.Broken, PathBreak{
-			Rule: PathRuleAllowedRepeats, Detail: fmt.Sprintf("repeated calls %d / allowed %d", repeats, *path.AllowedRepeats)})
+	if path.AllowedRepeats != nil {
+		repeats := repeatedCalls(made)
+		over := repeats > *path.AllowedRepeats
+		if over {
+			check.Broken = append(check.Broken, PathBreak{
+				Rule: PathRuleAllowedRepeats, Detail: fmt.Sprintf("repeated calls %d / allowed %d", repeats, *path.AllowedRepeats)})
+		}
+		check.Lines = append(check.Lines, PathLine{
+			Rule: PathRuleAllowedRepeats, Expected: fmt.Sprintf("at most %d repeated call(s)", *path.AllowedRepeats),
+			Actual: fmt.Sprintf("%d repeated call(s)", repeats), Held: !over, Judged: true})
 	}
 	if len(check.Broken) == 0 && unreadable != "" {
-		return PathCheck{Skipped: unreadable, Rules: check.Rules, ToolCalls: check.ToolCalls}
+		check.Unreadable = unreadable
+		check.Skipped = unreadable
+		return check
 	}
+	check.Unreadable = unreadable
 	return check
+}
+
+// judgeOrderLine judges the in_order and exact matches and returns the line for
+// the result. A broken order is added to check. An order that waits on
+// arguments that were not kept sets unreadable.
+func judgeOrderLine(path *ExpectedPath, made []AgentStep, known bool, check *PathCheck, unreadable *string) PathLine {
+	rule, expected := PathRuleOrder, "required order: "+requiredNames(path)
+	if path.Match == PathMatchExact {
+		rule, expected = PathRuleExact, "exactly these calls: "+requiredNames(path)
+	}
+	if !known {
+		return PathLine{Rule: rule, Expected: expected, Actual: "not judged: a required call is missing"}
+	}
+	broken, unread := judgeOrder(path, made)
+	switch {
+	case broken != nil:
+		check.Broken = append(check.Broken, *broken)
+		return PathLine{Rule: rule, Expected: expected, Actual: "not followed", Judged: true}
+	case unread:
+		if *unreadable == "" {
+			*unreadable = "the arguments of a required call were not kept, so the order of the calls cannot be judged; " +
+				"the suite must keep tool outputs and the run's author needs runs.evidence.read"
+		}
+		return PathLine{Rule: rule, Expected: expected, Actual: "arguments not kept"}
+	}
+	return PathLine{Rule: rule, Expected: expected, Actual: "followed", Held: true, Judged: true}
+}
+
+func requiredNames(path *ExpectedPath) string {
+	names := make([]string, 0, len(path.RequiredCalls))
+	for _, call := range path.RequiredCalls {
+		names = append(names, call.Tool)
+	}
+	return strings.Join(names, ", ")
 }
 
 // judgeOrder judges the in_order and exact matches. It returns the broken rule,

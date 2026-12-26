@@ -5349,7 +5349,6 @@
   "features.agentEvaluation.path.badRequired": "Zapisz każde wymagane wywołanie w osobnym wierszu: nazwa narzędzia, opcjonalnie z argumentami jako obiektem JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} nie może być jednocześnie wymagane i zabronione.",
   "features.agentEvaluation.path.forbiddenLabel": "Zabronione narzędzia, rozdzielone przecinkami",
-  "features.agentEvaluation.path.help": "Oceniane przez platformę na każdym kroku przebiegu agenta (tryb runtime_plane), nigdy przez model. Naruszona reguła oblewa przypadek w wymiarze Oczekiwana ścieżka i jest wskazana w wyniku.",
   "features.agentEvaluation.path.maxLabel": "Maksymalna liczba wywołań narzędzi",
   "features.agentEvaluation.path.requiredLabel": "Wymagane wywołania, jedno w wierszu (narzędzie, potem opcjonalnie argumenty w JSON)",
   "features.agentEvaluation.path.save": "Zapisz oczekiwaną ścieżkę",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "rozdziel",
   "pipelines.graphExtensions.values.stop": "zatrzymaj",
   "pipelines.graphExtensions.values.sum_int": "suma liczb całkowitych",
-  "pipelines.graphExtensions.values.variable": "zmienna"
+  "pipelines.graphExtensions.values.variable": "zmienna",
+  "features.agentEvaluation.path.expectedVsActual": "Oczekiwane i rzeczywiste",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "Naruszone reguły ścieżki: {{count}}",
+  "features.agentEvaluation.path.helpGroups": "Oceniane przez platformę na każdym kroku przebiegu agenta (tryb runtime_plane), nigdy przez model. Naruszona reguła oblewa przypadek w wymiarze ścieżki, który ją ocenia (Required tool calls, Forbidden tools lub Tool call budget), i jest wskazana w wyniku."
 }

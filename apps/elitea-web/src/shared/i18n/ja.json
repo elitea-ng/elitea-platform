@@ -5349,7 +5349,6 @@
   "features.agentEvaluation.path.badRequired": "必須の呼び出しは 1 行に 1 つ書きます。ツール名の後に、任意で引数を JSON オブジェクトで続けます。",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} を必須と禁止の両方にはできません。",
   "features.agentEvaluation.path.forbiddenLabel": "禁止ツール（カンマ区切り）",
-  "features.agentEvaluation.path.help": "エージェント実行（runtime_plane モード）の全ステップをプラットフォームが判定します。モデルは使いません。ルール違反があるとそのケースは「期待されるパス」ディメンションで不合格となり、結果に違反したルールが示されます。",
   "features.agentEvaluation.path.maxLabel": "ツール呼び出しの最大数",
   "features.agentEvaluation.path.requiredLabel": "必須の呼び出し（1 行に 1 つ。ツール名、続けて任意で引数を JSON で）",
   "features.agentEvaluation.path.save": "期待されるパスを保存",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "分割出力",
   "pipelines.graphExtensions.values.stop": "停止",
   "pipelines.graphExtensions.values.sum_int": "整数の合計",
-  "pipelines.graphExtensions.values.variable": "変数"
+  "pipelines.graphExtensions.values.variable": "変数",
+  "features.agentEvaluation.path.expectedVsActual": "期待と実際",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "違反したパスルール: {{count}} 件",
+  "features.agentEvaluation.path.helpGroups": "エージェント実行（runtime_plane モード）の全ステップをプラットフォームが判定します。モデルは使いません。ルール違反があると、そのルールを採点するパスのディメンション（Required tool calls、Forbidden tools、Tool call budget）でケースが不合格となり、結果に違反したルールが示されます。"
 }

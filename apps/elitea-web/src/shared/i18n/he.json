@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "כתבו כל קריאה נדרשת בשורה נפרדת: שם הכלי, ואחריו אופציונלית הארגומנטים כאובייקט JSON.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} לא יכול להיות גם נדרש וגם אסור.",
   "features.agentEvaluation.path.forbiddenLabel": "כלים אסורים, מופרדים בפסיקים",
-  "features.agentEvaluation.path.help": "הפלטפורמה שופטת בכל צעד של ריצת סוכן (מצב runtime_plane), לעולם לא מודל. כלל שהופר גורם למקרה להיכשל בממד המסלול הצפוי, והוא נקרא בשמו בתוצאה.",
   "features.agentEvaluation.path.maxLabel": "מספר קריאות כלים מרבי",
   "features.agentEvaluation.path.requiredLabel": "קריאות נדרשות, אחת בכל שורה (כלי, ואחריו אופציונלית ארגומנטים ב-JSON)",
   "features.agentEvaluation.path.save": "שמירת המסלול הצפוי",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "פיצול החוצה",
   "pipelines.graphExtensions.values.stop": "עצירה",
   "pipelines.graphExtensions.values.sum_int": "סכום מספרים שלמים",
-  "pipelines.graphExtensions.values.variable": "משתנה"
+  "pipelines.graphExtensions.values.variable": "משתנה",
+  "features.agentEvaluation.path.expectedVsActual": "צפוי מול בפועל",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} כללי מסלול הופרו",
+  "features.agentEvaluation.path.helpGroups": "הפלטפורמה שופטת בכל צעד של ריצת סוכן (מצב runtime_plane), לעולם לא מודל. כלל שהופר גורם למקרה להיכשל בממד המסלול שמדרג אותו (Required tool calls, Forbidden tools או Tool call budget), והוא נקרא בשמו בתוצאה."
 }

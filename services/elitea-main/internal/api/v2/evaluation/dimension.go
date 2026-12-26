@@ -149,8 +149,12 @@ type Dimension struct {
 	// Code and ReturnContract are code-engine authoring only.
 	Code           string `json:"code"`
 	ReturnContract string `json:"return_contract"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
+	// PathRule is set on the built-in path dimensions that score one group of
+	// expected-path rules (PathGroupToolMatch and its siblings). It is not part
+	// of the library's response.
+	PathRule  string `json:"-"`
+	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	// PromotionPermitted is WRITE INTENT, never data: the update handler sets
 	// it when the caller also holds PermissionDimensionCreate, and
 	// ResolveTierUpdate refuses an `agent_adhoc` -> `project` promotion

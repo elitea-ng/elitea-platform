@@ -5349,7 +5349,6 @@
   "features.agentEvaluation.path.badRequired": "ہر مطلوبہ کال الگ سطر میں لکھیں: ٹول کا نام، پھر چاہیں تو آرگیومنٹس JSON آبجیکٹ کی شکل میں۔",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} بیک وقت لازمی اور ممنوع نہیں ہو سکتا۔",
   "features.agentEvaluation.path.forbiddenLabel": "ممنوع ٹولز، کاما سے الگ",
-  "features.agentEvaluation.path.help": "پلیٹ فارم ایجنٹ رن کے ہر مرحلے (runtime_plane موڈ) پر خود جانچتا ہے، ماڈل کبھی نہیں۔ ٹوٹا ہوا اصول کیس کو متوقع راستہ ڈائمینشن پر فیل کرتا ہے اور نتیجے میں اس کا نام آتا ہے۔",
   "features.agentEvaluation.path.maxLabel": "ٹول کالز کی زیادہ سے زیادہ تعداد",
   "features.agentEvaluation.path.requiredLabel": "مطلوبہ کالز، ایک سطر میں ایک (ٹول، پھر اختیاری آرگیومنٹس JSON میں)",
   "features.agentEvaluation.path.save": "متوقع راستہ محفوظ کریں",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "الگ کریں",
   "pipelines.graphExtensions.values.stop": "روکیں",
   "pipelines.graphExtensions.values.sum_int": "عدد کا مجموعہ",
-  "pipelines.graphExtensions.values.variable": "متغیر"
+  "pipelines.graphExtensions.values.variable": "متغیر",
+  "features.agentEvaluation.path.expectedVsActual": "متوقع اور حقیقی",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} راستے کے اصول ٹوٹے",
+  "features.agentEvaluation.path.helpGroups": "پلیٹ فارم ایجنٹ رن کے ہر مرحلے (runtime_plane موڈ) پر خود جانچتا ہے، ماڈل کبھی نہیں۔ ٹوٹا ہوا اصول کیس کو اس راستے کی ڈائمینشن پر فیل کرتا ہے جو اسے اسکور کرتی ہے (Required tool calls، Forbidden tools یا Tool call budget) اور نتیجے میں اس کا نام آتا ہے۔"
 }

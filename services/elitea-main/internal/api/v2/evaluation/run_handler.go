@@ -113,12 +113,12 @@ func withoutFrozenAgent(run Run) Run {
 	// library: it is not part of a run's response.
 	hasCode := false
 	for _, dimension := range run.Snapshot.Dimensions {
-		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != ""
+		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != "" || dimension.PathRule != ""
 	}
 	if hasCode {
 		stripped := make(map[string]SnapshotDimension, len(run.Snapshot.Dimensions))
 		for id, dimension := range run.Snapshot.Dimensions {
-			dimension.Code, dimension.ReturnContract = "", ""
+			dimension.Code, dimension.ReturnContract, dimension.PathRule = "", "", ""
 			stripped[id] = dimension
 		}
 		run.Snapshot.Dimensions = stripped
@@ -265,6 +265,7 @@ func buildSnapshot(
 			ScaleMin:    dimension.ScaleMin,
 			ScaleMax:    dimension.ScaleMax,
 			Polarity:    dimension.Polarity,
+			PathRule:    dimension.PathRule,
 		}
 		if engine == EngineCode {
 			frozen := snapshot.Dimensions[id]

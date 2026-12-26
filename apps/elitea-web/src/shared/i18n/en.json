@@ -10396,7 +10396,6 @@
   "features.agentEvaluation.path.badRequired": "Write each required call on its own line: the tool name, then optionally its arguments as a JSON object.",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} cannot be both required and forbidden.",
   "features.agentEvaluation.path.forbiddenLabel": "Forbidden tools, separated by commas",
-  "features.agentEvaluation.path.help": "Judged by the platform on every step of an agent run, never by a model. A broken rule fails the case on the Expected path dimension and is named in the result.",
   "features.agentEvaluation.path.maxLabel": "Most tool calls",
   "features.agentEvaluation.path.requiredLabel": "Required calls, one per line (tool, then optional arguments as JSON)",
   "features.agentEvaluation.path.save": "Save expected path",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "split_out",
   "pipelines.graphExtensions.values.stop": "stop",
   "pipelines.graphExtensions.values.sum_int": "sum_int",
-  "pipelines.graphExtensions.values.variable": "variable"
+  "pipelines.graphExtensions.values.variable": "variable",
+  "features.agentEvaluation.path.expectedVsActual": "Expected vs actual",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} path rule(s) broken",
+  "features.agentEvaluation.path.helpGroups": "Judged by the platform on every step of an agent run, never by a model. A broken rule fails the case on the path dimension that scores it (Required tool calls, Forbidden tools or Tool call budget) and is named in the result."
 }

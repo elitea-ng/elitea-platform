@@ -5350,7 +5350,6 @@
   "features.agentEvaluation.path.badRequired": "每個必要呼叫單獨一行：工具名稱，後面可選擇性加上 JSON 物件形式的引數。",
   "features.agentEvaluation.path.bothRequiredAndForbidden": "{{tool}} 不能同時是必要與禁止的。",
   "features.agentEvaluation.path.forbiddenLabel": "禁止的工具，以逗號分隔",
-  "features.agentEvaluation.path.help": "由平台在代理程式執行的每一步判定（runtime_plane 模式），絕不由模型判定。違反規則會使該案例在「預期路徑」維度上失敗，結果中會指出被違反的規則。",
   "features.agentEvaluation.path.maxLabel": "工具呼叫上限",
   "features.agentEvaluation.path.requiredLabel": "必要呼叫，每行一個（工具名稱，後面可選 JSON 引數）",
   "features.agentEvaluation.path.save": "儲存預期路徑",
@@ -11110,5 +11109,9 @@
   "pipelines.graphExtensions.values.split_out": "拆分輸出",
   "pipelines.graphExtensions.values.stop": "停止",
   "pipelines.graphExtensions.values.sum_int": "整數總和",
-  "pipelines.graphExtensions.values.variable": "變數"
+  "pipelines.graphExtensions.values.variable": "變數",
+  "features.agentEvaluation.path.expectedVsActual": "預期與實際",
+  "features.agentEvaluation.path.line": "{{mark}} {{expected}}: {{actual}}",
+  "features.agentEvaluation.path.brokenCount": "{{count}} 條路徑規則被違反",
+  "features.agentEvaluation.path.helpGroups": "由平台在代理程式執行的每一步判定（runtime_plane 模式），絕不由模型判定。違反規則會使該案例在為其評分的路徑維度（Required tool calls、Forbidden tools 或 Tool call budget）上失敗，結果中會指出被違反的規則。"
 }
