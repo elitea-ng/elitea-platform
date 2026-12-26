@@ -358,6 +358,24 @@ func TestGovernedWebhooks(t *testing.T) {
 	// the cases start after the cache has seen it.
 	w.approvalPolicy(ctx, t)
 	time.Sleep(20 * time.Second)
+	// The first model request of a person who has no personal project yet is
+	// answered "could not resolve project for caller": the project is made in
+	// the background and the next request finds it (the personal project
+	// resolver never blocks a call). A plain run is delivered until one is
+	// answered, so that no case below meets this first request.
+	t.Run("warm_up", func(t *testing.T) {
+		h := w.newHook(ctx, t, hookOptions{Label: "warm", Targets: []string{hookTarget}})
+		for attempt := 0; ; attempt++ {
+			got := w.runOutcome(ctx, t, w.deliver(ctx, t, h, "say hello"))
+			if !rejectedBySetup(got) {
+				return
+			}
+			if attempt == 5 {
+				t.Fatalf("the model service still refuses the first requests: %s", got.Raw)
+			}
+			time.Sleep(10 * time.Second)
+		}
+	})
 	// Each case starts from the same state.
 	fresh := func(t *testing.T) {
 		t.Helper()
@@ -441,8 +459,13 @@ func TestGovernedWebhooks(t *testing.T) {
 		if n := w.issuesMade(ctx, t, hookOther) - before; n != 0 {
 			t.Fatalf("a call at a target outside the list reached the provider (%d); the run said: %s", n, got.Raw)
 		}
-		if uses := w.usesOf(ctx, t, h); uses != 1 {
-			t.Fatalf("the ledger holds %d granted uses, want only the control's", uses)
+		// The grant does not read the target list: the toolkit's own guard does,
+		// after the use of the grant is written (webhook_grant_gate.rs, "target
+		// lists ... are other layers"). The ledger therefore holds the control's
+		// use and may hold the refused call's; the proof of the refusal is that
+		// nothing reached the provider.
+		if uses := w.usesOf(ctx, t, h); uses < 1 || uses > 2 {
+			t.Fatalf("the ledger holds %d granted uses, want 1 or 2", uses)
 		}
 	})
 
