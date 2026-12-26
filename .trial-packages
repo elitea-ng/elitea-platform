@@ -1,0 +1,8 @@
+./internal/guidswitch
+./internal/api/v2/eliteacore
+./internal/api/v2/drafts
+./internal/api/v2/mcp
+./internal/domain/pipelinedraft
+./internal/infra/db/migrate
+./internal/api/v2/adminmcp
+./internal/agenticadmin/reads
