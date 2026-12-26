@@ -187,8 +187,16 @@ func TestAMemberReadsTheToolsOfOwnWebhooksOnlyAndAnAdministratorReadsEvery(t *te
 		t.Fatalf("another member's webhook: %d, want 404", response.Code)
 	}
 	manager := newManagerHarness(t, h)
-	if response := manager.do(t, http.MethodGet, candidatesPath(other.hook.id), "", nil); response.Code != http.StatusOK {
+	response := manager.do(t, http.MethodGet, candidatesPath(other.hook.id), "", nil)
+	if response.Code != http.StatusOK {
 		t.Fatalf("an administrator reads it: %d %s", response.Code, response.Body.String())
+	}
+	// Reading is not owning: only the owner makes a grant, and the answer says so.
+	if body := decode(t, response); body["caller_is_owner"] != false || body["can_grant"] != false || body["blocked_by"] != "webhook_not_owner" {
+		t.Fatalf("an administrator who is not the owner: %v", body)
+	}
+	if response := manager.do(t, http.MethodPost, grantPath(other.hook.id), goodGrantBody, nil); response.Code != http.StatusForbidden {
+		t.Fatalf("the create route agrees: %d", response.Code)
 	}
 	if response := h.do(t, http.MethodGet, candidatesPath(uuid.NewString()), "", nil); response.Code != http.StatusNotFound {
 		t.Fatalf("an unknown webhook: %d", response.Code)
@@ -211,6 +219,9 @@ func TestAListOfWebhooksNamesWhatEachRunsAndWhetherItHoldsAGrant(t *testing.T) {
 		found[item["id"].(string)] = item
 	}
 	granted := found[agent.hook.id]
+	if granted["caller_is_owner"] != true {
+		t.Fatalf("the owner is not told they own it: %v", granted)
+	}
 	if granted == nil || granted["application_name"] == "" || granted["application_name"] == nil || granted["version_name"] == nil {
 		t.Fatalf("the row has no names: %v", granted)
 	}

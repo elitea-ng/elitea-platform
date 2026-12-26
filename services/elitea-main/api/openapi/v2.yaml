@@ -32823,6 +32823,7 @@ components:
           description: While a rotation runs, when the previous secret stops working.
         application_name: { type: string, description: "The name of the agent or pipeline. Only in a list." }
         version_name: { type: string, description: "The name of the version. Only in a list." }
+        caller_is_owner: { type: boolean, description: "The caller owns the webhook: only the owner makes a grant and answers a waiting run. Only in a list." }
         grant:
           description: "The newest grant of run without asking, in any state. Only in a list, and only for a webhook that ever had one."
           allOf:
@@ -33037,13 +33038,14 @@ components:
         max_spend_per_day: { type: number, description: US dollars; 0 is no limit. }
     InboundWebhookGrantCandidates:
       type: object
-      required: [can_grant, tier, governed, max_tools, not_listed, limits, tools]
+      required: [can_grant, caller_is_owner, tier, governed, max_tools, not_listed, limits, tools]
       properties:
         can_grant: { type: boolean }
+        caller_is_owner: { type: boolean, description: The caller owns the webhook. Only the owner makes a grant. }
         blocked_by:
           type: string
           description: Why the webhook cannot take a grant now. Absent when it can.
-          enum: [webhook_not_active, not_an_agent, unsigned_mode, base_version, webhook_grant_forbidden, webhook_grant_project_off, webhook_grant_exists, nested_agent, mandate_required]
+          enum: [webhook_not_owner, webhook_not_active, not_an_agent, unsigned_mode, base_version, webhook_grant_forbidden, webhook_grant_project_off, webhook_grant_exists, nested_agent, mandate_required]
         tier: { type: string, enum: [low, medium, high, critical] }
         governed: { type: boolean, description: Credential governance is on; a tool with no list of allowed targets cannot be named. }
         max_tools: { type: integer }

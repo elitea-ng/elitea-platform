@@ -257,7 +257,9 @@ func (h *Handler) writeWebhookList(
 	for _, hook := range hooks {
 		items = append(items, h.webhookViewOf(r.Context(), hook, now))
 	}
-	h.addListExtras(r.Context(), route, hooks, items)
+	// The caller was read by the filter of the list, so this read cannot fail.
+	caller, _ := h.actorID(w, r)
+	h.addListExtras(r.Context(), route, caller, hooks, items)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }
 

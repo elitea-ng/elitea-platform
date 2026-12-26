@@ -17803,6 +17803,10 @@ export const getListProjectInboundWebhooksResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
     grant: faker.helpers.arrayElement([
       {
         ...{
@@ -17942,6 +17946,10 @@ export const getListVersionInboundWebhooksResponseMock = (
     ]),
     version_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
       undefined,
     ]),
     grant: faker.helpers.arrayElement([
@@ -18096,6 +18104,10 @@ export const getGetInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -18225,6 +18237,10 @@ export const getUpdateInboundWebhookResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -18358,6 +18374,10 @@ export const getRevokeInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -18487,6 +18507,10 @@ export const getPauseInboundWebhookResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -18620,6 +18644,10 @@ export const getResumeInboundWebhookResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -18749,6 +18777,10 @@ export const getMoveInboundWebhookToVersionResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -18882,6 +18914,10 @@ export const getRotateInboundWebhookSecretResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -19011,6 +19047,10 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -19199,6 +19239,10 @@ export const getChangeInboundWebhookOwnerResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -19328,6 +19372,10 @@ export const getAcceptInboundWebhookOwnerResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -19461,6 +19509,10 @@ export const getDeclineInboundWebhookOwnerResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   grant: faker.helpers.arrayElement([
     {
       ...{
@@ -19590,6 +19642,10 @@ export const getCancelInboundWebhookOwnerChangeResponseMock = (
   ]),
   version_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
     undefined,
   ]),
   grant: faker.helpers.arrayElement([
@@ -19898,6 +19954,10 @@ export const getCreateInboundWebhookGrantResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
     ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
     grant: faker.helpers.arrayElement([
       {
         ...{
@@ -20176,8 +20236,10 @@ export const getGetInboundWebhookGrantCandidatesResponseMock = (
   > = {},
 ): InboundWebhookGrantCandidates => ({
   can_grant: faker.datatype.boolean(),
+  caller_is_owner: faker.datatype.boolean(),
   blocked_by: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
+      "webhook_not_owner",
       "webhook_not_active",
       "not_an_agent",
       "unsigned_mode",

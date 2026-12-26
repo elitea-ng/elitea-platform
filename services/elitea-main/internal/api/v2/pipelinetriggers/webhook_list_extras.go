@@ -27,7 +27,9 @@ type webhookGrantSummary struct {
 
 // addListExtras fills the names and the grant summaries of a list of views, in
 // the order of the rows.
-func (h *Handler) addListExtras(ctx context.Context, route webhookRoute, hooks []webhookRow, views []webhookView) {
+func (h *Handler) addListExtras(
+	ctx context.Context, route webhookRoute, caller objectids.UserID, hooks []webhookRow, views []webhookView,
+) {
 	if len(hooks) == 0 {
 		return
 	}
@@ -54,6 +56,8 @@ func (h *Handler) addListExtras(ctx context.Context, route webhookRoute, hooks [
 		}
 	}
 	for i, hook := range hooks {
+		isOwner := hook.OwnerID == caller
+		views[i].CallerIsOwner = &isOwner
 		if name, ok := names[hook.VersionID]; ok {
 			views[i].ApplicationName, views[i].VersionName = name.application, name.version
 		}

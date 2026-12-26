@@ -47,9 +47,12 @@ type grantLimitsView struct {
 type grantCandidatesView struct {
 	// CanGrant is whether the webhook could take a grant now. When it is false,
 	// BlockedBy says why, in the reasons of the create route.
-	CanGrant  bool   `json:"can_grant"`
-	BlockedBy string `json:"blocked_by,omitempty"`
-	Tier      string `json:"tier"`
+	CanGrant bool `json:"can_grant"`
+	// CallerIsOwner is the caller being the owner of the webhook. Only the owner
+	// makes a grant: for anyone else CanGrant is false and BlockedBy says so.
+	CallerIsOwner bool   `json:"caller_is_owner"`
+	BlockedBy     string `json:"blocked_by,omitempty"`
+	Tier          string `json:"tier"`
 	// Governed is credential governance being on: a tool with no list of
 	// allowed targets cannot be named.
 	Governed bool `json:"governed"`
@@ -61,14 +64,15 @@ type grantCandidatesView struct {
 	Tools     []grantCandidateView `json:"tools"`
 }
 
-// The reasons a webhook cannot take a grant at all. The first group is the
-// reasons of the create route (webhook_grant_routes.go); the others are its
-// codes for a switch that is off, an existing grant and a governed webhook
-// with no mandate.
-const (
-	blockedForbidden  = "webhook_grant_forbidden"
-	blockedProjectOff = "webhook_grant_project_off"
-	blockedExists     = "webhook_grant_exists"
+// The reasons a webhook cannot take a grant at all, besides the reasons of the
+// create route (webhook_grant_routes.go): the codes the create route answers
+// for a switch that is off, an existing grant, and a caller who is not the
+// owner. They come from the registry, as the create route's do.
+var (
+	blockedForbidden  = codeGrantForbidden
+	blockedProjectOff = codeGrantProjectOff
+	blockedExists     = codeGrantExists
+	blockedNotOwner   = codeNotOwner
 )
 
 // GetWebhookGrantCandidates lists what a grant of this webhook could name. The
@@ -78,7 +82,8 @@ func (h *Handler) GetWebhookGrantCandidates(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	if _, ok := h.seesWebhook(w, r, route, hook); !ok {
+	caller, ok := h.seesWebhook(w, r, route, hook)
+	if !ok {
 		return
 	}
 	if h.grantStore == nil {
@@ -112,6 +117,10 @@ func (h *Handler) GetWebhookGrantCandidates(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		fail(err, "read what blocks a grant")
 		return
+	}
+	view.CallerIsOwner = caller.isOwner(hook)
+	if blocked == "" && !view.CallerIsOwner {
+		blocked = blockedNotOwner
 	}
 	view.BlockedBy, view.CanGrant = blocked, blocked == ""
 	rules, err := h.grantRules(ctx)

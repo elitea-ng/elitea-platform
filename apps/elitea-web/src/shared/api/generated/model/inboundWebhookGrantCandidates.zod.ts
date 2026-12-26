@@ -46,8 +46,12 @@ import { InboundWebhookGrantLimits } from "./inboundWebhookGrantLimits.zod";
 
 export const InboundWebhookGrantCandidates = zod.object({
   can_grant: zod.boolean(),
+  caller_is_owner: zod
+    .boolean()
+    .describe("The caller owns the webhook. Only the owner makes a grant."),
   blocked_by: zod
     .enum([
+      "webhook_not_owner",
       "webhook_not_active",
       "not_an_agent",
       "unsigned_mode",

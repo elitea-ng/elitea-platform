@@ -99,6 +99,9 @@ type webhookView struct {
 	// Grant is the newest grant of "run without asking", in any state. It is set
 	// only in a list, and only for a webhook that ever had one.
 	Grant *webhookGrantSummary `json:"grant,omitempty"`
+	// CallerIsOwner is the caller being the owner: the one who may make a grant
+	// and the one who may answer a waiting run. Set only in a list.
+	CallerIsOwner *bool `json:"caller_is_owner,omitempty"`
 	// Secret and SecretURL are set only by the routes that make a secret.
 	Secret    string `json:"secret,omitempty"`
 	SecretURL string `json:"secret_url,omitempty"`
