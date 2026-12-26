@@ -56,7 +56,30 @@ export const InboundWebhook = zod
     description: zod.string().max(inboundWebhookDescriptionMax).optional(),
     application_id: zod.uuid(),
     version_id: zod.uuid(),
-    target_kind: zod.enum(["pipeline", "agent"]),
+    target_kind: zod.enum([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ]),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe(
+        "`workspace_thread` only: the handed-off thread each call continues.",
+      ),
+    prompt: zod
+      .string()
+      .optional()
+      .describe(
+        "`workspace_thread` only: the message each call starts the turn with.",
+      ),
+    thread_grant: zod
+      .record(zod.string(), zod.unknown())
+      .optional()
+      .describe(
+        "`workspace_thread` only: the stored grant of the turn, with the default filled in when none was saved. It is not the grant of run without asking, which is `grant`.",
+      ),
     state: zod.enum([
       "active",
       "paused",
@@ -163,7 +186,7 @@ export const InboundWebhook = zod
       ),
   })
   .describe(
-    "Client contract 1.153 (ADR-0069). An inbound webhook: a named address that runs one agent version when a sender calls it. `secret` and `secret_url` are present ONLY in the answer of create, rotate, regenerate and the resume of a suspended webhook.\n",
+    "Client contract 1.153 (ADR-0069). An inbound webhook: a named address that a sender calls. `target_kind` says what a call does: `pipeline` or `agent` runs that version; `workspace_thread` continues a handed-off chat thread of the owner (`conversation_uuid`, `prompt` and `thread_grant` are set); `external_condition_recheck` only moves the next poll of a wait for CI to now (GitHub, signed with HMAC, the four events of a check, no variables, no choice at an approval step, no limits; it does anything only while the platform setting `external_wait_webhook_recheck` is on). A grant of run without asking is never made for the last two. `secret` and `secret_url` are present ONLY in the answer of create, rotate, regenerate and the resume of a suspended webhook.\n",
   );
 
 export type InboundWebhook = zod.input<typeof InboundWebhook>;

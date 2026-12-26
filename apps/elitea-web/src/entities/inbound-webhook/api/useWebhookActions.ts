@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -26,7 +26,7 @@ import type { CreateInboundWebhookGrantRequest, CreateInboundWebhookRequest, Inb
 
 import type { WebhookScope } from './useVersionWebhooks';
 
-/** What a person may do with a webhook. Every action but the old trigger's revoke is the owner's. */
+/** What a person may do with a webhook. Each is the owner's, except pause, resume and withdrawing a grant, which an administrator may also do. */
 export interface WebhookActions {
   /** True while a call is in flight: every control is off. */
   readonly busy: boolean;
@@ -71,6 +71,8 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
+  // A second click arrives before the screen has drawn the first one's busy state, so the guard is a ref, set at once.
+  const inFlight = useRef(false);
 
   const refresh = useCallback(async (): Promise<void> => {
     if (scope === undefined) return;
@@ -88,7 +90,8 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
   // because a 409 or 404 means the list the person was looking at is stale.
   const run = useCallback(
     async <T,>(call: () => Promise<T>): Promise<T | undefined> => {
-      if (scope === undefined) return undefined;
+      if (scope === undefined || inFlight.current) return undefined;
+      inFlight.current = true;
       setBusy(true);
       setError(undefined);
       try {
@@ -100,6 +103,7 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
         await refresh();
         return undefined;
       } finally {
+        inFlight.current = false;
         setBusy(false);
       }
     },

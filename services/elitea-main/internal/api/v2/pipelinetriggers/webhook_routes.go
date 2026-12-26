@@ -306,7 +306,9 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
+	// A re-check and a thread turn run no tool of the version, so there is no
+	// connection to check; the thread turn runs the thread's own agent.
+	if webhookKindRunsVersion(input.TargetKind) && h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
 		return
 	}
 	input.OwnerID, input.CreatedBy = actorID, actorID
@@ -367,17 +369,13 @@ func (h *Handler) parseWebhookCreate(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return webhookInput{}, runTarget{}, false
 	}
-	kind := targetKindOf(target)
-	if body.TargetKind != "" && body.TargetKind != kind {
-		writeError(w, http.StatusBadRequest, "`target_kind` must be `"+kind+"`, the kind of this version")
+	kinded, ok := h.createKind(w, r, route, versionID, raw, createKindInput{
+		mode: mode, requested: requested, onApproval: onApproval, bodyKind: body.TargetKind, versionKind: targetKindOf(target),
+	})
+	if !ok {
 		return webhookInput{}, runTarget{}, false
 	}
-	controls, err := resolveControlsForKind(requested, mode, true, triggerRow{}, false, kind)
-	if err != nil {
-		writeError(w, http.StatusBadRequest,
-			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
-		return webhookInput{}, runTarget{}, false
-	}
+	controls, thread, kind := kinded.controls, kinded.thread, kinded.kind
 	return webhookInput{
 		ProjectID:              route.projectID,
 		ApplicationID:          target.ApplicationID,
@@ -385,6 +383,7 @@ func (h *Handler) parseWebhookCreate(
 		Name:                   body.Name,
 		Description:            body.Description,
 		TargetKind:             kind,
+		Target:                 thread,
 		Mode:                   mode,
 		Secret:                 body.Secret,
 		EventFilter:            controls.EventFilter,
@@ -437,6 +436,10 @@ func (h *Handler) parseWebhookChanges(
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
 		return webhookChanges{}, false
 	}
+	if message := kindChangeRefusal(hook.TargetKind, raw); message != "" {
+		writeError(w, http.StatusBadRequest, message)
+		return webhookChanges{}, false
+	}
 	changes := webhookChanges{}
 	if body.Name != nil {
 		name, err := cleanWebhookName(*body.Name)
@@ -464,13 +467,20 @@ func (h *Handler) parseWebhookChanges(
 	// The events are checked against the stored mode: a custom sender names no
 	// provider event, so a filter on it would refuse every call.
 	if _, err := resolveControlsForKind(requested, storedAuthMode(hook.asTrigger()), false,
-		hook.asTrigger(), true, hook.TargetKind); err != nil {
+		hook.asTrigger(), true, hook.TargetKind); errors.Is(err, errInvalidRecheckEvents) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return webhookChanges{}, false
+	} else if err != nil {
 		writeError(w, http.StatusBadRequest,
 			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
 		return webhookChanges{}, false
 	}
 	if requested.eventsNamed {
 		events := requested.events
+		if hook.TargetKind == TargetKindExternalConditionRecheck {
+			// `*` means the four events a re-check takes, never every event.
+			events, _ = recheckEventFilter(requested, false, nil)
+		}
 		changes.EventFilter = &events
 	}
 	if requested.overridesNamed {
@@ -662,7 +672,7 @@ func (h *Handler) moveTarget(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return runTarget{}, false
 	}
-	if targetKindOf(target) != hook.TargetKind {
+	if webhookKindRunsVersion(hook.TargetKind) && targetKindOf(target) != hook.TargetKind {
 		writeCodedError(w, http.StatusConflict, codeKindDiffers,
 			"the chosen version is not the same kind as the webhook was made for")
 		return runTarget{}, false

@@ -27,7 +27,7 @@ export interface WebhookDialogsProps {
   readonly targetKind: WebhookTargetKind;
   readonly actions: WebhookActions;
   readonly onClose: () => void;
-  /** Called only when a call went through, with what it answered (undefined for the old trigger): it shows the secret when the answer has one. */
+  /** Called only when a call went through, with what it answered (undefined when it has none): it shows the secret when the answer has one. */
   readonly onDone: (result: InboundWebhook | undefined) => void;
   readonly onSecretClose: () => void;
 }

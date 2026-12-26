@@ -490,10 +490,15 @@ func (h *Handler) admitThread(
 	if err != nil {
 		return runOutcome{}, err
 	}
+	// The agent trigger's run limit, over the thread's turns this trigger or
+	// this webhook started.
 	if request.TriggerID.Valid() {
-		// The agent trigger's run limit, over the thread's turns this
-		// trigger started.
-		if err := h.threadTriggerAdmissible(ctx, schema, request.TriggerID, target.conversation()); err != nil {
+		if err := h.threadTriggerAdmissible(ctx, schema, "trigger_id", request.TriggerID.String(), target.conversation()); err != nil {
+			return runOutcome{}, err
+		}
+	}
+	if request.WebhookID != "" {
+		if err := h.threadTriggerAdmissible(ctx, schema, "webhook_id", request.WebhookID, target.conversation()); err != nil {
 			return runOutcome{}, err
 		}
 	}
@@ -537,7 +542,7 @@ func (h *Handler) admitThread(
 // occurrence never changes the snapshot of a turn that runs. An error
 // refuses the run, as admit's recordRunApprovalPolicy does.
 func (h *Handler) threadRun(ctx context.Context, request runRequest) (*agentexecutionapp.ThreadRun, error) {
-	run := &agentexecutionapp.ThreadRun{TriggerID: request.TriggerID, ScheduleID: request.ScheduleID}
+	run := &agentexecutionapp.ThreadRun{TriggerID: request.TriggerID, ScheduleID: request.ScheduleID, WebhookID: request.WebhookID}
 	action, err := h.effectiveOnApprovalRequired(ctx, request.ProjectID, approvalTargetOf(request.Origin), request.VersionID)
 	if err != nil {
 		return nil, fmt.Errorf("pipelinetriggers: read the run's approval action: %w", err)
@@ -582,19 +587,19 @@ func (h *Handler) threadWritable(ctx context.Context, schema string, projectID o
 // `trigger_id` meta, agentexecution.ThreadRun) and the thread's answers
 // that still stream. The limits, the refusal (ErrRunLimited, 429) and the
 // UTC wall-clock window are the same.
-func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema string, triggerID objectids.ObjectID, conversationUUID string) error {
+func (h *Handler) threadTriggerAdmissible(ctx context.Context, schema, metaKey, ownerID, conversationUUID string) error {
 	var recent, inFlight int
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT
-    count(*) FILTER (WHERE question.meta ->> 'trigger_id' = $2
+    count(*) FILTER (WHERE question.meta ->> %[2]s = $2
                        AND question.created_at > (now() AT TIME ZONE 'UTC') - $3::interval),
     count(*) FILTER (WHERE question.is_streaming
                        AND question.created_at > (now() AT TIME ZONE 'UTC') - $4::interval)
   FROM %[1]s.chat_message_group AS question
   JOIN %[1]s.chat_conversations AS conversation ON conversation.id = question.conversation_id
  WHERE conversation.id = $1::uuid
-   AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema),
-		conversationUUID, triggerID.String(), agentTriggerWindow, agentTriggerInFlightHorizon,
+   AND question.created_at > (now() AT TIME ZONE 'UTC') - GREATEST($3::interval, $4::interval)`, schema, "'"+metaKey+"'"),
+		conversationUUID, ownerID, agentTriggerWindow, agentTriggerInFlightHorizon,
 	).Scan(&recent, &inFlight)
 	if err != nil {
 		return fmt.Errorf("pipelinetriggers: read the thread trigger's run limit: %w", err)

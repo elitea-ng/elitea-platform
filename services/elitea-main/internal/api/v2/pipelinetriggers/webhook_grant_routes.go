@@ -417,7 +417,7 @@ func (h *Handler) planGrant(
 	case hook.State != webhookStateActive:
 		grantRefusal(w, grantRefusedNotActive, "", "only an active webhook can have a grant")
 		return grantPlan{}, false
-	case hook.TargetKind == TargetKindWorkspaceThread:
+	case !webhookKindRunsVersion(hook.TargetKind):
 		grantRefusal(w, grantRefusedNotAnAgent, "", "only the webhook of an agent can have a grant")
 		return grantPlan{}, false
 	case !webhookgrant.SignedMode(hook.AuthMode):

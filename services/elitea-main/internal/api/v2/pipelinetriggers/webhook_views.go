@@ -101,6 +101,10 @@ type webhookView struct {
 	// CallerIsOwner is the caller being the owner: the one who may make a grant
 	// and the one who may answer a waiting run. Set only in a list.
 	CallerIsOwner *bool `json:"caller_is_owner,omitempty"`
+	// The thread of a workspace_thread webhook, its prompt and the grant of its
+	// turn (`thread_grant`: the `grant` of a webhook is run without asking);
+	// absent for every other kind.
+	webhookThreadView
 	// Secret and SecretURL are set only by the routes that make a secret.
 	Secret    string `json:"secret,omitempty"`
 	SecretURL string `json:"secret_url,omitempty"`
@@ -138,6 +142,7 @@ func (h *Handler) webhookViewOf(ctx context.Context, hook webhookRow, now time.T
 		RevokedAt: hook.RevokedAt, LastUsedAt: hook.LastUsedAt,
 		MaxInFlight: hook.Limits.InFlight, MaxPerWindow: hook.Limits.PerWindow,
 		MaxWaitingApproval: hook.Limits.WaitingApproval,
+		webhookThreadView:  webhookThreadViewOf(hook),
 	}
 	if hook.State == webhookStatePendingAcceptance {
 		view.PendingOwnerID = hook.PendingOwnerID
@@ -237,4 +242,17 @@ type rotateWebhookBody struct {
 	// Secret is the new secret the sender made, for a webhook whose secret
 	// the platform cannot make (a GitLab signing token).
 	Secret string `json:"secret"`
+}
+
+// webhookThreadView is the thread part of a webhook. Its grant is named
+// `thread_grant` because `grant` of a webhook is "run without asking".
+type webhookThreadView struct {
+	ConversationUUID string           `json:"conversation_uuid,omitempty"`
+	Prompt           string           `json:"prompt,omitempty"`
+	ThreadGrant      *threadGrantBody `json:"thread_grant,omitempty"`
+}
+
+func webhookThreadViewOf(hook webhookRow) webhookThreadView {
+	view := threadViewOf(hook.TargetKind, hook.Target)
+	return webhookThreadView{ConversationUUID: view.ConversationUUID, Prompt: view.Prompt, ThreadGrant: view.Grant}
 }

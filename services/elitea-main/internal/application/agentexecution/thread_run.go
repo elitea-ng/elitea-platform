@@ -31,6 +31,9 @@ type ThreadRun struct {
 	// is empty.
 	TriggerID  objectids.ObjectID
 	ScheduleID objectids.ObjectID
+	// WebhookID is the inbound webhook that started the turn (ADR-0069); a
+	// webhook has an id of its own, not a trigger row's number.
+	WebhookID string
 	// Policy is the run's on_approval_required snapshot; nil leaves the
 	// thread's row as it is (the platform default applies when none).
 	Policy *RunPolicy
@@ -104,6 +107,9 @@ func (r *ThreadRun) questionMeta(meta json.RawMessage) json.RawMessage {
 	}
 	if r.ScheduleID.Valid() {
 		fields["schedule_id"] = r.ScheduleID
+	}
+	if r.WebhookID != "" {
+		fields["webhook_id"] = r.WebhookID
 	}
 	encoded, err := json.Marshal(fields)
 	if err != nil {

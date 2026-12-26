@@ -17603,7 +17603,21 @@ export const getListProjectInboundWebhooksResponseMock = (
     ]),
     application_id: faker.string.uuid(),
     version_id: faker.string.uuid(),
-    target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+    target_kind: faker.helpers.arrayElement([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ] as const),
+    conversation_uuid: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      undefined,
+    ]),
+    prompt: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    thread_grant: faker.helpers.arrayElement([{}, undefined]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",
@@ -17748,7 +17762,21 @@ export const getListVersionInboundWebhooksResponseMock = (
     ]),
     application_id: faker.string.uuid(),
     version_id: faker.string.uuid(),
-    target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+    target_kind: faker.helpers.arrayElement([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ] as const),
+    conversation_uuid: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      undefined,
+    ]),
+    prompt: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    thread_grant: faker.helpers.arrayElement([{}, undefined]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",
@@ -17908,7 +17936,21 @@ export const getGetInboundWebhookResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18043,7 +18085,21 @@ export const getUpdateInboundWebhookResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18178,7 +18234,21 @@ export const getRevokeInboundWebhookResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18313,7 +18383,21 @@ export const getPauseInboundWebhookResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18448,7 +18532,21 @@ export const getResumeInboundWebhookResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18583,7 +18681,21 @@ export const getMoveInboundWebhookToVersionResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18718,7 +18830,21 @@ export const getRotateInboundWebhookSecretResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -18853,7 +18979,21 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19043,7 +19183,21 @@ export const getChangeInboundWebhookOwnerResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19178,7 +19332,21 @@ export const getAcceptInboundWebhookOwnerResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19313,7 +19481,21 @@ export const getDeclineInboundWebhookOwnerResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19448,7 +19630,21 @@ export const getCancelInboundWebhookOwnerChangeResponseMock = (
   ]),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
+  conversation_uuid: faker.helpers.arrayElement([
+    faker.string.uuid(),
+    undefined,
+  ]),
+  prompt: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  thread_grant: faker.helpers.arrayElement([{}, undefined]),
   state: faker.helpers.arrayElement([
     "active",
     "paused",
@@ -19577,7 +19773,12 @@ export const getGetInboundWebhookOwnerChangeResponseMock = (
 ): InboundWebhookOwnerChange => ({
   webhook_id: faker.string.uuid(),
   webhook_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+  target_kind: faker.helpers.arrayElement([
+    "pipeline",
+    "agent",
+    "workspace_thread",
+    "external_condition_recheck",
+  ] as const),
   target_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   application_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
@@ -19754,7 +19955,21 @@ export const getCreateInboundWebhookGrantResponseMock = (
     ]),
     application_id: faker.string.uuid(),
     version_id: faker.string.uuid(),
-    target_kind: faker.helpers.arrayElement(["pipeline", "agent"] as const),
+    target_kind: faker.helpers.arrayElement([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ] as const),
+    conversation_uuid: faker.helpers.arrayElement([
+      faker.string.uuid(),
+      undefined,
+    ]),
+    prompt: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    thread_grant: faker.helpers.arrayElement([{}, undefined]),
     state: faker.helpers.arrayElement([
       "active",
       "paused",

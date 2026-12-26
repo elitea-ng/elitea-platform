@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
+import Typography from '@mui/material/Typography';
+
 import type { InboundWebhook } from '@/shared/api/generated/model';
 import { useGetApplication } from '@/shared/api/generated/applications/applications';
 import { t } from '@/shared/i18n';
@@ -16,6 +18,19 @@ interface ActionDialogBase {
   readonly busy: boolean;
   readonly error: unknown;
   readonly onClose: () => void;
+}
+
+/** Said before a change that ends "run without asking": a new secret or another version is not what the owner accepted it for. */
+function EndsGrantNote({ webhook }: { readonly webhook: InboundWebhook }): ReactNode {
+  if (webhook.grant?.state !== 'active') return null;
+  return (
+    <Typography variant="bodySmall" color="role.warning" role="note" data-testid="inbound-webhook-ends-grant">
+      {t(
+        'entities.inboundWebhook.action.endsGrant',
+        'This webhook runs without asking. This ends that choice at once, and its runs ask again until the owner makes a new one.',
+      )}
+    </Typography>
+  );
 }
 
 const MAX_OVERLAP_HOURS = 168;
@@ -69,6 +84,7 @@ export function RotateDialog({ webhook, busy, error, onClose, onRotate }: Rotate
         slotProps={{ htmlInput: { 'data-testid': 'inbound-webhook-overlap', min: 1, max: MAX_OVERLAP_HOURS } }}
       />
       {signing && <SigningTokenField value={token} onChange={setToken} />}
+      <EndsGrantNote webhook={webhook} />
     </ConfirmDialog>
   );
 }
@@ -98,6 +114,7 @@ export function RegenerateDialog({ webhook, busy, error, onClose, onConfirm }: S
       onClose={onClose}
     >
       {signing && <SigningTokenField value={token} onChange={setToken} />}
+      <EndsGrantNote webhook={webhook} />
     </ConfirmDialog>
   );
 }
@@ -122,6 +139,7 @@ export function ResumeSuspendedDialog({ webhook, busy, error, onClose, onConfirm
       onClose={onClose}
     >
       {signing && <SigningTokenField value={token} onChange={setToken} />}
+      <EndsGrantNote webhook={webhook} />
     </ConfirmDialog>
   );
 }
@@ -186,6 +204,7 @@ export function MoveDialog({ webhook, projectId, busy, error, onClose, onMove }:
         onChange={setChosen}
         disabled={others.length === 0}
       />
+      <EndsGrantNote webhook={webhook} />
     </ConfirmDialog>
   );
 }

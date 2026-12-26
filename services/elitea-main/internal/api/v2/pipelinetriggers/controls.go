@@ -81,7 +81,8 @@ func recheckEventFilter(requested requestedControls, keepStored bool, stored []s
 		}
 		return append([]string(nil), recheckEvents...), nil
 	}
-	if len(requested.events) == 1 && requested.events[0] == everyEvent {
+	// `["*"]` is read as an empty filter (normalizeEventFilter): all four.
+	if len(requested.events) == 0 || (len(requested.events) == 1 && requested.events[0] == everyEvent) {
 		return append([]string(nil), recheckEvents...), nil
 	}
 	for _, event := range requested.events {

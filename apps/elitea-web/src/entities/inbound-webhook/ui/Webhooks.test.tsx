@@ -12,8 +12,7 @@ import { Webhooks } from './Webhooks';
 /**
  * The Webhooks section (ADR-0069), driven through msw against the real
  * generated client with RAW server bodies: the list never carries a secret,
- * the secret comes once in the answer of a write, and an old trigger is
- * read only except revoke.
+ * the secret comes once in the answer of a write.
  */
 
 const ADDRESS = '/api/v2/hooks/4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10';
