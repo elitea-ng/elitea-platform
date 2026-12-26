@@ -146,10 +146,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value;`, map[string]st
 }
 
 // approvalPolicy saves the approval policy section with the ADR defaults of the
-// high tier. The worker has a policy rule only once an administrator saved the
-// section (libs/rust/agent-runtime/src/approval_policy.rs), so on a fresh
-// stack nothing asks by category; Main reads the defaults for the grant, and
-// the worker does not.
+// high tier, so the cases do not depend on what a stack that never saved the
+// section does.
 func (w *world) approvalPolicy(ctx context.Context, t *testing.T) {
 	t.Helper()
 	w.cfg.psql(ctx, t, `

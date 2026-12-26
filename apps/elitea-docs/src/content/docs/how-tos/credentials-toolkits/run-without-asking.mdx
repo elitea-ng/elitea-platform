@@ -13,7 +13,7 @@ This choice is for webhooks only. A pipeline webhook always asks. A schedule doe
 
 ## Before an owner can make a grant
 
-A grant has an effect only once an administrator has saved **Agent rules › Approval Policy**: until then no tool asks because of its category, so there is nothing for a grant to lift.
+A grant lifts an approval that the approval policy asks for. By default the policy asks only for agents of the `high` and `critical` risk tier, and an agent of the `critical` tier cannot have a grant. So with the default policy a grant has an effect for an agent of the `high` tier; at the `low` and `medium` tier there is nothing for a grant to lift unless an administrator widens the policy under **Agent rules › Approval Policy**.
 
 Two switches must allow it:
 
