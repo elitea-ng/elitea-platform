@@ -1,0 +1,5 @@
+./internal/guidswitch
+./internal/api/v2/secrets
+./internal/infra/db/migrate
+./cmd/elitea-migrate
+./cmd/elitea-main
