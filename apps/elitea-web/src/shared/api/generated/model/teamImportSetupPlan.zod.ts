@@ -97,7 +97,9 @@ export const TeamImportSetupPlan = zod
         always_draft: zod
           .boolean()
           .optional()
-          .describe("The archive's recommendation, when it has one."),
+          .describe(
+            "The value the step shows for a GitHub toolkit. The file's own setting and the archive's suggestion may differ. The safer one, on, is the default.",
+          ),
       }),
     ),
     agents: zod.array(

@@ -6,6 +6,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TeamImportSetupPlan } from '@/shared/api/generated/model';
@@ -213,14 +214,83 @@ describe('the setup step in the import dialog', () => {
     expect(await screen.findByRole('checkbox', { name: 'Request approval of these 1 delegation grants' })).toBeEnabled();
   });
 
-  it('blocks the import when the setup cannot be read', async () => {
+  it('lets the import go on without the step when the setup cannot be read, and sends no setup', async () => {
     server.use(
-      http.post(PLAN_URL, () => HttpResponse.json({ error: 'The team is not valid.' }, { status: 422 })),
+      http.post(PLAN_URL, () => HttpResponse.json({ error: 'The setup could not be read.' }, { status: 500 })),
       http.post('/api/v2/elitea_core/toolkit_import_check/prompt_lib/:projectId', () => HttpResponse.json({ results: [] })),
     );
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockResolvedValue({ status: 201, result: {}, errors: undefined });
+    renderWithProviders(<ImportDialog pending={teamFile()} isImporting={false} onImport={onImport} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />);
+    expect(await screen.findByTestId('agents-setup-failed')).toHaveTextContent('Nothing is approved');
+    await waitFor(() => expect(screen.getByTestId('agents-import-confirm')).toBeEnabled());
+    await user.click(screen.getByTestId('agents-import-confirm'));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    const only = onImport.mock.calls[0]?.[0] as { setup?: unknown };
+    expect(only.setup).toBeUndefined();
+  });
+
+  it('does not carry a tick, a tier or a credential from one file to the next, nor from a file opened twice', async () => {
+    answerPlan(plan());
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockResolvedValue({ status: 201, result: {}, errors: undefined });
+    const dialog = (pending: ReadImportResult | undefined): ReactElement => (
+      <ImportDialog pending={pending} isImporting={false} onImport={onImport} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />
+    );
+    const view = renderWithProviders(dialog(teamFile()));
+    await user.click(within(await screen.findByTestId('agents-setup-approve')).getByRole('checkbox'));
+    expect(within(screen.getByTestId('agents-setup-approve')).getByRole('checkbox')).toBeChecked();
+    view.rerender(dialog(undefined));
+    view.rerender(dialog(teamFile()));
+    expect(within(await screen.findByTestId('agents-setup-approve')).getByRole('checkbox')).not.toBeChecked();
+    await user.click(screen.getByTestId('agents-import-confirm'));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    const first = onImport.mock.calls[0]?.[0] as { setup: { approve_delegations: boolean } };
+    expect(first.setup.approve_delegations).toBe(false);
+    // The very same file object, opened again after a close, starts clean too.
+    const same = teamFile();
+    view.rerender(dialog(same));
+    await user.click(within(await screen.findByTestId('agents-setup-approve')).getByRole('checkbox'));
+    view.rerender(dialog(undefined));
+    view.rerender(dialog(same));
+    expect(within(await screen.findByTestId('agents-setup-approve')).getByRole('checkbox')).not.toBeChecked();
+  });
+
+  it('sends the draft setting it shows: on when the plan says the file has it on', async () => {
+    answerPlan(plan());
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockResolvedValue({ status: 201, result: {}, errors: undefined });
+    renderWithProviders(<ImportDialog pending={teamFile()} isImporting={false} onImport={onImport} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />);
+    await screen.findByTestId('agents-setup-always-draft');
+    await user.click(screen.getByTestId('agents-import-confirm'));
+    await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
+    const sent = onImport.mock.calls[0]?.[0] as { setup: { toolkits: { import_uuid: string; always_draft?: boolean }[] } };
+    expect(sent.setup.toolkits.find((toolkit) => toolkit.import_uuid === 'gh')?.always_draft).toBe(true);
+  });
+
+  it('asks for the plan of the file as it will be imported: a reused toolkit goes to the plan', async () => {
+    const asked: { toolkits?: { use_existing_toolkit_id?: string }[] }[] = [];
+    server.use(
+      http.post(PLAN_URL, async ({ request }) => {
+        asked.push((await request.json()) as (typeof asked)[number]);
+        return HttpResponse.json(plan());
+      }),
+      http.post('/api/v2/elitea_core/toolkit_import_check/prompt_lib/:projectId', () =>
+        HttpResponse.json({
+          results: [{ import_uuid: 'gh', matches: [{ id: 'tk-1', name: 'GitHub', type: 'github', created_at: '2026-03-04T10:00:00Z', connected: true, differences: [], missing_tools: [], can_use: true }] }],
+        }),
+      ),
+    );
     renderWithProviders(<ImportDialog pending={teamFile()} isImporting={false} onImport={vi.fn()} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />);
-    await screen.findByTestId('agents-setup-failed');
-    expect(screen.getByTestId('agents-import-confirm')).toBeDisabled();
+    await waitFor(() => expect(asked.some((body) => (body.toolkits ?? []).some((toolkit) => toolkit.use_existing_toolkit_id === 'tk-1'))).toBe(true));
+  });
+
+  it('offers no model for a pipeline member', async () => {
+    const base = plan();
+    answerPlan({ ...base, agents: [{ import_uuid: 'impl', name: 'Flow', models: [] }] });
+    renderWithProviders(<ImportDialog pending={teamFile()} isImporting={false} onImport={vi.fn()} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />);
+    await screen.findByTestId('agents-setup-agent');
+    expect(screen.queryByText('Model')).not.toBeInTheDocument();
   });
 
   it('draws the page picker for each credential field and marks the toolkit while none is chosen', async () => {
@@ -232,6 +302,27 @@ describe('the setup step in the import dialog', () => {
     );
     expect(await screen.findByTestId('picker')).toHaveTextContent('Credential for GitHub: github');
     expect(screen.getByTestId('agents-setup-no-credential')).toBeInTheDocument();
+  });
+
+  it('does not say approved when the approver held back part of the grant', async () => {
+    answerPlan(plan());
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockResolvedValue({
+      status: 201,
+      result: {},
+      errors: undefined,
+      setup: {
+        delegations: [{ caller_application_id: 'c1', callee_application_id: 'c2', state: 'pending', reason: 'items_withheld', approver_hint: 'another_person' }],
+        toolkits: [],
+        agents: [{ import_uuid: 'lead', application_id: 'c1', risk_tier: 'low' }],
+      },
+    });
+    renderWithProviders(<ImportDialog pending={teamFile()} isImporting={false} onImport={onImport} onClose={vi.fn()} testIdPrefix="agents" projectId="p1" />);
+    await screen.findByTestId('agents-setup-delegation');
+    await user.click(screen.getByTestId('agents-import-confirm'));
+    const result = await screen.findByTestId('agents-setup-result');
+    expect(result).toHaveTextContent('only part of what its member holds');
+    expect(result).not.toHaveTextContent('Approved:');
   });
 
   it('shows the grants still pending after the import, and where they are approved', async () => {

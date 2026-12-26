@@ -55,7 +55,7 @@ export const TeamImportSetupResult = zod
           .string()
           .optional()
           .describe(
-            'Why the grant is not approved: `not_asked` (the person did not approve), `second_approver_required`, `target_list_required` (the governed profile needs an allowed-targets list on a toolkit), `nothing_to_approve` or `not_recorded`. The grant is then reviewed with "Review delegation" on the caller\'s Tools row, by a person who holds the right to edit the caller.\n',
+            'Why the grant is not approved: `not_asked` (the person did not approve), `second_approver_required`, `target_list_required` (the governed profile needs an allowed-targets list on a toolkit), `nothing_to_approve`, `items_withheld` (the approver holds only part of what the callee holds, so the grant covers that part and the rest is left out) or `not_recorded`. The grant is then reviewed with "Review delegation" on the caller\'s Tools row, by a person who holds the right to edit the caller.\n',
           ),
         approver_hint: zod
           .enum(["editor_of_caller", "another_person"])

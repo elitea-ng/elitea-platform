@@ -38,8 +38,9 @@ export function TeamSetupStep({ state, choices, projectId, reused, testIdPrefix 
   }
   if (state.status === 'failed') {
     return (
-      <Alert severity="error" data-testid={`${testIdPrefix}-setup-failed`}>
-        {state.message}
+      <Alert severity="warning" data-testid={`${testIdPrefix}-setup-failed`}>
+        {state.message}{' '}
+        {t('features.agentLifecycle.import.setup.planFailedContinue', 'You can import without this step. Nothing is approved and no credential is chosen. Approve the delegations afterwards with "Review delegation" on the Tools row.')}
       </Alert>
     );
   }

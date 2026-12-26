@@ -330,3 +330,25 @@ func newToolkitIDs(all map[string]objectids.ToolkitID, reused map[objectids.Tool
 	}
 	return out
 }
+
+// withReused puts the settings and the type of an existing toolkit, which the
+// person chose to use, in place of the file's own for that entry. The grant
+// covers the toolkit that exists, so the step and the settling of the grants
+// must read it: the person approves what they see.
+func (d setupDoc) withReused(entities []any, reuse map[int]toolkitReuse) setupDoc {
+	for index, chosen := range reuse {
+		entry, _ := entities[index].(map[string]any)
+		uuid, _ := entry["import_uuid"].(string)
+		toolkit, found := d.toolkits[uuid]
+		if !found {
+			continue
+		}
+		toolkit.kind = chosen.toolkitType
+		toolkit.settings = chosen.settings
+		if toolkit.settings == nil {
+			toolkit.settings = map[string]any{}
+		}
+		d.toolkits[uuid] = toolkit
+	}
+	return d
+}

@@ -11392,5 +11392,7 @@
   "features.agentLifecycle.import.setup.toolkitsHint": "The file carries no credentials. Choose one of yours for each toolkit.",
   "features.agentLifecycle.import.setup.toolkitsTitle": "Toolkits",
   "features.agentLifecycle.import.setup.writeTools": "Write: {{tools}}",
-  "features.agentLifecycle.import.team.badSetup": "The setup block of {{file}} is not valid."
+  "features.agentLifecycle.import.team.badSetup": "The setup block of {{file}} is not valid.",
+  "features.agentLifecycle.import.setup.doneWithheld": "Pending for {{caller}}: you hold only part of what its member holds, so the grant covers that part. A person who holds the rest approves it with \"Review delegation\".",
+  "features.agentLifecycle.import.setup.planFailedContinue": "You can import without this step. Nothing is approved and no credential is chosen. Approve the delegations afterwards with \"Review delegation\" on the Tools row."
 }

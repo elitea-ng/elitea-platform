@@ -258,6 +258,7 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	doc = doc.withReused(entities, reuse)
 	prepared, prepareRefusal, err := h.prepareTeamSetup(ctx, project, doc, setup)
 	if err != nil {
 		slog.ErrorContext(ctx, "team import: the setup could not be checked", "schema", s, "error", err)

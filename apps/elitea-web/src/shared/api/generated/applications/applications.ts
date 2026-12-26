@@ -39307,7 +39307,10 @@ export const getPlanTeamImportSetupUrl = (projectId: string) => {
  * credential fields each toolkit needs and their types, the models of
  * the project's catalogue, and the platform's run caps at each tier.
  * It says whether the person may approve the delegations now. Needs the
- * same rights as importTeam.
+ * same rights as importTeam. A toolkit entry that carries
+ * `use_existing_toolkit_id` is read as the toolkit that exists: the
+ * tools and the allowed targets shown are its own, because the grant
+ * covers it.
  * @summary Read what a team import needs set up, before it is imported
  */
 export const planTeamImportSetup = async (
