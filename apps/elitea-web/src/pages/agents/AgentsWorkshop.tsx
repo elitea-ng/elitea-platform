@@ -22,6 +22,7 @@ import { BlueprintGalleryButton } from '@/widgets/blueprint-gallery';
 import { usePermissionSet } from '@/widgets/sidebar';
 
 import { toApplicationRow } from './lib/applicationRows';
+import { ImportCredentialPickerHost } from './lib/ImportCredentialPickerHost';
 import { AGENTS_MODE, TEAMS_MODE, useLegacyTabRedirect } from './lib/useLegacyTabRedirect';
 import { useProbationUndo } from './lib/useProbationUndo';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
@@ -122,21 +123,23 @@ export function AgentsWorkshop(): ReactNode {
   useLegacyTabRedirect(params.tab);
 
   return (
-    <Box sx={pageSx}>
-      {mode === TEAMS_MODE ? (
-        <TeamsMode
-          base={base}
-          projectId={projectId}
-          permissions={permissions}
-        />
-      ) : (
-        <AgentsListMode
-          base={base}
-          projectId={projectId}
-          permissions={permissions}
-        />
-      )}
-    </Box>
+    <ImportCredentialPickerHost>
+      <Box sx={pageSx}>
+        {mode === TEAMS_MODE ? (
+          <TeamsMode
+            base={base}
+            projectId={projectId}
+            permissions={permissions}
+          />
+        ) : (
+          <AgentsListMode
+            base={base}
+            projectId={projectId}
+            permissions={permissions}
+          />
+        )}
+      </Box>
+    </ImportCredentialPickerHost>
   );
 }
 

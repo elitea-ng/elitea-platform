@@ -11,7 +11,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 
-import { buildBlueprints, checkAvatar, releaseAssetName, releaseNotes, zipFiles, AVATAR_SLOTS } from './build.mjs';
+import { buildBlueprints, checkAvatar, checkSetupBlock, releaseAssetName, releaseNotes, zipFiles, AVATAR_SLOTS } from './build.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const yaml = createRequire(path.join(root, 'scripts/ci/package.json'))('yaml');
@@ -152,4 +152,33 @@ test('the release notes section is appended once and replaced on a re-run', asyn
   const twice = mergeNotes(`${once}\nAfter.\n`, section.replace('1.2.3', '1.2.4'));
   assert.equal(twice.split('<!-- blueprints -->').length, 2);
   assert.match(twice, /After\./);
+});
+
+test('the factory team zip carries setup suggestions with the zip paths of its members, and no approval', () => {
+  const entries = unzip(built.files.get('teams/elitea-factory.team.zip'));
+  const manifest = yaml.parse(entries.get('team.yaml').toString('utf8'));
+  assert.ok(manifest.setup.agents.length > 0);
+  for (const agent of manifest.setup.agents) {
+    assert.ok(manifest.members.includes(agent.agent), `${agent.agent} is a member path of the zip`);
+    assert.equal(agent.risk_tier, 'high');
+  }
+  assert.deepEqual(manifest.setup.toolkits.find((toolkit) => toolkit.toolkit === 'factory-lead-github'), {
+    toolkit: 'factory-lead-github',
+    credential_type: 'github',
+    always_draft: true,
+  });
+  assert.doesNotMatch(JSON.stringify(manifest.setup), /approv/i);
+});
+
+test('a team manifest cannot carry an approval, a model name or a member it does not list', () => {
+  const members = ['members/a.agent.md'];
+  const refused = (setup) => assert.throws(() => checkSetupBlock({ members, setup }, 'team.yaml'));
+  refused({ approve_delegations: true });
+  refused({ delegations: [{ approved: true }] });
+  refused({ agents: [{ agent: 'members/b.agent.md' }] });
+  refused({ agents: [{ agent: members[0], risk_tier: 'extreme' }] });
+  refused({ agents: [{ agent: members[0], model_capability: 'gpt-5' }] });
+  refused({ toolkits: [{ toolkit: 'github', always_draft: 'yes' }] });
+  assert.doesNotThrow(() => checkSetupBlock({ members, setup: { agents: [{ agent: members[0], risk_tier: 'high', model_capability: 'reasoning' }], toolkits: [{ toolkit: 'github', always_draft: true }] } }, 'team.yaml'));
+  assert.doesNotThrow(() => checkSetupBlock({ members, setup: undefined }, 'team.yaml'));
 });

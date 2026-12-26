@@ -12,6 +12,7 @@ import type {
   ImportWizardRequest,
   PublishRequest,
   PublishValidationResult,
+  TeamImportSetupResult,
 } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
@@ -354,6 +355,8 @@ export interface ImportOutcome {
   readonly status: number;
   readonly result: unknown;
   readonly errors: unknown;
+  /** What the setup step of a team import did (#4113): the delegations left pending, the credentials still missing. */
+  readonly setup?: TeamImportSetupResult | undefined;
 }
 
 /**

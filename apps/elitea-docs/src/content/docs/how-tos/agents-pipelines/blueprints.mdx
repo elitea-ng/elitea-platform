@@ -19,9 +19,11 @@ You need the right to create agents in the project. A team blueprint also needs 
 
 Select **Import** on the card. The import dialog opens with the blueprint's file, as if you had chosen the file yourself. Review the summary and confirm.
 
+A team blueprint adds one setup step to the dialog (see [The setup step](/how-tos/agents-pipelines/import-export#the-setup-step)). The team zip can carry a `setup` block in its `team.yaml`: a suggested risk tier and model capability for each member, the credential type of each toolkit and the always-draft setting of a GitHub toolkit. The block only fills in the step. A blueprint never approves a delegation grant, never names a credential and never names the model of an installation: you choose each one, and approve the grants yourself. In a blueprint source, `scripts/blueprints/build.mjs` refuses a `setup` block with any other key.
+
 After the import, the summary lists what is left to do:
 
-- **Connect the toolkits.** A blueprint never carries credentials. Connect each toolkit that the summary names.
+- **Connect the toolkits.** A blueprint never carries credentials. Choose a credential for each toolkit in the setup step of a team, or connect each toolkit that the summary names.
 - **Review the memory notes.** Some blueprints carry memory seeds. They wait for your review on the agent's **Memory** tab.
 - **Turn the heartbeat on.** A blueprint can carry a heartbeat schedule, but never the switch or a mandate. Publish the agent, then turn the heartbeat on in its **Heartbeat** tab. See [Proactive agents](/how-tos/agents-pipelines/agent-heartbeat).
 

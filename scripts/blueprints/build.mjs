@@ -388,6 +388,41 @@ function checkTeamManifest(manifest, file) {
   if (manifest.floor_policy !== undefined && !['addressed', 'lead'].includes(manifest.floor_policy)) throw new Error(`${file}: floor_policy must be addressed or lead`);
   if (manifest.lead !== undefined && !manifest.members.includes(manifest.lead)) throw new Error(`${file}: lead must be one of the members`);
   if (manifest.floor_policy === 'lead' && manifest.lead === undefined) throw new Error(`${file}: floor_policy lead needs a lead`);
+  checkSetupBlock(manifest, file);
+}
+
+const SETUP_TIERS = ['low', 'medium', 'high', 'critical'];
+const SETUP_CAPABILITIES = ['reasoning', 'vision', 'low_tier', 'high_tier'];
+
+/**
+ * The `setup` block (issue 4113) holds suggestions for the import's setup step: a tier and a model
+ * capability per member, a credential type and the always-draft setting per toolkit. It carries
+ * no approval and no model name: the import never applies it, the person confirms each choice.
+ */
+export function checkSetupBlock(manifest, file) {
+  const setup = manifest.setup;
+  if (setup === undefined) return;
+  const bad = (reason) => new Error(`${file}: setup ${reason}`);
+  if (typeof setup !== 'object' || setup === null || Array.isArray(setup)) throw bad('must be a mapping');
+  const known = new Set(['agents', 'toolkits']);
+  for (const key of Object.keys(setup)) if (!known.has(key)) throw bad(`has the key ${key}: only agents and toolkits are read (an archive carries no approval)`);
+  for (const agent of setup.agents ?? []) {
+    if (!manifest.members.includes(agent.agent)) throw bad(`names ${agent.agent}, which is not a member`);
+    if (agent.risk_tier !== undefined && !SETUP_TIERS.includes(agent.risk_tier)) throw bad(`has the risk_tier ${agent.risk_tier}`);
+    if (agent.model_capability !== undefined && !SETUP_CAPABILITIES.includes(agent.model_capability)) throw bad(`has the model_capability ${agent.model_capability}`);
+  }
+  for (const toolkit of setup.toolkits ?? []) {
+    if (typeof toolkit.toolkit !== 'string' || toolkit.toolkit.trim() === '') throw bad('lists a toolkit with no name');
+    if (toolkit.always_draft !== undefined && typeof toolkit.always_draft !== 'boolean') throw bad('has an always_draft that is not true or false');
+  }
+}
+
+/** The setup block with each member path as the zip names it. */
+function builtSetup(setup, zipPaths) {
+  return {
+    ...(setup.agents === undefined ? {} : { agents: setup.agents.map((agent) => ({ ...agent, agent: zipPaths.get(agent.agent) })) }),
+    ...(setup.toolkits === undefined ? {} : { toolkits: setup.toolkits }),
+  };
 }
 
 async function buildTeam(dir, root, parseYaml, dumpYaml, out, skills) {
@@ -438,6 +473,7 @@ async function buildTeam(dir, root, parseYaml, dumpYaml, out, skills) {
     floor_policy: manifest.floor_policy ?? 'addressed',
     members: manifest.members.map((member) => zipPaths.get(member)),
     ...(manifest.lead === undefined ? {} : { lead: zipPaths.get(manifest.lead) }),
+    ...(manifest.setup === undefined ? {} : { setup: builtSetup(manifest.setup, zipPaths) }),
     blueprint: manifest.blueprint,
   };
   const file = `teams/${slug}.team.zip`;
