@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "انتخاب پایان یافت زیرا {{why}}. انتخاب تازه‌ای انجام دهید.",
   "entities.inboundWebhook.renew.body": "این کار پایان انتخاب را به تعویق می‌اندازد. ابزارها و محدودیت‌ها همان‌طور می‌مانند و راز تغییر نمی‌کند. اگر آنچه انتخاب برای آن انجام شده بود تغییر کرده باشد، انتخاب پایان می‌یابد و انتخاب تازه‌ای انجام می‌دهید.",
   "entities.inboundWebhook.renew.confirm": "تمدید",
-  "entities.inboundWebhook.renew.title": "تمدید اجرا بدون پرسش: {{name}}"
+  "entities.inboundWebhook.renew.title": "تمدید اجرا بدون پرسش: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "این webhook بدون پرسش اجرا می‌شود. این کار آن انتخاب را بلافاصله پایان می‌دهد و اجراهای آن دوباره می‌پرسند تا مالک انتخاب تازه‌ای انجام دهد.",
+  "entities.inboundWebhook.grant.answerLost": "پاسخی نرسید. ممکن است انتخاب انجام شده باشد و در آن صورت webhook راز تازه‌ای دارد که ندیده‌اید. این پنجره را ببندید و ردیف را ببینید. اگر بدون پرسش اجرا می‌شود، انتخاب را پس بگیرید و دوباره انجام دهید تا راز تازه‌ای بگیرید، یا چرخش راز را انتخاب کنید که انتخاب را پایان می‌دهد.",
+  "entities.inboundWebhook.table.emptyProject": "هنوز webhookای برای نمایش در این پروژه نیست.",
+  "entities.inboundWebhook.kind.recheck": "فقط درخواست بررسی زودهنگام انتظار برای CI را می‌دهد. هیچ اجرایی را شروع نمی‌کند.",
+  "entities.inboundWebhook.kind.thread": "هنگام فراخوانی یک رشته گفتگو را ادامه می‌دهد. هیچ نسخه‌ای را اجرا نمی‌کند.",
+  "entities.inboundWebhook.table.startsNoRun": "هیچ اجرایی را شروع نمی‌کند"
 }

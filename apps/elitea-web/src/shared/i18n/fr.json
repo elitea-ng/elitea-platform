@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "Le choix a pris fin parce que {{why}}. Faites-en un nouveau.",
   "entities.inboundWebhook.renew.body": "Cela repousse la fin du choix. Les outils et les limites restent tels quels, et le secret ne change pas. Si quelque chose pour quoi le choix avait été fait a changé, il prend fin et vous en faites un nouveau.",
   "entities.inboundWebhook.renew.confirm": "Renouveler",
-  "entities.inboundWebhook.renew.title": "Renouveler l’exécution sans demander : {{name}}"
+  "entities.inboundWebhook.renew.title": "Renouveler l’exécution sans demander : {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Ce webhook s’exécute sans demander. Cela met fin à ce choix immédiatement, et ses exécutions demandent de nouveau jusqu’à ce que le propriétaire en fasse un nouveau.",
+  "entities.inboundWebhook.grant.answerLost": "Aucune réponse n’est arrivée. Le choix a peut-être été fait, et alors le webhook a un nouveau secret que vous n’avez pas vu. Fermez cette fenêtre et regardez la ligne. S’il s’exécute sans demander, retirez le choix et refaites-le pour obtenir un nouveau secret, ou choisissez Renouveler le secret, ce qui met fin au choix.",
+  "entities.inboundWebhook.table.emptyProject": "Il n’y a pas encore de webhook à afficher dans ce projet.",
+  "entities.inboundWebhook.kind.recheck": "Demande seulement une vérification anticipée d’une attente de CI. Il ne démarre aucune exécution.",
+  "entities.inboundWebhook.kind.thread": "Poursuit un fil de discussion lorsqu’il est appelé. Il n’exécute aucune version.",
+  "entities.inboundWebhook.table.startsNoRun": "Ne démarre aucune exécution"
 }

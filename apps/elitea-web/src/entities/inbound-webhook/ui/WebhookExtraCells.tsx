@@ -34,6 +34,13 @@ export function OwnerCell({ webhook, owners }: { readonly webhook: InboundWebhoo
 
 /** Whether a run of the webhook asks, and if it was allowed not to, until when. An agent only: a pipeline webhook always asks. */
 export function GrantCell({ webhook }: { readonly webhook: InboundWebhook }): ReactNode {
+  if (webhook.target_kind === 'external_condition_recheck') {
+    return (
+      <Typography variant="bodySmall" color="role.textMuted">
+        {t('entities.inboundWebhook.table.startsNoRun', 'Starts no run')}
+      </Typography>
+    );
+  }
   if (webhook.target_kind !== 'agent') {
     return (
       <Typography variant="bodySmall" color="role.textMuted">

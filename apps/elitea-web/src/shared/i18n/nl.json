@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "De keuze is beëindigd omdat {{why}}. Maak een nieuwe.",
   "entities.inboundWebhook.renew.body": "Dit verschuift het einde van de keuze. De tools en de limieten blijven zoals ze zijn en het geheim verandert niet. Als iets waarvoor de keuze was gemaakt is veranderd, eindigt ze en maak je een nieuwe.",
   "entities.inboundWebhook.renew.confirm": "Verlengen",
-  "entities.inboundWebhook.renew.title": "Uitvoeren zonder te vragen verlengen: {{name}}"
+  "entities.inboundWebhook.renew.title": "Uitvoeren zonder te vragen verlengen: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Deze webhook wordt uitgevoerd zonder te vragen. Dat beëindigt die keuze meteen, en de uitvoeringen vragen weer door tot de eigenaar een nieuwe keuze maakt.",
+  "entities.inboundWebhook.grant.answerLost": "Er kwam geen antwoord. De keuze is mogelijk gemaakt, en dan heeft de webhook een nieuw secret dat je niet hebt gezien. Sluit dit venster en bekijk de rij. Als hij uitvoert zonder te vragen, trek de keuze dan in en maak haar opnieuw om een nieuw secret te krijgen, of kies Secret roteren, wat de keuze beëindigt.",
+  "entities.inboundWebhook.table.emptyProject": "Er zijn nog geen webhooks om te tonen in dit project.",
+  "entities.inboundWebhook.kind.recheck": "Vraagt alleen om een vroege controle van een wacht op CI. Hij start geen uitvoering.",
+  "entities.inboundWebhook.kind.thread": "Zet een chatthread voort wanneer hij wordt aangeroepen. Hij voert geen versie uit.",
+  "entities.inboundWebhook.table.startsNoRun": "Start geen uitvoering"
 }

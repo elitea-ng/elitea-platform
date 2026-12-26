@@ -11254,5 +11254,8 @@
   "entities.inboundWebhook.renew.title": "Renew run without asking: {{name}}",
   "entities.inboundWebhook.action.endsGrant": "This webhook runs without asking. This ends that choice at once, and its runs ask again until the owner makes a new one.",
   "entities.inboundWebhook.grant.answerLost": "No answer came. The choice may have been made, and then the webhook has a new secret that you have not seen. Close this window and look at the row. If it runs without asking, withdraw it and make it again to get a new secret, or choose Rotate secret, which ends the choice.",
-  "entities.inboundWebhook.table.emptyProject": "There are no webhooks to show in this project yet."
+  "entities.inboundWebhook.table.emptyProject": "There are no webhooks to show in this project yet.",
+  "entities.inboundWebhook.kind.recheck": "Only asks for an early check of a wait for CI. It starts no run.",
+  "entities.inboundWebhook.kind.thread": "Continues a chat thread when it is called. It runs no version.",
+  "entities.inboundWebhook.table.startsNoRun": "Starts no run"
 }

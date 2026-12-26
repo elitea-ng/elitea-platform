@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "{{why}}ため、選択は終了しました。新しく選び直してください。",
   "entities.inboundWebhook.renew.body": "選択の終了日を延ばします。ツールと制限はそのままで、シークレットも変わりません。選択の前提となった内容が変わっていた場合、選択は終了し、新しく選ぶ必要があります。",
   "entities.inboundWebhook.renew.confirm": "更新",
-  "entities.inboundWebhook.renew.title": "確認なしで実行を更新: {{name}}"
+  "entities.inboundWebhook.renew.title": "確認なしで実行を更新: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "この Webhook は確認なしで実行されます。この操作でその選択はすぐに終了し、所有者が新しく選ぶまで、実行は再び確認を求めます。",
+  "entities.inboundWebhook.grant.answerLost": "応答が届きませんでした。選択が行われた可能性があり、その場合、Webhook には見ていない新しいシークレットがあります。このウィンドウを閉じて、行を確認してください。確認なしで実行される場合は、選択を取り下げてもう一度行うと新しいシークレットが得られます。または「シークレットをローテーション」を選ぶと、選択が終了します。",
+  "entities.inboundWebhook.table.emptyProject": "このプロジェクトには、表示できる Webhook がまだありません。",
+  "entities.inboundWebhook.kind.recheck": "CI の待機を早めて確認するよう求めるだけです。実行は開始しません。",
+  "entities.inboundWebhook.kind.thread": "呼び出されると、チャットのスレッドを続けます。バージョンは実行しません。",
+  "entities.inboundWebhook.table.startsNoRun": "実行を開始しません"
 }

@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "انتهى الاختيار لأن {{why}}. اتخذ اختيارًا جديدًا.",
   "entities.inboundWebhook.renew.body": "يؤدي هذا إلى تأخير نهاية الاختيار. تبقى الأدوات والحدود كما هي ولا يتغير السر. إذا تغيّر ما اتُّخذ الاختيار من أجله، ينتهي الاختيار وتتخذ اختيارًا جديدًا.",
   "entities.inboundWebhook.renew.confirm": "تجديد",
-  "entities.inboundWebhook.renew.title": "تجديد التشغيل دون سؤال: {{name}}"
+  "entities.inboundWebhook.renew.title": "تجديد التشغيل دون سؤال: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "هذا الـ webhook يعمل دون سؤال. هذا ينهي ذلك الاختيار فورًا، وتعود عمليات تشغيله إلى السؤال حتى يتخذ المالك اختيارًا جديدًا.",
+  "entities.inboundWebhook.grant.answerLost": "لم تصل أي استجابة. ربما تم اتخاذ الاختيار، وفي هذه الحالة يكون للـ webhook سر جديد لم تره. أغلق هذه النافذة وانظر إلى الصف. إذا كان يعمل دون سؤال، فاسحب الاختيار واتخذه من جديد للحصول على سر جديد، أو اختر تدوير السر، فهذا ينهي الاختيار.",
+  "entities.inboundWebhook.table.emptyProject": "لا توجد بعد webhooks لعرضها في هذا المشروع.",
+  "entities.inboundWebhook.kind.recheck": "يطلب فقط فحصًا مبكرًا لانتظار CI. لا يبدأ أي تشغيل.",
+  "entities.inboundWebhook.kind.thread": "يتابع سلسلة محادثة عند استدعائه. لا يشغّل أي إصدار.",
+  "entities.inboundWebhook.table.startsNoRun": "لا يبدأ أي تشغيل"
 }

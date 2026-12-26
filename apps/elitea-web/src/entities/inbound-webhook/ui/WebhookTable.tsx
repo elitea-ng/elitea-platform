@@ -20,7 +20,7 @@ import {
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import { fullAddress, whenText } from '../model/address';
-import { approvalRuleLabel, authModeLabel, providerLabel } from '../model/kinds';
+import { approvalRuleLabel, authModeLabel, kindNote, providerLabel } from '../model/kinds';
 import { GrantCell, OwnerCell, TargetCell } from './WebhookExtraCells';
 
 export type WebhookRowAction = 'pause' | 'resume' | 'rotate' | 'regenerate' | 'move' | 'revoke' | 'grant' | 'renew-grant' | 'withdraw-grant';
@@ -138,11 +138,17 @@ function rowActions(webhook: InboundWebhook, disabled: boolean, onAction: Webhoo
 }
 
 function NameCell({ webhook }: { readonly webhook: InboundWebhook }): ReactNode {
+  const note = kindNote(webhook.target_kind);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
       <Typography variant="bodyMedium" sx={{ overflowWrap: 'anywhere' }}>
         {webhook.name}
       </Typography>
+      {note !== undefined && (
+        <Typography variant="bodySmall" color="role.textMuted" data-testid={`inbound-webhook-kind-${webhook.id}`}>
+          {note}
+        </Typography>
+      )}
       {webhook.description !== undefined && webhook.description !== '' && (
         <Typography variant="bodySmall" color="role.textMuted" sx={{ overflowWrap: 'anywhere' }}>
           {webhook.description}

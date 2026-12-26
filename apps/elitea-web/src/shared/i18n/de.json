@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "Die Freigabe wurde beendet, weil {{why}}. Erteile eine neue.",
   "entities.inboundWebhook.renew.body": "Damit wird das Ende der Freigabe verschoben. Die Tools und die Limits bleiben, wie sie sind, und das Geheimnis ändert sich nicht. Hat sich etwas geändert, wofür die Freigabe erteilt wurde, endet sie, und du erteilst eine neue.",
   "entities.inboundWebhook.renew.confirm": "Verlängern",
-  "entities.inboundWebhook.renew.title": "Ohne Rückfrage ausführen verlängern: {{name}}"
+  "entities.inboundWebhook.renew.title": "Ohne Rückfrage ausführen verlängern: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Dieser Webhook läuft ohne Rückfrage. Das beendet diese Freigabe sofort, und seine Läufe fragen wieder nach, bis der Besitzer eine neue erteilt.",
+  "entities.inboundWebhook.grant.answerLost": "Es kam keine Antwort. Die Freigabe wurde möglicherweise erteilt, und dann hat der Webhook ein neues Secret, das du nicht gesehen hast. Schließe dieses Fenster und sieh dir die Zeile an. Läuft er ohne Rückfrage, ziehe die Freigabe zurück und erteile sie erneut, um ein neues Secret zu erhalten, oder wähle Secret rotieren, was die Freigabe beendet.",
+  "entities.inboundWebhook.table.emptyProject": "In diesem Projekt gibt es noch keine Webhooks, die angezeigt werden könnten.",
+  "entities.inboundWebhook.kind.recheck": "Fragt nur eine frühere Prüfung beim Warten auf CI an. Er startet keinen Lauf.",
+  "entities.inboundWebhook.kind.thread": "Setzt beim Aufruf einen Chat-Thread fort. Er führt keine Version aus.",
+  "entities.inboundWebhook.table.startsNoRun": "Startet keinen Lauf"
 }

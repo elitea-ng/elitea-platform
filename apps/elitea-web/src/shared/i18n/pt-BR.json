@@ -11251,5 +11251,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "A escolha terminou porque {{why}}. Faça uma nova.",
   "entities.inboundWebhook.renew.body": "Isto move o fim da escolha. As ferramentas e os limites ficam como estão, e o segredo não muda. Se algo para o qual a escolha foi feita mudou, ela termina e você faz uma nova.",
   "entities.inboundWebhook.renew.confirm": "Renovar",
-  "entities.inboundWebhook.renew.title": "Renovar executar sem perguntar: {{name}}"
+  "entities.inboundWebhook.renew.title": "Renovar executar sem perguntar: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Este webhook é executado sem perguntar. Isso encerra essa escolha na hora, e suas execuções voltam a perguntar até o proprietário fazer uma nova.",
+  "entities.inboundWebhook.grant.answerLost": "Nenhuma resposta chegou. A escolha pode ter sido feita, e então o webhook tem um novo secret que você não viu. Feche esta janela e olhe a linha. Se ele executa sem perguntar, retire a escolha e faça-a de novo para obter um novo secret, ou escolha Rotacionar secret, o que encerra a escolha.",
+  "entities.inboundWebhook.table.emptyProject": "Ainda não há webhooks para mostrar neste projeto.",
+  "entities.inboundWebhook.kind.recheck": "Apenas pede uma verificação antecipada de uma espera por CI. Ele não inicia nenhuma execução.",
+  "entities.inboundWebhook.kind.thread": "Continua uma conversa do chat quando é chamado. Ele não executa nenhuma versão.",
+  "entities.inboundWebhook.table.startsNoRun": "Não inicia nenhuma execução"
 }
