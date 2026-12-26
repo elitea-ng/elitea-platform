@@ -303,8 +303,8 @@ SELECT `+elevationColumns+` FROM elitea_auth.admin_elevations WHERE id = $1 FOR 
 	if err != nil {
 		return ElevationRecord{}, fmt.Errorf("end elevation: read it: %w", err)
 	}
-	if end.SealedSessionRef > 0 && !(current.Path == ElevationPathSealed &&
-		current.BrowserSessionRef == end.SealedSessionRef && current.UserID == end.ActorUserID) {
+	if end.SealedSessionRef > 0 && (current.Path != ElevationPathSealed ||
+		current.BrowserSessionRef != end.SealedSessionRef || current.UserID != end.ActorUserID) {
 		// A sealed session ends its own elevation and no other: who is not
 		// the holder in this session learns nothing about the elevation.
 		return ElevationRecord{}, ErrElevationEndForbidden
