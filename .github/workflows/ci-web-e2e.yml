@@ -1846,8 +1846,10 @@ jobs:
             npx playwright test --grep @visual $update_arg
           # The desktop shell's screenshots (#3075): its dev harness (the desktop build's entry on Vite, no stack), the
           # `desktop-visual` project, the same container and the same update mode. Baselines land in e2e/snapshots/desktop.
+          # Vite starts inside this container, and its config imports scripts/brand and libs/ts, so the whole checkout is
+          # mounted, not only this app.
           docker run --rm --network host \
-            -v "$PWD":/work -w /work \
+            -v "${GITHUB_WORKSPACE}":/repo -w /repo/apps/elitea-web \
             -e CI=1 \
             mcr.microsoft.com/playwright:v1.62.1-noble \
             npx playwright test -c playwright.desktop.config.ts --project desktop-visual $update_arg
