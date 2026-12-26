@@ -329,6 +329,7 @@ impl GrantUseChecker for PlatformGrantChecker {
         let target = self
             .targets
             .get(ask.toolkit_name)
+            .filter(|targets| targets.is_of_type(ask.toolkit_type))
             .and_then(|targets| targets.of(ask.tool_name, ask.arguments))
             .filter(|target| target.len() <= MAX_TARGET_BYTES)
             .unwrap_or_default();

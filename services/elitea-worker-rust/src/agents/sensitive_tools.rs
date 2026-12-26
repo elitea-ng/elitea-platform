@@ -859,17 +859,31 @@ impl SensitiveToolCatalog {
 pub(crate) fn call_targets(
     tool_snapshot: &AdmittedToolSnapshot<'_>,
 ) -> std::collections::BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets> {
-    tool_snapshot
+    let mut targets = std::collections::BTreeMap::new();
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+    // Two toolkits of one type and one name are ambiguous: neither is shown,
+    // so a card never names the target of the other.
+    let mut ambiguous: BTreeSet<&str> = BTreeSet::new();
+    for reference in tool_snapshot
         .iter()
         .filter(|reference| reference.kind() != FrozenToolKind::Application)
-        .filter_map(|reference| {
-            let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
-                reference.tool_type(),
-                reference.settings()?,
-            )?;
-            Some((Box::from(reference.toolkit_name()), targets))
-        })
-        .collect()
+    {
+        if !seen.insert((reference.toolkit_name(), reference.tool_type())) {
+            ambiguous.insert(reference.toolkit_name());
+            continue;
+        }
+        let Some(settings) = reference.settings() else {
+            continue;
+        };
+        if let Some(resolver) = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            reference.tool_type(),
+            settings,
+        ) {
+            targets.insert(Box::from(reference.toolkit_name()), resolver);
+        }
+    }
+    targets.retain(|name, _| !ambiguous.contains(&**name));
+    targets
 }
 
 /// The text of a card's target, for example `github: acme/widgets`, from the
@@ -883,7 +897,10 @@ pub(crate) fn resolved_target_text(
     policy: &SensitiveToolPolicy,
     arguments: &Value,
 ) -> Option<String> {
-    let target = targets?
+    // A resolver is found by the name of the toolkit; one of another type
+    // (an MCP server or a Jira toolkit of the same name) is not this call's.
+    let target = targets
+        .filter(|targets| targets.is_of_type(policy.toolkit_type()))?
         .of(policy.action_name(), arguments)
         .filter(|target| target.len() <= 256)?;
     Some(format!("{}: {target}", policy.toolkit_type()))
@@ -1779,6 +1796,22 @@ mod tests {
         );
         let catalog = github_targets(json!({"repository": "acme/widgets"}));
         assert_eq!(catalog.resolved_target(&policy, &json!({})), None);
+    }
+
+    #[test]
+    fn a_toolkit_of_another_type_with_the_same_name_shows_no_target() {
+        // The resolver is the GitHub toolkit `kit`; an MCP server and a Jira
+        // toolkit are also called `kit`, and their calls get no target.
+        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let mcp = shipped_policy("mcp", "delete_file");
+        assert_eq!(catalog.resolved_target(&mcp, &json!({})), None);
+        let jira = shipped_policy("jira", "delete_file");
+        assert_eq!(catalog.resolved_target(&jira, &json!({})), None);
+        let github = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&github, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
     }
 
     #[test]
