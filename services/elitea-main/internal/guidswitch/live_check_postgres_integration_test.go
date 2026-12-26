@@ -86,12 +86,12 @@ func TestConversionRewritesTheKeysAndTheEncodedDocument(t *testing.T) {
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin, grant_id, grant_json, max_continuations, deadline, last_execution_id)
 VALUES (repeat('a', 32), 1, 1, gen_random_uuid(), 'cloud', gen_random_uuid(), $1::jsonb, 3, now(), repeat('a', 32))`, string(doc))
 	segmentKey := scalar[string](t, pool, `SELECT object_key FROM elitea_runtime.workspace_segments`)
-	runCore(t, pool, 1)
-
 	project1 := scalar[string](t, pool, `SELECT uuid::text FROM centry.project WHERE id = 1`)
 	version2 := scalar[string](t, pool, `SELECT uuid::text FROM p_1.application_versions WHERE name = 'v2'`)
 	tool1 := scalar[string](t, pool, `SELECT uuid::text FROM p_1.elitea_tools WHERE name = 't1'`)
 	tool2 := scalar[string](t, pool, `SELECT uuid::text FROM p_1.elitea_tools WHERE name = 't2'`)
+	runCore(t, pool, 1)
+
 	require.ElementsMatch(t, []string{version2 + "/" + tool1, version2 + "/" + tool2 + "/search files", "platform:example.test",
 		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02"},
 		column(t, pool, `SELECT item_key FROM elitea_lifecycle.permission_trimming_observed`))
