@@ -347,6 +347,8 @@ async fn a_create_or_an_update_cannot_move_a_work_item_into_another_project() {
         r#"{"fields":{"system.teamproject":"Secret Project"}}"#,
         r#"{"fields":{"System.IterationPath":"Secret Project\\Sprint 1"}}"#,
         r#"{"fields":{"System.AreaPath":7}}"#,
+        r#"{"fields":{"System.AreaId":7}}"#,
+        r#"{"fields":{"System.IterationId":7}}"#,
     ];
     for document in outside {
         let error = refusal_of(

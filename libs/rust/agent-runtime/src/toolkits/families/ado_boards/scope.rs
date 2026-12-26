@@ -20,8 +20,16 @@ use super::client::AdoBoardsClient;
 /// The field that holds the project of a work item.
 const PROJECT_FIELD: &str = "System.TeamProject";
 /// The fields that move a work item into a project: the project itself and
-/// the area and iteration paths, which start with the project name.
-const TREE_FIELDS: [&str; 3] = [PROJECT_FIELD, "System.AreaPath", "System.IterationPath"];
+/// the area and iteration paths, which start with the project name. The ids
+/// of an area and an iteration name no project, so with a list they are
+/// refused: the path says the same thing.
+const TREE_FIELDS: [&str; 5] = [
+    PROJECT_FIELD,
+    "System.AreaPath",
+    "System.IterationPath",
+    "System.AreaId",
+    "System.IterationId",
+];
 
 impl AdoBoardsClient {
     /// The project of a work item, read from the organization (not through
