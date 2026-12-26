@@ -141,6 +141,15 @@ fn filters(project: &str, request: &SearchByText<'_>) -> Value {
 }
 
 impl AdoBoardsClient {
+    /// The project a result says it lies in, else the toolkit's own.
+    fn result_project<'a>(&'a self, result: &'a Value) -> &'a str {
+        result
+            .get("project")
+            .and_then(|project| project.get("name"))
+            .and_then(Value::as_str)
+            .unwrap_or_else(|| self.ado.project())
+    }
+
     /// One summary of a result, and whether its highlights were left out
     /// because the window's budget for them was spent.
     fn text_entry(
@@ -170,11 +179,7 @@ impl AdoBoardsClient {
                 self.ado.organization_text()
             ))
         };
-        let project = result
-            .get("project")
-            .and_then(|project| project.get("name"))
-            .and_then(Value::as_str)
-            .unwrap_or_else(|| self.ado.project());
+        let project = self.result_project(result);
         let mut entry = json!({
             "id": id,
             "title": fields.get("system.title").cloned().unwrap_or(Value::Null),
@@ -240,6 +245,11 @@ impl AdoBoardsClient {
         let mut highlighted = 0_usize;
         let mut denied = 0_usize;
         for result in &answer.results {
+            // The search is bounded to the project of the call; a toolkit
+            // with a list still returns only results of allowed projects.
+            if !self.project_in_scope(self.result_project(result)) {
+                continue;
+            }
             let (entry, was_denied) =
                 self.text_entry(result, request.include_highlights, &mut highlighted);
             denied += usize::from(was_denied);

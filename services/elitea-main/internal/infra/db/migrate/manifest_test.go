@@ -2047,7 +2047,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
 	// backing the orchestrator_launch saved-child scope family (Track D1a).
 	// No permission.
-	require.EqualValues(t, 440, Head(shared))
+	//
+	// 441: shared/0441_index_registry_target.sql, the target and the branch an
+	// index run read, kept on the registry row so a scheduled run reads them
+	// again (ADR-0044 amendment 2, issue 4593). No permission.
+	require.EqualValues(t, 441, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
