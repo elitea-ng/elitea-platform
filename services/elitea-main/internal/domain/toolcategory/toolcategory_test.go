@@ -190,3 +190,25 @@ func TestParse(t *testing.T) {
 		t.Fatalf("Strings() = %v", Strings())
 	}
 }
+
+// A type's declared tools are the names the contract writes, sorted, and each
+// one answers the category the contract gives it. A type the contract does not
+// list has none.
+func TestDeclaredToolsAreTheContractsNames(t *testing.T) {
+	t.Parallel()
+	names := DeclaredTools("github")
+	if len(names) == 0 {
+		t.Fatal("github has no declared tools")
+	}
+	for i, name := range names {
+		if !Declared("github", name) {
+			t.Errorf("%q is listed but not declared", name)
+		}
+		if i > 0 && names[i-1] >= name {
+			t.Errorf("%q is not after %q", name, names[i-1])
+		}
+	}
+	if got := DeclaredTools("no_such_toolkit"); len(got) != 0 {
+		t.Errorf("an unknown type lists %v", got)
+	}
+}

@@ -80,3 +80,105 @@ func TestWildcard(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidates(t *testing.T) {
+	highRules := Rules{
+		Policy:               approvalpolicy.DefaultPolicy(),
+		UntrustedReadThenAct: func(tier agentlifecycle.Tier) bool { return tier == agentlifecycle.TierLow },
+	}
+	send := func(toolkit, name string, targets bool, list ...string) Tool {
+		return Tool{Toolkit: toolkit, Name: name, Category: toolcategory.ExternalSend, HasTargets: targets, Targets: list}
+	}
+	type want struct {
+		name   string
+		named  bool
+		reason string
+		any    bool
+	}
+	cases := []struct {
+		label    string
+		rules    Rules
+		tier     agentlifecycle.Tier
+		governed bool
+		tools    []Tool
+		want     []want
+	}{
+		{
+			label: "a send at the high tier with a target list can be named",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{send("github", "create_issue_comment", true, "acme/service")},
+			want:  []want{{"create_issue_comment", true, "", false}},
+		},
+		{
+			label: "a family with targets and no list cannot be named",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{send("github", "create_issue_comment", true)},
+			want:  []want{{"create_issue_comment", false, ReasonTargetListRequired, false}},
+		},
+		{
+			label: "a toolkit with no targets needs the owner to confirm any target",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{send("slack", "post_message", false)},
+			want:  []want{{"post_message", true, "", true}},
+		},
+		{
+			label: "under credential governance a toolkit with no targets cannot be named",
+			rules: highRules, tier: agentlifecycle.TierHigh, governed: true,
+			tools: []Tool{send("slack", "post_message", false)},
+			want:  []want{{"post_message", false, ReasonAnyTargetGoverned, false}},
+		},
+		{
+			label: "a delete that the policy names is listed and cannot be named",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{{Toolkit: "github", Name: "delete_file", Category: toolcategory.Delete, HasTargets: true, Targets: []string{"acme/service"}}},
+			want:  []want{{"delete_file", false, string(CategoryNotAllowed), false}},
+		},
+		{
+			label: "a tool the policy does not name at the low tier is not listed",
+			rules: Rules{Policy: approvalpolicy.DefaultPolicy()}, tier: agentlifecycle.TierLow,
+			tools: []Tool{send("slack", "post_message", false)},
+			want:  nil,
+		},
+		{
+			label: "a send that asks after untrusted input is listed and cannot be named",
+			rules: highRules, tier: agentlifecycle.TierLow,
+			tools: []Tool{send("slack", "post_message", false)},
+			want:  []want{{"post_message", false, string(ConditionalCandidate), false}},
+		},
+		{
+			label: "the critical tier names nothing",
+			rules: highRules, tier: agentlifecycle.TierCritical,
+			tools: []Tool{send("slack", "post_message", false)},
+			want:  []want{{"post_message", false, string(TierNotAllowed), false}},
+		},
+		{
+			label: "a tool the administrators marked sensitive is listed, a read among them cannot be named",
+			rules: Rules{Policy: approvalpolicy.DefaultPolicy()}, tier: agentlifecycle.TierLow,
+			tools: []Tool{{Toolkit: "jira", Name: "get_issue", Category: toolcategory.Read, Sensitive: true}},
+			want:  []want{{"get_issue", false, string(CategoryNotAllowed), false}},
+		},
+		{
+			label: "tools that can be named come first",
+			rules: highRules, tier: agentlifecycle.TierHigh,
+			tools: []Tool{send("github", "a_send", true), send("slack", "b_send", false)},
+			want:  []want{{"b_send", true, "", true}, {"a_send", false, ReasonTargetListRequired, false}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			got := tc.rules.Candidates(tc.tier, tc.governed, tc.tools)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d candidates, want %d: %+v", len(got), len(tc.want), got)
+			}
+			for i, candidate := range got {
+				w := tc.want[i]
+				if candidate.Name != w.name || candidate.CanBeNamed != w.named || candidate.Reason != w.reason || candidate.AnyTarget != w.any {
+					t.Fatalf("candidate %d = %s named=%v reason=%q any=%v, want %+v", i, candidate.Name, candidate.CanBeNamed, candidate.Reason, candidate.AnyTarget, w)
+				}
+				if len(candidate.StopsBecause) == 0 {
+					t.Fatalf("candidate %s says nothing about why it stops a run", candidate.Name)
+				}
+			}
+		})
+	}
+}

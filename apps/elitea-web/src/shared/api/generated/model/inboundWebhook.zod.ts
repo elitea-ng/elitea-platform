@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { InboundWebhookGrantSummary } from "./inboundWebhookGrantSummary.zod";
 
 export const inboundWebhookNameMax = 128;
 
@@ -136,6 +137,17 @@ export const InboundWebhook = zod
       .describe(
         "While a rotation runs, when the previous secret stops working.",
       ),
+    application_name: zod
+      .string()
+      .optional()
+      .describe("The name of the agent or pipeline. Only in a list."),
+    version_name: zod
+      .string()
+      .optional()
+      .describe("The name of the version. Only in a list."),
+    grant: InboundWebhookGrantSummary.optional().describe(
+      "The newest grant of run without asking, in any state. Only in a list, and only for a webhook that ever had one.",
+    ),
     secret: zod.string().optional().describe("The secret, shown once."),
     secret_url: zod
       .string()

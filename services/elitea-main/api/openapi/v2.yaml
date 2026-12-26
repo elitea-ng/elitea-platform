@@ -32821,6 +32821,12 @@ components:
           type: string
           format: date-time
           description: While a rotation runs, when the previous secret stops working.
+        application_name: { type: string, description: "The name of the agent or pipeline. Only in a list." }
+        version_name: { type: string, description: "The name of the version. Only in a list." }
+        grant:
+          description: "The newest grant of run without asking, in any state. Only in a list, and only for a webhook that ever had one."
+          allOf:
+            - $ref: '#/components/schemas/InboundWebhookGrantSummary'
         secret: { type: string, description: "The secret, shown once." }
         secret_url: { type: string, description: "The address with the secret as `token`, for a bearer webhook. Shown once." }
     InboundWebhookDeliveryList:
@@ -33002,6 +33008,103 @@ components:
         code: { type: string }
         reason: { type: string }
         tool: { type: string }
+    InboundWebhookGrantCandidate:
+      type: object
+      required: [toolkit_name, tool_name, category, stops_because, can_be_named, has_target_list, targets, any_target]
+      properties:
+        toolkit_name: { type: string }
+        tool_name: { type: string }
+        category: { type: string, enum: [read, write, delete, external_send, payment, code_execution] }
+        stops_because:
+          type: array
+          items: { type: string, enum: [policy, untrusted_input, guardrail] }
+        can_be_named: { type: boolean }
+        reason:
+          type: string
+          description: Why the tool cannot be named. Absent when it can.
+          enum: [category_not_allowed, category_withheld, tier_not_allowed, tier_requires_hitl, conditional_candidate, target_list_required, any_target_not_allowed_governed]
+        has_target_list: { type: boolean, description: The toolkit is of a family that has a list of allowed targets. }
+        targets: { type: array, items: { type: string }, description: The list of allowed targets of the toolkit; empty when none is set. }
+        any_target: { type: boolean, description: The tool can be named and its toolkit has no list; the owner confirms that it reaches every target its credential reaches. }
+    InboundWebhookGrantLimits:
+      type: object
+      required: [default_days, max_days, max_runs_per_hour, max_uses_per_day, max_spend_per_day]
+      properties:
+        default_days: { type: integer }
+        max_days: { type: integer }
+        max_runs_per_hour: { type: integer }
+        max_uses_per_day: { type: integer }
+        max_spend_per_day: { type: number, description: US dollars; 0 is no limit. }
+    InboundWebhookGrantCandidates:
+      type: object
+      required: [can_grant, tier, governed, max_tools, not_listed, limits, tools]
+      properties:
+        can_grant: { type: boolean }
+        blocked_by:
+          type: string
+          description: Why the webhook cannot take a grant now. Absent when it can.
+          enum: [webhook_not_active, not_an_agent, unsigned_mode, base_version, webhook_grant_forbidden, webhook_grant_project_off, webhook_grant_exists, nested_agent, mandate_required]
+        tier: { type: string, enum: [low, medium, high, critical] }
+        governed: { type: boolean, description: Credential governance is on; a tool with no list of allowed targets cannot be named. }
+        max_tools: { type: integer }
+        not_listed:
+          type: array
+          items: { type: string }
+          description: Toolkits whose tools are not known here (no list of selected tools and no declaration).
+        limits: { $ref: '#/components/schemas/InboundWebhookGrantLimits' }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhookGrantCandidate' }
+    InboundWebhookWaitingRun:
+      type: object
+      required: [webhook_id, webhook_name, conversation_id, waiting_since, can_answer]
+      properties:
+        webhook_id: { type: string, format: uuid }
+        webhook_name: { type: string }
+        conversation_id: { type: string, format: uuid, description: The conversation the run answers in; the person answers there. }
+        waiting_since: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: When the wait ends without an answer. }
+        can_answer: { type: boolean }
+    InboundWebhookWaitingRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/InboundWebhookWaitingRun' }
+    LegacyInboundTrigger:
+      type: object
+      description: An old inbound trigger, with no address and no secret.
+      required: [application_id, version_id, application_name, version_name, target_kind, provider, auth_mode, created_by, created_at]
+      properties:
+        application_id: { type: string, format: uuid }
+        version_id: { type: string, format: uuid }
+        application_name: { type: string }
+        version_name: { type: string }
+        target_kind: { type: string }
+        provider: { type: string }
+        auth_mode: { type: string }
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+    LegacyInboundTriggerList:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/LegacyInboundTrigger' }
+        truncated: { type: boolean }
+    InboundWebhookGrantSummary:
+      type: object
+      description: The newest grant of a webhook, in any state, as a list shows it.
+      required: [id, state, expires_at, tool_count]
+      properties:
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [active, lapsed, withdrawn] }
+        lapse_reason: { type: string }
+        expires_at: { type: string, format: date-time }
+        tool_count: { type: integer }
     InboundWebhookGrantSettings:
       type: object
       required: [platform_allowed, project_enabled, max_days, max_runs_per_hour, max_uses_per_day]
@@ -72196,6 +72299,100 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '409':
           description: The platform does not allow grants
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/inbound_webhooks/{webhook_id}/grant_candidates:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - $ref: '#/components/parameters/InboundWebhookId'
+    get:
+      operationId: getInboundWebhookGrantCandidates
+      summary: The tools a grant of this webhook could name
+      description: |
+        ADR-0069 decision 14.4. The tools of the bound version that would stop
+        an unattended run, each judged by the rules the create route applies to
+        a named tool: `can_be_named`, or the `reason` it cannot be (a refusal
+        reason of `createInboundWebhookGrant`, or `target_list_required` /
+        `any_target_not_allowed_governed`). `stops_because` says why a run would
+        stop at the tool: `policy`, `untrusted_input` or `guardrail`. With no
+        tool in the list the screen says why from `tier`. `can_grant` is false
+        when the webhook cannot take a grant at all, and `blocked_by` says why.
+        `limits` are the most a new grant may ask for. Nothing in the answer is
+        a secret. The owner and a holder of `models.applications.webhooks.manage`.
+      tags: [applications]
+      responses:
+        '200':
+          description: The tools and the limits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookGrantCandidates' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No such webhook for this caller
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/webhook_waiting_runs:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listInboundWebhookWaitingRuns
+      summary: The runs of webhooks that wait for an approval
+      description: |
+        ADR-0069 decision 14. The runs a webhook started that stopped at a step
+        that needs a person and wait for an answer, at most 100. A member sees
+        those of their own webhooks; a holder of
+        `models.applications.webhooks.manage` sees every one. `can_answer` says
+        whether the caller is the one the server lets decide the run (the
+        author of its conversation, who is the owner of the webhook): an
+        administrator who is not the owner sees the run and cannot answer it.
+        Gated on `models.applications.version.details` in the project.
+      tags: [applications]
+      responses:
+        '200':
+          description: The waiting runs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InboundWebhookWaitingRunList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/pipeline_inbound_triggers:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listLegacyInboundTriggers
+      summary: The old triggers of a project that end at the switch
+      description: |
+        ADR-0069 decision 4. The old inbound triggers that are not revoked,
+        newest first, at most 500 (`truncated` says when there are more). They
+        keep working until the switch to webhooks and end there; the list tells
+        an administrator which senders have not moved. It carries no address and
+        no secret. A member sees the triggers they made; a holder of
+        `models.applications.webhooks.manage` sees every one. Gated on
+        `models.applications.version.details` in the project.
+      tags: [applications]
+      responses:
+        '200':
+          description: The old triggers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyInboundTriggerList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in this project
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

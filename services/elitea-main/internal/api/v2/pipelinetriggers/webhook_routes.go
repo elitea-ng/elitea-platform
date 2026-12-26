@@ -257,6 +257,7 @@ func (h *Handler) writeWebhookList(
 	for _, hook := range hooks {
 		items = append(items, h.webhookViewOf(r.Context(), hook, now))
 	}
+	h.addListExtras(r.Context(), route, hooks, items)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }
 
