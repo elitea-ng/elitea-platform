@@ -352,8 +352,9 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 		}
 	}
 	if status, body, refused := agentworkforce.HTTPRefusal(err); refused {
-		// A retired agent (ADR-0050 decision 5g): the trigger was revoked at
-		// retirement; a run that still arrives is refused the same way.
+		// A retired agent (ADR-0050 decision 5g): retirement does not revoke the
+		// webhook, so a delivery still arrives and is refused here, with the
+		// answer of the retirement.
 		code, _ := body["code"].(string)
 		record(status, projectID, trigger.CreatedBy, trigger.VersionID, code)
 		writeJSON(w, status, body)
