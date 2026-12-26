@@ -180,6 +180,7 @@ impl SensitiveToolPolicy {
             toolkit_type: "local".into(),
             toolkit_name: "local".into(),
             action_name: "run_command".into(),
+            tool_name: "run_command".into(),
             policy_message: "This command is destructive or reaches outside the workspace (a recursive delete, a history rewrite or push, a publish, privilege, or a write outside the workspace). Approve it to run it in the cloud workspace.".into(),
             rule: ApprovalRule::Builtin,
         }
@@ -195,6 +196,7 @@ impl SensitiveToolPolicy {
             toolkit_type: "forge".into(),
             toolkit_name: "workspace".into(),
             action_name: "open_pull_request".into(),
+            tool_name: "open_pull_request".into(),
             policy_message: "The agent wants to push a new branch with this thread's commits to the folder's GitHub or GitLab repository and open a pull request (a merge request on GitLab). Approve it to push and open it.".into(),
             rule: ApprovalRule::Builtin,
         }
@@ -208,6 +210,7 @@ impl SensitiveToolPolicy {
             toolkit_type: "forge".into(),
             toolkit_name: "workspace".into(),
             action_name: "git_push".into(),
+            tool_name: "git_push".into(),
             policy_message: "The agent wants to push this thread's commits to the folder's GitHub or GitLab repository as a new branch. Nothing existing is overwritten. Approve it to push.".into(),
             rule: ApprovalRule::Builtin,
         }
@@ -225,6 +228,7 @@ impl SensitiveToolPolicy {
             toolkit_type: "browser".into(),
             toolkit_name: toolkit_name.into(),
             action_name: tool_name.into(),
+            tool_name: tool_name.into(),
             policy_message: "The agent wants the cloud browser to submit a form, upload a file, or use a control that sends, deletes, signs, buys or pays on the page it shows. Approve it to let the browser do it.".into(),
             rule: ApprovalRule::Builtin,
         }
@@ -238,6 +242,7 @@ impl SensitiveToolPolicy {
             toolkit_type: "skill".into(),
             toolkit_name: "elitea_skills_runtime".into(),
             action_name: "run_skill_script".into(),
+            tool_name: "run_skill_script".into(),
             policy_message: "The agent wants to execute a Python script from an untrusted cross-project skill in an air-gapped sandbox. Review the skill publisher, script path, SHA-256 digest, and input artifacts before approving.".into(),
             rule: ApprovalRule::Builtin,
         }
