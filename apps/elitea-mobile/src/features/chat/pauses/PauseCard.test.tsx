@@ -32,7 +32,11 @@ describe('HITL card', () => {
 
   it('says where the call goes when the card names a target', async () => {
     const pause = golden('python', 'hitl_interrupt');
-    const withTarget = { ...pause, interrupts: pause.interrupts.map((interrupt) => ({ ...interrupt, resolvedTarget: 'github: acme/widgets' })) } as TurnPause;
+    if (pause.kind !== 'hitl') throw new Error('the golden is a HITL pause');
+    const withTarget: TurnPause = {
+      ...pause,
+      interrupts: pause.interrupts.map((interrupt) => ({ ...interrupt, resolvedTarget: 'github: acme/widgets' })),
+    };
     await renderCard(withTarget);
     expect(await screen.findByText('Goes to: github: acme/widgets')).toBeTruthy();
   });

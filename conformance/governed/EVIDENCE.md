@@ -99,7 +99,7 @@ proves it on a real PostgreSQL.
 | 3. A grant goes stale when the list is cleared | `TestAListThatGrowsOrIsClearedMakesTheGrantStale` (delegationgrant) | Go |
 | 4. The card and the ledger hold the resolved target | `TestPostgresApprovalLedgerRecordsTheResolvedTargetOfThePauseAndTheDecision` (repos). The worker side (`resolved_target` in `sensitive_tools.rs`) has no test of its own; the stack leg of the card is open | Go, real PostgreSQL |
 | 5. A scheduled index whose target left the list fails with `target_not_allowed` | `TestAScheduledIndexWhoseTargetLeftTheListFailsTargetNotAllowed` (indexschedule) | Go |
-| 6. The governed setting refuses an empty list although nobody set the scope (the catalogue shows `required`; the admin report route is covered by Go tests, the fixture admin lacks its permission) | `TestGovernedTargets/TGT-06/*` | stack |
+| 6. The governed setting refuses an empty list although nobody set the scope (the catalogue answer and the admin report show `required`) | `TestGovernedTargets/TGT-06/*` | stack |
 | 7. The GUID switch does not stop on a repository name or a qTest project number | `TestTheListOfAllowedTargetsIsNotAnIdAndStaysAsItWasAfterTheUpgrade` (guidswitch) | Go, real PostgreSQL |
 
 ## Gates named in this matrix

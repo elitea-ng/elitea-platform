@@ -27,7 +27,7 @@ use super::runtime::{
     RedeemedOrdinaryNativeAssembly,
 };
 use super::sensitive_tools::{
-    SensitiveToolCatalog, policy_for_guardrails, sensitive_tools_for_kind,
+    SensitiveToolCatalog, call_targets, policy_for_guardrails, sensitive_tools_for_kind,
 };
 use super::session::{
     ApplicationRuntimeProjection, NativeSessionBackend, NativeToolExecutionMode,
@@ -1871,25 +1871,6 @@ fn model_adapter(
 
 /// The toolkit type of each configured toolkit, by its name in the agent:
 /// what a tool envelope key and Smart Tools Selection match a toolkit by.
-/// The target resolver of each toolkit that has targets, by the name the grant
-/// gives the toolkit: the record of a webhook grant names the target of the
-/// call, as the guard of the same toolkit resolves it (ADR-0044 amendment 2).
-fn call_targets(
-    tool_snapshot: &AdmittedToolSnapshot<'_>,
-) -> std::collections::BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets> {
-    tool_snapshot
-        .iter()
-        .filter(|reference| reference.kind() != FrozenToolKind::Application)
-        .filter_map(|reference| {
-            let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
-                reference.tool_type(),
-                reference.settings()?,
-            )?;
-            Some((Box::from(reference.toolkit_name()), targets))
-        })
-        .collect()
-}
-
 fn toolkit_kinds(tool_snapshot: &AdmittedToolSnapshot<'_>) -> BTreeMap<String, String> {
     tool_snapshot
         .iter()

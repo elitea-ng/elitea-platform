@@ -127,6 +127,12 @@ func TestGovernedTargets(t *testing.T) {
 		if catalogue["toolkit_target_scope"] != "required" || catalogue["governed"] != true {
 			t.Fatalf("the catalogue does not say the governed profile requires a list: %v", catalogue)
 		}
+		// The report route says the same, with the stored value beside it. The
+		// fixture admin's token holds the scope `toolkit_catalogue.type.manage`.
+		report := w.admin.do(ctx, t, http.MethodGet, "/api/v2/admin/toolkit_target_report", nil, http.StatusOK).Object(t)
+		if report["stored_scope"] != "open" || report["effective_scope"] != "required" || report["governed_profile"] != true {
+			t.Fatalf("the report does not say the governed profile requires a list: %v", report)
+		}
 		// A toolkit saved with no list is refused although nobody set the scope.
 		mustRefuseForTargets(t, w.saveGithub(ctx, t, w.githubSettings(ctx, t, "stored-open", nil)))
 	})

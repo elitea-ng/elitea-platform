@@ -305,13 +305,11 @@ impl SensitiveToolCatalog {
         policy: &SensitiveToolPolicy,
         arguments: &Value,
     ) -> Option<String> {
-        let target = self
-            .call_targets
-            .as_ref()?
-            .get(policy.toolkit_name())?
-            .of(policy.action_name(), arguments)
-            .filter(|target| target.len() <= 256)?;
-        Some(format!("{}: {target}", policy.toolkit_type()))
+        resolved_target_text(
+            self.call_targets.as_ref()?.get(policy.toolkit_name()),
+            policy,
+            arguments,
+        )
     }
 
     /// Attach the check of a webhook grant with Main. Until it is attached a
@@ -853,6 +851,42 @@ impl SensitiveToolCatalog {
         catalog.rebuild_unqualified_provider_entries();
         Ok(catalog)
     }
+}
+
+/// The target resolver of each toolkit that has targets, by the name the grant
+/// gives the toolkit: the record of a webhook grant names the target of the
+/// call, as the guard of the same toolkit resolves it (ADR-0044 amendment 2).
+pub(crate) fn call_targets(
+    tool_snapshot: &AdmittedToolSnapshot<'_>,
+) -> std::collections::BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets> {
+    tool_snapshot
+        .iter()
+        .filter(|reference| reference.kind() != FrozenToolKind::Application)
+        .filter_map(|reference| {
+            let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+                reference.tool_type(),
+                reference.settings()?,
+            )?;
+            Some((Box::from(reference.toolkit_name()), targets))
+        })
+        .collect()
+}
+
+/// The text of a card's target, for example `github: acme/widgets`, from the
+/// resolver of the call's toolkit. One function for the ordinary pause, the
+/// card of a parallel branch and the pause of a pipeline toolkit node, so the
+/// three show the same words. `None` without a resolver, for a tool with no
+/// target, and for a target longer than 256 bytes.
+#[must_use]
+pub(crate) fn resolved_target_text(
+    targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
+    policy: &SensitiveToolPolicy,
+    arguments: &Value,
+) -> Option<String> {
+    let target = targets?
+        .of(policy.action_name(), arguments)
+        .filter(|target| target.len() <= 256)?;
+    Some(format!("{}: {target}", policy.toolkit_type()))
 }
 
 /// Enumerate static, already-materialized toolsets and bind runtime sensitivity.
@@ -1666,5 +1700,98 @@ mod tests {
         let ip: std::net::IpAddr = "10.0.1.5".parse().expect("ip");
         assert!(built.db_egress_permits().admits(ip, 5432));
         assert!(!built.db_egress_permits().admits(ip, 3306));
+    }
+
+    /// The shipped default's policy of `tool` of the toolkit `kit` of `family`.
+    fn shipped_policy(family: &str, tool: &str) -> SensitiveToolPolicy {
+        let shipped: Value = serde_json::from_str(include_str!(
+            "../../../../deploy/runtime/worker-toolkit-security.json"
+        ))
+        .expect("the shipped toolkit-security document is JSON");
+        ToolAdmissionPolicy::from_runtime_config(shipped.as_object().expect("a document object"))
+            .expect("the shipped document is a valid policy")
+            .sensitive_tool(family, "kit", tool)
+            .expect("the tool needs approval by default")
+    }
+
+    /// A catalog that resolves the targets of the GitHub toolkit `kit`.
+    fn github_targets(settings: Value) -> SensitiveToolCatalog {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            "github",
+            settings.as_object().expect("settings object"),
+        )
+        .expect("github has targets");
+        SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([(
+            Box::from("kit"),
+            targets,
+        )]))
+    }
+
+    #[test]
+    fn the_card_names_the_default_target_when_the_call_names_none() {
+        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
+    }
+
+    #[test]
+    fn the_card_names_the_target_the_call_names() {
+        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog
+                .resolved_target(&policy, &json!({"repo_name": "acme/other"}))
+                .as_deref(),
+            Some("github: acme/other")
+        );
+    }
+
+    #[test]
+    fn with_a_list_of_several_targets_the_card_names_the_one_of_the_call() {
+        let catalog = github_targets(json!({
+            "repository": "acme/widgets",
+            "allowed_targets": ["acme/widgets", "acme/other"]
+        }));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog
+                .resolved_target(&policy, &json!({"repo_name": "acme/other"}))
+                .as_deref(),
+            Some("github: acme/other")
+        );
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({})).as_deref(),
+            Some("github: acme/widgets"),
+            "a call that names none goes to the default of the toolkit"
+        );
+    }
+
+    #[test]
+    fn a_toolkit_without_targets_shows_no_target() {
+        let policy = shipped_policy("jira", "delete_file");
+        // No resolver at all, and a catalog whose resolvers are of other toolkits.
+        assert_eq!(
+            SensitiveToolCatalog::default().resolved_target(&policy, &json!({})),
+            None
+        );
+        let catalog = github_targets(json!({"repository": "acme/widgets"}));
+        assert_eq!(catalog.resolved_target(&policy, &json!({})), None);
+    }
+
+    #[test]
+    fn a_target_the_guard_refuses_is_not_shown() {
+        let catalog = github_targets(json!({
+            "repository": "acme/widgets",
+            "allowed_targets": ["acme/widgets"]
+        }));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({"repo_name": "evil/repo"})),
+            None,
+            "the guard refuses the call; the card is a record, never a permission"
+        );
     }
 }

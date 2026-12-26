@@ -4902,6 +4902,10 @@ impl ApplicationAssemblyState<'_> {
             .await?,
         )?;
         toolsets.append(&mut mcp_toolsets);
+        // ADR-0044 amendment 2: a card of this nested agent or parallel
+        // branch shows the target of a call, as an ordinary pause does.
+        let sensitive_tools =
+            sensitive_tools.with_call_targets(super::sensitive_tools::call_targets(frozen));
         Ok((toolsets, sensitive_tools, delegated_authorization))
     }
 }
