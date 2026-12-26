@@ -1,5 +1,6 @@
 /** Argument parsing and the command table. */
 import { parseArgs } from "node:util";
+import { agents } from "./agents/index.ts";
 import { ask, resume } from "./ask.ts";
 import { token, whoami } from "./commands.ts";
 import { EXIT, failureOf } from "./failure.ts";
@@ -23,6 +24,10 @@ Commands:
   token              Print a fresh access token (and nothing else) on standard output, for
                      tools that take a key from a helper command. Exits 3 when signed out.
                      --min-valid <seconds>: refresh unless the token stays good that long.
+  agents <export|validate|diff|apply> <dir>
+                     Agents and pipelines as files in a directory (for Git). export writes
+                     them, validate and diff check them against the deployment and write
+                     nothing, apply writes drafts. See: elitea agents --help.
   ask <agent> <question...>
                      Ask an agent or pipeline (its numeric id) and print the answer.
                      The question can come from standard input. --timeout <seconds> (default 60).
@@ -37,7 +42,8 @@ Options:
 
 Exit codes: 0 done; 1 failed; 2 wrong usage; 3 not signed in (run elitea login);
 4 this deployment or this version cannot do it; 5 a temporary problem, try again;
-6 the run is not finished (parked or still working); 130 interrupted.
+6 the run is not finished (parked or still working); 7 refused (a file has a problem, or the
+deployment does not allow the change); 130 interrupted.
 `;
 
 const COMMON = {
@@ -52,6 +58,10 @@ const OPTIONS = {
   token: { ...COMMON, "min-valid": { type: "string" } },
   ask: { ...COMMON, project: { type: "string" }, timeout: { type: "string" }, json: { type: "boolean" } },
   resume: { ...COMMON, project: { type: "string" }, timeout: { type: "string" }, json: { type: "boolean" } },
+  agents: {
+    ...COMMON, project: { type: "string" }, json: { type: "boolean" }, "dry-run": { type: "boolean" }, adopt: { type: "boolean" },
+    force: { type: "boolean" }, "allow-live": { type: "boolean" }, yes: { type: "boolean", short: "y" },
+  },
 } as const;
 
 type Command = keyof typeof OPTIONS;
@@ -83,13 +93,17 @@ export async function main(argv: string[], runtime: Runtime): Promise<number> {
     }
     const url = v.url as string | undefined;
     const words = parsed.positionals;
-    if (first !== "ask" && first !== "resume" && words.length > 0) throw new UsageError(`elitea ${first} takes no arguments (got "${words[0].slice(0, 40)}").`);
+    if (first !== "ask" && first !== "resume" && first !== "agents" && words.length > 0) throw new UsageError(`elitea ${first} takes no arguments (got "${words[0].slice(0, 40)}").`);
     switch (first) {
       case "login": return await login(rt, { url, noBrowser: v["no-browser"] === true, json: asJson });
       case "logout": return await logout(rt, { url, local: v.local === true, json: asJson });
       case "whoami": return await whoami(rt, { url, project: v.project as string | undefined, json: asJson });
       case "token": return await token(rt, { url, minValid: v["min-valid"] as string | undefined });
       case "ask": return await ask(rt, { url, project: v.project as string | undefined, timeout: v.timeout as string | undefined, json: asJson, words });
+      case "agents": return await agents(rt, {
+        url, project: v.project as string | undefined, json: asJson, words, dryRun: v["dry-run"] === true, adopt: v.adopt === true,
+        force: v.force === true, allowLive: v["allow-live"] === true, yes: v.yes === true,
+      });
       case "resume": return await resume(rt, { url, project: v.project as string | undefined, timeout: v.timeout as string | undefined, json: asJson, words });
     }
   } catch (error) {
