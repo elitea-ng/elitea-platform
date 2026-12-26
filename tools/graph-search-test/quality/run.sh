@@ -72,11 +72,24 @@ extract() { # SCOPE SETTINGS
 run_questions() { # SCOPE SETTINGS SPLIT NAME [extra...]
   local scope="$1" settings="$2" split="$3" name="$4"
   shift 4
+  if [ "$split" != tune ]; then final_checks "$settings" "$name"; fi
   up
   runner "run-$name" run --docs "/data/docs/$scope/docs.jsonl" --questions /set/questions.jsonl \
     --settings "/set/quality/settings/$settings.json" --cache /data/cache --out "/data/runs/$name" \
     --qdrant-url "http://127.0.0.1:${QDRANT_PORT}" --collection "$COLLECTION" --split "$split" \
     --revision "$(git -C "$ROOT" rev-parse HEAD)" "$@"
+}
+
+# The final split runs once, on settings that are committed and unchanged.
+final_checks() { # SETTINGS NAME
+  local file="tools/graph-search-test/quality/settings/$1.json"
+  git -C "$ROOT" ls-files --error-unmatch "$file" >/dev/null 2>&1 || { echo "refused: $file is not committed" >&2; exit 1; }
+  git -C "$ROOT" diff --quiet HEAD -- "$file" || { echo "refused: $file differs from the committed one" >&2; exit 1; }
+  grep -q '"frozen": *true' "$ROOT/$file" || { echo "refused: $file is not frozen" >&2; exit 1; }
+  if [ -e "$GQ_DATA/final.lock" ] && [ -z "${GQ_FINAL_AGAIN:-}" ]; then
+    echo "refused: the final split ran already ($(cat "$GQ_DATA/final.lock")); set GQ_FINAL_AGAIN=1 to repeat it on purpose" >&2; exit 1
+  fi
+  echo "$2 at $(git -C "$ROOT" rev-parse HEAD)" > "$GQ_DATA/final.lock"
 }
 
 report() { node "$HERE/report.mjs" "$GQ_DATA/runs/$1" "$GQ_DATA/runs"; }
