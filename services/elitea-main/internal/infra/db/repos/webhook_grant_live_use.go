@@ -91,10 +91,17 @@ func (s *WebhookGrantStore) UseGrantedCall(ctx context.Context, call WebhookGran
 	if err != nil {
 		return WebhookGrantUseAnswer{}, err
 	}
+	// The switches are read BEFORE the transaction: they use the pool, and a
+	// read of the pool inside a transaction waits for a connection that
+	// parallel asks hold, which can use them all up.
+	off, err := s.switchesOff(ctx, call.ProjectID)
+	if err != nil {
+		return WebhookGrantUseAnswer{}, err
+	}
 	var answer WebhookGrantUseAnswer
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var useErr error
-		answer, useErr = s.useGrantedCallTx(ctx, tx, schema, call)
+		answer, useErr = s.useGrantedCallTx(ctx, tx, schema, call, off)
 		return useErr
 	})
 	if grantTableAbsent(err) {
@@ -104,7 +111,7 @@ func (s *WebhookGrantStore) UseGrantedCall(ctx context.Context, call WebhookGran
 }
 
 func (s *WebhookGrantStore) useGrantedCallTx(
-	ctx context.Context, tx pgx.Tx, schema string, call WebhookGrantCall,
+	ctx context.Context, tx pgx.Tx, schema string, call WebhookGrantCall, switchOff string,
 ) (WebhookGrantUseAnswer, error) {
 	refuse := func(reason string) (WebhookGrantUseAnswer, error) {
 		return WebhookGrantUseAnswer{Reason: reason}, nil
@@ -145,8 +152,8 @@ SELECT %s FROM %s.inbound_webhook_grants WHERE id = $1`, webhookGrantColumns, sc
 	case !now.Before(grant.ExpiresAt):
 		return refuse(WebhookGrantUseExpired)
 	}
-	if reason, err := s.switchesOff(ctx, call.ProjectID); err != nil || reason != "" {
-		return WebhookGrantUseAnswer{Reason: reason}, err
+	if switchOff != "" {
+		return refuse(switchOff)
 	}
 	return s.takeGrantedUse(ctx, tx, schema, call, chain, grant, now)
 }
