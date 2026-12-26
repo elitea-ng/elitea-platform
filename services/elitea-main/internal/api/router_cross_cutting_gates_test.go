@@ -7,7 +7,7 @@ package api
 // ROOT router, beside — not inside — the r.Group that applies NoStore,
 // Maintenance, the ADR-0025 minimum client version and Audit. The routes carry their
 // own Auth, so nothing looked wrong: they authenticated, they authorized, they
-// answered. They also answered GET /api/v2/projects/project/default/00000000-0000-0000-0000-000000000001 and the
+// answered. They also answered GET /api/v2/projects/project/default and the
 // notification list without `Cache-Control: no-store`, served a native client
 // below min_client_version instead of answering 426, and stayed open to every
 // caller during a maintenance window; the configuration writes among them

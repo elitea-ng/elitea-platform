@@ -177,7 +177,7 @@ test('a canvas can be carved out of the middle of an answer and out of a whole m
     const groups = await readStoredMessageGroups(page, projectId, conversationId);
     const answer = groups.at(-1);
     expect(answer, 'the completed turn stores the question and its answer').toBeDefined();
-    const groupUuid = answer?.uuid ?? '';
+    const groupUuid = answer?.id ?? '';
     expect(groupUuid, 'the per-message read addresses a group by uuid').not.toBe('');
 
     const before = await readMessageItems(page, projectId, groupUuid);

@@ -45,9 +45,7 @@ function signIn(token = 'pat-secret') {
 }
 
 const listProjects = (client: ReturnType<typeof createApiClient>) =>
-  client.GET('/projects/project/default/{public_project_id}', {
-    params: { path: { public_project_id: gid(1) } },
-  });
+  client.GET('/projects/project/default');
 
 beforeEach(() => {
   __resetSessionForTests();
@@ -65,7 +63,7 @@ describe('guarded fetch: headers and origin guard', () => {
 
     await expect(unwrap(listProjects(client))).resolves.toEqual([]);
 
-    expect(seen[0].url).toBe(`${ORIGIN}/api/v2/projects/project/default/${gid(1)}`);
+    expect(seen[0].url).toBe(`${ORIGIN}/api/v2/projects/project/default`);
     expect(seen[0].headers.get('Authorization')).toBe('Bearer pat-secret');
     expect(seen[0].headers.get(CLIENT_VERSION_HEADER)).toBe(getClientVersion());
     expect(seen[0].headers.get('Accept')).toBe('application/json');

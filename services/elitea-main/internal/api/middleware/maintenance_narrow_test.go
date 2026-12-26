@@ -218,15 +218,16 @@ func TestDuringAWindowANarrowHolderReachesNoRouteOutsideTheSurface(t *testing.T)
 			}
 		}
 	}
-	// A route that picks its gate from {mode} (the secrets routes) keeps a
-	// narrow holder in the administration mode only: the project vault of
-	// the same pattern is outside the surface.
-	vault := adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/secrets/secrets/{mode}/{projectID}"}
-	for mode, refused := range map[string]bool{"administration": false, "default": true} {
-		q := request{route: vault, params: map[string]string{"mode": mode}}
+	// The global vault keeps a narrow holder; the project vault beside it is
+	// outside the surface.
+	for pattern, refused := range map[string]bool{
+		"/api/v2/secrets/secrets/administration":      false,
+		"/api/v2/secrets/secrets/default/{projectID}": true,
+	} {
+		q := request{route: adminsurface.Route{Method: http.MethodGet, Pattern: pattern}}
 		if got := q.send(t, true, adminaccess.ConfigurationSecretsSecretView); got.Maintenance() != refused {
-			t.Errorf("GET %s in mode %s during a window, holder of only %s: maintenance answer %v, want %v",
-				vault.Pattern, mode, adminaccess.ConfigurationSecretsSecretView, got.Maintenance(), refused)
+			t.Errorf("GET %s during a window, holder of only %s: maintenance answer %v, want %v",
+				pattern, adminaccess.ConfigurationSecretsSecretView, got.Maintenance(), refused)
 		}
 	}
 	// The counts come from the router and the surface, not from a number

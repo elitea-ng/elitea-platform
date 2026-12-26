@@ -61,9 +61,12 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('restorePreparedTurn', () => {
+  /** The outbox row names the project and the conversation; the body does not. */
+  const TARGET = { projectId: gid(7), conversationUuid: UUID };
+
   it('returns the stored bytes untouched', () => {
     const bodyJson = `{ ${turn(Q1).bodyJson.slice(1)}`; // different spacing than JSON.stringify would produce
-    const restored = restorePreparedTurn(bodyJson);
+    const restored = restorePreparedTurn(bodyJson, TARGET);
     expect(restored.bodyJson).toBe(bodyJson);
     expect(restored.request.questionId).toBe(Q1);
   });
@@ -73,31 +76,30 @@ describe('restorePreparedTurn', () => {
     const legacy =
       `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":"${gid(3)}",` +
       `"conversation_uuid":"${UUID}","question_id":"${Q1}"}`;
-    const restored = restorePreparedTurn(legacy);
+    const restored = restorePreparedTurn(legacy, TARGET);
     expect(restored.bodyJson).toBe(legacy);
     expect(restored.request).toMatchObject({ projectId: gid(7), participantId: gid(3), userInput: 'hello', model: null });
   });
 
   it('restores a ChatSendRequest body without participant_id as a model turn (no participant)', () => {
     const body =
-      `{"payload":{"user_input":"hi"},"project_id":"${gid(7)}",` +
-      `"conversation_uuid":"${UUID}","question_id":"${Q1}",` +
+      `{"payload":{"user_input":"hi"},"question_id":"${Q1}",` +
       '"llm_settings":{"model_name":"gpt-5","stream":true}}';
-    const restored = restorePreparedTurn(body);
+    const restored = restorePreparedTurn(body, TARGET);
     expect(restored.bodyJson).toBe(body);
     expect(restored.request).toMatchObject({ participantId: null, model: { name: 'gpt-5', projectId: null } });
   });
 
-  it('refuses a stored body whose project is an old number: it is never sent', () => {
-    const old = `{"payload":{"user_input":"hello"},"project_id":7,"participant_id":3,"conversation_uuid":"${UUID}","question_id":"${Q1}"}`;
-    expect(() => restorePreparedTurn(old)).toThrow(TurnInputError);
-    expect(() => restorePreparedTurn(old.replace('"project_id":7', '"project_id":"7"'))).toThrow(TurnInputError);
+  it('refuses a stored body whose participant is an old number: it is never sent', () => {
+    const old = `{"payload":{"user_input":"hello"},"participant_id":3,"question_id":"${Q1}"}`;
+    expect(() => restorePreparedTurn(old, TARGET)).toThrow(TurnInputError);
+    expect(() => restorePreparedTurn(old.replace('"participant_id":3', '"participant_id":"3"'), TARGET)).toThrow(TurnInputError);
   });
 
   it('refuses a stored body that a fresh send would refuse (upper-case question_id)', () => {
     const upper = turn(Q1).bodyJson.replace(Q1, Q1.toUpperCase());
-    expect(() => restorePreparedTurn(upper)).toThrow(TurnInputError);
-    expect(() => restorePreparedTurn('{')).toThrow(TurnInputError);
+    expect(() => restorePreparedTurn(upper, TARGET)).toThrow(TurnInputError);
+    expect(() => restorePreparedTurn('{', TARGET)).toThrow(TurnInputError);
   });
 });
 

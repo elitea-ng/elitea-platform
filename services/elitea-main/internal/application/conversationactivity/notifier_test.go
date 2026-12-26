@@ -51,7 +51,7 @@ func TestNilNotifierPublishesNothing(t *testing.T) {
 	n.ConversationChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "c")
 	n.ExecutionChanged(context.Background(), "e")
 	n.MessageChanged(context.Background(), objectids.ProjectIDFromTestNumber(1), "m")
-	n.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.ConversationIDFromTestNumber(3), "c", "t")
+	n.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.ConversationIDFromTestNumber(3), "t")
 }
 
 func TestNotifierHintsUnreadOnlyWhenTheTurnStops(t *testing.T) {

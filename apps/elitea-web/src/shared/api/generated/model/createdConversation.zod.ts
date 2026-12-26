@@ -46,7 +46,6 @@ import { ConversationParticipant } from "./conversationParticipant.zod";
 export const CreatedConversation = zod
   .object({
     id: zod.uuid(),
-    uuid: zod.uuid().optional(),
     project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string().optional(),
@@ -62,7 +61,7 @@ export const CreatedConversation = zod
     participants: zod.array(ConversationParticipant).optional(),
   })
   .describe(
-    "A conversation as the create route answers it (201). `id` and `uuid` are the same GUID. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n",
+    "A conversation as the create route answers it (201). NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n",
   );
 
 export type CreatedConversation = zod.input<typeof CreatedConversation>;

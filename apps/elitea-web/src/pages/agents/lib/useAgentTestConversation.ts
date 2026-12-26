@@ -88,7 +88,6 @@ function toState(detail: ConversationWire, key: string, groups: MessageGroups): 
     activeParticipant: participants.find((row) => row.entity_name === 'application'),
     conversation: {
       id: detail.id,
-      uuid: detail.uuid ?? '',
       name: detail.name,
       participants,
       message_groups: groups,

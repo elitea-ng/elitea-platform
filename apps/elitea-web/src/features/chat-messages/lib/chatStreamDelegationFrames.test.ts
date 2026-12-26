@@ -127,8 +127,7 @@ describe('delegation notices on the live stream', () => {
     const reloaded = convertMessagesToChatHistory(
       [
         {
-          id: '4',
-          uuid: MESSAGE_ID,
+          id: MESSAGE_ID,
           role: 'assistant',
           content: '',
           created_at: '2026-11-10 10:00:05',
@@ -210,7 +209,7 @@ describe('delegation notices on the live stream', () => {
 
 describe('meta.delegation_notices_v1 after a reload', () => {
   const row = (meta: Record<string, unknown>): MessageGroupWire =>
-    ({ id: '4', uuid: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: false, meta }) as unknown as MessageGroupWire;
+    ({ id: MESSAGE_ID, role: 'assistant', content: 'ok', created_at: '2026-11-10 10:00:05', is_streaming: false, meta }) as unknown as MessageGroupWire;
 
   it('reads the stored notices with the viewer stamp', () => {
     const [answer] = convertMessagesToChatHistory([row({ delegation_notices_v1: [refused, { ...narrowed, can_review: false, editors: ['Ada'] }] })], []);

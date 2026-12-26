@@ -59,7 +59,7 @@ import type {
   AdminSecretListItem,
   AdminSecretUpdateRequest,
   AdminSecretValue,
-  ErrorResponse,
+  GlobalSecretErrorResponse,
   HideSecret200,
   N400Response,
   N401Response,
@@ -70,8 +70,6 @@ import type {
   SecretDetail,
   SecretListItem,
   SecretUpdateRequest,
-  SecretsModeErrorBody,
-  SecretsModeErrorResponse,
 } from "../model";
 
 import { eliteaFetch } from ".././mutator";
@@ -97,7 +95,7 @@ const withQueryKey = <T extends object, K>(
 };
 
 export type listSecretsResponse200 = {
-  data: SecretListItem[] | AdminSecretListItem[];
+  data: SecretListItem[];
   status: 200;
 };
 
@@ -112,12 +110,12 @@ export type listSecretsResponse403 = {
 };
 
 export type listSecretsResponse404 = {
-  data: SecretsModeErrorResponse;
+  data: N404Response;
   status: 404;
 };
 
 export type listSecretsResponse500 = {
-  data: SecretsModeErrorResponse;
+  data: N500Response;
   status: 500;
 };
 
@@ -136,40 +134,32 @@ export type listSecretsResponseError = (
 export type listSecretsResponse =
   listSecretsResponseSuccess | listSecretsResponseError;
 
-export const getListSecretsUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-) => {
-  return `/secrets/secrets/${mode}/${projectID}`;
+export const getListSecretsUrl = (projectID: string) => {
+  return `/secrets/secrets/default/${projectID}`;
 };
 
 /**
- * Values are never returned here. `default` returns `{{secret.<name>}}` placeholders; `administration` returns the literal mask "******" in each row's `secret`. A vault that does not exist yet returns `[]` with 200, not a 404 (handler.go's List, admin.go's AdminList).
- * @summary List secret names
+ * Values are never returned here: each row carries a `{{secret.<name>}}` placeholder. A vault that does not exist yet returns `[]` with 200, not a 404 (handler.go's List).
+ * @summary List the secret names of a project
  */
 export const listSecrets = async (
-  mode: "default" | "administration",
   projectID: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<listSecretsResponse> => {
-  return eliteaFetch<listSecretsResponse>(getListSecretsUrl(mode, projectID), {
+  return eliteaFetch<listSecretsResponse>(getListSecretsUrl(projectID), {
     ...options,
     method: "GET",
   });
 };
 
-export const getListSecretsQueryKey = (
-  mode: "default" | "administration",
-  projectID: string,
-) => {
-  return [`/secrets/secrets/${mode}/${projectID}`] as const;
+export const getListSecretsQueryKey = (projectID: string) => {
+  return [`/secrets/secrets/default/${projectID}`] as const;
 };
 
 export const getListSecretsQueryOptions = <
   TData = Awaited<ReturnType<typeof listSecrets>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   options?: {
     query?: Partial<
@@ -180,21 +170,16 @@ export const getListSecretsQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey =
-    queryOptions?.queryKey ?? getListSecretsQueryKey(mode, projectID);
+  const queryKey = queryOptions?.queryKey ?? getListSecretsQueryKey(projectID);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof listSecrets>>> = ({
     signal,
-  }) => listSecrets(mode, projectID, { signal, ...requestOptions });
+  }) => listSecrets(projectID, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
-    enabled:
-      mode !== null &&
-      mode !== undefined &&
-      projectID !== null &&
-      projectID !== undefined,
+    enabled: projectID !== null && projectID !== undefined,
     ...queryOptions,
   } as UseQueryOptions<
     Awaited<ReturnType<typeof listSecrets>>,
@@ -207,13 +192,12 @@ export type ListSecretsQueryResult = NonNullable<
   Awaited<ReturnType<typeof listSecrets>>
 >;
 export type ListSecretsQueryError =
-  N401Response | N403Response | SecretsModeErrorResponse;
+  N401Response | N403Response | N404Response | N500Response;
 
 export function useListSecrets<
   TData = Awaited<ReturnType<typeof listSecrets>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   options: {
     query: Partial<
@@ -235,9 +219,8 @@ export function useListSecrets<
 };
 export function useListSecrets<
   TData = Awaited<ReturnType<typeof listSecrets>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   options?: {
     query?: Partial<
@@ -259,9 +242,8 @@ export function useListSecrets<
 };
 export function useListSecrets<
   TData = Awaited<ReturnType<typeof listSecrets>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   options?: {
     query?: Partial<
@@ -274,14 +256,13 @@ export function useListSecrets<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary List secret names
+ * @summary List the secret names of a project
  */
 
 export function useListSecrets<
   TData = Awaited<ReturnType<typeof listSecrets>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   options?: {
     query?: Partial<
@@ -293,7 +274,7 @@ export function useListSecrets<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getListSecretsQueryOptions(mode, projectID, options);
+  const queryOptions = getListSecretsQueryOptions(projectID, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -333,11 +314,6 @@ export type createSecretResponse500 = {
   status: 500;
 };
 
-export type createSecretResponse501 = {
-  data: ErrorResponse;
-  status: 501;
-};
-
 export type createSecretResponseSuccess = createSecretResponse201 & {
   headers: Headers;
 };
@@ -347,7 +323,6 @@ export type createSecretResponseError = (
   | createSecretResponse403
   | createSecretResponse404
   | createSecretResponse500
-  | createSecretResponse501
 ) & {
   headers: Headers;
 };
@@ -355,11 +330,8 @@ export type createSecretResponseError = (
 export type createSecretResponse =
   createSecretResponseSuccess | createSecretResponseError;
 
-export const getCreateSecretUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-) => {
-  return `/secrets/secrets/${mode}/${projectID}`;
+export const getCreateSecretUrl = (projectID: string) => {
+  return `/secrets/secrets/default/${projectID}`;
 };
 
 /**
@@ -367,7 +339,6 @@ export const getCreateSecretUrl = (
  * @summary Create a project secret
  */
 export const createSecret = async (
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
@@ -393,28 +364,24 @@ export const createSecret = async (
     }
     return headers;
   };
-  return eliteaFetch<createSecretResponse>(
-    getCreateSecretUrl(mode, projectID),
-    {
-      ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(secretCreateRequest),
+  return eliteaFetch<createSecretResponse>(getCreateSecretUrl(projectID), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
     },
-  );
+    body: JSON.stringify(secretCreateRequest),
+  });
 };
 
 export const getCreateSecretQueryKey = (
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest?: SecretCreateRequest,
 ) => {
   return [
     "POST",
-    `/secrets/secrets/${mode}/${projectID}`,
+    `/secrets/secrets/default/${projectID}`,
     secretCreateRequest,
   ] as const;
 };
@@ -422,14 +389,8 @@ export const getCreateSecretQueryKey = (
 export const getCreateSecretQueryOptions = <
   TData = Awaited<ReturnType<typeof createSecret>>,
   TError =
-    | N400Response
-    | N401Response
-    | N403Response
-    | N404Response
-    | N500Response
-    | ErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
@@ -443,24 +404,17 @@ export const getCreateSecretQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getCreateSecretQueryKey(mode, projectID, secretCreateRequest);
+    getCreateSecretQueryKey(projectID, secretCreateRequest);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof createSecret>>> = ({
     signal,
   }) =>
-    createSecret(mode, projectID, secretCreateRequest, {
-      signal,
-      ...requestOptions,
-    });
+    createSecret(projectID, secretCreateRequest, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
-    enabled:
-      mode !== null &&
-      mode !== undefined &&
-      projectID !== null &&
-      projectID !== undefined,
+    enabled: projectID !== null && projectID !== undefined,
     ...queryOptions,
   } as UseQueryOptions<
     Awaited<ReturnType<typeof createSecret>>,
@@ -473,24 +427,13 @@ export type CreateSecretQueryResult = NonNullable<
   Awaited<ReturnType<typeof createSecret>>
 >;
 export type CreateSecretQueryError =
-  | N400Response
-  | N401Response
-  | N403Response
-  | N404Response
-  | N500Response
-  | ErrorResponse;
+  N400Response | N401Response | N403Response | N404Response | N500Response;
 
 export function useCreateSecret<
   TData = Awaited<ReturnType<typeof createSecret>>,
   TError =
-    | N400Response
-    | N401Response
-    | N403Response
-    | N404Response
-    | N500Response
-    | ErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options: {
@@ -514,14 +457,8 @@ export function useCreateSecret<
 export function useCreateSecret<
   TData = Awaited<ReturnType<typeof createSecret>>,
   TError =
-    | N400Response
-    | N401Response
-    | N403Response
-    | N404Response
-    | N500Response
-    | ErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
@@ -545,14 +482,8 @@ export function useCreateSecret<
 export function useCreateSecret<
   TData = Awaited<ReturnType<typeof createSecret>>,
   TError =
-    | N400Response
-    | N401Response
-    | N403Response
-    | N404Response
-    | N500Response
-    | ErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
@@ -572,14 +503,8 @@ export function useCreateSecret<
 export function useCreateSecret<
   TData = Awaited<ReturnType<typeof createSecret>>,
   TError =
-    | N400Response
-    | N401Response
-    | N403Response
-    | N404Response
-    | N500Response
-    | ErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   secretCreateRequest: SecretCreateRequest,
   options?: {
@@ -593,7 +518,6 @@ export function useCreateSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getCreateSecretQueryOptions(
-    mode,
     projectID,
     secretCreateRequest,
     options,
@@ -607,8 +531,199 @@ export function useCreateSecret<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type listGlobalSecretsResponse200 = {
+  data: AdminSecretListItem[];
+  status: 200;
+};
+
+export type listGlobalSecretsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listGlobalSecretsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listGlobalSecretsResponse500 = {
+  data: GlobalSecretErrorResponse;
+  status: 500;
+};
+
+export type listGlobalSecretsResponseSuccess = listGlobalSecretsResponse200 & {
+  headers: Headers;
+};
+export type listGlobalSecretsResponseError = (
+  | listGlobalSecretsResponse401
+  | listGlobalSecretsResponse403
+  | listGlobalSecretsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listGlobalSecretsResponse =
+  listGlobalSecretsResponseSuccess | listGlobalSecretsResponseError;
+
+export const getListGlobalSecretsUrl = () => {
+  return `/secrets/secrets/administration`;
+};
+
+/**
+ * Each row's `secret` is the literal mask "******" (admin.go's AdminList). A vault that does not exist yet returns `[]` with 200.
+ * @summary List the secret names of the global vault
+ */
+export const listGlobalSecrets = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listGlobalSecretsResponse> => {
+  return eliteaFetch<listGlobalSecretsResponse>(getListGlobalSecretsUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListGlobalSecretsQueryKey = () => {
+  return [`/secrets/secrets/administration`] as const;
+};
+
+export const getListGlobalSecretsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listGlobalSecrets>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listGlobalSecrets>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListGlobalSecretsQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listGlobalSecrets>>
+  > = ({ signal }) => listGlobalSecrets({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listGlobalSecrets>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListGlobalSecretsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listGlobalSecrets>>
+>;
+export type ListGlobalSecretsQueryError =
+  N401Response | N403Response | GlobalSecretErrorResponse;
+
+export function useListGlobalSecrets<
+  TData = Awaited<ReturnType<typeof listGlobalSecrets>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGlobalSecrets>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGlobalSecrets>>,
+          TError,
+          Awaited<ReturnType<typeof listGlobalSecrets>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGlobalSecrets<
+  TData = Awaited<ReturnType<typeof listGlobalSecrets>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGlobalSecrets>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGlobalSecrets>>,
+          TError,
+          Awaited<ReturnType<typeof listGlobalSecrets>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGlobalSecrets<
+  TData = Awaited<ReturnType<typeof listGlobalSecrets>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGlobalSecrets>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the secret names of the global vault
+ */
+
+export function useListGlobalSecrets<
+  TData = Awaited<ReturnType<typeof listGlobalSecrets>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGlobalSecrets>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListGlobalSecretsQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type showSecretResponse200 = {
-  data: SecretDetail | AdminSecretValue;
+  data: SecretDetail;
   status: 200;
 };
 
@@ -623,12 +738,12 @@ export type showSecretResponse403 = {
 };
 
 export type showSecretResponse404 = {
-  data: SecretsModeErrorResponse;
+  data: N404Response;
   status: 404;
 };
 
 export type showSecretResponse500 = {
-  data: SecretsModeErrorResponse;
+  data: N500Response;
   status: 500;
 };
 
@@ -647,46 +762,32 @@ export type showSecretResponseError = (
 export type showSecretResponse =
   showSecretResponseSuccess | showSecretResponseError;
 
-export const getShowSecretUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return `/secrets/secret/${mode}/${projectID}/${name}`;
+export const getShowSecretUrl = (projectID: string, name: string) => {
+  return `/secrets/secret/default/${projectID}/${name}`;
 };
 
 /**
- * `default` returns the full SecretDetail. `administration` returns only `{"secret": "<value>"}`, and answers 200 with `{"secret": null}` for an unknown name (admin.go's AdminGet).
- * @summary Read one secret, including its plaintext value
+ * @summary Read one project secret, including its plaintext value
  */
 export const showSecret = async (
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<showSecretResponse> => {
-  return eliteaFetch<showSecretResponse>(
-    getShowSecretUrl(mode, projectID, name),
-    {
-      ...options,
-      method: "GET",
-    },
-  );
+  return eliteaFetch<showSecretResponse>(getShowSecretUrl(projectID, name), {
+    ...options,
+    method: "GET",
+  });
 };
 
-export const getShowSecretQueryKey = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return [`/secrets/secret/${mode}/${projectID}/${name}`] as const;
+export const getShowSecretQueryKey = (projectID: string, name: string) => {
+  return [`/secrets/secret/default/${projectID}/${name}`] as const;
 };
 
 export const getShowSecretQueryOptions = <
   TData = Awaited<ReturnType<typeof showSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -699,18 +800,16 @@ export const getShowSecretQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getShowSecretQueryKey(mode, projectID, name);
+    queryOptions?.queryKey ?? getShowSecretQueryKey(projectID, name);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof showSecret>>> = ({
     signal,
-  }) => showSecret(mode, projectID, name, { signal, ...requestOptions });
+  }) => showSecret(projectID, name, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
     enabled:
-      mode !== null &&
-      mode !== undefined &&
       projectID !== null &&
       projectID !== undefined &&
       name !== null &&
@@ -727,13 +826,12 @@ export type ShowSecretQueryResult = NonNullable<
   Awaited<ReturnType<typeof showSecret>>
 >;
 export type ShowSecretQueryError =
-  N401Response | N403Response | SecretsModeErrorResponse;
+  N401Response | N403Response | N404Response | N500Response;
 
 export function useShowSecret<
   TData = Awaited<ReturnType<typeof showSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options: {
@@ -756,9 +854,8 @@ export function useShowSecret<
 };
 export function useShowSecret<
   TData = Awaited<ReturnType<typeof showSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -781,9 +878,8 @@ export function useShowSecret<
 };
 export function useShowSecret<
   TData = Awaited<ReturnType<typeof showSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -797,14 +893,13 @@ export function useShowSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Read one secret, including its plaintext value
+ * @summary Read one project secret, including its plaintext value
  */
 
 export function useShowSecret<
   TData = Awaited<ReturnType<typeof showSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -817,347 +912,7 @@ export function useShowSecret<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getShowSecretQueryOptions(
-    mode,
-    projectID,
-    name,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type createSecretInModeResponse200 = {
-  data: AdminMessageResponse;
-  status: 200;
-};
-
-export type createSecretInModeResponse400 = {
-  data: AdminMessageResponse;
-  status: 400;
-};
-
-export type createSecretInModeResponse401 = {
-  data: N401Response;
-  status: 401;
-};
-
-export type createSecretInModeResponse403 = {
-  data: N403Response;
-  status: 403;
-};
-
-export type createSecretInModeResponse404 = {
-  data: SecretsModeErrorResponse;
-  status: 404;
-};
-
-export type createSecretInModeResponse405 = {
-  data: ErrorResponse;
-  status: 405;
-};
-
-export type createSecretInModeResponse500 = {
-  data: AdminMessageResponse;
-  status: 500;
-};
-
-export type createSecretInModeResponseSuccess =
-  createSecretInModeResponse200 & {
-    headers: Headers;
-  };
-export type createSecretInModeResponseError = (
-  | createSecretInModeResponse400
-  | createSecretInModeResponse401
-  | createSecretInModeResponse403
-  | createSecretInModeResponse404
-  | createSecretInModeResponse405
-  | createSecretInModeResponse500
-) & {
-  headers: Headers;
-};
-
-export type createSecretInModeResponse =
-  createSecretInModeResponseSuccess | createSecretInModeResponseError;
-
-export const getCreateSecretInModeUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return `/secrets/secret/${mode}/${projectID}/${name}`;
-};
-
-/**
- * NOTE(issue 151): internal/api/v2/secrets/handler.go registers this POST with an administration branch only (admin.go's AdminCreate). `default` answers 405, because the legacy runtime's project API defines only get/put/delete on this path. The name comes from the path and must match `^[A-Za-z0-9_]+$`. A duplicate name is a 400, never an overwrite.
- * @summary Create one secret — administration mode only
- */
-export const createSecretInMode = async (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<createSecretInModeResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-  return eliteaFetch<createSecretInModeResponse>(
-    getCreateSecretInModeUrl(mode, projectID, name),
-    {
-      ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(adminSecretCreateRequest),
-    },
-  );
-};
-
-export const getCreateSecretInModeQueryKey = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest?: AdminSecretCreateRequest,
-) => {
-  return [
-    "POST",
-    `/secrets/secret/${mode}/${projectID}/${name}`,
-    adminSecretCreateRequest,
-  ] as const;
-};
-
-export const getCreateSecretInModeQueryOptions = <
-  TData = Awaited<ReturnType<typeof createSecretInMode>>,
-  TError =
-    | AdminMessageResponse
-    | N401Response
-    | N403Response
-    | SecretsModeErrorResponse
-    | ErrorResponse,
->(
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof createSecretInMode>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getCreateSecretInModeQueryKey(
-      mode,
-      projectID,
-      name,
-      adminSecretCreateRequest,
-    );
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof createSecretInMode>>
-  > = ({ signal }) =>
-    createSecretInMode(mode, projectID, name, adminSecretCreateRequest, {
-      signal,
-      ...requestOptions,
-    });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      mode !== null &&
-      mode !== undefined &&
-      projectID !== null &&
-      projectID !== undefined &&
-      name !== null &&
-      name !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof createSecretInMode>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type CreateSecretInModeQueryResult = NonNullable<
-  Awaited<ReturnType<typeof createSecretInMode>>
->;
-export type CreateSecretInModeQueryError =
-  | AdminMessageResponse
-  | N401Response
-  | N403Response
-  | SecretsModeErrorResponse
-  | ErrorResponse;
-
-export function useCreateSecretInMode<
-  TData = Awaited<ReturnType<typeof createSecretInMode>>,
-  TError =
-    | AdminMessageResponse
-    | N401Response
-    | N403Response
-    | SecretsModeErrorResponse
-    | ErrorResponse,
->(
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof createSecretInMode>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof createSecretInMode>>,
-          TError,
-          Awaited<ReturnType<typeof createSecretInMode>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useCreateSecretInMode<
-  TData = Awaited<ReturnType<typeof createSecretInMode>>,
-  TError =
-    | AdminMessageResponse
-    | N401Response
-    | N403Response
-    | SecretsModeErrorResponse
-    | ErrorResponse,
->(
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof createSecretInMode>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof createSecretInMode>>,
-          TError,
-          Awaited<ReturnType<typeof createSecretInMode>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useCreateSecretInMode<
-  TData = Awaited<ReturnType<typeof createSecretInMode>>,
-  TError =
-    | AdminMessageResponse
-    | N401Response
-    | N403Response
-    | SecretsModeErrorResponse
-    | ErrorResponse,
->(
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof createSecretInMode>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Create one secret — administration mode only
- */
-
-export function useCreateSecretInMode<
-  TData = Awaited<ReturnType<typeof createSecretInMode>>,
-  TError =
-    | AdminMessageResponse
-    | N401Response
-    | N403Response
-    | SecretsModeErrorResponse
-    | ErrorResponse,
->(
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-  adminSecretCreateRequest: AdminSecretCreateRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof createSecretInMode>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getCreateSecretInModeQueryOptions(
-    mode,
-    projectID,
-    name,
-    adminSecretCreateRequest,
-    options,
-  );
+  const queryOptions = getShowSecretQueryOptions(projectID, name, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -1168,12 +923,12 @@ export function useCreateSecretInMode<
 }
 
 export type updateSecretResponse200 = {
-  data: SecretListItem | AdminMessageResponse;
+  data: SecretListItem;
   status: 200;
 };
 
 export type updateSecretResponse400 = {
-  data: SecretsModeErrorResponse;
+  data: N400Response;
   status: 400;
 };
 
@@ -1188,12 +943,12 @@ export type updateSecretResponse403 = {
 };
 
 export type updateSecretResponse404 = {
-  data: SecretsModeErrorResponse;
+  data: N404Response;
   status: 404;
 };
 
 export type updateSecretResponse500 = {
-  data: SecretsModeErrorResponse;
+  data: N500Response;
   status: 500;
 };
 
@@ -1213,25 +968,18 @@ export type updateSecretResponseError = (
 export type updateSecretResponse =
   updateSecretResponseSuccess | updateSecretResponseError;
 
-export const getUpdateSecretUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return `/secrets/secret/${mode}/${projectID}/${name}`;
+export const getUpdateSecretUrl = (projectID: string, name: string) => {
+  return `/secrets/secret/default/${projectID}/${name}`;
 };
 
 /**
  * BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's Update). A rename to a name that the project vault already holds, in `secrets` or in `hidden_secrets`, is refused with 400: the vault is one encrypted blob with no history, so an overwrite there is unrecoverable.
- * The two modes take DIFFERENT bodies. `default` takes the flat SecretUpdateRequest. `administration` takes the nested AdminSecretUpdateRequest, where `old_name` selects the entry to replace (admin.go's AdminUpdate). `administration` also answers 404 for a missing secret, where `default` answers 400.
- * @summary Rename and/or re-value a secret
+ * @summary Rename and/or re-value a project secret
  */
 export const updateSecret = async (
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateSecretResponse> => {
   const getHeaders = (
@@ -1256,7 +1004,7 @@ export const updateSecret = async (
     return headers;
   };
   return eliteaFetch<updateSecretResponse>(
-    getUpdateSecretUrl(mode, projectID, name),
+    getUpdateSecretUrl(projectID, name),
     {
       ...options,
       method: "PUT",
@@ -1264,34 +1012,31 @@ export const updateSecret = async (
         "Content-Type": "application/json",
         ...getHeaders(options?.headers),
       },
-      body: JSON.stringify(secretUpdateRequestAdminSecretUpdateRequest),
+      body: JSON.stringify(secretUpdateRequest),
     },
   );
 };
 
 export const getUpdateSecretQueryKey = (
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest?:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest?: SecretUpdateRequest,
 ) => {
   return [
     "PUT",
-    `/secrets/secret/${mode}/${projectID}/${name}`,
-    secretUpdateRequestAdminSecretUpdateRequest,
+    `/secrets/secret/default/${projectID}/${name}`,
+    secretUpdateRequest,
   ] as const;
 };
 
 export const getUpdateSecretQueryOptions = <
   TData = Awaited<ReturnType<typeof updateSecret>>,
-  TError = SecretsModeErrorResponse | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof updateSecret>>, TError, TData>
@@ -1303,30 +1048,20 @@ export const getUpdateSecretQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getUpdateSecretQueryKey(
-      mode,
-      projectID,
-      name,
-      secretUpdateRequestAdminSecretUpdateRequest,
-    );
+    getUpdateSecretQueryKey(projectID, name, secretUpdateRequest);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof updateSecret>>> = ({
     signal,
   }) =>
-    updateSecret(
-      mode,
-      projectID,
-      name,
-      secretUpdateRequestAdminSecretUpdateRequest,
-      { signal, ...requestOptions },
-    );
+    updateSecret(projectID, name, secretUpdateRequest, {
+      signal,
+      ...requestOptions,
+    });
 
   return {
     queryKey,
     queryFn,
     enabled:
-      mode !== null &&
-      mode !== undefined &&
       projectID !== null &&
       projectID !== undefined &&
       name !== null &&
@@ -1343,17 +1078,16 @@ export type UpdateSecretQueryResult = NonNullable<
   Awaited<ReturnType<typeof updateSecret>>
 >;
 export type UpdateSecretQueryError =
-  SecretsModeErrorResponse | N401Response | N403Response;
+  N400Response | N401Response | N403Response | N404Response | N500Response;
 
 export function useUpdateSecret<
   TData = Awaited<ReturnType<typeof updateSecret>>,
-  TError = SecretsModeErrorResponse | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof updateSecret>>, TError, TData>
@@ -1374,13 +1108,12 @@ export function useUpdateSecret<
 };
 export function useUpdateSecret<
   TData = Awaited<ReturnType<typeof updateSecret>>,
-  TError = SecretsModeErrorResponse | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof updateSecret>>, TError, TData>
@@ -1401,13 +1134,12 @@ export function useUpdateSecret<
 };
 export function useUpdateSecret<
   TData = Awaited<ReturnType<typeof updateSecret>>,
-  TError = SecretsModeErrorResponse | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof updateSecret>>, TError, TData>
@@ -1419,18 +1151,17 @@ export function useUpdateSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Rename and/or re-value a secret
+ * @summary Rename and/or re-value a project secret
  */
 
 export function useUpdateSecret<
   TData = Awaited<ReturnType<typeof updateSecret>>,
-  TError = SecretsModeErrorResponse | N401Response | N403Response,
+  TError =
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
-  secretUpdateRequestAdminSecretUpdateRequest:
-    SecretUpdateRequest | AdminSecretUpdateRequest,
+  secretUpdateRequest: SecretUpdateRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof updateSecret>>, TError, TData>
@@ -1442,10 +1173,9 @@ export function useUpdateSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getUpdateSecretQueryOptions(
-    mode,
     projectID,
     name,
-    secretUpdateRequestAdminSecretUpdateRequest,
+    secretUpdateRequest,
     options,
   );
 
@@ -1473,12 +1203,12 @@ export type deleteSecretResponse403 = {
 };
 
 export type deleteSecretResponse404 = {
-  data: SecretsModeErrorResponse;
+  data: N404Response;
   status: 404;
 };
 
 export type deleteSecretResponse500 = {
-  data: SecretsModeErrorResponse;
+  data: N500Response;
   status: 500;
 };
 
@@ -1497,26 +1227,21 @@ export type deleteSecretResponseError = (
 export type deleteSecretResponse =
   deleteSecretResponseSuccess | deleteSecretResponseError;
 
-export const getDeleteSecretUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return `/secrets/secret/${mode}/${projectID}/${name}`;
+export const getDeleteSecretUrl = (projectID: string, name: string) => {
+  return `/secrets/secret/default/${projectID}/${name}`;
 };
 
 /**
- * Idempotent in BOTH modes: deleting a name that does not exist — or a vault that does not exist at all — is still a 204 (handler.go's Delete, admin.go's AdminDelete). `default` removes the name from both `secrets` and `hidden_secrets`.
- * @summary Delete a secret
+ * Idempotent: deleting a name that does not exist — or a vault that does not exist at all — is still a 204 (handler.go's Delete). It removes the name from both `secrets` and `hidden_secrets`.
+ * @summary Delete a project secret
  */
 export const deleteSecret = async (
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSecretResponse> => {
   return eliteaFetch<deleteSecretResponse>(
-    getDeleteSecretUrl(mode, projectID, name),
+    getDeleteSecretUrl(projectID, name),
     {
       ...options,
       method: "DELETE",
@@ -1524,19 +1249,14 @@ export const deleteSecret = async (
   );
 };
 
-export const getDeleteSecretQueryKey = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return ["DELETE", `/secrets/secret/${mode}/${projectID}/${name}`] as const;
+export const getDeleteSecretQueryKey = (projectID: string, name: string) => {
+  return ["DELETE", `/secrets/secret/default/${projectID}/${name}`] as const;
 };
 
 export const getDeleteSecretQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1549,18 +1269,16 @@ export const getDeleteSecretQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getDeleteSecretQueryKey(mode, projectID, name);
+    queryOptions?.queryKey ?? getDeleteSecretQueryKey(projectID, name);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof deleteSecret>>> = ({
     signal,
-  }) => deleteSecret(mode, projectID, name, { signal, ...requestOptions });
+  }) => deleteSecret(projectID, name, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
     enabled:
-      mode !== null &&
-      mode !== undefined &&
       projectID !== null &&
       projectID !== undefined &&
       name !== null &&
@@ -1577,13 +1295,12 @@ export type DeleteSecretQueryResult = NonNullable<
   Awaited<ReturnType<typeof deleteSecret>>
 >;
 export type DeleteSecretQueryError =
-  N401Response | N403Response | SecretsModeErrorResponse;
+  N401Response | N403Response | N404Response | N500Response;
 
 export function useDeleteSecret<
   TData = Awaited<ReturnType<typeof deleteSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options: {
@@ -1606,9 +1323,8 @@ export function useDeleteSecret<
 };
 export function useDeleteSecret<
   TData = Awaited<ReturnType<typeof deleteSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1631,9 +1347,8 @@ export function useDeleteSecret<
 };
 export function useDeleteSecret<
   TData = Awaited<ReturnType<typeof deleteSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1647,14 +1362,13 @@ export function useDeleteSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Delete a secret
+ * @summary Delete a project secret
  */
 
 export function useDeleteSecret<
   TData = Awaited<ReturnType<typeof deleteSecret>>,
-  TError = N401Response | N403Response | SecretsModeErrorResponse,
+  TError = N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1667,12 +1381,952 @@ export function useDeleteSecret<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getDeleteSecretQueryOptions(
-    mode,
-    projectID,
+  const queryOptions = getDeleteSecretQueryOptions(projectID, name, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type showGlobalSecretResponse200 = {
+  data: AdminSecretValue;
+  status: 200;
+};
+
+export type showGlobalSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type showGlobalSecretResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type showGlobalSecretResponse500 = {
+  data: GlobalSecretErrorResponse;
+  status: 500;
+};
+
+export type showGlobalSecretResponseSuccess = showGlobalSecretResponse200 & {
+  headers: Headers;
+};
+export type showGlobalSecretResponseError = (
+  | showGlobalSecretResponse401
+  | showGlobalSecretResponse403
+  | showGlobalSecretResponse500
+) & {
+  headers: Headers;
+};
+
+export type showGlobalSecretResponse =
+  showGlobalSecretResponseSuccess | showGlobalSecretResponseError;
+
+export const getShowGlobalSecretUrl = (name: string) => {
+  return `/secrets/secret/administration/${name}`;
+};
+
+/**
+ * An unknown name answers 200 with `{"secret": null}` (admin.go's AdminGet).
+ * @summary Read one global secret, including its plaintext value
+ */
+export const showGlobalSecret = async (
+  name: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<showGlobalSecretResponse> => {
+  return eliteaFetch<showGlobalSecretResponse>(getShowGlobalSecretUrl(name), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getShowGlobalSecretQueryKey = (name: string) => {
+  return [`/secrets/secret/administration/${name}`] as const;
+};
+
+export const getShowGlobalSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof showGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof showGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getShowGlobalSecretQueryKey(name);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof showGlobalSecret>>
+  > = ({ signal }) => showGlobalSecret(name, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: name !== null && name !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof showGlobalSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ShowGlobalSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof showGlobalSecret>>
+>;
+export type ShowGlobalSecretQueryError =
+  N401Response | N403Response | GlobalSecretErrorResponse;
+
+export function useShowGlobalSecret<
+  TData = Awaited<ReturnType<typeof showGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof showGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof showGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof showGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useShowGlobalSecret<
+  TData = Awaited<ReturnType<typeof showGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof showGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof showGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof showGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useShowGlobalSecret<
+  TData = Awaited<ReturnType<typeof showGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof showGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read one global secret, including its plaintext value
+ */
+
+export function useShowGlobalSecret<
+  TData = Awaited<ReturnType<typeof showGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof showGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getShowGlobalSecretQueryOptions(name, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createGlobalSecretResponse200 = {
+  data: AdminMessageResponse;
+  status: 200;
+};
+
+export type createGlobalSecretResponse400 = {
+  data: GlobalSecretErrorResponse;
+  status: 400;
+};
+
+export type createGlobalSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createGlobalSecretResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type createGlobalSecretResponse500 = {
+  data: GlobalSecretErrorResponse;
+  status: 500;
+};
+
+export type createGlobalSecretResponseSuccess =
+  createGlobalSecretResponse200 & {
+    headers: Headers;
+  };
+export type createGlobalSecretResponseError = (
+  | createGlobalSecretResponse400
+  | createGlobalSecretResponse401
+  | createGlobalSecretResponse403
+  | createGlobalSecretResponse500
+) & {
+  headers: Headers;
+};
+
+export type createGlobalSecretResponse =
+  createGlobalSecretResponseSuccess | createGlobalSecretResponseError;
+
+export const getCreateGlobalSecretUrl = (name: string) => {
+  return `/secrets/secret/administration/${name}`;
+};
+
+/**
+ * NOTE(W2): admin.go's AdminCreate. The name comes from the path and must match `^[A-Za-z0-9_]+$`. A duplicate name is a 400, never an overwrite.
+ * @summary Create one global secret
+ */
+export const createGlobalSecret = async (
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createGlobalSecretResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createGlobalSecretResponse>(
+    getCreateGlobalSecretUrl(name),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(adminSecretCreateRequest),
+    },
+  );
+};
+
+export const getCreateGlobalSecretQueryKey = (
+  name: string,
+  adminSecretCreateRequest?: AdminSecretCreateRequest,
+) => {
+  return [
+    "POST",
+    `/secrets/secret/administration/${name}`,
+    adminSecretCreateRequest,
+  ] as const;
+};
+
+export const getCreateGlobalSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof createGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateGlobalSecretQueryKey(name, adminSecretCreateRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createGlobalSecret>>
+  > = ({ signal }) =>
+    createGlobalSecret(name, adminSecretCreateRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: name !== null && name !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof createGlobalSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateGlobalSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createGlobalSecret>>
+>;
+export type CreateGlobalSecretQueryError =
+  GlobalSecretErrorResponse | N401Response | N403Response;
+
+export function useCreateGlobalSecret<
+  TData = Awaited<ReturnType<typeof createGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof createGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateGlobalSecret<
+  TData = Awaited<ReturnType<typeof createGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof createGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateGlobalSecret<
+  TData = Awaited<ReturnType<typeof createGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Create one global secret
+ */
+
+export function useCreateGlobalSecret<
+  TData = Awaited<ReturnType<typeof createGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretCreateRequest: AdminSecretCreateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateGlobalSecretQueryOptions(
     name,
+    adminSecretCreateRequest,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateGlobalSecretResponse200 = {
+  data: AdminMessageResponse;
+  status: 200;
+};
+
+export type updateGlobalSecretResponse400 = {
+  data: GlobalSecretErrorResponse;
+  status: 400;
+};
+
+export type updateGlobalSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateGlobalSecretResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type updateGlobalSecretResponse404 = {
+  data: GlobalSecretErrorResponse;
+  status: 404;
+};
+
+export type updateGlobalSecretResponse500 = {
+  data: GlobalSecretErrorResponse;
+  status: 500;
+};
+
+export type updateGlobalSecretResponseSuccess =
+  updateGlobalSecretResponse200 & {
+    headers: Headers;
+  };
+export type updateGlobalSecretResponseError = (
+  | updateGlobalSecretResponse400
+  | updateGlobalSecretResponse401
+  | updateGlobalSecretResponse403
+  | updateGlobalSecretResponse404
+  | updateGlobalSecretResponse500
+) & {
+  headers: Headers;
+};
+
+export type updateGlobalSecretResponse =
+  updateGlobalSecretResponseSuccess | updateGlobalSecretResponseError;
+
+export const getUpdateGlobalSecretUrl = (name: string) => {
+  return `/secrets/secret/administration/${name}`;
+};
+
+/**
+ * `old_name` selects the entry to replace (admin.go's AdminUpdate). A missing secret answers 404.
+ * @summary Rename and/or re-value a global secret
+ */
+export const updateGlobalSecret = async (
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateGlobalSecretResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateGlobalSecretResponse>(
+    getUpdateGlobalSecretUrl(name),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(adminSecretUpdateRequest),
+    },
+  );
+};
+
+export const getUpdateGlobalSecretQueryKey = (
+  name: string,
+  adminSecretUpdateRequest?: AdminSecretUpdateRequest,
+) => {
+  return [
+    "PUT",
+    `/secrets/secret/administration/${name}`,
+    adminSecretUpdateRequest,
+  ] as const;
+};
+
+export const getUpdateGlobalSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateGlobalSecretQueryKey(name, adminSecretUpdateRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateGlobalSecret>>
+  > = ({ signal }) =>
+    updateGlobalSecret(name, adminSecretUpdateRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: name !== null && name !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateGlobalSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateGlobalSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateGlobalSecret>>
+>;
+export type UpdateGlobalSecretQueryError =
+  GlobalSecretErrorResponse | N401Response | N403Response;
+
+export function useUpdateGlobalSecret<
+  TData = Awaited<ReturnType<typeof updateGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof updateGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateGlobalSecret<
+  TData = Awaited<ReturnType<typeof updateGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof updateGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateGlobalSecret<
+  TData = Awaited<ReturnType<typeof updateGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Rename and/or re-value a global secret
+ */
+
+export function useUpdateGlobalSecret<
+  TData = Awaited<ReturnType<typeof updateGlobalSecret>>,
+  TError = GlobalSecretErrorResponse | N401Response | N403Response,
+>(
+  name: string,
+  adminSecretUpdateRequest: AdminSecretUpdateRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateGlobalSecretQueryOptions(
+    name,
+    adminSecretUpdateRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteGlobalSecretResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteGlobalSecretResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteGlobalSecretResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteGlobalSecretResponse500 = {
+  data: GlobalSecretErrorResponse;
+  status: 500;
+};
+
+export type deleteGlobalSecretResponseSuccess =
+  deleteGlobalSecretResponse204 & {
+    headers: Headers;
+  };
+export type deleteGlobalSecretResponseError = (
+  | deleteGlobalSecretResponse401
+  | deleteGlobalSecretResponse403
+  | deleteGlobalSecretResponse500
+) & {
+  headers: Headers;
+};
+
+export type deleteGlobalSecretResponse =
+  deleteGlobalSecretResponseSuccess | deleteGlobalSecretResponseError;
+
+export const getDeleteGlobalSecretUrl = (name: string) => {
+  return `/secrets/secret/administration/${name}`;
+};
+
+/**
+ * Idempotent: deleting a name that does not exist is still a 204 (admin.go's AdminDelete).
+ * @summary Delete a global secret
+ */
+export const deleteGlobalSecret = async (
+  name: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteGlobalSecretResponse> => {
+  return eliteaFetch<deleteGlobalSecretResponse>(
+    getDeleteGlobalSecretUrl(name),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteGlobalSecretQueryKey = (name: string) => {
+  return ["DELETE", `/secrets/secret/administration/${name}`] as const;
+};
+
+export const getDeleteGlobalSecretQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDeleteGlobalSecretQueryKey(name);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteGlobalSecret>>
+  > = ({ signal }) => deleteGlobalSecret(name, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: name !== null && name !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteGlobalSecret>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteGlobalSecretQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteGlobalSecret>>
+>;
+export type DeleteGlobalSecretQueryError =
+  N401Response | N403Response | GlobalSecretErrorResponse;
+
+export function useDeleteGlobalSecret<
+  TData = Awaited<ReturnType<typeof deleteGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof deleteGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteGlobalSecret<
+  TData = Awaited<ReturnType<typeof deleteGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteGlobalSecret>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteGlobalSecret>>,
+          TError,
+          Awaited<ReturnType<typeof deleteGlobalSecret>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteGlobalSecret<
+  TData = Awaited<ReturnType<typeof deleteGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete a global secret
+ */
+
+export function useDeleteGlobalSecret<
+  TData = Awaited<ReturnType<typeof deleteGlobalSecret>>,
+  TError = N401Response | N403Response | GlobalSecretErrorResponse,
+>(
+  name: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteGlobalSecret>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteGlobalSecretQueryOptions(name, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -1693,7 +2347,7 @@ export type hideSecretResponse400 = {
 };
 
 export type hideSecretResponse401 = {
-  data: SecretsModeErrorBody;
+  data: N401Response;
   status: 401;
 };
 
@@ -1703,12 +2357,12 @@ export type hideSecretResponse403 = {
 };
 
 export type hideSecretResponse404 = {
-  data: SecretsModeErrorResponse;
+  data: N404Response;
   status: 404;
 };
 
 export type hideSecretResponse500 = {
-  data: SecretsModeErrorResponse;
+  data: N500Response;
   status: 500;
 };
 
@@ -1728,51 +2382,34 @@ export type hideSecretResponseError = (
 export type hideSecretResponse =
   hideSecretResponseSuccess | hideSecretResponseError;
 
-export const getHideSecretUrl = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return `/secrets/hide/${mode}/${projectID}/${name}`;
+export const getHideSecretUrl = (projectID: string, name: string) => {
+  return `/secrets/hide/default/${projectID}/${name}`;
 };
 
 /**
- * `default` mode only. A hidden secret disappears from the list endpoint but is still readable by name through the single-secret GET, which reports `is_hidden: true`. BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's Hide) — matching the legacy runtime's hide.py.
- * `administration` mode ALWAYS answers 401. The global vault has no hidden section, so the legacy runtime refuses the call with that sentence and admin.go's AdminHide reproduces it. The admin page renders no hide control at all.
- * @summary Move a secret into hidden_secrets
+ * A hidden secret disappears from the list endpoint but is still readable by name through the single-secret GET, which reports `is_hidden: true`. BUG-FOR-BUG: a missing secret is a 400, not a 404 (handler.go's Hide). The global vault has no hidden section.
+ * @summary Move a project secret into hidden_secrets
  */
 export const hideSecret = async (
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<hideSecretResponse> => {
-  return eliteaFetch<hideSecretResponse>(
-    getHideSecretUrl(mode, projectID, name),
-    {
-      ...options,
-      method: "POST",
-    },
-  );
+  return eliteaFetch<hideSecretResponse>(getHideSecretUrl(projectID, name), {
+    ...options,
+    method: "POST",
+  });
 };
 
-export const getHideSecretQueryKey = (
-  mode: "default" | "administration",
-  projectID: string,
-  name: string,
-) => {
-  return ["POST", `/secrets/hide/${mode}/${projectID}/${name}`] as const;
+export const getHideSecretQueryKey = (projectID: string, name: string) => {
+  return ["POST", `/secrets/hide/default/${projectID}/${name}`] as const;
 };
 
 export const getHideSecretQueryOptions = <
   TData = Awaited<ReturnType<typeof hideSecret>>,
   TError =
-    | N400Response
-    | SecretsModeErrorBody
-    | N403Response
-    | SecretsModeErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1785,18 +2422,16 @@ export const getHideSecretQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getHideSecretQueryKey(mode, projectID, name);
+    queryOptions?.queryKey ?? getHideSecretQueryKey(projectID, name);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof hideSecret>>> = ({
     signal,
-  }) => hideSecret(mode, projectID, name, { signal, ...requestOptions });
+  }) => hideSecret(projectID, name, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
     enabled:
-      mode !== null &&
-      mode !== undefined &&
       projectID !== null &&
       projectID !== undefined &&
       name !== null &&
@@ -1813,17 +2448,13 @@ export type HideSecretQueryResult = NonNullable<
   Awaited<ReturnType<typeof hideSecret>>
 >;
 export type HideSecretQueryError =
-  N400Response | SecretsModeErrorBody | N403Response | SecretsModeErrorResponse;
+  N400Response | N401Response | N403Response | N404Response | N500Response;
 
 export function useHideSecret<
   TData = Awaited<ReturnType<typeof hideSecret>>,
   TError =
-    | N400Response
-    | SecretsModeErrorBody
-    | N403Response
-    | SecretsModeErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options: {
@@ -1847,12 +2478,8 @@ export function useHideSecret<
 export function useHideSecret<
   TData = Awaited<ReturnType<typeof hideSecret>>,
   TError =
-    | N400Response
-    | SecretsModeErrorBody
-    | N403Response
-    | SecretsModeErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1876,12 +2503,8 @@ export function useHideSecret<
 export function useHideSecret<
   TData = Awaited<ReturnType<typeof hideSecret>>,
   TError =
-    | N400Response
-    | SecretsModeErrorBody
-    | N403Response
-    | SecretsModeErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1895,18 +2518,14 @@ export function useHideSecret<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Move a secret into hidden_secrets
+ * @summary Move a project secret into hidden_secrets
  */
 
 export function useHideSecret<
   TData = Awaited<ReturnType<typeof hideSecret>>,
   TError =
-    | N400Response
-    | SecretsModeErrorBody
-    | N403Response
-    | SecretsModeErrorResponse,
+    N400Response | N401Response | N403Response | N404Response | N500Response,
 >(
-  mode: "default" | "administration",
   projectID: string,
   name: string,
   options?: {
@@ -1919,12 +2538,7 @@ export function useHideSecret<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getHideSecretQueryOptions(
-    mode,
-    projectID,
-    name,
-    options,
-  );
+  const queryOptions = getHideSecretQueryOptions(projectID, name, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

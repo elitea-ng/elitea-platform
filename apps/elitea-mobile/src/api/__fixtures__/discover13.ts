@@ -176,7 +176,6 @@ export const publicDetailMissing = { "error": "application not found" };
 /** createConversation in Alice's project, no participants yet (step 1 of starting a chat). */
 export const createdConversation = {
   "id": "71bc5f54-db98-44c6-bdd0-a71fa3015f21",
-  "uuid": "71bc5f54-db98-44c6-bdd0-a71fa3015f21",
   "project_id": PROJECT,
   "name": "Elitea Travel Planner",
   "created_at": "2026-10-07T03:57:25.376984Z",

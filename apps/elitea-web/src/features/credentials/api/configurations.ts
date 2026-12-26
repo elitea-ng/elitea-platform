@@ -91,8 +91,6 @@ export interface ConfigurationTypeDescriptor {
 /** One row of `getConfigurationsList`/`getConfigurationDetail` — a credential INSTANCE. Maps 1:1 to `entities/credential`'s `Credential` after `normalizeCredential` (see `../lib/normalizeCredential.ts`). */
 export interface ConfigurationWire {
   readonly id?: string;
-  readonly uid?: string;
-  readonly uuid?: string;
   readonly type: string;
   readonly data?: Readonly<Record<string, unknown>>;
   readonly elitea_title?: string;

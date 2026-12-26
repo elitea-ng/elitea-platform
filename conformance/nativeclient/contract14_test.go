@@ -32,7 +32,7 @@ func (s *suite) contract14(t *testing.T) {
 	}
 
 	list := client.ConversationPath(project)
-	id, _ := s.createConversation(ctx, t, "native conformance 1.4")
+	id := s.createConversation(ctx, t, "native conformance 1.4")
 	item := client.ConversationItemPath(project, id)
 	// "Another device": a cursor taken after the create, read again after
 	// each change. A row changed inside the settle window is re-delivered, so

@@ -27,10 +27,9 @@ import type { TSupportApi, TSupportTurnStarted } from '../../api/adapter.api';
 
 let registry: TestEventSourceRegistry;
 
-function fakeConversation(uuid: string, overrides: Partial<TConversationListItem> = {}): TConversationListItem {
+function fakeConversation(id: string, overrides: Partial<TConversationListItem> = {}): TConversationListItem {
   return {
-    id: '00000001-0000-4000-8001-000000000000',
-    uuid,
+    id,
     name: 'A conversation',
     is_private: true,
     author_id: '00000001-0000-4000-8001-000000000000',
@@ -66,7 +65,7 @@ function fakeConversation(uuid: string, overrides: Partial<TConversationListItem
 function fakeApi(overrides: Partial<TSupportApi> = {}): TSupportApi {
   return {
     getConversations: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-    getConversation: vi.fn().mockResolvedValue({ uuid: 'c1', message_groups: [] }),
+    getConversation: vi.fn().mockResolvedValue({ id: 'c1', message_groups: [] }),
     createConversation: vi.fn().mockResolvedValue(fakeConversation('created-1')),
     startTurn: vi.fn().mockResolvedValue({ events_url: '/stream/turn-1' } satisfies TSupportTurnStarted),
     uploadAttachment: vi
@@ -126,9 +125,9 @@ describe('useChat — initial transcript', () => {
   it('restores the most recent conversation\'s transcript when one exists', () => {
     const api = fakeApi();
     const conversation: TRawConversation = {
-      uuid: 'c1',
+      id: 'c1',
       message_groups: [
-        { uuid: 'g1', sent_to: null, message_items: [{ item_type: 'text_message', item_details: { content: 'Earlier answer' } }] },
+        { id: 'g1', sent_to: null, message_items: [{ item_type: 'text_message', item_details: { content: 'Earlier answer' } }] },
       ],
     };
     const { result } = renderHook(
@@ -150,7 +149,7 @@ describe('useChat — initial transcript', () => {
 
   it('falls back to the welcome message when the most recent conversation parses to nothing', () => {
     const api = fakeApi();
-    const conversation: TRawConversation = { uuid: 'c1', message_groups: [] };
+    const conversation: TRawConversation = { id: 'c1', message_groups: [] };
     const { result } = renderHook(
       () =>
         useChat({ ...BASE_PROPS, initialHistory: [fakeConversation('c1')], initialConversation: conversation }),
@@ -664,9 +663,9 @@ describe('useChat — new chat and conversation switching', () => {
   it('loads a DIFFERENT conversation\'s transcript, closing the current stream first', async () => {
     const api = fakeApi({
       getConversation: vi.fn().mockResolvedValue({
-        uuid: 'c2',
+        id: 'c2',
         message_groups: [
-          { uuid: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] },
+          { id: 'g1', sent_to: 5, message_items: [{ item_type: 'text_message', content: 'Earlier question' }] },
         ],
       }),
     });

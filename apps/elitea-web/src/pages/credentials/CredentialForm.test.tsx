@@ -216,7 +216,7 @@ describe('CredentialForm — create flow', () => {
     server.use(
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ uid: 'new-1', type: 'openai' });
+        return HttpResponse.json({ id: 'new-1', type: 'openai' });
       }),
     );
     const onSaved = vi.fn();
@@ -301,7 +301,7 @@ describe('CredentialForm — create flow', () => {
     server.use(
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ uid: 'new-1', type: 'richtype' });
+        return HttpResponse.json({ id: 'new-1', type: 'richtype' });
       }),
     );
     renderForm(
@@ -464,7 +464,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' }, shared: false }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' }, shared: false }),
       ),
     );
     renderForm(
@@ -485,7 +485,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' }, shared: false }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' }, shared: false }),
       ),
     );
     renderForm(
@@ -505,14 +505,14 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' } }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'existing-cred', data: { api_key: 'sk-existing' } }),
       ),
     );
     let method = '';
     server.use(
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, ({ request }) => {
         method = request.method;
-        return HttpResponse.json({ uid: 'abc' });
+        return HttpResponse.json({ id: 'abc' });
       }),
     );
     const onSaved = vi.fn();
@@ -535,7 +535,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'existing-cred', data: {} }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'existing-cred', data: {} }),
       ),
     );
     let deleteMethod = '';
@@ -570,7 +570,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json({
-          uid: 'abc',
+          id: 'abc',
           type: 'openai',
           elitea_title: 'internal-key-v1',
           label: 'My Prod Key',
@@ -582,7 +582,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ uid: 'abc' });
+        return HttpResponse.json({ id: 'abc' });
       }),
     );
     renderForm(
@@ -612,7 +612,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json({
-          uid: 'abc',
+          id: 'abc',
           type: 'openai',
           elitea_title: 'internal-key-v1',
           label: 'My Prod Key',
@@ -624,7 +624,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ uid: 'abc' });
+        return HttpResponse.json({ id: 'abc' });
       }),
     );
     renderForm(
@@ -650,12 +650,12 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'only-embedding', section: 'embedding', data: {} }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'only-embedding', section: 'embedding', data: {} }),
       ),
     );
     server.use(
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ items: [{ uid: 'abc' }], total: 1, limit: 2, offset: 0, shared: { items: [], total: 0 } }),
+        HttpResponse.json({ items: [{ id: 'abc' }], total: 1, limit: 2, offset: 0, shared: { items: [], total: 0 } }),
       ),
     );
     renderForm(
@@ -677,13 +677,13 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'one-of-two', section: 'embedding', data: {} }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'one-of-two', section: 'embedding', data: {} }),
       ),
     );
     server.use(
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          items: [{ uid: 'abc' }, { uid: 'def' }],
+          items: [{ id: 'abc' }, { id: 'def' }],
           total: 2,
           limit: 2,
           offset: 0,
@@ -722,7 +722,7 @@ describe('CredentialForm — edit flow', () => {
     server.use(http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([OPENAI_TYPE])));
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'existing-cred', data: {} }),
+        HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'existing-cred', data: {} }),
       ),
     );
     renderForm(
@@ -825,7 +825,7 @@ describe('CredentialForm — configuration mode (ROUTE-063..065)', () => {
     server.use(
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         captured = await request.json();
-        return HttpResponse.json({ uid: 'new-1', type: 'llm_model' });
+        return HttpResponse.json({ id: 'new-1', type: 'llm_model' });
       }),
     );
     return { body: () => captured };
@@ -891,7 +891,7 @@ describe('CredentialForm — configuration mode (ROUTE-063..065)', () => {
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
         HttpResponse.json({
-          uid: 'abc',
+          id: 'abc',
           type: 'llm_model',
           section: 'llm',
           label: 'qwen-local',
@@ -1017,7 +1017,7 @@ describe('CredentialForm — type catalogue scope', () => {
     const { seen } = captureSections([OPENAI_TYPE, LLM_MODEL_TYPE]);
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', label: 'No section row', data: { api_key: 'sk-existing' } }),
+        HttpResponse.json({ id: 'abc', type: 'openai', label: 'No section row', data: { api_key: 'sk-existing' } }),
       ),
     );
 
@@ -1042,7 +1042,7 @@ describe('CredentialForm — type catalogue scope', () => {
     const { seen } = captureSections([OPENAI_TYPE]);
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () =>
-        HttpResponse.json({ uid: 'abc', type: 'openai', section: 'credentials', label: 'Sectioned row', data: {} }),
+        HttpResponse.json({ id: 'abc', type: 'openai', section: 'credentials', label: 'Sectioned row', data: {} }),
       ),
     );
 
@@ -1093,7 +1093,7 @@ describe('CredentialForm — platform-only provider fields', () => {
     server.use(
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = (await request.json()) as { data?: Record<string, unknown> };
-        return HttpResponse.json({ uid: 'new-dial', type: 'ai_dial' });
+        return HttpResponse.json({ id: 'new-dial', type: 'ai_dial' });
       }),
     );
     const onSaved = vi.fn();

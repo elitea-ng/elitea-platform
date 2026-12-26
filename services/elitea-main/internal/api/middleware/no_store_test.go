@@ -60,7 +60,7 @@ func TestNoStoreCoversARefusal(t *testing.T) {
 	}))
 
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/projects/project/default/1", nil))
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/projects/project/default", nil))
 
 	if got := recorder.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control on a 403: got %q, want %q", got, "no-store")

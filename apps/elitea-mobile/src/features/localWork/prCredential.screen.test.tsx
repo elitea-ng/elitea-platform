@@ -12,7 +12,7 @@ import { gid } from '@/test/ids';
 
 const mockBack = jest.fn();
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ uuid: '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }),
+  useLocalSearchParams: () => ({ id: '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }),
   router: { canGoBack: () => true, back: () => mockBack() },
 }));
 jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => 9 }));

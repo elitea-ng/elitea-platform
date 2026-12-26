@@ -52,7 +52,7 @@ INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_
 
 	var listing struct {
 		Rows []struct {
-			UUID      string `json:"uuid"`
+			ID        string `json:"id"`
 			CreatedAt string `json:"created_at"`
 		} `json:"rows"`
 	}
@@ -61,8 +61,8 @@ INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_
 		t.Fatalf("list = %s (%v), want the project 3 row and the caller's platform row", recorder.Body.String(), err)
 	}
 	for _, row := range listing.Rows {
-		if row.UUID != "40000000-0000-4000-8000-000000000001" && row.UUID != "40000000-0000-4000-8000-000000000002" {
-			t.Fatalf("list carries a row it must not: %s", row.UUID)
+		if row.ID != "40000000-0000-4000-8000-000000000001" && row.ID != "40000000-0000-4000-8000-000000000002" {
+			t.Fatalf("list carries a row it must not: %s", row.ID)
 		}
 		if row.CreatedAt == "" || row.CreatedAt[len(row.CreatedAt)-1] != 'Z' {
 			t.Fatalf("created_at = %q, want a UTC time", row.CreatedAt)

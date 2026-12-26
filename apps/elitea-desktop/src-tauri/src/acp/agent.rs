@@ -690,13 +690,13 @@ impl Connection {
         }
         let uuid = created
             .body
-            .get("uuid")
+            .get("id")
             .and_then(Value::as_str)
             .and_then(canonical_uuid)
             .ok_or_else(|| {
                 RpcError::refused(
                     "conversation_without_uuid",
-                    "the platform did not return the conversation's UUID",
+                    "the platform did not return the conversation's id",
                 )
             })?;
         let added = api

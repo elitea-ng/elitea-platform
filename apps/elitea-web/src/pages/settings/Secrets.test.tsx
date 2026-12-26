@@ -300,7 +300,7 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
       http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () =>
         HttpResponse.json({ public_project_id: '00000001-0000-4000-8001-000000000000' }),
       ),
-      http.get(`${BASE}/projects/project/default/:publicProjectId`, () =>
+      http.get(`${BASE}/projects/project/default`, () =>
         HttpResponse.json([
           { id: '00000001-0000-4000-8001-000000000000', name: 'Acme', suspended: false },
           { id: '00000002-0000-4000-8001-000000000000', name: 'Beta', suspended: false },

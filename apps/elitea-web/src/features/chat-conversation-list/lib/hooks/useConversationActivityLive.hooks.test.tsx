@@ -136,16 +136,6 @@ describe('useMarkConversationReadOnView', () => {
     await waitFor(() => expect(reads).toHaveLength(2));
   });
 
-  it('reads it again on a new answer when the route names it by its UUID', async () => {
-    const at = new Date().toISOString();
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000012-0000-4000-8001-000000000000', conversation_uuid: 'U-12', state: 'running', last_activity_at: at }))!);
-    renderHook(() => useMarkConversationReadOnView({ projectId: '00000007-0000-4000-8001-000000000000', conversationId: 'u-12' }), { wrapper: wrapper(newClient()) });
-    await waitFor(() => expect(reads).toHaveLength(1));
-    const later = new Date(Date.now() + 600_000).toISOString();
-    applyActivityFrame(parseActivityFrame(JSON.stringify({ conversation_id: '00000012-0000-4000-8001-000000000000', state: 'idle', last_activity_at: later, unread_hint: true }))!);
-    await waitFor(() => expect(reads).toHaveLength(2));
-  });
-
   it('puts the answers back unread when the server refuses the read', async () => {
     server.use(http.put('*/elitea_core/conversation_read/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     const row = { id: '00000012-0000-4000-8001-000000000000', activity: { state: 'idle' as const }, lastActivityAt: new Date(Date.now() - 60_000).toISOString(), unread: true };

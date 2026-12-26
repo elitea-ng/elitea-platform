@@ -11,7 +11,7 @@ import { settleCanvasSaves } from "@/shared/lib/canvasSaveGate";
 import type { ExecutionEventData } from "@/shared/api/sse";
 import { t } from "@/shared/i18n";
 
-import { pickIdAndUuid } from "../ChatBox.helpers";
+import { pickId } from "../ChatBox.helpers";
 import { useOneConversationCreate } from "./useOneConversationCreate";
 import { NO_STREAM_TRANSPORT, type StreamStartOutcome } from "./useChatBoxHandlers.helpers";
 import {
@@ -134,7 +134,7 @@ export interface UseChatBoxSendResult {
   readonly createConversationForSend: (
     question: string,
   ) => Promise<
-    { readonly id?: string; readonly uuid?: string } | undefined
+    { readonly id?: string } | undefined
   >;
   readonly uploadAttachmentsForSend: (
     conversationId: ChatId,
@@ -193,7 +193,7 @@ export function useChatBoxSend(
     }): Promise<StreamStartOutcome> => {
       if (projectId === undefined) return requireTestTransport(NO_STREAM_TRANSPORT);
       // A message for people alone starts no turn: no model, agent or stream, and nothing to fall back to.
-      if (isPeopleOnlyPayload(payload)) return requireTestTransport(await startDetailed({ projectId, conversationUuid, contract: conversationApi.contracts.application, body: buildPeopleMessageBody({ conversationUuid, projectId: projectIdString, payload }) }));
+      if (isPeopleOnlyPayload(payload)) return requireTestTransport(await startDetailed({ projectId, conversationUuid, contract: conversationApi.contracts.application, body: buildPeopleMessageBody({ payload }) }));
       // A canvas save still in flight lands first: the turn reads the
       // canvas's newest version into its history (shared/lib/canvasSaveGate).
       await settleCanvasSaves();
@@ -218,8 +218,6 @@ export function useChatBoxSend(
       const grant = await resolveUnattendedGrant(sendTarget.participant);
       const bodyParams = {
         mcpTokens: await getExecutionTokens(projectIdString),
-        conversationUuid,
-        projectId: projectIdString,
         payload,
         ...modelRequest,
         isApplicationTurn,
@@ -355,7 +353,7 @@ export function useChatBoxSend(
           "[useChatBoxSend] no model is selected: created an ad-hoc conversation with no model settings, so its REST turns cannot resolve",
         );
       }
-      return pickIdAndUuid(created);
+      return pickId(created);
     },
     [
       deps,

@@ -30,7 +30,7 @@ func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 	}
 	text := string(payload)
 	for _, field := range []string{
-		`"id":"00000000-0000-0000-0000-000000000009"`, `"uuid":"00000000-0000-0000-0000-000000000009"`,
+		`"id":"00000000-0000-0000-0000-000000000009"`,
 		`"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"elitea-pgvector"`, `"label":null`,
 		`"data":{}`, `"meta":{}`, `"status_logs":null`, `"author_id":null`,
 		`"created_at":"2026-07-22T10:00:00"`, `"updated_at":null`,
@@ -40,8 +40,8 @@ func TestCurrentConfigurationDTOUsesExactCurrentNamesAndNulls(t *testing.T) {
 			t.Fatalf("payload %s does not contain %s", text, field)
 		}
 	}
-	if strings.Contains(text, `"name"`) || strings.Contains(text, `"options"`) {
-		t.Fatalf("payload contains prototype or absent optional fields: %s", text)
+	if strings.Contains(text, `"name"`) || strings.Contains(text, `"uuid"`) || strings.Contains(text, `"options"`) {
+		t.Fatalf("payload contains prototype, second id or absent optional fields: %s", text)
 	}
 }
 

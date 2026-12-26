@@ -181,7 +181,7 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
     { timeout: 45_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string; uuid?: string };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });
@@ -358,7 +358,7 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
   expect(
     new URL(followUpResponse.url()).pathname.split('/').pop(),
     'the follow-up must be started against the conversation the clarification was answered in',
-  ).toBe(conversation.uuid ?? '');
+  ).toBe(conversation.id ?? '');
 
   // ── 8. Both answers, read from the store ───────────────────────────────
   //

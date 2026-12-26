@@ -57,7 +57,7 @@ beforeEach(() => {
   globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/projects/project/default`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
     http.get(`${BASE}/elitea_core/version/prompt_lib/:project/:app/:version`, ({ params }) => HttpResponse.json({ id: Number(params['version']), name: 'base', llm_settings: { model_name: 'gpt-4o' } })),
     http.get(`${BASE}/configurations/models/:project`, () => HttpResponse.json({ items: [{ name: 'gpt-4o', project_id: '00000042-0000-4000-8001-000000000000' }], total: 1 })),
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),

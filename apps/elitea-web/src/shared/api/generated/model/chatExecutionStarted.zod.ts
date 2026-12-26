@@ -50,7 +50,7 @@ export const ChatExecutionStarted = zod
     response_message_id: zod
       .uuid()
       .describe(
-        "The UUID of the assistant message group the turn writes (its `uid` in the message list).",
+        "The UUID of the assistant message group the turn writes (its `id` in the message list).",
       ),
     events_url: zod
       .string()

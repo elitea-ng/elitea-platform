@@ -45,16 +45,16 @@ func replayFork(ctx context.Context, q forkQuerier, s string, actorID objectids.
 		return conversations.ForkResult{}, false, fmt.Errorf("conversations: fork: read fork_id: %w", err)
 	}
 	var marker struct {
-		ConversationUUID string `json:"conversation_uuid"`
-		MessageUUID      string `json:"message_uuid"`
-		Mode             string `json:"mode"`
+		ConversationID string `json:"conversation_id"`
+		MessageID      string `json:"message_id"`
+		Mode           string `json:"mode"`
 	}
 	_ = json.Unmarshal(markerBytes, &marker)
 	pointUUID := ""
 	if plan.point != nil && request.MessageID != "" {
 		pointUUID = plan.point.uuid
 	}
-	if marker.ConversationUUID != plan.src.uuid || marker.MessageUUID != pointUUID || forkMode(marker.Mode) != forkMode(request.Mode) {
+	if marker.ConversationID != plan.src.uuid || marker.MessageID != pointUUID || forkMode(marker.Mode) != forkMode(request.Mode) {
 		return conversations.ForkResult{}, true, conversations.ErrForkIDReused
 	}
 	messageUUIDs, err := replayedMessageUUIDs(ctx, q, s, id, plan.groups)

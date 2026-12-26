@@ -255,6 +255,6 @@ function getAttachmentName(attachment: Attachment): string {
 /** Returns a stable string key for an attachment list item. */
 function getAttachmentKey(file: Attachment, index: number): string {
   const det = file as Record<string, unknown>;
-  const uuid = det?.uuid as string | undefined;
-  return uuid ?? `file_${index}`;
+  const id = det?.id as string | number | undefined;
+  return id === undefined ? `file_${index}` : String(id);
 }

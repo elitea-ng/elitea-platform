@@ -8,7 +8,7 @@ import {
   AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, TOKEN, capturedStream, captured, chunk, failed, finished, node, startElitea, type FakeElitea, type Run,
 } from "./support/elitea.ts";
 import { json } from "./support/stub.ts";
-import { OTHER_PROJECT, THIRD_PROJECT, CHAT } from "./support/ids.ts";
+import { OTHER_PROJECT, THIRD_PROJECT } from "./support/ids.ts";
 
 async function withElitea(run: Run | undefined, body: (elitea: FakeElitea) => Promise<void>) {
   const elitea = await startElitea(run);
@@ -133,7 +133,7 @@ for (const [worker, name] of [["rust", "sensitive_hitl_interrupt"], ["rust", "hi
       assert.ok(details.reason);
       assert.equal(details.resumeHint, `elitea_ask_resume conversationId=${CONVERSATION} answerId=${ANSWER}`);
       assert.match(text, /did not fail/);
-      assert.ok(text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
+      assert.ok(text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CONVERSATION}`));
       assert.equal(elitea.bodies("/continue_predict/").length, 0);
     });
   });
@@ -294,7 +294,7 @@ test("ask: an agent that is not in the created conversation is an error before a
   await withElitea(undefined, async (elitea) => {
     elitea.intercept = (req, res) => {
       if (req.method !== "POST" || !req.url.includes("/conversations/")) return false;
-      json(res, 201, { id: "1", uuid: CONVERSATION, participants: [{ id: "00000000-0000-4000-8000-004000000001", entity_name: "user", entity_meta: { id: AGENT } }] });
+      json(res, 201, { id: CONVERSATION, participants: [{ id: "00000000-0000-4000-8000-004000000001", entity_name: "user", entity_meta: { id: AGENT } }] });
       return true;
     };
     await assert.rejects(() => ask(elitea), new RegExp(`Agent #${AGENT} is not in the new conversation`));
@@ -305,14 +305,14 @@ test("ask: an agent that is not in the created conversation is an error before a
 test("describeOutcome: server text cannot carry terminal control sequences", () => {
   const outcome = {
     state: "answered" as const, text: "a\u001b[2Jb\u202ec\r\nd",
-    ref: { projectId: OTHER_PROJECT, conversationUuid: CONVERSATION, messageId: ANSWER, executionId: "e" },
+    ref: { projectId: OTHER_PROJECT, conversationId: CONVERSATION, messageId: ANSWER, executionId: "e" },
   };
   const { text } = describeOutcome(outcome, "https://elitea.example.com");
   assert.ok(text.startsWith("a\\u{1b}[2Jb\\u{202e}c\nd"));
 });
 
 test("webLink: names the project, so the web app opens the right one", () => {
-  assert.equal(webLink("https://elitea.example.com/", { projectId: THIRD_PROJECT, conversationUuid: CONVERSATION }), `https://elitea.example.com/app/${THIRD_PROJECT}/chat/${CONVERSATION}`);
+  assert.equal(webLink("https://elitea.example.com/", { projectId: THIRD_PROJECT, conversationId: CONVERSATION }), `https://elitea.example.com/app/${THIRD_PROJECT}/chat/${CONVERSATION}`);
 });
 
 test("requireAgent takes a GUID and refuses the rest; an old number is told to use the GUID", async () => {

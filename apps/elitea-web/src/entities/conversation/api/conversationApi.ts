@@ -19,7 +19,6 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 /** A persisted conversation row — loosely typed, no OpenAPI schema exists for this resource (see module doc). */
 export interface ConversationWire {
   readonly id: string;
-  readonly uuid?: string;
   readonly name: string;
   readonly source?: string;
   readonly editor_test_runs?: EditorTestRunsPage;
@@ -294,20 +293,13 @@ export interface ContinueAgentExecutionParams {
   readonly body: Readonly<Record<string, unknown>>;
 }
 
-/**
- * Resume one paused run.
- *
- * The body must satisfy the route's own checks: `project_id` is a NUMBER equal
- * to the path project, `conversation_uuid` equals the path conversation, and
- * `message_id` is not empty. The route answers 422 for anything else.
- */
+/** Resume one paused run. The path names the project and the conversation; the body names the paused answer (`message_id`). */
 export async function continueAgentExecution(params: ContinueAgentExecutionParams): Promise<AgentExecutionStart> {
   const { projectId, conversationUuid, contract, body } = params;
   if(contract===AGENT_CONTINUE_STATIC_CONTRACT){
     const request = 'static_pause_id' in body
       ? StaticPipelineRootContinuation.strict().parse(body)
       : StaticPipelineToolsContinuation.strict().parse({ ...body, static_decisions: Array.isArray(body['static_decisions']) ? body['static_decisions'].map(decision => StaticPipelineLeafDecision.strict().parse(decision)) : body['static_decisions'] });
-    if (request.project_id !== projectId || request.conversation_uuid !== conversationUuid) throw new Error('Static continuation scope mismatch');
     const receipt=await continueChatExecution(String(projectId),conversationUuid,request satisfies ChatContinueRequest,{execution_contract:AGENT_CONTINUE_STATIC_CONTRACT});
     const accepted = StaticPipelineContinuationReceipt.strict().parse(receipt.data);
     if (accepted.response_message_id !== request.message_id) throw new Error('Static continuation response mismatch');

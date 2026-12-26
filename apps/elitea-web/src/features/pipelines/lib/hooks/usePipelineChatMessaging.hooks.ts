@@ -81,7 +81,7 @@ function buildCreatedConversationPayload(
     user_input: userInput,
     llm_settings: eventPayload?.llm_settings ?? buildLlmSettingsFallback(pipelineVersionDetails, projectId),
     project_id: projectId,
-    conversation_uuid: result.data?.uuid,
+    conversation_uuid: result.data?.id,
     question_id,
     participant_id: resolvedParticipant.id,
     attachments_info,

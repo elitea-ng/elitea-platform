@@ -254,7 +254,6 @@ DELETE	/api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{u
 PUT	/api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}	-	none	false	allow	allowed	false
 POST	/api/v2/projects/project/{mode}	-	none	false	allow	allowed	false
 DELETE	/api/v2/projects/project/{mode}/{projectID}	-	critical	true	allow	never	false
-POST	/api/v2/secrets/hide/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-DELETE	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-POST	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-PUT	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
+DELETE	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false
+POST	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false
+PUT	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false

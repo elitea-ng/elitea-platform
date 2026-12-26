@@ -123,7 +123,7 @@ type listedPAT struct {
 }
 
 // listPATsThroughRouter answers GET /api/v2/auth/token/ for user 1's browser
-// session, as a map from token uuid to the listed entry.
+// session, as a map from token id to the listed entry.
 func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret string) map[string]listedPAT {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/auth/token/", nil)
@@ -134,7 +134,7 @@ func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret stri
 		t.Fatalf("GET /api/v2/auth/token/ = %d, body %s", recorder.Code, recorder.Body.String())
 	}
 	var listed []struct {
-		UUID *string `json:"uuid"`
+		ID string `json:"id"`
 		listedPAT
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &listed); err != nil {
@@ -142,9 +142,7 @@ func listPATsThroughRouter(t *testing.T, router http.Handler, sessionSecret stri
 	}
 	values := make(map[string]listedPAT, len(listed))
 	for _, entry := range listed {
-		if entry.UUID != nil {
-			values[*entry.UUID] = entry.listedPAT
-		}
+		values[entry.ID] = entry.listedPAT
 	}
 	return values
 }

@@ -66,7 +66,7 @@ function lazyConversation(create: () => Promise<CreatedConversation | undefined>
 }
 
 function conversationKey(created: CreatedConversation): string | undefined {
-  const key = created.uuid ?? created.id;
+  const key = created.id;
   return key === undefined ? undefined : String(key);
 }
 

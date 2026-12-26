@@ -107,8 +107,8 @@ describe('CredentialsList', () => {
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { uid: 'a', type: 'openai', elitea_title: 'A cred', is_pinned: false },
-            { uid: 'b', type: 'azure', elitea_title: 'B cred', is_pinned: true },
+            { id: 'a', type: 'openai', elitea_title: 'A cred', is_pinned: false },
+            { id: 'b', type: 'azure', elitea_title: 'B cred', is_pinned: true },
           ],
           total: 2,
           limit: 20,
@@ -143,7 +143,7 @@ describe('CredentialsList', () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ items: [{ uid: 'a', type: 'openai', elitea_title: 'A cred' }], total: 1, limit: 20, offset: 0 }),
+        HttpResponse.json({ items: [{ id: 'a', type: 'openai', elitea_title: 'A cred' }], total: 1, limit: 20, offset: 0 }),
       ),
     );
     server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
@@ -181,7 +181,7 @@ describe('CredentialsList', () => {
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         offsets.push(new URL(request.url).searchParams.get('offset') ?? '');
         return HttpResponse.json({
-          items: [{ uid: 'a', type: 'openai', elitea_title: 'A cred' }],
+          items: [{ id: 'a', type: 'openai', elitea_title: 'A cred' }],
           total: 40,
           limit: 20,
           offset: 0,
@@ -210,11 +210,11 @@ describe('CredentialsList', () => {
         const offset = Number(params.get('offset'));
         shared.push(params.get('shared_offset') ?? '');
         return HttpResponse.json({
-          items: [{ uid: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }],
+          items: [{ id: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }],
           total: 40,
           limit: 20,
           offset,
-          shared: { items: [{ uid: `sh-${offset}`, type: 'azure', elitea_title: `Shared ${offset}`, shared: true }], total: 40 },
+          shared: { items: [{ id: `sh-${offset}`, type: 'azure', elitea_title: `Shared ${offset}`, shared: true }], total: 40 },
         });
       }),
     );
@@ -237,7 +237,7 @@ describe('CredentialsList', () => {
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const offset = Number(new URL(request.url).searchParams.get('offset'));
         if (offset === 20 && failNext) return HttpResponse.json({ error: 'boom' }, { status: 500 });
-        return HttpResponse.json({ items: [{ uid: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }], total: 40, limit: 20, offset });
+        return HttpResponse.json({ items: [{ id: `own-${offset}`, type: 'openai', elitea_title: `Own ${offset}` }], total: 40, limit: 20, offset });
       }),
     );
     server.use(http.post(`${BASE}/configurations/check_connections/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json([])));
@@ -260,8 +260,8 @@ describe('CredentialsList', () => {
         urls.push(request.url);
         return HttpResponse.json({
           items: [
-            { uid: 'a', type: 'openai', elitea_title: 'A cred' },
-            { uid: 'b', type: 'azure', elitea_title: 'B cred' },
+            { id: 'a', type: 'openai', elitea_title: 'A cred' },
+            { id: 'b', type: 'azure', elitea_title: 'B cred' },
           ],
           total: 2,
           limit: 20,

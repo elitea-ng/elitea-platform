@@ -132,13 +132,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type conversationItem struct {
-	ID   objectids.ConversationID `json:"id"`
-	Name string                   `json:"name"`
-	// UUID repeats ID for the clients that read the old member.
-	UUID     string              `json:"uuid,omitempty"`
-	AuthorID objectids.UserID    `json:"author_id"`
-	FolderID *objectids.FolderID `json:"folder_id"`
-	IsPinned bool                `json:"is_pinned,omitempty"`
+	ID       objectids.ConversationID `json:"id"`
+	Name     string                   `json:"name"`
+	AuthorID objectids.UserID         `json:"author_id"`
+	FolderID *objectids.FolderID      `json:"folder_id"`
+	IsPinned bool                     `json:"is_pinned,omitempty"`
 	// `chat_conversations.is_private`. The row menu offers "Make public" only
 	// while a conversation is private, and this listing is where the sidebar
 	// learns each row's state — the client normaliser already reads the key
@@ -272,7 +270,7 @@ func (h *Handler) loadConversations(ctx context.Context, r *http.Request, projec
 	// section included. Archived conversations are listed through
 	// listConversations with `archived=only`.
 	q := fmt.Sprintf(`
-		SELECT c.id, c.name, c.id::text, c.author_id, c.folder_id,
+		SELECT c.id, c.name, c.author_id, c.folder_id,
 		       EXISTS (SELECT 1 FROM centry.social_pins p
 		                       WHERE p.entity = 'conversation'
 		                         AND p.project_id = $2::uuid
@@ -296,7 +294,7 @@ func (h *Handler) loadConversations(ctx context.Context, r *http.Request, projec
 	for rows.Next() {
 		var c conversationItem
 		var updatedAt *time.Time
-		if err := rows.Scan(&c.ID, &c.Name, &c.UUID, &c.AuthorID, &c.FolderID, &c.IsPinned, &c.IsPrivate, &c.Source, &c.CreatedAt, &updatedAt, &c.activity); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.AuthorID, &c.FolderID, &c.IsPinned, &c.IsPrivate, &c.Source, &c.CreatedAt, &updatedAt, &c.activity); err != nil {
 			return nil, fmt.Errorf("folders: scan conversation: %w", err)
 		}
 		c.UpdatedAt = updatedAt

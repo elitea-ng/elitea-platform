@@ -80,8 +80,7 @@ describe('useIndexHistory', () => {
         HttpResponse.json({
           message_groups: [
             {
-              id: '00000001-0000-4000-8001-000000000000',
-              uuid: 'u1',
+              id: 'u1',
               author_participant_id: 'user-1',
               content: 'hello',
               created_at: '2024-01-01 00:00:00',
@@ -243,8 +242,7 @@ describe('useIndexHistory', () => {
         HttpResponse.json({
           message_groups: [
             {
-              id: '00000001-0000-4000-8001-000000000000',
-              uuid: 'u1',
+              id: 'u1',
               author_participant_id: 'user-1',
               content: 'recovered in-progress message',
               created_at: '2024-01-01 00:00:00',

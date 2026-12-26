@@ -42,15 +42,16 @@ func TestTokenCreateReturnsTheV2Format(t *testing.T) {
 	if !asked {
 		t.Fatal("the route created a token without asking for the v2 format")
 	}
+	raw := rec.Body.String()
 	var response Token
-	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+	if err := json.Unmarshal([]byte(raw), &response); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(response.Token, "elitea_pat_") || response.Token != secret.Bearer(11) {
 		t.Fatalf("token = %q, want the v2 bearer", response.Token)
 	}
-	if response.UUID == nil || *response.UUID != tokenUUID {
-		t.Fatalf("uuid = %v, want the row key", response.UUID)
+	if strings.Contains(raw, `"uuid"`) {
+		t.Fatalf("the token has one id, got %s", raw)
 	}
 }
 

@@ -41,11 +41,10 @@ var (
 )
 
 type Token struct {
-	// ID is the token's GUID, the same text as UUID. The number inside the
+	// ID is the token's GUID. The number inside the
 	// bearer (elitea_pat_<number>_<secret>) is an internal lookup number and
 	// never the id of the token.
 	ID      objectids.TokenID `json:"id"`
-	UUID    *string           `json:"uuid"`
 	Expires *time.Time        `json:"expires"`
 	UserID  objectids.UserID  `json:"user_id"`
 	Name    *string           `json:"name"`
@@ -433,9 +432,9 @@ func (h *Handler) TokenGet(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenID"))
 	if !parsed {
-		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
+		apierr.Write(w, apierr.BadRequest("invalid token id"))
 		return
 	}
 	record, err := h.tokens.GetOwned(r.Context(), ownerID, tokenID)
@@ -692,9 +691,9 @@ func (h *Handler) TokenDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.tokenServiceAvailable(w) {
 		return
 	}
-	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenUUID"))
+	tokenID, parsed := objectids.Param[objectids.TokenID](chi.URLParam(r, "tokenID"))
 	if !parsed {
-		apierr.Write(w, apierr.BadRequest("invalid token UUID"))
+		apierr.Write(w, apierr.BadRequest("invalid token id"))
 		return
 	}
 	err := h.tokens.DeleteOwned(r.Context(), ownerID, tokenID)
@@ -734,7 +733,6 @@ func (h *Handler) presentToken(record tokenRecord, reveal bool) (Token, error) {
 	admin := record.Admin.normalized()
 	token := Token{
 		ID:          record.ID,
-		UUID:        record.UUID,
 		Expires:     record.Expires,
 		UserID:      record.UserID,
 		Name:        record.Name,

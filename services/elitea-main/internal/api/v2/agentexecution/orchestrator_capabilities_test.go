@@ -24,7 +24,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 	}
 
 	baseBody := func(extra string) string {
-		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":null,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`
+		return `{"payload":{"user_input":"hello"` + extra + `},"participant_id":null,"question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`
 	}
 
 	t.Run("orchestrator contract enables orchestrator on unpinned turn", func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 		useCase := &currentStartUseCaseStub{}
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 
-		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":"00000000-0000-0000-0000-000000000021","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
+		appWithOrch := `{"payload":{"user_input":"hello"},"participant_id":"00000000-0000-0000-0000-000000000021","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
 		rec1 := httptest.NewRecorder()
 		route.ServeHTTP(rec1, currentStartRequest(appWithOrch))
 		if rec1.Code != http.StatusUnprocessableEntity || useCase.calls != 0 {

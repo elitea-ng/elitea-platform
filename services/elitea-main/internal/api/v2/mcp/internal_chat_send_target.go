@@ -35,7 +35,7 @@ func resolveInternalChatSendTarget(ctx context.Context, projectID objectids.Proj
 		return internalChatSendTarget{}, errors.New("chat target is unavailable")
 	}
 	var conversation conversationsapi.Conversation
-	if json.Unmarshal(read.body, &conversation) != nil || conversation.UUID != conversationUUID || conversation.ProjectID != params["projectID"] {
+	if json.Unmarshal(read.body, &conversation) != nil || conversation.ID != conversationUUID || conversation.ProjectID != params["projectID"] {
 		return internalChatSendTarget{}, errors.New("invalid chat target response")
 	}
 	var selected *conversationsapi.Participant

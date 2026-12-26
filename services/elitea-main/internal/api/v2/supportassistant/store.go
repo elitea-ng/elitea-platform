@@ -333,18 +333,15 @@ ON CONFLICT (project_id, user_id, role_id) DO NOTHING`, projectID, userID); err 
 // Conversation is one row of the widget's history list. The field names are the
 // ones `@eliteaai/elitea-assistant`'s `TConversationListItem` reads.
 type Conversation struct {
-	ID objectids.ConversationID `json:"id"`
-	// UUID repeats the id for the widget that reads the old member; the chat
-	// has one identifier, its GUID.
-	UUID              string           `json:"uuid"`
-	Name              string           `json:"name"`
-	IsPrivate         bool             `json:"is_private"`
-	AuthorID          objectids.UserID `json:"author_id"`
-	Source            string           `json:"source"`
-	Meta              map[string]any   `json:"meta"`
-	CreatedAt         time.Time        `json:"created_at"`
-	UpdatedAt         time.Time        `json:"updated_at"`
-	MessageGroupCount int              `json:"message_groups_count"`
+	ID                objectids.ConversationID `json:"id"`
+	Name              string                   `json:"name"`
+	IsPrivate         bool                     `json:"is_private"`
+	AuthorID          objectids.UserID         `json:"author_id"`
+	Source            string                   `json:"source"`
+	Meta              map[string]any           `json:"meta"`
+	CreatedAt         time.Time                `json:"created_at"`
+	UpdatedAt         time.Time                `json:"updated_at"`
+	MessageGroupCount int                      `json:"message_groups_count"`
 }
 
 // tenantSchema returns the project's schema QUOTED as a PostgreSQL identifier,
@@ -375,7 +372,7 @@ WHERE c.author_id = $1 AND c.source = $2
 	}
 
 	statement := fmt.Sprintf(`
-SELECT c.id, c.id::text, c.name, c.is_private, c.author_id, c.source, c.meta,
+SELECT c.id, c.name, c.is_private, c.author_id, c.source, c.meta,
        c.created_at, COALESCE(c.updated_at, c.created_at),
        (SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 FROM %s.chat_conversations c
@@ -412,7 +409,7 @@ func scanConversation(row scanner) (Conversation, error) {
 	var conversation Conversation
 	var meta []byte
 	if err := row.Scan(
-		&conversation.ID, &conversation.UUID, &conversation.Name, &conversation.IsPrivate,
+		&conversation.ID, &conversation.Name, &conversation.IsPrivate,
 		&conversation.AuthorID, &conversation.Source, &meta,
 		&conversation.CreatedAt, &conversation.UpdatedAt, &conversation.MessageGroupCount,
 	); err != nil {
@@ -449,7 +446,7 @@ func (s *store) createConversation(
 	statement := fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, created_at)
 VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
-RETURNING id, id::text, name, is_private, author_id, source, meta,
+RETURNING id, name, is_private, author_id, source, meta,
           created_at, COALESCE(updated_at, created_at), 0`, schema)
 
 	row := s.pool.QueryRow(ctx, statement, name, userID, string(meta), supportSource)
@@ -499,7 +496,7 @@ var errConversationNotFound = errors.New("conversation not found")
 func (s *store) conversationByID(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) (Conversation, error) {
 	schema := tenantSchema(projectID)
 	statement := fmt.Sprintf(`
-SELECT c.id, c.id::text, c.name, c.is_private, c.author_id, c.source, c.meta,
+SELECT c.id, c.name, c.is_private, c.author_id, c.source, c.meta,
        c.created_at, COALESCE(c.updated_at, c.created_at),
        (SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 FROM %s.chat_conversations c WHERE c.id = $1`, schema, schema)

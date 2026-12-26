@@ -13,7 +13,7 @@ export function conversationLink(chat: AddressedChat, projectId: ProjectId | nul
  * The link Copy Link gives in the chat list: the chat route opens it in that
  * project for any member (`shared_chat`).
  */
-export function conversationShareLink(conversation: { readonly id: string; readonly uuid?: string | undefined; readonly name: string }, projectId: string | undefined): string | null {
+export function conversationShareLink(conversation: { readonly id: string; readonly name: string }, projectId: string | undefined): string | null {
   const link = conversationLink(conversation, projectId);
   if (link === null || projectId === undefined) return link;
   return `${link}?${new URLSearchParams({ [SearchParams.Name]: conversation.name, [SearchParams.SharedChat]: '1' }).toString()}`;

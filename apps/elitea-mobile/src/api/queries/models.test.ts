@@ -72,12 +72,12 @@ describe('models', () => {
 
   it('creates a private conversation whose model participant carries the model', async () => {
     const { fetch, calls } = routedFetch({
-      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(90107)}`]: () => ({ status: 201, body: { id: gid(5), uuid: 'u-5' } }),
+      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(90107)}`]: () => ({ status: 201, body: { id: gid(5) } }),
     });
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     await expect(
       startConversationWithModel(gid(90107), { name: 'shared/big', displayName: 'Big', projectId: gid(1), isDefault: false }, client),
-    ).resolves.toEqual({ id: gid(5), uuid: 'u-5' });
+    ).resolves.toEqual({ id: gid(5) });
     expect(JSON.parse(calls[0].body)).toEqual({
       name: 'Big',
       is_private: true,

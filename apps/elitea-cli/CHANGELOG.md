@@ -4,6 +4,10 @@ Each release of the `elitea` command line has one entry. The newest entry must b
 for the version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs`, run
 for this package, fails the pull request otherwise).
 
+## 2.0.2 - 2026-12-25
+
+- A chat has one id, its GUID, and a question names the chat only once. Nothing changes in what you type. This version needs a server with the final contract 2.0.
+
 ## 2.0.1 - 2026-12-25
 
 - `elitea whoami` shows your own id as a GUID, in the text and in `--json`.

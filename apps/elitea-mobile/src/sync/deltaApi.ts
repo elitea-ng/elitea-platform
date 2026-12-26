@@ -30,7 +30,6 @@ export interface Tombstone {
 
 const TombstoneBase = z.object({
   id: z.unknown(),
-  uuid: z.string().max(64).nullish(),
   reason: z.string().max(64),
   deleted_at: z.string().max(64),
 });

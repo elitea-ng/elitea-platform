@@ -478,11 +478,11 @@ WHERE conversation_uuid = $1::uuid`, graced.thread.ConversationUUID); err != nil
 	var meta map[string]any
 	if err := pool.QueryRow(ctx, `
 SELECT meta FROM centry.notifications
-WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conversation_uuid' = $2`,
+WHERE event_type = 'workspace_idle_expiring' AND user_id = $1 AND meta->>'conversation_id' = $2`,
 		owner, expiringIdle.thread.ConversationUUID).Scan(&meta); err != nil {
 		t.Fatalf("idle warning notification: %v", err)
 	}
-	if meta["conversation_id"] != expiringIdle.thread.ConversationUUID || meta["delete_after"] == nil ||
+	if meta["conversation_uuid"] != nil || meta["delete_after"] == nil ||
 		!strings.Contains(fmt.Sprint(meta["message"]), "erased on") {
 		t.Fatalf("idle warning meta = %v", meta)
 	}

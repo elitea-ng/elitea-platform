@@ -138,7 +138,7 @@ export function usePipelineChat(params: UsePipelineChatParams): UsePipelineChatR
 
   usePipelineChatSockets({
     conversationId: conversation.activeConversation?.id,
-    conversationUuid: conversation.activeConversation?.uuid,
+    conversationUuid: conversation.activeConversation?.id,
     projectId,
     onRemoteChatMessageSync,
     setChatHistory: conversation.setChatHistory,

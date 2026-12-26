@@ -29,8 +29,7 @@ let streams: TestEventSourceRegistry;
 let scrollIntoView: PropertyDescriptor | undefined;
 
 const created = {
-  id: '00000501-0000-4000-8001-000000000000',
-  uuid: UUID,
+  id: UUID,
   name: 'My Agent',
   source: 'editor_test',
   is_private: true,
@@ -131,7 +130,7 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     create.release();
 
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
-    expect(routes.admitted[0]).toMatchObject({ conversation_uuid: UUID, participant_id: '00000901-0000-4000-8001-000000000000', payload: { user_input: 'Hello' } });
+    expect(routes.admitted[0]).toMatchObject({ participant_id: '00000901-0000-4000-8001-000000000000', payload: { user_input: 'Hello' } });
     await waitFor(() => expect(input).toHaveValue(''));
     expect(routes.creates).toHaveLength(1);
     // The one admitted turn opened its stream: the run settled into one send, and nothing else is pending.

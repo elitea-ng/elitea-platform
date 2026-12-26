@@ -454,7 +454,7 @@ func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T,
 // client's project switcher calls.
 func (e *onboardingEnvironment) listProjects(ctx context.Context, t *testing.T) []objectids.ProjectID {
 	t.Helper()
-	recorder := e.do(ctx, t, http.MethodGet, "/projects/project/default/1", nil)
+	recorder := e.do(ctx, t, http.MethodGet, "/projects/project/default", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("project list status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())
 	}

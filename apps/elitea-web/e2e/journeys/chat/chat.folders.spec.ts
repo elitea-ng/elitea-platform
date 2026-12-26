@@ -210,24 +210,17 @@ test('J10: a conversation moved into a folder is grouped under it', async ({ pag
   expect(body.total).toBeGreaterThan(0);
 });
 
-test('J10: a conversation is addressable by uuid and keeps its owner across an update', async ({ page }) => {
+test('J10: a conversation keeps its id and its owner across an update', async ({ page }) => {
   const request = page.request;
   const conversationName = uniq('ident');
   const conversationId = await createConversation(request, conversationName);
 
-  // The numeric-id form is the one the app uses everywhere; read the uuid off it.
   const byId = await request.get(`${CONVERSATION_ROOT}/${conversationId}`);
   expect(byId.status()).toBe(200);
-  const detail = (await byId.json()) as { uuid?: string; created_by?: string };
-  expect(detail.uuid, 'conversation details must expose the uuid this test addresses it by').toBeTruthy();
+  const detail = (await byId.json()) as { id?: string; created_by?: string };
+  expect(detail.id, 'the details answer the id they were asked with').toBe(conversationId);
+  expect(detail, 'a conversation has one id').not.toHaveProperty('uuid');
   expect(detail.created_by, 'a conversation must report its owner').toBeTruthy();
-
-  // Addressing the SAME conversation by uuid used to be a 500 — the id column
-  // is a SERIAL, so Postgres raised a type error and the route reported the
-  // server as broken. A uuid identifies the row, so it must resolve to it.
-  const byUuid = await request.get(`${CONVERSATION_ROOT}/${detail.uuid}`);
-  expect(byUuid.status(), `GET by uuid: ${(await byUuid.text()).slice(0, 200)}`).toBe(200);
-  expect((await byUuid.json()).id, 'the uuid must resolve to the same conversation').toBe(conversationId);
 
   // An identifier that can never name a row is a 404, not a 500 — the
   // distinction between "no such conversation" and "the server broke".

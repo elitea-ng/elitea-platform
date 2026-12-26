@@ -4852,7 +4852,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// Mounted under "/secrets" — the legacy PLUGIN name — while the
 			// subrouter's own three prefixes are the plugin's RESOURCE
 			// MODULES (secrets.py / secret.py / hide.py). The doubled
-			// "secrets" in /api/v2/secrets/secrets/{mode}/{projectID} is the
+			// "secrets" in /api/v2/secrets/secrets/default/{projectID} is the
 			// real legacy shape, shared by apps/elitea-ui, elitea-sdk,
 			// admin_ui and qa/elitea-api-testing. #137 read it as a
 			// double-mount bug and moved the routes to the v2 root, which
@@ -4862,9 +4862,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// project routes, which until then had no gate at all — any
 			// authenticated caller could name any {projectID} and read that
 			// project's secret VALUES in plaintext. Both gates live inside
-			// the package because the mode is a PATH SEGMENT: one chi route
-			// serves both modes, so route-level middleware here could not
-			// gate one and not the other.
+			// the package, because chi carries no per-route gate across this
+			// mount.
 			r.Mount("/secrets", prebuiltMCPVault.Routes())
 
 			// === Notifications ===

@@ -277,7 +277,7 @@ describe('EditPipelineTriggersPanel', () => {
   it('shows the schedule thread target as "Runs on <thread>" with a link, and a busy thread as skipped', async () => {
     const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
     serve({ trigger: getGetPipelineInboundTriggerResponseMock(), schedule: getGetPipelineScheduleResponseMock() });
-    server.use(getGetConversationMockHandler(getGetConversationResponseMock({ uuid: thread, name: 'Nightly checks' })));
+    server.use(getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })));
     renderPanel();
 
     expect(await screen.findByTestId('pipeline-schedule-last-result')).toHaveTextContent('Skipped: the thread was busy');

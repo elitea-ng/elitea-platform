@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -198,7 +199,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 			break
 		}
 	}
-	if len(delta) != 3 || delta[0].UUID != groups[0] || delta[2].UUID != groups[2] {
+	if len(delta) != 3 || delta[0].ID != groups[0] || delta[2].ID != groups[2] {
 		t.Fatalf("paged delta returned %d rows in order %v", len(delta), delta)
 	}
 
@@ -235,7 +236,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 		}
 	}
 	for _, item := range next.Items {
-		if item.UUID == groups[2] {
+		if item.ID == groups[2] {
 			t.Fatal("a deleted group came back as a row")
 		}
 	}
@@ -275,7 +276,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, item := range first.Items {
-		seen[item.UUID] = true
+		seen[item.ID] = true
 	}
 	if !seen[uuidB] || seen[uuidA] {
 		t.Fatalf("first sync saw A=%v B=%v, want B only", seen[uuidA], seen[uuidB])
@@ -289,7 +290,7 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range second.Items {
-		if item.UUID == uuidA {
+		if item.ID == uuidA {
 			return
 		}
 	}
@@ -357,7 +358,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateCanvas: %v", err)
 	}
-	canvasUUID, _ := canvas["uuid"].(string)
+	canvasUUID := fmt.Sprint(canvas["id"])
 
 	settled := func() string {
 		t.Helper()
@@ -375,7 +376,7 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, item := range page.Items {
-			if item.UUID == groups[0] {
+			if item.ID == groups[0] {
 				return
 			}
 		}

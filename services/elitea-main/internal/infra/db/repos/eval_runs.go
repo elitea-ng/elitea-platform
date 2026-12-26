@@ -29,7 +29,6 @@ func NewEvalRunsRepo(pool *pgxpool.Pool) *EvalRunsRepo {
 
 const runColumns = `
 	id::text,
-	id::text,
 	dataset_id::text,
 	application_id,
 	application_version_id,
@@ -55,7 +54,6 @@ func scanRun(row pgx.Row) (evaluation.Run, error) {
 	var startedAt, finishedAt *time.Time
 	err := row.Scan(
 		&run.ID,
-		&run.UUID,
 		&run.DatasetID,
 		&run.ApplicationID,
 		&run.ApplicationVersionID,
@@ -258,13 +256,13 @@ func (r *EvalRunsRepo) CreateRun(
 	if err != nil {
 		return evaluation.Run{}, err
 	}
-	// The caller may give the id (RunStartInput.UUID), so a start that is done
+	// The caller may give the id (RunStartInput.RunID), so a start that is done
 	// again finds the run and does not make a second one.
 	var id *objectids.ObjectID
-	if run.UUID != "" {
-		given, err := objectids.ParseObjectID(run.UUID)
+	if run.ID != "" {
+		given, err := objectids.ParseObjectID(run.ID)
 		if err != nil || !given.Valid() {
-			return evaluation.Run{}, fmt.Errorf("eval runs: the given id %q is not a GUID", run.UUID)
+			return evaluation.Run{}, fmt.Errorf("eval runs: the given id %q is not a GUID", run.ID)
 		}
 		id = &given
 	}

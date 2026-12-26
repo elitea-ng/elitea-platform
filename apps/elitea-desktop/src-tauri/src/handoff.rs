@@ -3411,12 +3411,12 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
         let question = MessageId::from_field(group, "reply_to_id")
             .and_then(|id| by_id.get(&id).copied())
             .or_else(|| index.checked_sub(1).and_then(|i| groups.get(i).copied()));
-        let answer_uuid = group
-            .get("uuid")
+        let answer_id = group
+            .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        if answer_uuid.is_empty() {
+        if answer_id.is_empty() {
             continue;
         }
         let changes = meta
@@ -3435,7 +3435,7 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
             .collect();
         let finished = parse_time(group.get("created_at")).unwrap_or_default();
         out.push(ImportedTurn {
-            turn_id: format!("cloud:{answer_uuid}"),
+            turn_id: format!("cloud:{answer_id}"),
             prompt: question.map(group_text).unwrap_or_default(),
             answer: group_text(group),
             is_error: meta
@@ -3447,10 +3447,10 @@ fn cloud_turns(detail: &Value, from: u64, to: u64, preflight: &Preflight) -> Vec
                 .unwrap_or(finished),
             finished_at: finished,
             message_ids: question
-                .and_then(|q| q.get("uuid").and_then(Value::as_str))
+                .and_then(|q| q.get("id").and_then(Value::as_str))
                 .map(str::to_owned)
                 .into_iter()
-                .chain([answer_uuid])
+                .chain([answer_id])
                 .collect(),
             changes,
         });

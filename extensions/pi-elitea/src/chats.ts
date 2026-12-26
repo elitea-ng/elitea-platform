@@ -46,12 +46,12 @@ export function recall(ctx: ExtensionContext, origin: string, projectId: ObjectI
     if (data?.origin !== origin || data.projectId !== projectId || data.agentId !== agentId) continue;
     const conversation = asRecord(data.conversation);
     const participantId = parseObjectId(conversation?.participantId);
-    if (typeof conversation?.uuid !== "string" || participantId === null) return null;
+    const id = parseObjectId(conversation?.id);
+    if (id === null || participantId === null) return null;
     return {
-      uuid: conversation.uuid,
+      id,
       participantId,
-      agent: asString(conversation.agent) ?? `agent #${agentId}`,
-      ...(typeof conversation.id === "string" ? { id: conversation.id } : {}),
+      agent: asString(conversation?.agent) ?? `agent #${agentId}`,
     };
   }
   return null;
@@ -63,7 +63,6 @@ interface AgentRow {
 }
 
 export interface Conversation {
-  uuid: string;
   id: string;
   name: string;
   agents: AgentRow[];
@@ -72,21 +71,19 @@ export interface Conversation {
 /** One conversation of `projectId`, with its agents. The server refuses one of another project. */
 export async function readConversation(client: ApiClient, projectId: ObjectId, id: string, signal?: AbortSignal): Promise<Conversation> {
   const detail = await client.get<Record<string, unknown>>(`/elitea_core/conversation/prompt_lib/${projectId}/${encodeURIComponent(id)}`, { signal });
-  const uuid = plainId(detail?.uuid);
-  if (uuid === null || parseObjectId(detail.project_id) !== projectId) {
+  const chatId = plainId(detail?.id);
+  if (chatId === null || parseObjectId(detail.project_id) !== projectId) {
     throw new ApiError("not-found", `Conversation ${safeLine(id, 60)} is not in this project`);
   }
-  // The id is for people and web links; a server that sends something else gets the uuid.
-  const chatId = plainId(detail.id) ?? uuid;
   const agents: AgentRow[] = [];
   for (const raw of Array.isArray(detail.participants) ? detail.participants : []) {
     const row = asRecord(raw);
     const agentId = parseObjectId(asRecord(row?.entity_meta)?.id);
     if (row?.entity_name !== "application" || agentId === null) continue;
     const participant = agentParticipant([row], agentId);
-    if (participant) agents.push({ agentId, conversation: { uuid, id: chatId, participantId: participant.id, agent: participant.agent } });
+    if (participant) agents.push({ agentId, conversation: { id: chatId, participantId: participant.id, agent: participant.agent } });
   }
-  return { uuid, id: chatId, name: safeLine(detail.name, 120) || "(no name)", agents };
+  return { id: chatId, name: safeLine(detail.name, 120) || "(no name)", agents };
 }
 
 /** The explicit conversation of a follow-up question; the agent must take part in it. */
@@ -198,20 +195,20 @@ export function registerChats(pi: ExtensionAPI, session: EliteaSession): void {
   const show = async (ctx: ExtensionCommandContext, id: string) => {
     const { deps, project } = await place(ctx);
     const chat = await readConversation(deps.client, project.id, id, ctx.signal);
-    const listing = await deps.client.get<Record<string, unknown>>(`/elitea_core/messages/prompt_lib/${project.id}/${encodeURIComponent(chat.uuid)}`, {
+    const listing = await deps.client.get<Record<string, unknown>>(`/elitea_core/messages/prompt_lib/${project.id}/${encodeURIComponent(chat.id)}`, {
       params: { limit: SHOWN_MESSAGES }, signal: ctx.signal,
     });
     const messages = (Array.isArray(listing?.items) ? listing.items : []).map(asRecord).filter((m): m is Record<string, unknown> => m !== null).reverse();
     const text = messages.map((m) => `[${safeLine(m.role, 40)}] ${safeText(m.content, 1_500)}`).join("\n\n");
     const total = typeof listing?.total === "number" ? listing.total : messages.length;
-    ctx.ui.notify(`${chat.name}\n${webLink(deps.origin, { projectId: project.id, conversationUuid: chat.uuid, conversationId: chat.id })}\n` +
+    ctx.ui.notify(`${chat.name}\n${webLink(deps.origin, { projectId: project.id, conversationId: chat.id })}\n` +
       `${total > messages.length ? `The last ${messages.length} of ${total} messages:\n` : ""}\n${text || "(no messages)"}`, "info");
   };
 
   const exportChat = async (ctx: ExtensionCommandContext, id: string, format: string) => {
     const { deps, project } = await place(ctx);
     const chat = await readConversation(deps.client, project.id, id, ctx.signal);
-    const document = await deps.client.get<string>(`/elitea_core/conversation_export/prompt_lib/${project.id}/${encodeURIComponent(chat.uuid)}`, {
+    const document = await deps.client.get<string>(`/elitea_core/conversation_export/prompt_lib/${project.id}/${encodeURIComponent(chat.id)}`, {
       params: { format }, signal: ctx.signal, timeoutMs: 60_000, text: true,
     });
     // The name comes from the server's ids only, never from the conversation's title.

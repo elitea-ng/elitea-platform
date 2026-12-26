@@ -45,20 +45,12 @@ import * as zod from "zod";
 export const ConversationForkedFrom = zod
   .object({
     conversation_id: zod.uuid().describe("The source conversation's id."),
-    conversation_uuid: zod
-      .uuid()
-      .optional()
-      .describe("The source conversation's UUID."),
     message_id: zod
       .uuid()
       .optional()
       .describe(
         "The id of the fork point message group. Absent when the whole conversation was forked.\n",
       ),
-    message_uuid: zod
-      .uuid()
-      .optional()
-      .describe("The UUID of the fork point message group, when there is one."),
     mode: zod
       .string()
       .optional()
@@ -69,7 +61,7 @@ export const ConversationForkedFrom = zod
       .uuid()
       .optional()
       .describe(
-        "The UUID of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.\n",
+        "The id of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.\n",
       ),
     branch_summary: zod
       .object({

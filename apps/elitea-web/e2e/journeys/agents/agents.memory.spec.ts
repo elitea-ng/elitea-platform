@@ -51,8 +51,8 @@ const PARTICIPANTS = [
 function messageRows(): Record<string, unknown>[] {
   const created = Date.now() - 60 * 60_000;
   return [
-    { id: QUESTION_ID, uid: QUESTION_ID, conversation_id: CONVERSATION_ID, role: 'user', content: 'Keep answers short, please.', created_at: new Date(created).toISOString(), author_participant_id: READER, author_kind: 'human', addressed_to: [], visibility: 'all' },
-    { id: ANSWER_ID, uid: ANSWER_ID, conversation_id: CONVERSATION_ID, role: 'assistant', content: 'Noted. I will keep them short.', created_at: new Date(created + 60_000).toISOString(), author_participant_id: AGENT, author_kind: 'agent', addressed_to: [READER], visibility: 'all', reply_to_id: QUESTION_ID, question_id: QUESTION_ID },
+    { id: QUESTION_ID, conversation_id: CONVERSATION_ID, role: 'user', content: 'Keep answers short, please.', created_at: new Date(created).toISOString(), author_participant_id: READER, author_kind: 'human', addressed_to: [], visibility: 'all' },
+    { id: ANSWER_ID, conversation_id: CONVERSATION_ID, role: 'assistant', content: 'Noted. I will keep them short.', created_at: new Date(created + 60_000).toISOString(), author_participant_id: AGENT, author_kind: 'agent', addressed_to: [READER], visibility: 'all', reply_to_id: QUESTION_ID, question_id: QUESTION_ID },
   ];
 }
 
@@ -74,7 +74,7 @@ interface MemoryCalls {
 async function serveTranscript(page: Page): Promise<MemoryCalls> {
   const calls: MemoryCalls = { patches: [], deletes: 0 };
   const onlyGet = (body: () => unknown) => async (route: Route) => (route.request().method() === 'GET' ? json(route, body()) : route.fallback());
-  await page.route(routeFor('conversation'), onlyGet(() => ({ id: CONVERSATION_ID, uuid: CONVERSATION_UUID, name: `${AUTOTEST_PREFIX}memory chip`, is_private: true, participants: PARTICIPANTS, meta: {} })));
+  await page.route(routeFor('conversation'), onlyGet(() => ({ id: CONVERSATION_UUID, name: `${AUTOTEST_PREFIX}memory chip`, is_private: true, participants: PARTICIPANTS, meta: {} })));
   await page.route(routeFor('messages'), onlyGet(() => ({ items: messageRows(), total: 2, page: 0, page_size: 50, total_pages: 1 })));
   await page.route(routeFor('message_traces'), onlyGet(() => ({
     rows: [{ id: STEP_ID, message_group_id: ANSWER_ID, kind: 'tool_call', tool_name: 'remember', started_at: '2026-11-01T10:00:00Z', finished_at: '2026-11-01T10:00:01Z', is_error: false, attrs: {} }],

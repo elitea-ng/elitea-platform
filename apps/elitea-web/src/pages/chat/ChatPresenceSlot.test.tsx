@@ -20,7 +20,7 @@ const PARTICIPANTS = [
   { id: '00000012-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { name: 'Reviewer' }, entity_settings: { executor: 'cloud' }, persona: { display_name: 'CI Doctor' } },
   { id: '00000013-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { name: 'Jira' } },
 ];
-const CONVERSATION = { uuid: 'conv-1', meta: { local_work: { folder_name: 'repo' }, floor: { policy: 'lead', lead_participant_id: '00000011-0000-4000-8001-000000000000' } }, participants: PARTICIPANTS };
+const CONVERSATION = { id: 'conv-1', meta: { local_work: { folder_name: 'repo' }, floor: { policy: 'lead', lead_participant_id: '00000011-0000-4000-8001-000000000000' } }, participants: PARTICIPANTS };
 
 beforeEach(() => {
   useAgentAvatarStore.resetForTests();

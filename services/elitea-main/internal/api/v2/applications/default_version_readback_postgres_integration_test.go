@@ -85,8 +85,10 @@ func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 		}
 	}
 
+	// The path names the version. A version in the body changes nothing.
 	recorder, _ = do(t, router, http.MethodPatch,
-		"/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID, nil)
+		"/default_version/prompt_lib/00000000-0000-0000-0000-000000000001/"+applicationID+"/"+secondVersionID,
+		map[string]any{"version_id": baseVersionID})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("set default version: %d %s", recorder.Code, recorder.Body.String())
 	}

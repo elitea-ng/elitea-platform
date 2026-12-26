@@ -78,7 +78,7 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
   const queryClient = useQueryClient();
   const [note, setNote] = useState<string | null>(null);
   const rateable = plan.actions.includes('like');
-  const feedback = useFeedback(projectId, message.uuid, rateable);
+  const feedback = useFeedback(projectId, message.id, rateable);
   const [summary, setSummary] = useState<FeedbackSummary | null>(null);
   const shown = summary ?? feedback.data ?? null;
   const [commentFor, setCommentFor] = useState<Rating | null>(startWithDislike && rateable ? -1 : null);
@@ -105,13 +105,13 @@ function SheetBody({ message, plan, projectId, onClose, onReadAloud, onRegenerat
     }
   };
   const record = async (rating: Rating | null, text: string | null) => {
-    if (projectId === null || message.uuid === null || saving) return;
+    if (projectId === null || message.id === null || saving) return;
     setSaving(true);
     setNote(null);
     try {
-      const next = rating === null ? await clearFeedback(projectId, message.uuid) : await setFeedback(projectId, message.uuid, rating, text);
+      const next = rating === null ? await clearFeedback(projectId, message.id) : await setFeedback(projectId, message.id, rating, text);
       setSummary(next);
-      queryClient.setQueryData([...queryKeys.feedback(projectId), message.uuid], next);
+      queryClient.setQueryData([...queryKeys.feedback(projectId), message.id], next);
       setCommentFor(null);
       setComment('');
       setNote(rating === null ? 'Feedback removed.' : rating === 1 ? 'Thanks for the feedback.' : 'Thanks. Your feedback was sent.');

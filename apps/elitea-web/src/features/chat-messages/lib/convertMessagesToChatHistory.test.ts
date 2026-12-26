@@ -7,7 +7,7 @@ import { convertMessagesToChatHistory, convertToPlayerQuestion, isUserMessage } 
 describe('isUserMessage', () => {
   it("trusts the row's own role over the relationship heuristic", () => {
     // The messages LIST endpoint — what a conversation deep link reads —
-    // answers rows shaped `{id, uid, role, content}` with none of the
+    // answers rows shaped `{id, role, content}` with none of the
     // relationship fields. Without consulting `role`, the
     // `(!sentToId && !replyToId)` clause below is TRUE for an ASSISTANT reply,
     // so a reload rendered the answer as a second question authored by
@@ -73,7 +73,7 @@ const PLAYER: { user: { name: string; avatar: string } } = {
 };
 
 function question(fields: Partial<MessageGroupWire>): MessageGroupWire {
-  return { id: '00000005-0000-4000-8001-000000000000', uuid: 'q-1', content: 'hi', created_at: '2026-01-01 12:00:00', ...fields };
+  return { id: 'q-1', content: 'hi', created_at: '2026-01-01 12:00:00', ...fields };
 }
 
 describe('convertToPlayerQuestion across the two id spellings', () => {
@@ -188,14 +188,13 @@ describe('convertMessagesToChatHistory over a numbered-id payload', () => {
  * The measured answer of `GET /api/v2/elitea_core/messages/prompt_lib/00090106-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000`
  * — a two-message conversation read back after a reload, verbatim except for
  * elided opaque values. Its shape is the whole point: `items[]` carries
- * `uid`/`role`/`metadata` and NO `author_participant_id`, no `users` array,
+ * `role`/`metadata` and NO `author_participant_id`, no `users` array,
  * no `participants` and no `sent_to`, so there is nothing in it that names
  * the author of the user's own question.
  */
 const RELOADED_TRANSCRIPT_ITEMS = [
   {
     id: '4',
-    uid: '0f0a1c2d-0000-4000-8000-000000000004',
     conversation_id: '00000002-0000-4000-8001-000000000000',
     role: 'assistant',
     content: 'ELITEA_OK',
@@ -205,7 +204,6 @@ const RELOADED_TRANSCRIPT_ITEMS = [
   },
   {
     id: '00000003-0000-4000-8001-000000000000',
-    uid: '0f0a1c2d-0000-4000-8000-000000000003',
     conversation_id: '00000002-0000-4000-8001-000000000000',
     role: 'user',
     content: 'Reply with exactly: ELITEA_OK',
@@ -216,14 +214,14 @@ const RELOADED_TRANSCRIPT_ITEMS = [
 ] as const;
 
 /**
- * The `uid`→`uuid` / `metadata`→`meta` rename `pages/chat/useChatPageData.ts`'s
+ * The `metadata`→`meta` rename `pages/chat/useChatPageData.ts`'s
  * `adaptCurrentMessageRow` performs at the API composition boundary, so this
  * fixture reaches the converter the way the real rows do. Deliberately
  * nothing else: no author field is invented, because the endpoint sends none.
  */
 function adaptRow(row: (typeof RELOADED_TRANSCRIPT_ITEMS)[number]): MessageGroupWire {
-  const { uid, metadata, ...rest } = row;
-  return { ...rest, uuid: uid, meta: metadata } as MessageGroupWire;
+  const { metadata, ...rest } = row;
+  return { ...rest, meta: metadata } as MessageGroupWire;
 }
 
 describe('convertMessagesToChatHistory over a reloaded transcript', () => {
@@ -274,7 +272,6 @@ describe('convertMessagesToChatHistory over a stored reasoning answer', () => {
   const STORED_REASONING = [
     {
       id: '9',
-      uid: '0f0a1c2d-0000-4000-8000-000000000009',
       conversation_id: '00000003-0000-4000-8001-000000000000',
       role: 'assistant',
       content: 'Thinking Process:\n\n1. The user asked for the capital.\n</think>\n\nThe capital of Japan is Tokyo.',
@@ -286,8 +283,8 @@ describe('convertMessagesToChatHistory over a stored reasoning answer', () => {
 
   const history = convertMessagesToChatHistory(
     STORED_REASONING.map((row) => {
-      const { uid, metadata, ...rest } = row;
-      return { ...rest, uuid: uid, meta: metadata } as MessageGroupWire;
+      const { metadata, ...rest } = row;
+      return { ...rest, meta: metadata } as MessageGroupWire;
     }),
     [],
   );
@@ -309,7 +306,6 @@ describe('convertMessagesToChatHistory over a stored reasoning answer', () => {
       [
         {
           id: '00000010-0000-4000-8001-000000000000',
-          uuid: '0f0a1c2d-0000-4000-8000-000000000010',
           conversation_id: '00000003-0000-4000-8001-000000000000',
           role: 'assistant',
           content: 'Tokyo.',
@@ -331,8 +327,8 @@ describe('persisted assistant authors', () => {
     { id: '00000136-0000-4000-8001-000000000000', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
   ] as unknown as readonly MessageParticipantWire[];
   const messages = [
-    { id: '00000001-0000-4000-8001-000000000000', uuid: 'alpha-answer', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: '', created_at: '2026-01-01T12:00:00Z', meta: { is_error: true, error: 'Synthetic safe failure', error_code: 'PIPELINE_CODE_FAILED' } },
-    { id: '00000002-0000-4000-8001-000000000000', uuid: 'beta-answer', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic answer', created_at: '2026-01-01T12:00:01Z' },
+    { id: '00000001-0000-4000-8001-000000000000', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: '', created_at: '2026-01-01T12:00:00Z', meta: { is_error: true, error: 'Synthetic safe failure', error_code: 'PIPELINE_CODE_FAILED' } },
+    { id: '00000002-0000-4000-8001-000000000000', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic answer', created_at: '2026-01-01T12:00:01Z' },
   ] as unknown as readonly MessageGroupWire[];
 
   it('restores two different pipeline authors by their participant ids', () => {
@@ -340,7 +336,7 @@ describe('persisted assistant authors', () => {
     expect(history.map((message) => message.authorName)).toEqual(['Pipeline Alpha', 'Pipeline Beta']);
     expect(history[0]?.failureCode).toBe('PIPELINE_CODE_FAILED');
     expect(history[0]?.exception).toBe('Synthetic safe failure');
-    expect(history[0]?.id).toBe('alpha-answer');
+    expect(history[0]?.id).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('uses a safe fallback when a stated author no longer resolves', () => {
@@ -348,7 +344,7 @@ describe('persisted assistant authors', () => {
   });
 
   it('leaves an unstated author to the existing live-message fallback', () => {
-    const message = { id: '00000003-0000-4000-8001-000000000000', uuid: 'unattributed', role: 'assistant', content: '', created_at: '2026-01-01T12:00:02Z' } as MessageGroupWire;
+    const message = { id: '00000003-0000-4000-8001-000000000000', role: 'assistant', content: '', created_at: '2026-01-01T12:00:02Z' } as MessageGroupWire;
     expect(convertMessagesToChatHistory([message], participants)[0]?.authorName).toBeUndefined();
   });
 });
@@ -357,8 +353,8 @@ describe('unattended run marks (ADR-0045)', () => {
   const at = '2026-01-01T12:00:00Z';
   it('marks a continued question with its chain position and keeps the mark off its answer', () => {
     const rows = [
-      { id: '00000010-0000-4000-8001-000000000000', uuid: 'q-1', role: 'user', content: 'Continue.', created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 2 } } },
-      { id: '00000011-0000-4000-8001-000000000000', uuid: 'a-1', role: 'assistant', reply_to_id: '00000010-0000-4000-8001-000000000000', content: 'Done.', created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 2 } } },
+      { id: '00000010-0000-4000-8001-000000000000', role: 'user', content: 'Continue.', created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 2 } } },
+      { id: '00000011-0000-4000-8001-000000000000', role: 'assistant', reply_to_id: '00000010-0000-4000-8001-000000000000', content: 'Done.', created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 2 } } },
     ] as unknown as readonly MessageGroupWire[];
     const [question, answer] = convertMessagesToChatHistory(rows, []);
     expect(question).toMatchObject({ continuedAutomatically: true, continuationIndex: 2 });
@@ -367,8 +363,8 @@ describe('unattended run marks (ADR-0045)', () => {
 
   it('marks an answer that Main continued without a new question, and a step-limit stop', () => {
     const rows = [
-      { id: '00000020-0000-4000-8001-000000000000', uuid: 'q-2', role: 'user', content: 'Write the report.', created_at: at },
-      { id: '00000021-0000-4000-8001-000000000000', uuid: 'a-2', role: 'assistant', reply_to_id: '00000020-0000-4000-8001-000000000000', content: 'Part one', created_at: at, meta: { continued_automatically: true, step_limit_reached: true } },
+      { id: '00000020-0000-4000-8001-000000000000', role: 'user', content: 'Write the report.', created_at: at },
+      { id: '00000021-0000-4000-8001-000000000000', role: 'assistant', reply_to_id: '00000020-0000-4000-8001-000000000000', content: 'Part one', created_at: at, meta: { continued_automatically: true, step_limit_reached: true } },
     ] as unknown as readonly MessageGroupWire[];
     const [question, answer] = convertMessagesToChatHistory(rows, []);
     expect(question?.continuedAutomatically).toBeUndefined();
@@ -379,8 +375,8 @@ describe('unattended run marks (ADR-0045)', () => {
   it('carries meta.external_wait_resumes onto the answer that waited, in order (ADR-0045 Amendment 1)', () => {
     const resume = (status: string) => ({ wait_id: '20000000-0000-4000-8000-000000000001', status, outcome: null, resumed_by: 'condition', counts: null, waited_minutes: 5, continued_automatically: false });
     const rows = [
-      { id: '00000040-0000-4000-8001-000000000000', uuid: 'q-5', role: 'user', content: 'Merge when green.', created_at: at },
-      { id: '00000041-0000-4000-8001-000000000000', uuid: 'a-5', role: 'assistant', reply_to_id: '00000040-0000-4000-8001-000000000000', content: 'Merged.', created_at: at, meta: { external_wait_resumes: [resume('superseded'), resume('completed')] } },
+      { id: '00000040-0000-4000-8001-000000000000', role: 'user', content: 'Merge when green.', created_at: at },
+      { id: '00000041-0000-4000-8001-000000000000', role: 'assistant', reply_to_id: '00000040-0000-4000-8001-000000000000', content: 'Merged.', created_at: at, meta: { external_wait_resumes: [resume('superseded'), resume('completed')] } },
     ] as unknown as readonly MessageGroupWire[];
     const [question, answer] = convertMessagesToChatHistory(rows, []);
     expect(answer?.externalWaitResumes?.map((entry) => entry.status)).toEqual(['superseded', 'completed']);
@@ -391,9 +387,9 @@ describe('unattended run marks (ADR-0045)', () => {
     const brief = { goal: 'Write the report', done_when: [{ id: 'c1', text: 'It has a summary' }], constraints: [], assumptions: [], ambiguity: 'low' };
     const check = { outcome: 'not_met', conditions: [{ id: 'c1', text: 'It has a summary', verdict: 'not_met', reason: 'No summary yet' }], met: 0, total: 1, reason: 'No summary yet' };
     const rows = [
-      { id: '00000030-0000-4000-8001-000000000000', uuid: 'q-3', role: 'user', content: 'Write the report.', created_at: at },
-      { id: '00000031-0000-4000-8001-000000000000', uuid: 'a-3', role: 'assistant', reply_to_id: '00000030-0000-4000-8001-000000000000', content: 'Part one', created_at: at, meta: { run_brief: { state: 'ready', brief }, goal_check: check } },
-      { id: '00000032-0000-4000-8001-000000000000', uuid: 'a-4', role: 'assistant', reply_to_id: '00000030-0000-4000-8001-000000000000', content: 'Part two', created_at: at, meta: { run_brief: { state: 'unknown' }, goal_check: 'met' } },
+      { id: '00000030-0000-4000-8001-000000000000', role: 'user', content: 'Write the report.', created_at: at },
+      { id: '00000031-0000-4000-8001-000000000000', role: 'assistant', reply_to_id: '00000030-0000-4000-8001-000000000000', content: 'Part one', created_at: at, meta: { run_brief: { state: 'ready', brief }, goal_check: check } },
+      { id: '00000032-0000-4000-8001-000000000000', role: 'assistant', reply_to_id: '00000030-0000-4000-8001-000000000000', content: 'Part two', created_at: at, meta: { run_brief: { state: 'unknown' }, goal_check: 'met' } },
     ] as unknown as readonly MessageGroupWire[];
     const [, answer, other] = convertMessagesToChatHistory(rows, []);
     expect(answer?.runBrief).toEqual({ state: 'ready', brief });

@@ -68,7 +68,7 @@ export function AnswerActions({
   const { colors } = design;
   const queryClient = useQueryClient();
   const rateable = plan.actions.includes('like');
-  const feedback = useFeedback(projectId, message.uuid, rateable && loadRating);
+  const feedback = useFeedback(projectId, message.id, rateable && loadRating);
   const [saving, setSaving] = useState(false);
   const mine = feedback.data?.mine?.rating ?? null;
 
@@ -82,13 +82,13 @@ export function AnswerActions({
     }
   };
   const like = async () => {
-    if (projectId === null || message.uuid === null || saving) return;
+    if (projectId === null || message.id === null || saving) return;
     haptic('feedbackLikeDislike');
     setSaving(true);
     try {
       // Tapping the rating you already gave retracts it.
-      const next = mine === 1 ? await clearFeedback(projectId, message.uuid) : await setFeedback(projectId, message.uuid, 1, null);
-      queryClient.setQueryData([...queryKeys.feedback(projectId), message.uuid], next);
+      const next = mine === 1 ? await clearFeedback(projectId, message.id) : await setFeedback(projectId, message.id, 1, null);
+      queryClient.setQueryData([...queryKeys.feedback(projectId), message.id], next);
       if (mine !== 1) onNote('Thanks for the feedback.');
     } catch (error) {
       onNote(feedbackErrorText(error));
@@ -97,7 +97,7 @@ export function AnswerActions({
     }
   };
   const dislike = async () => {
-    if (projectId === null || message.uuid === null || saving) return;
+    if (projectId === null || message.id === null || saving) return;
     haptic('feedbackLikeDislike');
     if (mine !== -1) {
       onDislike();
@@ -105,7 +105,7 @@ export function AnswerActions({
     }
     setSaving(true);
     try {
-      queryClient.setQueryData([...queryKeys.feedback(projectId), message.uuid], await clearFeedback(projectId, message.uuid));
+      queryClient.setQueryData([...queryKeys.feedback(projectId), message.id], await clearFeedback(projectId, message.id));
     } catch (error) {
       onNote(feedbackErrorText(error));
     } finally {

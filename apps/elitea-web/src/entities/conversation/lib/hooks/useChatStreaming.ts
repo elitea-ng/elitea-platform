@@ -36,7 +36,7 @@ function isInFlight(item: StreamingChatHistoryItem): boolean {
 }
 
 function matchesQuestion(item: StreamingChatHistoryItem, questionId: string): boolean {
-  return item.replyTo?.uuid === questionId || item.replyTo?.id === questionId || (item.role === ROLES.Assistant && item.question_id === questionId);
+  return item.replyTo?.id === questionId || (item.role === ROLES.Assistant && item.question_id === questionId);
 }
 
 /** `useChatStreaming.js:64-96`'s `isChatStreaming === true` branch. */

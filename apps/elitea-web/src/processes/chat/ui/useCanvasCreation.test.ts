@@ -17,12 +17,12 @@ const textItem = (id: string, content: string) => ({ id, item_type: 'text_messag
 
 describe('findGroup', () => {
   const groups = [
-    { id: '00000900-0000-4000-8001-000000000000', uuid: 'group-user-1', message_items: [] },
-    { id: '00000901-0000-4000-8001-000000000000', uuid: 'group-answer-1', message_items: [] },
+    { id: '00000900-0000-4000-8001-000000000000', message_items: [] },
+    { id: '00000901-0000-4000-8001-000000000000', message_items: [] },
   ];
 
   it('matches on the uuid the transcript names a group by', () => {
-    expect(findGroup(groups, 'group-answer-1')?.id).toBe('00000901-0000-4000-8001-000000000000');
+    expect(findGroup(groups, '00000901-0000-4000-8001-000000000000')?.id).toBe('00000901-0000-4000-8001-000000000000');
   });
 
   it('also matches on the row id, for a read that states no uuid', () => {
@@ -64,7 +64,7 @@ describe('findSelectedItem', () => {
 
 describe('createdCanvasEditPayload', () => {
   it('opens the canvas the create named, with the carved text when the route echoes no top-level content', () => {
-    expect(createdCanvasEditPayload({ uuid: 'canvas-1' }, '# Memo', true)).toEqual({
+    expect(createdCanvasEditPayload({ id: 'canvas-1' }, '# Memo', true)).toEqual({
       rawData: '# Memo',
       codeBlock: '# Memo',
       language: 'document',
@@ -75,13 +75,13 @@ describe('createdCanvasEditPayload', () => {
   });
 
   it('prefers content the route did echo, and opens a non-document canvas as markdown code', () => {
-    expect(createdCanvasEditPayload({ uuid: 'canvas-2', content: 'stored' }, 'selected', false)).toMatchObject({
+    expect(createdCanvasEditPayload({ id: 'canvas-2', content: 'stored' }, 'selected', false)).toMatchObject({
       codeBlock: 'stored',
       language: 'markdown',
     });
   });
 
   it('opens nothing for a create that named no canvas', () => {
-    expect(createdCanvasEditPayload({ uuid: '' }, 'text', true)).toBeUndefined();
+    expect(createdCanvasEditPayload({ id: '' }, 'text', true)).toBeUndefined();
   });
 });

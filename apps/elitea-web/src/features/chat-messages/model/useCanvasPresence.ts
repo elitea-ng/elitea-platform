@@ -140,7 +140,7 @@ function parseFrame(raw: string): CanvasPresenceWire | null {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null) return null;
     const candidate = parsed as Partial<CanvasPresenceWire>;
-    if (typeof candidate.canvas_uuid !== 'string' || !Array.isArray(candidate.editors)) return null;
+    if (typeof candidate.entity_id !== 'string' || !Array.isArray(candidate.editors)) return null;
     return candidate as CanvasPresenceWire;
   } catch {
     return null;
@@ -153,12 +153,10 @@ export function useCanvasPresence(params: UseCanvasPresenceParams): UseCanvasPre
   const [editors, setEditors] = useState<readonly CanvasEditorPresence[]>([]);
   const [ttlSeconds, setTtlSeconds] = useState(FALLBACK_TTL_SECONDS);
   /**
-   * The uuid the SERVER resolved. The `canvasId` prop may be a row id, and the
-   * SSE frames are keyed by uuid, so a frame can only be matched after the first
-   * answer comes back. Until then no frame is applied — which is correct: the
-   * POST's own answer is more recent than any frame that predates it.
+   * The canvas id the server answered for. A frame is matched against it after
+   * the first answer comes back.
    */
-  const resolvedUuidRef = useRef<string | null>(null);
+  const resolvedIdRef = useRef<string | null>(null);
 
   const active = enabled && projectId !== undefined && projectId !== null && projectId !== '' && !!canvasId;
 
@@ -166,7 +164,7 @@ export function useCanvasPresence(params: UseCanvasPresenceParams): UseCanvasPre
   stateRef.current = state;
 
   const applyRoster = useCallback((roster: CanvasPresenceWire) => {
-    resolvedUuidRef.current = roster.canvas_uuid;
+    resolvedIdRef.current = roster.entity_id;
     setEditors(toPresence(roster.editors));
     if (typeof roster.ttl_seconds === 'number' && roster.ttl_seconds > 0) {
       setTtlSeconds(roster.ttl_seconds);
@@ -199,13 +197,13 @@ export function useCanvasPresence(params: UseCanvasPresenceParams): UseCanvasPre
   useEffect(() => {
     if (!active) {
       setEditors([]);
-      resolvedUuidRef.current = null;
+      resolvedIdRef.current = null;
       return undefined;
     }
     beat(stateRef.current);
     return () => {
       beat('left', true);
-      resolvedUuidRef.current = null;
+      resolvedIdRef.current = null;
     };
   }, [active, beat]);
 
@@ -249,7 +247,7 @@ export function useCanvasPresence(params: UseCanvasPresenceParams): UseCanvasPre
       if (!roster) return;
       // The project channel carries EVERY canvas in the project. A frame for a
       // different canvas is not ours.
-      if (resolvedUuidRef.current !== null && roster.canvas_uuid !== resolvedUuidRef.current) return;
+      if (resolvedIdRef.current !== null && roster.entity_id !== resolvedIdRef.current) return;
       applyRoster(roster);
     },
   });

@@ -385,7 +385,6 @@ test('a participant whose settings lost their version still loads with the conve
     expect(degradedRow?.meta?.['name']).toBe(agentName);
     // …and the rest of the conversation is intact.
     expect(String(degraded['id'] ?? '')).toBe(conversationId);
-    expect(String(degraded['uuid'] ?? '')).not.toBe('');
   } finally {
     await deleteConversation(request, conversationId);
     await deleteGithubToolkit(request, DEFAULT_PROJECT_ID, toolkit);

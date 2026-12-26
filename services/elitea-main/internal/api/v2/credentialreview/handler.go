@@ -358,23 +358,30 @@ func normalizeReport(report repos.TrimmingReport) repos.TrimmingReport {
 	return report
 }
 
-// RemoveBody is a removal request.
+// RemoveBody is a removal request of the administration route.
 type RemoveBody struct {
-	// ProjectID is required on the admin route (0 with a platform egress
-	// entry) and ignored on the project route (the path names it).
+	// ProjectID is required, except with a platform egress entry.
 	ProjectID     objectids.ProjectID     `json:"project_id"`
 	ApplicationID objectids.ApplicationID `json:"application_id"`
 	Kind          string                  `json:"kind"`
 	Key           string                  `json:"key"`
 }
 
-func validRemove(body RemoveBody) bool {
-	switch body.Kind {
+// ProjectRemoveBody is a removal request of the project route. The path names
+// the project.
+type ProjectRemoveBody struct {
+	ApplicationID objectids.ApplicationID `json:"application_id"`
+	Kind          string                  `json:"kind"`
+	Key           string                  `json:"key"`
+}
+
+func validRemove(kind, key string) bool {
+	switch kind {
 	case repos.TrimTool, repos.TrimToolkit, repos.TrimCredentialGrant, repos.TrimEgressHost:
 	default:
 		return false
 	}
-	return strings.TrimSpace(body.Key) != "" && len(body.Key) <= 1024
+	return strings.TrimSpace(key) != "" && len(key) <= 1024
 }
 
 func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.RemoveRequest) {
@@ -397,7 +404,7 @@ func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform := body.Kind == repos.TrimEgressHost && strings.HasPrefix(body.Key, "platform:")
-	if !validRemove(body) || (body.ProjectID.IsZero() && !platform) {
+	if !validRemove(body.Kind, body.Key) || (body.ProjectID.IsZero() && !platform) {
 		refuse(w, http.StatusBadRequest, "invalid_request", "project_id, kind and key are required.")
 		return
 	}
@@ -411,12 +418,11 @@ func (h *Handler) ProjectRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := pathProject(r)
-	var body RemoveBody
+	var body ProjectRemoveBody
 	if !decode(w, r, &body) {
 		return
 	}
-	body.ProjectID = project
-	if !validRemove(body) || strings.HasPrefix(body.Key, "platform:") {
+	if !validRemove(body.Kind, body.Key) || strings.HasPrefix(body.Key, "platform:") {
 		refuse(w, http.StatusBadRequest, "invalid_request", "kind and key are required; a platform entry is removed by an administrator.")
 		return
 	}

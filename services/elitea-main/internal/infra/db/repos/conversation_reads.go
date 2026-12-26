@@ -69,10 +69,9 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		// FOR KEY SHARE: a concurrent delete waits, then cascades the marker.
 		var id objectids.ConversationID
-		var uuid string
-		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text FROM %s.chat_conversations c
+		err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT c.id FROM %s.chat_conversations c
 			WHERE %s AND %s FOR KEY SHARE OF c`, s, identity, visible),
-			append([]any{conversationID}, args...)...).Scan(&id, &uuid)
+			append([]any{conversationID}, args...)...).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apierr.NotFound("chat resource not found")
 		}
@@ -120,7 +119,6 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 		}
 		state = conversations.ReadState{
 			ConversationID:    id,
-			ConversationUUID:  uuid,
 			ReaderID:          access.ActorID,
 			ReadAt:            chatactivity.FormatTime(readAt),
 			LastReadMessageID: lastRead,

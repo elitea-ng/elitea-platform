@@ -56,12 +56,11 @@ describe('agents', () => {
   it('creates a private conversation pinned to the agent current version', async () => {
     const { fetch, calls } = routedFetch({
       [`GET /api/v2/elitea_core/application/prompt_lib/${gid(7)}/${gid(5)}`]: () => ({ id: gid(5), version_details: { id: gid(31) } }),
-      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(7)}`]: () => ({ id: gid(88), uuid: 'u-88', name: 'Helper' }),
+      [`POST /api/v2/elitea_core/conversations/prompt_lib/${gid(7)}`]: () => ({ id: gid(88), name: 'Helper' }),
     });
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     await expect(startConversationWithAgent(gid(7), { id: gid(5), name: 'Helper', description: '' }, client)).resolves.toEqual({
       id: gid(88),
-      uuid: 'u-88',
     });
     expect(JSON.parse(calls[1].body)).toEqual({
       name: 'Helper',

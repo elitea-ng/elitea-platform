@@ -69,14 +69,14 @@ function handlers() {
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 'u1', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, ({ request }) => {
       detailRequests.push(request.url);
-      return HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [] });
+      return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [] });
     }),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
     ),
     // The same chat by its GUID, as the address names it once the chat is created.
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-      HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [] }),
+      HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [] }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
@@ -175,7 +175,6 @@ describe('ChatPage MCP participant visibility', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
           id: CONVERSATION,
-          uuid: CONVERSATION,
           name: 'MCP conversation',
           participants: [{
             id: '28', entity_name: 'toolkit',
@@ -251,7 +250,7 @@ describe('ChatPage new-conversation promotion', () => {
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, ({ request }) => {
         conversationCreates.push(request.url);
         return HttpResponse.json(
-          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         );
       }),
@@ -331,7 +330,7 @@ describe('ChatPage conversation rail refresh', () => {
       }),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () =>
         HttpResponse.json(
-          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         ),
       ),
@@ -426,7 +425,6 @@ describe('ChatPage participant removal', () => {
         detailRequests.push(request.url);
         return HttpResponse.json({
           id: CONVERSATION,
-          uuid: CONVERSATION,
           name: 'A conversation',
           participants: toolkitAttached ? [toolkitParticipant] : [],
         });
@@ -468,7 +466,7 @@ describe('ChatPage participant removal', () => {
     };
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A conversation', participants: [participant] }),
+        HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [participant] }),
       ),
       http.delete(`${BASE}/elitea_core/participant/prompt_lib/${PROJECT}/${CONVERSATION}/:participantId`, () =>
         HttpResponse.json({ error: 'Cannot delete author of the conversation' }, { status: 400 }),
@@ -521,7 +519,7 @@ describe('ChatPage MCP authorization continuation', () => {
     server.use(
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, () =>
         HttpResponse.json(
-          { id: CONVERSATION, uuid: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
+          { id: CONVERSATION, project_id: PROJECT, name: 'First turn', participants: [] },
           { status: 201 },
         ),
       ),
@@ -600,8 +598,6 @@ describe('ChatPage MCP authorization continuation', () => {
       await waitFor(() => expect(continuations).toHaveLength(1), { timeout: 5000 });
       expect(continuations[0]?.contract).toBe('agent.continue.authorization.v1');
       expect(continuations[0]?.body).toMatchObject({
-        project_id: PROJECT,
-        conversation_uuid: CONVERSATION,
         message_id: AUTH_MESSAGE_ID,
         authorization_request_id: 'mcp_auth_sharepoint-1',
         authorization_action: 'skip',
@@ -669,8 +665,8 @@ describe('ChatPage clear history', () => {
   it('clears the whole transcript from the composer, and only after the confirmation', async () => {
     const cleared: string[] = [];
     server.use(...chatHandlers((id) => cleared.push(id), [
-      { id: '00000001-0000-4000-8001-000000000000', uid: 'message-1', role: 'user', content: 'autotest_first question' },
-      { id: '00000002-0000-4000-8001-000000000000', uid: 'message-2', role: 'user', content: 'autotest_second question' },
+      { id: '00000001-0000-4000-8001-000000000000', role: 'user', content: 'autotest_first question' },
+      { id: '00000002-0000-4000-8001-000000000000', role: 'user', content: 'autotest_second question' },
     ]));
 
     renderAt(`/chat/${CONVERSATION}`);
@@ -770,7 +766,6 @@ describe('ChatPage add participant', () => {
         detailRequests.push(request.url);
         return HttpResponse.json({
           id: CONVERSATION,
-          uuid: CONVERSATION,
           name: 'A conversation',
           participants: attached ? [userParticipant] : [],
         });
@@ -878,13 +873,13 @@ describe('ChatPage fresh-chat participant reload', () => {
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ ...savedPipeline, version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/${PROJECT}`, ({ request }) => {
         creates.push(request.url);
-        return HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, participants: [] }, { status: 201 });
+        return HttpResponse.json({ id: CONVERSATION, participants: [] }, { status: 201 });
       }),
       http.post(`${BASE}/elitea_core/participants/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
         attached = true;
         return HttpResponse.json([participant]);
       }),
-      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'New Chat', participants: attached ? [participant] : [] })),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ id: CONVERSATION, name: 'New Chat', participants: attached ? [participant] : [] })),
       http.get(`${BASE}/elitea_core/message_traces/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0 })),
       http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
       http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
@@ -946,10 +941,10 @@ describe('ChatPage fresh-chat participant reload', () => {
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000147-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000147-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv A Pipeline', agent_type: 'pipeline', version_details: { id: '00000170-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000170-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/00000247-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000247-0000-4000-8001-000000000000', project_id: PROJECT, name: 'Conv B Agent', agent_type: 'react', version_details: { id: '00000270-0000-4000-8001-000000000000', name: 'base' }, versions: [{ id: '00000270-0000-4000-8001-000000000000', name: 'base' }] })),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'Conv A', participants: [participantA] }),
+        HttpResponse.json({ id: CONVERSATION, name: 'Conv A', participants: [participantA] }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONV_B}`, () =>
-        HttpResponse.json({ id: CONV_B, uuid: CONV_B, name: 'Conv B', participants: [participantB] }),
+        HttpResponse.json({ id: CONV_B, name: 'Conv B', participants: [participantB] }),
       ),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONV_B}`, () =>
         HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 }),
@@ -1001,8 +996,8 @@ describe('ChatPage fresh-chat participant reload', () => {
  */
 describe('ChatPage Local work thread', () => {
   const rows = [
-    { id: '41', uid: '00000000-0000-4000-8000-000000000041', role: 'user', content: 'question', metadata: {}, created_at: '2026-08-27T18:00:00Z' },
-    { id: '42', uid: '00000000-0000-4000-8000-000000000042', role: 'assistant', content: 'the answer', metadata: {}, created_at: '2026-08-27T18:00:01Z' },
+    { id: '41', role: 'user', content: 'question', metadata: {}, created_at: '2026-08-27T18:00:00Z' },
+    { id: '42', role: 'assistant', content: 'the answer', metadata: {}, created_at: '2026-08-27T18:00:01Z' },
   ];
   beforeEach(() => {
     // jsdom has no layout; the transcript scrolls its end into view on mount.
@@ -1015,7 +1010,7 @@ describe('ChatPage Local work thread', () => {
         HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 }),
       ),
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-        HttpResponse.json({ id: CONVERSATION, uuid: CONVERSATION, name: 'A thread', participants: [], ...extra }),
+        HttpResponse.json({ id: CONVERSATION, name: 'A thread', participants: [], ...extra }),
       ),
       http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({ items: rows, total: 2, page: 0, page_size: 50, total_pages: 1 }),
@@ -1060,7 +1055,6 @@ describe('ChatPage model settings error surface', () => {
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
           id: CONVERSATION,
-          uuid: CONVERSATION,
           name: 'A thread',
           participants: [
             {

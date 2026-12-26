@@ -24,7 +24,7 @@ import (
 func (f *forkFixture) forkCount(t *testing.T) int {
 	t.Helper()
 	var forks int
-	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_uuid' = $1`,
+	if err := f.pool.QueryRow(context.Background(), `SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversations WHERE meta->'forked_from'->>'conversation_id' = $1`,
 		f.sourceUUID).Scan(&forks); err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func TestRewindStoresABranchSummaryOfTheAbandonedTurnsAndTheCut(t *testing.T) {
 		t.Fatalf("the fork's row forked_from = %v (cut %q)", ff, cut)
 	}
 	// The detail, which a desktop seeds its session from, carries the summary.
-	uuid, _ := row["uuid"].(string)
-	code, detail, raw := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+uuid, "")
+	forkID, _ := row["id"].(string)
+	code, detail, raw := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkID, "")
 	if code != http.StatusOK {
 		t.Fatalf("the detail answered %d: %s", code, raw)
 	}
@@ -77,8 +77,8 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 		t.Fatalf("%d forks written by refused requests", forks)
 	}
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[1]+`", "mode": "rewind", "branch_summary": `+summary+`}`)
-	uuid, _ := row["uuid"].(string)
-	_, detail, _ := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+uuid, "")
+	forkID, _ := row["id"].(string)
+	_, detail, _ := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
 	if got, _ := ff["branch_summary"].(map[string]any); got["objective"] != "Try a cache." {
 		t.Fatalf("branch_summary = %v", ff["branch_summary"])
@@ -109,8 +109,8 @@ func TestTheSameForkIDAnswersTheSameFork(t *testing.T) {
 	body := `{"message_id": "` + f.groups[1] + `", "fork_id": "6f9619ff-8b86-d011-b42d-00c04fc964ff"}`
 	first, firstAudited := f.forkAudited(t, body)
 	again, againAudited := f.forkAudited(t, body)
-	if first["uuid"] != again["uuid"] || rowID(t, first) != rowID(t, again) {
-		t.Fatalf("a replay made another fork: %v then %v", first["uuid"], again["uuid"])
+	if rowID(t, first) != rowID(t, again) {
+		t.Fatalf("a replay made another fork: %v then %v", first["id"], again["id"])
 	}
 	if forks := f.forkCount(t); forks != 1 {
 		t.Fatalf("%d forks, want 1", forks)

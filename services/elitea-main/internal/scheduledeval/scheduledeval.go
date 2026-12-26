@@ -502,7 +502,7 @@ func (s *Scheduler) startRun(ctx context.Context, agent Agent, actorID objectids
 	input := evaluation.RunStartInput{
 		DatasetID: suite.DatasetID.String(), ApplicationID: new(application),
 		ApplicationVersionID: new(versionID), DimensionIDs: suite.DimensionIDs(),
-		TriggerType: evaluation.RunTriggerOfflineBatch, UUID: runUUID,
+		TriggerType: evaluation.RunTriggerOfflineBatch, RunID: runUUID,
 	}
 	input.Normalize()
 	if err := input.Validate(); err != nil {

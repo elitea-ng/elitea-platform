@@ -139,7 +139,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	}
 	body := response.Body.String()
 	for _, want := range []string{
-		`"total":1`, `"id":"00000000-0000-4000-8000-000000000015","uuid":"00000000-0000-4000-8000-000000000015"`, `"event_type":"budget_threshold"`,
+		`"total":1`, `"id":"00000000-0000-4000-8000-000000000015"`, `"event_type":"budget_threshold"`,
 		`"created_at":"2026-07-31T17:50:00Z"`, `"updated_at":"2026-07-31T17:51:00Z"`,
 		`"meta":{"message":"Budget index completed"}`,
 	} {

@@ -26,7 +26,7 @@ const ORIGIN = 'https://ai.example.com';
 async function failedCall(fetch: BaseFetch): Promise<ApiError> {
   const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
   try {
-    await unwrap(client.GET('/projects/project/default/{public_project_id}', { params: { path: { public_project_id: gid(1) } } }));
+    await unwrap(client.GET('/projects/project/default'));
   } catch (error) {
     if (error instanceof ApiError) return error;
     throw error;

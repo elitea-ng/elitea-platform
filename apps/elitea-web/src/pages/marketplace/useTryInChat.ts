@@ -24,7 +24,6 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 interface CreatedConversationBody {
   readonly id?: string;
-  readonly uuid?: string;
 }
 
 export interface TryInChat {

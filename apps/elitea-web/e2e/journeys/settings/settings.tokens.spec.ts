@@ -77,10 +77,10 @@ test('J23: settings: create personal token', async ({ page }) => {
       data: { name: seedName, expires: { measure: 'days', value: 30 } },
     });
     expect(created.status()).toBe(200);
-    const createdBody = (await created.json()) as { uuid: string; name: string; token: string };
-    seedUUID = createdBody.uuid;
+    const createdBody = (await created.json()) as { id: string; name: string; token: string };
+    seedUUID = createdBody.id;
     expect(createdBody.name).toBe(seedName);
-    expect(createdBody.uuid).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(createdBody.id).toMatch(/^[0-9a-f-]{36}$/i);
     // The v2 personal access token (issue 2960, internal/infra/authsvc/
     // pat_v2.go): elitea_pat_<id>_<43 base64url characters>. Asserted on the
     // API response only; the value itself is never logged.

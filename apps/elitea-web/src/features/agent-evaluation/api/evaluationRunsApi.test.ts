@@ -23,8 +23,7 @@ import {
 const BASE = '/api/v2';
 
 const dataset = {
-  id: '5',
-  uuid: 'd-5',
+  id: 'd-5',
   name: 'Support answers',
   description: 'the ones people ask',
   application_id: null,

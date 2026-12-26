@@ -57,7 +57,6 @@ installCodeMirrorTestPolyfills();
 const BASE = '/api/v2';
 const PROJECT = '00000077-0000-4000-8001-000000000000';
 const CONVERSATION = 41;
-const GROUP_ID = 901;
 const GROUP_UUID = 'group-answer-1';
 const TEXT_ITEM_ID = 9101;
 
@@ -79,14 +78,13 @@ const TABLE_CANVAS_UUID = 'b2a1f0de-0000-4000-8000-000000000012';
 const TABLE_DOCUMENT = '| Metric | Value |\n| --- | --- |\n| alpha | 1 |\n';
 
 /** One canvas item, in the shape the repository projects it. */
-function canvasItem(options: { uuid: string; name: string; type: string; language: string; content: string }): Record<string, unknown> {
+function canvasItem(options: { id: string; name: string; type: string; language: string; content: string }): Record<string, unknown> {
   return {
-    id: '00009102-0000-4000-8001-000000000000',
+    id: options.id,
     item_type: 'canvas_message',
     order_index: 1,
     item_details: {
-      id: '00009102-0000-4000-8001-000000000000',
-      uuid: options.uuid,
+      id: options.id,
       item_type: 'canvas_message',
       name: options.name,
       canvas_type: options.type,
@@ -99,14 +97,14 @@ function canvasItem(options: { uuid: string; name: string; type: string; languag
 }
 
 const CODE_CANVAS = canvasItem({
-  uuid: CODE_CANVAS_UUID,
+  id: CODE_CANVAS_UUID,
   name: 'Edit code',
   type: 'code',
   language: 'python',
   content: CODE_DOCUMENT,
 });
 const TABLE_CANVAS = canvasItem({
-  uuid: TABLE_CANVAS_UUID,
+  id: TABLE_CANVAS_UUID,
   name: 'Edit table',
   type: 'table',
   language: 'markdown',
@@ -115,7 +113,7 @@ const TABLE_CANVAS = canvasItem({
 
 const DOCUMENT_CANVAS_UUID = 'b2a1f0de-0000-4000-8000-000000000013';
 const DOCUMENT_CANVAS = canvasItem({
-  uuid: DOCUMENT_CANVAS_UUID,
+  id: DOCUMENT_CANVAS_UUID,
   name: 'Document',
   type: 'document',
   language: 'document',
@@ -140,10 +138,9 @@ let startBodies: Record<string, unknown>[] = [];
 function messagesBody(): Record<string, unknown> {
   return {
     items: [
-      { id: '00000900-0000-4000-8001-000000000000', uid: 'group-user-1', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
+      { id: '00000900-0000-4000-8001-000000000000', role: 'user', content: 'make me a canvas', created_at: '2026-09-08T10:00:00Z' },
       {
-        id: GROUP_ID,
-        uid: GROUP_UUID,
+        id: GROUP_UUID,
         role: 'assistant',
         content: ANSWER_TEXT,
         created_at: '2026-09-08T10:00:05Z',
@@ -160,14 +157,12 @@ function messagesBody(): Record<string, unknown> {
 /** The conversation-details read, which DOES carry the text item and its id. */
 function detailsBody(): Record<string, unknown> {
   return {
-    id: String(CONVERSATION),
-    uuid: 'conversation-uuid-41',
+    id: 'conversation-uuid-41',
     name: 'A conversation with a canvas',
     participants: [],
     message_groups: [
       {
-        id: GROUP_ID,
-        uuid: GROUP_UUID,
+        id: GROUP_UUID,
         content: ANSWER_TEXT,
         message_items: [
           { id: TEXT_ITEM_ID, item_type: 'text_message', item_details: { content: ANSWER_TEXT } },
@@ -202,8 +197,8 @@ function chatHandlers() {
       // The server SPLITS the item and the transcript then serves a canvas
       // where the words were. Nothing is spliced client-side; the next read is
       // what the block comes from.
-      answerItems = [canvasItem({ uuid: CODE_CANVAS_UUID, name: 'Edit code', type: 'code', language: 'markdown', content: SELECTED })];
-      return HttpResponse.json({ uuid: CODE_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', canvas_content: SELECTED });
+      answerItems = [canvasItem({ id: CODE_CANVAS_UUID, name: 'Edit code', type: 'code', language: 'markdown', content: SELECTED })];
+      return HttpResponse.json({ id: CODE_CANVAS_UUID, canvas_content: SELECTED });
     }),
     http.post(`${BASE}/elitea_core/canvas/prompt_lib/:projectId/:canvasId/presence`, () =>
       HttpResponse.json({
@@ -330,7 +325,7 @@ describe('the chat route: a canvas can be MADE from a selection', () => {
         expect(createBodies, 'the click must reach the create route').toHaveLength(1);
       });
       const body = createBodies[0] ?? {};
-      expect(body['message_group_id'], 'the create takes the group ROW id, not the uuid the transcript renders').toBe(GROUP_ID);
+      expect(body['message_group_id'], 'the create takes the id of the message group').toBe(GROUP_UUID);
       expect(body['message_item_id'], 'and the text item the split rewrites, resolved from the details read').toBe(TEXT_ITEM_ID);
       // THE CLAIM. `ANSWER_TEXT.indexOf(SELECTED)` is smaller than this: the
       // accented characters and the em dash in front of the selection cost
@@ -580,7 +575,7 @@ describe('the chat route: "Open as document" opens an editor with a way out, and
         // The route's real shape: the uuid at the top, the content nested
         // under `latest_version` — so the opener must not depend on a
         // top-level `canvas_content`.
-        return HttpResponse.json({ uuid: DOCUMENT_CANVAS_UUID, id: '00009102-0000-4000-8001-000000000000', latest_version: { canvas_content: ANSWER_TEXT } });
+        return HttpResponse.json({ id: DOCUMENT_CANVAS_UUID, latest_version: { canvas_content: ANSWER_TEXT } });
       }),
     );
     const eventSources = installTestEventSource();
@@ -661,13 +656,12 @@ describe('the chat route: "Open as document" opens an editor with a way out, and
 
       await waitFor(() => expect(startBodies).toHaveLength(1), { timeout: 10_000 });
       const body = startBodies[0] ?? {};
-      expect(body['conversation_uuid']).toBe('conversation-uuid-41');
       expect(body['payload']).toEqual({ user_input: 'make it shorter' });
       expect(body['llm_settings']).toEqual(expect.objectContaining({ model_name: 'model-1', stream: true }));
       // Nothing canvas-shaped and nothing regeneration-shaped rides along: the
       // canvas reaches the model through the server's history projection, not
       // through the request.
-      for (const key of ['updated_items', 'message_id', 'stream_id', 'canvas_id', 'canvas_uuid', 'attachments_info']) {
+      for (const key of ['project_id', 'conversation_uuid', 'updated_items', 'message_id', 'stream_id', 'canvas_id', 'canvas_uuid', 'attachments_info']) {
         expect(body, `the send must not carry ${key}`).not.toHaveProperty(key);
       }
     } finally {

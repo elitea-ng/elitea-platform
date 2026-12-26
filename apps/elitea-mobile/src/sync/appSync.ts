@@ -98,7 +98,7 @@ export function startSync(): void {
 
 /**
  * A conversation was read from the network: keep that read (participants,
- * uuid) for offline use and bring its transcript up to date. No-op while the
+ * id) for offline use and bring its transcript up to date. No-op while the
  * store is closed.
  */
 export function rememberConversation(projectId: ObjectId, detail: ConversationDetail): void {

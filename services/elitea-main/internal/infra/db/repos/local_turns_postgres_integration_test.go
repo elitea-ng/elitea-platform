@@ -329,8 +329,8 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::uui
 	byUUID := map[string]map[string]any{}
 	contents := map[string]string{}
 	for _, item := range after.Items {
-		byUUID[item.UUID] = item.Metadata
-		contents[item.UUID] = item.Content
+		byUUID[item.ID] = item.Metadata
+		contents[item.ID] = item.Content
 	}
 	if len(byUUID) != 2 || contents[questionID] != "Fix the failing test" ||
 		contents[started.ResponseMessageID] != "Fixed: the assertion compared the wrong field." {

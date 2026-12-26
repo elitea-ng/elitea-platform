@@ -13,14 +13,12 @@ import type { ObjectId } from "./ids.ts";
 /** One running (or finished) answer of a conversation. */
 export interface TurnRef {
   projectId: ObjectId;
-  conversationUuid: string;
-  /** The conversation's id, when the server gave one apart from the uuid (web links). */
-  conversationId?: string;
+  conversationId: string;
   /** What the person knows the asked agent by. */
   agent?: string;
   /** What was asked, or the conversation's name: it tells the person which run a dialog is about. */
   about?: string;
-  /** The answer's id: `response_message_id`, the row's `uid` in the transcript. */
+  /** The answer's id: `response_message_id`, the row's `id` in the transcript. */
   messageId: string;
   /** The execution that writes the answer now; a continued run gets a new one. */
   executionId: string;
@@ -51,18 +49,18 @@ export function answerStateOf(row: Record<string, unknown>): AnswerState {
 /** Read the state of `ref`'s answer. The list is newest first. */
 export async function readAnswer(
   client: ApiClient,
-  ref: Pick<TurnRef, "projectId" | "conversationUuid" | "messageId">,
+  ref: Pick<TurnRef, "projectId" | "conversationId" | "messageId">,
   signal?: AbortSignal,
 ): Promise<AnswerState> {
   for (let page = 0; page < MAX_PAGES; page++) {
     const listing = await client.get<{ items?: unknown }>(
-      `/elitea_core/messages/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.conversationUuid)}`,
+      `/elitea_core/messages/prompt_lib/${ref.projectId}/${encodeURIComponent(ref.conversationId)}`,
       { params: { limit: PAGE, offset: page * PAGE }, signal },
     );
     const items = Array.isArray(listing?.items) ? listing.items : [];
     for (const item of items) {
       const row = asRecord(item);
-      if (row && row.uid === ref.messageId) return answerStateOf(row);
+      if (row && row.id === ref.messageId) return answerStateOf(row);
     }
     if (items.length < PAGE) break;
   }

@@ -54,25 +54,15 @@ import type {
   SecretListItem,
 } from "../model";
 
-export const getListSecretsResponseMock = ():
-  SecretListItem[] | AdminSecretListItem[] =>
-  faker.helpers.arrayElement([
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      is_default: faker.datatype.boolean(),
-    })),
-    Array.from(
-      { length: faker.number.int({ min: 1, max: 10 }) },
-      (_, i) => i + 1,
-    ).map(() => ({
-      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-      secret: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    })),
-  ]);
+export const getListSecretsResponseMock = (): SecretListItem[] =>
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    is_default: faker.datatype.boolean(),
+  }));
 
 export const getCreateSecretResponseMock = (
   overrideResponse: Partial<Extract<SecretListItem, object>> = {},
@@ -83,68 +73,58 @@ export const getCreateSecretResponseMock = (
   ...overrideResponse,
 });
 
-export const getShowSecretResponseSecretDetailMock = (
-  overrideResponse: Partial<SecretDetail> = {},
-): SecretDetail => ({
-  ...{
+export const getListGlobalSecretsResponseMock = (): AdminSecretListItem[] =>
+  Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    is_default: faker.datatype.boolean(),
-    is_hidden: faker.datatype.boolean(),
-    value: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  },
+    secret: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  }));
+
+export const getShowSecretResponseMock = (
+  overrideResponse: Partial<Extract<SecretDetail, object>> = {},
+): SecretDetail => ({
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  is_default: faker.datatype.boolean(),
+  is_hidden: faker.datatype.boolean(),
+  value: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
 
-export const getShowSecretResponseAdminSecretValueMock = (
-  overrideResponse: Partial<AdminSecretValue> = {},
+export const getUpdateSecretResponseMock = (
+  overrideResponse: Partial<Extract<SecretListItem, object>> = {},
+): SecretListItem => ({
+  name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  is_default: faker.datatype.boolean(),
+  ...overrideResponse,
+});
+
+export const getShowGlobalSecretResponseMock = (
+  overrideResponse: Partial<Extract<AdminSecretValue, object>> = {},
 ): AdminSecretValue => ({
-  ...{
-    secret: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      null,
-    ]),
-  },
+  secret: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    null,
+  ]),
   ...overrideResponse,
 });
 
-export const getShowSecretResponseMock = (): SecretDetail | AdminSecretValue =>
-  faker.helpers.arrayElement([
-    { ...getShowSecretResponseSecretDetailMock() },
-    { ...getShowSecretResponseAdminSecretValueMock() },
-  ]);
-
-export const getCreateSecretInModeResponseMock = (
+export const getCreateGlobalSecretResponseMock = (
   overrideResponse: Partial<Extract<AdminMessageResponse, object>> = {},
 ): AdminMessageResponse => ({
   message: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
 
-export const getUpdateSecretResponseSecretListItemMock = (
-  overrideResponse: Partial<SecretListItem> = {},
-): SecretListItem => ({
-  ...{
-    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    secret_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    is_default: faker.datatype.boolean(),
-  },
-  ...overrideResponse,
-});
-
-export const getUpdateSecretResponseAdminMessageResponseMock = (
-  overrideResponse: Partial<AdminMessageResponse> = {},
+export const getUpdateGlobalSecretResponseMock = (
+  overrideResponse: Partial<Extract<AdminMessageResponse, object>> = {},
 ): AdminMessageResponse => ({
-  ...{ message: faker.string.alpha({ length: { min: 10, max: 20 } }) },
+  message: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
-
-export const getUpdateSecretResponseMock = ():
-  SecretListItem | AdminMessageResponse =>
-  faker.helpers.arrayElement([
-    { ...getUpdateSecretResponseSecretListItemMock() },
-    { ...getUpdateSecretResponseAdminMessageResponseMock() },
-  ]);
 
 export const getHideSecretResponseMock = (
   overrideResponse: Partial<Extract<HideSecret200, object>> = {},
@@ -167,17 +147,13 @@ export const getShowSecretWithoutModeResponseMock = (
 export const getListSecretsMockHandler = (
   overrideResponse?:
     | SecretListItem[]
-    | AdminSecretListItem[]
     | ((
         info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) =>
-        | Promise<SecretListItem[] | AdminSecretListItem[]>
-        | SecretListItem[]
-        | AdminSecretListItem[]),
+      ) => Promise<SecretListItem[]> | SecretListItem[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/secrets/secrets/:mode/:projectID",
+    "*/secrets/secrets/default/:projectID",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -203,7 +179,7 @@ export const getCreateSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/secrets/secrets/:mode/:projectID",
+    "*/secrets/secrets/default/:projectID",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -220,20 +196,42 @@ export const getCreateSecretMockHandler = (
   );
 };
 
-export const getShowSecretMockHandler = (
+export const getListGlobalSecretsMockHandler = (
   overrideResponse?:
-    | SecretDetail
-    | AdminSecretValue
+    | AdminSecretListItem[]
     | ((
         info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) =>
-        | Promise<SecretDetail | AdminSecretValue>
-        | SecretDetail
-        | AdminSecretValue),
+      ) => Promise<AdminSecretListItem[]> | AdminSecretListItem[]),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/secrets/secret/:mode/:projectID/:name",
+    "*/secrets/secrets/administration",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListGlobalSecretsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getShowSecretMockHandler = (
+  overrideResponse?:
+    | SecretDetail
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecretDetail> | SecretDetail),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/secrets/secret/default/:projectID/:name",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -250,46 +248,16 @@ export const getShowSecretMockHandler = (
   );
 };
 
-export const getCreateSecretInModeMockHandler = (
-  overrideResponse?:
-    | AdminMessageResponse
-    | ((
-        info: Parameters<Parameters<typeof http.post>[1]>[0],
-      ) => Promise<AdminMessageResponse> | AdminMessageResponse),
-  options?: RequestHandlerOptions,
-) => {
-  return http.post(
-    "*/secrets/secret/:mode/:projectID/:name",
-    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
-      await delay(0);
-
-      return HttpResponse.json(
-        overrideResponse !== undefined
-          ? typeof overrideResponse === "function"
-            ? await overrideResponse(info)
-            : overrideResponse
-          : getCreateSecretInModeResponseMock(),
-        { status: 200 },
-      );
-    },
-    options,
-  );
-};
-
 export const getUpdateSecretMockHandler = (
   overrideResponse?:
     | SecretListItem
-    | AdminMessageResponse
     | ((
         info: Parameters<Parameters<typeof http.put>[1]>[0],
-      ) =>
-        | Promise<SecretListItem | AdminMessageResponse>
-        | SecretListItem
-        | AdminMessageResponse),
+      ) => Promise<SecretListItem> | SecretListItem),
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/secrets/secret/:mode/:projectID/:name",
+    "*/secrets/secret/default/:projectID/:name",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -315,7 +283,107 @@ export const getDeleteSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/secrets/secret/:mode/:projectID/:name",
+    "*/secrets/secret/default/:projectID/:name",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
+export const getShowGlobalSecretMockHandler = (
+  overrideResponse?:
+    | AdminSecretValue
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AdminSecretValue> | AdminSecretValue),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/secrets/secret/administration/:name",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getShowGlobalSecretResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateGlobalSecretMockHandler = (
+  overrideResponse?:
+    | AdminMessageResponse
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AdminMessageResponse> | AdminMessageResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/secrets/secret/administration/:name",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateGlobalSecretResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateGlobalSecretMockHandler = (
+  overrideResponse?:
+    | AdminMessageResponse
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<AdminMessageResponse> | AdminMessageResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/secrets/secret/administration/:name",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateGlobalSecretResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteGlobalSecretMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/secrets/secret/administration/:name",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {
@@ -337,7 +405,7 @@ export const getHideSecretMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.post(
-    "*/secrets/hide/:mode/:projectID/:name",
+    "*/secrets/hide/default/:projectID/:name",
     async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
       await delay(0);
 
@@ -382,10 +450,14 @@ export const getShowSecretWithoutModeMockHandler = (
 export const getSecretsMock = () => [
   getListSecretsMockHandler(),
   getCreateSecretMockHandler(),
+  getListGlobalSecretsMockHandler(),
   getShowSecretMockHandler(),
-  getCreateSecretInModeMockHandler(),
   getUpdateSecretMockHandler(),
   getDeleteSecretMockHandler(),
+  getShowGlobalSecretMockHandler(),
+  getCreateGlobalSecretMockHandler(),
+  getUpdateGlobalSecretMockHandler(),
+  getDeleteGlobalSecretMockHandler(),
   getHideSecretMockHandler(),
   getShowSecretWithoutModeMockHandler(),
 ];

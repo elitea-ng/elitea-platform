@@ -36,7 +36,7 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }));
 
 const P = CAPTURE.projectId;
-const UUID = CAPTURE.conversationUuid;
+const UUID = CAPTURE.conversationId;
 const DETAIL = `/elitea_core/conversation/prompt_lib/${P}/${gid(3)}`;
 const HANDOFF = `/elitea_core/workspace_handoff/prompt_lib/${P}/${UUID}`;
 const RECLAIM = `/elitea_core/workspace_handoff_reclaim_request/prompt_lib/${P}/${UUID}`;
@@ -283,7 +283,7 @@ describe('the push and pull-request credential (contract 1.29)', () => {
     mockPush.mockClear();
     await open({ executor: 'cloud', state: 'CLOUD_IDLE', contract: '1.29', credential: { type: 'gitlab', elitea_title: 'work', private: false } });
     await fireEvent.press(await screen.findByRole('button', { name: 'Pushes and pull requests: work (GitLab)' }));
-    expect(mockPush).toHaveBeenCalledWith({ pathname: '/pr-credential', params: { uuid: UUID } });
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/pr-credential', params: { id: UUID } });
   });
 
   it('offers a choice when none is set', async () => {

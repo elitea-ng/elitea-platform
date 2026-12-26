@@ -262,7 +262,7 @@ async function expectResumedAnswer(
         if (!stored.ok()) return { completed: false, includesToken: false };
         const body = (await stored.json()) as {
           items?: readonly {
-            uid?: string;
+            id?: string;
             role?: string;
             content?: string;
             metadata?: { is_error?: boolean; pipeline_hitl_parent?: unknown };

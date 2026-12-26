@@ -60,7 +60,7 @@ const LLM_MODEL_TYPE = {
 };
 
 const STORED_MODEL = {
-  uid: 'abc',
+  id: 'abc',
   type: 'llm_model',
   elitea_title: 'gpt5',
   label: 'GPT-5',

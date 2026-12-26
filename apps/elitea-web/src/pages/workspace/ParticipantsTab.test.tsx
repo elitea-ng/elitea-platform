@@ -38,7 +38,7 @@ function serve(participants: readonly unknown[], meta: Record<string, unknown> =
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get(`${BASE}/elitea_core/application/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Agent', versions: [] })),
     http.get(`${BASE}/elitea_core/tool/prompt_lib/00000042-0000-4000-8001-000000000000/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Jira', type: 'jira', settings: {} })),
-    http.get(DETAILS, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix the build', source: 'local_work', meta, participants })),
+    http.get(DETAILS, () => HttpResponse.json({ id: 'c0ffee00-0000-4000-8000-000000000077', name: 'fix the build', source: 'local_work', meta, participants })),
     http.put(DETAILS, async ({ request }) => {
       calls.order.push('meta');
       const body = await request.json();

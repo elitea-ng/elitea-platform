@@ -63,7 +63,6 @@ import type {
   EntitySettingsUpdateResponse,
   ErrorResponse,
   ExecutionSuspension,
-  ExecutionSuspensionCreate,
   ExecutionSuspensionList,
   ExecutionSuspensionResume,
   GenerateProjectContextDraftRequest,
@@ -84,6 +83,7 @@ import type {
   ProjectCloudExecutorSwitch,
   ProjectCloudExecutorSwitchUpdate,
   ProjectContextDraft,
+  ProjectExecutionSuspensionCreate,
   ProjectSecurityContent,
   ProjectSecurityContentUpdate,
   RunCapOverride,
@@ -1439,12 +1439,12 @@ export const getCreateProjectExecutionSuspensionUrl = (projectId: string) => {
 };
 
 /**
- * The Stop agent action. Scope agent (with application_id) or project only; project_id, if given, must be the project of the path. Admission refuses the covered runs with `execution_suspended` and the in-flight runs are cancelled. Requires `safety.suspend` in the project (the project admin).
+ * The Stop agent action. Scope agent (with application_id) or project only. Admission refuses the covered runs with `execution_suspended` and the in-flight runs are cancelled. Requires `safety.suspend` in the project (the project admin).
  * @summary Stop an agent of the project, or the whole project
  */
 export const createProjectExecutionSuspension = async (
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<createProjectExecutionSuspensionResponse> => {
   const getHeaders = (
@@ -1477,19 +1477,19 @@ export const createProjectExecutionSuspension = async (
         "Content-Type": "application/json",
         ...getHeaders(options?.headers),
       },
-      body: JSON.stringify(executionSuspensionCreate),
+      body: JSON.stringify(projectExecutionSuspensionCreate),
     },
   );
 };
 
 export const getCreateProjectExecutionSuspensionQueryKey = (
   projectId: string,
-  executionSuspensionCreate?: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate?: ProjectExecutionSuspensionCreate,
 ) => {
   return [
     "POST",
     `/elitea_core/execution_suspensions/prompt_lib/${projectId}`,
-    executionSuspensionCreate,
+    projectExecutionSuspensionCreate,
   ] as const;
 };
 
@@ -1498,7 +1498,7 @@ export const getCreateProjectExecutionSuspensionQueryOptions = <
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1516,16 +1516,17 @@ export const getCreateProjectExecutionSuspensionQueryOptions = <
     queryOptions?.queryKey ??
     getCreateProjectExecutionSuspensionQueryKey(
       projectId,
-      executionSuspensionCreate,
+      projectExecutionSuspensionCreate,
     );
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof createProjectExecutionSuspension>>
   > = ({ signal }) =>
-    createProjectExecutionSuspension(projectId, executionSuspensionCreate, {
-      signal,
-      ...requestOptions,
-    });
+    createProjectExecutionSuspension(
+      projectId,
+      projectExecutionSuspensionCreate,
+      { signal, ...requestOptions },
+    );
 
   return {
     queryKey,
@@ -1550,7 +1551,7 @@ export function useCreateProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1578,7 +1579,7 @@ export function useCreateProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1606,7 +1607,7 @@ export function useCreateProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1630,7 +1631,7 @@ export function useCreateProjectExecutionSuspension<
   TError = ErrorResponse | N401Response,
 >(
   projectId: string,
-  executionSuspensionCreate: ExecutionSuspensionCreate,
+  projectExecutionSuspensionCreate: ProjectExecutionSuspensionCreate,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1647,7 +1648,7 @@ export function useCreateProjectExecutionSuspension<
 } {
   const queryOptions = getCreateProjectExecutionSuspensionQueryOptions(
     projectId,
-    executionSuspensionCreate,
+    projectExecutionSuspensionCreate,
     options,
   );
 

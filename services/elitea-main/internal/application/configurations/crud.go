@@ -352,7 +352,7 @@ func normalizeCurrentConfigurationLimit(limit int) int {
 
 func normalizeCurrentConfigurationSortBy(sortBy string) string {
 	switch sortBy {
-	case "id", "uuid", "project_id", "label", "elitea_title", "type", "section", "data", "meta", "shared", "status_ok", "status_logs", "source", "author_id", "created_at", "updated_at":
+	case "id", "project_id", "label", "elitea_title", "type", "section", "data", "meta", "shared", "status_ok", "status_logs", "source", "author_id", "created_at", "updated_at":
 		return sortBy
 	default:
 		return "created_at"

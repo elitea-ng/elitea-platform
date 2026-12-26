@@ -356,9 +356,9 @@ pub fn fold(
     reader: Reader<'_>,
     strip_bodies: bool,
 ) -> Vec<NewEvent> {
-    let uuid_of = |group: &Value| {
+    let id_of = |group: &Value| {
         group
-            .get("uuid")
+            .get("id")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned()
@@ -374,7 +374,7 @@ pub fn fold(
     for group in groups {
         let at = group_time(group);
         if MessageId::from_field(group, "reply_to_id").is_some() {
-            let uuid = uuid_of(group);
+            let uuid = id_of(group);
             let meta = group.get("meta").cloned().unwrap_or(Value::Null);
             let executed_by =
                 if meta.get("executed_by").and_then(Value::as_str) == Some(EXECUTED_BY_CLOUD) {
@@ -458,10 +458,10 @@ pub fn fold(
                 ));
             }
         } else {
-            let uuid = uuid_of(group);
+            let uuid = id_of(group);
             let answer =
                 MessageId::from_field(group, "id").and_then(|id| answer_of.get(&id).copied());
-            let answer_uuid = answer.map_or_else(|| uuid.clone(), uuid_of);
+            let answer_uuid = answer.map_or_else(|| uuid.clone(), id_of);
             let executed_by = answer
                 .and_then(|a| a.get("meta"))
                 .and_then(|meta| meta.get("executed_by"))
@@ -531,7 +531,10 @@ mod tests {
         let Part::Text { text } = &first.parts[0] else {
             panic!("{first:?}");
         };
-        assert_eq!(*text, crate::d0::brief::tagged("q1", "create hello.txt"));
+        assert_eq!(
+            *text,
+            crate::d0::brief::tagged(&guid_text(1), "create hello.txt")
+        );
         assert!(text.starts_with("[message m-"), "{text}");
         let answer = events
             .iter()
@@ -551,15 +554,15 @@ mod tests {
 
     fn groups() -> Vec<Value> {
         vec![
-            json!({"id": guid_text(1), "uuid": "q1", "created_at": "2026-10-15 10:00:00.000000",
+            json!({"id": guid_text(1), "created_at": "2026-10-15 10:00:00.000000",
                    "meta": {}, "message_items": text("create hello.txt")}),
-            json!({"id": guid_text(2), "uuid": "a1", "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01.000000",
+            json!({"id": guid_text(2), "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01.000000",
                    "meta": {"executed_by": "desktop", "local_execution_id": "exec-1",
                             "hitl_exchanges": [{"prompt": "Run it?", "decision": "approve"}]},
                    "message_items": text("Done.")}),
-            json!({"id": guid_text(3), "uuid": "q2", "created_at": "2026-10-15 10:01:00.000000",
+            json!({"id": guid_text(3), "created_at": "2026-10-15 10:01:00.000000",
                    "meta": {}, "message_items": text("now in the cloud")}),
-            json!({"id": guid_text(4), "uuid": "a2", "reply_to_id": guid_text(3), "created_at": "2026-10-15 10:01:01.000000",
+            json!({"id": guid_text(4), "reply_to_id": guid_text(3), "created_at": "2026-10-15 10:01:01.000000",
                    "meta": {"executed_by": "cloud_executor", "workspace_epoch": 2},
                    "message_items": text("Cloud done.")}),
         ]
@@ -660,11 +663,11 @@ mod tests {
     #[test]
     fn a_failed_answer_without_text_says_so_and_an_orphan_question_stays() {
         let groups = vec![
-            json!({"id": guid_text(1), "uuid": "q", "created_at": "2026-10-15 10:00:00", "meta": {},
+            json!({"id": guid_text(1), "created_at": "2026-10-15 10:00:00", "meta": {},
                    "message_items": text("hi")}),
-            json!({"id": guid_text(2), "uuid": "a", "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01",
+            json!({"id": guid_text(2), "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01",
                    "meta": {"is_error": true, "error": "model down"}, "message_items": []}),
-            json!({"id": guid_text(3), "uuid": "q3", "created_at": "2026-10-15 10:02:00", "meta": {},
+            json!({"id": guid_text(3), "created_at": "2026-10-15 10:02:00", "meta": {},
                    "message_items": text("unanswered")}),
         ];
         let events = fold(
@@ -677,7 +680,10 @@ mod tests {
         assert_eq!(events.len(), 3);
         let last = events[2].event.llm_response.content.as_ref().unwrap();
         assert!(matches!(&last.parts[0], Part::Text { text } if shown(text) == "unanswered"));
-        assert_eq!(events[2].event.invocation_id, "seed-q3");
+        assert_eq!(
+            events[2].event.invocation_id,
+            format!("seed-{}", guid_text(3))
+        );
     }
 
     fn note_text(event: &NewEvent) -> Option<&str> {
@@ -691,7 +697,7 @@ mod tests {
     fn rewind_seed_places_the_branch_summary_after_the_cut_and_holds_no_abandoned_turn() {
         // The rewound conversation's transcript is the copy: q1, a1 (the cut).
         let copied = &groups()[..2];
-        let rewind = json!({"mode": "rewind", "cut_message_uuid": "a1",
+        let rewind = json!({"mode": "rewind", "cut_message_uuid": guid_text(2),
             "branch_summary": {"version": 1, "objective": "Try a cache.", "key_facts": ["Asked: now in the cloud"]}});
         let events = with_branch_note(
             fold(copied, &HashMap::new(), "agent", Reader::default(), false),
@@ -708,12 +714,15 @@ mod tests {
         // It is part of the cut's turn: trimming keeps it with that turn.
         let (last, cut) = (events.last().unwrap(), &events[events.len() - 2]);
         assert_eq!(last.event.invocation_id, cut.event.invocation_id);
-        assert_eq!(last.response_message_id.as_deref(), Some("a1"));
+        assert_eq!(
+            last.response_message_id.as_deref(),
+            Some(guid_text(2).as_str())
+        );
         assert!(!texts.contains(&"Cloud done."));
 
         // A later turn of the rewound thread comes after the note.
         let mut later = groups()[..2].to_vec();
-        later.push(json!({"id": guid_text(9), "uuid": "q3", "created_at": "2026-10-15 11:00:00.000000", "meta": {}, "message_items": text("next")}));
+        later.push(json!({"id": guid_text(9), "created_at": "2026-10-15 11:00:00.000000", "meta": {}, "message_items": text("next")}));
         let events = with_branch_note(
             fold(&later, &HashMap::new(), "agent", Reader::default(), false),
             Some(&rewind),
@@ -726,8 +735,7 @@ mod tests {
 
     #[test]
     fn a_fork_or_a_cut_older_than_the_transcript_read() {
-        let fork =
-            json!({"mode": "fork", "cut_message_uuid": "a1", "branch_summary": {"version": 1}});
+        let fork = json!({"mode": "fork", "cut_message_uuid": guid_text(2), "branch_summary": {"version": 1}});
         let plain = fold(
             &groups(),
             &HashMap::new(),

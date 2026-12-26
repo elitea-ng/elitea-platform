@@ -278,7 +278,6 @@ export const getAdministrationPermissionListResponseMock = (): Permission[] =>
 export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
   {
     id: "00000000-0000-4000-8000-010000000031",
-    uuid: "0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f",
     expires: null,
     user_id: "00000000-0000-4000-8000-001000000011",
     name: "nightly-sync",
@@ -290,7 +289,6 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
   },
   {
     id: "00000000-0000-4000-8000-010000000042",
-    uuid: "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
     expires: "2027-02-01T00:00:00Z",
     user_id: "00000000-0000-4000-8000-001000000011",
     name: "usage-report",
@@ -302,7 +300,6 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
   },
   {
     id: "00000000-0000-4000-8000-010000000043",
-    uuid: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
     expires: "2026-12-24T00:00:00Z",
     user_id: "00000000-0000-4000-8000-001000000011",
     name: "ci",
@@ -316,7 +313,6 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
 
 export const getCreatePersonalTokenResponseMock = (): PersonalAccessToken => ({
   id: "00000000-0000-4000-8000-010000000042",
-  uuid: "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
   expires: "2027-02-01T00:00:00Z",
   user_id: "00000000-0000-4000-8000-001000000011",
   name: "usage-report",
@@ -340,7 +336,6 @@ export const getGetPersonalTokenAdminScopeOfferResponseMock =
 export const getSetPersonalTokenAdminScopesResponseMock =
   (): PersonalAccessToken => ({
     id: "00000000-0000-4000-8000-010000000031",
-    uuid: "0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f",
     expires: null,
     user_id: "00000000-0000-4000-8000-001000000011",
     name: "nightly-sync",
@@ -355,10 +350,6 @@ export const getGetPersonalTokenResponseMock = (
   overrideResponse: Partial<Extract<PersonalAccessToken, object>> = {},
 ): PersonalAccessToken => ({
   id: faker.string.uuid(),
-  uuid: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
-    null,
-  ]),
   expires: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
@@ -689,7 +680,7 @@ export const getSetPersonalTokenAdminScopesMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.put(
-    "*/auth/token/:tokenUuid/admin_scopes",
+    "*/auth/token/:tokenId/admin_scopes",
     async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
       await delay(0);
 
@@ -715,7 +706,7 @@ export const getGetPersonalTokenMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
-    "*/auth/token/:tokenUuid",
+    "*/auth/token/:tokenId",
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
@@ -741,7 +732,7 @@ export const getDeletePersonalTokenMockHandler = (
   options?: RequestHandlerOptions,
 ) => {
   return http.delete(
-    "*/auth/token/:tokenUuid",
+    "*/auth/token/:tokenId",
     async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
       await delay(0);
       if (typeof overrideResponse === "function") {

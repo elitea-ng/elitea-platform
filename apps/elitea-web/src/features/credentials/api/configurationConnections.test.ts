@@ -75,7 +75,7 @@ describe('API-156 toggleConfigurationSharing', () => {
     server.use(
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         body = await request.json();
-        return HttpResponse.json({ uid: 'abc', shared: true });
+        return HttpResponse.json({ id: 'abc', shared: true });
       }),
     );
     await toggleConfigurationSharing('00000007-0000-4000-8001-000000000000', 'abc', true);

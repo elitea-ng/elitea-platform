@@ -18,7 +18,6 @@ import type { MessageGroupWire, MessageParticipantWire } from '@/entities/messag
 import { convertMessagesToChatHistory } from '../../lib/convertMessagesToChatHistory';
 import { ChatMessageList } from './ChatMessageList';
 import { foldTranscript } from './SideTalk';
-import { guid } from '@/test/guid';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
@@ -32,8 +31,7 @@ const PARTICIPANTS: MessageParticipantWire[] = [
 
 function group(id: number, fields: Partial<MessageGroupWire> & { readonly role: string }): MessageGroupWire {
   return {
-    id: guid(id),
-    uuid: `00000000-0000-4000-8000-00000000000${id}`,
+    id: `00000000-0000-4000-8000-00000000000${id}`,
     content: `row ${id}`,
     created_at: new Date(Date.UTC(2026, 10, 8, 10, 0, id)).toISOString(),
     ...(fields.role === 'assistant' ? { reply_to_id: '00000001-0000-4000-8001-000000000000', question_id: '00000001-0000-4000-8001-000000000000' } : {}),

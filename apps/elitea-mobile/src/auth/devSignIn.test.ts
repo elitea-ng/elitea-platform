@@ -1,4 +1,3 @@
-import { PROJECT_LIST_SEGMENT } from '@/api/queries/projects';
 import type { ConfigContext } from 'expo/config';
 
 import appConfig from '../../app.config';
@@ -80,7 +79,7 @@ describe('signInWithPat', () => {
 
     expect(result).toEqual({ ok: true, projectId: gid(4) });
     expect(calls).toEqual([
-      { url: `${ORIGIN}/api/v2/projects/project/default/${PROJECT_LIST_SEGMENT}`, auth: 'Bearer candidate-token' },
+      { url: `${ORIGIN}/api/v2/projects/project/default`, auth: 'Bearer candidate-token' },
     ]);
     expect(store.values.get(wsKey(SECURE_KEYS.pat))).toBe('candidate-token');
     expect(store.values.get(wsKey(SECURE_KEYS.credentialKind))).toBe('pat');

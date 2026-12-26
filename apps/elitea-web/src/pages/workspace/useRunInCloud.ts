@@ -71,15 +71,12 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
           participants: agentParticipants(userId, { projectId, applicationId: agent.id, applicationName: agent.name, versionId: version.id, agentType: 'pipeline' }),
         });
         const participant = added.find((p) => p.entityName !== 'user');
-        const uuid = conversation.uuid ?? (await conversationApi.details({ projectId, id: conversationId })).uuid;
-        if (participant === undefined || uuid === undefined) throw new Error('missing participant or conversation uuid');
+        if (participant === undefined || conversation.id === undefined) throw new Error('missing participant or conversation id');
         await conversationApi.startAgentExecution({
           projectId,
-          conversationUuid: uuid,
+          conversationUuid: conversationId,
           contract: conversationApi.contracts.application,
           body: {
-            project_id: projectId,
-            conversation_uuid: uuid,
             question_id: crypto.randomUUID(),
             interaction_uuid: crypto.randomUUID(),
             mcp_tokens: await getExecutionTokens(String(projectId)),
@@ -87,7 +84,7 @@ export function useRunInCloud(projectId: ProjectId, selection: AgentSelection): 
             payload: { user_input: prompt },
           },
         });
-        void navigate(chatRoute(projectId, uuid));
+        void navigate(chatRoute(projectId, conversationId));
         return true;
       } catch {
         setError(t('workspace.runInCloud.failed', 'The pipeline could not be started in the cloud. Try again, or run it from Chat.'));

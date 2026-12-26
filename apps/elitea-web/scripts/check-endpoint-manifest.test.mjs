@@ -1127,7 +1127,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // reason in v2.yaml; the web calls neither through the manifest, so MANIFEST_ENTRY_COUNT is unchanged.
 // 743 -> 750 (issues 4554 and 4555, 2026-12-25): the delivery list and the sample run of an inbound webhook, and
 // the read, request, accept, decline and cancel of a change of its owner. No screen calls them yet (issue 4589).
-const GENERATED_OPERATION_COUNT = 750;
+// 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
+// showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
+// administration half of the project ones. The admin page keeps its hand-written client.
+const GENERATED_OPERATION_COUNT = 754;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

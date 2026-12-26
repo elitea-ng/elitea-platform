@@ -50,7 +50,7 @@ import {
 } from '../$projectId.$';
 import * as NotFoundModule from '../__404';
 
-const PROJECT_LIST_URL = '*/projects/project/default/*';
+const PROJECT_LIST_URL = '*/projects/project/default';
 
 const globals = globalThis as unknown as Record<string, unknown>;
 

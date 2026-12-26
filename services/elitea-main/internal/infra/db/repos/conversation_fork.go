@@ -505,10 +505,9 @@ func forkMeta(src forkSource, point *forkPoint, options map[string]any) ([]byte,
 	// The source's create id is the source's (#3077): a create with it must
 	// replay the source, never the fork.
 	delete(meta, conversations.ClientRequestIDMetaKey)
-	marker := map[string]any{"conversation_id": src.id, "conversation_uuid": src.uuid}
+	marker := map[string]any{"conversation_id": src.id}
 	if point != nil {
 		marker["message_id"] = point.id
-		marker["message_uuid"] = point.uuid
 	}
 	for key, value := range options {
 		marker[key] = value

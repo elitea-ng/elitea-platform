@@ -138,7 +138,7 @@ func TestALiveEvaluationRunHasNoToolsAndIsMadeForTheActor(t *testing.T) {
 	}
 	in := start.inputs[0]
 	if in.ExecutionMode != v2evaluation.ExecutionModePredictBlocking || in.TriggerType != v2evaluation.RunTriggerOfflineBatch ||
-		in.UUID != oid(41) || len(in.DimensionIDs) != v2evaluation.MaxDimensionsPerRun || in.SuiteID != nil {
+		in.RunID != oid(41) || len(in.DimensionIDs) != v2evaluation.MaxDimensionsPerRun || in.SuiteID != nil {
 		t.Fatalf("input = %+v", in)
 	}
 	if start.agents[0].Instructions != "Be brief." || start.agents[0].ModelName != "m" {

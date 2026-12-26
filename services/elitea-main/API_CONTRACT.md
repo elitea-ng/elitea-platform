@@ -213,7 +213,7 @@ Every operation tagged `client` in `api/openapi/v2.yaml`. `client` is always the
 | Discovery | `getClientDiscovery` (`GET /.well-known/elitea-client`), `getBrandingPackJSON` |
 | Native sign-in | `authorizeNativeClient`, `exchangeNativeToken`, `revokeNativeToken` |
 | Device registry | `listNativeDevices`, `revokeNativeDevice` |
-| Projects | `listProjects` — `GET /api/v2/projects/project/default/1`. The trailing `1` is a literal path segment, not a filter. The route answers every project the caller can open. |
+| Projects | `listProjects` — `GET /api/v2/projects/project/default`. The route answers every project the caller can open. |
 | Conversations | `listConversations`, `getConversation`, `createConversation`, `deleteConversation` |
 | Messages | `listConversationMessages` |
 | Chat | `sendChatMessage`, `regenerateChatMessage`, `continueChatExecution`, `uploadConversationAttachment` |
@@ -443,6 +443,9 @@ Contract 2.0 is a new major version. It changes the type of an id, which is a br
 
 - **What changes.** Every id of a project, a chat, an agent or pipeline, a toolkit or MCP toolkit, a skill, an agent team, and of an agent or skill version is `type: string, format: uuid`: in a path, a query, a body and a response, and in the examples (so the generated mocks). A name does not change: `project_id` stays `project_id`. An array of ids is an array of uuid strings. A field that took "a string or an integer" takes the one uuid string.
 - **What stays.** User ids; the row of a participant, a message, a message item, a folder, a dataset, a run, a configuration, a notification, a listing, a release, a tag and an outbound webhook; and the ids of other products. A row that points to an object in scope moves its reference and keeps its own number.
+- **One id.** An object names itself once, in `id`. The second id that held the same value (`uuid` or `uid` of a chat, a message, a message item, a canvas, a configuration, a notification, a token, an agent in a list, an evaluation object and a tombstone) is gone. A reference to another object keeps its name (`conversation_uuid`, `message_group_uuid`).
+- **The path decides.** A body does not repeat an id that the path has: `sendChatMessage`, `regenerateChatMessage`, `continueChatExecution`, the project forms of an execution suspension and of a permission trimming, and `setApplicationDefaultVersion`, which takes no body.
+- **No placeholder ids.** The routes of the global secret vault name no project (`/secrets/secrets/administration`, `/secrets/secret/administration/{name}`), and `listProjects` is `GET /projects/project/default`, with an optional `public_project_id` for the `check_public_role` filter.
 - **No object is null.** A number 0 never stands for "no object" or "the platform" on the wire. The property stays where it was (and required if it was) and is `nullable: true`: a platform notification, a platform security signal, a platform egress entry, a `platform_mcp` toolkit reference, a `hire_listing` proposal and a caller with no personal project yet carry `null`. A route that took a list with 0 for the platform partition has `include_platform` next to `project_ids`, and the two signal reads take `include_platform` next to `project_id`. An agent that is not saved yet and a platform MCP server have no id, so they have their own paths (`getNewAgentRunCaps`, `executePlatformMcpTool`). The all-zero GUID is never sent. The database keeps its own marker; the handlers translate it.
 - **Old numbers.** The server does not answer a number in place of a GUID in any way (ADR-0068 decision 5): it is an unknown GUID.
 - **Native clients.** The minimum version of every native client is 2.0.0 (`clientversion.ContractMinimum`), whatever the deployment saved. An older app gets the existing `426 Upgrade Required` answer on its first request, and its sign-in is refused the same way.
@@ -560,7 +563,7 @@ A pause answered elsewhere (another device, the web) answers 409 with an `*_alre
 - **Otherwise:** the `next_cursor` from a previous delta of the same list. For conversations, that means the same project and the same `source`, `entity_name`, `entity_meta_id`, `mine` and `hidden`.
 
 The delta response:
-- **Rows** are the legacy row shape, oldest change first, plus `tombstones` (`id`, `uuid`, `reason` = `deleted` | `access_lost`, `deleted_at`), `next_cursor` and `has_more`. `total` keeps its legacy meaning: the whole list now.
+- **Rows** are the legacy row shape, oldest change first, plus `tombstones` (`id`, `reason` = `deleted` | `access_lost`, `deleted_at`), `next_cursor` and `has_more`. `total` keeps its legacy meaning: the whole list now.
 - **Settle window:** the cursor never passes the database clock minus 5 s, so recently changed rows come back again. **Upsert by id.**
 - **Paging:** while `has_more` is true, call again immediately with `next_cursor`. Rows and tombstones are each capped by `limit` (default and maximum 100).
 

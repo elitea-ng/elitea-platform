@@ -491,14 +491,10 @@ func TestProductionRouterMountsOnlyExactCurrentProjectListPath(t *testing.T) {
 	}{
 		{method: http.MethodGet, path: v2projects.CurrentProjectListPath, want: http.StatusUnauthorized},
 		{method: http.MethodPost, path: v2projects.CurrentProjectListPath, want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/prompt_lib/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
-		{method: http.MethodGet, path: "/projects/project/default/00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
-		// The segment after "default" is the route's own parameter (the public
-		// project, a GUID): a project in it is the route, and answers as the route
-		// does to a caller with no credential. Only a longer path is not mounted.
-		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusUnauthorized},
-		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002/extra", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/projects/project/default", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/projects/project/prompt_lib", want: http.StatusNotFound},
+		// The list names no project: an id after it is no route.
+		{method: http.MethodGet, path: "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000002", want: http.StatusNotFound},
 	} {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
@@ -1801,7 +1797,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/artifacts/buckets/{projectID}/{bucket}",
 		"DELETE /api/v2/artifacts/objects/{projectID}/{bucket}/*",
 		"DELETE /api/v2/auth/native/devices/{deviceID}",
-		"DELETE /api/v2/auth/token/{tokenUUID}",
+		"DELETE /api/v2/auth/token/{tokenID}",
 		"DELETE /api/v2/configurations/configuration/{mode}/{projectID}/{configID}",
 		"DELETE /api/v2/configurations/configuration/{projectID}/{configID}",
 		"DELETE /api/v2/context_manager/summary/{projectID}/{conversationID}/{summaryID}",
@@ -1850,7 +1846,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/projects/{projectID}/audit_export/sinks/{sink_id}",
 		"DELETE /api/v2/scim/v2/Groups/{id}",
 		"DELETE /api/v2/scim/v2/Users/{id}",
-		"DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"DELETE /api/v2/secrets/secret/administration/{name}",
+		"DELETE /api/v2/secrets/secret/default/{projectID}/{name}",
 		"DELETE /api/v2/social/like/prompt_lib/{projectID}/application/{applicationID}",
 		"DELETE /api/v2/social/like/prompt_lib/{projectID}/{entityType}/{entityID}",
 		"DELETE /api/v2/social/pin/prompt_lib/{projectID}/{entityType}/{entityID}",
@@ -1974,7 +1971,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/auth/permissions/prompt_lib/{projectID}",
 		"GET /api/v2/auth/token/",
 		"GET /api/v2/auth/token/admin_scopes",
-		"GET /api/v2/auth/token/{tokenUUID}",
+		"GET /api/v2/auth/token/{tokenID}",
 		"GET /api/v2/branding/assets/{kind}/{file}",
 		"GET /api/v2/branding/bootstrap.js",
 		"GET /api/v2/branding/pack.json",
@@ -2168,7 +2165,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/microsoft_oauth_apps/{projectID}",
 		"GET /api/v2/notifications/notifications/prompt_lib/{projectID}",
 		"GET /api/v2/projects/groups/prompt_lib",
-		"GET /api/v2/projects/project/{mode}/{projectID}",
+		"GET /api/v2/projects/project/default",
 		"GET /api/v2/projects/quota/{projectID}",
 		"GET /api/v2/projects/statistics/{projectID}",
 		"GET /api/v2/projects/{projectID}/audit_export/settings",
@@ -2190,9 +2187,11 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/scim/v2/entitlements/ServiceProviderConfig",
 		"GET /api/v2/scim/v2/entitlements/Users",
 		"GET /api/v2/scim/v2/entitlements/Users/{id}",
-		"GET /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"GET /api/v2/secrets/secret/administration/{name}",
+		"GET /api/v2/secrets/secret/default/{projectID}/{name}",
 		"GET /api/v2/secrets/secret/{projectID}/{name}",
-		"GET /api/v2/secrets/secrets/{mode}/{projectID}",
+		"GET /api/v2/secrets/secrets/administration",
+		"GET /api/v2/secrets/secrets/default/{projectID}",
 		"GET /api/v2/social/author",
 		"GET /api/v2/social/author/",
 		"GET /api/v2/social/author/language",
@@ -2484,9 +2483,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/scim/oauth/token",
 		"POST /api/v2/scim/v2/Groups",
 		"POST /api/v2/scim/v2/Users",
-		"POST /api/v2/secrets/hide/{mode}/{projectID}/{name}",
-		"POST /api/v2/secrets/secret/{mode}/{projectID}/{name}",
-		"POST /api/v2/secrets/secrets/{mode}/{projectID}",
+		"POST /api/v2/secrets/hide/default/{projectID}/{name}",
+		"POST /api/v2/secrets/secret/administration/{name}",
+		"POST /api/v2/secrets/secrets/default/{projectID}",
 		"POST /api/v2/social/feedbacks/default/{projectID}",
 		"POST /api/v2/social/feedbacks/{projectID}",
 		"POST /api/v2/social/like/prompt_lib/{projectID}/application/{applicationID}",
@@ -2545,7 +2544,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/admin/web-providers/{provider}",
 		"PUT /api/v2/artifacts/bucket_permissions/{projectID}",
 		"PUT /api/v2/auth/native/devices/{deviceID}/assembler_key",
-		"PUT /api/v2/auth/token/{tokenUUID}/admin_scopes",
+		"PUT /api/v2/auth/token/{tokenID}/admin_scopes",
 		"PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}",
 		"PUT /api/v2/configurations/configuration/{projectID}/{configID}",
 		"PUT /api/v2/context_manager/summary/{projectID}/{conversationID}/{summaryID}",
@@ -2596,7 +2595,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/projects/{projectID}/audit_export/sinks/{sink_id}",
 		"PUT /api/v2/scim/v2/Groups/{id}",
 		"PUT /api/v2/scim/v2/Users/{id}",
-		"PUT /api/v2/secrets/secret/{mode}/{projectID}/{name}",
+		"PUT /api/v2/secrets/secret/administration/{name}",
+		"PUT /api/v2/secrets/secret/default/{projectID}/{name}",
 		"PUT /api/v2/social/author",
 		"PUT /api/v2/social/author/",
 		"PUT /api/v2/social/author/language",
@@ -2885,7 +2885,7 @@ func (r *recordingMessageRepo) GetMessageByUUID(
 ) (map[string]any, error) {
 	r.gotProjectID = projectID
 	r.gotMessageUID = messageUUID
-	return map[string]any{"uuid": messageUUID, "message_items": []any{}}, nil
+	return map[string]any{"id": messageUUID, "message_items": []any{}}, nil
 }
 
 func perMessageReadRouter(repo v2convs.Repository, granted ...string) http.Handler {
@@ -2944,8 +2944,8 @@ func TestProductionRouterServesThePerMessageRead(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("response is not JSON: %v (%s)", err, recorder.Body.String())
 	}
-	if body["uuid"] != perMessageReadUID {
-		t.Errorf("response uuid = %v, want %q", body["uuid"], perMessageReadUID)
+	if body["id"] != perMessageReadUID {
+		t.Errorf("response id = %v, want %q", body["id"], perMessageReadUID)
 	}
 }
 

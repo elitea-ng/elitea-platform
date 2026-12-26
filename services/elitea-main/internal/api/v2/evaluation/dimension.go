@@ -124,7 +124,6 @@ var (
 // body, so a rename would be a silent break rather than a compile error.
 type Dimension struct {
 	ID          string `json:"id"`
-	UUID        string `json:"uuid,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Tier        string `json:"tier"`

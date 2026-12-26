@@ -52,7 +52,6 @@ const NARROWED_PROVIDER_TYPES = ['open_ai', 'azure_open_ai', 'ai_dial', 'amazon_
 
 const SEALED_OPENAI = {
   id: '00000004-0000-4000-8001-000000000000',
-  uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',

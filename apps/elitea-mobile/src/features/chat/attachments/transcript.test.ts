@@ -55,7 +55,7 @@ describe('attachment items in the transcript', () => {
   });
 
   it('shows the group content for a message that carries only files', () => {
-    const group = { id: gid(41), uuid: 'x', content: '(attachment)', message_items: [documentItem(9, 0)] };
+    const group = { id: gid(41), content: '(attachment)', message_items: [documentItem(9, 0)] };
     expect(groupText(group)).toMatchObject({ text: '(attachment)', attachments: [expect.objectContaining({ storedName: 'report-c3d4.pdf' })] });
   });
 });

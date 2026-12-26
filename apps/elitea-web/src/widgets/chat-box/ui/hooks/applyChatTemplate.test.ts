@@ -26,7 +26,7 @@ function runtime(overrides: Partial<ChatTemplateApplyRuntime> = {}) {
     if (input === undefined) return Promise.resolve([]);
     return Promise.resolve([row(input.entity_name as 'application' | 'toolkit', String(input.entity_meta.id))]);
   });
-  const createConversation = vi.fn(() => Promise.resolve({ id: '0000004d-0000-4000-8001-000000000000', uuid: 'uuid-77' }));
+  const createConversation = vi.fn(() => Promise.resolve({ id: '0000004d-0000-4000-8001-000000000000' }));
   const pinSkill = vi.fn(() => Promise.resolve());
   const value: ChatTemplateApplyRuntime = {
     projectId: '00000002-0000-4000-8001-000000000000',
@@ -84,7 +84,7 @@ describe('applyChatTemplate', () => {
   it('pins a skill to the conversation by its uuid, and names it when the pin is refused', async () => {
     const { value, pinSkill } = runtime();
     expect((await applyChatTemplate([skill], value)).skipped).toEqual([]);
-    expect(pinSkill).toHaveBeenCalledWith('uuid-77', '0000000e-0000-4000-8001-000000000000');
+    expect(pinSkill).toHaveBeenCalledWith('0000004d-0000-4000-8001-000000000000', '0000000e-0000-4000-8001-000000000000');
     pinSkill.mockImplementationOnce(() => Promise.reject(new Error('409')));
     const refused = await applyChatTemplate([skill], value);
     expect(refused.skipped).toEqual(['Release notes']);

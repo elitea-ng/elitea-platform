@@ -62,7 +62,6 @@ export const ChatSendRequest = zod
           "Project skills picked in the composer's `~` menu (client contract 1.19): skills of the path's project that the answering agent version does not carry. Each entry names the skill by id only. The server reads the skill's `base` version itself under the caller's permissions (`models.applications.skills.details` and folder access); no skill text is accepted from the client. A picked skill is applied to this turn, counts toward the five skills one message may name (with the `~name` skills of the message; the skills pinned to the conversation do not count toward them) and toward the 64 KiB of instructions that pinned and named skills share, and is not added to the agent's `load_skill` catalogue. Accepted by `agent.execute.application.v1` and, since skills epic 2169, by the model-chat `agent.execute.adhoc.v1` (a chat with only a model has no version, so every pick is applied to the turn). Text of a skill forked from another project that the project has not trusted reaches the model as quoted untrusted data. A repeated id, more than five entries or another `source` answers 400.",
         ),
     }),
-    project_id: zod.uuid().describe("Must equal the path's project id."),
     participant_id: zod
       .uuid()
       .optional()
@@ -76,9 +75,6 @@ export const ChatSendRequest = zod
       .describe(
         "ADR-0050 decision 7c — the agents this message is for, by participant id (unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`.",
       ),
-    conversation_uuid: zod
-      .uuid()
-      .describe("Must equal the path's conversation id."),
     question_id: zod
       .uuid()
       .describe(

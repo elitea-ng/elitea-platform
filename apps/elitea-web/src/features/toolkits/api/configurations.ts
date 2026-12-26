@@ -38,7 +38,6 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 
 export interface ConfigurationWire {
   readonly id?: string;
-  readonly uid?: string;
   readonly type: string;
   readonly data?: Readonly<Record<string, unknown>>;
   readonly elitea_title?: string;

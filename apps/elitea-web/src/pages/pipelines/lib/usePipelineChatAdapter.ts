@@ -72,7 +72,6 @@ async function createWithParticipants(
     }
     const data: CreatedConversation = {
       id: created.id,
-      uuid: String(created.uuid ?? ''),
       name: created.name,
       source: input.source,
       participants: input.participants,

@@ -79,10 +79,10 @@ async function seedGithubCredential(request: APIRequestContext, tag: string, bas
     },
   });
   expect(created.status(), `seeding the credential answered ${created.status()}: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const body = (await created.json()) as { id?: string; uuid?: string };
+  const body = (await created.json()) as { id?: string };
   const credentialId = String(body.id ?? '');
   expect(credentialId, 'the seeded credential must carry an id').not.toBe('');
-  const credentialIds = [body.id, body.uuid].map((v) => String(v ?? '')).filter((v) => v !== '');
+  const credentialIds = [body.id].map((v) => String(v ?? '')).filter((v) => v !== '');
   return { credentialId, credentialIds, credentialTitle };
 }
 

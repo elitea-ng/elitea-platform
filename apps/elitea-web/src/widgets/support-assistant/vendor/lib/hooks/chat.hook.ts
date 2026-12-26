@@ -138,7 +138,7 @@ export const useChat = (props: TUseChatProps) => {
     if (mostRecent && initialConversation) {
       const parsed = parseConversationMessages(initialConversation);
       setMessages(parsed.length > 0 ? parsed : createWelcomeMessages());
-      setCurrentConversationId(mostRecent.uuid);
+      setCurrentConversationId(mostRecent.id);
     } else {
       setMessages(createWelcomeMessages());
     }
@@ -176,7 +176,7 @@ export const useChat = (props: TUseChatProps) => {
       if (!activeConversationId) {
         try {
           const created = await api.createConversation();
-          activeConversationId = created.uuid;
+          activeConversationId = created.id;
           setCurrentConversationId(activeConversationId);
           setHistory(prev => [created, ...prev]);
         } catch {

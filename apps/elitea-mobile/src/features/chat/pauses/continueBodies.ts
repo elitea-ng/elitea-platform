@@ -68,14 +68,12 @@ export class ContinueBodyError extends Error {
   }
 }
 
-function identity(target: PauseTarget): Pick<ChatContinueRequest, 'project_id' | 'conversation_uuid' | 'message_id' | 'thread_id'> {
+function identity(target: PauseTarget): Pick<ChatContinueRequest, 'message_id' | 'thread_id'> {
   if (!isObjectId(target.projectId)) throw new ContinueBodyError('target');
   if (!/^[0-9a-fA-F-]{36}$/.test(target.conversationUuid) || target.messageId.trim() === '') {
     throw new ContinueBodyError('target');
   }
   return {
-    project_id: target.projectId,
-    conversation_uuid: target.conversationUuid,
     message_id: target.messageId,
     ...(target.threadId ? { thread_id: target.threadId } : {}),
   };
@@ -262,12 +260,12 @@ export function missingAnswers(interrupt: HitlInterrupt, picked: Record<string, 
  * The pause a persisted answer still waits for, from its group metadata
  * (`hitl_interrupt(s)`, `thread_id`, `authorization_requests`,
  * `output_limit_reached`). Only the newest answer can be pending; the
- * caller passes that one. `messageId` is the group's uuid.
+ * caller passes that one. `messageId` is the group's id.
  */
 export function pauseFromGroup(group: Record<string, unknown> | null | undefined): TurnPause | null {
   if (!group || group.is_streaming === true) return null;
   const meta = asRecord(group.meta) ?? asRecord(group.metadata);
-  const messageId = typeof group.uuid === 'string' && group.uuid !== '' ? group.uuid : typeof group.uid === 'string' ? group.uid : null;
+  const messageId = typeof group.id === 'string' && group.id !== '' ? group.id : null;
   if (!meta || messageId === null) return null;
   const threadId = asText(meta.thread_id);
   if (Array.isArray(meta.authorization_requests) && meta.authorization_requests.length > 0) {

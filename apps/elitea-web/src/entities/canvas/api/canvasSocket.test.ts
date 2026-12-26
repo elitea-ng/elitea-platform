@@ -53,12 +53,12 @@ describe('useCanvasSyncSocket', () => {
     const onCanvasSync = vi.fn();
     const { unmount } = renderHook(() => useCanvasSyncSocket({ onCanvasSync }), { wrapper: withClient(client) });
 
-    act(() => client.simulateServerEvent('chat_canvas_sync', { content: { uuid: 'canvas-1' } }));
-    expect(onCanvasSync).toHaveBeenCalledWith({ uuid: 'canvas-1' });
+    act(() => client.simulateServerEvent('chat_canvas_sync', { content: { id: 'canvas-1' } }));
+    expect(onCanvasSync).toHaveBeenCalledWith({ id: 'canvas-1' });
 
     unmount();
     onCanvasSync.mockClear();
-    act(() => client.simulateServerEvent('chat_canvas_sync', { content: { uuid: 'ignored' } }));
+    act(() => client.simulateServerEvent('chat_canvas_sync', { content: { id: 'ignored' } }));
     expect(onCanvasSync).not.toHaveBeenCalled();
   });
 
@@ -97,9 +97,9 @@ describe('useCanvasDetailSocket', () => {
     const onCanvasDetail = vi.fn();
     renderHook(() => useCanvasDetailSocket({ onCanvasDetail }), { wrapper: withClient(client) });
 
-    act(() => client.simulateServerEvent('chat_canvas_detail', { content: { uuid: 'canvas-2' } }));
+    act(() => client.simulateServerEvent('chat_canvas_detail', { content: { id: 'canvas-2' } }));
 
-    expect(onCanvasDetail).toHaveBeenCalledWith({ uuid: 'canvas-2' });
+    expect(onCanvasDetail).toHaveBeenCalledWith({ id: 'canvas-2' });
   });
 });
 

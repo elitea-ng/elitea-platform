@@ -78,7 +78,6 @@ function installRoutes(): Routes {
       reads.push(String(params['id']));
       return HttpResponse.json({
         id: '00000501-0000-4000-8001-000000000000',
-        uuid: '00000000-0000-4000-8000-000000000abc',
         name: 'My Agent',
         source: 'editor_test',
         participants: [
@@ -96,7 +95,6 @@ function installRoutes(): Routes {
       bodies.push((await request.json()) as CreateBody);
       return HttpResponse.json({
         id: '00000501-0000-4000-8001-000000000000',
-        uuid: '00000000-0000-4000-8000-000000000abc',
         name: 'My Agent',
         source: 'editor_test',
         is_private: true,

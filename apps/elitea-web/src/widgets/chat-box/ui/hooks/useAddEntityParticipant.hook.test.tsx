@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe('useAddEntityParticipant on a chat with no conversation', () => {
   it('creates the conversation, resolves the version, and attaches the agent — the click used to do nothing at all', async () => {
-    const createConversation = vi.fn(() => Promise.resolve({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77' }));
+    const createConversation = vi.fn(() => Promise.resolve({ id: '00000077-0000-4000-8001-000000000000' }));
     const onConversationCreated = vi.fn();
     const onChangeParticipant = vi.fn();
     const { result } = renderHook(() => useAddEntityParticipant({
@@ -97,7 +97,7 @@ describe('useAddEntityParticipant on a chat with no conversation', () => {
     expect(posted?.[0]?.entity_name).toBe('application');
     expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
     expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
     expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '00000101-0000-4000-8001-000000000000', entityName: 'application' });
   });
 
@@ -223,7 +223,7 @@ describe('useAddEntityParticipant: share history from (issue 1669)', () => {
 describe('an agent created from a draft chat (issues 3361, 3395)', () => {
   it('creates the conversation once, attaches the created agent, and makes it the active participant', async () => {
     const channel = createCreatedParticipantChannel();
-    const createConversation = vi.fn(() => Promise.resolve({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77' }));
+    const createConversation = vi.fn(() => Promise.resolve({ id: '00000077-0000-4000-8001-000000000000' }));
     const onConversationCreated = vi.fn();
     const onChangeParticipant = vi.fn();
     renderHook(() => useAddEntityParticipant({
@@ -248,7 +248,7 @@ describe('an agent created from a draft chat (issues 3361, 3395)', () => {
     const [posted] = addedBodies as { entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> }[][];
     expect(posted?.[0]?.entity_meta['id']).toBe('00000012-0000-4000-8001-000000000000');
     expect(posted?.[0]?.entity_settings['version_id']).toBe('00000034-0000-4000-8001-000000000000');
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000077-0000-4000-8001-000000000000', activeParticipantId: '00000101-0000-4000-8001-000000000000' }); });
     expect(onChangeParticipant.mock.calls[0]?.[0]).toMatchObject({ id: '00000101-0000-4000-8001-000000000000', entityName: 'application' });
   });
 

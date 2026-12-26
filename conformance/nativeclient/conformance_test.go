@@ -95,10 +95,9 @@ type suite struct {
 	main      *session
 	projectID objectids.ProjectID
 	// conversation is the chat scenarios' conversation (uuid and numeric id).
-	conversationUUID string
-	conversationID   string
-	admission        client.ChatAdmission
-	prompt           string
+	conversationID string
+	admission      client.ChatAdmission
+	prompt         string
 	// head is the stream's first connection, read while the turn was live.
 	head      []client.Frame
 	completed map[string]bool

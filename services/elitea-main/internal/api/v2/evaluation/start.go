@@ -151,7 +151,7 @@ func (s *RunStarter) Start(
 	freezeExecutionMode(&snapshot, mode)
 
 	created, err := s.runs.CreateRun(ctx, projectID, Run{
-		UUID:                 input.UUID,
+		ID:                   input.RunID,
 		DatasetID:            input.DatasetID,
 		ApplicationID:        input.ApplicationID,
 		ApplicationVersionID: input.ApplicationVersionID,

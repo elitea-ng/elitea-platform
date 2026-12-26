@@ -271,13 +271,13 @@ func TestHandlerPostgres_PipelineLimitsOnApplicationUpdate(t *testing.T) {
 	appID, versionID := f.createPipeline(t, "au", "pipeline")
 
 	recorder, _ := do(t, f.router, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{
-		"version": map[string]any{"application_id": appID, "id": versionID, "instructions": overBytesLimit()},
+		"version": map[string]any{"id": versionID, "instructions": overBytesLimit()},
 	})
 	requireLimitRefusal(t, "application update", recorder.Code, recorder.Body.String(), "512 KiB")
 	// The refusal rolls the whole request back, so the application fields did not change either.
 	recorder, _ = do(t, f.router, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{
 		"name":    "au-renamed",
-		"version": map[string]any{"application_id": appID, "id": versionID, "instructions": overBytesLimit()},
+		"version": map[string]any{"id": versionID, "instructions": overBytesLimit()},
 	})
 	requireLimitRefusal(t, "application update with a rename", recorder.Code, recorder.Body.String(), "512 KiB")
 	if n := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name = 'au-renamed'`); n != 0 {
@@ -285,7 +285,7 @@ func TestHandlerPostgres_PipelineLimitsOnApplicationUpdate(t *testing.T) {
 	}
 
 	recorder, _ = do(t, f.router, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{
-		"version": map[string]any{"application_id": appID, "id": versionID, "instructions": pipelineNodesYAML(3, 0)},
+		"version": map[string]any{"id": versionID, "instructions": pipelineNodesYAML(3, 0)},
 	})
 	if recorder.Code != http.StatusCreated {
 		t.Errorf("in-bound application update: %d %s", recorder.Code, truncateForLog(recorder.Body.String()))
@@ -302,7 +302,7 @@ func TestHandlerPostgres_ApplicationUpdateRollsBackWhenVersionWriteFails(t *test
 
 	recorder, _ := do(t, f.router, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{
 		"name":    "rb-renamed",
-		"version": map[string]any{"application_id": appID, "id": versionID, "instructions": "nodes:\x00"},
+		"version": map[string]any{"id": versionID, "instructions": "nodes:\x00"},
 	})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body=%s", recorder.Code, truncateForLog(recorder.Body.String()))

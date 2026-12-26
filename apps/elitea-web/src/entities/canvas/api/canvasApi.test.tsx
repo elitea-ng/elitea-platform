@@ -55,13 +55,13 @@ describe('useCanvasDetailsQuery', () => {
   it('GETs elitea_core/canvas/prompt_lib/{projectId}/{id} and normalises the wire response', async () => {
     server.use(
       http.get(`${BASE}/elitea_core/canvas/prompt_lib/00000007-0000-4000-8001-000000000000/c-1`, () =>
-        HttpResponse.json({ uuid: 'c-1', canvas_type: 'code', code_language: 'python', canvas_content: 'print(1)' }),
+        HttpResponse.json({ id: 'c-1', canvas_type: 'code', code_language: 'python', canvas_content: 'print(1)' }),
       ),
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useCanvasDetailsQuery({ projectId: '00000007-0000-4000-8001-000000000000', id: 'c-1' }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ uuid: 'c-1', canvasType: 'code', codeLanguage: 'python', content: 'print(1)' });
+    expect(result.current.data).toEqual({ id: 'c-1', canvasType: 'code', codeLanguage: 'python', content: 'print(1)' });
   });
 });
 
@@ -71,28 +71,28 @@ describe('useCreateCanvasMutation', () => {
     server.use(
       http.post(`${BASE}/elitea_core/canvases/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ uuid: 'new-canvas', canvas_type: 'code' });
+        return HttpResponse.json({ id: 'new-canvas', canvas_type: 'code' });
       }),
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useCreateCanvasMutation(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', canvas_type: 'code', message_group_uuid: 'mg-1' });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', canvas_type: 'code', message_group_id: 'mg-1' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(capturedBody).toEqual({ canvas_type: 'code', message_group_uuid: 'mg-1' });
-    expect(result.current.data).toEqual({ uuid: 'new-canvas', canvasType: 'code' });
+    expect(capturedBody).toEqual({ canvas_type: 'code', message_group_id: 'mg-1' });
+    expect(result.current.data).toEqual({ id: 'new-canvas', canvasType: 'code' });
   });
 });
 
 describe('useEditCanvasMutation', () => {
   it('PUTs elitea_core/canvas/prompt_lib/{projectId}/{canvasUUID}', async () => {
     server.use(
-      http.put(`${BASE}/elitea_core/canvas/prompt_lib/00000007-0000-4000-8001-000000000000/c-1`, () => HttpResponse.json({ uuid: 'c-1', canvas_content: 'x' })),
+      http.put(`${BASE}/elitea_core/canvas/prompt_lib/00000007-0000-4000-8001-000000000000/c-1`, () => HttpResponse.json({ id: 'c-1', canvas_content: 'x' })),
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useEditCanvasMutation(), { wrapper });
     result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', canvasUUID: 'c-1', canvas_content: 'x' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ uuid: 'c-1', content: 'x' });
+    expect(result.current.data).toEqual({ id: 'c-1', content: 'x' });
   });
 });
 

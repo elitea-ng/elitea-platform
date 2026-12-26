@@ -17,7 +17,7 @@ const DAY = 24 * 3600 * 1000;
 const GUID = '0b9f6a52-3c1e-4f0a-9d57-2a6c8e1b7d44';
 
 const token = (name: string, expires: string | null): PersonalAccessToken => ({
-  uuid: name,
+  id: name,
   name,
   token: `sk-${name}-abcd1234`,
   expires,

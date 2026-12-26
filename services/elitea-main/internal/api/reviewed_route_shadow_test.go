@@ -40,6 +40,7 @@ var reviewedShadowedRoutes = []string{
 	"GET /api/v2/elitea_core/index_meta/prompt_lib/{projectID}/{toolkitID}",
 	"GET /api/v2/elitea_core/project_info/prompt_lib/{projectID}/project-info",
 	"GET /api/v2/notifications/notifications/prompt_lib/{projectID}",
+	"GET /api/v2/projects/project/default",
 	"GET /api/v2/social/authors/{projectID}",
 	"PATCH /api/v2/elitea_core/index_meta/prompt_lib/{projectID}/{toolkitID}/{indexMetaID}",
 	"POST /api/v2/configurations/configurations/{projectID}",

@@ -341,7 +341,7 @@ test('a pipeline answers in the editor’s test chat, and each send appends the 
   // The FIRST exchange survived the second turn, verbatim — the half a length
   // check cannot give.
   expect(afterSecond[0]?.content).toContain(first);
-  expect(afterSecond[1]?.uid, 'the first answer must be the same row, not a rewritten one').toBe(afterFirst[1]?.uid);
+  expect(afterSecond[1]?.id, 'the first answer must be the same row, not a rewritten one').toBe(afterFirst[1]?.id);
 
   await page.request.delete(
     `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${pipeline.projectId}/${pipeline.pipelineId}`,

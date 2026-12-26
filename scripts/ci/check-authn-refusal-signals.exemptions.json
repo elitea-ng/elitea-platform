@@ -158,13 +158,6 @@
       "note": "The session probe reports a signed-out or expired browser state and points to sign-in; it guards no resource. The middleware signals refused sessions on protected routes (E2.2 #2358)."
     },
     {
-      "file": "services/elitea-main/internal/api/v2/secrets/admin.go",
-      "function": "Handler.AdminHide",
-      "reason": "legacy_contract_status",
-      "count": 1,
-      "note": "The kept contract answer of the earlier runtime for a route that has nothing to hide in administration mode; no credential is checked or refused."
-    },
-    {
       "file": "services/elitea-main/internal/infra/db/repos/applications.go",
       "function": "createApplicationTx",
       "reason": "no_principal_guard",

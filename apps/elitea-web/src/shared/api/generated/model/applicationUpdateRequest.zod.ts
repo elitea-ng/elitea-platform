@@ -57,7 +57,6 @@ export const ApplicationUpdateRequest = zod.object({
   icon: zod.string().optional(),
   version: zod
     .object({
-      application_id: zod.uuid(),
       id: zod.uuid(),
       name: zod.string().max(applicationUpdateRequestVersionNameMax).optional(),
       instructions: zod.string().optional(),

@@ -44,7 +44,6 @@ import * as zod from "zod";
 
 export const RevalidateConfiguration200 = zod.object({
   id: zod.uuid(),
-  uuid: zod.string().optional(),
   project_id: zod.uuid().optional().describe("The GUID of the owning project."),
   label: zod.string().optional(),
   name: zod.string(),

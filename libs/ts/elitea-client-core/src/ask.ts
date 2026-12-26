@@ -33,9 +33,7 @@ export function clampTimeout(ms: number | undefined): number {
 
 /** The conversation a turn is sent to. */
 export interface ConversationRef {
-  uuid: string;
-  /** The id for people and web links, when the server named it. */
-  id?: string;
+  id: string;
   /** The conversation's row id of the agent: what a send names, never the agent's own id. */
   participantId: ObjectId;
   /** What the person knows the agent by. */
@@ -99,14 +97,13 @@ export async function createConversation(
     },
     { signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
-  const uuid = plainId(created?.uuid);
   const id = plainId(created?.id);
-  if (uuid === null) throw new ApiError("server", "The new conversation has no uuid");
+  if (id === null) throw new ApiError("server", "The new conversation has no id");
   const participant = agentParticipant(created.participants, input.agentId);
   if (participant === null) {
     throw new ApiError("not-found", `Agent #${input.agentId} is not in the new conversation. Check the id with elitea_list_agents or elitea_list_pipelines.`);
   }
-  return { uuid, ...(id ? { id } : {}), participantId: participant.id, agent: participant.agent };
+  return { id, participantId: participant.id, agent: participant.agent };
 }
 
 /** Send the question; the same `questionId` and body always name the same run. */
@@ -116,20 +113,17 @@ export async function sendQuestion(
 ): Promise<TurnRef> {
   const started = await repeatablePost<Record<string, unknown>>(
     client,
-    `/elitea_core/messages/prompt_lib/${input.projectId}/${encodeURIComponent(input.conversation.uuid)}`,
+    `/elitea_core/messages/prompt_lib/${input.projectId}/${encodeURIComponent(input.conversation.id)}`,
     {
       payload: { user_input: input.question },
-      project_id: input.projectId,
       participant_id: input.conversation.participantId,
-      conversation_uuid: input.conversation.uuid,
       question_id: input.questionId,
     },
     { params: { execution_contract: "agent.execute.application.v1" }, signal: input.signal, stepMs: input.stepMs ?? 1_000 },
   );
   return {
     projectId: input.projectId,
-    conversationUuid: input.conversation.uuid,
-    ...(input.conversation.id ? { conversationId: input.conversation.id } : {}),
+    conversationId: input.conversation.id,
     agent: input.conversation.agent,
     about: safeLine(input.question, 160),
     ...startedIds(started),
@@ -147,8 +141,8 @@ export function startedIds(started: Record<string, unknown> | undefined): { mess
 }
 
 /** The conversation in the web app: the place for everything Pi cannot do. */
-export function webLink(origin: string, ref: Pick<TurnRef, "projectId" | "conversationUuid" | "conversationId">): string {
-  return `${normalizeOrigin(origin)}/app/${ref.projectId}/chat/${encodeURIComponent(ref.conversationId ?? ref.conversationUuid)}`;
+export function webLink(origin: string, ref: Pick<TurnRef, "projectId" | "conversationId">): string {
+  return `${normalizeOrigin(origin)}/app/${ref.projectId}/chat/${encodeURIComponent(ref.conversationId)}`;
 }
 
 /** What the tool result carries for programs (codemode, the transcript). */
@@ -179,13 +173,13 @@ function waitsFor(outcome: TurnOutcome): string {
 export function describeOutcome(outcome: TurnOutcome, origin: string): { text: string; details: AskDetails } {
   const { ref } = outcome;
   const link = webLink(origin, ref);
-  const resumeHint = `elitea_ask_resume conversationId=${ref.conversationUuid} answerId=${ref.messageId}`;
+  const resumeHint = `elitea_ask_resume conversationId=${ref.conversationId} answerId=${ref.messageId}`;
   const answer = safeText(outcome.text, MAX_ANSWER_CHARS);
   const lines: string[] = [];
   const reason = outcome.reason ? safeText(outcome.reason, 1_000) : undefined;
   const details: AskDetails = {
     state: outcome.state,
-    conversationId: ref.conversationUuid,
+    conversationId: ref.conversationId,
     answerId: ref.messageId,
     executionId: ref.executionId,
     projectId: ref.projectId,
@@ -220,7 +214,7 @@ export function describeOutcome(outcome: TurnOutcome, origin: string): { text: s
       if (answer !== "") lines.push(`Answer so far:\n${answer}`);
       break;
   }
-  lines.push(`\nconversation ${ref.conversationUuid} · answer ${ref.messageId} · execution ${ref.executionId}`);
+  lines.push(`\nconversation ${ref.conversationId} · answer ${ref.messageId} · execution ${ref.executionId}`);
   return { text: lines.join("\n"), details };
 }
 

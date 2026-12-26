@@ -75,7 +75,7 @@ async function deleteProbeIfPresent(page: Page, probe: string): Promise<void> {
   await modal.getByRole('textbox').fill(probe);
   await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes(`/secrets/secret/administration/00000000-0000-0000-0000-000000000000/${probe}`) && r.request().method() === 'DELETE',
+      (r) => r.url().includes(`/secrets/secret/administration/${probe}`) && r.request().method() === 'DELETE',
     ),
     modal.getByRole('button', { name: /confirm|delete/i }).click(),
   ]);
@@ -101,7 +101,7 @@ adminTest('J32: the page lists the global vault, which is not any project vault'
   const [revealed] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes(`/secrets/secret/administration/00000000-0000-0000-0000-000000000000/${SEEDED_GLOBAL_SECRET}`) &&
+        r.url().includes(`/secrets/secret/administration/${SEEDED_GLOBAL_SECRET}`) &&
         r.request().method() === 'GET',
     ),
     row.getByRole('button', { name: /show|reveal/i }).click(),
@@ -132,7 +132,7 @@ adminTest('J32b: creating a global secret survives a reload, and does not touch 
   await dialog.getByLabel(/Secret value/).fill(PROBE_VALUE);
   const [created] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes(`/secrets/secret/administration/00000000-0000-0000-0000-000000000000/${PROBE_NAME}`) && r.request().method() === 'POST',
+      (r) => r.url().includes(`/secrets/secret/administration/${PROBE_NAME}`) && r.request().method() === 'POST',
     ),
     dialog.getByRole('button', { name: 'Create' }).click(),
   ]);
@@ -176,7 +176,7 @@ adminTest('J32b: creating a global secret survives a reload, and does not touch 
   await editDialog.getByLabel(/New value/).fill(PROBE_UPDATED);
   const [updated] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes(`/secrets/secret/administration/00000000-0000-0000-0000-000000000000/${PROBE_NAME}`) && r.request().method() === 'PUT',
+      (r) => r.url().includes(`/secrets/secret/administration/${PROBE_NAME}`) && r.request().method() === 'PUT',
     ),
     editDialog.getByRole('button', { name: 'Save' }).click(),
   ]);

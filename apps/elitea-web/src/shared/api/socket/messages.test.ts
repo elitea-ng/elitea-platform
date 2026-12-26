@@ -56,7 +56,7 @@ describe('socketMessageSchema — discriminated union', () => {
     const result = socketMessageSchema.safeParse({
       type: 'chat_user_message',
       author_participant_id: 'p1',
-      uuid: 'm1',
+      id: 'm1',
       content: 'hello',
       sent_to_id: 'p2',
       created_at: '2026-07-26T00:00:00Z',

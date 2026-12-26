@@ -3025,8 +3025,8 @@ export type setPersonalTokenAdminScopesResponse =
   | setPersonalTokenAdminScopesResponseSuccess
   | setPersonalTokenAdminScopesResponseError;
 
-export const getSetPersonalTokenAdminScopesUrl = (tokenUuid: string) => {
-  return `/auth/token/${tokenUuid}/admin_scopes`;
+export const getSetPersonalTokenAdminScopesUrl = (tokenId: string) => {
+  return `/auth/token/${tokenId}/admin_scopes`;
 };
 
 /**
@@ -3044,7 +3044,7 @@ export const getSetPersonalTokenAdminScopesUrl = (tokenUuid: string) => {
  * @summary Replace the administration scopes of one of the caller's tokens
  */
 export const setPersonalTokenAdminScopes = async (
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<setPersonalTokenAdminScopesResponse> => {
@@ -3070,7 +3070,7 @@ export const setPersonalTokenAdminScopes = async (
     return headers;
   };
   return eliteaFetch<setPersonalTokenAdminScopesResponse>(
-    getSetPersonalTokenAdminScopesUrl(tokenUuid),
+    getSetPersonalTokenAdminScopesUrl(tokenId),
     {
       ...options,
       method: "PUT",
@@ -3084,12 +3084,12 @@ export const setPersonalTokenAdminScopes = async (
 };
 
 export const getSetPersonalTokenAdminScopesQueryKey = (
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest?: PersonalAccessTokenAdminScopesRequest,
 ) => {
   return [
     "PUT",
-    `/auth/token/${tokenUuid}/admin_scopes`,
+    `/auth/token/${tokenId}/admin_scopes`,
     personalAccessTokenAdminScopesRequest,
   ] as const;
 };
@@ -3098,7 +3098,7 @@ export const getSetPersonalTokenAdminScopesQueryOptions = <
   TData = Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
   TError = ErrorResponse,
 >(
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options?: {
     query?: Partial<
@@ -3116,7 +3116,7 @@ export const getSetPersonalTokenAdminScopesQueryOptions = <
   const queryKey =
     queryOptions?.queryKey ??
     getSetPersonalTokenAdminScopesQueryKey(
-      tokenUuid,
+      tokenId,
       personalAccessTokenAdminScopesRequest,
     );
 
@@ -3124,7 +3124,7 @@ export const getSetPersonalTokenAdminScopesQueryOptions = <
     Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>
   > = ({ signal }) =>
     setPersonalTokenAdminScopes(
-      tokenUuid,
+      tokenId,
       personalAccessTokenAdminScopesRequest,
       { signal, ...requestOptions },
     );
@@ -3132,7 +3132,7 @@ export const getSetPersonalTokenAdminScopesQueryOptions = <
   return {
     queryKey,
     queryFn,
-    enabled: tokenUuid !== null && tokenUuid !== undefined,
+    enabled: tokenId !== null && tokenId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<
     Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
@@ -3150,7 +3150,7 @@ export function useSetPersonalTokenAdminScopes<
   TData = Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
   TError = ErrorResponse,
 >(
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options: {
     query: Partial<
@@ -3178,7 +3178,7 @@ export function useSetPersonalTokenAdminScopes<
   TData = Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
   TError = ErrorResponse,
 >(
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options?: {
     query?: Partial<
@@ -3206,7 +3206,7 @@ export function useSetPersonalTokenAdminScopes<
   TData = Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
   TError = ErrorResponse,
 >(
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options?: {
     query?: Partial<
@@ -3230,7 +3230,7 @@ export function useSetPersonalTokenAdminScopes<
   TData = Awaited<ReturnType<typeof setPersonalTokenAdminScopes>>,
   TError = ErrorResponse,
 >(
-  tokenUuid: string,
+  tokenId: string,
   personalAccessTokenAdminScopesRequest: PersonalAccessTokenAdminScopesRequest,
   options?: {
     query?: Partial<
@@ -3247,7 +3247,7 @@ export function useSetPersonalTokenAdminScopes<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getSetPersonalTokenAdminScopesQueryOptions(
-    tokenUuid,
+    tokenId,
     personalAccessTokenAdminScopesRequest,
     options,
   );
@@ -3294,8 +3294,8 @@ export type getPersonalTokenResponseError = (
 export type getPersonalTokenResponse =
   getPersonalTokenResponseSuccess | getPersonalTokenResponseError;
 
-export const getGetPersonalTokenUrl = (tokenUuid: string) => {
-  return `/auth/token/${tokenUuid}`;
+export const getGetPersonalTokenUrl = (tokenId: string) => {
+  return `/auth/token/${tokenId}`;
 };
 
 /**
@@ -3308,11 +3308,11 @@ export const getGetPersonalTokenUrl = (tokenUuid: string) => {
  * @summary Read one of the calling user's tokens
  */
 export const getPersonalToken = async (
-  tokenUuid: string,
+  tokenId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getPersonalTokenResponse> => {
   return eliteaFetch<getPersonalTokenResponse>(
-    getGetPersonalTokenUrl(tokenUuid),
+    getGetPersonalTokenUrl(tokenId),
     {
       ...options,
       method: "GET",
@@ -3320,15 +3320,15 @@ export const getPersonalToken = async (
   );
 };
 
-export const getGetPersonalTokenQueryKey = (tokenUuid: string) => {
-  return [`/auth/token/${tokenUuid}`] as const;
+export const getGetPersonalTokenQueryKey = (tokenId: string) => {
+  return [`/auth/token/${tokenId}`] as const;
 };
 
 export const getGetPersonalTokenQueryOptions = <
   TData = Awaited<ReturnType<typeof getPersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3343,17 +3343,16 @@ export const getGetPersonalTokenQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getGetPersonalTokenQueryKey(tokenUuid);
+    queryOptions?.queryKey ?? getGetPersonalTokenQueryKey(tokenId);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof getPersonalToken>>
-  > = ({ signal }) =>
-    getPersonalToken(tokenUuid, { signal, ...requestOptions });
+  > = ({ signal }) => getPersonalToken(tokenId, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
-    enabled: tokenUuid !== null && tokenUuid !== undefined,
+    enabled: tokenId !== null && tokenId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<
     Awaited<ReturnType<typeof getPersonalToken>>,
@@ -3371,7 +3370,7 @@ export function useGetPersonalToken<
   TData = Awaited<ReturnType<typeof getPersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3398,7 +3397,7 @@ export function useGetPersonalToken<
   TData = Awaited<ReturnType<typeof getPersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3425,7 +3424,7 @@ export function useGetPersonalToken<
   TData = Awaited<ReturnType<typeof getPersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3448,7 +3447,7 @@ export function useGetPersonalToken<
   TData = Awaited<ReturnType<typeof getPersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3463,7 +3462,7 @@ export function useGetPersonalToken<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getGetPersonalTokenQueryOptions(tokenUuid, options);
+  const queryOptions = getGetPersonalTokenQueryOptions(tokenId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -3514,8 +3513,8 @@ export type deletePersonalTokenResponseError = (
 export type deletePersonalTokenResponse =
   deletePersonalTokenResponseSuccess | deletePersonalTokenResponseError;
 
-export const getDeletePersonalTokenUrl = (tokenUuid: string) => {
-  return `/auth/token/${tokenUuid}`;
+export const getDeletePersonalTokenUrl = (tokenId: string) => {
+  return `/auth/token/${tokenId}`;
 };
 
 /**
@@ -3524,11 +3523,11 @@ export const getDeletePersonalTokenUrl = (tokenUuid: string) => {
  * @summary Revoke one of the calling user's tokens
  */
 export const deletePersonalToken = async (
-  tokenUuid: string,
+  tokenId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deletePersonalTokenResponse> => {
   return eliteaFetch<deletePersonalTokenResponse>(
-    getDeletePersonalTokenUrl(tokenUuid),
+    getDeletePersonalTokenUrl(tokenId),
     {
       ...options,
       method: "DELETE",
@@ -3536,15 +3535,15 @@ export const deletePersonalToken = async (
   );
 };
 
-export const getDeletePersonalTokenQueryKey = (tokenUuid: string) => {
-  return ["DELETE", `/auth/token/${tokenUuid}`] as const;
+export const getDeletePersonalTokenQueryKey = (tokenId: string) => {
+  return ["DELETE", `/auth/token/${tokenId}`] as const;
 };
 
 export const getDeletePersonalTokenQueryOptions = <
   TData = Awaited<ReturnType<typeof deletePersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3559,17 +3558,17 @@ export const getDeletePersonalTokenQueryOptions = <
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
   const queryKey =
-    queryOptions?.queryKey ?? getDeletePersonalTokenQueryKey(tokenUuid);
+    queryOptions?.queryKey ?? getDeletePersonalTokenQueryKey(tokenId);
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof deletePersonalToken>>
   > = ({ signal }) =>
-    deletePersonalToken(tokenUuid, { signal, ...requestOptions });
+    deletePersonalToken(tokenId, { signal, ...requestOptions });
 
   return {
     queryKey,
     queryFn,
-    enabled: tokenUuid !== null && tokenUuid !== undefined,
+    enabled: tokenId !== null && tokenId !== undefined,
     ...queryOptions,
   } as UseQueryOptions<
     Awaited<ReturnType<typeof deletePersonalToken>>,
@@ -3587,7 +3586,7 @@ export function useDeletePersonalToken<
   TData = Awaited<ReturnType<typeof deletePersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -3614,7 +3613,7 @@ export function useDeletePersonalToken<
   TData = Awaited<ReturnType<typeof deletePersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3641,7 +3640,7 @@ export function useDeletePersonalToken<
   TData = Awaited<ReturnType<typeof deletePersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3664,7 +3663,7 @@ export function useDeletePersonalToken<
   TData = Awaited<ReturnType<typeof deletePersonalToken>>,
   TError = ErrorResponse | N401Response,
 >(
-  tokenUuid: string,
+  tokenId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -3679,7 +3678,7 @@ export function useDeletePersonalToken<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getDeletePersonalTokenQueryOptions(tokenUuid, options);
+  const queryOptions = getDeletePersonalTokenQueryOptions(tokenId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

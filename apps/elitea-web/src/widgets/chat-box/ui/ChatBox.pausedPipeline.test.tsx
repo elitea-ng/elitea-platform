@@ -51,10 +51,9 @@ const CARD = {
 };
 
 const MESSAGE_GROUPS = [
-  { id: '00000001-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-0000000035a0', role: 'user', content: 'Refund order 2001 for 12 EUR', created_at: '2026-12-10T10:00:00Z', author_participant_id: '00000900-0000-4000-8001-000000000000', meta: {} },
+  { id: '00000000-0000-4000-8000-0000000035a0', role: 'user', content: 'Refund order 2001 for 12 EUR', created_at: '2026-12-10T10:00:00Z', author_participant_id: '00000900-0000-4000-8001-000000000000', meta: {} },
   {
-    id: '00000002-0000-4000-8001-000000000000',
-    uuid: RESPONSE_ID,
+    id: RESPONSE_ID,
     role: 'assistant',
     reply_to_id: '00000001-0000-4000-8001-000000000000',
     content: '',
@@ -104,7 +103,7 @@ afterEach(() => {
 
 function renderChat() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
-  const conversation = { id: '00003544-0000-4000-8001-000000000000', uuid: UUID, name: 'QA5-pj4-hitl', participants: [USER, PIPELINE], message_groups: MESSAGE_GROUPS };
+  const conversation = { id: UUID, name: 'QA5-pj4-hitl', participants: [USER, PIPELINE], message_groups: MESSAGE_GROUPS };
   function Root(): ReactElement {
     return (
       <QueryClientProvider client={queryClient}>

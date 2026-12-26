@@ -43,7 +43,7 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 
 	offset := (page - 1) * pageSize
 	q := fmt.Sprintf(`
-		SELECT c.id::text, c.name, c.id::text, c.author_id, c.created_at, COALESCE(c.updated_at, c.created_at),
+		SELECT c.id::text, c.name, c.author_id, c.created_at, COALESCE(c.updated_at, c.created_at),
 			(SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 		FROM %s.chat_conversations c
 		ORDER BY c.updated_at DESC NULLS LAST, c.created_at DESC
@@ -59,7 +59,7 @@ func (r *ConversationsRepo) List(ctx context.Context, projectID string, page, pa
 	for rows.Next() {
 		var c conversations.Conversation
 		var authorID objectids.UserID
-		if err := rows.Scan(&c.ID, &c.Name, &c.UUID, &authorID, &c.CreatedAt, &c.UpdatedAt, &c.MessageCount); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &authorID, &c.CreatedAt, &c.UpdatedAt, &c.MessageCount); err != nil {
 			continue
 		}
 		c.ProjectID = projectID
@@ -129,7 +129,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 	}
 
 	q := fmt.Sprintf(`
-		SELECT c.id::text, c.name, c.id::text, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at),
+		SELECT c.id::text, c.name, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at),
 			c.meta, c.is_private,COALESCE(c.source,''),COALESCE(c.instructions,''),
 			(SELECT COUNT(*) FROM %s.chat_message_group mg WHERE mg.conversation_id = c.id)
 		FROM %s.chat_conversations c WHERE %s`, s, s, predicate)
@@ -140,7 +140,7 @@ func (r *ConversationsRepo) Get(ctx context.Context, projectID, conversationID s
 	var metaBytes []byte
 	var isPrivate bool
 	err := r.pool.QueryRow(ctx, q, conversationID).Scan(
-		&c.ID, &c.Name, &c.UUID, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Source, &c.Instructions, &c.MessageCount,
+		&c.ID, &c.Name, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Source, &c.Instructions, &c.MessageCount,
 	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -869,7 +869,7 @@ func (r *ConversationsRepo) Create(ctx context.Context, projectID string, conv c
 	var metaBytes []byte
 	err = tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_conversations (name,author_id,is_private,meta,source,instructions, created_at)
  VALUES ($1,$2,$3,$4::jsonb,$5,$6, now() AT TIME ZONE 'UTC')
- RETURNING id::text,name,id::text,created_at,COALESCE(updated_at,created_at),meta`, s), conv.Name, access.ActorID, private, encodedMeta, source, conv.Instructions).Scan(&c.ID, &c.Name, &c.UUID, &c.CreatedAt, &c.UpdatedAt, &metaBytes)
+ RETURNING id::text,name,created_at,COALESCE(updated_at,created_at),meta`, s), conv.Name, access.ActorID, private, encodedMeta, source, conv.Instructions).Scan(&c.ID, &c.Name, &c.CreatedAt, &c.UpdatedAt, &metaBytes)
 	if err != nil {
 		return conversations.Conversation{}, fmt.Errorf("conversations: create: %w", err)
 	}
@@ -1106,7 +1106,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 	// 6: every update answered with `"created_by": ""`, so a client that
 	// refreshed its cache from the mutation response lost the owner.
 	q := fmt.Sprintf(`UPDATE %s.chat_conversations SET %s WHERE id = $%d%s
-		RETURNING id::text, name, id::text, author_id, folder_id::text, created_at, COALESCE(updated_at, created_at), meta, is_private, COALESCE(instructions,'')`,
+		RETURNING id::text, name, author_id, folder_id::text, created_at, COALESCE(updated_at, created_at), meta, is_private, COALESCE(instructions,'')`,
 		s, setClauses, argIdx, privacyCondition)
 
 	var c conversations.Conversation
@@ -1115,7 +1115,7 @@ func (r *ConversationsRepo) Update(ctx context.Context, projectID, conversationI
 	var metaBytes []byte
 	var isPrivate bool
 	if err := r.pool.QueryRow(ctx, q, args...).Scan(
-		&c.ID, &c.Name, &c.UUID, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Instructions,
+		&c.ID, &c.Name, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Instructions,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			if conv.RenameOnlyFrom != nil {
@@ -1170,7 +1170,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 		SET meta = jsonb_set(COALESCE(c.meta, '{}'::jsonb), '{internal_tools}', $2::jsonb, true),
 		    updated_at = (now() AT TIME ZONE 'UTC')
 		WHERE %s
-		RETURNING c.id::text, c.name, c.id::text, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta, c.is_private, COALESCE(c.instructions,''), COALESCE(c.source,'')`,
+		RETURNING c.id::text, c.name, c.author_id, c.folder_id::text, c.created_at, COALESCE(c.updated_at, c.created_at), c.meta, c.is_private, COALESCE(c.instructions,''), COALESCE(c.source,'')`,
 		schema(projectID), predicate)
 	var c conversations.Conversation
 	var authorID objectids.UserID
@@ -1179,7 +1179,7 @@ func (r *ConversationsRepo) UpdateInternalTools(ctx context.Context, projectID, 
 	var isPrivate bool
 	var source string
 	if err := r.pool.QueryRow(ctx, q, conversationID, encoded).Scan(
-		&c.ID, &c.Name, &c.UUID, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Instructions, &source,
+		&c.ID, &c.Name, &authorID, &folderID, &c.CreatedAt, &c.UpdatedAt, &metaBytes, &isPrivate, &c.Instructions, &source,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return conversations.Conversation{}, apierr.NotFound("conversation not found")
@@ -1973,13 +1973,12 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 	// 4. Insert new items with proper ordering
 	newOrder := orderIndex
 	insertItemQ := fmt.Sprintf(`INSERT INTO %s.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, $3, now() AT TIME ZONE 'UTC') RETURNING id, id::text`, s)
+		VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, $3, now() AT TIME ZONE 'UTC') RETURNING id`, s)
 	insertTextQ := fmt.Sprintf(`INSERT INTO %s.chat_messages_text (id, content) VALUES ($1, $2)`, s)
 
 	if preContent != "" {
 		var preID objectids.ObjectID
-		var preUUID string
-		err = r.pool.QueryRow(ctx, insertItemQ, "text_message", newOrder, messageGroupID).Scan(&preID, &preUUID)
+		err = r.pool.QueryRow(ctx, insertItemQ, "text_message", newOrder, messageGroupID).Scan(&preID)
 		if err != nil {
 			return nil, fmt.Errorf("insert pre-canvas text: %w", err)
 		}
@@ -1992,8 +1991,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 
 	// Insert canvas message item
 	var canvasItemID objectids.ObjectID
-	var canvasUUID string
-	err = r.pool.QueryRow(ctx, insertItemQ, "canvas_message", newOrder, messageGroupID).Scan(&canvasItemID, &canvasUUID)
+	err = r.pool.QueryRow(ctx, insertItemQ, "canvas_message", newOrder, messageGroupID).Scan(&canvasItemID)
 	if err != nil {
 		return nil, fmt.Errorf("insert canvas item: %w", err)
 	}
@@ -2018,8 +2016,7 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 
 	if postContent != "" {
 		var postID objectids.ObjectID
-		var postUUID string
-		err = r.pool.QueryRow(ctx, insertItemQ, "text_message", newOrder, messageGroupID).Scan(&postID, &postUUID)
+		err = r.pool.QueryRow(ctx, insertItemQ, "text_message", newOrder, messageGroupID).Scan(&postID)
 		if err != nil {
 			return nil, fmt.Errorf("insert post-canvas text: %w", err)
 		}
@@ -2040,7 +2037,6 @@ func (r *ConversationsRepo) CreateCanvas(ctx context.Context, projectID string, 
 	// 6. Build response matching CanvasItemDetail
 	result := map[string]any{
 		"id":          canvasItemID,
-		"uuid":        canvasUUID,
 		"name":        name,
 		"canvas_type": canvasType,
 		"item_type":   "canvas_message",
@@ -2070,7 +2066,6 @@ func canvasItemPredicate(canvasID string) (predicate string, ok bool) {
 // canvasRow is one canvas message item with the newest version on it.
 type canvasRow struct {
 	itemID     objectids.ObjectID
-	itemUUID   string
 	name       string
 	canvasType string
 	// The newest `chat_canvas_versions` row. `versionID` is nil when the canvas
@@ -2094,7 +2089,7 @@ func (r *ConversationsRepo) readCanvas(ctx context.Context, s, canvasID string) 
 		return canvasRow{}, apierr.NotFound("canvas not found")
 	}
 	q := fmt.Sprintf(`
-		SELECT mi.id, COALESCE(mi.id::text, ''), cv.name, cv.canvas_type,
+		SELECT mi.id, cv.name, cv.canvas_type,
 			ver.id, COALESCE(ver.canvas_content, ''), COALESCE(ver.code_language, ''),
 			COALESCE(ver.created_at, now() AT TIME ZONE 'UTC'), COALESCE(mg.id::text, '')
 		FROM %s.chat_message_items mi
@@ -2111,7 +2106,7 @@ func (r *ConversationsRepo) readCanvas(ctx context.Context, s, canvasID string) 
 
 	var row canvasRow
 	if err := r.pool.QueryRow(ctx, q, canvasID).Scan(
-		&row.itemID, &row.itemUUID, &row.name, &row.canvasType,
+		&row.itemID, &row.name, &row.canvasType,
 		&row.versionID, &row.content, &row.language, &row.createdAt, &row.groupUUID,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -2139,7 +2134,6 @@ func canvasResponse(row canvasRow) map[string]any {
 	}
 	response := map[string]any{
 		"id":             row.itemID,
-		"uuid":           row.itemUUID,
 		"name":           row.name,
 		"canvas_type":    row.canvasType,
 		"item_type":      "canvas_message",
@@ -2158,7 +2152,6 @@ func canvasResponse(row canvasRow) map[string]any {
 // canvasItemDetailsInput is what one `canvas_message` row carries.
 type canvasItemDetailsInput struct {
 	itemID    objectids.ObjectID
-	itemUUID  string
 	name      string
 	canvasT   string
 	versionID *objectids.ObjectID
@@ -2197,9 +2190,6 @@ func canvasItemDetails(in canvasItemDetailsInput) map[string]any {
 		"code_language":  language,
 		"editors":        []any{},
 		"latest_version": latest,
-	}
-	if in.itemUUID != "" {
-		details["uuid"] = in.itemUUID
 	}
 	return details
 }
@@ -2298,18 +2288,17 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	}
 
 	// Get message group by UUID
-	q := fmt.Sprintf(`SELECT mg.id, mg.id::text, mg.author_participant_id, mg.sent_to_id, mg.reply_to_id, mg.meta,
+	q := fmt.Sprintf(`SELECT mg.id, mg.author_participant_id, mg.sent_to_id, mg.reply_to_id, mg.meta,
 		mg.author_kind, mg.addressed_to, mg.visibility, mg.cause
 		FROM %s.chat_message_group mg WHERE mg.id = $1`, s)
 
 	var groupID objectids.MessageID
-	var groupUUID string
 	var authorPID *objectids.ParticipantID
 	var sentToID *objectids.ParticipantID
 	var replyToID *objectids.MessageID
 	var metaBytes []byte
 	var addressing messageAddressing
-	err := r.pool.QueryRow(ctx, q, messageID).Scan(&groupID, &groupUUID, &authorPID, &sentToID, &replyToID, &metaBytes,
+	err := r.pool.QueryRow(ctx, q, messageID).Scan(&groupID, &authorPID, &sentToID, &replyToID, &metaBytes,
 		&addressing.authorKind, &addressing.addressedTo, &addressing.visibility, &addressing.cause)
 	if err != nil {
 		if err == pgx.ErrNoRows {
@@ -2329,7 +2318,7 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	}
 
 	// Get message items with their content, ordered
-	qi := fmt.Sprintf(`SELECT mi.id, mi.id::text, mi.item_type, mi.order_index, mi.meta,
+	qi := fmt.Sprintf(`SELECT mi.id, mi.item_type, mi.order_index, mi.meta,
 		COALESCE(mt.content, '') as text_content,
 		COALESCE(mc.name, '') as canvas_name,
 		COALESCE(mc.canvas_type, '') as canvas_type
@@ -2348,17 +2337,16 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 	var items []map[string]any
 	for rows.Next() {
 		var itemID objectids.ObjectID
-		var itemUUID, itemType string
+		var itemType string
 		var oIdx int
 		var itemMetaBytes []byte
 		var textContent, canvasName, canvasTypeStr string
-		if err := rows.Scan(&itemID, &itemUUID, &itemType, &oIdx, &itemMetaBytes, &textContent, &canvasName, &canvasTypeStr); err != nil {
+		if err := rows.Scan(&itemID, &itemType, &oIdx, &itemMetaBytes, &textContent, &canvasName, &canvasTypeStr); err != nil {
 			return nil, fmt.Errorf("scan message item: %w", err)
 		}
 
 		item := map[string]any{
 			"id":        itemID,
-			"uuid":      itemUUID,
 			"item_type": itemType,
 		}
 
@@ -2377,7 +2365,6 @@ func (r *ConversationsRepo) GetMessageByUUID(ctx context.Context, projectID, mes
 
 	result := map[string]any{
 		"id":                    groupID,
-		"uuid":                  groupUUID,
 		"author_participant_id": authorPID,
 		"sent_to_id":            sentToID,
 		"reply_to_id":           replyToID,
@@ -3214,7 +3201,7 @@ func (r *ConversationsRepo) attachmentItemsByGroup(ctx context.Context, s string
 // function closes stayed invisible on the other route for as long as it did.
 func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, groupIDs []objectids.MessageID) (map[objectids.MessageID][]map[string]any, error) {
 	q := fmt.Sprintf(`
-		SELECT mi.message_group_id, mi.id, COALESCE(mi.id::text, ''), mi.order_index,
+		SELECT mi.message_group_id, mi.id, mi.order_index,
 			cv.name, cv.canvas_type, ver.id, ver.canvas_content, ver.code_language, ver.created_at
 		FROM %s.chat_message_items mi
 		JOIN %s.chat_messages_canvas cv ON cv.id = mi.id
@@ -3239,11 +3226,11 @@ func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, gr
 		var groupID objectids.MessageID
 		var itemID objectids.ObjectID
 		var orderIndex int
-		var itemUUID, name, canvasType string
+		var name, canvasType string
 		var versionID *objectids.ObjectID
 		var content, language *string
 		var createdAt *time.Time
-		if err := rows.Scan(&groupID, &itemID, &itemUUID, &orderIndex, &name, &canvasType,
+		if err := rows.Scan(&groupID, &itemID, &orderIndex, &name, &canvasType,
 			&versionID, &content, &language, &createdAt); err != nil {
 			return nil, fmt.Errorf("conversations: scan message canvas: %w", err)
 		}
@@ -3253,7 +3240,6 @@ func (r *ConversationsRepo) canvasItemsByGroup(ctx context.Context, s string, gr
 			"order_index": orderIndex,
 			"item_details": canvasItemDetails(canvasItemDetailsInput{
 				itemID:    itemID,
-				itemUUID:  itemUUID,
 				name:      name,
 				canvasT:   canvasType,
 				versionID: versionID,
@@ -3282,7 +3268,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	}
 
 	q := fmt.Sprintf(`
-		SELECT mg.id, COALESCE(mg.id::text, ''), mg.author_participant_id,
+		SELECT mg.id, mg.author_participant_id,
 			mg.sent_to_id, mg.reply_to_id, mg.meta, mg.is_streaming,
 			mg.created_at, mg.updated_at, mg.task_id,
 			COALESCE(author.entity_name = 'user', FALSE),
@@ -3303,7 +3289,6 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	var groupIDs []objectids.MessageID
 	for rows.Next() {
 		var id objectids.MessageID
-		var uuid string
 		var authorParticipantID objectids.ParticipantID
 		var sentToID *objectids.ParticipantID
 		var replyToID *objectids.MessageID
@@ -3315,7 +3300,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 		var byUser bool
 		var addressing messageAddressing
 
-		if err := rows.Scan(&id, &uuid, &authorParticipantID, &sentToID, &replyToID, &meta, &isStreaming, &createdAt, &updatedAt, &taskID, &byUser,
+		if err := rows.Scan(&id, &authorParticipantID, &sentToID, &replyToID, &meta, &isStreaming, &createdAt, &updatedAt, &taskID, &byUser,
 			&addressing.authorKind, &addressing.addressedTo, &addressing.visibility, &addressing.cause); err != nil {
 			continue
 		}
@@ -3330,7 +3315,6 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 
 		group := map[string]any{
 			"id":                    id,
-			"uuid":                  uuid,
 			"author_participant_id": authorParticipantID,
 			"meta":                  metaObj,
 			"is_streaming":          isStreaming,
@@ -3408,7 +3392,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 	// `text_message` items alone, deliberately) and this route carried
 	// nothing in its place. The canvas was written and then unreadable.
 	itemQ := fmt.Sprintf(`
-		SELECT mi.id, COALESCE(mi.id::text, ''), mi.message_group_id, mi.item_type, mi.order_index, mi.meta,
+		SELECT mi.id, mi.message_group_id, mi.item_type, mi.order_index, mi.meta,
 			COALESCE(mt.content, ''),
 			ma.name, ma.bucket, ma.attachment_type, ma.content,
 			cv.name, cv.canvas_type, ver.id, ver.canvas_content, ver.code_language, ver.created_at
@@ -3448,7 +3432,6 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 		for itemRows.Next() {
 			var itemID objectids.ObjectID
 			var groupID objectids.MessageID
-			var itemUUID string
 			var itemType string
 			var orderIndex int
 			var itemMeta []byte
@@ -3461,7 +3444,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 
 			// A scan failure used to `continue`, silently dropping one message
 			// from the transcript.
-			if err := itemRows.Scan(&itemID, &itemUUID, &groupID, &itemType, &orderIndex, &itemMeta, &textContent,
+			if err := itemRows.Scan(&itemID, &groupID, &itemType, &orderIndex, &itemMeta, &textContent,
 				&attachmentName, &attachmentBucket, &attachmentType, &attachmentContent,
 				&canvasName, &canvasType, &canvasVersionID, &canvasContent, &canvasLanguage, &canvasCreatedAt); err != nil {
 				return nil, fmt.Errorf("conversations: scan message item: %w", err)
@@ -3486,8 +3469,7 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 				item["item_details"] = attachmentItemDetails(itemID, itemType, *attachmentName, *attachmentBucket, *attachmentType, attachmentContent)
 			}
 
-			// The item's own uuid rides INSIDE `item_details`, never beside
-			// `item_type`: `TestListMessagesCarriesTheGroupsAttachmentItem`
+			// The canvas id rides INSIDE `item_details` too: `TestListMessagesCarriesTheGroupsAttachmentItem`
 			// pins that this projection and the transcript route's serve one
 			// shape, and a key only one of them carries is exactly the drift
 			// that test exists to catch.
@@ -3502,7 +3484,6 @@ func (r *ConversationsRepo) ListMessageGroups(ctx context.Context, projectID, co
 			if itemType == "canvas_message" && canvasName != nil && canvasType != nil {
 				item["item_details"] = canvasItemDetails(canvasItemDetailsInput{
 					itemID:    itemID,
-					itemUUID:  itemUUID,
 					name:      *canvasName,
 					canvasT:   *canvasType,
 					versionID: canvasVersionID,
