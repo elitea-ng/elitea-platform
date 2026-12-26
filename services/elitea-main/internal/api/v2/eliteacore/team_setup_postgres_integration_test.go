@@ -116,6 +116,13 @@ func (setupLowTier) AgentRiskTier(context.Context, objectids.ProjectID, objectid
 	return "low", nil
 }
 
+// setupCatalogue holds one model, so a choice of another is a choice the catalogue does not hold.
+type setupCatalogue struct{}
+
+func (setupCatalogue) Get(context.Context, configurationapp.CurrentModelCatalogQuery) (configurationapp.CurrentModelCatalogResponse, error) {
+	return configurationapp.CurrentModelCatalogResponse{Total: 1, Items: []configurationapp.CurrentModelCatalogItem{{Name: "thinker", ProjectID: projectOf(1)}}}, nil
+}
+
 type setupEnv struct {
 	router      chi.Router
 	pool        *pgxpool.Pool
@@ -125,19 +132,24 @@ type setupEnv struct {
 
 func newSetupEnv(t *testing.T, delegations *setupDelegations, permissions ...string) *setupEnv {
 	t.Helper()
+	return newSetupEnvWith(t, delegations, nil, permissions...)
+}
+
+func newSetupEnvWith(t *testing.T, delegations *setupDelegations, extra []eliteacore.Option, permissions ...string) *setupEnv {
+	t.Helper()
 	pool := newImportLinkPool(t)
 	checker, err := workerruncaps.NewChecker(setupRunCaps{}, setupLowTier{})
 	if err != nil {
 		t.Fatalf("run caps: %v", err)
 	}
 	env := &setupEnv{pool: pool, delegations: delegations, tiers: &setupTiers{}}
-	handler := eliteacore.NewHandler(pool,
+	handler := eliteacore.NewHandler(pool, append([]eliteacore.Option{
 		eliteacore.WithPermissionResolver(tkReuseResolver{permissions}),
 		eliteacore.WithRunCapsChecker(checker),
 		eliteacore.WithImportDelegations(delegations),
 		eliteacore.WithImportTierSetter(env.tiers),
 		eliteacore.WithImportToolkitSettings(setupDefinitions{}, setupValidator{}),
-	)
+	}, extra...)...)
 	env.router = chi.NewRouter()
 	env.router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -397,4 +409,24 @@ func TestTeamImportSetupPlanListsTheDelegationWithReadAndWriteApart(t *testing.T
 func setupJSON(value any) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
+}
+
+func TestTeamImportKeepsAModelOfTheCatalogueAndRefusesAnotherName(t *testing.T) {
+	env := newSetupEnvWith(t, &setupDelegations{}, []eliteacore.Option{eliteacore.WithImportModelCatalog(setupCatalogue{})}, setupApproveRight)
+	pick := func(name string) map[string]any {
+		return map[string]any{"agents": []any{map[string]any{"import_uuid": "md-impl",
+			"model": map[string]any{"name": name, "project_id": projectOf(1).String()}}}}
+	}
+	if code, body := env.post(t, setupRoute, setupDocument(nil, pick("other"), 0)); code != http.StatusUnprocessableEntity {
+		t.Fatalf("a model the catalogue lacks: got %d: %v", code, body)
+	}
+	assertNothingImported(t, env.pool)
+	if code, body := env.post(t, setupRoute, setupDocument(nil, pick("thinker"), 0)); code != http.StatusCreated {
+		t.Fatalf("a model of the catalogue: got %d: %v", code, body)
+	}
+	var model string
+	if err := env.pool.QueryRow(t.Context(), `SELECT v.llm_settings->>'model_name' FROM p_00000000000000000000000000000001.application_versions v
+		JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_id WHERE a.name = 'Dev Implementer'`).Scan(&model); err != nil || model != "thinker" {
+		t.Fatalf("the agent's model = %q (%v), want thinker", model, err)
+	}
 }
