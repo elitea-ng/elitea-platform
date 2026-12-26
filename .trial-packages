@@ -1,0 +1,11 @@
+./internal/api/v2/pipelinetriggers
+./internal/api
+./internal/api/oapiserver
+./internal/adminaccess
+./internal/api/v2/mandateattachments
+./internal/api/v2/adminmcp
+./internal/infra/db/repos
+./internal/application/runmandate
+./internal/application/agentexecution
+./internal/runtimecomposition
+./cmd/elitea-main
