@@ -11,7 +11,7 @@
 //! The toolkit must name a credential reference (a token or a GitHub App,
 //! frozen at admission) and a saved repository. The tool refuses any other
 //! repository before the platform is asked, and the toolkit's allowed targets
-//! apply too ([`guard_toolset`](crate::toolkits::target_scope::guard_toolset)).
+//! apply too (`guard_toolset`).
 
 use std::sync::Arc;
 
