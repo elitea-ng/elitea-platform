@@ -14,8 +14,10 @@ import {
   GRANT_ID,
   REFERENCE_ID,
   TARGET_ID,
+  pick,
   recordWrites,
   refuseList,
+  serveChoices,
   serveList,
   setField,
   signInAs,
@@ -122,6 +124,7 @@ describe('AdminCredentialGrants', () => {
     serveList(LIST, []);
     serveList('*/admin/agent_identities', [BINDING, { ...BINDING, id: `${BINDING_ID}-x`, state: 'revoked' }]);
     serveList('*/admin/credential_references', [REFERENCE]);
+    const toolkits = serveChoices('*/projects/:id/credential_grants/toolkits', [{ id: '00000055-0000-4000-8001-000000000000', name: 'Jira prod', detail: 'jira' }]);
     const writes = recordWrites(LIST, GRANT as never, 201);
     const queryClient = await openProject();
     await screen.findByTestId('credential-grants-empty');
@@ -144,7 +147,8 @@ describe('AdminCredentialGrants', () => {
     expect(screen.getByTestId('credential-grant-strong')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('credential-grant-capability-reveal'));
     expect(screen.queryByTestId('credential-grant-strong')).toBeNull();
-    setField('credential-grant-toolkit', '00000055-0000-4000-8001-000000000000');
+    await pick('credential-grant-toolkit', 'Jira prod (jira)');
+    expect(toolkits[0]?.get('limit')).toBe('25');
     setField('credential-grant-operations', 'read issues');
     expect(send).toBeDisabled();
     setField('credential-grant-operations', 'jira.issue.read\njira.issue.search');

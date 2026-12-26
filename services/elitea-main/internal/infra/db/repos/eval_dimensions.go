@@ -46,6 +46,7 @@ const dimensionColumns = `
 	COALESCE(default_target_operator, ''),
 	COALESCE(code, ''),
 	COALESCE(return_contract, ''),
+	COALESCE(path_rule, ''),
 	created_at,
 	updated_at`
 
@@ -68,6 +69,7 @@ func scanDimension(row pgx.Row) (evaluation.Dimension, error) {
 		&d.DefaultTargetOperator,
 		&d.Code,
 		&d.ReturnContract,
+		&d.PathRule,
 		&createdAt,
 		&updatedAt,
 	)

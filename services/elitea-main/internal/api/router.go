@@ -3183,6 +3183,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					permissionResolver, platformauth.PermissionModeDefault,
 					credentialgrant.PermissionManage, credentialgrant.PermissionApprove)
 				r.With(grantsRead).Get("/projects/{projectID}/credential_grants", grants.List)
+				// The toolkits of the project by name, for the grant form (issue
+				// 4133). The same gate as the list: whoever may read the grants
+				// here may choose the toolkit of one.
+				r.With(grantsRead).Get("/projects/{projectID}/credential_grants/toolkits", grants.ToolkitsOf)
 				r.With(grantsManage).Post("/projects/{projectID}/credential_grants", grants.Propose)
 				r.With(grantsApprove).Post("/projects/{projectID}/credential_grants/{id}:approve", grants.Approve)
 				r.With(grantsManage).Post("/projects/{projectID}/credential_grants/{id}:suspend", grants.Suspend)
@@ -4090,8 +4094,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						permissionResolver, platformauth.PermissionModeAdministration,
 						v2agentidentity.PermissionMandatesManage, v2agentidentity.PermissionMandatesApprove,
 					)
+					choicesRead := apimw.RequireCentralPermissions(
+						permissionResolver, platformauth.PermissionModeAdministration,
+						v2agentidentity.PermissionBindingsManage, v2agentidentity.PermissionBindingsApprove,
+						v2agentidentity.PermissionMandatesManage, v2agentidentity.PermissionMandatesApprove,
+					)
 					r.With(bindingsRead).Get("/agent_identities", agentIdentities.ListBindings)
 					r.With(bindingsRead).Get("/agent_identities/definition_digest", agentIdentities.DefinitionDigestOf)
+					// The pickers of the identity, grant and mandate forms (issue
+					// 4133): projects, the agents of one project and the versions
+					// of one agent, by name. Any of the four read permissions of
+					// those pages opens it; it returns names and ids only.
+					r.With(choicesRead).Get("/agent_identities/choices", agentIdentities.ChoicesOf)
 					r.With(bindingsManage).Post("/agent_identities", agentIdentities.CreateBinding)
 					r.With(bindingsApprove).Post("/agent_identities/{id}:approve", agentIdentities.ApproveBinding)
 					r.With(bindingsManage).Post("/agent_identities/{id}:suspend", agentIdentities.SuspendBinding)

@@ -1163,6 +1163,8 @@
   {"scope": "project", "table": "index_meta", "column": "toolkit_id", "type": "integer", "object": "toolkit", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "project", "table": "index_schedule_mandates", "column": "attached_by", "type": "integer", "object": "user", "decision": "moves", "on_deleted": "set-empty", "note": "The user that did it (a column of a name that ends in _by)."},
   {"scope": "project", "table": "index_schedule_mandates", "column": "toolkit_id", "type": "integer", "object": "toolkit", "decision": "moves", "on_deleted": "remove-row"},
+  {"scope": "project", "table": "monitoring_analyses", "column": "asked_by", "type": "bigint", "object": "user", "decision": "moves", "on_deleted": "set-empty", "note": "The user that asked for the analysis."},
+  {"scope": "project", "table": "monitoring_analyses", "column": "run_id", "type": "bigint", "object": "monitoring_run", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "project", "table": "monitoring_runs", "column": "application_id", "type": "integer", "object": "agent", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "project", "table": "monitoring_runs", "column": "application_version_id", "type": "integer", "object": "agent_version", "decision": "moves", "on_deleted": "remove-row"},
   {"scope": "project", "table": "monitoring_runs", "column": "consent_id", "type": "bigint", "object": "monitoring_consent", "decision": "moves", "on_deleted": "set-empty"},

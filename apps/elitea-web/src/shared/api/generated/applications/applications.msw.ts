@@ -129,6 +129,7 @@ import type {
   ListAgentWorkforceProposals200,
   MarkAgentProposalCreated200,
   MonitoringAgent,
+  MonitoringAnalysis,
   MonitoringConsentResult,
   MonitoringNotice,
   MonitoringOverview,
@@ -2198,6 +2199,7 @@ export const getGetEvalScorecardResponseMock = (
       "error",
       "pending_human",
       "skipped",
+      "not_applicable",
     ] as const),
     native_score: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),
@@ -2630,6 +2632,7 @@ export const getRecordEvalHumanScoreResponseMock = (
       "error",
       "pending_human",
       "skipped",
+      "not_applicable",
     ] as const),
     native_score: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),
@@ -17388,6 +17391,31 @@ export const getGetMonitoringTurnResponseMock = (): MonitoringTurnReading => ({
   rationale: "The answer was on topic and in the agent's role.",
 });
 
+export const getAnalyzeMonitoredAgentResponseMock = (): MonitoringAnalysis => ({
+  run_id: "00000000-0000-4000-8000-010000000009",
+  version_id: "00000000-0000-4000-8000-010000000004",
+  considered_turns: 10,
+  used_turns: 6,
+  summary:
+    "The agent answers refund questions without asking for the order number.",
+  findings: [
+    {
+      rank: 1,
+      impact: "high",
+      title: "No order number asked",
+      detail:
+        "In most low-scoring turns the agent promised a refund before it had an order number.",
+      turns: ["00000000-0000-4000-8000-010000000031"],
+    },
+  ],
+  current_instructions: "Help customers with their orders.",
+  instruction_fix: {
+    rationale: "Ask for the order number before any promise.",
+    instructions:
+      "Help customers with their orders. Always ask for the order number before you promise a refund.",
+  },
+});
+
 export const getPutMonitoringConsentResponseMock =
   (): MonitoringConsentResult => ({
     platform_enabled: true,
@@ -23534,6 +23562,32 @@ export const getGetMonitoringTurnMockHandler = (
   );
 };
 
+export const getAnalyzeMonitoredAgentMockHandler = (
+  overrideResponse?:
+    | MonitoringAnalysis
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<MonitoringAnalysis> | MonitoringAnalysis),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/projects/:projectId/agent_monitoring/agents/:applicationId/analyses",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getAnalyzeMonitoredAgentResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getPutMonitoringConsentMockHandler = (
   overrideResponse?:
     | MonitoringConsentResult
@@ -24723,6 +24777,7 @@ export const getApplicationsMock = () => [
   getRunMonitoredAgentNowMockHandler(),
   getGetMonitoringRunMockHandler(),
   getGetMonitoringTurnMockHandler(),
+  getAnalyzeMonitoredAgentMockHandler(),
   getPutMonitoringConsentMockHandler(),
   getGetProjectContextMockHandler(),
   getUpdateProjectContextMockHandler(),

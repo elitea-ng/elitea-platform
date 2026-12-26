@@ -1,6 +1,7 @@
 package repos
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -8,11 +9,12 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // Issue 4135 against a real migrated tenant schema: the rules of a case are
 // stored, an edit that does not mention them keeps them, `null` clears them,
-// the built-in "Expected path" dimension exists, and a run freezes the rules.
+// the three built-in path dimensions exist, and a run freezes the rules.
 func TestExpectedPathIsStoredKeptClearedAndFrozenIntoARun(t *testing.T) {
 	f := newEvalRunFixture(t)
 	datasets := evaluation.NewDatasetHandler(NewEvalDatasetsRepo(f.pool))
@@ -68,23 +70,56 @@ func TestExpectedPathIsStoredKeptClearedAndFrozenIntoARun(t *testing.T) {
 		t.Fatalf("store rules again: %d %s", response.Code, response.Body.String())
 	}
 
-	// The run freezes the rules in its snapshot.
-	var pathDimension evaluation.Dimension
-	for _, dimension := range listEvalDimensions(t, listRouter, "") {
+	// The three built-in dimensions exist once each, one per group of rules.
+	byRule := map[string]evaluation.Dimension{}
+	library := listEvalDimensions(t, listRouter, "")
+	groupOf := map[string]string{}
+	rows, err := f.pool.Query(context.Background(), `SELECT id::text, COALESCE(path_rule, '') FROM `+dbtest.On(f.pool).Schema(postgresIntegrationTenantID)+`.eval_dimensions`)
+	if err != nil {
+		t.Fatalf("read the groups: %v", err)
+	}
+	for rows.Next() {
+		var id, group string
+		if err := rows.Scan(&id, &group); err != nil {
+			t.Fatal(err)
+		}
+		groupOf[id] = group
+	}
+	rows.Close()
+	for _, dimension := range library {
 		if dimension.Tier == evaluation.TierPlatform && len(dimension.AllowedEngines) == 1 && dimension.AllowedEngines[0] == evaluation.EnginePath {
-			pathDimension = dimension
+			byRule[groupOf[dimension.ID]] = dimension
 		}
 	}
-	if count := len(listEvalDimensions(t, listRouter, "")); count != 1 {
-		t.Fatalf("the library holds %d rows, want only the built-in one", count)
+	if len(library) != 3 || len(byRule) != 3 {
+		t.Fatalf("the library holds %d rows (%d by rule), want the three built-in ones: %+v", len(library), len(byRule), library)
 	}
-	if pathDimension.ID == "" || pathDimension.Name != "Expected path" || pathDimension.DefaultTarget == nil || *pathDimension.DefaultTarget != 1 {
-		t.Fatalf("the built-in Expected path dimension is missing or wrong: %+v", pathDimension)
+	for _, group := range evaluation.PathGroups {
+		dimension := byRule[group]
+		if dimension.ID == "" || dimension.DefaultTarget == nil || *dimension.DefaultTarget != 1 {
+			t.Fatalf("the built-in %s dimension is missing or wrong: %+v", group, dimension)
+		}
 	}
-	run := f.startRun(t, pathDimension.ID)
+
+	// The run freezes the rules in its snapshot, and the group of the dimension.
+	// The group is stored with the run and never leaves the server.
+	run := f.startRun(t, byRule[evaluation.PathGroupForbiddenTools].ID)
+	stored, err := f.repo.GetRun(context.Background(), "00000000-0000-0000-0000-000000000001", run.ID)
+	if err != nil {
+		t.Fatalf("read the stored run: %v", err)
+	}
+	if len(stored.Snapshot.Bindings) != 1 || stored.Snapshot.Bindings[0].Engine != evaluation.EnginePathGroup {
+		t.Fatalf("the run's binding = %+v", stored.Snapshot.Bindings)
+	}
+	if got := stored.Snapshot.Dimensions[byRule[evaluation.PathGroupForbiddenTools].ID].PathRule; got != evaluation.PathGroupForbiddenTools {
+		t.Fatalf("the snapshot kept group %q, want forbidden_tools", got)
+	}
 	frozen := f.readRun(t, run.ID).Snapshot
+	if frozen.Dimensions[byRule[evaluation.PathGroupForbiddenTools].ID].PathRule != "" {
+		t.Fatalf("the group of a path dimension left the server: %+v", frozen.Dimensions)
+	}
 	if len(frozen.Bindings) != 1 || frozen.Bindings[0].Engine != evaluation.EnginePath {
-		t.Fatalf("the run's binding = %+v", frozen.Bindings)
+		t.Fatalf("the engine on the wire = %+v, the contract knows path", frozen.Bindings)
 	}
 	if frozen.Cases[0].ExpectedPath == nil || frozen.Cases[0].ExpectedPath.RequiredCalls[0].Tool != "getUser" {
 		t.Fatalf("the run did not freeze the case's rules: %+v", frozen.Cases)

@@ -28,7 +28,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { runErrorMessage } from '../lib/evaluationError';
 import { estimateRequest } from '../lib/runEstimate';
 import type { ExecutionMode } from '../lib/suiteForm';
-import type { EvalDimension } from '../model/types';
+import { EVAL_ENGINE, type EvalDimension } from '../model/types';
 import { RunEstimatePanel } from './RunEstimatePanel';
 import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
@@ -213,6 +213,15 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
           label={dimension.name}
         />
       ))}
+
+      {dimensions.some((dimension) => dimension.allowed_engines.includes(EVAL_ENGINE.path)) && (
+        <Typography variant="bodySmall" color="text.secondary" data-testid="run-path-rows-hint">
+          {t(
+            'features.agentEvaluation.runs.pathRowsHint',
+            'Expected path and its three groups (Required tool calls, Forbidden tools, Tool call budget) judge the same rules. Select either Expected path or the groups, not both: the run is refused otherwise.',
+          )}
+        </Typography>
+      )}
 
       <RunEstimatePanel projectId={projectId} runs={runs} request={estimate} />
 

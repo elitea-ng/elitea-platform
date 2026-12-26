@@ -5170,6 +5170,18 @@
       ]
     },
     {
+      "id": "agentMonitoring.analyze",
+      "method": "POST",
+      "path": "/projects/{project_id}/agent_monitoring/agents/{application_id}/analyses",
+      "operationId": "analyzeMonitoredAgent",
+      "source": "generated",
+      "responseSchema": "MonitoringAnalysis",
+      "fixture": null,
+      "usedBy": [
+        "features/agent-monitoring"
+      ]
+    },
+    {
       "id": "agentMonitoring.notice",
       "method": "GET",
       "path": "/projects/{project_id}/agent_monitoring/notice",

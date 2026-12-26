@@ -1130,7 +1130,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
-const GENERATED_OPERATION_COUNT = 754;
+// 754 -> 755 (issue 4130, 2026-12-25): analyzeMonitoredAgent, Analyze with AI on real traffic. The run dialog calls it.
+// 755 -> 757 (issue 4133, 2026-12-25): listGovernanceChoices and listCredentialGrantToolkits, the name pickers of the
+// identity, grant and mandate forms. The admin console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 757;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1507,8 +1510,10 @@ const GENERATED_OPERATION_COUNT = 754;
  *
  * 431 -> 439 (issues 4552, 4553 and 4556, 2026-12-24): the inbound webhook hooks of
  * entities/inbound-webhook. Generated.
+ *
+ * 439 -> 440 (issue 4130, 2026-12-25): agentMonitoring.analyze. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 439;
+const MANIFEST_ENTRY_COUNT = 440;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {
