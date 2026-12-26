@@ -124,7 +124,8 @@ func TestEachRuleOfARecheckWebhookIsEnforcedAtCreate(t *testing.T) {
 	pipeline := seedPipeline(t, h.pool, homeSchema, "Anchor", ownerUserID)
 	cases := []struct{ name, body, message string }{
 		{"a custom sender", `{"name":"a","target_kind":"external_condition_recheck"}`, "type: github"},
-		{"a token", `{"name":"a","target_kind":"external_condition_recheck","type":"github","auth_mode":"token"}`, "type: github"},
+		{"a token", `{"name":"a","target_kind":"external_condition_recheck","type":"custom","auth_mode":"token"}`, "type: github"},
+		{"github with a token", `{"name":"a","target_kind":"external_condition_recheck","type":"github","auth_mode":"token"}`, "not supported"},
 		{"gitlab", `{"name":"a","target_kind":"external_condition_recheck","type":"gitlab"}`, "type: github"},
 		{"variables", `{"name":"a","target_kind":"external_condition_recheck","type":"github","allow_variable_overrides":true}`, "no variables"},
 		{"a choice at an approval step", `{"name":"a","target_kind":"external_condition_recheck","type":"github","on_approval_required":"fail"}`, "no choice at an approval"},
