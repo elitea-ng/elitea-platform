@@ -38,6 +38,8 @@ type fakeGitHub struct {
 	// tokenOpens counts governed sessions and records what each was opened
 	// with: the broker's token and the repository it was released for.
 	tokenOpens []tokenOpen
+	// revoked are the tokens revoked without a session.
+	revoked []string
 }
 
 type tokenOpen struct {
@@ -53,6 +55,12 @@ func (f *fakeGitHub) OpenWithToken(_ context.Context, _ objectids.ProjectID, _ *
 		return nil, f.openErr
 	}
 	return &fakeSession{f}, nil
+}
+
+func (f *fakeGitHub) RevokeToken(_ context.Context, _ *url.URL, token string, _ time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revoked = append(f.revoked, token)
 }
 
 func (f *fakeGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (Session, error) {
@@ -114,6 +122,7 @@ type memoryStore struct {
 	refuse    string
 	budget    externalwait.Budget
 	sweepErr  error
+	limitAsks int
 }
 
 func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error) {
@@ -124,6 +133,15 @@ func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error
 	}
 	m.inserted = append(m.inserted, wait)
 	return "", nil
+}
+
+// WaitLimitRefusal answers the configured refusal without writing, and counts
+// the asks.
+func (m *memoryStore) WaitLimitRefusal(context.Context, RunContext, int) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAsks++
+	return m.refuse, nil
 }
 
 func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ objectids.ToolkitID, _ string, _ string, reason string) error {

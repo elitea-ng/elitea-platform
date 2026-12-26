@@ -153,6 +153,27 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 	return nil
 }
 
+// WaitLimitRefusal answers the cheap refusals of an admission (one wait per
+// response, waits per project) without writing: a caller that must not spend
+// anything before it knows the wait can be stored asks first. InsertWait keeps
+// its own check under the project's lock.
+func (r *ExternalWaitRepository) WaitLimitRefusal(ctx context.Context, run conditionwait.RunContext, maxPerProject int) (string, error) {
+	var open, sameResponse int
+	if err := r.pool.QueryRow(ctx, `
+SELECT count(*), count(*) FILTER (WHERE root_response_id = $2::uuid)
+FROM elitea_runtime.external_waits WHERE project_id = $1 AND state IN ('WAITING', 'DECIDED')`,
+		run.ProjectID, run.ResponseMessageID).Scan(&open, &sameResponse); err != nil {
+		return "", err
+	}
+	switch {
+	case sameResponse > 0:
+		return externalwait.RefusalOneWaitPerResponse, nil
+	case open >= maxPerProject:
+		return externalwait.RefusalTooManyWaits, nil
+	}
+	return "", nil
+}
+
 // InsertWait writes an admitted wait and joins or creates its target, under
 // the project's advisory lock, so two admissions cannot both take the last
 // slot of the project's cap.
@@ -294,6 +315,7 @@ func nullableTime(t time.Time) any {
 // window (a new window restarts it), the rate headers are taken only when
 // this write observed them, and blocked_until only moves later.
 func mergeRateBudget(ctx context.Context, tx pgx.Tx, key string, budget externalwait.Budget, charged int) error {
+	key = externalwait.BudgetKey(key)
 	var limit, remaining any
 	var reset any
 	if budget.Known {
@@ -1120,6 +1142,7 @@ ORDER BY w.created_at`, target.ID)
 }
 
 func readRateBudget(ctx context.Context, queryer rowQueryer, key string) (externalwait.Budget, error) {
+	key = externalwait.BudgetKey(key)
 	var budget externalwait.Budget
 	var blocked *time.Time
 	err := queryer.QueryRow(ctx, `

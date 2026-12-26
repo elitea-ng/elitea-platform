@@ -350,6 +350,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 	envelope := material.envelope
 	id, err := b.newID()
 	if err != nil {
+		b.discardMinted(ctx, facts, envelope)
 		envelope.Destroy()
 		return Result{}, fmt.Errorf("credential broker: redemption id: %w", err)
 	}
@@ -363,6 +364,7 @@ func (b *Broker) Redeem(ctx context.Context, req RedeemRequest) (result Result, 
 		DecisionID: decision.DecisionID, Kind: envelope.Kind, NotAfter: envelope.NotAfter,
 	}
 	if err := b.cfg.Store.RecordRedemption(ctx, req.Run, redemption, b.redemptionEvent(req, facts, redemption, decision.EvaluatedRefs["grant"])); err != nil {
+		b.discardMinted(ctx, facts, envelope)
 		envelope.Destroy()
 		if errors.Is(err, ErrAuditFailed) {
 			return deny(CodeDenied, "audit_failed", decision.DecisionID), nil

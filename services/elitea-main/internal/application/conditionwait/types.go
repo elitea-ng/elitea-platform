@@ -92,6 +92,9 @@ type GitHub interface {
 	// credential broker released for it (A1.6).
 	OpenWithToken(ctx context.Context, projectID objectids.ProjectID, base *url.URL, repository, token string,
 		expiresAt time.Time, revoke bool) (Session, error)
+	// RevokeToken ends an App installation token the broker minted for a poll
+	// that never became a session, best effort and bounded.
+	RevokeToken(ctx context.Context, base *url.URL, token string, expiresAt time.Time)
 }
 
 // Session is one poll's reads (githubci.Session).
@@ -255,6 +258,10 @@ type Store interface {
 	// project's lock: it refuses with too_many_waits or
 	// one_wait_per_response.
 	InsertWait(ctx context.Context, wait NewWait) (refusal string, err error)
+	// WaitLimitRefusal answers, without writing, the refusal InsertWait would
+	// give for the run's response or project (one_wait_per_response,
+	// too_many_waits), or "" when there is none yet.
+	WaitLimitRefusal(ctx context.Context, run RunContext, maxPerProject int) (refusal string, err error)
 	// RecordRefusal writes the run.external_wait.refused audit event.
 	RecordRefusal(ctx context.Context, run RunContext, toolkitID objectids.ToolkitID, conditionType, repository, reason string) error
 	// Sweep closes waits that can no longer resume (not parked, suspended)

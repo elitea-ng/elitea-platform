@@ -32,6 +32,33 @@ type GitHubMinter interface {
 	// time GitHub stops accepting it. base is the API base URL of the
 	// credential's target binding. It never logs or keeps the key.
 	MintReadToken(ctx context.Context, base, appID, privateKey, repository string) (token string, expiresAt time.Time, err error)
+	// RevokeReadToken ends a token this minter minted and the broker could not
+	// release (best effort, bounded: a failure only means GitHub expires it
+	// later). It never logs the token.
+	RevokeReadToken(ctx context.Context, base, token string)
+}
+
+// revokeTimeout bounds the best-effort revocation of a token that was minted
+// and not released.
+const revokeTimeout = 5 * time.Second
+
+// revokeMinted ends a minted token that will not be released. The caller's
+// context may already be cancelled, so it has its own short one.
+func (b *Broker) revokeMinted(ctx context.Context, base, token string) {
+	if b.cfg.GitHub == nil || token == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
+	defer cancel()
+	b.cfg.GitHub.RevokeReadToken(ctx, base, token)
+}
+
+// discardMinted revokes the App token of an envelope that is destroyed
+// without being released (the redemption could not be recorded).
+func (b *Broker) discardMinted(ctx context.Context, facts requestFacts, envelope *Envelope) {
+	if facts.reference.ProviderType == ProviderGitHubApp && envelope != nil {
+		b.revokeMinted(ctx, facts.target.TargetIdentity, string(envelope.Material[githubTokenKey]))
+	}
 }
 
 var repositoryRefPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$`)
@@ -77,6 +104,7 @@ func (b *Broker) githubAppToken(ctx context.Context, req RedeemRequest, facts re
 		notAfter = expires
 	}
 	if !notAfter.After(now) {
+		b.revokeMinted(ctx, facts.target.TargetIdentity, token)
 		return acquired{}, &Denial{Code: CodeBackendUnavailable, reason: "material_expired"}
 	}
 	return acquired{envelope: &Envelope{Kind: KindOAuthAccess, NotAfter: notAfter,

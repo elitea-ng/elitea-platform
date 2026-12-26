@@ -27,6 +27,12 @@ type fakeMinter struct {
 	expires                            time.Time
 	err                                error
 	gotBase, gotAppID, gotKey, gotRepo string
+	// revoked are the tokens the broker ended without releasing.
+	revoked []string
+}
+
+func (m *fakeMinter) RevokeReadToken(_ context.Context, _, token string) {
+	m.revoked = append(m.revoked, token)
 }
 
 func (m *fakeMinter) MintReadToken(_ context.Context, base, appID, key, repository string) (string, time.Time, error) {
@@ -35,7 +41,8 @@ func (m *fakeMinter) MintReadToken(_ context.Context, base, appID, key, reposito
 	return m.token, m.expires, m.err
 }
 
-func githubWorld(t *testing.T, provider string, operation credentialgrant.OperationID, secret string) (*world, *Broker, *fakeMinter, RedeemRequest) {
+func githubWorld(t *testing.T, provider string, operation credentialgrant.OperationID, secret string,
+	mods ...func(*Config)) (*world, *Broker, *fakeMinter, RedeemRequest) {
 	t.Helper()
 	w := newWorld()
 	ref := w.references.refs[tReference]
@@ -57,7 +64,7 @@ func githubWorld(t *testing.T, provider string, operation credentialgrant.Operat
 	}
 	w.catalog.ops = map[credentialgrant.OperationID]string{operation: credentialadapters.OperationRead}
 	minter := &fakeMinter{token: "narrowed-installation-token", expires: tNow.Add(time.Hour)}
-	broker := w.broker(t, func(c *Config) { c.Catalog = registry; c.GitHub = minter })
+	broker := w.broker(t, append([]func(*Config){func(c *Config) { c.Catalog = registry; c.GitHub = minter }}, mods...)...)
 	req := w.request(t)
 	req.Invocation.OperationID, req.Invocation.ResourceRef = string(operation), ghRepository
 	return w, broker, minter, req
@@ -78,6 +85,27 @@ func TestAGovernedGitHubTokenIsReleasedForOneRepositoryAndAudited(t *testing.T) 
 	}
 	if len(auditRows(w, securityaudit.TypeDecision)) != 1 || len(auditRows(w, securityaudit.TypeCredentialRedeem)) != 1 {
 		t.Fatal("a use writes one decision row and one redemption row")
+	}
+}
+
+// The grant's resource check is exact, so the repository is redeemed in one
+// spelling (the toolkit's saved one) and the decision is the same each time.
+func TestTheGrantsResourceScopeIsExactSoOneSpellingDecidesAlike(t *testing.T) {
+	w, broker, _, req := githubWorld(t, "github", credentialadapters.GitHubChecksRead, ghPAT)
+	w.grants.grants[0].ResourceScopes = []string{"Acme/Service"}
+	for i, tc := range []struct {
+		ref    string
+		permit bool
+	}{{"Acme/Service", true}, {"Acme/Service", true}, {"acme/service", false}} {
+		req.Invocation.InvocationID = "0192f0aa-0000-7000-8000-0000000000a" + string(rune('0'+i))
+		req.Invocation.ResourceRef = tc.ref
+		result := redeem(t, broker, req)
+		if (result.Envelope != nil) != tc.permit {
+			t.Fatalf("%s: permitted = %v, denial %+v", tc.ref, result.Envelope != nil, result.Denial)
+		}
+		if result.Envelope != nil {
+			result.Envelope.Destroy()
+		}
 	}
 }
 
@@ -168,4 +196,53 @@ func TestAGitHubAppUseRefusals(t *testing.T) {
 			}
 		})
 	}
+}
+
+// failingRecord is a store that cannot record the redemption.
+type failingRecord struct{ Store }
+
+func (failingRecord) RecordRedemption(context.Context, ClaimedRun, Redemption, securityaudit.SecurityEvent) error {
+	return errors.New("the outbox is down")
+}
+
+// A token minted and then not released is revoked, so it does not stay valid
+// for its hour: the redemption could not be recorded, or it had already
+// expired when it came back.
+func TestAMintedTokenThatIsNotReleasedIsRevoked(t *testing.T) {
+	secret := `{"app_id":"123","app_private_key":"k"}`
+	t.Run("the redemption cannot be recorded", func(t *testing.T) {
+		w, _, minter, req := githubWorld(t, "github_app", credentialadapters.GitHubAppChecksRead, secret)
+		registry, _ := credentialadapters.NewGovernedRegistry()
+		broker := w.broker(t, func(c *Config) {
+			c.Catalog, c.GitHub, c.Store = registry, minter, failingRecord{w.store}
+		})
+		if _, err := broker.Redeem(context.Background(), req); err == nil {
+			t.Fatal("the redemption was not recorded and still answered")
+		}
+		if len(minter.revoked) != 1 || minter.revoked[0] != "narrowed-installation-token" {
+			t.Fatalf("revoked %v", minter.revoked)
+		}
+	})
+	t.Run("the token had already expired", func(t *testing.T) {
+		_, broker, minter, req := githubWorld(t, "github_app", credentialadapters.GitHubAppChecksRead, secret)
+		minter.expires = tNow.Add(-time.Second)
+		result := redeem(t, broker, req)
+		if result.Envelope != nil || result.Denial.reason != "material_expired" {
+			t.Fatalf("result %+v", result)
+		}
+		if len(minter.revoked) != 1 {
+			t.Fatalf("revoked %v", minter.revoked)
+		}
+	})
+	t.Run("a released token is not revoked", func(t *testing.T) {
+		_, broker, minter, req := githubWorld(t, "github_app", credentialadapters.GitHubAppChecksRead, secret)
+		result := redeem(t, broker, req)
+		if result.Envelope == nil {
+			t.Fatalf("denied %+v", result.Denial)
+		}
+		result.Envelope.Destroy()
+		if len(minter.revoked) != 0 {
+			t.Fatalf("revoked %v", minter.revoked)
+		}
+	})
 }

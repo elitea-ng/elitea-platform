@@ -15,6 +15,7 @@ import (
 // Mint is the client's call (*githubci.Client).
 type Mint interface {
 	MintReadToken(ctx context.Context, rawBase, appID, privateKey, repository string) (string, time.Time, error)
+	RevokeReadToken(ctx context.Context, rawBase, token string)
 }
 
 // Minter implements credentialbroker.GitHubMinter.
@@ -38,4 +39,9 @@ func (m Minter) MintReadToken(ctx context.Context, base, appID, privateKey, repo
 	default:
 		return "", time.Time{}, errors.New("github app token was refused")
 	}
+}
+
+// RevokeReadToken ends a minted token that no use will receive, best effort.
+func (m Minter) RevokeReadToken(ctx context.Context, base, token string) {
+	m.client.RevokeReadToken(ctx, base, token)
 }

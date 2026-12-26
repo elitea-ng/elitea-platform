@@ -19,6 +19,8 @@ func (f fakeMint) MintReadToken(context.Context, string, string, string, string)
 	return f.token, time.Unix(100, 0), f.err
 }
 
+func (fakeMint) RevokeReadToken(context.Context, string, string) {}
+
 func TestMintErrorsMapToTheBrokersTwoAnswers(t *testing.T) {
 	if token, _, err := New(fakeMint{token: "t"}).MintReadToken(context.Background(), "b", "a", "k", "o/r"); err != nil || token != "t" {
 		t.Fatalf("token %q err %v", token, err)

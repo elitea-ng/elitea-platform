@@ -40,6 +40,9 @@ type GovernedSource struct {
 	// ProviderType is the adapter of the frozen reference: github or
 	// github_app.
 	ProviderType string
+	// CredentialReferenceID is the frozen reference: the hourly rate share is
+	// the reference's, whatever run uses it.
+	CredentialReferenceID string
 }
 
 // GovernedPoll names one poll's credential-use decision.
@@ -50,14 +53,19 @@ type GovernedPoll struct {
 	ToolkitID    objectids.ToolkitID
 	ProviderType string
 	Repository   string
-	// WaitID and Sequence make the poll's invocation unique.
-	WaitID string
+	// WaitID makes the poll's invocation unique: the wait's id at a poll, the
+	// agent's tool call id at admission (Admission is then true), so the
+	// decision's audit record ties to the call.
+	WaitID    string
+	Admission bool
 }
 
 // GovernedToken is the broker's answer to a permitted poll.
 type GovernedToken struct {
 	Value     string
 	ExpiresAt time.Time
+	// TargetIdentity is the API base the broker released the token for.
+	TargetIdentity string
 	// Revoke is true for an App installation token: the poll revokes it
 	// when it is done.
 	Revoke bool
@@ -70,8 +78,9 @@ type Governed interface {
 	// Source reads what the governed run's toolkit names. ErrToolkitNotFound
 	// when the run froze no reference for it.
 	Source(ctx context.Context, executionID string, projectID objectids.ProjectID, actor objectids.UserID, toolkitID objectids.ToolkitID) (GovernedSource, error)
-	// Redeem asks for the token of one poll. ErrCredentialUseRefused or
-	// ErrCredentialUseUnavailable.
+	// Redeem asks for the token of one poll. ErrCredentialUseRefused,
+	// ErrCredentialUseUnavailable, or ErrToolkitNotFound when the run or its
+	// stored context is gone (a definite end, as Source answers).
 	Redeem(ctx context.Context, poll GovernedPoll) (GovernedToken, error)
 }
 
@@ -79,6 +88,17 @@ type Governed interface {
 // of the frozen reference.
 func governedToolkit(id objectids.ToolkitID, source GovernedSource) Toolkit {
 	return Toolkit{ID: id, Type: source.ToolkitType, Source: githubci.Source{Base: source.Base, Repository: source.Repository}}
+}
+
+// sameBase tells whether the target the broker released a token for is the
+// API base the wait will send it to.
+func sameBase(identity string, base *url.URL) bool {
+	released, err := githubci.ParseBase(identity)
+	if err != nil || base == nil {
+		return false
+	}
+	trim := func(u *url.URL) string { return strings.TrimSuffix(u.Path, "/") }
+	return strings.EqualFold(released.Scheme, base.Scheme) && strings.EqualFold(released.Host, base.Host) && trim(released) == trim(base)
 }
 
 // governedRepositoryAllowed is the rule of A1.6 and ADR-0044 Amendment 2: the
@@ -90,19 +110,37 @@ func governedRepositoryAllowed(source GovernedSource, repository string) bool {
 }
 
 // openGoverned opens one governed poll's session: the broker decides, then
-// the session reads with the token it released.
+// the session reads with the token it released. The repository of the poll is
+// the toolkit's saved spelling, so the decision is the same at every poll
+// whatever the agent typed. A token goes only to the host the broker released
+// it for; a token that cannot be used is revoked when it is an App's.
 func (s *Service) openGoverned(ctx context.Context, poll GovernedPoll, source GovernedSource) (Session, error) {
+	poll.Repository = source.Repository
 	token, err := s.governed.Redeem(ctx, poll)
 	switch {
 	case errors.Is(err, ErrCredentialUseRefused):
 		return nil, ErrCredentialUseRefused
+	case errors.Is(err, ErrToolkitNotFound):
+		return nil, ErrToolkitNotFound
 	case err != nil:
 		// An unavailable broker is not a refusal: it is a poll to retry.
 		return nil, githubci.ErrTransient
 	}
+	if !sameBase(token.TargetIdentity, source.Base) {
+		s.discard(ctx, source, token)
+		return nil, ErrCredentialUseRefused
+	}
 	session, err := s.github.OpenWithToken(ctx, poll.ProjectID, source.Base, poll.Repository, token.Value, token.ExpiresAt, token.Revoke)
 	if err != nil {
+		s.discard(ctx, source, token)
 		return nil, err
 	}
 	return session, nil
+}
+
+// discard revokes a minted App token that no session will own.
+func (s *Service) discard(ctx context.Context, source GovernedSource, token GovernedToken) {
+	if token.Revoke {
+		s.github.RevokeToken(ctx, source.Base, token.Value, token.ExpiresAt)
+	}
 }

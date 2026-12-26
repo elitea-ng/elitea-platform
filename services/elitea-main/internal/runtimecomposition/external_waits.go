@@ -95,6 +95,10 @@ func (g conditionWaitGitHub) OpenWithToken(ctx context.Context, projectID object
 	return session, nil
 }
 
+func (g conditionWaitGitHub) RevokeToken(ctx context.Context, base *url.URL, token string, _ time.Time) {
+	g.client.RevokeToken(ctx, base, token)
+}
+
 // conditionWaitSuspensions adapts the kill switch's gate; nil checks
 // nothing (a deployment without the gate refuses no wait for it).
 type conditionWaitSuspensions struct{ gate *safety.Gate }

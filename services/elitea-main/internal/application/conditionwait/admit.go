@@ -187,6 +187,18 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 		// inside the toolkit's allowed targets (ADR-0044 Amendment 2).
 		return refused(externalwait.RefusalRepositoryNotAllowed), spec.Repository, nil
 	}
+	if run.Governed {
+		// The cheap limits come before the broker's decision, so a run that
+		// repeats the call does not make a decision (and an audit record)
+		// each time. The insert keeps its own check under the lock.
+		refusal, err := s.store.WaitLimitRefusal(ctx, run, settings.MaxParkedPerProject)
+		if err != nil {
+			return AdmitResult{}, "", err
+		}
+		if refusal != "" {
+			return refused(refusal), spec.Repository, nil
+		}
+	}
 	now := s.now()
 	minutes, lowered := settings.Timeout(spec)
 	waitUntil, ok := externalwait.WaitUntil(now, minutes, run.ChainDeadline)
@@ -199,9 +211,12 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 		// every later one.
 		session, err = s.openGoverned(ctx, GovernedPoll{ExecutionID: run.ExecutionID, Generation: run.Generation,
 			ProjectID: run.ProjectID, ToolkitID: toolkit.ID, ProviderType: source.ProviderType,
-			Repository: spec.Repository, WaitID: "admission"}, source)
-		if errors.Is(err, ErrCredentialUseRefused) {
+			Repository: spec.Repository, WaitID: request.ToolCallID, Admission: true}, source)
+		switch {
+		case errors.Is(err, ErrCredentialUseRefused):
 			return refused(externalwait.ReasonCredentialUseRefused), spec.Repository, nil
+		case errors.Is(err, ErrToolkitNotFound):
+			return refused(externalwait.RefusalToolkitUnsupported), spec.Repository, nil
 		}
 	} else {
 		session, err = s.github.Open(ctx, run.ProjectID, toolkit.Source, spec.Repository)
@@ -275,7 +290,7 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 		Target: NewTarget{
 			Provider: externalwait.ProviderGitHub, Host: toolkit.Source.Host(), APIPath: toolkit.Source.APIPath(),
 			Repository: strings.ToLower(spec.Repository), SHA: sha,
-			CredentialKey: credentialKey(run, toolkit, spec.Repository),
+			CredentialKey: credentialKey(run, toolkit, spec.Repository, source.CredentialReferenceID),
 			NextPollAt:    now.Add(externalwait.Jittered(externalwait.NextInterval(0), s.draw())),
 			ETags:         etags, LastState: &snapshot, CheckSeen: eval.Watched > 0, Budget: budget.Charge(now),
 		},
@@ -293,12 +308,16 @@ func (s *Service) admit(ctx context.Context, request AdmitRequest) (AdmitResult,
 // configuration for a token, the App and repository for a GitHub App, so
 // Main never reads for one project with another project's credential. A
 // governed run's target is its own.
-func credentialKey(run RunContext, toolkit Toolkit, repository string) string {
+func credentialKey(run RunContext, toolkit Toolkit, repository, referenceID string) string {
 	key := "toolkit:" + run.ProjectID.String() + ":" + toolkit.ID.String()
 	if toolkit.Source.Credential.IsApp() {
 		key = "app:" + toolkit.Source.Host() + ":" + toolkit.Source.Credential.AppID() + ":" + strings.ToLower(repository)
 	}
 	if run.Governed {
+		// The hourly rate share is the credential reference's, whatever run
+		// uses it (externalwait.BudgetKey cuts the run off); the target is
+		// the run's own.
+		key = "reference:" + run.ProjectID.String() + ":" + referenceID
 		key += ":run:" + run.ExecutionID
 	}
 	return key

@@ -410,7 +410,7 @@ func (s *Service) openGovernedPoll(ctx context.Context, target Target, wait Targ
 	session, err := s.openGoverned(ctx, GovernedPoll{ExecutionID: wait.ExecutionID, Generation: wait.Generation,
 		ProjectID: target.ProjectID, ToolkitID: target.ToolkitID, ProviderType: source.ProviderType,
 		Repository: target.Repository, WaitID: wait.WaitID}, source)
-	if errors.Is(err, ErrCredentialUseRefused) {
+	if errors.Is(err, ErrCredentialUseRefused) || errors.Is(err, ErrToolkitNotFound) {
 		return nil, true, err
 	}
 	return session, false, err

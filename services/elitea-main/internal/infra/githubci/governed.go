@@ -65,3 +65,24 @@ func (c *Client) MintReadToken(ctx context.Context, rawBase, appID, privateKey, 
 		return "", time.Time{}, ErrInvalid
 	}
 }
+
+// RevokeToken ends an App installation token that no session owns (a poll
+// that could not use it), best effort: it has its own short timeout and a
+// failure only means GitHub expires the token later. A host the allowlist
+// refuses is not called.
+func (c *Client) RevokeToken(ctx context.Context, base *url.URL, token string) {
+	if c == nil || base == nil || token == "" || !c.Allows(ctx, objectids.ProjectID{}, Source{Base: base}) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_ = githubapp.Revoke(ctx, c.http, base, githubapp.TokenFromValue(token, time.Now().Add(time.Hour)))
+}
+
+// RevokeReadToken is RevokeToken for the credential broker, which holds the
+// API base as the target binding's canonical text.
+func (c *Client) RevokeReadToken(ctx context.Context, rawBase, token string) {
+	if base, err := parseBase(rawBase); err == nil {
+		c.RevokeToken(ctx, base, token)
+	}
+}

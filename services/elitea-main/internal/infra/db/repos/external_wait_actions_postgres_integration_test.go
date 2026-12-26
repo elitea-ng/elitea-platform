@@ -61,6 +61,8 @@ func (g *stubGitHub) OpenWithToken(context.Context, objectids.ProjectID, *url.UR
 	return &stubSession{g}, nil
 }
 
+func (g *stubGitHub) RevokeToken(context.Context, *url.URL, string, time.Time) {}
+
 type stubSession struct{ g *stubGitHub }
 
 func (s *stubSession) PullRequest(context.Context, int64, string) (githubci.PullHead, githubci.Answer, error) {

@@ -97,7 +97,8 @@ func (g *governedWaitBroker) Source(ctx context.Context, executionID string, pro
 	case !found || toolkit.ID != toolkitID:
 		return conditionwait.GovernedSource{}, conditionwait.ErrToolkitNotFound
 	}
-	source := conditionwait.GovernedSource{ToolkitType: toolkit.Type, Base: base, ProviderType: reference.ProviderType}
+	source := conditionwait.GovernedSource{ToolkitType: toolkit.Type, Base: base, ProviderType: reference.ProviderType,
+		CredentialReferenceID: reference.ID}
 	if saved, ok := toolkit.Settings["repository"].(string); ok {
 		source.Repository, _ = toolkittargets.GitHubRepository(saved)
 	}
@@ -112,7 +113,12 @@ func (g *governedWaitBroker) Source(ctx context.Context, executionID string, pro
 // checks.read on the repository, through the broker.
 func (g *governedWaitBroker) Redeem(ctx context.Context, poll conditionwait.GovernedPoll) (conditionwait.GovernedToken, error) {
 	claimed, err := g.runs.run(ctx, poll.ExecutionID, poll.Generation)
-	if err != nil {
+	switch {
+	case errors.Is(err, conditionwait.ErrToolkitNotFound):
+		// The run or its stored context is gone: a definite end, as Source
+		// answers it, and not a broker that may come back.
+		return conditionwait.GovernedToken{}, conditionwait.ErrToolkitNotFound
+	case err != nil:
 		return conditionwait.GovernedToken{}, conditionwait.ErrCredentialUseUnavailable
 	}
 	id, err := g.newID()
@@ -126,7 +132,7 @@ func (g *governedWaitBroker) Redeem(ctx context.Context, poll conditionwait.Gove
 	digest := sha256.Sum256([]byte("wait_for_ci\x00" + poll.Repository + "\x00" + poll.WaitID))
 	result, err := g.broker.Redeem(ctx, credentialbroker.RedeemRequest{
 		Run: claimed,
-		Invocation: credentialbroker.BoundToolInvocation{InvocationID: id.String(), ToolCallID: "wait_for_ci:" + poll.WaitID,
+		Invocation: credentialbroker.BoundToolInvocation{InvocationID: id.String(), ToolCallID: toolCallID(poll),
 			ToolkitID: poll.ToolkitID, OperationID: string(operation), ResourceRef: poll.Repository, ArgumentsDigest: digest},
 		SecurityContextDigest: claimed.ContextDigest,
 	})
@@ -135,6 +141,21 @@ func (g *governedWaitBroker) Redeem(ctx context.Context, poll conditionwait.Gove
 		return conditionwait.GovernedToken{}, conditionwait.ErrCredentialUseUnavailable
 	}
 	return governedAnswer(result, poll.ProviderType)
+}
+
+// toolCallID is the invocation's tool call id: the agent's own call at
+// admission, the wait at a poll. One longer than the broker takes is replaced
+// by its digest.
+func toolCallID(poll conditionwait.GovernedPoll) string {
+	id := "wait_for_ci:" + poll.WaitID
+	if poll.Admission {
+		id = "wait_for_ci:call:" + poll.WaitID
+	}
+	if len(id) > 200 {
+		sum := sha256.Sum256([]byte(id))
+		return fmt.Sprintf("wait_for_ci:sha256:%x", sum)
+	}
+	return id
 }
 
 // governedAnswer maps the broker's result. Only a database, secret store or
@@ -157,7 +178,7 @@ func governedAnswer(result credentialbroker.Result, providerType string) (condit
 	if token == "" {
 		return conditionwait.GovernedToken{}, conditionwait.ErrCredentialUseRefused
 	}
-	return conditionwait.GovernedToken{Value: token, ExpiresAt: envelope.NotAfter,
+	return conditionwait.GovernedToken{Value: token, ExpiresAt: envelope.NotAfter, TargetIdentity: envelope.TargetIdentity,
 		Revoke: providerType == credentialbroker.ProviderGitHubApp}, nil
 }
 

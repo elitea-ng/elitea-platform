@@ -13,6 +13,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/githubci"
 )
 
 // ADR-0045 Amendment 1, A1.6 (#4127): a governed run waits on its toolkit's
@@ -29,6 +30,10 @@ type fakeBroker struct {
 	polls     []GovernedPoll
 	// answer decides poll number n (1-based); nil permits.
 	answer func(n int, poll GovernedPoll) error
+	// identity is the target the token is released for; empty is the source's
+	// own base. revoke marks the token as an App's.
+	identity string
+	revoke   bool
 }
 
 func (b *fakeBroker) Source(context.Context, string, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (GovernedSource, error) {
@@ -46,7 +51,11 @@ func (b *fakeBroker) Redeem(_ context.Context, poll GovernedPoll) (GovernedToken
 			return GovernedToken{}, err
 		}
 	}
-	return GovernedToken{Value: governedToken, ExpiresAt: time.Now().Add(time.Minute)}, nil
+	identity := b.identity
+	if identity == "" {
+		identity = "https://api.github.com"
+	}
+	return GovernedToken{Value: governedToken, ExpiresAt: time.Now().Add(time.Minute), TargetIdentity: identity, Revoke: b.revoke}, nil
 }
 
 func (b *fakeBroker) count() int {
@@ -67,7 +76,7 @@ func newGovernedHarness(t *testing.T) (*harness, *fakeBroker) {
 	t.Helper()
 	h := newHarness(t)
 	base, _ := url.Parse("https://api.github.com")
-	broker := &fakeBroker{source: GovernedSource{ToolkitType: "github", Repository: "owner/name", Base: base, ProviderType: "github"}}
+	broker := &fakeBroker{source: GovernedSource{ToolkitType: "github", Repository: "owner/name", Base: base, ProviderType: "github", CredentialReferenceID: "0192f0aa-0000-7000-8000-000000000004"}}
 	h.service.governed = broker
 	h.service.toolkits = neverReadSecret{t}
 	return h, broker
@@ -148,7 +157,7 @@ func TestAGovernedWaitDecidesEveryPollAndResumesWhenCIFinishes(t *testing.T) {
 		}
 		ids[poll.WaitID] = true
 	}
-	if !ids["admission"] || !ids["w1"] {
+	if !ids["call-1"] || !ids["w1"] {
 		t.Fatalf("polls name %v", ids)
 	}
 	if h.github.opens != 0 || len(h.github.tokenOpens) != 3 {
@@ -344,5 +353,126 @@ func TestAGovernedWaitsDecisionsAreBoundedByItsLimits(t *testing.T) {
 	}
 	if got := count(48 * time.Hour); got > 580 {
 		t.Fatalf("48 hours (the bound of the setting) = %d polls", got)
+	}
+}
+
+// The decision's resource is the toolkit's saved spelling at admission and at
+// every poll, whatever the agent typed and whatever the wait stored in lower
+// case, because the grant's resource check is exact.
+func TestTheDecisionUsesTheToolkitsSavedSpellingAtEveryPoll(t *testing.T) {
+	h, broker := newGovernedHarness(t)
+	broker.source.Repository = "Owner/Name"
+	h.github.runs = []externalwait.CheckRun{{ID: 1, Name: "go-test", Status: "in_progress"}}
+	if result := admitGoverned(t, h, `{"pr_number":5,"repository":"OWNER/name"}`); result.Outcome != OutcomeAdmitted {
+		t.Fatalf("admission = %+v", result)
+	}
+	target := governedTarget()
+	target.Repository = "owner/name"
+	pass(t, h, target)
+	if broker.count() != 2 {
+		t.Fatalf("decisions = %d", broker.count())
+	}
+	for _, poll := range broker.polls {
+		if poll.Repository != "Owner/Name" {
+			t.Fatalf("the decision's resource is %q, want the saved spelling", poll.Repository)
+		}
+	}
+	for _, opened := range h.github.tokenOpens {
+		if opened.repository != "Owner/Name" {
+			t.Fatalf("session repository %q", opened.repository)
+		}
+	}
+}
+
+// A token goes only to the host the broker released it for.
+func TestATokenReleasedForAnotherHostIsRefusedAndRevoked(t *testing.T) {
+	h, broker := newGovernedHarness(t)
+	broker.identity, broker.revoke = "https://ghe.example.com", true
+	result := admitGoverned(t, h, `{"pr_number":5}`)
+	if result.Outcome != OutcomeRefused || result.Reason != externalwait.ReasonCredentialUseRefused {
+		t.Fatalf("admission = %+v", result)
+	}
+	if len(h.github.tokenOpens) != 0 || len(h.github.revoked) != 1 || h.github.revoked[0] != governedToken {
+		t.Fatalf("opens %d, revoked %v", len(h.github.tokenOpens), h.github.revoked)
+	}
+	// A path or case difference is the same base; another path is not.
+	base, _ := url.Parse("https://API.github.com/")
+	if !sameBase("https://api.github.com", base) || sameBase("https://api.github.com/api/v3", base) {
+		t.Fatal("base comparison")
+	}
+}
+
+// An App token minted for a poll that never became a session is revoked.
+func TestAnAppTokenIsRevokedWhenNoSessionOpens(t *testing.T) {
+	h, broker := newGovernedHarness(t)
+	broker.revoke = true
+	h.github.openErr = githubci.ErrInvalid
+	admitGoverned(t, h, `{"pr_number":5}`)
+	if len(h.github.revoked) != 1 {
+		t.Fatalf("revoked %v", h.github.revoked)
+	}
+	// A personal token has nothing to revoke.
+	h, broker = newGovernedHarness(t)
+	h.github.openErr = githubci.ErrInvalid
+	admitGoverned(t, h, `{"pr_number":5}`)
+	if len(h.github.revoked) != 0 {
+		t.Fatalf("revoked %v", h.github.revoked)
+	}
+	_ = broker
+}
+
+// Two governed runs with one credential reference share one hourly budget and
+// stay two targets.
+func TestTwoGovernedRunsWithOneCredentialShareOneBudget(t *testing.T) {
+	h, _ := newGovernedHarness(t)
+	h.github.runs = []externalwait.CheckRun{{ID: 1, Name: "go-test", Status: "in_progress"}}
+	admitGoverned(t, h, `{"pr_number":5}`)
+	second := governedRun()
+	second.ExecutionID = strings.Repeat("b", 32)
+	second.ResponseMessageID = "00000000-0000-7000-8000-0000000000bb"
+	if _, err := h.service.Admit(context.Background(), AdmitRequest{Run: second, ToolkitID: objectids.ToolkitIDFromTestNumber(7),
+		ToolCallID: "call-2", ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":5}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.store.inserted) != 2 {
+		t.Fatalf("inserted %d", len(h.store.inserted))
+	}
+	first, other := h.store.inserted[0].Target.CredentialKey, h.store.inserted[1].Target.CredentialKey
+	if first == other {
+		t.Fatalf("a governed target is the run's own: %q", first)
+	}
+	if externalwait.BudgetKey(first) != externalwait.BudgetKey(other) || !strings.Contains(externalwait.BudgetKey(first), "0192f0aa-0000-7000-8000-000000000004") ||
+		strings.Contains(externalwait.BudgetKey(first), ":run:") {
+		t.Fatalf("budget keys %q and %q", externalwait.BudgetKey(first), externalwait.BudgetKey(other))
+	}
+}
+
+// A run that repeats the call does not make a decision each time: the cheap
+// limits come before the broker.
+func TestTheCheapLimitsComeBeforeTheBrokersDecision(t *testing.T) {
+	h, broker := newGovernedHarness(t)
+	h.store.refuse = externalwait.RefusalOneWaitPerResponse
+	for range 3 {
+		result := admitGoverned(t, h, `{"pr_number":5}`)
+		if result.Outcome != OutcomeRefused || result.Reason != externalwait.RefusalOneWaitPerResponse {
+			t.Fatalf("admission = %+v", result)
+		}
+	}
+	if broker.count() != 0 || len(h.github.tokenOpens) != 0 {
+		t.Fatalf("decisions %d, sessions %d", broker.count(), len(h.github.tokenOpens))
+	}
+}
+
+// A run or stored context that is gone is a definite end, not a broker that
+// may come back.
+func TestAGoneRunIsADefiniteEndAtAdmissionAndAtAPoll(t *testing.T) {
+	h, broker := newGovernedHarness(t)
+	broker.answer = func(int, GovernedPoll) error { return ErrToolkitNotFound }
+	if result := admitGoverned(t, h, `{"pr_number":5}`); result.Outcome != OutcomeRefused || result.Reason != externalwait.RefusalToolkitUnsupported {
+		t.Fatalf("admission = %+v", result)
+	}
+	pass(t, h, governedTarget())
+	if got := lastResult(h); !strings.Contains(got, externalwait.ReasonNotFound) {
+		t.Fatalf("result = %s", got)
 	}
 }
