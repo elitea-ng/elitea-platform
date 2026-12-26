@@ -1,0 +1,3 @@
+./internal/api/v2/pipelinetriggers
+./internal/api
+./internal/application/agentexecution
