@@ -37,12 +37,18 @@ func catalogueSection() map[string]any {
 				"description": "A connector request is approved only while the requesting project holds a valid " +
 					"architecture attestation of it (subject connector, the request id).",
 				"section": section, "default": defaults.RequireArchitectureAttestation},
+			{"key": platformconfig.KeyToolkitTargetScope, "type": "string", "title": "Toolkit Target Scope",
+				"description": "open (the default) or required. Required refuses to save a GitHub, Bitbucket, " +
+					"Azure DevOps or qTest toolkit that can write unless it has a list of allowed targets. A toolkit " +
+					"that is already saved keeps running. The governed credential profile always uses required.",
+				"section": section, "default": string(defaults.ToolkitTargetScope),
+				"enum": []string{string(platformconfig.ToolkitTargetScopeOpen), string(platformconfig.ToolkitTargetScopeRequired)}},
 		},
 	}
 }
 
 // validateCatalogueValues refuses a mode the readers would read as
-// approved_only by accident.
+// approved_only by accident, and a target scope they would read as required.
 func validateCatalogueValues(values map[string]any) string {
 	if raw, present := values[platformconfig.KeyCatalogueMode]; present {
 		mode, _ := raw.(string)
@@ -55,6 +61,14 @@ func validateCatalogueValues(values map[string]any) string {
 	if raw, present := values[platformconfig.KeyCatalogueRequireArchitectureAttestation]; present {
 		if _, ok := raw.(bool); !ok {
 			return fmt.Sprintf("%q must be a boolean", platformconfig.KeyCatalogueRequireArchitectureAttestation)
+		}
+	}
+	if raw, present := values[platformconfig.KeyToolkitTargetScope]; present {
+		scope, _ := raw.(string)
+		switch platformconfig.ToolkitTargetScope(scope) {
+		case platformconfig.ToolkitTargetScopeOpen, platformconfig.ToolkitTargetScopeRequired:
+		default:
+			return fmt.Sprintf("%q must be open or required", platformconfig.KeyToolkitTargetScope)
 		}
 	}
 	return ""
