@@ -1101,6 +1101,7 @@ fn every_fanout_code_is_in_the_dotted_graph_fanout_grammar() {
         FanoutRunError::LedgerUnavailable.to_string(),
         DecisionError::Unavailable.to_string(),
         DecisionError::LeaseLost.to_string(),
+        DecisionError::Fault.to_string(),
     ];
     for code in codes {
         assert!(
@@ -1160,5 +1161,539 @@ async fn a_restore_re_raises_only_the_cards_without_a_decision() {
     assert_eq!(
         *recorded.0.lock().expect("recorded cards"),
         vec!["ik-0-1-ask".to_owned(), "ik-2-1-ask".to_owned()]
+    );
+}
+
+struct NestedChildren {
+    members: Vec<(String, String)>,
+    permits: ChildPermits,
+    inner_completed: Arc<AtomicUsize>,
+    leaf_barrier: Option<Arc<tokio::sync::Barrier>>,
+    cancel_gate: Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>,
+    stop: Arc<FanoutStop>,
+}
+
+#[async_trait]
+impl FanoutChildren for NestedChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(&self) -> Result<Vec<RestoredChild>, FanoutRunError> {
+        Ok(vec![RestoredChild::Pending; self.members.len()])
+    }
+
+    async fn latest(&self, _child: usize) -> Result<ChildCheckpointView, FanoutRunError> {
+        Ok(ChildCheckpointView::Running {
+            checkpoint_id: None,
+        })
+    }
+
+    fn run(&self, child: usize, _decisions: Vec<FetchedDecision>) -> BoxFuture<'static, ChildRun> {
+        let permits = self.permits.clone();
+        let inner_completed = Arc::clone(&self.inner_completed);
+        let leaf_barrier = self.leaf_barrier.clone();
+        let cancel_gate = self.cancel_gate.clone();
+        let stop = Arc::clone(&self.stop);
+        Box::pin(async move {
+            let inner = Arc::new(LeafChildren {
+                members: (0..4)
+                    .map(|idx| (format!("i{child}-{idx}"), format!("leaf{idx}")))
+                    .collect(),
+                inner_completed,
+                leaf_barrier,
+                cancel_gate,
+                stop: Arc::clone(&stop),
+            });
+            let runner = FanoutRunner::new(
+                inner,
+                Arc::new(NoDecisions),
+                Arc::new(NoEvents),
+                permits,
+                stop,
+                FanoutRunnerConfig {
+                    max_concurrency: 4,
+                    on_error: OnError::Continue,
+                    deadline: None,
+                },
+            )
+            .expect("inner runner");
+            match runner.run().await {
+                Ok(RunnerOutcome::Settled(_)) => ChildRun::Settled {
+                    terminal: ChildTerminal::Succeeded(Map::new()),
+                    checkpoint_id: format!("outer-{child}"),
+                },
+                Err(FanoutRunError::Cancelled) => ChildRun::Cancelled,
+                other => panic!("unexpected inner outcome: {other:?}"),
+            }
+        })
+    }
+}
+
+struct LeafChildren {
+    members: Vec<(String, String)>,
+    inner_completed: Arc<AtomicUsize>,
+    leaf_barrier: Option<Arc<tokio::sync::Barrier>>,
+    cancel_gate: Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>,
+    stop: Arc<FanoutStop>,
+}
+
+#[async_trait]
+impl FanoutChildren for LeafChildren {
+    fn members(&self) -> &[(String, String)] {
+        &self.members
+    }
+
+    async fn restore(&self) -> Result<Vec<RestoredChild>, FanoutRunError> {
+        Ok(vec![RestoredChild::Pending; self.members.len()])
+    }
+
+    async fn latest(&self, _child: usize) -> Result<ChildCheckpointView, FanoutRunError> {
+        Ok(ChildCheckpointView::Running {
+            checkpoint_id: None,
+        })
+    }
+
+    fn run(&self, child: usize, _decisions: Vec<FetchedDecision>) -> BoxFuture<'static, ChildRun> {
+        let completed = Arc::clone(&self.inner_completed);
+        let barrier = self.leaf_barrier.clone();
+        let cancel_gate = self.cancel_gate.clone();
+        let stop = Arc::clone(&self.stop);
+        Box::pin(async move {
+            if let Some((entered, release)) = cancel_gate {
+                entered.notify_one();
+                tokio::select! {
+                    () = stop.fired() => return ChildRun::Cancelled,
+                    () = release.notified() => {}
+                }
+            } else if let Some(barrier) = barrier {
+                // Two concurrent leaves synchronize with only 2 worker permits total.
+                barrier.wait().await;
+            }
+            completed.fetch_add(1, Ordering::SeqCst);
+            ChildRun::Settled {
+                terminal: ChildTerminal::Succeeded(Map::new()),
+                checkpoint_id: format!("leaf-{child}"),
+            }
+        })
+    }
+}
+
+/// Permit cap 2 with 2-level nested `FanoutRunner` (4 x 4): outer children
+/// yield their permits before running inner runners so two leaves synchronize
+/// concurrently on a `Barrier(2)` with zero deadlock, and permits return to 2.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nested_fanout_runners_complete_without_deadlock_under_permit_cap_two() {
+    let permits = ChildPermits::with_capacity(2);
+    let inner_completed = Arc::new(AtomicUsize::new(0));
+    let stop = Arc::new(FanoutStop::default());
+    let outer = Arc::new(NestedChildren {
+        members: (0..4)
+            .map(|idx| (format!("o{idx}"), format!("nested{idx}")))
+            .collect(),
+        permits: permits.clone(),
+        inner_completed: Arc::clone(&inner_completed),
+        leaf_barrier: Some(Arc::new(tokio::sync::Barrier::new(2))),
+        cancel_gate: None,
+        stop: Arc::clone(&stop),
+    });
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(5),
+        FanoutRunner::new(
+            outer,
+            Arc::new(NoDecisions),
+            Arc::new(NoEvents),
+            permits.clone(),
+            stop,
+            FanoutRunnerConfig {
+                max_concurrency: 4,
+                on_error: OnError::Continue,
+                deadline: None,
+            },
+        )
+        .expect("outer runner")
+        .run(),
+    )
+    .await
+    .expect("must not deadlock")
+    .expect("outer settles");
+    let RunnerOutcome::Settled(settled) = outcome else {
+        panic!("expected settled outcome");
+    };
+    assert_eq!(settled.len(), 4);
+    assert_eq!(inner_completed.load(Ordering::SeqCst), 16);
+    assert_eq!(permits.available(), 2);
+}
+
+/// Cancelling a 2-level nested runner while outer permits are yielded and
+/// inner leaves are active returns `Cancelled` and restores all permits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancelling_nested_fanout_runners_restores_all_permits() {
+    let permits = ChildPermits::with_capacity(2);
+    let stop = Arc::new(FanoutStop::default());
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let outer = Arc::new(NestedChildren {
+        members: (0..4)
+            .map(|idx| (format!("o{idx}"), format!("nested{idx}")))
+            .collect(),
+        permits: permits.clone(),
+        inner_completed: Arc::new(AtomicUsize::new(0)),
+        leaf_barrier: None,
+        cancel_gate: Some((Arc::clone(&entered), Arc::clone(&release))),
+        stop: Arc::clone(&stop),
+    });
+    let runner = FanoutRunner::new(
+        outer,
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        permits.clone(),
+        Arc::clone(&stop),
+        FanoutRunnerConfig {
+            max_concurrency: 4,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("outer runner");
+    let handle = tokio::spawn(runner.run());
+    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+        .await
+        .expect("inner leaf started");
+    stop.fire();
+    let err = tokio::time::timeout(Duration::from_secs(5), handle)
+        .await
+        .expect("cancel finishes")
+        .expect("join")
+        .expect_err("cancelled");
+    assert_eq!(err, FanoutRunError::Cancelled);
+    assert_eq!(permits.available(), 2);
+}
+
+struct RecordedStarts {
+    starts: AtomicUsize,
+    entered: Arc<tokio::sync::Notify>,
+}
+
+#[async_trait]
+impl FanoutEvents for RecordedStarts {
+    async fn member(&self, _child: usize, status: MemberStatus) -> Result<(), FanoutRunError> {
+        if matches!(status, MemberStatus::Start) {
+            self.starts.fetch_add(1, Ordering::SeqCst);
+            self.entered.notify_one();
+        }
+        Ok(())
+    }
+}
+
+/// With permit cap 1 and 2 queued children, the waiting child emits zero
+/// `Start` frames while the first child holds the sole permit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn waiting_branch_emits_no_start_frame_while_permits_are_exhausted() {
+    let permits = ChildPermits::with_capacity(1);
+    let stop = Arc::new(FanoutStop::default());
+    let children = FakeChildren::new(
+        vec![vec![Step::Gate, Step::Complete], vec![Step::Complete]],
+        &stop,
+    );
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let events = Arc::new(RecordedStarts {
+        starts: AtomicUsize::new(0),
+        entered: Arc::clone(&entered),
+    });
+    let runner = FanoutRunner::new(
+        children.clone(),
+        Arc::new(NoDecisions),
+        events.clone(),
+        permits.clone(),
+        stop,
+        FanoutRunnerConfig {
+            max_concurrency: 2,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("runner");
+    let handle = tokio::spawn(runner.run());
+    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+        .await
+        .expect("first branch started");
+    tokio::task::yield_now().await;
+    assert_eq!(events.starts.load(Ordering::SeqCst), 1);
+    children.gates[0].add_permits(1);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), handle)
+        .await
+        .expect("finishes")
+        .expect("join")
+        .expect("settled");
+    assert!(matches!(outcome, RunnerOutcome::Settled(settled) if settled.len() == 2));
+    assert_eq!(events.starts.load(Ordering::SeqCst), 2);
+    assert_eq!(permits.available(), 1);
+}
+
+struct MultiCardChildren {
+    cards: Vec<CardIdentity>,
+    restored: Mutex<Option<Vec<RestoredChild>>>,
+    answered: BTreeMap<String, usize>,
+}
+
+impl MultiCardChildren {
+    fn paused_with(prefix: &str, count: usize) -> Arc<Self> {
+        let cards: Vec<CardIdentity> = (0..count)
+            .map(|idx| CardIdentity {
+                interrupt_key: format!("ik-{prefix}-{idx}"),
+                interrupt_id: format!("id-{prefix}-{idx}"),
+                child_paused_checkpoint_id: format!("cp-{prefix}"),
+            })
+            .collect();
+        let restored = vec![RestoredChild::Paused {
+            checkpoint_id: format!("cp-{prefix}"),
+            cards: cards.clone(),
+        }];
+        Arc::new(Self {
+            cards,
+            restored: Mutex::new(Some(restored)),
+            answered: BTreeMap::new(),
+        })
+    }
+}
+
+#[async_trait]
+impl FanoutChildren for MultiCardChildren {
+    fn members(&self) -> &[(String, String)] {
+        static MEMBER: [(String, String); 1] = [(String::new(), String::new())];
+        &MEMBER
+    }
+
+    async fn restore(&self) -> Result<Vec<RestoredChild>, FanoutRunError> {
+        Ok(self
+            .restored
+            .lock()
+            .expect("restored")
+            .take()
+            .unwrap_or_default())
+    }
+
+    async fn latest(&self, _child: usize) -> Result<ChildCheckpointView, FanoutRunError> {
+        Ok(ChildCheckpointView::Paused {
+            checkpoint_id: self
+                .cards
+                .first()
+                .map(|c| c.child_paused_checkpoint_id.clone())
+                .unwrap_or_default(),
+            interrupt_ids: self.cards.iter().map(|c| c.interrupt_id.clone()).collect(),
+        })
+    }
+
+    fn run(&self, _child: usize, _decisions: Vec<FetchedDecision>) -> BoxFuture<'static, ChildRun> {
+        Box::pin(async move {
+            ChildRun::Settled {
+                terminal: ChildTerminal::Succeeded(Map::new()),
+                checkpoint_id: "cp-done".to_owned(),
+            }
+        })
+    }
+
+    async fn answered_pause(
+        &self,
+        interrupt_key: &str,
+    ) -> Result<Option<(usize, ChildCheckpointView)>, FanoutRunError> {
+        if let Some(&child) = self.answered.get(interrupt_key) {
+            return Ok(Some((child, self.latest(child).await?)));
+        }
+        Ok(None)
+    }
+}
+
+/// Two concurrent runners sharing one `RunFanoutBudget` admit 8 + 8 = 16 open
+/// interrupts, and a 17th fails with `TooManyOpenInterrupts`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn shared_run_budget_caps_open_interrupts_at_16_across_runners() {
+    let budget = Arc::new(RunFanoutBudget::new());
+    let first_guard = budget
+        .reserve_open_interrupts(8)
+        .expect("outer holds 8 open interrupts");
+    let over = FanoutRunner::new(
+        MultiCardChildren::paused_with("second", 9),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        ChildPermits::default(),
+        Arc::new(FanoutStop::default()),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("runner")
+    .with_run_budget(Arc::clone(&budget))
+    .run()
+    .await
+    .expect_err("8 + 9 == 17 must fail");
+    assert_eq!(over, FanoutRunError::TooManyOpenInterrupts);
+    assert_eq!(budget.open_interrupts(), 8);
+
+    let exact = FanoutRunner::new(
+        MultiCardChildren::paused_with("exact", 8),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        ChildPermits::default(),
+        Arc::new(FanoutStop::default()),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("runner")
+    .with_run_budget(Arc::clone(&budget))
+    .run()
+    .await
+    .expect("8 + 8 == 16 succeeds");
+    assert!(matches!(exact, RunnerOutcome::Parked { open, .. } if open.len() == 8));
+    drop(first_guard);
+    assert_eq!(budget.open_interrupts(), 0);
+}
+
+struct SharedLedger {
+    decisions: Mutex<BTreeMap<String, FetchedDecision>>,
+    stale_acks: Mutex<Vec<String>>,
+    applied_acks: Mutex<Vec<String>>,
+    revision: u64,
+}
+
+impl SharedLedger {
+    fn with_keys(keys: &[&str]) -> Arc<Self> {
+        let mut decisions = BTreeMap::new();
+        for (idx, key) in keys.iter().enumerate() {
+            decisions.insert(
+                (*key).to_owned(),
+                FetchedDecision {
+                    interrupt_key: (*key).to_owned(),
+                    request_id: format!("req-{idx}"),
+                    revision: 1,
+                    decision_sha256: "00".repeat(32),
+                    action: "approve".to_owned(),
+                    value: None,
+                    credential_ref: None,
+                },
+            );
+        }
+        Arc::new(Self {
+            decisions: Mutex::new(decisions),
+            stale_acks: Mutex::new(Vec::new()),
+            applied_acks: Mutex::new(Vec::new()),
+            revision: 1,
+        })
+    }
+}
+
+#[async_trait]
+impl DecisionSource for SharedLedger {
+    async fn fetch(&self) -> Result<DecisionBatch, DecisionError> {
+        Ok(DecisionBatch {
+            decisions: self
+                .decisions
+                .lock()
+                .expect("decisions")
+                .values()
+                .cloned()
+                .collect(),
+            decision_revision: self.revision,
+        })
+    }
+
+    async fn ack(
+        &self,
+        decision: &FetchedDecision,
+        result: &AckResult,
+    ) -> Result<(), DecisionError> {
+        match result {
+            AckResult::Stale => {
+                self.stale_acks
+                    .lock()
+                    .expect("stale")
+                    .push(decision.interrupt_key.clone());
+                self.decisions
+                    .lock()
+                    .expect("decisions")
+                    .remove(&decision.interrupt_key);
+            }
+            AckResult::Applied { .. } => {
+                self.applied_acks
+                    .lock()
+                    .expect("applied")
+                    .push(decision.interrupt_key.clone());
+                self.decisions
+                    .lock()
+                    .expect("decisions")
+                    .remove(&decision.interrupt_key);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Concurrent 2-runner proof: outer and inner runners paused on distinct keys
+/// behind one `DecisionHub` each receive their own decision with zero false
+/// `Stale` ACKs, and a genuinely orphaned key is acknowledged `Stale` exactly once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_concurrent_runners_behind_decision_hub_never_false_stale_and_ack_orphan_once() {
+    let ledger = SharedLedger::with_keys(&["ik-outer-0", "ik-inner-0", "ik-orphan"]);
+    let hub = Arc::new(DecisionHub::new(ledger.clone()));
+    let permits = ChildPermits::with_capacity(4);
+    let stop = Arc::new(FanoutStop::default());
+
+    let outer = FanoutRunner::new(
+        MultiCardChildren::paused_with("outer", 1),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        permits.clone(),
+        Arc::clone(&stop),
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("outer")
+    .with_decision_hub(&hub)
+    .expect("outer hub registration");
+
+    let inner = FanoutRunner::new(
+        MultiCardChildren::paused_with("inner", 1),
+        Arc::new(NoDecisions),
+        Arc::new(NoEvents),
+        permits,
+        stop,
+        FanoutRunnerConfig {
+            max_concurrency: 1,
+            on_error: OnError::Continue,
+            deadline: None,
+        },
+    )
+    .expect("inner")
+    .with_decision_hub(&hub)
+    .expect("outer hub registration");
+
+    let (outer_out, inner_out) = tokio::join!(outer.run(), inner.run());
+    assert!(matches!(
+        outer_out.expect("outer settled"),
+        RunnerOutcome::Settled(_)
+    ));
+    assert!(matches!(
+        inner_out.expect("inner settled"),
+        RunnerOutcome::Settled(_)
+    ));
+
+    let mut applied = ledger.applied_acks.lock().expect("applied").clone();
+    applied.sort();
+    assert_eq!(
+        applied,
+        vec!["ik-inner-0".to_owned(), "ik-outer-0".to_owned()]
+    );
+    assert_eq!(
+        *ledger.stale_acks.lock().expect("stale"),
+        vec!["ik-orphan".to_owned()]
     );
 }

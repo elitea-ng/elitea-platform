@@ -668,3 +668,136 @@ async fn ordinary_session_pipeline_tool_journals_enforce_session_root_fence_and_
         .expect("claim 2 takes over the same journal");
     assert_eq!(writers(&database.pool, "n1:%").await, 1);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires isolated PostgreSQL database creation through ELITEA_TEST_DATABASE_URL"]
+async fn activate_children_enforces_129_thread_limit_idempotently_and_under_concurrency() {
+    let database = database().await;
+    let root = PostgresCheckpointer::activate(
+        database.pool.clone(),
+        writer("execution-1", "claim-1", 1, 1, [0x41; 32], [0x61; 32]),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+    )
+    .await
+    .expect("activate root");
+    let auth_for = |thread: &str| {
+        root.child_authority_for_test(thread.to_owned())
+            .expect("child authority")
+    };
+    let batch_127: Vec<_> = (0..127).map(|i| auth_for(&format!("c-{i}"))).collect();
+    root.activate_children_for_test(batch_127)
+        .await
+        .expect("1 root + 127 children == 128 succeeds");
+
+    // Two concurrent activations race for the final 129th slot under FOR UPDATE.
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let left_root = root.owned().expect("owned");
+    let right_root = root.owned().expect("owned");
+    let left_auth = auth_for("c-race-a");
+    let right_auth = auth_for("c-race-b");
+    let b1 = Arc::clone(&barrier);
+    let b2 = Arc::clone(&barrier);
+    let (left, right) = tokio::join!(
+        async move {
+            b1.wait().await;
+            left_root.activate_children_for_test(vec![left_auth]).await
+        },
+        async move {
+            b2.wait().await;
+            right_root
+                .activate_children_for_test(vec![right_auth])
+                .await
+        }
+    );
+    let results = [left, right];
+    let ok_count = results.iter().filter(|r| r.is_ok()).count();
+    let refused_count = results
+        .iter()
+        .filter(|r| {
+            matches!(
+                r,
+                Err(PostgresCheckpointError::ResourceExhausted(
+                    "the run's child thread limit is exceeded"
+                ))
+            )
+        })
+        .count();
+    assert_eq!(ok_count, 1, "exactly one racer wins slot 129");
+    assert_eq!(refused_count, 1, "exactly one racer is refused slot 130");
+    assert_eq!(writers(&database.pool, "%").await, 129);
+
+    // Re-admission of an already persisted thread at 129 is idempotent.
+    root.activate_children_for_test(vec![auth_for("c-0")])
+        .await
+        .expect("idempotent re-admission at 129");
+
+    // A brand new 130th thread fails with ResourceExhausted.
+    let err = root
+        .activate_children_for_test(vec![auth_for("c-130")])
+        .await
+        .expect_err("130th thread refused");
+    assert!(matches!(
+        err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+
+    assert_continuation_and_single_activation_limit(&database.pool).await;
+}
+
+async fn assert_continuation_and_single_activation_limit(pool: &PgPool) {
+    // Cross-execution continuation (`execution-2`, `claim-2`) still counts all
+    // 129 rows via `run_root_thread_id`.
+    let root_2 = PostgresCheckpointer::activate(
+        pool.clone(),
+        writer("execution-2", "claim-2", 2, 2, [0x41; 32], [0x61; 32]),
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+    )
+    .await
+    .expect("activate continuation root");
+    let auth_2 = |thread: &str| {
+        root_2
+            .child_authority_for_test(thread.to_owned())
+            .expect("child authority 2")
+    };
+    root_2
+        .activate_children_for_test(vec![auth_2("c-0")])
+        .await
+        .expect("idempotent re-admission across execution continuation");
+    let err = root_2
+        .activate_children_for_test(vec![auth_2("c-130")])
+        .await
+        .expect_err("130th thread refused across continuation");
+    assert!(matches!(
+        err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+
+    // Single-thread `activate_under_root` enforces the same 129 cap for graph
+    // threads while excluding auxiliary `n1:` / `d1:` / `/pt1=ledger` rows.
+    let single_err = PostgresCheckpointer::activate_under_root(
+        pool.clone(),
+        auth_2("c-130-single"),
+        "thread-1",
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect_err("activate_under_root must refuse 130th graph thread");
+    assert!(matches!(
+        single_err,
+        PostgresCheckpointError::ResourceExhausted("the run's child thread limit is exceeded")
+    ));
+    PostgresCheckpointer::activate_under_root(
+        pool.clone(),
+        auth_2("n1:aux-journal-at-129"),
+        "thread-1",
+        CheckpointLimits::default(),
+        Arc::new(TestStateWriterLease::current()),
+        &Arc::new(crate::state::postgres_checkpointer::CheckpointIoCounters::default()),
+    )
+    .await
+    .expect("auxiliary n1: journal does not consume graph thread budget");
+}

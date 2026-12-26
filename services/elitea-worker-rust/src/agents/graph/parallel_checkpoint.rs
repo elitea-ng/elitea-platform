@@ -101,15 +101,15 @@ impl ParallelOccurrenceCheckpointer {
     /// only before a first freeze (W3-2 D3): a refusal freezes, journals and
     /// starts nothing, and an occurrence frozen before a restart is never
     /// re-admitted (its children may have started).
-    pub(super) async fn freeze(
+    pub(super) async fn freeze<T>(
         &self,
         activation: &ParallelActivation,
         context: &NodeContext,
         branches: Vec<FrozenBranchInput>,
         origin: ParallelChildOrigin,
         child_threads: Vec<String>,
-        admit: impl FnOnce() -> Result<(), GraphError> + Send,
-    ) -> Result<FrozenOccurrence, GraphError> {
+        admit: impl FnOnce() -> Result<T, GraphError> + Send,
+    ) -> Result<(FrozenOccurrence, Option<T>), GraphError> {
         let expected = FrozenOccurrence {
             activation: activation.clone(),
             branches,
@@ -132,11 +132,11 @@ impl ParallelOccurrenceCheckpointer {
                     return Err(occurrence_error());
                 }
                 self.open_visit(activation, 0)?;
-                return Ok(frozen);
+                return Ok((frozen, None));
             }
         }
         validate_lineage(&expected, activation)?;
-        admit()?;
+        let admitted = admit()?;
         let mut checkpoint = match latest.as_ref() {
             Some(checkpoint) if checkpoint.step == context.step => checkpoint.clone(),
             _ => Checkpoint::new(
@@ -156,7 +156,7 @@ impl ParallelOccurrenceCheckpointer {
             .append_after(latest.as_ref(), &checkpoint)
             .await?;
         self.open_visit(activation, 1)?;
-        Ok(expected)
+        Ok((expected, Some(admitted)))
     }
 
     async fn head_state(&self, head: &ParentHead) -> Result<State, GraphError> {

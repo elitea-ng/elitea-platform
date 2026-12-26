@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use super::node_recovery_runtime::NodeRecoveryFactory;
 use crate::agents::application_pipeline::PipelineToolCallLineage;
 use crate::agents::events::DESCENDANT_CHECKPOINT_THREAD_KEY;
+use elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget;
 
 /// D3 (a): at most this many nested pipeline calls per fan-out member, the
 /// maximum of one replayed call batch.
@@ -187,18 +188,44 @@ pub(crate) struct AdmittedToolPipeline {
 pub(crate) struct ToolPipelineThreads {
     /// The member family's own threads at assembly: the 129 total includes them.
     static_threads: usize,
+    /// Optional shared run-wide thread ledger across all families in the run.
+    run_budget: Option<Arc<RunFanoutBudget>>,
     entries: RwLock<BTreeMap<String, AdmittedToolPipeline>>,
     /// Admission is serialized per member: one activation per new thread.
     admission: tokio::sync::Mutex<()>,
 }
 
 impl ToolPipelineThreads {
+    #[cfg(test)]
     pub(crate) fn new(static_threads: usize) -> Self {
         Self {
             static_threads,
+            run_budget: None,
             entries: RwLock::default(),
             admission: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Share the run's monotonic thread ledger so dynamic `/pt1:` admissions
+    /// reserve from the same `MAX_CHILD_THREADS` (`129`) cap as all families.
+    pub(crate) fn with_run_budget(static_threads: usize, run_budget: Arc<RunFanoutBudget>) -> Self {
+        Self {
+            static_threads,
+            run_budget: Some(run_budget),
+            entries: RwLock::default(),
+            admission: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// Reserve `thread_id` in the attached run-wide ledger, if any. Idempotent
+    /// on re-admission/replay; returns `TOOL_PIPELINE_TOTAL_LIMIT_CODE` on overflow.
+    pub(crate) fn reserve_in_run_budget(&self, thread_id: &str) -> Result<(), GraphError> {
+        if let Some(budget) = &self.run_budget {
+            budget
+                .reserve_thread(thread_id)
+                .map_err(|_| total_limit_error())?;
+        }
+        Ok(())
     }
 
     pub(crate) async fn admission(&self) -> tokio::sync::MutexGuard<'_, ()> {

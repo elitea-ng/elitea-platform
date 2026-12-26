@@ -531,10 +531,32 @@ impl PostgresCheckpointer {
         authority: &CheckpointWriterAuthority,
         fence: &JournalRootFence,
     ) -> Result<(), PostgresCheckpointError> {
+        Self::verify_root_fence_with_lock(transaction, authority, fence, false).await
+    }
+
+    async fn verify_root_fence_with_lock(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        fence: &JournalRootFence,
+        exclusive_checkpoint_root: bool,
+    ) -> Result<(), PostgresCheckpointError> {
         match fence {
             JournalRootFence::None => Ok(()),
             JournalRootFence::CheckpointRoot(root_thread_id) => {
-                let root_writer = sqlx::query_scalar::<_, String>(
+                let query = if exclusive_checkpoint_root {
+                    r"
+SELECT writer_claim_id
+FROM elitea_runtime.agent_graph_checkpoint_writers
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND checkpoint_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+FOR UPDATE
+                    "
+                } else {
                     r"
 SELECT writer_claim_id
 FROM elitea_runtime.agent_graph_checkpoint_writers
@@ -546,18 +568,19 @@ WHERE tenant_id = $1
   AND definition_digest = $6
   AND thread_id = $7
 FOR SHARE
-                    ",
-                )
-                .bind(&authority.tenant_id)
-                .bind(authority.resource_project_id.as_uuid())
-                .bind(authority.projection_project_id.as_uuid())
-                .bind(authority.capability_id)
-                .bind(CHECKPOINT_FAMILY)
-                .bind(authority.definition_digest.as_slice())
-                .bind(root_thread_id)
-                .fetch_optional(&mut **transaction)
-                .await
-                .map_err(storage_error)?;
+                    "
+                };
+                let root_writer = sqlx::query_scalar::<_, String>(query)
+                    .bind(&authority.tenant_id)
+                    .bind(authority.resource_project_id.as_uuid())
+                    .bind(authority.projection_project_id.as_uuid())
+                    .bind(authority.capability_id)
+                    .bind(CHECKPOINT_FAMILY)
+                    .bind(authority.definition_digest.as_slice())
+                    .bind(root_thread_id)
+                    .fetch_optional(&mut **transaction)
+                    .await
+                    .map_err(storage_error)?;
                 note_round_trip();
                 if root_writer.as_deref() != Some(authority.claim_id.as_str()) {
                     return Err(PostgresCheckpointError::WriterNotCurrent);
@@ -618,22 +641,158 @@ FOR SHARE
         state_writer_lease
             .ensure_current()
             .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
+        let run_root_thread_id = match &activation_fence {
+            JournalRootFence::CheckpointRoot(root) => root.clone(),
+            JournalRootFence::SessionRoot(key) => key.thread_id.clone(),
+            JournalRootFence::None => authority.thread_id.clone(),
+        };
+        let enforce_child_limit = matches!(&activation_fence, JournalRootFence::CheckpointRoot(_))
+            && !Self::is_auxiliary_graph_thread(&authority.thread_id);
         let mut transaction = begin_transaction(&pool).await?;
-        Self::verify_root_fence(&mut transaction, &authority, &activation_fence).await?;
+        Self::verify_root_fence_with_lock(
+            &mut transaction,
+            &authority,
+            &activation_fence,
+            enforce_child_limit,
+        )
+        .await?;
+        let activated = if enforce_child_limit {
+            Self::upsert_writer_under_limit(&mut transaction, &authority, &run_root_thread_id)
+                .await?
+        } else {
+            Self::upsert_writer_unbounded(&mut transaction, &authority, &run_root_thread_id).await?
+        };
+        if activated.as_deref() != Some(authority.claim_id.as_str()) {
+            return Err(PostgresCheckpointError::WriterNotCurrent);
+        }
+        state_writer_lease
+            .ensure_current()
+            .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
+        transaction.commit().await.map_err(storage_error)?;
+        note_round_trip();
+        Ok(Self {
+            pool,
+            scope: CheckpointScope { authority },
+            limits,
+            state_writer_lease,
+            run_root_thread_id,
+            root_fence: retained_fence,
+            io: Arc::clone(io),
+        })
+    }
+
+    async fn upsert_writer_under_limit(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        run_root_thread_id: &str,
+    ) -> Result<Option<String>, PostgresCheckpointError> {
+        let max_threads =
+            i64::try_from(elitea_agent_runtime::graph::fanout_budget::MAX_CHILD_THREADS)
+                .unwrap_or(129);
+        // Executed strictly after the root FOR UPDATE lock acquires, so
+        // READ COMMITTED observes all committed sibling graph threads for
+        // `run_root_thread_id`. Auxiliary writers (`n1:`, `d1:`, `/pt1=ledger`)
+        // are excluded identically in `child_batch.rs`.
+        let row = sqlx::query_as::<_, (bool, Option<String>)>(
+            r"
+WITH counts AS (
+    SELECT
+        count(*)::bigint AS total_count,
+        count(*) FILTER (WHERE thread_id = $7)::bigint AS already_present
+    FROM elitea_runtime.agent_graph_checkpoint_writers
+    WHERE tenant_id = $1
+      AND resource_project_id = $2
+      AND projection_project_id = $3
+      AND capability_id = $4
+      AND checkpoint_family = $5
+      AND definition_digest = $6
+      AND run_root_thread_id = $14
+      AND NOT (starts_with(thread_id, 'n1:') OR starts_with(thread_id, 'd1:') OR right(thread_id, 11) = '/pt1=ledger')
+),
+budget AS (
+    SELECT
+        already_present > 0 OR (total_count + 1) <= $15 AS allowed
+    FROM counts
+),
+inserted AS (
+    INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id, run_root_thread_id,
+        writer_claim_id, writer_execution_id, writer_generation,
+        writer_claim_attempt, writer_lease_epoch, writer_claimed_at
+    )
+    SELECT $1, $2, $3, $4, $5, $6, $7, $14, $8, $9, $10, $11, $12, $13
+    FROM budget
+    WHERE budget.allowed
+    ON CONFLICT (
+        tenant_id, resource_project_id, projection_project_id, capability_id,
+        checkpoint_family, definition_digest, thread_id
+    )
+    DO UPDATE SET
+        run_root_thread_id = COALESCE(writer.run_root_thread_id, EXCLUDED.run_root_thread_id),
+        writer_claim_id = EXCLUDED.writer_claim_id,
+        writer_execution_id = EXCLUDED.writer_execution_id,
+        writer_generation = EXCLUDED.writer_generation,
+        writer_claim_attempt = EXCLUDED.writer_claim_attempt,
+        writer_lease_epoch = EXCLUDED.writer_lease_epoch,
+        writer_claimed_at = EXCLUDED.writer_claimed_at,
+        activated_at = clock_timestamp()
+    WHERE writer.writer_claim_id = EXCLUDED.writer_claim_id
+       OR writer.writer_claimed_at < EXCLUDED.writer_claimed_at
+    RETURNING writer_claim_id
+)
+SELECT budget.allowed, inserted.writer_claim_id
+FROM budget
+LEFT JOIN inserted ON TRUE
+            ",
+        )
+        .bind(&authority.tenant_id)
+        .bind(authority.resource_project_id.as_uuid())
+        .bind(authority.projection_project_id.as_uuid())
+        .bind(authority.capability_id)
+        .bind(CHECKPOINT_FAMILY)
+        .bind(authority.definition_digest.as_slice())
+        .bind(&authority.thread_id)
+        .bind(&authority.claim_id)
+        .bind(&authority.execution_id)
+        .bind(authority.generation)
+        .bind(authority.claim_attempt)
+        .bind(authority.lease_epoch)
+        .bind(authority.claim_started_at)
+        .bind(run_root_thread_id)
+        .bind(max_threads)
+        .fetch_one(&mut **transaction)
+        .await
+        .map_err(storage_error)?;
+        note_round_trip();
+        if !row.0 {
+            return Err(PostgresCheckpointError::ResourceExhausted(
+                "the run's child thread limit is exceeded",
+            ));
+        }
+        Ok(row.1)
+    }
+
+    async fn upsert_writer_unbounded(
+        transaction: &mut Transaction<'_, Postgres>,
+        authority: &CheckpointWriterAuthority,
+        run_root_thread_id: &str,
+    ) -> Result<Option<String>, PostgresCheckpointError> {
         let activated = sqlx::query_scalar::<_, String>(
             r"
 INSERT INTO elitea_runtime.agent_graph_checkpoint_writers AS writer (
     tenant_id, resource_project_id, projection_project_id, capability_id,
-    checkpoint_family, definition_digest, thread_id, writer_claim_id,
-    writer_execution_id, writer_generation, writer_claim_attempt,
-    writer_lease_epoch, writer_claimed_at
+    checkpoint_family, definition_digest, thread_id, run_root_thread_id,
+    writer_claim_id, writer_execution_id, writer_generation,
+    writer_claim_attempt, writer_lease_epoch, writer_claimed_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $14, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (
     tenant_id, resource_project_id, projection_project_id, capability_id,
     checkpoint_family, definition_digest, thread_id
 )
 DO UPDATE SET
+    run_root_thread_id = COALESCE(writer.run_root_thread_id, EXCLUDED.run_root_thread_id),
     writer_claim_id = EXCLUDED.writer_claim_id,
     writer_execution_id = EXCLUDED.writer_execution_id,
     writer_generation = EXCLUDED.writer_generation,
@@ -659,32 +818,22 @@ RETURNING writer_claim_id
         .bind(authority.claim_attempt)
         .bind(authority.lease_epoch)
         .bind(authority.claim_started_at)
-        .fetch_optional(&mut *transaction)
+        .bind(run_root_thread_id)
+        .fetch_optional(&mut **transaction)
         .await
         .map_err(storage_error)?;
         note_round_trip();
-        if activated.as_deref() != Some(authority.claim_id.as_str()) {
-            return Err(PostgresCheckpointError::WriterNotCurrent);
-        }
-        state_writer_lease
-            .ensure_current()
-            .map_err(|_| PostgresCheckpointError::WriterNotCurrent)?;
-        transaction.commit().await.map_err(storage_error)?;
-        note_round_trip();
-        let run_root_thread_id = match &activation_fence {
-            JournalRootFence::CheckpointRoot(root) => root.clone(),
-            JournalRootFence::SessionRoot(key) => key.thread_id.clone(),
-            JournalRootFence::None => authority.thread_id.clone(),
-        };
-        Ok(Self {
-            pool,
-            scope: CheckpointScope { authority },
-            limits,
-            state_writer_lease,
-            run_root_thread_id,
-            root_fence: retained_fence,
-            io: Arc::clone(io),
-        })
+        Ok(activated)
+    }
+
+    /// Auxiliary non-graph writer threads excluded from the `MAX_CHILD_THREADS`
+    /// (129) graph-thread budget (must stay 1:1 with the SQL predicates in
+    /// `activate_fenced` and `child_batch.rs`): node-attempt journals (`n1:`),
+    /// direct-tool journals (`d1:`), and member tool-pipeline ledgers (`/pt1=ledger`).
+    pub(super) fn is_auxiliary_graph_thread(thread_id: &str) -> bool {
+        thread_id.starts_with("n1:")
+            || thread_id.starts_with("d1:")
+            || thread_id.ends_with("/pt1=ledger")
     }
 
     /// Cumulative transaction and round-trip counts of this writer family.

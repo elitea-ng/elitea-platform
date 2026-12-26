@@ -221,4 +221,10 @@ impl ParallelChildCheckpointerFactory for ChildParallelAuthority {
     }
 }
 
-impl ParallelCheckpointAuthority for ChildParallelAuthority {}
+impl ParallelCheckpointAuthority for ChildParallelAuthority {
+    fn run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        self.parent.run_fanout_budget()
+    }
+}

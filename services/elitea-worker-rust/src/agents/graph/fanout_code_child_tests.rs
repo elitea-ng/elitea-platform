@@ -54,7 +54,10 @@ impl CodeSandboxRuntime for FakeCode {
     fn admit_fanout(
         &self,
         request: &FanoutCodeAdmission<'_>,
-    ) -> Result<(), FanoutDeadlineInsufficient> {
+    ) -> Result<
+        Option<elitea_agent_runtime::graph::fanout::run_budget::CodeFanoutDemandGuard>,
+        FanoutDeadlineInsufficient,
+    > {
         self.admissions.lock().unwrap().push((
             request.children.iter().map(Vec::len).collect(),
             request.concurrency,
@@ -65,7 +68,7 @@ impl CodeSandboxRuntime for FakeCode {
                 remaining: Duration::from_secs(1),
             });
         }
-        Ok(())
+        Ok(None)
     }
 
     async fn execute(&self, invocation: CodeInvocation<'_>) -> Result<Vec<u8>, GraphError> {

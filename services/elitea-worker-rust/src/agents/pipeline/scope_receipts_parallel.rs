@@ -212,7 +212,13 @@ impl ParallelChildCheckpointerFactory for PipelineGraphReceiptAuthority {
     }
 }
 
-impl ParallelCheckpointAuthority for PipelineGraphReceiptAuthority {}
+impl ParallelCheckpointAuthority for PipelineGraphReceiptAuthority {
+    fn run_fanout_budget(
+        &self,
+    ) -> Option<Arc<elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget>> {
+        self.inner.run_fanout_budget()
+    }
+}
 
 #[cfg(test)]
 #[path = "scope_receipts_parallel_tests.rs"]
