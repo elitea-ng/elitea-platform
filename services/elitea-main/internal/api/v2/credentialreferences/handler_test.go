@@ -111,7 +111,7 @@ func routerWith(t *testing.T, store Store, userID string, locators Locators) htt
 		t.Fatal(err)
 	}
 	if locators != nil {
-		registry, err := credentialadapters.NewBuiltinRegistry()
+		registry, err := credentialadapters.NewGovernedRegistry()
 		if err != nil {
 			t.Fatal(err)
 		}

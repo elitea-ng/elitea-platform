@@ -1496,7 +1496,7 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 		if agentStart != nil && executionInterrupts != nil {
 			externalWaits, err = composeExternalWaits(dependencies.AdmissionPool, config.ExternalConditionEgressAllowlist, executionInterrupts,
 				agentStart, codeToolkitReader, codeToolkitSettings, dependencies.ExecutionSuspensions, dependencies.Logger,
-				config.SchedulerInstanceID)
+				config.SchedulerInstanceID, governedWaits(dependencies, codeToolkitReader))
 			if err != nil {
 				return nil, fmt.Errorf("compose external condition waits: %w", err)
 			}

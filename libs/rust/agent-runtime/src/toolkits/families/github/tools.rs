@@ -194,6 +194,33 @@ pub(crate) struct WaitBinding {
     pub(crate) authority: super::external_wait::ExternalWaitAuthority,
 }
 
+/// The toolset of a governed run's GitHub toolkit (ADR-0045 Amendment 1,
+/// A1.6): `wait_for_ci` and nothing else. It holds no client and no
+/// credential; the tool only asks the platform to register the wait, and the
+/// platform polls with a token the credential broker decides for each poll.
+/// Every other tool of the family is absent, not offered and refused.
+pub(crate) fn build_governed_wait_toolset(
+    toolkit_name: &str,
+    repository: &str,
+    policy: &Arc<ToolAdmissionPolicy>,
+    waits: &WaitBinding,
+) -> Result<BasicToolset, GitHubToolsetError> {
+    let tool = super::external_wait::WaitForCiTool::new(
+        toolkit_name,
+        repository,
+        waits.toolkit_id,
+        waits.authority.clone(),
+    )
+    .only_on_the_saved_repository(repository);
+    admit_materialized_toolset(
+        toolkit_name,
+        "github",
+        policy,
+        vec![Arc::new(tool) as Arc<dyn Tool>],
+    )
+    .map_err(Into::into)
+}
+
 /// The tool names this family serves, reads first, then the effects, then
 /// `wait_for_ci` when the run lends the wait authority.
 fn served_names(waits: bool) -> Vec<String> {

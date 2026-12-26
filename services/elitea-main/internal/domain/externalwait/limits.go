@@ -2,6 +2,7 @@ package externalwait
 
 import (
 	"math"
+	"strings"
 	"time"
 )
 
@@ -225,4 +226,18 @@ func (b Budget) Block(until time.Time) Budget {
 		b.BlockedUntil = until
 	}
 	return b
+}
+
+// runKeyMarker separates a governed target's own run from the credential in
+// its key.
+const runKeyMarker = ":run:"
+
+// BudgetKey is the key of the hourly rate share a target draws on: the
+// credential's key without the run. A governed target is keyed by its run
+// too (A1.6: a governed target is never shared), but GitHub's hourly limit
+// belongs to the credential, so every run that uses one credential reads and
+// charges the same budget.
+func BudgetKey(credentialKey string) string {
+	key, _, _ := strings.Cut(credentialKey, runKeyMarker)
+	return key
 }

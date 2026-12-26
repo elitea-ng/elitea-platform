@@ -7,6 +7,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,32 @@ type fakeGitHub struct {
 	required  []string
 	err       error
 	openErr   error
+	// tokenOpens counts governed sessions and records what each was opened
+	// with: the broker's token and the repository it was released for.
+	tokenOpens []tokenOpen
+	// revoked are the tokens revoked without a session.
+	revoked []string
+}
+
+type tokenOpen struct {
+	token, repository string
+	revoke            bool
+}
+
+func (f *fakeGitHub) OpenWithToken(_ context.Context, _ objectids.ProjectID, _ *url.URL, repository, token string, _ time.Time, revoke bool) (Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tokenOpens = append(f.tokenOpens, tokenOpen{token: token, repository: repository, revoke: revoke})
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
+	return &fakeSession{f}, nil
+}
+
+func (f *fakeGitHub) RevokeToken(_ context.Context, _ *url.URL, token string, _ time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.revoked = append(f.revoked, token)
 }
 
 func (f *fakeGitHub) Open(context.Context, objectids.ProjectID, githubci.Source, string) (Session, error) {
@@ -95,6 +122,7 @@ type memoryStore struct {
 	refuse    string
 	budget    externalwait.Budget
 	sweepErr  error
+	limitAsks int
 }
 
 func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error) {
@@ -105,6 +133,15 @@ func (m *memoryStore) InsertWait(_ context.Context, wait NewWait) (string, error
 	}
 	m.inserted = append(m.inserted, wait)
 	return "", nil
+}
+
+// WaitLimitRefusal answers the configured refusal without writing, and counts
+// the asks.
+func (m *memoryStore) WaitLimitRefusal(context.Context, RunContext, int) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.limitAsks++
+	return m.refuse, nil
 }
 
 func (m *memoryStore) RecordRefusal(_ context.Context, _ RunContext, _ objectids.ToolkitID, _ string, _ string, reason string) error {
@@ -305,17 +342,6 @@ func TestAdmitRefusals(t *testing.T) {
 	}
 	if len(h.store.refusals) != 4 {
 		t.Fatalf("refusal audit events = %v", h.store.refusals)
-	}
-}
-
-func TestGovernedRunCannotWaitOnAnotherRepository(t *testing.T) {
-	h := newHarness(t)
-	governed := run()
-	governed.Governed = true
-	result, err := h.service.Admit(context.Background(), AdmitRequest{Run: governed, ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolCallID: "c",
-		ConditionType: externalwait.ConditionCIChecksCompleted, Spec: []byte(`{"pr_number":1,"repository":"other/repo"}`)})
-	if err != nil || result.Reason != externalwait.RefusalRepositoryNotAllowed || h.github.opens != 0 {
-		t.Fatalf("governed = %+v %v", result, err)
 	}
 }
 

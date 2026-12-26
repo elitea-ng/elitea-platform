@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+
 	v2drafts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
 )
 
@@ -172,13 +174,17 @@ func TestTheMockModelsPipelineDraftReplyIsAValidDraft(t *testing.T) {
 	if match == nil {
 		t.Fatal("the mock model has no PIPELINE_DRAFT_REPLY")
 	}
+	// The stack of the browser journey has no code sandbox, so the answer must be
+	// valid without one.
+	internaltools.SetSandboxAvailable(false)
+	t.Cleanup(func() { internaltools.SetSandboxAvailable(true) })
 	completer := &scripted{answers: []string{string(match[1])}}
-	recorder := serveAs(t, buildRoute, buildHandler(completer, allListPermissions, nil, nil, nil), buildRoute.body)
+	recorder := serveAs(t, buildRoute, secretHandler(completer, "autotest_draft_secret"), buildRoute.body)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", recorder.Code, recorder.Body.String())
 	}
 	draft := strictDraft(t, recorder)
-	if len(completer.requests) != 1 || len(draft.Reach) != 1 || draft.Reach[0].NodeId != "autotest_draft_probe" || !strings.Contains(draft.Instructions, "id: autotest_draft_probe") {
+	if len(completer.requests) != 1 || len(draft.Reach) != 1 || draft.Reach[0].NodeId != "autotest_draft_probe" || draft.Reach[0].Id != "secret:autotest_draft_probe:autotest_draft_secret" || !strings.Contains(draft.Instructions, "id: autotest_draft_probe") {
 		t.Fatalf("completions = %d draft = %+v", len(completer.requests), draft)
 	}
 }

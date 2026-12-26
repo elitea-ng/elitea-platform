@@ -616,7 +616,7 @@ const (
 	RunExternalWaitChainDeadline Code = "run.external_wait.chain_deadline"
 	// The GitHub toolkit's credential cannot poll without a person present, so the run did not wait.
 	RunExternalWaitCredentialUnsupported Code = "run.external_wait.credential_unsupported"
-	// A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.
+	// A governed run's wait needs a credential-use decision for each poll, and the credential broker refused it (or this deployment has none), so the run did not wait or stopped waiting.
 	RunExternalWaitCredentialUseRefused Code = "run.external_wait.credential_use_refused"
 	// The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.
 	RunExternalWaitEgressNotAllowed Code = "run.external_wait.egress_not_allowed"

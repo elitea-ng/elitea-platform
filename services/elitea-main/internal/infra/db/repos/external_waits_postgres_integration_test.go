@@ -424,3 +424,41 @@ func TestPostgresRateBudgetMergesAcrossTargets(t *testing.T) {
 		t.Fatalf("budget = %+v", budget)
 	}
 }
+
+// TestPostgresGovernedTargetsAreTheirRunsOwnAndShareTheCredentialsBudget
+// (#4127): two governed runs that use one credential reference are two
+// targets and draw on one hourly budget, and the cheap limits answer before
+// anything is written.
+func TestPostgresGovernedTargetsAreTheirRunsOwnAndShareTheCredentialsBudget(t *testing.T) {
+	h := newWaitHarness(t)
+	ctx := t.Context()
+	first, second := h.newResponse(), h.newResponse()
+	reference := "reference:1:0192f0aa-0000-7000-8000-000000000004"
+	_, refusal := h.insert(first, reference+":run:"+h.executions[first], 25)
+	if refusal != "" {
+		t.Fatalf("first refused %q", refusal)
+	}
+	if _, refusal = h.insert(second, reference+":run:"+h.executions[second], 25); refusal != "" {
+		t.Fatalf("second refused %q", refusal)
+	}
+	if n := h.count(`SELECT count(*) FROM elitea_runtime.external_condition_targets`); n != 2 {
+		t.Fatalf("%d targets for two runs", n)
+	}
+	if n := h.count(`SELECT count(*) FROM elitea_runtime.external_condition_rate_budgets`); n != 1 {
+		t.Fatalf("%d budget rows for one credential reference", n)
+	}
+	budget, err := h.waits.ReadBudget(ctx, reference)
+	if err != nil || budget.PollsUsed != 2 {
+		t.Fatalf("budget %+v %v", budget, err)
+	}
+	// The cheap limits are answered without a write.
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(first), 25); err != nil || got != externalwait.RefusalOneWaitPerResponse {
+		t.Fatalf("a response with a wait = %q %v", got, err)
+	}
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(h.newResponse()), 2); err != nil || got != externalwait.RefusalTooManyWaits {
+		t.Fatalf("a project at its cap = %q %v", got, err)
+	}
+	if got, err := h.waits.WaitLimitRefusal(ctx, h.run(h.newResponse()), 25); err != nil || got != "" {
+		t.Fatalf("a free response = %q %v", got, err)
+	}
+}
