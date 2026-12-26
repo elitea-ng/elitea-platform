@@ -42,6 +42,7 @@ use super::policy::ToolAdmissionPolicy;
 
 pub mod adapters;
 pub mod client;
+pub mod github_wait;
 pub mod index;
 
 pub use client::GovernedOperationClient;
