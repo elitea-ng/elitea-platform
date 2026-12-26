@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "O modelo verá estes nós por inteiro e os nós vizinhos: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Substituir minhas alterações não salvas se eu aplicar o rascunho",
   "widgets.pipelineAiDraft.unsaved.build": "O editor tem conteúdo não salvo. Se você aplicar o rascunho, ele o substitui.",
-  "widgets.pipelineAiDraft.unsaved.edit": "O editor tem alterações não salvas. Editar com IA trabalha na versão salva, então o rascunho não inclui suas alterações não salvas. Se você aplicar o rascunho, ele as substitui."
+  "widgets.pipelineAiDraft.unsaved.edit": "O editor tem alterações não salvas. Editar com IA trabalha na versão salva, então o rascunho não inclui suas alterações não salvas. Se você aplicar o rascunho, ele as substitui.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Variáveis de estado alteradas",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "O servidor não conseguiu carregar as regras do pipeline. Tente novamente em instantes e avise um administrador se continuar.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "O texto salvo deste pipeline tem uma forma que a IA não consegue alterar com segurança (âncoras, chaves de mesclagem, vários documentos ou nós escritos em uma só linha). Edite-o no editor. Nada foi alterado.",
+  "widgets.pipelineAiDraft.kind.secret": "Segredo",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Lê um segredo salvo quando o pipeline é executado."
 }

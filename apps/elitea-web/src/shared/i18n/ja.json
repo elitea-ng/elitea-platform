@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "モデルは次のノードを全文で、さらにその隣のノードも見ます: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "下書きを適用する場合、未保存の変更を置き換える",
   "widgets.pipelineAiDraft.unsaved.build": "エディターに未保存の内容があります。下書きを適用すると、それが置き換えられます。",
-  "widgets.pipelineAiDraft.unsaved.edit": "エディターに未保存の変更があります。「AI で編集」は保存済みバージョンを対象に動作するため、下書きにはあなたの未保存の変更が含まれません。下書きを適用すると、それらが置き換えられます。"
+  "widgets.pipelineAiDraft.unsaved.edit": "エディターに未保存の変更があります。「AI で編集」は保存済みバージョンを対象に動作するため、下書きにはあなたの未保存の変更が含まれません。下書きを適用すると、それらが置き換えられます。",
+  "widgets.pipelineAiDraft.diff.stateChanged": "変更された状態変数",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "サーバーがパイプラインのルールを読み込めませんでした。しばらくしてからもう一度お試しください。続く場合は管理者に連絡してください。",
+  "widgets.pipelineAiDraft.failure.unpatchable": "このパイプラインの保存済みテキストは、AI が安全に変更できない形式で書かれています（アンカー、マージキー、複数のドキュメント、1 行に書かれたノードなど）。代わりにエディターで編集してください。何も変更されていません。",
+  "widgets.pipelineAiDraft.kind.secret": "シークレット",
+  "widgets.pipelineAiDraft.kindHelp.secret": "パイプラインの実行時に保存済みのシークレットを読み取ります。"
 }

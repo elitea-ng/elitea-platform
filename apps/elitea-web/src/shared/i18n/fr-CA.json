@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "Le modèle verra ces nœuds en entier, ainsi que les nœuds voisins : {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Remplacer mes modifications non enregistrées si j’applique le brouillon",
   "widgets.pipelineAiDraft.unsaved.build": "L’éditeur contient du contenu non enregistré. Si vous appliquez le brouillon, il le remplace.",
-  "widgets.pipelineAiDraft.unsaved.edit": "L’éditeur contient des modifications non enregistrées. Modifier avec l’IA travaille sur la version enregistrée : le brouillon n’inclut donc pas vos modifications non enregistrées. Si vous appliquez le brouillon, il les remplace."
+  "widgets.pipelineAiDraft.unsaved.edit": "L’éditeur contient des modifications non enregistrées. Modifier avec l’IA travaille sur la version enregistrée : le brouillon n’inclut donc pas vos modifications non enregistrées. Si vous appliquez le brouillon, il les remplace.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Variables d’état modifiées",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "Le serveur n’a pas pu charger les règles du pipeline. Réessayez dans un instant et prévenez un administrateur si cela persiste.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "Le texte enregistré de ce pipeline a une forme que l’IA ne peut pas modifier en toute sécurité (ancres, clés de fusion, plusieurs documents ou nœuds écrits sur une seule ligne). Modifiez-le plutôt dans l’éditeur. Rien n’a été modifié.",
+  "widgets.pipelineAiDraft.kind.secret": "Secret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Lit un secret enregistré lorsque le pipeline s’exécute."
 }

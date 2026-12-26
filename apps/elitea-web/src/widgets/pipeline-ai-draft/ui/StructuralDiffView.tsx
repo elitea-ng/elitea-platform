@@ -44,6 +44,7 @@ function structuralRows(diff: PipelineDraftDiff): readonly Row[] {
     { key: 'entryPoint', label: t('widgets.pipelineAiDraft.diff.entryPoint', 'Start node'), items: entry },
     { key: 'stateAdded', label: t('widgets.pipelineAiDraft.diff.stateAdded', 'State variables added'), items: diff.state_added },
     { key: 'stateRemoved', label: t('widgets.pipelineAiDraft.diff.stateRemoved', 'State variables removed'), items: diff.state_removed },
+    { key: 'stateChanged', label: t('widgets.pipelineAiDraft.diff.stateChanged', 'State variables changed'), items: diff.state_changed ?? [] },
     {
       key: 'attachmentsAdded',
       label: t('widgets.pipelineAiDraft.diff.attachmentsAdded', 'Tools and agents attached'),

@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "The model will see these nodes in full, and the nodes next to them: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Replace my unsaved changes if I apply the draft",
   "widgets.pipelineAiDraft.unsaved.build": "The editor has content that is not saved. If you apply the draft, it replaces it.",
-  "widgets.pipelineAiDraft.unsaved.edit": "The editor has changes that are not saved. Edit with AI works on the saved version, so the draft does not include your unsaved changes. If you apply the draft, it replaces them."
+  "widgets.pipelineAiDraft.unsaved.edit": "The editor has changes that are not saved. Edit with AI works on the saved version, so the draft does not include your unsaved changes. If you apply the draft, it replaces them.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "State variables changed",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "The server could not load the pipeline rules. Try again in a moment, and tell an administrator if it keeps happening.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "The saved text of this pipeline is written in a form that AI cannot change safely (anchors, merge keys, several documents or nodes written on one line). Edit it in the editor instead. Nothing was changed.",
+  "widgets.pipelineAiDraft.kind.secret": "Secret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Reads a saved secret when the pipeline runs."
 }

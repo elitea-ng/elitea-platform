@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "模型将完整看到这些节点以及相邻的节点：{{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "如果应用草稿，则替换我未保存的更改",
   "widgets.pipelineAiDraft.unsaved.build": "编辑器中有未保存的内容。如果您应用草稿，它将被替换。",
-  "widgets.pipelineAiDraft.unsaved.edit": "编辑器中有未保存的更改。“用 AI 编辑”基于已保存的版本工作，因此草稿不包含您未保存的更改。如果您应用草稿，这些更改将被替换。"
+  "widgets.pipelineAiDraft.unsaved.edit": "编辑器中有未保存的更改。“用 AI 编辑”基于已保存的版本工作，因此草稿不包含您未保存的更改。如果您应用草稿，这些更改将被替换。",
+  "widgets.pipelineAiDraft.diff.stateChanged": "已更改的状态变量",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "服务器无法加载流水线规则。请稍后重试，如果持续出现，请告知管理员。",
+  "widgets.pipelineAiDraft.failure.unpatchable": "此流水线已保存的文本采用了 AI 无法安全更改的写法（锚点、合并键、多个文档或写在一行的节点）。请改为在编辑器中编辑。未做任何更改。",
+  "widgets.pipelineAiDraft.kind.secret": "密钥",
+  "widgets.pipelineAiDraft.kindHelp.secret": "流水线运行时读取已保存的密钥。"
 }

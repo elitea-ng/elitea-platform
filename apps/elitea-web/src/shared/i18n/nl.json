@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "Het model ziet deze knooppunten volledig, en de knooppunten ernaast: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Mijn niet-opgeslagen wijzigingen vervangen als ik het concept toepas",
   "widgets.pipelineAiDraft.unsaved.build": "De editor bevat inhoud die niet is opgeslagen. Als je het concept toepast, wordt die vervangen.",
-  "widgets.pipelineAiDraft.unsaved.edit": "De editor bevat wijzigingen die niet zijn opgeslagen. Bewerken met AI werkt op de opgeslagen versie, dus het concept bevat je niet-opgeslagen wijzigingen niet. Als je het concept toepast, worden ze vervangen."
+  "widgets.pipelineAiDraft.unsaved.edit": "De editor bevat wijzigingen die niet zijn opgeslagen. Bewerken met AI werkt op de opgeslagen versie, dus het concept bevat je niet-opgeslagen wijzigingen niet. Als je het concept toepast, worden ze vervangen.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Gewijzigde statusvariabelen",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "De server kon de pipelineregels niet laden. Probeer het zo meteen opnieuw en meld het aan een beheerder als het blijft gebeuren.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "De opgeslagen tekst van deze pipeline heeft een vorm die AI niet veilig kan wijzigen (ankers, samenvoegsleutels, meerdere documenten of knooppunten op één regel). Bewerk hem in plaats daarvan in de editor. Er is niets gewijzigd.",
+  "widgets.pipelineAiDraft.kind.secret": "Secret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Leest een opgeslagen secret wanneer de pipeline draait."
 }

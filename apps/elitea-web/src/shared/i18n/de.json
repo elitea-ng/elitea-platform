@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "Das Modell sieht diese Knoten vollständig und die Knoten daneben: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Meine nicht gespeicherten Änderungen ersetzen, wenn ich den Entwurf anwende",
   "widgets.pipelineAiDraft.unsaved.build": "Der Editor enthält Inhalt, der nicht gespeichert ist. Wenn Sie den Entwurf anwenden, ersetzt er ihn.",
-  "widgets.pipelineAiDraft.unsaved.edit": "Der Editor enthält Änderungen, die nicht gespeichert sind. „Mit KI bearbeiten“ arbeitet mit der gespeicherten Version, daher enthält der Entwurf Ihre nicht gespeicherten Änderungen nicht. Wenn Sie den Entwurf anwenden, ersetzt er sie."
+  "widgets.pipelineAiDraft.unsaved.edit": "Der Editor enthält Änderungen, die nicht gespeichert sind. „Mit KI bearbeiten“ arbeitet mit der gespeicherten Version, daher enthält der Entwurf Ihre nicht gespeicherten Änderungen nicht. Wenn Sie den Entwurf anwenden, ersetzt er sie.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Geänderte Statusvariablen",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "Der Server konnte die Pipeline-Regeln nicht laden. Versuchen Sie es gleich noch einmal und informieren Sie eine Administratorin oder einen Administrator, wenn es weiter auftritt.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "Der gespeicherte Text dieser Pipeline hat eine Form, die die KI nicht sicher ändern kann (Anker, Merge-Schlüssel, mehrere Dokumente oder Knoten in einer Zeile). Bearbeiten Sie sie stattdessen im Editor. Es wurde nichts geändert.",
+  "widgets.pipelineAiDraft.kind.secret": "Secret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Liest beim Ausführen der Pipeline ein gespeichertes Secret."
 }

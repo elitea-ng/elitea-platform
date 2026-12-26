@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "El modelo verá estos nodos completos y los nodos contiguos: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Reemplazar mis cambios sin guardar si aplico el borrador",
   "widgets.pipelineAiDraft.unsaved.build": "El editor tiene contenido sin guardar. Si aplicas el borrador, lo reemplaza.",
-  "widgets.pipelineAiDraft.unsaved.edit": "El editor tiene cambios sin guardar. Editar con IA trabaja sobre la versión guardada, así que el borrador no incluye tus cambios sin guardar. Si aplicas el borrador, los reemplaza."
+  "widgets.pipelineAiDraft.unsaved.edit": "El editor tiene cambios sin guardar. Editar con IA trabaja sobre la versión guardada, así que el borrador no incluye tus cambios sin guardar. Si aplicas el borrador, los reemplaza.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Variables de estado modificadas",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "El servidor no pudo cargar las reglas del pipeline. Inténtalo de nuevo en un momento y avisa a un administrador si sigue ocurriendo.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "El texto guardado de este pipeline tiene una forma que la IA no puede cambiar con seguridad (anclas, claves de combinación, varios documentos o nodos escritos en una sola línea). Edítalo en el editor. No se cambió nada.",
+  "widgets.pipelineAiDraft.kind.secret": "Secreto",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Lee un secreto guardado cuando se ejecuta el pipeline."
 }

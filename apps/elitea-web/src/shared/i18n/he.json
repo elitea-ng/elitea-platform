@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "המודל יראה את הצמתים האלה במלואם ואת הצמתים הסמוכים אליהם: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "להחליף את השינויים שלי שלא נשמרו אם אחיל את הטיוטה",
   "widgets.pipelineAiDraft.unsaved.build": "בעורך יש תוכן שלא נשמר. אם תחילו את הטיוטה, היא תחליף אותו.",
-  "widgets.pipelineAiDraft.unsaved.edit": "בעורך יש שינויים שלא נשמרו. „עריכה באמצעות AI” עובדת על הגרסה השמורה, ולכן הטיוטה אינה כוללת את השינויים שלכם שלא נשמרו. אם תחילו את הטיוטה, היא תחליף אותם."
+  "widgets.pipelineAiDraft.unsaved.edit": "בעורך יש שינויים שלא נשמרו. „עריכה באמצעות AI” עובדת על הגרסה השמורה, ולכן הטיוטה אינה כוללת את השינויים שלכם שלא נשמרו. אם תחילו את הטיוטה, היא תחליף אותם.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "משתני מצב ששונו",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "השרת לא הצליח לטעון את כללי ה-Pipeline. נסו שוב בעוד רגע, ודווחו למנהל אם זה נמשך.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "הטקסט השמור של ה-Pipeline הזה כתוב בצורה שה-AI אינו יכול לשנות בבטחה (עוגנים, מפתחות מיזוג, כמה מסמכים או צמתים הכתובים בשורה אחת). ערכו אותו בעורך במקום זאת. דבר לא שונה.",
+  "widgets.pipelineAiDraft.kind.secret": "סוד",
+  "widgets.pipelineAiDraft.kindHelp.secret": "קורא סוד שמור כשה-Pipeline רץ."
 }

@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "模型將完整看到這些節點以及相鄰的節點：{{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "如果套用草稿，則取代我未儲存的變更",
   "widgets.pipelineAiDraft.unsaved.build": "編輯器中有未儲存的內容。如果您套用草稿，它將被取代。",
-  "widgets.pipelineAiDraft.unsaved.edit": "編輯器中有未儲存的變更。「用 AI 編輯」以已儲存的版本為基礎，因此草稿不包含您未儲存的變更。如果您套用草稿，這些變更將被取代。"
+  "widgets.pipelineAiDraft.unsaved.edit": "編輯器中有未儲存的變更。「用 AI 編輯」以已儲存的版本為基礎，因此草稿不包含您未儲存的變更。如果您套用草稿，這些變更將被取代。",
+  "widgets.pipelineAiDraft.diff.stateChanged": "已變更的狀態變數",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "伺服器無法載入管線規則。請稍後再試，若持續發生請告知管理員。",
+  "widgets.pipelineAiDraft.failure.unpatchable": "此管線已儲存的文字採用了 AI 無法安全變更的寫法（錨點、合併鍵、多個文件或寫在同一行的節點）。請改為在編輯器中編輯。未做任何變更。",
+  "widgets.pipelineAiDraft.kind.secret": "機密",
+  "widgets.pipelineAiDraft.kindHelp.secret": "管線執行時讀取已儲存的機密。"
 }

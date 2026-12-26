@@ -48,6 +48,22 @@ describe('PipelineDraftReview', () => {
     expect(screen.getAllByText('Written by the model').length).toBeGreaterThan(0);
   });
 
+  it('lists a secret and a toolkit attached through an llm node as items to accept, like the others', () => {
+    const secret = { id: 'secret:API_KEY', kind: 'secret', change: 'added', node_id: 'start', summary: 'Reads a secret', detail: 'API_KEY' } as const;
+    const toolkit = { id: 'node:start:changed:tools', kind: 'toolkit', change: 'changed', node_id: 'start', node_type: 'llm', summary: 'Uses a toolkit', detail: 'github: create_issue, list_issues' } as const;
+    renderWithTheme(<Harness draft={pipelineDraft({ reach: [secret, toolkit] })} />);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByTestId('reach-detail-secret:API_KEY')).toHaveTextContent('API_KEY');
+    expect(screen.getByTestId('reach-detail-node:start:changed:tools')).toHaveTextContent('github: create_issue, list_issues');
+    expect(screen.getByText('Secret')).toBeInTheDocument();
+  });
+
+  it('shows the state variables whose declaration changed', () => {
+    const diff = { ...pipelineDraft().diff, state_changed: ['topic'] };
+    renderWithTheme(<Harness draft={pipelineDraft({ diff })} />);
+    expect(screen.getByTestId('structural-diff-stateChanged')).toHaveTextContent('topic');
+  });
+
   it('shows the structural diff above the YAML diff', () => {
     renderWithTheme(<Harness draft={pipelineDraft()} />);
     const structural = screen.getByTestId('structural-diff');

@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "Il modello vedrà per intero questi nodi e i nodi adiacenti: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Sostituisci le mie modifiche non salvate se applico la bozza",
   "widgets.pipelineAiDraft.unsaved.build": "L’editor contiene contenuto non salvato. Se applichi la bozza, lo sostituisce.",
-  "widgets.pipelineAiDraft.unsaved.edit": "L’editor contiene modifiche non salvate. Modifica con l’IA lavora sulla versione salvata, quindi la bozza non include le tue modifiche non salvate. Se applichi la bozza, le sostituisce."
+  "widgets.pipelineAiDraft.unsaved.edit": "L’editor contiene modifiche non salvate. Modifica con l’IA lavora sulla versione salvata, quindi la bozza non include le tue modifiche non salvate. Se applichi la bozza, le sostituisce.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Variabili di stato modificate",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "Il server non è riuscito a caricare le regole della pipeline. Riprova tra un attimo e avvisa un amministratore se il problema persiste.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "Il testo salvato di questa pipeline ha una forma che l’IA non può modificare in sicurezza (ancore, chiavi di unione, più documenti o nodi scritti su una sola riga). Modificala invece nell’editor. Non è stato modificato nulla.",
+  "widgets.pipelineAiDraft.kind.secret": "Secret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Legge un secret salvato quando la pipeline viene eseguita."
 }

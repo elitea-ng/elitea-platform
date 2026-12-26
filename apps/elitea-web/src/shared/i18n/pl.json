@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "Model zobaczy te węzły w całości oraz sąsiednie węzły: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "Zastąp moje niezapisane zmiany, jeśli zastosuję szkic",
   "widgets.pipelineAiDraft.unsaved.build": "Edytor zawiera niezapisaną treść. Jeśli zastosujesz szkic, zastąpi ją.",
-  "widgets.pipelineAiDraft.unsaved.edit": "Edytor zawiera niezapisane zmiany. Edytuj z AI pracuje na zapisanej wersji, więc szkic nie obejmuje Twoich niezapisanych zmian. Jeśli zastosujesz szkic, zastąpi je."
+  "widgets.pipelineAiDraft.unsaved.edit": "Edytor zawiera niezapisane zmiany. Edytuj z AI pracuje na zapisanej wersji, więc szkic nie obejmuje Twoich niezapisanych zmian. Jeśli zastosujesz szkic, zastąpi je.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "Zmienione zmienne stanu",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "Serwer nie mógł wczytać reguł pipeline’u. Spróbuj ponownie za chwilę i powiadom administratora, jeśli problem się powtarza.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "Zapisany tekst tego pipeline’u ma postać, której AI nie może bezpiecznie zmienić (kotwice, klucze scalania, kilka dokumentów lub węzły zapisane w jednej linii). Edytuj go zamiast tego w edytorze. Nic nie zostało zmienione.",
+  "widgets.pipelineAiDraft.kind.secret": "Sekret",
+  "widgets.pipelineAiDraft.kindHelp.secret": "Odczytuje zapisany sekret podczas uruchamiania pipeline’u."
 }

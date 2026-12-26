@@ -25,6 +25,13 @@ const MESSAGE: Readonly<Record<DraftFailureKind, () => string>> = {
       'widgets.pipelineAiDraft.failure.moved',
       'The saved pipeline changed after this editor loaded it. Reload the page to get the latest version (unsaved changes in the editor are lost), then try again. Nothing was changed.',
     ),
+  unpatchable: () =>
+    t(
+      'widgets.pipelineAiDraft.failure.unpatchable',
+      'The saved text of this pipeline is written in a form that AI cannot change safely (anchors, merge keys, several documents or nodes written on one line). Edit it in the editor instead. Nothing was changed.',
+    ),
+  schemaUnavailable: () =>
+    t('widgets.pipelineAiDraft.failure.schemaUnavailable', 'The server could not load the pipeline rules. Try again in a moment, and tell an administrator if it keeps happening.'),
   published: () =>
     t('widgets.pipelineAiDraft.failure.published', 'This version is published and cannot be edited. Make a draft version first, then edit that one.'),
   invalid: () =>
@@ -62,7 +69,7 @@ const MESSAGE: Readonly<Record<DraftFailureKind, () => string>> = {
 };
 
 /** A conflict is a fact about the saved version, not a fault of the request. */
-const WARNING_KINDS: ReadonlySet<DraftFailureKind> = new Set(['moved', 'published', 'outOfScope', 'tooMany', 'request']);
+const WARNING_KINDS: ReadonlySet<DraftFailureKind> = new Set(['unpatchable', 'moved', 'published', 'outOfScope', 'tooMany', 'request']);
 
 export function DraftFailureNotice({ failure }: DraftFailureNoticeProps): ReactNode {
   const kind = failureKind(failure);

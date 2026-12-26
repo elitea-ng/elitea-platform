@@ -19,6 +19,10 @@ export type DraftFailureKind =
   | 'credentials'
   /** 422: a large pipeline and no node selected, or an operation on a node the model was not shown. */
   | 'outOfScope'
+  /** 422: the saved text has a form the draft cannot change safely (anchors, merge keys, several documents, flow-style nodes). */
+  | 'unpatchable'
+  /** 500: the server could not load the pipeline rules. */
+  | 'schemaUnavailable'
   /** 422: more than 16 nodes would change. */
   | 'tooMany'
   /** 422: a field of the request is missing. */
@@ -50,7 +54,8 @@ const BY_CODE: Readonly<Record<string, DraftFailureKind>> = {
   pipeline_draft_request_invalid: 'request',
   pipeline_draft_budget: 'budget',
   pipeline_draft_not_available: 'unavailable',
-  pipeline_schema_unavailable: 'unavailable',
+  pipeline_schema_unavailable: 'schemaUnavailable',
+  pipeline_draft_unpatchable: 'unpatchable',
   gateway_failed: 'gateway',
   stream_cut: 'streamCut',
   network: 'network',

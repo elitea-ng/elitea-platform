@@ -11188,5 +11188,10 @@
   "widgets.pipelineAiDraft.selection.used": "سيرى النموذج هذه العقد كاملة، والعقد المجاورة لها: {{nodes}}",
   "widgets.pipelineAiDraft.unsaved.acknowledge": "استبدال تغييراتي غير المحفوظة إذا طبّقت المسودة",
   "widgets.pipelineAiDraft.unsaved.build": "يحتوي المحرر على محتوى غير محفوظ. إذا طبّقت المسودة فستستبدله.",
-  "widgets.pipelineAiDraft.unsaved.edit": "يحتوي المحرر على تغييرات غير محفوظة. يعمل «التعديل بالذكاء الاصطناعي» على الإصدار المحفوظ، لذا لا تتضمن المسودة تغييراتك غير المحفوظة. إذا طبّقت المسودة فستستبدلها."
+  "widgets.pipelineAiDraft.unsaved.edit": "يحتوي المحرر على تغييرات غير محفوظة. يعمل «التعديل بالذكاء الاصطناعي» على الإصدار المحفوظ، لذا لا تتضمن المسودة تغييراتك غير المحفوظة. إذا طبّقت المسودة فستستبدلها.",
+  "widgets.pipelineAiDraft.diff.stateChanged": "متغيرات الحالة المعدّلة",
+  "widgets.pipelineAiDraft.failure.schemaUnavailable": "تعذّر على الخادم تحميل قواعد خط المعالجة. حاول مرة أخرى بعد قليل، وأبلغ المسؤول إذا استمر ذلك.",
+  "widgets.pipelineAiDraft.failure.unpatchable": "نص خط المعالجة المحفوظ مكتوب بصيغة لا يستطيع الذكاء الاصطناعي تعديلها بأمان (مراسي أو مفاتيح دمج أو عدة مستندات أو عقد مكتوبة في سطر واحد). عدّله في المحرر بدلًا من ذلك. لم يتغير شيء.",
+  "widgets.pipelineAiDraft.kind.secret": "سر",
+  "widgets.pipelineAiDraft.kindHelp.secret": "يقرأ سرًّا محفوظًا عند تشغيل خط المعالجة."
 }
