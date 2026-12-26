@@ -340,6 +340,13 @@ func (s *server) github(w http.ResponseWriter, r *http.Request, scheme string) {
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	for i, part := range parts {
+		// A comment on an issue: POST .../repos/{owner}/{repo}/issues/{n}/comments.
+		if part == "repos" && len(parts) >= i+6 && parts[i+3] == "issues" && parts[i+5] == "comments" && r.Method == http.MethodPost {
+			writeJSON(w, http.StatusCreated, map[string]any{
+				"id": 1, "html_url": "https://github.governed.test/" + parts[i+1] + "/" + parts[i+2] + "/issues/" + parts[i+4] + "#issuecomment-1",
+			})
+			return
+		}
 		if part == "repos" && len(parts) >= i+4 && parts[i+3] == "issues" && r.Method == http.MethodPost {
 			writeJSON(w, http.StatusCreated, map[string]any{
 				"number": 1, "html_url": "https://github.governed.test/" + parts[i+1] + "/" + parts[i+2] + "/issues/1",

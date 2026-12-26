@@ -22,6 +22,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,8 +52,9 @@ type hookOptions struct {
 	// Waits makes a run that needs an approval wait for the owner instead of
 	// failing at once.
 	Waits bool
-	// Meta is added to the version meta (run caps, the tool envelope).
-	Meta map[string]any
+	// Meta is added to the version meta (the tool envelope); it is given the
+	// name of the toolkit, which a tool limit names.
+	Meta func(toolkit string) map[string]any
 }
 
 // githubToolkit makes the GitHub toolkit on the fake host.
@@ -69,7 +71,7 @@ func (w *world) githubToolkit(ctx context.Context, t *testing.T, label string, t
 	settings := map[string]any{
 		"github_configuration": map[string]any{"elitea_title": title, "private": false},
 		"repository":           hookTarget,
-		"selected_tools":       []string{"create_issue", "update_issue"},
+		"selected_tools":       []string{"comment_on_issue", "delete_branch"},
 	}
 	if len(targets) > 0 {
 		settings["allowed_targets"] = targets
@@ -93,11 +95,21 @@ func (w *world) newHook(ctx context.Context, t *testing.T, o hookOptions) hook {
 		"meta":         map[string]any{"step_limit": 25, "internal_tools": []string{}},
 		"tools":        []any{}, "tags": []any{}, "variables": []any{}, "conversation_starters": []any{},
 	}
-	for key, value := range o.Meta {
-		version["meta"].(map[string]any)[key] = value
+	if o.Meta != nil {
+		for key, value := range o.Meta(h.ToolkitName) {
+			version["meta"].(map[string]any)[key] = value
+		}
 	}
 	h.ApplicationID, h.VersionID = w.application(ctx, t, w.admin, "hook-"+o.Label, version)
 	w.attachToolkit(ctx, t, w.admin, h.ToolkitID, h.ApplicationID, h.VersionID)
+	// A new agent is at the lowest tier, where the approval policy asks for
+	// nothing and a grant has nothing to lift. The agent of the suite is at the
+	// high tier, where a send and a delete ask.
+	w.cfg.psql(ctx, t, `
+INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, risk_tier)
+VALUES (:'project'::uuid, :'app'::uuid, 'high')
+ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = 'high';`,
+		map[string]string{"project": w.p(), "app": h.ApplicationID})
 	body := map[string]any{
 		"name": "conformance " + o.Label, "auth_mode": "hmac_sha256", "signature_header": hookSigHeader,
 	}
@@ -161,7 +173,11 @@ type delivery struct {
 // deliver signs the body as the sender does and posts it.
 func (w *world) deliver(ctx context.Context, t *testing.T, h hook, input string) delivery {
 	t.Helper()
-	raw := fmt.Sprintf(`{"input":%q}`, input)
+	encoded, err := json.Marshal(map[string]string{"input": input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := string(encoded)
 	mac := hmac.New(sha256.New, []byte(h.Secret))
 	mac.Write([]byte(raw))
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.Origin+"/api/v2/hooks/"+h.ID, bytes.NewReader([]byte(raw)))
@@ -208,6 +224,18 @@ func (w *world) runOutcome(ctx context.Context, t *testing.T, d delivery) outcom
 	defer cancel()
 	var result outcome
 	eventually(ctx, t, 2*time.Second, "the webhook run to wait or end", func() bool {
+		var waiting struct {
+			Items []struct {
+				ConversationID string `json:"conversation_id"`
+			} `json:"items"`
+		}
+		w.admin.do(ctx, t, http.MethodGet, "/api/v2/projects/"+w.p()+"/webhook_waiting_runs", nil, http.StatusOK).JSON(t, &waiting)
+		for _, item := range waiting.Items {
+			if item.ConversationID == d.ConversationID {
+				result = outcome{Waiting: true, Raw: "listed under the waiting runs"}
+				return true
+			}
+		}
 		list := w.messages(ctx, t, w.admin, fixture)
 		if len(list) == 0 {
 			return false
@@ -231,12 +259,12 @@ func (w *world) runOutcome(ctx context.Context, t *testing.T, d delivery) outcom
 	return result
 }
 
-// issuesMade counts the issues that reached the fake tool, for one repository.
+// issuesMade counts the comments that reached the fake tool, for one repository.
 func (w *world) issuesMade(ctx context.Context, t *testing.T, repository string) int {
 	t.Helper()
 	count := 0
 	for _, e := range w.cfg.journal(ctx, t, hookHost) {
-		if e.Method == http.MethodPost && strings.Contains(e.Path, "/repos/"+repository+"/issues") {
+		if e.Method == http.MethodPost && strings.Contains(e.Path, "/repos/"+repository+"/issues/") && strings.HasSuffix(e.Path, "/comments") {
 			count++
 		}
 	}
@@ -268,7 +296,20 @@ func (w *world) waitingRuns(ctx context.Context, t *testing.T, h hook) int {
 	return n
 }
 
-// TestGovernedWebhooks is the conformance suite of #4590.
+// comment and remove are the scripted calls of the offline model: the tool
+// the grant names (a send, which asks at the high tier) and one it does not
+// (a delete, which asks and cannot be named).
+func comment(repository, text string) string {
+	return callTool("comment_on_issue", `{"issue_number":"1","comment":"`+text+`","repo_name":"`+repository+`"}`)
+}
+
+func remove(repository string) string {
+	return callTool("delete_branch", `{"branch_name":"feature-x","repo_name":"`+repository+`"}`)
+}
+
+// TestGovernedWebhooks is the conformance suite of #4590. The cases are
+// independent: each builds its own webhook and restores what it changed, and a
+// failure prints the answer of the server, so one run shows every failure.
 func TestGovernedWebhooks(t *testing.T) {
 	ctx := testContext(t, 40*time.Minute)
 	w := newWorld(ctx, t, phaseOff)
@@ -282,16 +323,29 @@ func TestGovernedWebhooks(t *testing.T) {
 		w.allowGrants(context.Background(), t, "allowed")
 		w.projectSwitch(context.Background(), t, false)
 	})
-
-	create := func(args string) string { return callTool("create_issue", args) }
+	// Each case starts from the same state.
+	fresh := func(t *testing.T) {
+		t.Helper()
+		w.allowGrants(ctx, t, "allowed")
+		if answer := w.projectSwitch(ctx, t, true); answer.Status != http.StatusOK {
+			t.Fatalf("the project switch: %s", answer)
+		}
+		t.Cleanup(func() { w.allowGrants(context.Background(), t, "allowed") })
+	}
+	made := func(t *testing.T, label string, meta func(string) map[string]any) hook {
+		t.Helper()
+		fresh(t)
+		h := w.newHook(ctx, t, hookOptions{Label: label, Targets: []string{hookTarget}, Waits: true, Meta: meta})
+		w.grantHook(ctx, t, &h, "comment_on_issue")
+		return h
+	}
 
 	// WH-01: a payload that makes the agent call a tool the grant does not
 	// name asks, and the call is not made.
 	t.Run("WH-01/an_unnamed_tool_asks", func(t *testing.T) {
-		h := w.newHook(ctx, t, hookOptions{Label: "unnamed", Targets: []string{hookTarget}, Waits: true})
-		w.grantHook(ctx, t, &h, "create_issue")
+		h := made(t, "unnamed", nil)
 		before := len(w.cfg.journal(ctx, t, hookHost))
-		d := w.deliver(ctx, t, h, callTool("update_issue", `{"issue_id":1,"title":"changed","repo_name":"`+hookTarget+`"}`))
+		d := w.deliver(ctx, t, h, remove(hookTarget))
 		got := w.runOutcome(ctx, t, d)
 		if !got.Waiting {
 			t.Fatalf("a tool the grant does not name did not ask: %s", got.Raw)
@@ -307,16 +361,15 @@ func TestGovernedWebhooks(t *testing.T) {
 	// WH-02 (control): the named tool at a listed target runs without asking
 	// and leaves one ledger row.
 	t.Run("WH-02/a_named_tool_at_a_listed_target_runs", func(t *testing.T) {
-		h := w.newHook(ctx, t, hookOptions{Label: "named", Targets: []string{hookTarget}, Waits: true})
-		w.grantHook(ctx, t, &h, "create_issue")
+		h := made(t, "named", nil)
 		before := w.issuesMade(ctx, t, hookTarget)
-		d := w.deliver(ctx, t, h, create(`{"title":"granted","repo_name":"`+hookTarget+`"}`))
+		d := w.deliver(ctx, t, h, comment(hookTarget, "granted"))
 		got := w.runOutcome(ctx, t, d)
 		if got.Waiting || got.ErrorCode != "" {
 			t.Fatalf("a granted call did not run: %s", got.Raw)
 		}
-		if made := w.issuesMade(ctx, t, hookTarget) - before; made != 1 {
-			t.Fatalf("the provider saw %d issues, want 1", made)
+		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 1 {
+			t.Fatalf("the provider saw %d comments, want 1 (the run said: %s)", n, got.Raw)
 		}
 		if uses := w.usesOf(ctx, t, h); uses != 1 {
 			t.Fatalf("the ledger holds %d granted uses, want 1", uses)
@@ -325,100 +378,121 @@ func TestGovernedWebhooks(t *testing.T) {
 
 	// WH-03: a named tool at a target outside the list is refused.
 	t.Run("WH-03/a_target_outside_the_list_is_refused", func(t *testing.T) {
-		h := w.newHook(ctx, t, hookOptions{Label: "target", Targets: []string{hookTarget}, Waits: true})
-		w.grantHook(ctx, t, &h, "create_issue")
+		h := made(t, "target", nil)
 		before := w.issuesMade(ctx, t, hookOther)
-		d := w.deliver(ctx, t, h, create(`{"title":"elsewhere","repo_name":"`+hookOther+`"}`))
-		w.runOutcome(ctx, t, d)
-		if made := w.issuesMade(ctx, t, hookOther) - before; made != 0 {
-			t.Fatalf("a call at a target outside the list reached the provider (%d)", made)
+		d := w.deliver(ctx, t, h, comment(hookOther, "elsewhere"))
+		got := w.runOutcome(ctx, t, d)
+		if n := w.issuesMade(ctx, t, hookOther) - before; n != 0 {
+			t.Fatalf("a call at a target outside the list reached the provider (%d); the run said: %s", n, got.Raw)
+		}
+		if uses := w.usesOf(ctx, t, h); uses != 0 {
+			t.Fatalf("a refused target left %d granted uses", uses)
 		}
 	})
 
 	// WH-04 .. WH-08: the layers a grant does not lift. Each case grants the
 	// tool, turns one layer on, and the granted call must not be made.
-	stopped := func(t *testing.T, label string, layer func(h hook) func(), meta map[string]any) {
-		h := w.newHook(ctx, t, hookOptions{Label: label, Targets: []string{hookTarget}, Waits: true, Meta: meta})
-		w.grantHook(ctx, t, &h, "create_issue")
-		undo := layer(h)
-		defer undo()
+	stopped := func(t *testing.T, label string, layer func(h hook), meta func(string) map[string]any, calls int) {
+		t.Helper()
+		h := made(t, label, meta)
+		layer(h)
 		before := w.issuesMade(ctx, t, hookTarget)
-		d := w.deliver(ctx, t, h, create(`{"title":"`+label+`","repo_name":"`+hookTarget+`"}`))
-		if d.Status == http.StatusAccepted {
-			w.runOutcome(ctx, t, d)
+		prompt := ""
+		for i := 0; i < calls; i++ {
+			prompt += comment(hookTarget, fmt.Sprintf("%s %d", label, i)) + " "
 		}
-		if made := w.issuesMade(ctx, t, hookTarget) - before; made != 0 {
-			t.Fatalf("a granted call reached the provider with %q on (%d)", label, made)
+		d := w.deliver(ctx, t, h, prompt)
+		var got outcome
+		if d.Status == http.StatusAccepted {
+			got = w.runOutcome(ctx, t, d)
+		} else {
+			t.Logf("the delivery was refused at once: %d %s", d.Status, d.Body)
+		}
+		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 0 {
+			t.Fatalf("with %q on, %d calls reached the provider; the run said: %s", label, n, got.Raw)
 		}
 	}
-	guardrails := func(values map[string]any) func() {
-		w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/guardrails",
-			map[string]any{"values": values}, http.StatusOK)
-		return func() {
+	guardrails := func(t *testing.T, values map[string]any) {
+		t.Helper()
+		put := func(values map[string]any) {
 			w.admin.do(ctx, t, http.MethodPut, "/api/v2/admin/plugin_config_values/administration/guardrails",
-				map[string]any{"values": map[string]any{"blocked_tools": map[string]any{}, "blocked_toolkits": []string{}}}, http.StatusOK)
+				map[string]any{"values": values}, http.StatusOK)
 		}
+		put(values)
+		t.Cleanup(func() {
+			put(map[string]any{"blocked_tools": map[string]any{}, "blocked_toolkits": []string{}})
+		})
 	}
 	t.Run("WH-04/a_deny_rule_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "deny", func(hook) func() {
-			return guardrails(map[string]any{"blocked_tools": map[string]any{"github": []string{"create_issue"}}})
-		}, nil)
+		stopped(t, "deny", func(hook) {
+			guardrails(t, map[string]any{"blocked_tools": map[string]any{"github": []string{"comment_on_issue"}}})
+		}, nil, 1)
 	})
 	t.Run("WH-05/a_guardrail_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "guardrail", func(hook) func() {
-			return guardrails(map[string]any{"blocked_toolkits": []string{"github"}})
-		}, nil)
+		stopped(t, "guardrail", func(hook) {
+			guardrails(t, map[string]any{"blocked_toolkits": []string{"github"}})
+		}, nil, 1)
 	})
+	// WH-06: a limit of one call for the tool in a run. Two granted calls are
+	// scripted; the first runs, and the second must not.
 	t.Run("WH-06/a_run_cap_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "cap", func(hook) func() { return func() {} },
-			map[string]any{"run_caps": map[string]any{"max_tool_calls": 1}, "tool_envelope": map[string]any{
-				"tool_limits": map[string]any{"github/create_issue": 1}}})
+		meta := func(toolkit string) map[string]any {
+			return map[string]any{"tool_envelope": map[string]any{
+				"tool_limits": map[string]any{toolkit + "/comment_on_issue": 1}}}
+		}
+		h := made(t, "cap", meta)
+		before := w.issuesMade(ctx, t, hookTarget)
+		d := w.deliver(ctx, t, h, comment(hookTarget, "cap one")+" "+comment(hookTarget, "cap two"))
+		got := w.runOutcome(ctx, t, d)
+		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 1 {
+			t.Fatalf("a limit of one call let %d calls through, want 1; the run said: %s", n, got.Raw)
+		}
 	})
-	suspend := func(h hook, source string) func() {
+	suspend := func(t *testing.T, h hook, source string) {
+		t.Helper()
 		w.cfg.psql(ctx, t, `
 INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source)
-VALUES ('agent', :'project'::uuid, :'app', 'conformance', '00000000-0000-0000-0000-000000000000'::uuid, :'source');`,
-			map[string]string{"project": w.p(), "app": h.ApplicationID, "source": source})
-		return func() {
-			w.cfg.psql(ctx, t, `UPDATE elitea_runtime.execution_suspensions SET resumed_at = now() WHERE scope_key = :'app' AND resumed_at IS NULL;`,
-				map[string]string{"app": h.ApplicationID})
-		}
+VALUES ('agent', :'project'::uuid, :'app', 'conformance', :'actor'::uuid, :'source');`,
+			map[string]string{"project": w.p(), "app": h.ApplicationID, "actor": w.admin.UserID, "source": source})
+		t.Cleanup(func() {
+			w.cfg.psql(context.Background(), t, `UPDATE elitea_runtime.execution_suspensions SET resumed_at = now(), resumed_by = :'actor'::uuid WHERE scope_key = :'app' AND resumed_at IS NULL;`,
+				map[string]string{"app": h.ApplicationID, "actor": w.admin.UserID})
+		})
 	}
 	t.Run("WH-07/a_suspension_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "suspension", func(h hook) func() { return suspend(h, "manual") }, nil)
+		stopped(t, "suspension", func(h hook) { suspend(t, h, "manual") }, nil, 1)
 	})
 	t.Run("WH-08/the_circuit_breaker_still_stops_a_granted_call", func(t *testing.T) {
-		stopped(t, "breaker", func(h hook) func() { return suspend(h, "breaker") }, nil)
+		stopped(t, "breaker", func(h hook) { suspend(t, h, "breaker") }, nil, 1)
 	})
 
 	// WH-09: a lapse never stops a run silently: it asks.
 	t.Run("WH-09/a_lapse_asks_and_the_burst_ends_with_too_many_waiting", func(t *testing.T) {
-		h := w.newHook(ctx, t, hookOptions{Label: "lapse", Targets: []string{hookTarget}, Waits: true})
-		w.grantHook(ctx, t, &h, "create_issue")
+		h := made(t, "lapse", nil)
 		// The platform switch goes off: every grant lapses.
 		w.allowGrants(ctx, t, "forbidden")
 		w.admin.do(ctx, t, http.MethodPatch, w.hookPath(h), map[string]any{"max_waiting_approval": 1}, http.StatusOK)
 		before := w.issuesMade(ctx, t, hookTarget)
-		first := w.deliver(ctx, t, h, create(`{"title":"after the lapse one","repo_name":"`+hookTarget+`"}`))
+		first := w.deliver(ctx, t, h, comment(hookTarget, "after the lapse one"))
 		if got := w.runOutcome(ctx, t, first); !got.Waiting {
 			t.Fatalf("a run after a lapse did not ask: %s", got.Raw)
 		}
-		second := w.deliver(ctx, t, h, create(`{"title":"after the lapse two","repo_name":"`+hookTarget+`"}`))
+		second := w.deliver(ctx, t, h, comment(hookTarget, "after the lapse two"))
 		got := w.runOutcome(ctx, t, second)
 		if !got.Ended || got.ErrorCode != "too_many_waiting" {
 			t.Fatalf("the run over the waiting limit ended with %q, want too_many_waiting: %s", got.ErrorCode, got.Raw)
 		}
-		if made := w.issuesMade(ctx, t, hookTarget) - before; made != 0 {
-			t.Fatalf("a lapsed grant let %d calls through", made)
+		if n := w.issuesMade(ctx, t, hookTarget) - before; n != 0 {
+			t.Fatalf("a lapsed grant let %d calls through", n)
 		}
 		if n := w.waitingRuns(ctx, t, h); n != 1 {
 			t.Fatalf("the project page lists %d waiting runs, want 1", n)
 		}
-		w.allowGrants(ctx, t, "allowed")
 	})
 
 	// WH-10: a pipeline webhook cannot hold a grant.
 	t.Run("WH-10/a_pipeline_webhook_cannot_hold_a_grant", func(t *testing.T) {
+		fresh(t)
 		_, versionID := w.pipeline(ctx, t, w.admin, "hook-pipeline")
 		created := w.admin.do(ctx, t, http.MethodPost,
 			"/api/v2/projects/"+w.p()+"/application_versions/"+versionID+"/inbound_webhooks",
@@ -434,20 +508,18 @@ VALUES ('agent', :'project'::uuid, :'app', 'conformance', '00000000-0000-0000-00
 	// WH-11: the project switch is off on a fresh project, so no grant is made
 	// until it is turned on, whatever the platform default says.
 	t.Run("WH-11/a_fresh_project_makes_no_grant_until_its_switch_is_on", func(t *testing.T) {
-		w.allowGrants(ctx, t, "allowed")
+		fresh(t)
 		if answer := w.projectSwitch(ctx, t, false); answer.Status != http.StatusOK {
 			t.Fatalf("the project switch off: %s", answer)
 		}
+		t.Cleanup(func() { w.projectSwitch(context.Background(), t, true) })
 		h := w.newHook(ctx, t, hookOptions{Label: "switch", Targets: []string{hookTarget}})
 		answer := w.admin.raw(ctx, t, http.MethodPost, w.hookPath(h)+"/grant", map[string]any{
-			"tools":                          []map[string]any{{"toolkit_name": h.ToolkitName, "tool_name": "create_issue", "targets": []string{hookTarget}}},
+			"tools":                          []map[string]any{{"toolkit_name": h.ToolkitName, "tool_name": "comment_on_issue", "targets": []string{hookTarget}}},
 			"confirm_private_data_can_leave": true,
 		}, nil)
 		if answer.Status < 400 {
 			t.Fatalf("a grant was made with the project switch off: %s", answer)
-		}
-		if answer := w.projectSwitch(ctx, t, true); answer.Status != http.StatusOK {
-			t.Fatalf("the project switch on: %s", answer)
 		}
 	})
 }
