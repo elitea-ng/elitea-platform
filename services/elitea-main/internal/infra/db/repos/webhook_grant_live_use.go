@@ -42,6 +42,9 @@ const (
 	WebhookGrantUseToolNotGranted = "tool_not_granted"
 	WebhookGrantUseChainEnded     = "run_ended"
 	WebhookGrantUseLimit          = "limit_reached"
+	// WebhookGrantUseCallChanged: the interrupt id was used for another call
+	// (another tool, toolkit or arguments) in this run.
+	WebhookGrantUseCallChanged = "call_changed"
 )
 
 // WebhookGrantCall is one call the worker asks about.
@@ -76,6 +79,9 @@ type WebhookGrantUseAnswer struct {
 // errGrantUseRefused rolls the savepoint back, which takes the ledger row away.
 var errGrantUseRefused = errors.New("repos: the use of the grant is refused")
 
+// errGrantCallChanged is an interrupt id that the ledger holds for another call.
+var errGrantCallChanged = errors.New("repos: the interrupt id belongs to another call")
+
 // UseGrantedCall answers one ask and, on a yes, has written the row and taken
 // the place. A database error is an error, never a yes.
 func (s *WebhookGrantStore) UseGrantedCall(ctx context.Context, call WebhookGrantCall) (WebhookGrantUseAnswer, error) {
@@ -98,6 +104,12 @@ func (s *WebhookGrantStore) UseGrantedCall(ctx context.Context, call WebhookGran
 	if err != nil {
 		return WebhookGrantUseAnswer{}, err
 	}
+	// The world is judged BEFORE the transaction too, for the same reason: the
+	// reads use the pool. Only a call that would otherwise be let through is
+	// judged, so a refusal keeps its own reason.
+	if reason, err := s.judgeWorld(ctx, schema, call, off); err != nil || reason != "" {
+		return WebhookGrantUseAnswer{Reason: reason}, err
+	}
 	var answer WebhookGrantUseAnswer
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var useErr error
@@ -108,6 +120,47 @@ func (s *WebhookGrantStore) UseGrantedCall(ctx context.Context, call WebhookGran
 		return WebhookGrantUseAnswer{Reason: WebhookGrantUseNoGrant}, nil
 	}
 	return answer, err
+}
+
+// judgeWorld reads the chain and the grant of the call from the pool and, when
+// they would let the call through, judges the world as it is now. It answers
+// "" for a call that the transaction refuses on its own (no grant, a run that
+// ended, a tool not named, a grant that ended or expired, a switch that is
+// off), so that the reason of that refusal is the one the worker gets.
+func (s *WebhookGrantStore) judgeWorld(
+	ctx context.Context, schema string, call WebhookGrantCall, switchOff string,
+) (string, error) {
+	if switchOff != "" {
+		return "", nil
+	}
+	chain, found, err := readRunChainLink(ctx, s.pool, call.ExecutionID)
+	if err != nil {
+		return "", err
+	}
+	webhookGrantID := chain.Grant.WebhookGrantID
+	if !found || chain.ProjectID != call.ProjectID || webhookGrantID == "" || chain.EndState != "" ||
+		!chain.Grant.HasTool(call.ToolkitName, call.ToolName) {
+		return "", nil
+	}
+	grantID, err := uuid.Parse(webhookGrantID)
+	if err != nil {
+		return "", nil
+	}
+	grant, err := scanWebhookGrant(s.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT %s FROM %s.inbound_webhook_grants WHERE id = $1`, webhookGrantColumns, schema), grantID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if grant.WebhookID.String() != chain.Grant.WebhookID || !grant.Active(s.now()) {
+		return "", nil
+	}
+	if s.world == nil {
+		return "", errors.New("repos: no judge of the world of a webhook grant")
+	}
+	return s.world.Judge(ctx, call, grant)
 }
 
 func (s *WebhookGrantStore) useGrantedCallTx(
@@ -197,9 +250,7 @@ func (s *WebhookGrantStore) takeGrantedUse(
 	}
 	if grant.MaxSpendPerDay > 0 {
 		var spent float64
-		if err := tx.QueryRow(ctx, `
-SELECT COALESCE(sum(spend_usd), 0)::float8 FROM elitea_runtime.run_chains
- WHERE grant_json ? 'webhook_grant_id' AND grant_json ->> 'webhook_grant_id' = $1 AND created_at >= $2`,
+		if err := tx.QueryRow(ctx, webhookGrantSpendSQL,
 			grant.ID.String(), dayStart).Scan(&spent); err != nil {
 			return WebhookGrantUseAnswer{}, err
 		}
@@ -216,6 +267,9 @@ SELECT COALESCE(sum(spend_usd), 0)::float8 FROM elitea_runtime.run_chains
 		_ = savepoint.Rollback(ctx)
 		if errors.Is(err, errGrantUseRefused) {
 			return limited(GrantLimitUsesPerDay)
+		}
+		if errors.Is(err, errGrantCallChanged) {
+			return WebhookGrantUseAnswer{Reason: WebhookGrantUseCallChanged, Grant: grant}, nil
 		}
 		return WebhookGrantUseAnswer{}, err
 	}
@@ -249,6 +303,13 @@ func (s *WebhookGrantStore) writeGrantedUse(
 		return false, fmt.Errorf("record the use of a webhook grant: %w", err)
 	}
 	if !inserted {
+		// The row exists. It is a repeat of the same call (a retry, a resume,
+		// the dispatch after the check) only when it names the same tool,
+		// toolkit and arguments; an id that comes back with another call, as a
+		// provider's call_0 does in each response, is not a free pass.
+		if err := sameGrantedCall(ctx, tx, call); err != nil {
+			return false, err
+		}
 		return false, nil
 	}
 	var uses int
@@ -265,6 +326,29 @@ RETURNING uses`, schema), grant.ID, dayStart, grant.MaxUsesPerDay).Scan(&uses)
 		return false, fmt.Errorf("count the use of a webhook grant: %w", err)
 	}
 	return true, nil
+}
+
+// sameGrantedCall compares the call with the row the ledger holds under its
+// interrupt id. It returns errGrantCallChanged when the tool, the toolkit or
+// the digest of the arguments differ.
+func sameGrantedCall(ctx context.Context, tx pgx.Tx, call WebhookGrantCall) error {
+	var tool, toolkit, digest string
+	err := tx.QueryRow(ctx, `
+SELECT COALESCE(tool_name, ''), COALESCE(toolkit_name, ''), COALESCE(argument_digest, '')
+  FROM elitea_runtime.approval_ledger
+ WHERE execution_id = $1 AND interrupt_id = $2 AND phase = $3`,
+		call.ExecutionID, call.InterruptID, approvalPhaseDecision).Scan(&tool, &toolkit, &digest)
+	if err != nil {
+		return fmt.Errorf("read the use of a webhook grant: %w", err)
+	}
+	wantDigest := call.ArgumentDigest
+	if !argumentDigestShape.MatchString(wantDigest) {
+		wantDigest = ""
+	}
+	if tool != boundedText(call.ToolName, 512) || toolkit != boundedText(call.ToolkitName, 512) || digest != wantDigest {
+		return errGrantCallChanged
+	}
+	return nil
 }
 
 var grantLimitNoticeText = map[string]string{

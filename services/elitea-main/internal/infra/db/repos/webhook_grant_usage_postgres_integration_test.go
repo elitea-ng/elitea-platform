@@ -33,7 +33,7 @@ import (
 func newWebhookGrantUsageFixture(t *testing.T, mutate func(*NewWebhookGrant)) (*WebhookGrantStore, WebhookGrant, objectids.UserID) {
 	t.Helper()
 	pool := newLocalTurnPool(t)
-	store := NewWebhookGrantStore(pool, fixedGrantSettings{settings: allowedGrantSettings()})
+	store := NewWebhookGrantStore(pool, fixedGrantSettings{settings: allowedGrantSettings()}).WithWorld(quietWorld(t, nil))
 	owner := objectids.UserIDFromTestNumber(4701)
 	if _, err := store.SetProjectSwitch(t.Context(), localTurnProject, true, owner); err != nil {
 		t.Fatal(err)

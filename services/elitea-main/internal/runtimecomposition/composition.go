@@ -21,6 +21,7 @@ import (
 
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	indexingapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	toolkitrun "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkitrun"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -2840,9 +2841,20 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	// claim and pool. Absent wherever agent execution is not dispatched, so the
 	// route answers Unimplemented and a worker asks a person.
 	if agentFloors != nil {
+		// The check judges each call against the world as it is now: the marks,
+		// the rules, the access of the owner and the suspensions. Without a
+		// permission resolver the owner's access cannot be read, which is a
+		// "no" (the worker asks a person).
+		grantWorld, grantUseErr := repos.NewPostgresWebhookGrantWorld(dependencies.AdmissionPool,
+			func(ctx context.Context, projectID objectids.ProjectID, owner objectids.UserID) (bool, error) {
+				return pipelinetriggers.HoldsRunPermission(ctx, dependencies.PermissionResolver, projectID, owner)
+			})
+		if grantUseErr != nil {
+			return nil, fmt.Errorf("construct webhook grant world: %w", grantUseErr)
+		}
 		grantUse, grantUseErr := storage.NewRuntimeWebhookGrantService(contentRepository,
 			repos.NewWebhookGrantStore(dependencies.AdmissionPool,
-				platformconfig.WebhookGrantSettingsSource{Pool: dependencies.AdmissionPool}))
+				platformconfig.WebhookGrantSettingsSource{Pool: dependencies.AdmissionPool}).WithWorld(grantWorld))
 		if grantUseErr != nil {
 			return nil, fmt.Errorf("construct webhook grant check: %w", grantUseErr)
 		}

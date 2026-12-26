@@ -191,12 +191,22 @@ type WebhookGrantStore struct {
 	pool     *pgxpool.Pool
 	settings WebhookGrantSettingsReader
 	now      func() time.Time
+	// world judges a granted call of a run that is going against the world as
+	// it is now (webhook_grant_world.go). Without it the check of a call is an
+	// error, which the worker reads as "ask a person".
+	world WebhookGrantWorld
 }
 
 // NewWebhookGrantStore builds the store. Without a reader of the settings the
 // platform answers `forbidden`: the store never guesses a yes.
 func NewWebhookGrantStore(pool *pgxpool.Pool, settings WebhookGrantSettingsReader) *WebhookGrantStore {
 	return &WebhookGrantStore{pool: pool, settings: settings, now: time.Now}
+}
+
+// WithWorld sets the judge of a granted call (webhook_grant_world.go).
+func (s *WebhookGrantStore) WithWorld(world WebhookGrantWorld) *WebhookGrantStore {
+	s.world = world
+	return s
 }
 
 // WithClock replaces the clock. For tests.

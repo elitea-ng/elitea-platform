@@ -16,6 +16,8 @@ package repos
 //     run with no grant, a run that ended, and the spend of the day.
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -26,6 +28,10 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/webhookgrant"
 )
 
 var liveUseSeed uint64 = 5000
@@ -248,4 +254,171 @@ func TestPostgresAnIncompleteAskIsAnErrorNotAYes(t *testing.T) {
 	if answer, err := store.UseGrantedCall(t.Context(), call); err == nil || answer.Allowed {
 		t.Fatalf("answer = %+v, err = %v", answer, err)
 	}
+}
+
+// The ledger holds a use under (execution, interrupt id). A provider repeats
+// call ids, so an id that comes back with another tool or other arguments is
+// another call, never a free pass.
+func TestPostgresARepeatedInterruptIDWithAnotherCallIsRefusedAndCountsNothing(t *testing.T) {
+	store, grant, owner := newWebhookGrantUsageFixture(t, func(g *NewWebhookGrant) {
+		g.Tools = append(g.Tools, WebhookGrantTool{ToolkitName: "github", ToolName: "close_issue", Category: "write"})
+	})
+	execution := startLiveUseChain(t, store, grant, owner, true)
+	first := liveCall(execution, "webhook_grant_call_0")
+	if answer, err := store.UseGrantedCall(t.Context(), first); err != nil || !answer.Allowed {
+		t.Fatalf("first: %+v, %v", answer, err)
+	}
+	other := first
+	other.ArgumentDigest = "sha256:" + strings.Repeat("d", 64)
+	otherTool := first
+	otherTool.ToolName = "close_issue"
+	for name, call := range map[string]WebhookGrantCall{"other arguments": other, "another tool": otherTool} {
+		answer, err := store.UseGrantedCall(t.Context(), call)
+		if err != nil || answer.Allowed || answer.Reason != WebhookGrantUseCallChanged {
+			t.Fatalf("%s: %+v, %v; want a no with %q", name, answer, err, WebhookGrantUseCallChanged)
+		}
+	}
+	if rows, uses := ledgerRows(t, store, execution), dayUses(t, store, grant); rows != 1 || uses != 1 {
+		t.Fatalf("rows = %d, uses = %d; want 1 and 1", rows, uses)
+	}
+	// The same call, asked again (a retry, a resume in a new process), still
+	// counts nothing more.
+	if answer, err := store.UseGrantedCall(t.Context(), first); err != nil || !answer.Allowed {
+		t.Fatalf("the same call again: %+v, %v", answer, err)
+	}
+	if uses := dayUses(t, store, grant); uses != 1 {
+		t.Fatalf("uses = %d after the same call asked again; want 1", uses)
+	}
+	// A later turn of the same id and arguments gets its own interrupt id from
+	// the worker, and counts again.
+	later := first
+	later.InterruptID = "webhook_grant_call_0_1"
+	if answer, err := store.UseGrantedCall(t.Context(), later); err != nil || !answer.Allowed {
+		t.Fatalf("a later turn: %+v, %v", answer, err)
+	}
+	if rows, uses := ledgerRows(t, store, execution), dayUses(t, store, grant); rows != 2 || uses != 2 {
+		t.Fatalf("rows = %d, uses = %d; want 2 and 2", rows, uses)
+	}
+}
+
+// A running run's spend counts before it settles.
+func TestPostgresTheSpendOfARunThatIsGoingRefusesAGrantedCall(t *testing.T) {
+	store, grant, owner := newWebhookGrantUsageFixture(t, func(g *NewWebhookGrant) { g.MaxSpendPerDay = 5 })
+	execution := startLiveUseChain(t, store, grant, owner, true)
+	if answer, err := store.UseGrantedCall(t.Context(), liveCall(execution, "hitl_live_1")); err != nil || !answer.Allowed {
+		t.Fatalf("with nothing spent: %+v, %v", answer, err)
+	}
+	// The chain row still says 0; the request log says 6.
+	if _, err := store.pool.Exec(t.Context(), `
+INSERT INTO gateway.llm_request_logs
+    (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
+SELECT now(), project_id, '00000000-0000-0000-0000-000000000007', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', 6
+  FROM elitea_runtime.run_chains WHERE root_execution_id = $1`, execution); err != nil {
+		t.Fatal(err)
+	}
+	answer, err := store.UseGrantedCall(t.Context(), liveCall(execution, "hitl_live_2"))
+	if err != nil || answer.Allowed || answer.Reason != WebhookGrantUseLimit || answer.Limit != GrantLimitSpendPerDay {
+		t.Fatalf("with the log over the limit: %+v, %v", answer, err)
+	}
+}
+
+// quietWorld is a world in which nothing has changed: a running webhook, an
+// agent that is not suspended, an owner who may run, no sensitive marks and a
+// policy that asks for nothing. `change` turns one thing.
+func quietWorld(t *testing.T, change func(*WebhookGrantWorldReads)) WebhookGrantWorld {
+	t.Helper()
+	reads := WebhookGrantWorldReads{
+		Rules: func(context.Context) (webhookgrant.Rules, error) { return webhookgrant.Rules{}, nil },
+		Marks: func(context.Context) (guardrails.Policy, error) {
+			return guardrails.NewPolicy(guardrails.PolicyInput{}), nil
+		},
+		Webhook: func(context.Context, objectids.ProjectID, uuid.UUID) (WebhookOfGrant, error) {
+			return WebhookOfGrant{State: "active"}, nil
+		},
+		Tier: func(context.Context, objectids.ProjectID, objectids.ApplicationID) (agentlifecycle.Tier, error) {
+			return agentlifecycle.TierLow, nil
+		},
+		OwnerMayRun: func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return true, nil },
+		Suspended: func(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (bool, error) {
+			return false, nil
+		},
+	}
+	if change != nil {
+		change(&reads)
+	}
+	world, err := NewWebhookGrantWorld(reads)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return world
+}
+
+// The world is read at each call. What an administrator, the owner's access or
+// a kill switch changes under a running run ends the grant for its next call,
+// and a world that cannot be read is a "no".
+func TestPostgresTheWorldAsItIsNowRefusesAGrantedCall(t *testing.T) {
+	type change struct {
+		name   string
+		reason string
+		err    bool
+		turn   func(*WebhookGrantWorldReads)
+	}
+	for _, test := range []change{
+		{"the tool marked sensitive", WebhookGrantUsePolicy, false, func(r *WebhookGrantWorldReads) {
+			r.Marks = func(context.Context) (guardrails.Policy, error) {
+				return guardrails.NewPolicy(guardrails.PolicyInput{SensitiveTools: map[string][]string{"github": {"create_issue"}}}), nil
+			}
+		}},
+		{"the category withheld", WebhookGrantUsePolicy, false, func(r *WebhookGrantWorldReads) {
+			r.Rules = func(context.Context) (webhookgrant.Rules, error) {
+				return webhookgrant.Rules{Withheld: func(toolcategory.Category) bool { return true }}, nil
+			}
+		}},
+		{"the agent at the critical tier", WebhookGrantUsePolicy, false, func(r *WebhookGrantWorldReads) {
+			r.Tier = func(context.Context, objectids.ProjectID, objectids.ApplicationID) (agentlifecycle.Tier, error) {
+				return agentlifecycle.TierCritical, nil
+			}
+		}},
+		{"the owner without access", WebhookGrantUseOwnerAccess, false, func(r *WebhookGrantWorldReads) {
+			r.OwnerMayRun = func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return false, nil }
+		}},
+		{"the agent suspended", WebhookGrantUseSuspended, false, func(r *WebhookGrantWorldReads) {
+			r.Suspended = func(context.Context, objectids.ProjectID, objectids.ApplicationID, string) (bool, error) {
+				return true, nil
+			}
+		}},
+		{"the webhook revoked", WebhookGrantUseWebhookStopped, false, func(r *WebhookGrantWorldReads) {
+			r.Webhook = func(context.Context, objectids.ProjectID, uuid.UUID) (WebhookOfGrant, error) {
+				return WebhookOfGrant{State: "revoked"}, nil
+			}
+		}},
+		{"a read that fails", "", true, func(r *WebhookGrantWorldReads) {
+			r.Marks = func(context.Context) (guardrails.Policy, error) { return guardrails.Policy{}, errors.New("down") }
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store, grant, owner := newWebhookGrantUsageFixture(t, nil)
+			execution := startLiveUseChain(t, store, grant, owner, true)
+			asking := NewWebhookGrantStore(store.pool, fixedGrantSettings{settings: allowedGrantSettings()}).
+				WithWorld(quietWorld(t, test.turn))
+			answer, err := asking.UseGrantedCall(t.Context(), liveCall(execution, "hitl_world"))
+			switch {
+			case test.err && (err == nil || answer.Allowed):
+				t.Fatalf("answer = %+v, err = %v; want an error and no yes", answer, err)
+			case !test.err && (err != nil || answer.Allowed || answer.Reason != test.reason):
+				t.Fatalf("answer = %+v, err = %v; want a no with %q", answer, err, test.reason)
+			}
+			if rows, uses := ledgerRows(t, store, execution), dayUses(t, store, grant); rows != 0 || uses != 0 {
+				t.Fatalf("a refused call left %d rows and %d uses", rows, uses)
+			}
+		})
+	}
+	t.Run("no judge at all", func(t *testing.T) {
+		store, grant, owner := newWebhookGrantUsageFixture(t, nil)
+		execution := startLiveUseChain(t, store, grant, owner, true)
+		bare := NewWebhookGrantStore(store.pool, fixedGrantSettings{settings: allowedGrantSettings()})
+		if answer, err := bare.UseGrantedCall(t.Context(), liveCall(execution, "hitl_bare")); err == nil || answer.Allowed {
+			t.Fatalf("answer = %+v, err = %v; want an error", answer, err)
+		}
+	})
 }

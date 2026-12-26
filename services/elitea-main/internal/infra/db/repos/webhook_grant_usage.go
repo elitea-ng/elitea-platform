@@ -12,13 +12,14 @@ package repos
 // when the ledger row of the approval is written (RecordUse), in the same
 // transaction as the row: one use, one row, one count.
 //
-// WHAT THIS DOES NOT PROMISE. The worker approves a granted call in its own
-// process and tells Main afterwards, so Main counts a use after it happened.
-// Calls that the worker approves at the same moment can pass the limit by the
-// number of calls in flight; the next delivery is refused the grant, and the
-// runs that carry the grant are stopped (RecordUse). A call that has not been
-// made yet cannot be refused by Main; that needs the worker to read the grant
-// row at each call.
+// WHAT THIS PROMISES. The worker asks Main before each call of a granted tool
+// (UseGrantedCall), and Main counts the use in the same transaction as the
+// answer, so a call that the limit refuses is not made. Two things stay
+// approximate: a use counts when the call is ALLOWED, before it runs, so a
+// call that is allowed and then not made (another call of the same batch asks a
+// person, the target is refused, a breaker is open) has used a place; and the
+// spend of a run that is going comes from the request log, which lags a
+// request by the time the gateway needs to write it.
 
 import (
 	"context"
@@ -31,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
 )
 
 // The limits that stop a grant for a period.
@@ -94,9 +96,7 @@ SELECT COALESCE((SELECT uses FROM %s.inbound_webhook_grant_usage
 		}
 		if grant.MaxSpendPerDay > 0 {
 			var spent float64
-			if err := tx.QueryRow(ctx, `
-SELECT COALESCE(sum(spend_usd), 0)::float8 FROM elitea_runtime.run_chains
- WHERE grant_json ? 'webhook_grant_id' AND grant_json ->> 'webhook_grant_id' = $1 AND created_at >= $2`, grant.ID.String(), dayStart).Scan(&spent); err != nil {
+			if err := tx.QueryRow(ctx, webhookGrantSpendSQL, grant.ID.String(), dayStart).Scan(&spent); err != nil {
 				return err
 			}
 			if spent >= grant.MaxSpendPerDay {
@@ -272,3 +272,27 @@ func StopWebhookGrantRuns(ctx context.Context, pool interface {
 	}
 	return tag.RowsAffected(), nil
 }
+
+// webhookGrantSpendSQL is the spend of the day of the runs of one grant:
+// $1 the grant id, $2 the start of the day. A chain stores its spend when it
+// settles or continues, so a run that is going has spent more than its row
+// says. The spend counted for each chain is the greater of the stored figure
+// and the request log of its executions now, priced the way the chain prices
+// them (requestLogCostSQL), so the day's limit sees a running run at once. The
+// log lags a request by the time the gateway needs to write it.
+const webhookGrantSpendSQL = `
+SELECT COALESCE(sum(GREATEST(r.spend_usd, COALESCE(live.usd, 0))), 0)::float8
+  FROM elitea_runtime.run_chains AS r
+  LEFT JOIN LATERAL (
+        SELECT sum(` + requestLogCostSQL + `) AS usd
+          FROM elitea_runtime.run_chain_links AS k
+          JOIN gateway.llm_request_logs AS l
+            ON l.project_id = r.project_id
+           AND l.execution_id = ANY (ARRAY[k.execution_id,
+                                           '` + runbrief.AttributionBriefPrefix + `' || k.execution_id,
+                                           '` + runbrief.AttributionCheckPrefix + `' || k.execution_id])
+          LEFT JOIN gateway.gateway_models AS m
+            ON m.provider = l.provider AND m.model_name = l.model
+         WHERE k.root_execution_id = r.root_execution_id AND r.end_state IS NULL
+       ) AS live ON true
+ WHERE r.grant_json ? 'webhook_grant_id' AND r.grant_json ->> 'webhook_grant_id' = $1 AND r.created_at >= $2`
