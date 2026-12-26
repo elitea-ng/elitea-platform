@@ -61,7 +61,7 @@ func (h *Handler) agentFileRoute(w http.ResponseWriter, r *http.Request, apply b
 	if user, known := auth.UserFromContext(ctx); !known {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "unauthorized"})
 		return
-	} else if false && user.TokenProjectID != nil && *user.TokenProjectID != project {
+	} else if user.TokenProjectID != nil && *user.TokenProjectID != project {
 		refuseAgentFile2(w, http.StatusForbidden, agentProblem{
 			Code: problemTokenProjectMismatch, Path: "project",
 			Message: "This token belongs to another project.",

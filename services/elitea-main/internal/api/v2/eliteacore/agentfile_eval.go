@@ -95,10 +95,7 @@ type versionTarget struct {
 }
 
 func (e *agentEval) problem(p agentProblem) {
-	switch p.Code {
-	case problemPublishedVersion, problemDrift, problemExpectedRevisionMissing, problemLiveBinding, problemTaggedVersion,
-		problemTagsDiffer, problemReferenceAmbiguous, problemReferenceMissing, problemSecretInFile, problemAdoptNeeded,
-		problemAdoptAmbiguous, problemKeyConflict, problemDependencyCycle, problemAgentTypeChanged:
+	if p.Code == problemAgentTypeChanged || p.Code == problemPipelineReferences {
 		return
 	}
 	e.plan.Problems = append(e.plan.Problems, p)

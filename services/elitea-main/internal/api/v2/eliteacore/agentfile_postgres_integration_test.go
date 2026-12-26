@@ -911,3 +911,36 @@ func TestAgentFileApplyRefusesAGrantedWebhookOnTheRealTable(t *testing.T) {
 		t.Fatalf("%d %v", status, body)
 	}
 }
+
+func TestAgentFilePipelineKindAndImportRules(t *testing.T) {
+	env := newAFEnv(t)
+	pipeline := func(extra string) string {
+		return "---\nschema: elitea.agent/v1\nkey: flow\nname: Flow\nagent_type: pipeline\nentry_point: a\nnodes:\n  - id: a\n    type: llm\n" + extra + "---\n"
+	}
+	applied := env.mustApply(pipeline(""), nil)
+	versionID := afStr(applied, "version_id")
+
+	// A file that says agent for a key that is a pipeline is refused.
+	status, body := env.apply(afFile("flow", "Flow", "x", ""), map[string]any{"force": true})
+	if status != 422 || body["code"] != "agent_type_changed" {
+		t.Fatalf("kind change: %d %v", status, body)
+	}
+
+	// The same rules as import: a setting the editor would refuse.
+	status, body = env.apply(strings.Replace(afFile("rules", "Rules", "x", ""), "temperature: 0.5", "temperature: -3", 1), nil)
+	if status != 422 || body["code"] != "import_invalid" || firstProblem(body)["path"] == "" {
+		t.Fatalf("import rules: %d %v", status, body)
+	}
+
+	// A stored pipeline that holds references a file cannot carry is not
+	// overwritten by a file that drops them.
+	env.exec(`UPDATE `+afSchema+`.application_versions SET instructions = $2 WHERE id = $1`, versionID,
+		"entry_point: a\nnodes:\n- id: a\n  type: llm\n  configuration_uuid: abc\n")
+	status, body = env.apply(pipeline("  - id: b\n    type: llm\n"), map[string]any{"force": true})
+	if status != 422 || body["code"] != "pipeline_references" {
+		t.Fatalf("pipeline references: %d %v", status, body)
+	}
+	if !strings.Contains(env.text(`SELECT instructions FROM `+afSchema+`.application_versions WHERE id = $1`, versionID), "configuration_uuid") {
+		t.Fatal("a refused apply changed the pipeline")
+	}
+}
