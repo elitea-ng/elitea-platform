@@ -106,13 +106,13 @@ func BoundsFromEnv(lookup func(string) (string, bool)) (Bounds, error) {
 		if err != nil {
 			return b, err
 		}
-		b.KeepDays = int(n)
+		b.KeepDays = n
 	}
 	return b, nil
 }
 
-func wholeNumber(name, value string, lo, hi int64) (int64, error) {
-	n, err := strconv.ParseInt(value, 10, 64)
+func wholeNumber(name, value string, lo, hi int) (int, error) {
+	n, err := strconv.Atoi(value)
 	if err != nil || n < lo || n > hi {
 		return 0, fmt.Errorf("%w: %s must be a whole number from %d to %d", ErrUsage, name, lo, hi)
 	}
