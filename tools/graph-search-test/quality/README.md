@@ -87,6 +87,12 @@ The tuning settings for the repeats are `tune-s1..s3.json`, the frozen ones
   `GQ_FINAL_AGAIN=1`. The binary also refuses the final split without frozen
   settings and records the file's SHA-256 and the commit in `run.json`.
 
+## Known defect found on the tuning split, and what it invalidates
+
+About one extraction answer in five came back from the model inside a copy of the schema (`{"type": "object", "properties": {"entities": [...], ...}}`). The extractor reads the top level, so those chunks had no entities and graph search (C, D, and the graph half of E) could not reach them. The first tuning runs (`tune-1` to `tune-5`) and the answer-level run `tune-2-ans` were made on that graph: **they are not valid for C and D and are kept in `tuning-log.md`, marked invalid, for the record.** A and B do not use extraction and stand. The statement "graph search loses on simple questions" that was drawn from them was wrong: it was this defect. Recall at the level of the chunk is what exposed it: C lost the supporting chunk of 9 of 42 simple questions while document recall was 100%.
+
+The repair is a change made after seeing results, on the tuning split and before the freeze. The rule, exactly: an extraction answer is read from inside `properties` if and only if the text from its first `{` to its last `}` is a JSON object with no top-level `entities` key and with a `properties` object whose `entities` is an array; every other answer is passed on as the model wrote it (unit test `a_normal_answer_is_never_read_differently`). The report counts the answers read this way (`schema_echoes`).
+
 ## Design changes after the first review (before any final run)
 
 * **Recall at the level of the chunk.** A document in the prompt is not yet the

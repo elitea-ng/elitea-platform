@@ -426,4 +426,27 @@ mod tests {
         assert!(unwrap_schema_echo(r#"{"properties": {"other": 1}}"#).is_none());
         assert!(unwrap_schema_echo("no json").is_none());
     }
+
+    #[test]
+    fn a_normal_answer_is_never_read_differently() {
+        // Every shape of an answer that is not a copy of the schema is left alone.
+        let normal = [
+            r#"{"entities": [{"name": "A", "type": "x", "description": "d"}], "relations": [], "claims": []}"#,
+            r#"{"entities": [], "relations": [], "claims": []}"#,
+            "```json\n{\"entities\": [{\"name\": \"properties\"}], \"relations\": [], \"claims\": []}\n```",
+            // a top-level `entities` wins even when a `properties` key is also there
+            r#"{"entities": [{"name": "A"}], "properties": {"entities": [{"name": "B"}]}}"#,
+            // an entity that is itself called "properties"
+            r#"{"entities": [{"name": "properties", "description": "{\"entities\": []}"}], "relations": []}"#,
+            // the schema copied as it is, with no content: nothing to read from inside
+            r#"{"type": "object", "properties": {"entities": {"type": "array"}, "relations": {"type": "array"}}}"#,
+            r#"{"properties": {"other": [1]}}"#,
+            "[]",
+            "not json",
+            "",
+        ];
+        for text in normal {
+            assert!(unwrap_schema_echo(text).is_none(), "{text}");
+        }
+    }
 }
