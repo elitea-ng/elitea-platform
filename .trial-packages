@@ -1,0 +1,4 @@
+./internal/api/v2/pipelinetriggers
+./internal/runtimecomposition
+./internal/infra/storage
+./internal/infra/db/repos
