@@ -267,6 +267,13 @@ func validationSummary(err *jsonschema.ValidationError) string {
 	return "the draft does not match AgentDefinition: " + strings.Join(names, ", ")
 }
 
+// validationFields is validationSummary without the schema's name, for the
+// schemas that are not AgentDefinition.
+func validationFields(err *jsonschema.ValidationError) string {
+	summary := validationSummary(err)
+	return strings.TrimPrefix(summary, "the draft does not match AgentDefinition: ")
+}
+
 // GetAgentSchema serves GET /agent_schema/prompt_lib/{projectID}. It reads no
 // tenant state: every authorized project gets the same bytes.
 func (h *Handler) GetAgentSchema(w http.ResponseWriter, r *http.Request) {

@@ -134,6 +134,7 @@ import type {
   DesktopOperationError,
   DocumentLoadersResponse,
   DraftRefusedResponse,
+  EditPipelineDraftRequest,
   EntityFolder,
   EntityFolderCreateRequest,
   EntityFolderList,
@@ -173,6 +174,7 @@ import type {
   GenerateApplicationDraftRequest,
   GenerateApplicationDraftStreamRequest,
   GenerateEvalDimensionsRequest,
+  GeneratePipelineDraftRequest,
   GetApplicationIconsParams,
   GetEvalDatasetParams,
   GetEvalScorecardParams,
@@ -244,6 +246,8 @@ import type {
   OutputContractRefusal,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
+  PipelineDraft,
+  PipelineDraftRefusedResponse,
   PipelineInboundTrigger,
   PipelineInboundTriggerModeRequest,
   PipelineInboundTriggerRunAccepted,
@@ -251,6 +255,7 @@ import type {
   PipelineSchedule,
   PipelineScheduleRefusal,
   PipelineScheduleUpdate,
+  PipelineSchemaResponse,
   PipelineThreadTargetRefusal,
   PredictLLMRequest,
   PredictLLMResponse,
@@ -30015,6 +30020,1658 @@ export function useGetAgentSchema<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetAgentSchemaQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type generatePipelineDraftResponse200 = {
+  data: PipelineDraft;
+  status: 200;
+};
+
+export type generatePipelineDraftResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type generatePipelineDraftResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type generatePipelineDraftResponse402 = {
+  data: PipelineDraftRefusedResponse;
+  status: 402;
+};
+
+export type generatePipelineDraftResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type generatePipelineDraftResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type generatePipelineDraftResponse422 = {
+  data: PipelineDraftRefusedResponse;
+  status: 422;
+};
+
+export type generatePipelineDraftResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type generatePipelineDraftResponse501 = {
+  data: PipelineDraftRefusedResponse;
+  status: 501;
+};
+
+export type generatePipelineDraftResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type generatePipelineDraftResponse503 = {
+  data: PredictLLMUnavailableResponse;
+  status: 503;
+};
+
+export type generatePipelineDraftResponseSuccess =
+  generatePipelineDraftResponse200 & {
+    headers: Headers;
+  };
+export type generatePipelineDraftResponseError = (
+  | generatePipelineDraftResponse400
+  | generatePipelineDraftResponse401
+  | generatePipelineDraftResponse402
+  | generatePipelineDraftResponse403
+  | generatePipelineDraftResponse413
+  | generatePipelineDraftResponse422
+  | generatePipelineDraftResponse426
+  | generatePipelineDraftResponse501
+  | generatePipelineDraftResponse502
+  | generatePipelineDraftResponse503
+) & {
+  headers: Headers;
+};
+
+export type generatePipelineDraftResponse =
+  generatePipelineDraftResponseSuccess | generatePipelineDraftResponseError;
+
+export const getGeneratePipelineDraftUrl = (projectId: string) => {
+  return `/elitea_core/generate_pipeline_draft/prompt_lib/${projectId}`;
+};
+
+/**
+ * Build with AI (ADR-0037 amendment 1). The model gets the pipeline reference and the
+ * description and returns the pipeline as a structured list of nodes (PipelineDefinition);
+ * the server writes the YAML, checks it with the validator the MCP builder uses and the
+ * Worker's admission rules, and repairs it once when it is not valid. A click makes at
+ * most two gateway completions, billed to the project of the caller like the agent drafts.
+ * Nothing is saved, no tool is called, and the route creates no toolkit, secret, rule or
+ * agent. The first slice does not let the model add `http` or `db` nodes. Gated on
+ * `models.applications.applications.create`, the permission of the create route.
+ * @summary Draft a pipeline from a plain-text description
+ */
+export const generatePipelineDraft = async (
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<generatePipelineDraftResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<generatePipelineDraftResponse>(
+    getGeneratePipelineDraftUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(generatePipelineDraftRequest),
+    },
+  );
+};
+
+export const getGeneratePipelineDraftQueryKey = (
+  projectId: string,
+  generatePipelineDraftRequest?: GeneratePipelineDraftRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/generate_pipeline_draft/prompt_lib/${projectId}`,
+    generatePipelineDraftRequest,
+  ] as const;
+};
+
+export const getGeneratePipelineDraftQueryOptions = <
+  TData = Awaited<ReturnType<typeof generatePipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGeneratePipelineDraftQueryKey(projectId, generatePipelineDraftRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof generatePipelineDraft>>
+  > = ({ signal }) =>
+    generatePipelineDraft(projectId, generatePipelineDraftRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof generatePipelineDraft>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GeneratePipelineDraftQueryResult = NonNullable<
+  Awaited<ReturnType<typeof generatePipelineDraft>>
+>;
+export type GeneratePipelineDraftQueryError =
+  | N400Response
+  | N401Response
+  | PipelineDraftRefusedResponse
+  | N403Response
+  | ErrorResponse
+  | ClientUpgradeRequiredResponse
+  | PredictLLMUnavailableResponse;
+
+export function useGeneratePipelineDraft<
+  TData = Awaited<ReturnType<typeof generatePipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraft>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generatePipelineDraft>>,
+          TError,
+          Awaited<ReturnType<typeof generatePipelineDraft>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGeneratePipelineDraft<
+  TData = Awaited<ReturnType<typeof generatePipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraft>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generatePipelineDraft>>,
+          TError,
+          Awaited<ReturnType<typeof generatePipelineDraft>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGeneratePipelineDraft<
+  TData = Awaited<ReturnType<typeof generatePipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Draft a pipeline from a plain-text description
+ */
+
+export function useGeneratePipelineDraft<
+  TData = Awaited<ReturnType<typeof generatePipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGeneratePipelineDraftQueryOptions(
+    projectId,
+    generatePipelineDraftRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type generatePipelineDraftStreamResponse200 = {
+  data: string;
+  status: 200;
+};
+
+export type generatePipelineDraftStreamResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type generatePipelineDraftStreamResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type generatePipelineDraftStreamResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type generatePipelineDraftStreamResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type generatePipelineDraftStreamResponse422 = {
+  data: PipelineDraftRefusedResponse;
+  status: 422;
+};
+
+export type generatePipelineDraftStreamResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type generatePipelineDraftStreamResponse501 = {
+  data: PipelineDraftRefusedResponse;
+  status: 501;
+};
+
+export type generatePipelineDraftStreamResponse503 = {
+  data: PredictLLMUnavailableResponse;
+  status: 503;
+};
+
+export type generatePipelineDraftStreamResponseSuccess =
+  generatePipelineDraftStreamResponse200 & {
+    headers: Headers;
+  };
+export type generatePipelineDraftStreamResponseError = (
+  | generatePipelineDraftStreamResponse400
+  | generatePipelineDraftStreamResponse401
+  | generatePipelineDraftStreamResponse403
+  | generatePipelineDraftStreamResponse413
+  | generatePipelineDraftStreamResponse422
+  | generatePipelineDraftStreamResponse426
+  | generatePipelineDraftStreamResponse501
+  | generatePipelineDraftStreamResponse503
+) & {
+  headers: Headers;
+};
+
+export type generatePipelineDraftStreamResponse =
+  | generatePipelineDraftStreamResponseSuccess
+  | generatePipelineDraftStreamResponseError;
+
+export const getGeneratePipelineDraftStreamUrl = (projectId: string) => {
+  return `/elitea_core/generate_pipeline_draft_stream/prompt_lib/${projectId}`;
+};
+
+/**
+ * Build with AI (ADR-0037 amendment 1). The model gets the pipeline reference and the
+ * description and returns the pipeline as a structured list of nodes (PipelineDefinition);
+ * the server writes the YAML, checks it with the validator the MCP builder uses and the
+ * Worker's admission rules, and repairs it once when it is not valid. A click makes at
+ * most two gateway completions, billed to the project of the caller like the agent drafts.
+ * Nothing is saved, no tool is called, and the route creates no toolkit, secret, rule or
+ * agent. The first slice does not let the model add `http` or `db` nodes. Gated on
+ * `models.applications.applications.create`, the permission of the create route.
+ *
+ * The streaming twin: the same request, the same two-completion bound, the frames of
+ * generateApplicationDraftStream. FRAMES: `draft.token` (DraftStreamToken, for display
+ * only), `draft.complete` (PipelineDraft), `draft.error` (PipelineDraftStreamError, then
+ * the stream ends). A body that cannot be used is answered as plain JSON before the stream opens.
+ * @summary Draft a pipeline, streamed as Server-Sent Events
+ */
+export const generatePipelineDraftStream = async (
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<generatePipelineDraftStreamResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<generatePipelineDraftStreamResponse>(
+    getGeneratePipelineDraftStreamUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(generatePipelineDraftRequest),
+    },
+  );
+};
+
+export const getGeneratePipelineDraftStreamQueryKey = (
+  projectId: string,
+  generatePipelineDraftRequest?: GeneratePipelineDraftRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/generate_pipeline_draft_stream/prompt_lib/${projectId}`,
+    generatePipelineDraftRequest,
+  ] as const;
+};
+
+export const getGeneratePipelineDraftStreamQueryOptions = <
+  TData = Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGeneratePipelineDraftStreamQueryKey(
+      projectId,
+      generatePipelineDraftRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof generatePipelineDraftStream>>
+  > = ({ signal }) =>
+    generatePipelineDraftStream(projectId, generatePipelineDraftRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GeneratePipelineDraftStreamQueryResult = NonNullable<
+  Awaited<ReturnType<typeof generatePipelineDraftStream>>
+>;
+export type GeneratePipelineDraftStreamQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | PipelineDraftRefusedResponse
+  | ClientUpgradeRequiredResponse
+  | PredictLLMUnavailableResponse;
+
+export function useGeneratePipelineDraftStream<
+  TData = Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+          TError,
+          Awaited<ReturnType<typeof generatePipelineDraftStream>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGeneratePipelineDraftStream<
+  TData = Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+          TError,
+          Awaited<ReturnType<typeof generatePipelineDraftStream>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGeneratePipelineDraftStream<
+  TData = Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Draft a pipeline, streamed as Server-Sent Events
+ */
+
+export function useGeneratePipelineDraftStream<
+  TData = Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  generatePipelineDraftRequest: GeneratePipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof generatePipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGeneratePipelineDraftStreamQueryOptions(
+    projectId,
+    generatePipelineDraftRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type editPipelineDraftResponse200 = {
+  data: PipelineDraft;
+  status: 200;
+};
+
+export type editPipelineDraftResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type editPipelineDraftResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type editPipelineDraftResponse402 = {
+  data: PipelineDraftRefusedResponse;
+  status: 402;
+};
+
+export type editPipelineDraftResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type editPipelineDraftResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type editPipelineDraftResponse409 = {
+  data: PipelineDraftRefusedResponse;
+  status: 409;
+};
+
+export type editPipelineDraftResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type editPipelineDraftResponse422 = {
+  data: PipelineDraftRefusedResponse;
+  status: 422;
+};
+
+export type editPipelineDraftResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type editPipelineDraftResponse501 = {
+  data: PipelineDraftRefusedResponse;
+  status: 501;
+};
+
+export type editPipelineDraftResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type editPipelineDraftResponse503 = {
+  data: PredictLLMUnavailableResponse;
+  status: 503;
+};
+
+export type editPipelineDraftResponseSuccess = editPipelineDraftResponse200 & {
+  headers: Headers;
+};
+export type editPipelineDraftResponseError = (
+  | editPipelineDraftResponse400
+  | editPipelineDraftResponse401
+  | editPipelineDraftResponse402
+  | editPipelineDraftResponse403
+  | editPipelineDraftResponse404
+  | editPipelineDraftResponse409
+  | editPipelineDraftResponse413
+  | editPipelineDraftResponse422
+  | editPipelineDraftResponse426
+  | editPipelineDraftResponse501
+  | editPipelineDraftResponse502
+  | editPipelineDraftResponse503
+) & {
+  headers: Headers;
+};
+
+export type editPipelineDraftResponse =
+  editPipelineDraftResponseSuccess | editPipelineDraftResponseError;
+
+export const getEditPipelineDraftUrl = (projectId: string) => {
+  return `/elitea_core/edit_pipeline_draft/prompt_lib/${projectId}`;
+};
+
+/**
+ * Edit with AI (ADR-0037 amendment 1). The server reads the saved editable version,
+ * sends the model the pipeline (or, above the size budget, a skeleton and the selected nodes)
+ * and applies the operations it returns: add, update or remove a node, set an edge or the
+ * entry point, at most 16 nodes per draft. Nodes that no operation touches stay exactly as
+ * they were. `base_revision` is checked first. The answer also holds the reach list and the
+ * structural diff to review. Nothing is saved. Gated on `models.applications.version.update`,
+ * the permission of the version update route.
+ * @summary Draft a change to a saved pipeline
+ */
+export const editPipelineDraft = async (
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<editPipelineDraftResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<editPipelineDraftResponse>(
+    getEditPipelineDraftUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(editPipelineDraftRequest),
+    },
+  );
+};
+
+export const getEditPipelineDraftQueryKey = (
+  projectId: string,
+  editPipelineDraftRequest?: EditPipelineDraftRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/edit_pipeline_draft/prompt_lib/${projectId}`,
+    editPipelineDraftRequest,
+  ] as const;
+};
+
+export const getEditPipelineDraftQueryOptions = <
+  TData = Awaited<ReturnType<typeof editPipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getEditPipelineDraftQueryKey(projectId, editPipelineDraftRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof editPipelineDraft>>
+  > = ({ signal }) =>
+    editPipelineDraft(projectId, editPipelineDraftRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof editPipelineDraft>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type EditPipelineDraftQueryResult = NonNullable<
+  Awaited<ReturnType<typeof editPipelineDraft>>
+>;
+export type EditPipelineDraftQueryError =
+  | N400Response
+  | N401Response
+  | PipelineDraftRefusedResponse
+  | N403Response
+  | ErrorResponse
+  | ClientUpgradeRequiredResponse
+  | PredictLLMUnavailableResponse;
+
+export function useEditPipelineDraft<
+  TData = Awaited<ReturnType<typeof editPipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraft>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof editPipelineDraft>>,
+          TError,
+          Awaited<ReturnType<typeof editPipelineDraft>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEditPipelineDraft<
+  TData = Awaited<ReturnType<typeof editPipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraft>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof editPipelineDraft>>,
+          TError,
+          Awaited<ReturnType<typeof editPipelineDraft>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEditPipelineDraft<
+  TData = Awaited<ReturnType<typeof editPipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Draft a change to a saved pipeline
+ */
+
+export function useEditPipelineDraft<
+  TData = Awaited<ReturnType<typeof editPipelineDraft>>,
+  TError =
+    | N400Response
+    | N401Response
+    | PipelineDraftRefusedResponse
+    | N403Response
+    | ErrorResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraft>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getEditPipelineDraftQueryOptions(
+    projectId,
+    editPipelineDraftRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type editPipelineDraftStreamResponse200 = {
+  data: string;
+  status: 200;
+};
+
+export type editPipelineDraftStreamResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type editPipelineDraftStreamResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type editPipelineDraftStreamResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type editPipelineDraftStreamResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type editPipelineDraftStreamResponse409 = {
+  data: PipelineDraftRefusedResponse;
+  status: 409;
+};
+
+export type editPipelineDraftStreamResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
+export type editPipelineDraftStreamResponse422 = {
+  data: PipelineDraftRefusedResponse;
+  status: 422;
+};
+
+export type editPipelineDraftStreamResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type editPipelineDraftStreamResponse501 = {
+  data: PipelineDraftRefusedResponse;
+  status: 501;
+};
+
+export type editPipelineDraftStreamResponse503 = {
+  data: PredictLLMUnavailableResponse;
+  status: 503;
+};
+
+export type editPipelineDraftStreamResponseSuccess =
+  editPipelineDraftStreamResponse200 & {
+    headers: Headers;
+  };
+export type editPipelineDraftStreamResponseError = (
+  | editPipelineDraftStreamResponse400
+  | editPipelineDraftStreamResponse401
+  | editPipelineDraftStreamResponse403
+  | editPipelineDraftStreamResponse404
+  | editPipelineDraftStreamResponse409
+  | editPipelineDraftStreamResponse413
+  | editPipelineDraftStreamResponse422
+  | editPipelineDraftStreamResponse426
+  | editPipelineDraftStreamResponse501
+  | editPipelineDraftStreamResponse503
+) & {
+  headers: Headers;
+};
+
+export type editPipelineDraftStreamResponse =
+  editPipelineDraftStreamResponseSuccess | editPipelineDraftStreamResponseError;
+
+export const getEditPipelineDraftStreamUrl = (projectId: string) => {
+  return `/elitea_core/edit_pipeline_draft_stream/prompt_lib/${projectId}`;
+};
+
+/**
+ * Edit with AI (ADR-0037 amendment 1). The server reads the saved editable version,
+ * sends the model the pipeline (or, above the size budget, a skeleton and the selected nodes)
+ * and applies the operations it returns: add, update or remove a node, set an edge or the
+ * entry point, at most 16 nodes per draft. Nodes that no operation touches stay exactly as
+ * they were. `base_revision` is checked first. The answer also holds the reach list and the
+ * structural diff to review. Nothing is saved. Gated on `models.applications.version.update`,
+ * the permission of the version update route.
+ *
+ * The streaming twin: the same request, the same two-completion bound, the frames of
+ * generateApplicationDraftStream. FRAMES: `draft.token` (DraftStreamToken, for display
+ * only), `draft.complete` (PipelineDraft), `draft.error` (PipelineDraftStreamError, then
+ * the stream ends). A body that cannot be used is answered as plain JSON before the stream opens.
+ * @summary Draft a change to a saved pipeline, streamed as Server-Sent Events
+ */
+export const editPipelineDraftStream = async (
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<editPipelineDraftStreamResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<editPipelineDraftStreamResponse>(
+    getEditPipelineDraftStreamUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(editPipelineDraftRequest),
+    },
+  );
+};
+
+export const getEditPipelineDraftStreamQueryKey = (
+  projectId: string,
+  editPipelineDraftRequest?: EditPipelineDraftRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/edit_pipeline_draft_stream/prompt_lib/${projectId}`,
+    editPipelineDraftRequest,
+  ] as const;
+};
+
+export const getEditPipelineDraftStreamQueryOptions = <
+  TData = Awaited<ReturnType<typeof editPipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getEditPipelineDraftStreamQueryKey(projectId, editPipelineDraftRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof editPipelineDraftStream>>
+  > = ({ signal }) =>
+    editPipelineDraftStream(projectId, editPipelineDraftRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof editPipelineDraftStream>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type EditPipelineDraftStreamQueryResult = NonNullable<
+  Awaited<ReturnType<typeof editPipelineDraftStream>>
+>;
+export type EditPipelineDraftStreamQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | ErrorResponse
+  | PipelineDraftRefusedResponse
+  | ClientUpgradeRequiredResponse
+  | PredictLLMUnavailableResponse;
+
+export function useEditPipelineDraftStream<
+  TData = Awaited<ReturnType<typeof editPipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraftStream>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof editPipelineDraftStream>>,
+          TError,
+          Awaited<ReturnType<typeof editPipelineDraftStream>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEditPipelineDraftStream<
+  TData = Awaited<ReturnType<typeof editPipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraftStream>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof editPipelineDraftStream>>,
+          TError,
+          Awaited<ReturnType<typeof editPipelineDraftStream>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useEditPipelineDraftStream<
+  TData = Awaited<ReturnType<typeof editPipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Draft a change to a saved pipeline, streamed as Server-Sent Events
+ */
+
+export function useEditPipelineDraftStream<
+  TData = Awaited<ReturnType<typeof editPipelineDraftStream>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ErrorResponse
+    | PipelineDraftRefusedResponse
+    | ClientUpgradeRequiredResponse
+    | PredictLLMUnavailableResponse,
+>(
+  projectId: string,
+  editPipelineDraftRequest: EditPipelineDraftRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof editPipelineDraftStream>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getEditPipelineDraftStreamQueryOptions(
+    projectId,
+    editPipelineDraftRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getPipelineSchemaResponse200 = {
+  data: PipelineSchemaResponse;
+  status: 200;
+};
+
+export type getPipelineSchemaResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type getPipelineSchemaResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getPipelineSchemaResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getPipelineSchemaResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type getPipelineSchemaResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type getPipelineSchemaResponseSuccess = getPipelineSchemaResponse200 & {
+  headers: Headers;
+};
+export type getPipelineSchemaResponseError = (
+  | getPipelineSchemaResponse400
+  | getPipelineSchemaResponse401
+  | getPipelineSchemaResponse403
+  | getPipelineSchemaResponse426
+  | getPipelineSchemaResponse500
+) & {
+  headers: Headers;
+};
+
+export type getPipelineSchemaResponse =
+  getPipelineSchemaResponseSuccess | getPipelineSchemaResponseError;
+
+export const getGetPipelineSchemaUrl = (projectId: string) => {
+  return `/elitea_core/pipeline_schema/prompt_lib/${projectId}`;
+};
+
+/**
+ * ADR-0037 amendment 1. The PipelineDefinition component of this contract, as JSON Schema,
+ * and a `schema_version` that changes exactly when it changes (also the strong `ETag`). The
+ * route reads no tenant state: every authorized project gets the same body. Gated on
+ * `models.applications.applications.create`, the permission of the builders that use it.
+ * @summary The published pipeline schema
+ */
+export const getPipelineSchema = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getPipelineSchemaResponse> => {
+  return eliteaFetch<getPipelineSchemaResponse>(
+    getGetPipelineSchemaUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetPipelineSchemaQueryKey = (projectId: string) => {
+  return [`/elitea_core/pipeline_schema/prompt_lib/${projectId}`] as const;
+};
+
+export const getGetPipelineSchemaQueryOptions = <
+  TData = Awaited<ReturnType<typeof getPipelineSchema>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPipelineSchema>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetPipelineSchemaQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getPipelineSchema>>
+  > = ({ signal }) =>
+    getPipelineSchema(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getPipelineSchema>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetPipelineSchemaQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getPipelineSchema>>
+>;
+export type GetPipelineSchemaQueryError =
+  | N400Response
+  | N401Response
+  | N403Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useGetPipelineSchema<
+  TData = Awaited<ReturnType<typeof getPipelineSchema>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPipelineSchema>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPipelineSchema>>,
+          TError,
+          Awaited<ReturnType<typeof getPipelineSchema>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetPipelineSchema<
+  TData = Awaited<ReturnType<typeof getPipelineSchema>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPipelineSchema>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getPipelineSchema>>,
+          TError,
+          Awaited<ReturnType<typeof getPipelineSchema>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetPipelineSchema<
+  TData = Awaited<ReturnType<typeof getPipelineSchema>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPipelineSchema>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The published pipeline schema
+ */
+
+export function useGetPipelineSchema<
+  TData = Awaited<ReturnType<typeof getPipelineSchema>>,
+  TError =
+    | N400Response
+    | N401Response
+    | N403Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getPipelineSchema>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetPipelineSchemaQueryOptions(projectId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

@@ -18645,6 +18645,441 @@ components:
         message: { type: string }
       example: { code: agent_draft_invalid, status: 422, message: "the draft does not match AgentDefinition: name (missing)" }
 
+    PipelineDefinition:
+      type: object
+      description: >
+        ADR-0037 amendment 1: the pipeline a Build with AI draft is made from, as
+        the model writes it: the state, the entry point and the nodes. The
+        server turns it into the YAML of a version (`instructions`); the model
+        never writes the YAML. It is NOT the database passthrough
+        (ApplicationVersionDetail). Served as JSON Schema by getPipelineSchema
+        and pinned by a checked-in fixture (internal/api/v2/drafts/testdata).
+        The fields of a node depend on its type and are checked by the
+        pipeline validator, the one the MCP builder uses, so this schema holds
+        what every node has. The node types are the ones the editor admits.
+        No `nullable` and no `$ref`, so it is valid JSON Schema as written.
+      required: [state, entry_point, nodes]
+      properties:
+        state:
+          type: object
+          description: >
+            The state variables by name: a type name (`str`, `int`, `float`,
+            `bool`, `list`, `dict`) or an object with `type` and `value`.
+          additionalProperties:
+            oneOf:
+              - type: string
+              - type: object
+                required: [type]
+                properties:
+                  type: { type: string, enum: [str, string, int, number, float, bool, list, dict, json] }
+                  value: {}
+          x-elitea-passthrough: >-
+            NOTE(W2): the keys of `state` are the pipeline author's own variable names, a
+            map and not fields of this contract; internal/domain/pipelinedraft/validate.go:301
+            checks each key and type.
+        entry_point:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[A-Za-z0-9_.:-]+$'
+          description: The id of the first node.
+        nodes:
+          type: array
+          minItems: 1
+          maxItems: 128
+          items:
+            type: object
+            required: [id, type]
+            properties:
+              id:
+                type: string
+                minLength: 1
+                maxLength: 128
+                pattern: '^[A-Za-z0-9_.:-]+$'
+              type:
+                type: string
+                enum: [agent, aggregate, code, db, decision, hitl, http, llm, map, mcp, parallel, printer, router, split_out, state_modifier, toolkit]
+            additionalProperties: true
+            x-elitea-passthrough: >-
+              NOTE(W2): the other fields of a node depend on its type; the one validator
+              internal/domain/pipelinedraft/validate.go:1020 checks them, the same as for the
+              MCP builder.
+        interrupt_before:
+          type: array
+          maxItems: 128
+          items: { type: string }
+        interrupt_after:
+          type: array
+          maxItems: 128
+          items: { type: string }
+      example:
+        state:
+          text: { type: str, value: hello }
+          out: str
+        entry_point: echo
+        nodes:
+          - id: echo
+            type: llm
+            input: [text]
+            input_mapping:
+              task: { type: fstring, value: "Repeat: {text}" }
+            output: [out]
+            transition: END
+
+    PipelineSchemaResponse:
+      type: object
+      required: [schema_version, pipeline_definition]
+      description: The published pipeline schema as JSON Schema, read out of this contract's PipelineDefinition component.
+      properties:
+        schema_version:
+          type: string
+          description: >
+            12 hex characters of the SHA-256 of the schema. It changes exactly
+            when the schema changes; the response ETag carries it.
+        pipeline_definition:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the PipelineDefinition component is itself a JSON Schema document,
+            decoded from this spec and served verbatim by
+            internal/api/v2/drafts/pipeline_schema.go:60, so its keys are the schema
+            language's, not fields of this contract.
+          description: The PipelineDefinition component, as JSON Schema.
+      example:
+        schema_version: 7c01d2e9ab34
+        pipeline_definition: { type: object, required: [state, entry_point, nodes] }
+
+    PipelineDraftTrigger:
+      type: string
+      enum: [chat, schedule, webhook]
+      default: chat
+      description: How the pipeline starts. A scheduled or webhook pipeline cannot pause for a person, so it has no `hitl` or `printer` node.
+
+    GeneratePipelineDraftRequest:
+      type: object
+      required: [user_description]
+      description: >
+        Build with AI. One completion makes the draft, and one more repairs it
+        when the first answer is not valid; a click never makes a third. The
+        project's default model is used. Nothing is saved.
+      properties:
+        user_description:
+          type: string
+          minLength: 1
+          maxLength: 16384
+          description: The pipeline to draft, in plain text. Required and non-blank.
+        trigger:
+          $ref: '#/components/schemas/PipelineDraftTrigger'
+      example:
+        user_description: Summarise the ticket text, then ask a person to approve the summary.
+        trigger: chat
+
+    EditPipelineDraftRequest:
+      type: object
+      required: [user_description, application_id, version_id, base_revision]
+      description: >
+        Edit with AI. The server reads the saved version and applies the
+        operations the model returns. Only an editable (draft) version is a
+        target; a published version is read-only. Nothing is saved.
+      properties:
+        user_description:
+          type: string
+          minLength: 1
+          maxLength: 16384
+          description: The change to make, in plain text. Required and non-blank.
+        application_id:
+          type: string
+          format: uuid
+          description: The pipeline.
+        version_id:
+          type: string
+          format: uuid
+          description: The editable version of the pipeline.
+        base_revision:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: >
+            The SHA-256 (hex) of the version's `instructions` that the editor
+            holds, the `instructions_sha256` of the version. When the saved
+            version has moved the route answers 409 and writes nothing.
+        selected_node_ids:
+          type: array
+          maxItems: 128
+          items: { type: string, minLength: 1, maxLength: 128 }
+          description: >
+            The nodes selected on the canvas. A pipeline above the size budget
+            sends the model these nodes in full and every other node as a
+            skeleton line; an operation on a node that was not sent is refused.
+        trigger:
+          $ref: '#/components/schemas/PipelineDraftTrigger'
+      example:
+        user_description: Add a step that translates the summary to German before the approval.
+        application_id: 3f8c7a52-5b9e-4d4f-8a9c-1d2e3f405162
+        version_id: 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+        base_revision: 0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
+        selected_node_ids: [summarise]
+
+    PipelineDraftIssue:
+      type: object
+      required: [code, message]
+      description: One problem the validator found in a draft, or a warning that does not refuse it.
+      properties:
+        code: { type: string, description: 'The rule that was broken, for example R_NODE_TYPE.' }
+        node_id: { type: string }
+        field: { type: string }
+        message: { type: string }
+        suggestion: { type: string }
+      example: { code: R_OUTPUT_UNDECLARED, node_id: summarise, field: output, message: 'node "summarise" output "summary" is not declared in pipeline state' }
+
+    PipelineDraftScope:
+      type: object
+      required: [mode, sent_nodes, total_nodes, node_ids, summary]
+      description: What the model was shown. An operation on a node that is not in `node_ids` is refused.
+      properties:
+        mode:
+          type: string
+          enum: [whole, skeleton]
+          description: "`whole`: the whole definition went to the model. `skeleton`: every node as one line and the selected nodes in full."
+        sent_nodes: { type: integer, minimum: 0, description: The nodes the model saw in full. }
+        total_nodes: { type: integer, minimum: 0 }
+        node_ids:
+          type: array
+          items: { type: string }
+          description: The nodes the model saw in full.
+        summary: { type: string, description: 'For people, for example "scope: 9 of 61 nodes".' }
+      example: { mode: skeleton, sent_nodes: 9, total_nodes: 61, node_ids: [summarise, approve], summary: 'scope: 9 of 61 nodes' }
+
+    PipelineDraftOperation:
+      type: object
+      required: [op]
+      description: >
+        One change of an Edit with AI draft, as the server applied it. At most
+        16 nodes change per draft. An edge is the `transition` of a node, or
+        with a label one of its `routes`.
+      properties:
+        op:
+          type: string
+          enum: [add_node, update_node, remove_node, set_edge, set_entry_point]
+        node_id:
+          type: string
+          description: The node added, updated or removed, the source of an edge, or the new entry point.
+        node:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): a node by its type's own fields, validated by
+            internal/domain/pipelinedraft/validate.go:1020 and not described twice here.
+          description: The whole node of `add_node`.
+        set:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the fields of `update_node` to set, by the node type's own names, validated by
+            internal/domain/pipelinedraft/validate.go:1020.
+          description: The fields `update_node` sets.
+        unset:
+          type: array
+          items: { type: string }
+          description: The fields `update_node` removes.
+        to:
+          type: string
+          description: The target of `set_edge`, a node id or END.
+        label:
+          type: string
+          description: The route name of `set_edge`; without it the `transition` is set.
+      example: { op: add_node, node_id: translate, node: { id: translate, type: llm, transition: approve } }
+
+    PipelineReachItem:
+      type: object
+      required: [id, kind, change, node_id, summary]
+      description: >
+        One thing a draft adds to what the pipeline can do. The server computes
+        the list from the node types and from the difference between the saved
+        pipeline and the draft; the model's words do not enter it. Each item
+        needs the person's acknowledgement before the draft is applied to the
+        editor.
+      properties:
+        id:
+          type: string
+          description: A stable key of the item for the acknowledgement, for example `node:translate:added`.
+        kind:
+          type: string
+          enum: [code, http, db, mcp, toolkit, agent, pipeline, edge]
+        change:
+          type: string
+          enum: [added, changed]
+        node_id: { type: string }
+        node_type: { type: string }
+        summary: { type: string, description: A short sentence for people. }
+        detail:
+          type: string
+          description: >
+            What the item does, in full for a `code` node (its language and
+            code), and for the others the fields that give them reach
+            (the toolkit, the tool, the agent, the action).
+        edge:
+          $ref: '#/components/schemas/PipelineEdgeRef'
+      example: { id: 'node:run_script:added', kind: code, change: added, node_id: run_script, node_type: code, summary: A code node runs code in the sandbox., detail: 'language: python' }
+
+    PipelineEdgeRef:
+      type: object
+      required: [from, to]
+      properties:
+        from: { type: string }
+        to: { type: string }
+        label: { type: string }
+      example: { from: draft, to: review }
+
+    PipelineNodeChange:
+      type: object
+      required: [id, fields]
+      properties:
+        id: { type: string }
+        fields:
+          type: array
+          items: { type: string }
+          description: The top-level fields of the node that differ.
+      example: { id: summarise, fields: [transition, input_mapping] }
+
+    PipelineAttachmentRef:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: { type: string, enum: [toolkit, mcp, agent, pipeline] }
+        name: { type: string }
+      example: { kind: toolkit, name: github }
+
+    PipelineStructuralDiff:
+      type: object
+      required: [nodes_added, nodes_removed, nodes_changed, edges_added, edges_removed, state_added, state_removed, attachments_added]
+      description: >
+        The difference between two versions of a pipeline by node id. The YAML
+        diff stays the record of what will be saved; this is the reading aid.
+        Version compare uses the same function.
+      properties:
+        nodes_added: { type: array, items: { type: string } }
+        nodes_removed: { type: array, items: { type: string } }
+        nodes_changed: { type: array, items: { $ref: '#/components/schemas/PipelineNodeChange' } }
+        edges_added: { type: array, items: { $ref: '#/components/schemas/PipelineEdgeRef' } }
+        edges_removed: { type: array, items: { $ref: '#/components/schemas/PipelineEdgeRef' } }
+        entry_point_from: { type: string }
+        entry_point_to: { type: string }
+        state_added: { type: array, items: { type: string } }
+        state_removed: { type: array, items: { type: string } }
+        attachments_added: { type: array, items: { $ref: '#/components/schemas/PipelineAttachmentRef' } }
+      example:
+        nodes_added: [translate]
+        nodes_removed: []
+        nodes_changed: [{ id: summarise, fields: [transition] }]
+        edges_added: [{ from: summarise, to: translate }]
+        edges_removed: [{ from: summarise, to: approve }]
+        state_added: [translated]
+        state_removed: []
+        attachments_added: []
+
+    PipelineDraft:
+      type: object
+      required: [instructions, instructions_sha256, warnings, operations, scope, reach, diff]
+      description: >
+        A pipeline draft, the data of a `draft.complete` frame and the body of
+        the one-shot routes. It is an unsaved edit: the editor shows the review
+        and applies `instructions` to its buffer, and the person saves it through
+        the version routes. A draft saves nothing and creates no toolkit, secret,
+        rule or agent.
+      properties:
+        instructions:
+          type: string
+          description: The whole pipeline as YAML, written by the server from the model's answer.
+        instructions_sha256:
+          type: string
+          description: The SHA-256 (hex) of `instructions`.
+        base_revision:
+          type: string
+          description: The revision the draft was made against (Edit only).
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/PipelineDraftIssue' }
+          description: What the validator warns about. Warnings do not refuse the draft.
+        operations:
+          type: array
+          items: { $ref: '#/components/schemas/PipelineDraftOperation' }
+          description: The operations applied (Edit); empty for Build.
+        scope: { $ref: '#/components/schemas/PipelineDraftScope' }
+        reach:
+          type: array
+          items: { $ref: '#/components/schemas/PipelineReachItem' }
+          description: What the draft adds to the pipeline's reach, each item to be acknowledged.
+        diff: { $ref: '#/components/schemas/PipelineStructuralDiff' }
+      example:
+        instructions: "state:\n  text:\n    type: str\n    value: hello\nentry_point: echo\nnodes:\n- id: echo\n  type: llm\n  transition: END\n"
+        instructions_sha256: 5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11
+        warnings: []
+        operations: []
+        scope: { mode: whole, sent_nodes: 0, total_nodes: 0, node_ids: [], summary: 'scope: 0 of 0 nodes' }
+        reach: []
+        diff: { nodes_added: [echo], nodes_removed: [], nodes_changed: [], edges_added: [], edges_removed: [], state_added: [text], state_removed: [], attachments_added: [] }
+
+    PipelineDraftRefusedResponse:
+      type: object
+      required: [error, code]
+      description: >
+        A pipeline draft the route refused: 422 an unusable draft (with the issue codes),
+        a request with a missing field, or credential material; 409 a stale base revision
+        or a published version.
+      properties:
+        error: { type: string }
+        code:
+          type: string
+          enum:
+            - pipeline_draft_request_invalid
+            - pipeline_draft_unparseable
+            - pipeline_draft_cut_off
+            - pipeline_draft_invalid
+            - pipeline_draft_credentials
+            - pipeline_draft_out_of_scope
+            - pipeline_draft_too_many_changes
+            - pipeline_draft_base_moved
+            - pipeline_version_published
+            - pipeline_draft_not_available
+            - pipeline_draft_budget
+            - pipeline_schema_unavailable
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/PipelineDraftIssue' }
+          description: What is wrong, by rule. Present when the validator or the request check found problems.
+        current_revision:
+          type: string
+          description: The revision the saved version has now. Present with `pipeline_draft_base_moved`.
+      example: { error: the generated pipeline is not valid, code: pipeline_draft_invalid, issues: [{ code: R_ENTRY_POINT_MISSING, message: 'entry_point "start" does not match any node id' }] }
+
+    PipelineDraftStreamError:
+      type: object
+      required: [code, status, message]
+      description: >
+        The data of a `draft.error` frame of a pipeline draft stream, the last frame of a
+        failed stream. `status` is the HTTP status the one-shot route answers for the same failure.
+      properties:
+        code:
+          type: string
+          enum:
+            - pipeline_draft_unparseable
+            - pipeline_draft_cut_off
+            - pipeline_draft_invalid
+            - pipeline_draft_credentials
+            - pipeline_draft_out_of_scope
+            - pipeline_draft_too_many_changes
+            - pipeline_draft_budget
+            - pipeline_schema_unavailable
+            - gateway_failed
+        status: { type: integer, enum: [402, 422, 500, 502] }
+        message: { type: string }
+        issues:
+          type: array
+          items: { $ref: '#/components/schemas/PipelineDraftIssue' }
+      example: { code: pipeline_draft_invalid, status: 422, message: the generated pipeline is not valid, issues: [{ code: R_NODE_TYPE, message: 'node "x" uses unsupported type "loop"' }] }
+
     ProjectContextDraft:
       type: object
       required: [project_background]
@@ -57518,6 +57953,352 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentSchemaResponse'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '500': { $ref: '#/components/responses/500' }
+
+  /elitea_core/generate_pipeline_draft/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: generatePipelineDraft
+      summary: Draft a pipeline from a plain-text description
+      description: |
+        Build with AI (ADR-0037 amendment 1). The model gets the pipeline reference and the
+        description and returns the pipeline as a structured list of nodes (PipelineDefinition);
+        the server writes the YAML, checks it with the validator the MCP builder uses and the
+        Worker's admission rules, and repairs it once when it is not valid. A click makes at
+        most two gateway completions, billed to the project of the caller like the agent drafts.
+        Nothing is saved, no tool is called, and the route creates no toolkit, secret, rule or
+        agent. The first slice does not let the model add `http` or `db` nodes. Gated on
+        `models.applications.applications.create`, the permission of the create route.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeneratePipelineDraftRequest'
+      responses:
+        '200':
+          description: The pipeline draft. Nothing was saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraft'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '413':
+          description: The request body is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            The request lacks a field (`pipeline_draft_request_invalid`), holds credential
+            material (`pipeline_draft_credentials`), or the generation is unusable after
+            the one repair: not JSON, cut off, not valid (`issues` names each rule), an
+            operation outside what the model was sent, or more than 16 changed nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '402':
+          description: The project's budget for the billing period is used up (`pipeline_draft_budget`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '501':
+          description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '502':
+          description: The LLM gateway is configured and did not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No completion backend is composed because LLM_GATEWAY_URL is empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictLLMUnavailableResponse'
+
+  /elitea_core/generate_pipeline_draft_stream/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: generatePipelineDraftStream
+      summary: Draft a pipeline, streamed as Server-Sent Events
+      description: |
+        Build with AI (ADR-0037 amendment 1). The model gets the pipeline reference and the
+        description and returns the pipeline as a structured list of nodes (PipelineDefinition);
+        the server writes the YAML, checks it with the validator the MCP builder uses and the
+        Worker's admission rules, and repairs it once when it is not valid. A click makes at
+        most two gateway completions, billed to the project of the caller like the agent drafts.
+        Nothing is saved, no tool is called, and the route creates no toolkit, secret, rule or
+        agent. The first slice does not let the model add `http` or `db` nodes. Gated on
+        `models.applications.applications.create`, the permission of the create route.
+
+        The streaming twin: the same request, the same two-completion bound, the frames of
+        generateApplicationDraftStream. FRAMES: `draft.token` (DraftStreamToken, for display
+        only), `draft.complete` (PipelineDraft), `draft.error` (PipelineDraftStreamError, then
+        the stream ends). A body that cannot be used is answered as plain JSON before the stream opens.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeneratePipelineDraftRequest'
+      responses:
+        '200':
+          description: The draft stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: "event: draft.token\ndata: {\"text\":\"{\\\"state\\\": \"}\n\nevent: draft.complete\ndata: {\"instructions\":\"entry_point: echo\\n\",\"instructions_sha256\":\"5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11\",\"warnings\":[],\"operations\":[],\"scope\":{\"mode\":\"whole\",\"sent_nodes\":0,\"total_nodes\":0,\"node_ids\":[],\"summary\":\"scope: 0 of 0 nodes\"},\"reach\":[],\"diff\":{\"nodes_added\":[],\"nodes_removed\":[],\"nodes_changed\":[],\"edges_added\":[],\"edges_removed\":[],\"state_added\":[],\"state_removed\":[],\"attachments_added\":[]}}\n\n"
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '413':
+          description: The request body is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            The request lacks a field (`pipeline_draft_request_invalid`) or holds credential
+            material (`pipeline_draft_credentials`). Answered before the stream opens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '501':
+          description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '503':
+          description: No completion backend is composed because LLM_GATEWAY_URL is empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictLLMUnavailableResponse'
+
+  /elitea_core/edit_pipeline_draft/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: editPipelineDraft
+      summary: Draft a change to a saved pipeline
+      description: |
+        Edit with AI (ADR-0037 amendment 1). The server reads the saved editable version,
+        sends the model the pipeline (or, above the size budget, a skeleton and the selected nodes)
+        and applies the operations it returns: add, update or remove a node, set an edge or the
+        entry point, at most 16 nodes per draft. Nodes that no operation touches stay exactly as
+        they were. `base_revision` is checked first. The answer also holds the reach list and the
+        structural diff to review. Nothing is saved. Gated on `models.applications.version.update`,
+        the permission of the version update route.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPipelineDraftRequest'
+      responses:
+        '200':
+          description: The pipeline draft. Nothing was saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraft'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The pipeline or its version, or a toolkit the draft names, was not found, or the caller may not see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >
+            The saved version has moved since `base_revision` (`pipeline_draft_base_moved`,
+            with `current_revision`), or the version is published and read-only
+            (`pipeline_version_published`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '413':
+          description: The request body is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            The request lacks a field (`pipeline_draft_request_invalid`), holds credential
+            material (`pipeline_draft_credentials`), or the generation is unusable after
+            the one repair: not JSON, cut off, not valid (`issues` names each rule), an
+            operation outside what the model was sent, or more than 16 changed nodes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '402':
+          description: The project's budget for the billing period is used up (`pipeline_draft_budget`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '501':
+          description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '502':
+          description: The LLM gateway is configured and did not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: No completion backend is composed because LLM_GATEWAY_URL is empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictLLMUnavailableResponse'
+
+  /elitea_core/edit_pipeline_draft_stream/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: editPipelineDraftStream
+      summary: Draft a change to a saved pipeline, streamed as Server-Sent Events
+      description: |
+        Edit with AI (ADR-0037 amendment 1). The server reads the saved editable version,
+        sends the model the pipeline (or, above the size budget, a skeleton and the selected nodes)
+        and applies the operations it returns: add, update or remove a node, set an edge or the
+        entry point, at most 16 nodes per draft. Nodes that no operation touches stay exactly as
+        they were. `base_revision` is checked first. The answer also holds the reach list and the
+        structural diff to review. Nothing is saved. Gated on `models.applications.version.update`,
+        the permission of the version update route.
+
+        The streaming twin: the same request, the same two-completion bound, the frames of
+        generateApplicationDraftStream. FRAMES: `draft.token` (DraftStreamToken, for display
+        only), `draft.complete` (PipelineDraft), `draft.error` (PipelineDraftStreamError, then
+        the stream ends). A body that cannot be used is answered as plain JSON before the stream opens.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPipelineDraftRequest'
+      responses:
+        '200':
+          description: The draft stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+              example: "event: draft.token\ndata: {\"text\":\"{\\\"state\\\": \"}\n\nevent: draft.complete\ndata: {\"instructions\":\"entry_point: echo\\n\",\"instructions_sha256\":\"5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11\",\"warnings\":[],\"operations\":[],\"scope\":{\"mode\":\"whole\",\"sent_nodes\":0,\"total_nodes\":0,\"node_ids\":[],\"summary\":\"scope: 0 of 0 nodes\"},\"reach\":[],\"diff\":{\"nodes_added\":[],\"nodes_removed\":[],\"nodes_changed\":[],\"edges_added\":[],\"edges_removed\":[],\"state_added\":[],\"state_removed\":[],\"attachments_added\":[]}}\n\n"
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The pipeline or its version, or a toolkit the draft names, was not found, or the caller may not see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >
+            The saved version has moved since `base_revision` (`pipeline_draft_base_moved`,
+            with `current_revision`), or the version is published and read-only
+            (`pipeline_version_published`). Answered before the stream opens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '413':
+          description: The request body is above the 1 MiB bound.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            The request lacks a field (`pipeline_draft_request_invalid`) or holds credential
+            material (`pipeline_draft_credentials`). Answered before the stream opens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '501':
+          description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineDraftRefusedResponse'
+        '503':
+          description: No completion backend is composed because LLM_GATEWAY_URL is empty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PredictLLMUnavailableResponse'
+
+  /elitea_core/pipeline_schema/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    get:
+      operationId: getPipelineSchema
+      summary: The published pipeline schema
+      description: |
+        ADR-0037 amendment 1. The PipelineDefinition component of this contract, as JSON Schema,
+        and a `schema_version` that changes exactly when it changes (also the strong `ETag`). The
+        route reads no tenant state: every authorized project gets the same body. Gated on
+        `models.applications.applications.create`, the permission of the builders that use it.
+      tags: [applications, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      responses:
+        '200':
+          description: The schema.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineSchemaResponse'
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }

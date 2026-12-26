@@ -1130,7 +1130,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
-const GENERATED_OPERATION_COUNT = 754;
+// 754 -> 759 (contract 2.0, 2026-12-25, ADR-0037 amendment 1): the pipeline drafts: generatePipelineDraft and its
+// stream, editPipelineDraft and its stream, and getPipelineSchema. The web part (issue 4579) calls them; the
+// manifest count follows it.
+const GENERATED_OPERATION_COUNT = 759;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
