@@ -2042,7 +2042,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
 	// of private files, the record of destroyed keys and the classes that are
 	// closed to plaintext (ADR-0063, issue 4515). No permission.
-	require.EqualValues(t, 439, Head(shared))
+	//
+	// 442: shared/0442_index_registry_target.sql, the target and the branch an
+	// index run read, kept on the registry row so a scheduled run reads them
+	// again (ADR-0044 amendment 2, issue 4593). No permission. 440 and 441 are
+	// kept for stories that are still open; Head() reads the last entry, so
+	// the gap costs nothing.
+	require.EqualValues(t, 442, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

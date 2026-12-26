@@ -79,7 +79,8 @@ const indexRegistryBaseColumns = `
     index_registry.execution_id, index_registry.execution_generation, index_registry.index_generation,
     index_registry.meta_id, index_registry.correlation_id,
     index_registry.created_at, index_registry.updated_at,
-    index_registry.total_documents, index_registry.total_chunks,`
+    index_registry.total_documents, index_registry.total_chunks,
+    index_registry.target, index_registry.target_branch,`
 
 // indexRegistrySelect selects one row with its run job, for a read or for an
 // update (FOR UPDATE OF locks the registry row only, never the job). The
@@ -96,6 +97,7 @@ func scanIndexRegistryRow(row sqlRow) (indexregistryapp.Row, error) {
 		state                                            string
 		history, configuration, skipped                  []byte
 		model, collection, executionID, metaID, correlID *string
+		target, targetBranch                             *string
 		dimension                                        *int32
 		executionGeneration                              *int64
 		jobState, jobDesired                             *string
@@ -109,6 +111,7 @@ func scanIndexRegistryRow(row sqlRow) (indexregistryapp.Row, error) {
 		&executionID, &executionGeneration, &out.IndexGeneration, &metaID, &correlID,
 		&out.CreatedAt, &out.UpdatedAt,
 		&out.TotalDocuments, &out.TotalChunks,
+		&target, &targetBranch,
 		&jobState, &jobDesired, &jobSettledAt, &out.ObservedAt,
 	); err != nil {
 		return indexregistryapp.Row{}, err
@@ -165,6 +168,12 @@ func scanIndexRegistryRow(row sqlRow) (indexregistryapp.Row, error) {
 	if correlID != nil {
 		out.CorrelationID = *correlID
 	}
+	if target != nil {
+		out.Target = *target
+	}
+	if targetBranch != nil {
+		out.TargetBranch = *targetBranch
+	}
 	return out, nil
 }
 
@@ -192,6 +201,7 @@ type encodedIndexRegistryRow struct {
 	executionID                     *string
 	executionGeneration             *int64
 	metaID, correlationID           *string
+	target, targetBranch            *string
 }
 
 // encodeIndexRegistryRow is the one encoding of a row's stored columns.
@@ -222,6 +232,8 @@ func encodeIndexRegistryRow(row indexregistryapp.Row) (encodedIndexRegistryRow, 
 	encoded.executionID = nullIfEmpty(row.ExecutionID)
 	encoded.metaID = nullIfEmpty(row.MetaID)
 	encoded.correlationID = nullIfEmpty(row.CorrelationID)
+	encoded.target = nullIfEmpty(row.Target)
+	encoded.targetBranch = nullIfEmpty(row.TargetBranch)
 	return encoded, nil
 }
 
@@ -242,7 +254,8 @@ UPDATE elitea_runtime.index_registry SET
     embedding_model = $13, embedding_dimension = $14, collection = $15,
     execution_id = $16, execution_generation = $17, index_generation = $18,
     meta_id = $19, correlation_id = $20, updated_at = $21,
-    total_documents = $22, total_chunks = $23
+    total_documents = $22, total_chunks = $23,
+    target = $24, target_branch = $25
 WHERE index_id = $1::uuid`,
 		row.IndexID,
 		string(row.State), row.TaskID, row.Error, row.ConvID,
@@ -253,6 +266,7 @@ WHERE index_id = $1::uuid`,
 		encoded.executionID, encoded.executionGeneration, row.IndexGeneration,
 		encoded.metaID, encoded.correlationID, row.UpdatedAt,
 		row.TotalDocuments, row.TotalChunks,
+		encoded.target, encoded.targetBranch,
 	)
 	if err != nil {
 		return fmt.Errorf("update index registry row: %w", err)
@@ -276,14 +290,14 @@ INSERT INTO elitea_runtime.index_registry (
     indexed_documents, updated_documents, indexed_chunks, failed_chunks, skipped,
     embedding_model, embedding_dimension, collection,
     execution_id, execution_generation, index_generation, meta_id, correlation_id,
-    created_at, updated_at, total_documents, total_chunks
+    created_at, updated_at, total_documents, total_chunks, target, target_branch
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8::jsonb, $9::jsonb,
     $10, $11, $12, $13, $14::jsonb,
     $15, $16, $17,
     $18, $19, $20, $21, $22,
-    $23, $23, $24, $25
+    $23, $23, $24, $25, $26, $27
 ) RETURNING index_id::text`,
 		row.ProjectID, row.ToolkitID, row.Name, string(row.State), row.TaskID, row.Error, row.ConvID,
 		encoded.history, encoded.configuration,
@@ -292,6 +306,7 @@ INSERT INTO elitea_runtime.index_registry (
 		encoded.executionID, encoded.executionGeneration, row.IndexGeneration,
 		encoded.metaID, encoded.correlationID,
 		row.CreatedAt, row.TotalDocuments, row.TotalChunks,
+		encoded.target, encoded.targetBranch,
 	).Scan(&indexID)
 	if err != nil {
 		return "", fmt.Errorf("insert index registry row: %w", err)

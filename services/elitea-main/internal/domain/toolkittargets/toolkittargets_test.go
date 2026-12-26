@@ -173,3 +173,75 @@ func TestTooLongAListOrAnEntryIsRefused(t *testing.T) {
 		t.Errorf("an entry of %d bytes: %v", len(huge), err)
 	}
 }
+
+// A run held to a stored target reads it back as its default, for every
+// family, and the toolkit's own settings are not touched.
+func TestWithTargetIsReadBackAsTheDefault(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		toolkitType string
+		settings    map[string]any
+		target      string
+	}{
+		{"github", map[string]any{"repository": "https://github.com/acme/old.git"}, "acme/widgets"},
+		{"bitbucket", map[string]any{"project": "OLD", "repository": "old"}, "PROJ/app"},
+		{"ado_repos", map[string]any{"project": "Old", "repository_id": "old"}, "Fabrikam Fiber/web"},
+		{"ado_boards", map[string]any{"project": "Old"}, "Fabrikam Fiber"},
+		{"ado_plans", map[string]any{}, "Fabrikam Fiber"},
+		{"ado_wiki", map[string]any{"project": "Old"}, "Fabrikam Fiber"},
+		{"qtest", map[string]any{"qtest_project_id": 1}, "42"},
+		{"qtest", map[string]any{"qtest_project_id": "1"}, "42"},
+	}
+	for _, c := range cases {
+		before := len(c.settings)
+		got, ok := WithTarget(c.toolkitType, c.settings, c.target)
+		if !ok {
+			t.Fatalf("%s: the target was refused", c.toolkitType)
+		}
+		if target, found := Default(c.toolkitType, got); !found || target != c.target {
+			t.Fatalf("%s: default is %q, want %q", c.toolkitType, target, c.target)
+		}
+		if len(c.settings) != before {
+			t.Fatalf("%s: the toolkit's own settings were changed", c.toolkitType)
+		}
+	}
+	if got, _ := WithTarget("qtest", map[string]any{"qtest_project_id": "1"}, "42"); got["qtest_project_id"] != "42" {
+		t.Fatalf("a text project number stays text: %#v", got["qtest_project_id"])
+	}
+}
+
+func TestWithTargetRefusesATargetOutsideTheForm(t *testing.T) {
+	t.Parallel()
+	for toolkitType, target := range map[string]string{
+		"github": "no-slash", "bitbucket": "a/b/c", "ado_repos": "only", "ado_boards": "a/b",
+		"qtest": "abc", "jira": "acme/widgets",
+	} {
+		settings := map[string]any{"project": "Keep"}
+		got, ok := WithTarget(toolkitType, settings, target)
+		if ok || got["project"] != "Keep" || len(got) != 1 {
+			t.Fatalf("%s %q: ok=%v settings=%v", toolkitType, target, ok, got)
+		}
+	}
+}
+
+func TestBranchIsTheArgumentThenTheToolkitsOwn(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		toolkitType string
+		settings    map[string]any
+		arguments   map[string]any
+		want        string
+	}{
+		{"github", map[string]any{"active_branch": "dev"}, nil, "dev"},
+		{"github", map[string]any{"active_branch": "dev"}, map[string]any{"branch": " release "}, "release"},
+		{"bitbucket", map[string]any{"branch": "main"}, map[string]any{"branch": ""}, "main"},
+		{"ado_repos", map[string]any{"active_branch": "next"}, nil, "next"},
+		{"github", nil, nil, ""},
+		{"jira", map[string]any{"branch": "x"}, map[string]any{"branch": "y"}, ""},
+	}
+	for _, c := range cases {
+		if got := Branch(c.toolkitType, c.settings, c.arguments); got != c.want {
+			t.Fatalf("%s %v %v: got %q, want %q", c.toolkitType, c.settings, c.arguments, got, c.want)
+		}
+	}
+}
