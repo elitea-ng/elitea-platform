@@ -2,8 +2,8 @@
  * The report to read before the platform setting `toolkit_target_scope` is
  * turned on (ADR-0044 amendment 2): the toolkits of a family that can write
  * which have no list of allowed targets, what they did in the last 30 days, and
- * the scope in force now. It reads only; the setting itself is on the
- * Configuration page, in the Catalogue section.
+ * the scope in force now. It reads only; the setting itself is
+ * under Agent rules, in the Connector Catalogue section.
  *
  * A call's own target is not in the step record, so the table says how many
  * calls the records cannot place; it never shows an empty column as "no
@@ -68,7 +68,7 @@ function ScopeLine({ report }: { readonly report: ToolkitTargetReport }) {
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {report.governed_profile
           ? t('pages.admin.toolkitTargets.scope.governed', 'The governed profile requires a list for every toolkit that can write.')
-          : t('pages.admin.toolkitTargets.scope.setting', 'Set by the Toolkit Target Scope setting in the Catalogue section of the Configuration page.')}
+          : t('pages.admin.toolkitTargets.scope.setting', 'Set under Agent rules › Connector Catalogue › Toolkit Target Scope.')}
       </Typography>
     </Stack>
   );

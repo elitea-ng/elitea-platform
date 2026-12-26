@@ -11368,7 +11368,7 @@
   "pages.admin.toolkitTargets.scope.governed": "The governed profile requires a list for every toolkit that can write.",
   "pages.admin.toolkitTargets.scope.open": "A list is optional",
   "pages.admin.toolkitTargets.scope.required": "A list is required",
-  "pages.admin.toolkitTargets.scope.setting": "Set by the Toolkit Target Scope setting in the Catalogue section of the Configuration page.",
+  "pages.admin.toolkitTargets.scope.setting": "Set under Agent rules › Connector Catalogue › Toolkit Target Scope.",
   "pages.admin.toolkitTargets.tableLabel": "Toolkits with no list of allowed targets",
   "pages.admin.toolkitTargets.title": "Allowed targets"
 }
