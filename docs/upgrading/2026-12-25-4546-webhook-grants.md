@@ -1,0 +1,24 @@
+# Webhooks that run tools without asking (#4559 #4560 #4587 #4588, ADR-0069)
+
+**What changed.** The owner of an agent webhook can make a grant that lets named tools run without asking. The platform has a new setting, **Webhook Grants** (`approvals.webhook_grants`), in the approvals section of the agent policies. It is `forbidden` by default, and each project has a switch that is off by default. Nothing changes until an administrator sets it to `allowed` and a project turns it on.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| `approvals.webhook_grants` | forbidden | `allowed` or `forbidden` |
+| `approvals.webhook_grant_max_runs_per_hour` | 20 | 1 to 1000 |
+| `approvals.webhook_grant_max_uses_per_day` | 100 | 1 to 10000 |
+| `approvals.webhook_grant_spend_multiplier` | 10 | 1 to 1000 |
+| `approvals.webhook_grant_default_days` | 30 | 1 to 365, at most the longest grant |
+| `approvals.webhook_grant_max_days` | 90 | 1 to 365 |
+
+Setting **Webhook Grants** back to `forbidden` ends every grant.
+
+**Migrations.** Tenant migration 0279 and shared migration 0441 run with the other migrations. They add columns and empty tables, an index on the replay table, and an index on the run chains. They wait at most 5 seconds for a lock and are tried again if they do not get it.
+
+**What to do.** Nothing, unless you want webhook grants. Before you set **Webhook Grants** to `allowed`, tell owners and administrators:
+
+- A grant covers only tools that write or send. A delete, a payment and a code run always ask. An agent at the critical tier, an agent that calls another agent, and a version with two toolkits of one name cannot have a grant.
+- A toolkit with a list of allowed targets needs that list set before an owner can name its tools.
+- Making a grant replaces the secret of the webhook with no overlap. The owner must update the sender at once.
+- A webhook with a grant keeps one small row for each signed delivery until its secret changes. A scheduled job deletes the rows that are past their end.
+- When a grant ends, its running runs are stopped within minutes, and a call that is already in progress can finish.

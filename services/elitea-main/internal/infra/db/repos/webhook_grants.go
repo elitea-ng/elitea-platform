@@ -105,10 +105,14 @@ var (
 // owner confirmed for a toolkit that has a target list (a repository, a
 // project); empty for a toolkit with none.
 type WebhookGrantTool struct {
-	ToolkitName string   `json:"toolkit_name"`
-	ToolName    string   `json:"tool_name"`
-	Category    string   `json:"category"`
-	Targets     []string `json:"targets,omitempty"`
+	ToolkitName string `json:"toolkit_name"`
+	// ToolkitID is the id of the toolkit row the grant was made for. The run
+	// matches tools by name, so the grant also holds the id: a toolkit that is
+	// renamed, or another one given its name, does not take the grant.
+	ToolkitID string   `json:"toolkit_id"`
+	ToolName  string   `json:"tool_name"`
+	Category  string   `json:"category"`
+	Targets   []string `json:"targets,omitempty"`
 }
 
 // WebhookGrant is one row of inbound_webhook_grants.
@@ -240,9 +244,71 @@ func grantTableAbsent(err error) bool {
 	return undefinedTable(err) || (errors.As(err, &pgErr) && pgErr.Code == "3F000")
 }
 
-// Create makes a grant, when every switch allows it and the grant is inside
-// the bounds. See the file's comment for what it enforces.
+// Create makes the grant of a webhook. See CheckNew and CreateTx: a caller that
+// also changes something else in the same step (the secret of the webhook) uses
+// those two, so that nothing is changed when the grant is refused.
 func (s *WebhookGrantStore) Create(ctx context.Context, in NewWebhookGrant) (WebhookGrant, error) {
+	if err := s.CheckNew(ctx, in); err != nil {
+		return WebhookGrant{}, err
+	}
+	var grant WebhookGrant
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var createErr error
+		grant, createErr = s.CreateTx(ctx, tx, in)
+		return createErr
+	})
+	if err != nil {
+		return WebhookGrant{}, mapGrantCreateError(err)
+	}
+	return grant, nil
+}
+
+// CheckNew applies every rule that can be read without writing: the platform
+// switch, the bounds of the limits and the end date, the project switch and
+// whether the webhook already has an active grant. It changes nothing. The
+// caller runs it BEFORE it changes anything else, so a refusal leaves no trace;
+// CreateTx decides the same rules again under the lock, for the race.
+func (s *WebhookGrantStore) CheckNew(ctx context.Context, in NewWebhookGrant) error {
+	settings, err := s.PlatformSettings(ctx)
+	if err != nil {
+		return fmt.Errorf("repos: read the webhook grant settings: %w", err)
+	}
+	if !settings.Allowed {
+		return ErrWebhookGrantsForbidden
+	}
+	schema, err := currentProjectSchema(in.ProjectID)
+	if err != nil {
+		return err
+	}
+	probe := in
+	if probe.SecretRotatedAt.IsZero() {
+		probe.SecretRotatedAt = s.now() // the real one is known when the secret is written
+	}
+	if err := validateNewWebhookGrant(&probe, settings, s.now()); err != nil {
+		return err
+	}
+	var on bool
+	switchErr := s.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT webhook_grants FROM %s.inbound_webhook_project_settings WHERE singleton`, schema)).Scan(&on)
+	if errors.Is(switchErr, pgx.ErrNoRows) || grantTableAbsent(switchErr) || (switchErr == nil && !on) {
+		return ErrWebhookGrantsProjectOff
+	}
+	if switchErr != nil {
+		return switchErr
+	}
+	if _, err := s.Active(ctx, in.ProjectID, in.WebhookID); err == nil {
+		return ErrWebhookGrantActive
+	} else if !errors.Is(err, ErrWebhookGrantNotFound) {
+		return err
+	}
+	return nil
+}
+
+// CreateTx inserts the grant in the transaction of the caller. The project
+// switch is read FOR SHARE (a save of the switch takes the row for update, so
+// the two cannot interleave) and the one-active-grant index decides a race of
+// two makers. An error aborts the transaction; the caller rolls back.
+func (s *WebhookGrantStore) CreateTx(ctx context.Context, tx pgx.Tx, in NewWebhookGrant) (WebhookGrant, error) {
 	settings, err := s.PlatformSettings(ctx)
 	if err != nil {
 		return WebhookGrant{}, fmt.Errorf("repos: read the webhook grant settings: %w", err)
@@ -254,8 +320,7 @@ func (s *WebhookGrantStore) Create(ctx context.Context, in NewWebhookGrant) (Web
 	if err != nil {
 		return WebhookGrant{}, err
 	}
-	now := s.now()
-	if err := validateNewWebhookGrant(&in, settings, now); err != nil {
+	if err := validateNewWebhookGrant(&in, settings, s.now()); err != nil {
 		return WebhookGrant{}, err
 	}
 	tools, err := json.Marshal(in.Tools)
@@ -266,44 +331,40 @@ func (s *WebhookGrantStore) Create(ctx context.Context, in NewWebhookGrant) (Web
 	if err != nil {
 		return WebhookGrant{}, err
 	}
-	var grant WebhookGrant
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		// The project switch is read FOR SHARE: a save of the switch takes the
-		// row for update, so the two cannot interleave.
-		var on bool
-		switchErr := tx.QueryRow(ctx, fmt.Sprintf(
-			`SELECT webhook_grants FROM %s.inbound_webhook_project_settings WHERE singleton FOR SHARE`, schema)).Scan(&on)
-		if errors.Is(switchErr, pgx.ErrNoRows) {
-			return ErrWebhookGrantsProjectOff
-		}
-		if switchErr != nil {
-			return switchErr
-		}
-		if !on {
-			return ErrWebhookGrantsProjectOff
-		}
-		var insertErr error
-		grant, insertErr = scanWebhookGrant(tx.QueryRow(ctx, fmt.Sprintf(`
+	var on bool
+	switchErr := tx.QueryRow(ctx, fmt.Sprintf(
+		`SELECT webhook_grants FROM %s.inbound_webhook_project_settings WHERE singleton FOR SHARE`, schema)).Scan(&on)
+	if errors.Is(switchErr, pgx.ErrNoRows) || (switchErr == nil && !on) {
+		return WebhookGrant{}, ErrWebhookGrantsProjectOff
+	}
+	if switchErr != nil {
+		return WebhookGrant{}, switchErr
+	}
+	grant, err := scanWebhookGrant(tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.inbound_webhook_grants
 	(id, binding_kind, binding_id, version_id, owner_id, created_by, tools, tool_set_digest, confirmations,
 	 expires_at, secret_rotated_at, max_runs_per_hour, max_uses_per_day, max_spend_per_day)
 VALUES ($1, 'webhook', $2, $3, $4, $5, $6::jsonb, $7, $8::jsonb, $9, $10, $11, $12, $13)
 RETURNING %s`, schema, webhookGrantColumns),
-			uuid.New(), in.WebhookID, in.VersionID, in.OwnerID, in.CreatedBy, string(tools), in.ToolSetDigest,
-			string(confirmations), in.ExpiresAt, in.SecretRotatedAt, in.MaxRunsPerHour, in.MaxUsesPerDay, in.MaxSpendPerDay))
-		return insertErr
-	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return WebhookGrant{}, ErrWebhookGrantActive
-	}
-	if grantTableAbsent(err) {
-		return WebhookGrant{}, ErrWebhookGrantsProjectOff
-	}
+		uuid.New(), in.WebhookID, in.VersionID, in.OwnerID, in.CreatedBy, string(tools), in.ToolSetDigest,
+		string(confirmations), in.ExpiresAt, in.SecretRotatedAt, in.MaxRunsPerHour, in.MaxUsesPerDay, in.MaxSpendPerDay))
 	if err != nil {
-		return WebhookGrant{}, err
+		return WebhookGrant{}, mapGrantCreateError(err)
 	}
 	return grant, nil
+}
+
+// mapGrantCreateError turns the two database refusals of an insert into the
+// errors of the store.
+func mapGrantCreateError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return ErrWebhookGrantActive
+	}
+	if grantTableAbsent(err) {
+		return ErrWebhookGrantsProjectOff
+	}
+	return err
 }
 
 func nonNilMap(m map[string]any) map[string]any {
@@ -380,6 +441,34 @@ SELECT %s FROM %s.inbound_webhook_grants
 		return WebhookGrant{}, ErrWebhookGrantNotFound
 	}
 	return grant, err
+}
+
+// ActiveInProject lists the active grants of a project, oldest first, at most
+// limit of them. The sweep reads them to check what a delivery cannot (a
+// mandate that ended on a webhook that gets no delivery).
+func (s *WebhookGrantStore) ActiveInProject(ctx context.Context, projectID objectids.ProjectID, limit int) ([]WebhookGrant, error) {
+	schema, err := currentProjectSchema(projectID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+SELECT %s FROM %s.inbound_webhook_grants WHERE state = 'active' ORDER BY created_at LIMIT $1`, webhookGrantColumns, schema), limit)
+	if grantTableAbsent(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WebhookGrant
+	for rows.Next() {
+		grant, err := scanWebhookGrant(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, grant)
+	}
+	return out, rows.Err()
 }
 
 // Renew moves the end of the active grant to expiresAt. It does NOT widen the

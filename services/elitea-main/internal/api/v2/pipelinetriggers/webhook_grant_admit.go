@@ -21,6 +21,7 @@ package pipelinetriggers
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,21 +101,21 @@ func (h *Handler) versionToolDigest(
 // grant: the run asks.
 func (h *Handler) webhookGrantFor(
 	ctx context.Context, schema string, request runRequest, target runTarget,
-) *unattended.WebhookGrant {
+) (*unattended.WebhookGrant, func()) {
 	if h.grantStore == nil || request.Origin != OriginWebhook || request.WebhookID == "" || target.IsPipeline {
-		return nil
+		return nil, nil
 	}
 	webhookID, err := uuid.Parse(request.WebhookID)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	stored, err := h.grantStore.Active(ctx, request.ProjectID, webhookID)
 	if errors.Is(err, repos.ErrWebhookGrantNotFound) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
 		h.log().Error("pipelinetriggers: the grant of a webhook could not be read; the run asks", "err", err)
-		return nil
+		return nil, nil
 	}
 	lapse := func(reason string) *unattended.WebhookGrant {
 		if err := h.VoidWebhookGrants(ctx, request.ProjectID, webhookID, reason); err != nil {
@@ -127,12 +128,12 @@ func (h *Handler) webhookGrantFor(
 		reason, differs = repos.WebhookGrantLapseVersionMoved, true
 	}
 	if differs {
-		return lapse(reason)
+		return lapse(reason), nil
 	}
 	if reason != "" {
 		// The check could not be made. The run asks, and the grant stays for
 		// the next delivery to judge.
-		return nil
+		return nil, nil
 	}
 	// The limits. One conditional increment in the database counts the run, so
 	// deliveries that arrive together cannot both take the last place. At a
@@ -141,22 +142,29 @@ func (h *Handler) webhookGrantFor(
 	admission, err := h.grantStore.AdmitRun(ctx, request.ProjectID, stored)
 	if err != nil {
 		h.log().Error("pipelinetriggers: the limits of a webhook grant could not be checked; the run asks", "err", err)
-		return nil
+		return nil, nil
 	}
 	if !admission.Allowed {
 		if admission.NotifyOwner {
 			h.notifyGrantLimit(ctx, schema, request.ProjectID, stored, admission.Limit)
 		}
-		return nil
+		return nil, nil
 	}
 	tools := make([]unattended.Tool, 0, len(stored.Tools))
+	toolkitIDs := make([]string, 0, len(stored.Tools))
 	for _, tool := range stored.Tools {
 		tools = append(tools, unattended.Tool{ToolkitName: tool.ToolkitName, ToolName: tool.ToolName})
+		toolkitIDs = append(toolkitIDs, tool.ToolkitID)
+	}
+	undo := func() {
+		if err := h.grantStore.UndoRun(context.WithoutCancel(ctx), request.ProjectID, stored.ID, admission.HourStart); err != nil {
+			h.log().Warn("pipelinetriggers: could not give back the place of a run that did not start", "err", err)
+		}
 	}
 	return &unattended.WebhookGrant{
-		WebhookID: webhookID.String(), GrantID: stored.ID.String(), VersionID: stored.VersionID, Tools: tools,
+		WebhookID: webhookID.String(), GrantID: stored.ID.String(), VersionID: stored.VersionID, Tools: tools, ToolkitIDs: toolkitIDs,
 		MaxSpendUSD: admission.SpendLeftUSD,
-	}
+	}, undo
 }
 
 // errCheckFailed is the reason string of a check that could not be made.
@@ -216,6 +224,45 @@ func (h *Handler) grantLapseReason(
 	if digest != stored.ToolSetDigest {
 		return repos.WebhookGrantLapseToolsChanged, true
 	}
+	// GOVERNED CREDENTIALS (ADR-0069 decision 14, rule 11). A grant lives inside
+	// the mandate of the webhook: a mandate that is gone, suspended, revoked or
+	// expired ends it. A tool with no list of allowed targets is not allowed
+	// under this profile, so a profile switched on later ends a grant that was
+	// made without one.
+	if h.governed != nil {
+		active, _, err := h.mandateStanding(ctx, hook)
+		if err != nil {
+			return failed(err)
+		}
+		if !active {
+			return repos.WebhookGrantLapseMandateEnded, true
+		}
+		for _, tool := range stored.Tools {
+			if len(tool.Targets) == 0 {
+				return repos.WebhookGrantLapsePolicyChanged, true
+			}
+		}
+	}
+	// The grant is bound to toolkits by id, not by name: a toolkit renamed, or
+	// another one given its name, ends it. A version that now calls another
+	// agent, or has two toolkits with one name, cannot hold it.
+	toolkits, err := h.versionGrantToolkits(ctx, schema, hook.VersionID)
+	if err != nil {
+		return failed(err)
+	}
+	ambiguous, err := h.versionIsAmbiguous(ctx, schema, hook.VersionID)
+	if err != nil {
+		return failed(err)
+	}
+	if ambiguous {
+		return repos.WebhookGrantLapseToolsChanged, true
+	}
+	for _, tool := range stored.Tools {
+		toolkit, _, found := resolveGrantTool(toolkits, tool.ToolkitName, tool.ToolName)
+		if !found || toolkit.ID != tool.ToolkitID {
+			return repos.WebhookGrantLapseToolsChanged, true
+		}
+	}
 	rules, err := h.grantRules(ctx)
 	if err != nil {
 		return failed(err)
@@ -241,12 +288,27 @@ func grantRefusalLapse(err error) (string, bool) {
 		return "", false
 	}
 	switch refusal.Reason {
+	case unattended.RefusedWebhookGrantGone:
+		return "", true // it has ended already; nothing to lapse
 	case unattended.RefusedWebhookVersion:
 		return repos.WebhookGrantLapseVersionMoved, true
-	case unattended.RefusedToolNotResolved:
+	case unattended.RefusedToolNotResolved, unattended.RefusedWebhookNested:
 		return repos.WebhookGrantLapseToolsChanged, true
 	case unattended.RefusedWebhookSwitchOff:
 		return repos.WebhookGrantLapsePlatformOff, true
 	}
 	return repos.WebhookGrantLapsePolicyChanged, true
+}
+
+// mandateStanding reads the mandate of a webhook under governed credentials:
+// whether it is active now, and when it ends. A webhook with no mandate has no
+// standing.
+func (h *Handler) mandateStanding(ctx context.Context, hook webhookRow) (bool, time.Time, error) {
+	if h.governed == nil {
+		return true, time.Time{}, nil
+	}
+	if hook.MandateID == nil || strings.TrimSpace(*hook.MandateID) == "" {
+		return false, time.Time{}, nil
+	}
+	return h.governed.Standing(ctx, *hook.MandateID)
 }

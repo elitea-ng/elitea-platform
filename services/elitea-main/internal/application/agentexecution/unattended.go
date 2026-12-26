@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -427,6 +428,8 @@ func grantProto(
 // frozenGrantToolkit is the part of a frozen toolkit reference the grant
 // admission reads.
 type frozenGrantToolkit struct {
+	// ID is the id of the toolkit row; the grant of a webhook also holds it.
+	ID          any    `json:"id"`
 	Type        string `json:"type"`
 	ToolkitName string `json:"toolkit_name"`
 	Settings    struct {
@@ -436,6 +439,18 @@ type frozenGrantToolkit struct {
 			Category string `json:"category"`
 		} `json:"pinned_tools"`
 	} `json:"settings"`
+}
+
+// idText is the id of the toolkit as text: a string, or a number written as
+// one; "" when the frozen entry has none.
+func (toolkit frozenGrantToolkit) idText() string {
+	switch id := toolkit.ID.(type) {
+	case string:
+		return id
+	case float64:
+		return strconv.FormatFloat(id, 'f', -1, 64)
+	}
+	return ""
 }
 
 // admitSensitiveTools checks each named tool against the run's own frozen

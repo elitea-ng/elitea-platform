@@ -43,6 +43,11 @@ type grantedAgent struct {
 }
 
 func (h *harness) seedGrantAgent(t *testing.T) grantedAgent {
+	return h.seedGrantAgentFor(t, ownerUserID)
+}
+
+// seedGrantAgentFor is seedGrantAgent with a chosen owner of the webhook.
+func (h *harness) seedGrantAgentFor(t *testing.T, owner objectids.UserID) grantedAgent {
 	t.Helper()
 	ctx := context.Background()
 	version := seedAgent(t, h.pool, homeSchema, "Agent "+uuid.NewString(), ownerUserID)
@@ -63,7 +68,7 @@ INSERT INTO %s.entity_tool_mapping (tool_id, entity_id, entity_version_id, entit
 VALUES ($1::uuid, $2, $3, 'agent', NULL, now() AT TIME ZONE 'UTC')`, homeSchema), toolID, application, version); err != nil {
 		t.Fatalf("attach the toolkit: %v", err)
 	}
-	hook := h.seedWebhook(t, webhookSeed{kind: "agent", version: version, authMode: "hmac_sha256"})
+	hook := h.seedWebhook(t, webhookSeed{kind: "agent", version: version, authMode: "hmac_sha256", owner: owner})
 	return grantedAgent{hook: hook, application: application, toolID: toolID}
 }
 
@@ -664,4 +669,19 @@ func sameInstant(a, b *time.Time) bool {
 		return a == b
 	}
 	return a.Equal(*b)
+}
+
+// grantDraft is a grant of the agent that the store would accept.
+func grantDraft(agent grantedAgent, webhook uuid.UUID) repos.NewWebhookGrant {
+	return grantDraftFor(agent, webhook, ownerUserID)
+}
+
+func grantDraftFor(agent grantedAgent, webhook uuid.UUID, owner objectids.UserID) repos.NewWebhookGrant {
+	return repos.NewWebhookGrant{
+		ProjectID: grantProject, WebhookID: webhook, VersionID: agent.hook.version, OwnerID: owner, CreatedBy: owner,
+		Tools: []repos.WebhookGrantTool{{
+			ToolkitName: "github", ToolkitID: agent.toolID, ToolName: "create_issue", Category: "write", Targets: []string{"acme/service"},
+		}},
+		ToolSetDigest: "sha256:draft", ExpiresAt: time.Now().Add(48 * time.Hour), SecretRotatedAt: time.Now(),
+	}
 }

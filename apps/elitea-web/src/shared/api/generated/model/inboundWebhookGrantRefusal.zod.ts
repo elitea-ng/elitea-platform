@@ -50,7 +50,7 @@ export const InboundWebhookGrantRefusal = zod
     tool: zod.string().optional(),
   })
   .describe(
-    "A refused grant. `code` is `webhook_grant_refused`; `reason` is one of `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`, `tool_not_resolved`, `category_not_allowed`, `category_withheld`, `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`, `target_list_required`, `targets_differ`, `any_target_not_confirmed`, `any_target_not_allowed_governed`, `private_data_not_confirmed` or `no_longer_holds`. `tool` names the tool the reason is about.\n",
+    "A refused grant. `code` is `webhook_grant_refused`; `reason` is one of `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`, `tool_not_resolved`, `category_not_allowed`, `category_withheld`, `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`, `target_list_required`, `targets_differ`, `any_target_not_confirmed`, `any_target_not_allowed_governed`, `private_data_not_confirmed`, `nested_agent`, `mandate_required` or `no_longer_holds`. `tool` names the tool the reason is about.\n",
   );
 
 export type InboundWebhookGrantRefusal = zod.input<

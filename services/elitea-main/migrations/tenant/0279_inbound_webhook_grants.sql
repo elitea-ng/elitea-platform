@@ -37,15 +37,23 @@
 --
 -- IDEMPOTENT. No permission. No BEGIN/COMMIT.
 
+SELECT set_config('lock_timeout', '5s', true);
+
 ALTER TABLE inbound_webhooks
     ADD COLUMN IF NOT EXISTS keys_for_secret_life boolean NOT NULL DEFAULT false;
 
 ALTER TABLE pipeline_trigger_deliveries
     ADD COLUMN IF NOT EXISTS retain_until timestamptz;
 
+-- The two arms of the prune and of the re-claim each have an index: a key with
+-- an end of its own (retain_until < now()), and a key with none (the 72-hour
+-- rule, by received_at).
 CREATE INDEX IF NOT EXISTS pipeline_trigger_deliveries_retain_idx
     ON pipeline_trigger_deliveries (retain_until)
     WHERE retain_until IS NOT NULL;
+CREATE INDEX IF NOT EXISTS pipeline_trigger_deliveries_default_retention_idx
+    ON pipeline_trigger_deliveries (received_at)
+    WHERE retain_until IS NULL;
 
 DO $$
 DECLARE

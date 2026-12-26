@@ -98,6 +98,10 @@ type secretChange struct {
 	// RequirePending says the change is an acceptance: the webhook must wait
 	// for NewOwner to accept.
 	RequirePending bool
+	// InSameWrite, when set, runs inside the transaction that replaces the
+	// secret, after the row is updated. When it fails the transaction is rolled
+	// back and the old secret is put back in the vault, so nothing changed.
+	InSameWrite func(ctx context.Context, tx pgx.Tx, updated webhookRow) error
 }
 
 // platformMakesSecret reports whether the platform can make the secret of the
@@ -323,7 +327,13 @@ RETURNING %s`, schema, webhookColumns),
 		if change.Overlap > 0 {
 			overlapEnd = updated.PreviousValidUntil
 		}
-		return endDeliveryKeys(ctx, tx, schema, id.String(), overlapEnd)
+		if err := endDeliveryKeys(ctx, tx, schema, id.String(), overlapEnd); err != nil {
+			return err
+		}
+		if change.InSameWrite != nil {
+			return change.InSameWrite(ctx, tx, updated)
+		}
+		return nil
 	})
 	if err != nil {
 		h.putSecretBack(ctx, before, oldSecret, wrotePrevious)
@@ -596,6 +606,10 @@ func (job *WebhookSecretSweepJob) Execute(
 	// The grants: what has reached its end, and everything when the platform
 	// switch is off. A failure here must not hide the overlaps that ended.
 	if _, err := job.handler.SweepWebhookGrants(ctx); err != nil {
+		return "", err
+	}
+	// The delivery keys whose retention has ended.
+	if _, err := job.handler.SweepDeliveryKeys(ctx); err != nil {
 		return "", err
 	}
 	// The count of uses of each finished day, once for each day.

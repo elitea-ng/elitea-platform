@@ -32994,8 +32994,8 @@ components:
         `tool_not_resolved`, `category_not_allowed`, `category_withheld`,
         `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`,
         `target_list_required`, `targets_differ`, `any_target_not_confirmed`,
-        `any_target_not_allowed_governed`, `private_data_not_confirmed` or
-        `no_longer_holds`. `tool` names the tool the reason is about.
+        `any_target_not_allowed_governed`, `private_data_not_confirmed`,
+        `nested_agent`, `mandate_required` or `no_longer_holds`. `tool` names the tool the reason is about.
       required: [error, code, reason]
       properties:
         error: { type: string }
@@ -72090,11 +72090,21 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: Grants are not allowed on this platform or in this project
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422':
           description: The grant no longer holds and has ended
           content:
             application/json:
               schema: { $ref: '#/components/schemas/InboundWebhookGrantRefusal' }
+        '503':
+          description: The grant could not be checked now; try again
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
 
   /projects/{project_id}/webhook_grants:withdraw_all:
     parameters:

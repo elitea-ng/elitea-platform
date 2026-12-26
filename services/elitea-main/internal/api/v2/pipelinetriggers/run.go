@@ -465,13 +465,24 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 	// The grant of the webhook (webhook_grant_admit.go): the run does not ask
 	// only if the stored grant still holds against the world as it is now.
 	// The start admits it again with the frozen toolkits of this very run.
-	startRequest.WebhookGrant = h.webhookGrantFor(ctx, schema, request, target)
+	var giveBackRun func()
+	startRequest.WebhookGrant, giveBackRun = h.webhookGrantFor(ctx, schema, request, target)
+	// The place the delivery took in the hour is given back when the run does not
+	// start, or starts without the grant, so a sender that retries is not counted
+	// twice.
+	defer func() {
+		if giveBackRun != nil && (startRequest.WebhookGrant == nil || err != nil) {
+			giveBackRun()
+		}
+	}()
 	outcome, err := h.start.StartCurrentApplication(ctx, startRequest)
 	if reason, refused := grantRefusalLapse(err); refused && startRequest.WebhookGrant != nil {
 		// The grant, not the run, was refused. It ends, and the run starts
 		// again as a run that asks.
-		if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), reason); voidErr != nil {
-			h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "reason", reason, "err", voidErr)
+		if reason != "" {
+			if voidErr := h.VoidWebhookGrants(ctx, request.ProjectID, uuid.MustParse(request.WebhookID), reason); voidErr != nil {
+				h.log().Error("pipelinetriggers: the grant of a webhook could not be lapsed", "reason", reason, "err", voidErr)
+			}
 		}
 		startRequest.WebhookGrant = nil
 		outcome, err = h.start.StartCurrentApplication(ctx, startRequest)

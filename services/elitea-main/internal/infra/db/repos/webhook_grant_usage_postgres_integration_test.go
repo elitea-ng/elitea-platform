@@ -315,3 +315,169 @@ INSERT INTO elitea_runtime.execution_jobs (
 		}
 	}
 }
+
+// chainStartOf is the start of a webhook run that carries the grant.
+func chainStartOf(root, conversation string, grant WebhookGrant, owner objectids.UserID) unattended.ChainStart {
+	return unattended.ChainStart{
+		RootExecutionID: root, ProjectID: localTurnProject, OwnerUserID: owner, ConversationUUID: conversation,
+		Origin: unattended.OriginCloud, TriggerOrigin: "webhook",
+		Grant: unattended.Grant{
+			GrantID:        uuid.NewString(),
+			SensitiveTools: []unattended.Tool{{ToolkitName: "github", ToolName: "create_issue"}},
+			WebhookID:      grant.WebhookID.String(), WebhookGrantID: grant.ID.String(),
+		},
+		Limits: unattended.Limits{Deadline: time.Hour}, ResponseMessageID: uuid.NewString(),
+	}
+}
+
+// A chain never starts with a grant that has ended: the grant row is held FOR
+// SHARE in the transaction that writes the chain.
+func TestPostgresAChainDoesNotStartWithAGrantThatHasEnded(t *testing.T) {
+	store, grant, owner := newWebhookGrantUsageFixture(t, nil)
+	ctx := t.Context()
+	start := func(root string) error {
+		tx, err := store.pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := startRunChain(ctx, tx, chainStartOf(root, uuid.NewString(), grant, owner)); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	if err := start(strings.Repeat("1", 32)); err != nil {
+		t.Fatalf("a chain with an active grant: %v", err)
+	}
+	if _, err := store.Withdraw(ctx, localTurnProject, grant.WebhookID, owner); err != nil {
+		t.Fatal(err)
+	}
+	err := start(strings.Repeat("2", 32))
+	refusal, ok := unattended.AsRefusal(err)
+	if !ok || refusal.Reason != unattended.RefusedWebhookGrantGone {
+		t.Fatalf("a chain with a withdrawn grant = %v, want the refusal %q", err, unattended.RefusedWebhookGrantGone)
+	}
+}
+
+func TestPostgresAnExpiredGrantDoesNotStartAChain(t *testing.T) {
+	store, grant, owner := newWebhookGrantUsageFixture(t, nil)
+	ctx := t.Context()
+	schema := "p_" + strings.ReplaceAll(localTurnProject.String(), "-", "")
+	if _, err := store.pool.Exec(ctx, fmt.Sprintf(
+		`UPDATE %s.inbound_webhook_grants SET expires_at = now() - interval '1 minute' WHERE id = $1`, schema), grant.ID); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	err = startRunChain(ctx, tx, chainStartOf(strings.Repeat("3", 32), uuid.NewString(), grant, owner))
+	if refusal, ok := unattended.AsRefusal(err); !ok || refusal.Reason != unattended.RefusedWebhookGrantGone {
+		t.Fatalf("a chain with an expired grant = %v", err)
+	}
+}
+
+// A withdrawal that comes while the chain is being written waits for it and then
+// finds the chain, so it cancels the run; it does not slip between the check and
+// the write.
+func TestPostgresAWithdrawalWaitsForTheChainThatHoldsTheGrant(t *testing.T) {
+	store, grant, owner := newWebhookGrantUsageFixture(t, nil)
+	ctx := t.Context()
+	tx, err := store.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	root := strings.Repeat("4", 32)
+	if err := startRunChain(ctx, tx, chainStartOf(root, uuid.NewString(), grant, owner)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := store.Withdraw(ctx, localTurnProject, grant.WebhookID, owner)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the withdrawal did not wait for the chain that holds the grant: %v", err)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the withdrawal never finished")
+	}
+	var chains int
+	if err := store.pool.QueryRow(ctx,
+		`SELECT count(*) FROM elitea_runtime.run_chains WHERE root_execution_id = $1 AND grant_json ->> 'webhook_grant_id' = $2`,
+		root, grant.ID.String()).Scan(&chains); err != nil || chains != 1 {
+		t.Fatalf("the chain that the withdrawal waited for: %d, %v", chains, err)
+	}
+}
+
+// The place a run took in the hour comes back with UndoRun, and never goes
+// below zero.
+func TestPostgresUndoRunGivesBackThePlace(t *testing.T) {
+	store, grant, _ := newWebhookGrantUsageFixture(t, func(g *NewWebhookGrant) { g.MaxRunsPerHour = 1 })
+	ctx := t.Context()
+	first, err := store.AdmitRun(ctx, localTurnProject, grant)
+	if err != nil || !first.Allowed {
+		t.Fatalf("first: %+v, %v", first, err)
+	}
+	if again, err := store.AdmitRun(ctx, localTurnProject, grant); err != nil || again.Allowed {
+		t.Fatalf("the only place is taken: %+v, %v", again, err)
+	}
+	for range 2 { // the second call must not take the counter below zero
+		if err := store.UndoRun(ctx, localTurnProject, grant.ID, first.HourStart); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if retry, err := store.AdmitRun(ctx, localTurnProject, grant); err != nil || !retry.Allowed {
+		t.Fatalf("after the place was given back: %+v, %v", retry, err)
+	}
+}
+
+// The reads of the grant's chains use the partial index of the shared migration.
+func TestPostgresTheGrantChainReadsUseTheirIndex(t *testing.T) {
+	store, grant, _ := newWebhookGrantUsageFixture(t, nil)
+	ctx := t.Context()
+	tx, err := store.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off`); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range map[string]string{
+		"the spend of the day": `EXPLAIN SELECT sum(spend_usd) FROM elitea_runtime.run_chains
+ WHERE grant_json ? 'webhook_grant_id' AND grant_json ->> 'webhook_grant_id' = $1 AND created_at >= now()`,
+		"the stop of a grant": `EXPLAIN SELECT 1 FROM elitea_runtime.run_chains AS chain
+ WHERE chain.end_state IS NULL AND chain.grant_json ? 'webhook_grant_id'
+   AND chain.grant_json ->> 'webhook_grant_id' = ANY(ARRAY[$1]::text[])`,
+	} {
+		rows, err := tx.Query(ctx, query, grant.ID.String())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var plan strings.Builder
+		for rows.Next() {
+			var line string
+			if err := rows.Scan(&line); err != nil {
+				t.Fatal(err)
+			}
+			plan.WriteString(line + "\n")
+		}
+		rows.Close()
+		if !strings.Contains(plan.String(), "run_chains_webhook_grant") {
+			t.Fatalf("%s does not use run_chains_webhook_grant:\n%s", name, plan.String())
+		}
+	}
+}

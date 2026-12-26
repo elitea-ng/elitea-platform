@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
@@ -61,6 +63,8 @@ const (
 	grantRefusedAnyTargetGoverned  = "any_target_not_allowed_governed"
 	grantRefusedPrivateData        = "private_data_not_confirmed"
 	grantRefusedChanged            = "no_longer_holds"
+	grantRefusedNestedAgent        = "nested_agent"
+	grantRefusedMandate            = "mandate_required"
 	maxGrantBodyTargetsPerToolList = toolkittargets.MaxTargets
 )
 
@@ -152,6 +156,7 @@ func (h *Handler) failGrantWrite(w http.ResponseWriter, err error, what string) 
 
 // grantToolkit is a toolkit of a version, as a grant names it.
 type grantToolkit struct {
+	ID       string
 	Name     string
 	Type     string
 	Selected []string
@@ -165,7 +170,7 @@ func (h *Handler) versionGrantToolkits(
 	ctx context.Context, schema string, versionID objectids.ApplicationVersionID,
 ) ([]grantToolkit, error) {
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-SELECT tool.type, COALESCE(tool.name, ''), COALESCE(tool.settings::text, '{}'), COALESCE(mapping.selected_tools::text, 'null')
+SELECT tool.id::text, tool.type, COALESCE(tool.name, ''), COALESCE(tool.settings::text, '{}'), COALESCE(mapping.selected_tools::text, 'null')
   FROM %[1]s.entity_tool_mapping AS mapping
   JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
  WHERE mapping.entity_version_id = $1 AND tool.type <> 'application'
@@ -176,11 +181,11 @@ SELECT tool.type, COALESCE(tool.name, ''), COALESCE(tool.settings::text, '{}'), 
 	defer rows.Close()
 	var out []grantToolkit
 	for rows.Next() {
-		var toolType, name, settingsText, selectedText string
-		if err := rows.Scan(&toolType, &name, &settingsText, &selectedText); err != nil {
+		var id, toolType, name, settingsText, selectedText string
+		if err := rows.Scan(&id, &toolType, &name, &settingsText, &selectedText); err != nil {
 			return nil, err
 		}
-		toolkit := grantToolkit{Name: toolkitnaming.RuntimeName(name, toolType), Type: toolType, Pins: map[string]string{}}
+		toolkit := grantToolkit{ID: id, Name: toolkitnaming.RuntimeName(name, toolType), Type: toolType, Pins: map[string]string{}}
 		if json.Unmarshal([]byte(settingsText), &toolkit.Settings) != nil || toolkit.Settings == nil {
 			toolkit.Settings = map[string]any{}
 		}
@@ -197,6 +202,36 @@ SELECT tool.type, COALESCE(tool.name, ''), COALESCE(tool.settings::text, '{}'), 
 		out = append(out, toolkit)
 	}
 	return out, rows.Err()
+}
+
+// versionIsAmbiguous reports a version whose grant could reach a tool nobody
+// named: it attaches another agent as a tool (the worker matches a granted tool
+// by toolkit name in the tools of any agent it calls), or two of its toolkits
+// have the same runtime name.
+func (h *Handler) versionIsAmbiguous(ctx context.Context, schema string, versionID objectids.ApplicationVersionID) (bool, error) {
+	var nested bool
+	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT EXISTS (
+    SELECT 1 FROM %[1]s.entity_tool_mapping AS mapping
+      JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
+     WHERE mapping.entity_version_id = $1 AND tool.type = 'application')`, schema), versionID).Scan(&nested); err != nil {
+		return false, err
+	}
+	if nested {
+		return true, nil
+	}
+	toolkits, err := h.versionGrantToolkits(ctx, schema, versionID)
+	if err != nil {
+		return false, err
+	}
+	names := map[string]bool{}
+	for _, toolkit := range toolkits {
+		if names[toolkit.Name] {
+			return true, nil
+		}
+		names[toolkit.Name] = true
+	}
+	return false, nil
 }
 
 // resolve finds the toolkit and the category of a named tool. A toolkit with a
@@ -248,6 +283,9 @@ type grantPlan struct {
 	tools         []repos.WebhookGrantTool
 	digest        string
 	confirmations map[string]any
+	// mandateEnds is the end of the mandate of the webhook under governed
+	// credentials (zero otherwise). A grant never outlasts it.
+	mandateEnds time.Time
 }
 
 // CreateWebhookGrant makes the grant of a webhook. The owner only. It replaces
@@ -287,12 +325,44 @@ func (h *Handler) CreateWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	if body.ExpiresAt != nil {
 		expires = *body.ExpiresAt
 	}
-	// The secret is replaced FIRST, and the row of the grant records which
-	// secret it was made under: a later change of the secret ends the grant.
+	if !plan.mandateEnds.IsZero() && expires.After(plan.mandateEnds) {
+		expires = plan.mandateEnds // rule 11: never later than the mandate
+	}
+	// Every rule that can be read is decided BEFORE the secret is touched, so a
+	// refusal leaves the old secret as it was.
+	spend := h.defaultGrantSpend(r.Context(), route.projectID, hook.ApplicationID, settings)
+	draft := repos.NewWebhookGrant{
+		ProjectID: route.projectID, WebhookID: hook.ID, VersionID: hook.VersionID, OwnerID: hook.OwnerID,
+		CreatedBy: actorID, Tools: plan.tools, ToolSetDigest: plan.digest, Confirmations: plan.confirmations,
+		ExpiresAt: expires, MaxRunsPerHour: body.MaxRunsPerHour, MaxUsesPerDay: body.MaxUsesPerDay, MaxSpendPerDay: spend,
+	}
+	if h.failGrantWrite(w, h.grantStore.CheckNew(r.Context(), draft), "check the grant of a webhook") {
+		return
+	}
 	change := secretChange{Supplied: body.Secret}
 	change, ok = h.checkSuppliedSecret(w, hook, change)
 	if !ok {
 		return
+	}
+	// The secret and the grant are ONE write. The row of the grant records which
+	// secret it was made under (a later change of the secret ends it). The
+	// grant is inserted in the transaction that replaces the secret; when the
+	// insert is refused (a race with the switch or with another maker) the
+	// transaction rolls back and the old secret is put back in the vault.
+	var grant repos.WebhookGrant
+	change.InSameWrite = func(ctx context.Context, tx pgx.Tx, updated webhookRow) error {
+		if updated.RotatedAt == nil {
+			return errors.New("the secret has no time of change")
+		}
+		if _, err := tx.Exec(ctx, fmt.Sprintf(
+			`UPDATE %s.inbound_webhooks SET keys_for_secret_life = true WHERE id = $1::uuid`, route.schema), hook.ID.String()); err != nil {
+			return fmt.Errorf("keep the delivery keys of a webhook with a grant: %w", err)
+		}
+		made := draft
+		made.SecretRotatedAt = *updated.RotatedAt
+		var createErr error
+		grant, createErr = h.grantStore.CreateTx(ctx, tx, made)
+		return createErr
 	}
 	updated, secret, stale, err := h.writeSecret(r.Context(), route.schema, hook.ID, change)
 	switch {
@@ -303,30 +373,14 @@ func (h *Handler) CreateWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errSecretUnreadable):
 		writeCodedError(w, http.StatusConflict, codeSecretUnreadable, "the stored secret of this webhook could not be read; regenerate the secret")
 		return
+	case errors.Is(err, repos.ErrWebhookGrantsForbidden), errors.Is(err, repos.ErrWebhookGrantsProjectOff),
+		errors.Is(err, repos.ErrWebhookGrantActive), errors.Is(err, repos.ErrWebhookGrantInvalid):
+		h.failGrantWrite(w, err, "make the grant of a webhook")
+		return
 	case h.failWebhookWrite(w, err, "replace the secret for a grant"):
 		return
 	}
 	h.deleteWebhookSecrets(r.Context(), stale)
-	if updated.RotatedAt == nil {
-		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
-		return
-	}
-	if _, err := h.pool.Exec(r.Context(), fmt.Sprintf(
-		`UPDATE %s.inbound_webhooks SET keys_for_secret_life = true WHERE id = $1::uuid`, route.schema), hook.ID.String()); err != nil {
-		h.log().Error("pipelinetriggers: keep the delivery keys of a webhook with a grant", "err", err)
-		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
-		return
-	}
-	spend := h.defaultGrantSpend(r.Context(), route.projectID, hook.ApplicationID, settings)
-	grant, err := h.grantStore.Create(r.Context(), repos.NewWebhookGrant{
-		ProjectID: route.projectID, WebhookID: hook.ID, VersionID: hook.VersionID, OwnerID: hook.OwnerID,
-		CreatedBy: actorID, Tools: plan.tools, ToolSetDigest: plan.digest, Confirmations: plan.confirmations,
-		ExpiresAt: expires, SecretRotatedAt: *updated.RotatedAt,
-		MaxRunsPerHour: body.MaxRunsPerHour, MaxUsesPerDay: body.MaxUsesPerDay, MaxSpendPerDay: spend,
-	})
-	if h.failGrantWrite(w, err, "make the grant of a webhook") {
-		return
-	}
 	h.annotateWebhook(r, webhookActionGrantCreated, updated, route.projectID)
 	view := withWebhookSecret(h.webhookViewOf(r.Context(), updated, time.Now()), secret)
 	writeJSON(w, http.StatusCreated, map[string]any{"grant": grantViewOf(grant), "webhook": view})
@@ -407,6 +461,20 @@ func (h *Handler) planGrant(
 	if h.connectionsRefused(w, r, route.projectID, hook.VersionID, hook.OwnerID) {
 		return grantPlan{}, false
 	}
+	plan := grantPlan{}
+	if h.governed != nil {
+		active, ends, err := h.mandateStanding(ctx, hook)
+		if err != nil {
+			h.log().Error("pipelinetriggers: read the mandate of a webhook for a grant", "err", err)
+			writeError(w, http.StatusInternalServerError, "the grant could not be saved")
+			return grantPlan{}, false
+		}
+		if !active {
+			grantRefusal(w, grantRefusedMandate, "", "under credential governance a grant needs a webhook with an active mandate")
+			return grantPlan{}, false
+		}
+		plan.mandateEnds = ends
+	}
 	rules, err := h.grantRules(ctx)
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the rules of the platform for a grant", "err", err)
@@ -425,9 +493,18 @@ func (h *Handler) planGrant(
 		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
 		return grantPlan{}, false
 	}
-	plan := grantPlan{confirmations: map[string]any{
+	if nested, err := h.versionIsAmbiguous(ctx, route.schema, hook.VersionID); err != nil {
+		h.log().Error("pipelinetriggers: read the nested agents of a version for a grant", "err", err)
+		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
+		return grantPlan{}, false
+	} else if nested {
+		grantRefusal(w, grantRefusedNestedAgent, "",
+			"an agent that calls another agent, or has two toolkits with one name, cannot have a grant")
+		return grantPlan{}, false
+	}
+	plan.confirmations = map[string]any{
 		"private_data_can_leave": true, "confirmed_by": actorID.String(), "confirmed_at": time.Now().UTC().Format(time.RFC3339),
-	}}
+	}
 	anyTarget := false
 	seen := map[string]bool{}
 	for _, named := range body.Tools {
@@ -453,7 +530,8 @@ func (h *Handler) planGrant(
 		}
 		anyTarget = anyTarget || len(targets) == 0
 		plan.tools = append(plan.tools, repos.WebhookGrantTool{
-			ToolkitName: named.ToolkitName, ToolName: named.ToolName, Category: string(category), Targets: targets,
+			ToolkitName: named.ToolkitName, ToolkitID: toolkit.ID, ToolName: named.ToolName,
+			Category: string(category), Targets: targets,
 		})
 	}
 	if anyTarget {
@@ -556,11 +634,12 @@ func (h *Handler) RenewWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.ownerWriter(w, r, route, hook); !ok {
 		return
 	}
+	// No body renews for the default period.
 	raw, err := readSettingsBody(r)
 	var body struct {
 		ExpiresAt *time.Time `json:"expires_at"`
 	}
-	if err != nil || json.Unmarshal(raw, &body) != nil {
+	if err != nil || (len(strings.TrimSpace(string(raw))) > 0 && json.Unmarshal(raw, &body) != nil) {
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
 		return
 	}
@@ -585,6 +664,9 @@ func (h *Handler) RenewWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	expires := time.Now().Add(time.Duration(settings.DefaultDays) * 24 * time.Hour)
 	if body.ExpiresAt != nil {
 		expires = *body.ExpiresAt
+	}
+	if _, ends, err := h.mandateStanding(r.Context(), hook); err == nil && !ends.IsZero() && expires.After(ends) {
+		expires = ends // rule 11: never later than the mandate
 	}
 	grant, err := h.grantStore.Renew(r.Context(), route.projectID, hook.ID, expires)
 	if h.failGrantWrite(w, err, "renew the grant of a webhook") {
@@ -615,6 +697,9 @@ func (h *Handler) WithdrawWebhookGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.stopGrantRuns(r.Context(), route.projectID, []string{grant.ID.String()})
+	if caller.ID != grant.OwnerID {
+		h.notifyGrantEnded(r.Context(), route.projectID, grant) // an administrator ended it: the owner is told
+	}
 	h.annotateWebhook(r, webhookActionGrantWithdrawn, hook, route.projectID)
 	writeJSON(w, http.StatusOK, grantViewOf(grant))
 }
@@ -710,6 +795,7 @@ func (h *Handler) PutWebhookGrantSettings(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	h.recordGrantSwitch(r.Context(), route.projectID, *body.ProjectEnabled, caller.ID)
 	if err := h.SetWebhookGrantSwitch(r.Context(), route.projectID, *body.ProjectEnabled, caller.ID); err != nil {
 		h.log().Error("pipelinetriggers: save the project switch of the webhook grants", "err", err)
 		writeError(w, http.StatusInternalServerError, "the settings could not be saved")
@@ -739,6 +825,9 @@ func (h *Handler) WithdrawAllWebhookGrants(w http.ResponseWriter, r *http.Reques
 	ids := make([]string, 0, len(ended))
 	for _, item := range ended {
 		h.recordGrantEvent(r.Context(), webhookActionGrantWithdrawn, item.ProjectID, item.Grant)
+		if item.Grant.OwnerID != caller.ID {
+			h.notifyGrantEnded(r.Context(), item.ProjectID, item.Grant)
+		}
 		ids = append(ids, item.Grant.ID.String())
 	}
 	h.stopGrantRuns(r.Context(), route.projectID, ids)

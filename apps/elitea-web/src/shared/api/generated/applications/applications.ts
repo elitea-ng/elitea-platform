@@ -54121,9 +54121,19 @@ export type renewInboundWebhookGrantResponse404 = {
   status: 404;
 };
 
+export type renewInboundWebhookGrantResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
 export type renewInboundWebhookGrantResponse422 = {
   data: InboundWebhookGrantRefusal;
   status: 422;
+};
+
+export type renewInboundWebhookGrantResponse503 = {
+  data: ErrorResponse;
+  status: 503;
 };
 
 export type renewInboundWebhookGrantResponseSuccess =
@@ -54135,7 +54145,9 @@ export type renewInboundWebhookGrantResponseError = (
   | renewInboundWebhookGrantResponse401
   | renewInboundWebhookGrantResponse403
   | renewInboundWebhookGrantResponse404
+  | renewInboundWebhookGrantResponse409
   | renewInboundWebhookGrantResponse422
+  | renewInboundWebhookGrantResponse503
 ) & {
   headers: Headers;
 };

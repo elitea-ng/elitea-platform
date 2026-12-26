@@ -110,8 +110,28 @@ func (h *Handler) recordGrantEvent(
 	h.recorder.Record(ctx, event)
 }
 
+// recordGrantSwitch writes the audit row of a change of the project switch.
+func (h *Handler) recordGrantSwitch(ctx context.Context, projectID objectids.ProjectID, on bool, by objectids.UserID) {
+	if h.recorder == nil {
+		return
+	}
+	statusCode := int32(http.StatusOK)
+	route := "grant_switch:off"
+	if on {
+		route = "grant_switch:on"
+	}
+	h.recorder.Record(ctx, audit.Event{
+		Timestamp: time.Now().UTC(), EventType: audit.EventTypeAdminTask, Action: webhookActionGrantSwitch,
+		StatusCode: &statusCode, EntityType: "project", EntityName: projectID.String(), ProjectID: &projectID,
+		UserGUID: audit.UserGUID(by), HTTPRoute: route,
+	})
+}
+
 // grantEndedMessage is what the owner reads.
 func grantEndedMessage(name, reason string) string {
+	if reason == "" {
+		reason = "withdrawn"
+	}
 	text := map[string]string{
 		repos.WebhookGrantLapseOwnerChange:    "its owner changed",
 		repos.WebhookGrantLapseOwnerAccess:    "its owner has no access to the project any more",
@@ -127,6 +147,7 @@ func grantEndedMessage(name, reason string) string {
 		repos.WebhookGrantLapseAgentSuspended: "the agent was suspended",
 		repos.WebhookGrantLapseMandateEnded:   "the mandate of the webhook ended",
 		repos.WebhookGrantLapsePolicyChanged:  "a rule of the platform now requires a person to approve one of its tools",
+		"withdrawn":                           "an administrator withdrew it",
 	}[reason]
 	if text == "" {
 		text = "it was ended"
@@ -148,11 +169,16 @@ func (h *Handler) notifyGrantEnded(ctx context.Context, projectID objectids.Proj
 		h.log().Warn("pipelinetriggers: could not read a webhook for a grant notice", "err", err)
 		return
 	}
+	endedBy := ""
+	if grant.EndedBy != nil {
+		endedBy = grant.EndedBy.String()
+	}
 	meta, err := json.Marshal(map[string]any{
 		"message":      grantEndedMessage(name, grant.LapseReason),
 		"webhook_id":   grant.WebhookID.String(),
 		"webhook_name": name,
 		"reason":       grantEndReason(grant),
+		"ended_by":     endedBy,
 	})
 	if err != nil {
 		return
@@ -292,8 +318,43 @@ func (h *Handler) SweepWebhookGrants(ctx context.Context) (int, error) {
 		}
 		h.afterGrantsEnded(ctx, lapsed)
 		ended += len(lapsed)
+		ended += h.sweepMandates(ctx, project)
 	}
 	return ended, nil
+}
+
+// sweepMandates ends the grants whose mandate is no longer active, under
+// credential governance (ADR-0069 decision 14, rule 11). A webhook whose
+// mandate ended refuses every delivery before the grant is read, so the check of
+// the delivery never sees it; this is what ends the grant and tells the owner.
+func (h *Handler) sweepMandates(ctx context.Context, project objectids.ProjectID) int {
+	if h.governed == nil {
+		return 0
+	}
+	schema, err := tenantschema.Quote(project.String())
+	if err != nil {
+		return 0
+	}
+	grants, err := h.grantStore.ActiveInProject(ctx, project, 1000)
+	if err != nil {
+		h.log().Error("pipelinetriggers: could not list the grants of a project for the mandate check", "err", err)
+		return 0
+	}
+	ended := 0
+	for _, grant := range grants {
+		hook, err := h.webhookByID(ctx, schema, grant.WebhookID)
+		if err != nil {
+			continue
+		}
+		active, _, err := h.mandateStanding(ctx, hook)
+		if err != nil || active {
+			continue
+		}
+		if err := h.VoidWebhookGrants(ctx, project, grant.WebhookID, repos.WebhookGrantLapseMandateEnded); err == nil {
+			ended++
+		}
+	}
+	return ended
 }
 
 // SetWebhookGrantSwitch saves the project switch. Turning it off lapses every

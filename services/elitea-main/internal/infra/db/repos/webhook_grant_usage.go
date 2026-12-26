@@ -55,6 +55,9 @@ type GrantRunAdmission struct {
 	// NotifyOwner is true for the one delivery per period that finds the limit
 	// first: the owner is told once.
 	NotifyOwner bool
+	// HourStart is the hour whose counter this run took a place in; UndoRun
+	// gives the place back with it.
+	HourStart time.Time
 	// SpendLeftUSD is what the day's spend limit leaves; 0 when the grant has
 	// no spend limit.
 	SpendLeftUSD float64
@@ -93,7 +96,7 @@ SELECT COALESCE((SELECT uses FROM %s.inbound_webhook_grant_usage
 			var spent float64
 			if err := tx.QueryRow(ctx, `
 SELECT COALESCE(sum(spend_usd), 0)::float8 FROM elitea_runtime.run_chains
- WHERE grant_json ->> 'webhook_grant_id' = $1 AND created_at >= $2`, grant.ID.String(), dayStart).Scan(&spent); err != nil {
+ WHERE grant_json ? 'webhook_grant_id' AND grant_json ->> 'webhook_grant_id' = $1 AND created_at >= $2`, grant.ID.String(), dayStart).Scan(&spent); err != nil {
 				return err
 			}
 			if spent >= grant.MaxSpendPerDay {
@@ -115,12 +118,33 @@ RETURNING runs`, schema), grant.ID, hourStart, grant.MaxRunsPerHour).Scan(&runs)
 			return err
 		}
 		admission.Allowed = true
+		admission.HourStart = hourStart
 		return nil
 	})
 	if grantTableAbsent(err) {
 		return GrantRunAdmission{}, ErrWebhookGrantNotFound
 	}
 	return admission, err
+}
+
+// UndoRun gives back the place of an hour that AdmitRun took, for a run that
+// did not start (the start failed, or started without the grant). Without it a
+// sender that retries a failed delivery would be counted twice. It never goes
+// below zero.
+func (s *WebhookGrantStore) UndoRun(
+	ctx context.Context, projectID objectids.ProjectID, grantID uuid.UUID, hourStart time.Time,
+) error {
+	schema, err := currentProjectSchema(projectID)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, fmt.Sprintf(`
+UPDATE %s.inbound_webhook_grant_usage SET runs = GREATEST(runs - 1, 0)
+ WHERE grant_id = $1 AND period = 'hour' AND period_start = $2`, schema), grantID, hourStart)
+	if grantTableAbsent(err) {
+		return nil
+	}
+	return err
 }
 
 // stopForPeriod records that the limit stopped the grant for the period, and
@@ -225,6 +249,7 @@ UPDATE elitea_runtime.execution_jobs AS job
   JOIN elitea_runtime.run_chains AS chain ON chain.root_execution_id = link.root_execution_id
  WHERE job.execution_id = link.execution_id
    AND chain.end_state IS NULL
+   AND chain.grant_json ? 'webhook_grant_id'
    AND chain.grant_json ->> 'webhook_grant_id' = ANY($1::text[])
    AND job.desired_state = 'RUNNING'
    AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING', 'SETTLING')`

@@ -52,6 +52,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
 // deliveryRetention is how long an admitted delivery is remembered. It is far
@@ -133,16 +134,9 @@ func signedDeliveryKey(trigger triggerRow, headers http.Header, raw []byte) stri
 func (h *Handler) claimDelivery(
 	ctx context.Context, schema, tokenID, key string, keep bool,
 ) (deliveryState, admittedDelivery, error) {
-	// Pruning is opportunistic and failure-tolerant: a row it misses is
-	// pruned on the next call, and an expired row is re-claimable below
-	// whether or not it was deleted first.
-	if _, err := h.pool.Exec(ctx, fmt.Sprintf(
-		`DELETE FROM %s.pipeline_trigger_deliveries
- WHERE COALESCE(retain_until, received_at + make_interval(secs => $1)) < now()`,
-		schema), deliveryRetention.Seconds()); err != nil {
-		h.log().Warn("pipelinetriggers: prune delivery log", "err", err)
-	}
-
+	// No pruning here: this runs on every signed delivery. A row past its
+	// retention is re-claimable below whether or not it was deleted, and the
+	// scheduled sweep (SweepDeliveryKeys) deletes them in small batches.
 	var claimed bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.pipeline_trigger_deliveries AS existing (token_id, delivery_key, retain_until)
@@ -153,7 +147,8 @@ ON CONFLICT (token_id, delivery_key) DO UPDATE SET
 	execution_id = NULL,
 	conversation_uuid = NULL,
 	version_id = NULL
-WHERE COALESCE(existing.retain_until, existing.received_at + make_interval(secs => $3)) < now()
+WHERE (existing.retain_until IS NULL AND existing.received_at < now() - make_interval(secs => $3))
+   OR existing.retain_until < now()
    OR (existing.execution_id IS NULL AND existing.received_at < now() - make_interval(secs => $4))
 RETURNING TRUE`, schema),
 		tokenID, key, deliveryRetention.Seconds(), deliveryInFlightTimeout.Seconds(), keep,
@@ -246,4 +241,45 @@ DELETE FROM %s.pipeline_trigger_deliveries
 	); err != nil {
 		h.log().Warn("pipelinetriggers: release delivery claim", "err", err)
 	}
+}
+
+// deliveryPruneBatch is how many expired keys one sweep deletes in a project.
+const deliveryPruneBatch = 5000
+
+// SweepDeliveryKeys deletes the delivery keys whose retention has ended: the
+// 72-hour rule for a key with no end of its own, and the end date of a kept key.
+// Two predicates, each with its own index. It deletes a bounded batch for each
+// project, so a long backlog is taken over several runs and no run holds a lock
+// for long. It returns how many it deleted.
+func (h *Handler) SweepDeliveryKeys(ctx context.Context) (int, error) {
+	if h == nil || h.grantStore == nil || h.pool == nil {
+		return 0, nil
+	}
+	projects, err := h.grantStore.ProjectsWithWebhooks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("pipelinetriggers: list the projects with webhooks: %w", err)
+	}
+	deleted := 0
+	for _, project := range projects {
+		if ctx.Err() != nil {
+			return deleted, ctx.Err()
+		}
+		schema, err := tenantschema.Quote(project.String())
+		if err != nil {
+			continue
+		}
+		tag, err := h.pool.Exec(ctx, fmt.Sprintf(`
+DELETE FROM %[1]s.pipeline_trigger_deliveries
+ WHERE ctid IN (
+     SELECT ctid FROM %[1]s.pipeline_trigger_deliveries
+      WHERE (retain_until IS NULL AND received_at < now() - make_interval(secs => $1))
+         OR retain_until < now()
+      LIMIT %[2]d)`, schema, deliveryPruneBatch), deliveryRetention.Seconds())
+		if err != nil {
+			h.log().Warn("pipelinetriggers: prune delivery keys", "err", err)
+			continue
+		}
+		deleted += int(tag.RowsAffected())
+	}
+	return deleted, nil
 }

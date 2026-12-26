@@ -89,10 +89,21 @@ func (service *CurrentApplicationStartService) admitWebhookGrant(
 	if err != nil {
 		return nil, nil, err
 	}
-	for _, tool := range grant.Tools {
+	// The worker matches a granted tool by the name of its toolkit, in the
+	// tools of this run AND of any agent it calls. A nested agent, or two
+	// toolkits with one name, could take the grant for a tool nobody named, so
+	// such a run has no grant.
+	seenNames := map[string]bool{}
+	for _, toolkit := range toolkits {
+		if toolkit.Type == "application" || seenNames[toolkit.ToolkitName] {
+			return nil, nil, unattended.Refused("webhook_grant", "", unattended.RefusedWebhookNested)
+		}
+		seenNames[toolkit.ToolkitName] = true
+	}
+	for i, tool := range grant.Tools {
 		name := tool.ToolkitName + "/" + tool.ToolName
 		toolkit, ok := resolvedGrantToolkit(toolkits, tool)
-		if !ok {
+		if !ok || toolkit.idText() != grant.ToolkitIDs[i] {
 			return nil, nil, unattended.Refused("sensitive_tools", name, unattended.RefusedToolNotResolved)
 		}
 		switch rules.Judge(tier, grantToolCategory(toolkit, tool.ToolName)) {

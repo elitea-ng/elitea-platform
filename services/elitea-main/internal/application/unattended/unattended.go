@@ -145,6 +145,13 @@ const (
 	RefusedConditional       = "conditional_candidate"
 	RefusedWebhookSwitchOff  = "webhook_grants_off"
 	RefusedWebhookNotAnAgent = "webhook_not_an_agent"
+	// RefusedWebhookGrantGone: the grant ended between the check of the
+	// delivery and the write of the chain (a withdrawal, a switch, a lapse).
+	RefusedWebhookGrantGone = "webhook_grant_gone"
+	// RefusedWebhookNested: the run holds a nested agent, or two toolkits with
+	// the same name. The worker matches a granted tool by name, so a grant could
+	// reach a tool of another toolkit.
+	RefusedWebhookNested = "webhook_nested_agent"
 )
 
 // Run brief states (run_chains.brief_state, ADR-0045 decision 11).
@@ -610,6 +617,10 @@ type WebhookGrant struct {
 	VersionID objectids.ApplicationVersionID
 	// Tools are the named tools, at most MaxWebhookGrantTools.
 	Tools []Tool
+	// ToolkitIDs is the id of the toolkit of each tool, in the order of Tools.
+	// The run matches a tool by the name of its toolkit; the start also
+	// requires that toolkit to have this id.
+	ToolkitIDs []string
 	// MaxSpendUSD is the spend the grant may still allow this run; 0 adds no
 	// limit of its own.
 	MaxSpendUSD float64
@@ -627,7 +638,7 @@ func (w WebhookGrant) ValidShape() bool {
 	if _, err := uuid.Parse(w.GrantID); err != nil || !w.VersionID.Valid() {
 		return false
 	}
-	if len(w.Tools) == 0 || len(w.Tools) > MaxWebhookGrantTools || w.MaxSpendUSD < 0 {
+	if len(w.Tools) == 0 || len(w.Tools) > MaxWebhookGrantTools || len(w.ToolkitIDs) != len(w.Tools) || w.MaxSpendUSD < 0 {
 		return false
 	}
 	return ValidateShape(Request{GrantID: w.GrantID, SensitiveTools: w.Tools}) == nil

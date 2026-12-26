@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -41,13 +42,33 @@ func webhookGrantService(tier string) *CurrentApplicationStartService {
 	return service
 }
 
+// webhookGrantTools is the frozen toolkit set of a webhook run: three toolkits
+// with ids, and no other agent.
+const webhookGrantTools = `[
+ {"id": "11111111-1111-4111-8111-111111111111", "type": "jira", "toolkit_name": "jira", "settings": {"selected_tools": ["create_issue", "read_issue"],
+  "pinned_tools": [{"name": "create_issue", "category": "write"}]}},
+ {"id": "22222222-2222-4222-8222-222222222222", "type": "mcp", "toolkit_name": "bank", "settings": {"pinned_tools": [{"name": "pay", "category": "payment"}]}},
+ {"id": "33333333-3333-4333-8333-333333333333", "type": "mcp", "toolkit_name": "mail", "settings": {"pinned_tools": [{"name": "send", "category": "external_send"}]}}
+]`
+
+var webhookGrantToolkitIDs = map[string]string{
+	"jira": "11111111-1111-4111-8111-111111111111",
+	"bank": "22222222-2222-4222-8222-222222222222",
+	"mail": "33333333-3333-4333-8333-333333333333",
+}
+
 func webhookGrantTarget(tools ...unattended.Tool) unattendedTarget {
 	target := grantTestTarget(nil)
+	target.input = &runtimev1.AgentExecutionInputV1{Tools: []byte(webhookGrantTools)}
 	target.triggerOrigin = executiondomain.TriggerOriginWebhook
 	target.applicationVersionID = webhookGrantVersion
+	ids := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		ids = append(ids, webhookGrantToolkitIDs[tool.ToolkitName])
+	}
 	target.webhookGrant = &unattended.WebhookGrant{
 		WebhookID: "5e7a9b1d-2f3a-4b8c-9d0e-4a6b8c0d2e3f", GrantID: "6f8b0c2e-3a4b-4c9d-8e1f-5b7c9d1e3f4a",
-		VersionID: webhookGrantVersion, Tools: tools,
+		VersionID: webhookGrantVersion, Tools: tools, ToolkitIDs: ids,
 	}
 	return target
 }
@@ -106,7 +127,20 @@ func TestAdmitWebhookGrantRefusals(t *testing.T) {
 		{"a payment tool", "low", nil, []unattended.Tool{bank}, unattended.RefusedWebhookCategory},
 		{"a tool outside the frozen set", "low", nil,
 			[]unattended.Tool{{ToolkitName: "jira", ToolName: "delete_issue"}}, unattended.RefusedToolNotResolved},
-		{"a sub-agent", "low", nil, []unattended.Tool{{ToolkitName: "child", ToolName: "run"}}, unattended.RefusedToolNotResolved},
+		{"a run that holds another agent", "low", func(target *unattendedTarget, _ *CurrentApplicationStartService) {
+			target.input = &runtimev1.AgentExecutionInputV1{Tools: []byte(grantTestTools)}
+		}, []unattended.Tool{jira}, unattended.RefusedWebhookNested},
+		{"two toolkits with one name", "low", func(target *unattendedTarget, _ *CurrentApplicationStartService) {
+			target.input = &runtimev1.AgentExecutionInputV1{Tools: []byte(`[
+ {"id": "11111111-1111-4111-8111-111111111111", "type": "jira", "toolkit_name": "jira", "settings": {}},
+ {"id": "44444444-4444-4444-8444-444444444444", "type": "jira", "toolkit_name": "jira", "settings": {}}]`)}
+		}, []unattended.Tool{jira}, unattended.RefusedWebhookNested},
+		{"a toolkit that took the name of the granted one", "low", func(target *unattendedTarget, _ *CurrentApplicationStartService) {
+			target.webhookGrant.ToolkitIDs = []string{"99999999-9999-4999-8999-999999999999"}
+		}, []unattended.Tool{jira}, unattended.RefusedToolNotResolved},
+		{"a frozen toolkit with no id", "low", func(target *unattendedTarget, _ *CurrentApplicationStartService) {
+			target.input = &runtimev1.AgentExecutionInputV1{Tools: []byte(`[{"type": "jira", "toolkit_name": "jira", "settings": {}}]`)}
+		}, []unattended.Tool{jira}, unattended.RefusedToolNotResolved},
 		{"the critical tier", "critical", nil, []unattended.Tool{jira}, unattended.RefusedWebhookTier},
 		{"a tier that needs a hitl node", "high", nil, []unattended.Tool{mail}, unattended.RefusedTierRequiresHITL},
 		{"a send that asks only after an untrusted read", "low", nil, []unattended.Tool{mail}, unattended.RefusedConditional},

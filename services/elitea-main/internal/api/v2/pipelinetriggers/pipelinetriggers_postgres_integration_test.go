@@ -66,6 +66,9 @@ type fakeStart struct {
 	requests []agentexecutionapp.CurrentApplicationStartRequest
 	outcome  agentexecutionapp.CurrentApplicationStartOutcome
 	err      error
+	// errFirst answers the first start only (a refusal at the start that the
+	// handler answers by starting again).
+	errFirst error
 }
 
 func (s *fakeStart) StartCurrentApplication(
@@ -80,6 +83,11 @@ func (s *fakeStart) StartCurrentApplication(
 		return agentexecutionapp.CurrentApplicationStartOutcome{}, err
 	}
 	s.requests = append(s.requests, request)
+	if s.errFirst != nil {
+		err := s.errFirst
+		s.errFirst = nil
+		return agentexecutionapp.CurrentApplicationStartOutcome{}, err
+	}
 	return s.outcome, s.err
 }
 
