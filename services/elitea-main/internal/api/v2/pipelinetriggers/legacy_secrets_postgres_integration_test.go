@@ -2,6 +2,7 @@ package pipelinetriggers_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -40,9 +41,9 @@ func TestRetiringTheLegacyTriggerSecretsLeavesTheSecretsOfWebhooksOpen(t *testin
 	var rowsBefore int
 	rowsBefore = h.count(t, `SELECT count(*) FROM `+homeSchema+`.pipeline_triggers WHERE token_id = $1`, tokenID)
 
-	deleted, err := h.handler.RetireLegacyTriggerSecrets(ctx)
-	if err != nil || deleted < 1 {
-		t.Fatalf("deleted = %d, err = %v", deleted, err)
+	retired, err := h.handler.RetireLegacyTriggerSecrets(ctx)
+	if err != nil || retired.Deleted < 1 || retired.Failed != 0 {
+		t.Fatalf("retired = %+v, err = %v", retired, err)
 	}
 	if _, ok := h.vault.entries[legacyName]; ok {
 		t.Fatal("the legacy secret is still in the vault")
@@ -70,5 +71,44 @@ func TestRetiringTheLegacyTriggerSecretsFailsWhenTheVaultDoes(t *testing.T) {
 	h.vault.failDelete = true
 	if _, err := h.handler.RetireLegacyTriggerSecrets(context.Background()); err == nil {
 		t.Fatal("a failed delete was reported as done")
+	}
+}
+
+// A failure does not stop the pass: the other entries are deleted, the
+// failures are counted, and the next pass tries the failed ones again. A clean
+// pass is remembered, so the sweep does not delete the names again.
+func TestRetiringTheLegacyTriggerSecretsGoesOnAfterAFailureAndStopsAfterACleanPass(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	_, firstToken, _ := h.mintTrigger(t, homeProject, homeSchema, "Nightly report", ownerUserID)
+	h.mintTrigger(t, homeProject, homeSchema, "Weekly report", ownerUserID)
+	legacy := func() int {
+		n := 0
+		for name := range h.vault.entries {
+			if strings.HasPrefix(name, "pipeline_trigger__") {
+				n++
+			}
+		}
+		return n
+	}
+	if legacy() != 2 {
+		t.Fatalf("legacy entries = %d, want 2", legacy())
+	}
+	h.vault.failDeleteOf = func(name string) bool { return strings.Contains(name, firstToken) }
+	retired, err := h.handler.RetireLegacyTriggerSecrets(ctx)
+	if err == nil || retired.Failed != 1 || retired.Deleted != 1 {
+		t.Fatalf("retired = %+v, err = %v; want one deleted and one failed", retired, err)
+	}
+	if legacy() != 1 {
+		t.Fatalf("legacy entries = %d after a pass with one failure, want 1", legacy())
+	}
+	h.vault.failDeleteOf = nil
+	if retired, err = h.handler.RetireLegacyTriggerSecrets(ctx); err != nil || retired.Failed != 0 || legacy() != 0 {
+		t.Fatalf("the second pass: %+v, %v, legacy = %d", retired, err, legacy())
+	}
+	// A clean pass is remembered: nothing is deleted again.
+	deletes := h.vault.deletes
+	if _, err = h.handler.RetireLegacyTriggerSecrets(ctx); err != nil || h.vault.deletes != deletes {
+		t.Fatalf("a pass after a clean one asked the vault again: %d -> %d, %v", deletes, h.vault.deletes, err)
 	}
 }

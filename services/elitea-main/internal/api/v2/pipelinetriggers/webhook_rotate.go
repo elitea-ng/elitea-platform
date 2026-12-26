@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -616,8 +617,11 @@ func (job *WebhookSecretSweepJob) Execute(
 	if _, err := job.handler.SendWebhookGrantUseCounts(ctx); err != nil {
 		return "", err
 	}
-	// The vault entries of the legacy triggers, whose address has ended.
-	if _, err := job.handler.RetireLegacyTriggerSecrets(ctx); err != nil {
+	// The vault entries of the legacy triggers, whose address has ended. The
+	// pass goes on after a failure and reports how many there were.
+	if retired, err := job.handler.RetireLegacyTriggerSecrets(ctx); err != nil {
+		slog.WarnContext(ctx, "the retirement of the legacy trigger secrets did not finish",
+			"deleted", retired.Deleted, "failed", retired.Failed, "error", err)
 		return "", err
 	}
 	return schedulingapp.OutcomeLocalCompleted, nil

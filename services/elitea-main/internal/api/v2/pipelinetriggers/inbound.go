@@ -52,7 +52,7 @@ import (
 // (WebhookTokenHeader), then `?token=`. The query parameter is LAST and is documented as the
 // least safe: a URL is written to proxy and browser logs, and a credential in
 // one outlives the request. It is accepted at all because a large share of
-// webhook senders cannot set a header, and a trigger nobody can call is not a
+// webhook senders cannot set a header, and a webhook nobody can call is not a
 // feature. This handler never logs the raw target.
 const TriggerTokenHeader = "X-Elitea-Trigger-Token" //nolint:gosec // header NAME, not a credential
 
@@ -65,7 +65,7 @@ const WebhookTokenHeader = "X-Webhook-Token" //nolint:gosec // header NAME, not 
 const TriggerTokenQueryParam = "token" //nolint:gosec // parameter NAME, not a credential
 
 // maxInboundBody bounds a custom BEARER call's body, and every settings body.
-// A provider trigger's body is the provider's payload and gets the larger cap
+// A provider webhook's body is the provider's payload and gets the larger cap
 // (inboundBodyWithinCap).
 //
 // 64 KiB is generous for what this route reads out of a body: one `input`
@@ -82,14 +82,14 @@ const maxInboundBody = int64(64 * 1024)
 // as its delivery maximum, and an ordinary push with many commits, or a
 // pull_request event carrying a long description, passes 64 KiB without being
 // unusual at all. Under the old single cap those deliveries were answered 413
-// BEFORE the trigger row was even looked up: GitHub marked the delivery
-// failed, and the pipeline could never run.
+// BEFORE the webhook row was even looked up: GitHub marked the delivery
+// failed, and the target could never run.
 //
 // 1 MiB rather than GitHub's own 25 MB. This is read into memory by an
 // UNAUTHENTICATED caller — the credential check needs the bytes, so the read
 // necessarily comes first — and the value is a bound on that exposure, not an
 // attempt to accept everything a sender might produce. It covers the events a
-// pipeline trigger is actually wired to; a 25 MB delivery is still refused,
+// webhook is actually wired to; a 25 MB delivery is still refused,
 // and refused with a 413 that says the body is too large.
 const maxSignedInboundBody = int64(1024 * 1024)
 
@@ -150,12 +150,12 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	// EITHER a constant-time digest compare of the bearer secret, or a
 	// constant-time HMAC compare over the raw body — whichever the STORED row
 	// says. Both are one refusal, and neither runs the other's path: a signing
-	// trigger does not accept the bearer secret, for the reason authmode.go
+	// webhook does not accept the bearer secret, for the reason authmode.go
 	// states.
 	//
 	// The revoked check comes AFTER it deliberately: checking revocation first
 	// would answer a caller holding a wrong secret faster for a revoked
-	// trigger than for a live one.
+	// webhook than for a live one.
 	authorized, unavailable := h.inboundCredentialAccepted(r, trigger, raw)
 	if unavailable != "" {
 		h.log().Error("pipelinetriggers: inbound credential check failed", "reason", unavailable)

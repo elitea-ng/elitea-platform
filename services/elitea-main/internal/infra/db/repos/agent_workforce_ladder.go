@@ -1288,8 +1288,12 @@ SELECT
 			return WorkforceImpact{}, fmt.Errorf("agent workforce: read the schedules: %w", err)
 		}
 	}
-	// `triggers` counts the webhooks of the agent that are not revoked. The rows
-	// of the old per-version trigger are evidence and are never counted.
+	// `triggers` counts the webhooks of the agent that are not revoked. A
+	// retirement does NOT end them: a webhook keeps its address and its secret,
+	// and its deliveries are answered by the state of the agent, not by this
+	// count. The figure says how many senders are still wired to the agent, so a
+	// person can tell them. The rows of the old per-version trigger are
+	// evidence and are never counted.
 	hooks, err := relationExists(ctx, q, schema+".inbound_webhooks")
 	if err != nil {
 		return WorkforceImpact{}, err

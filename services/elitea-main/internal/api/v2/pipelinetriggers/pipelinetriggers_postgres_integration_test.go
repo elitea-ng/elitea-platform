@@ -114,6 +114,10 @@ type memoryVault struct {
 	fail    bool
 	// failDelete makes every delete fail, as a vault that is down does.
 	failDelete bool
+	// failDeleteOf makes the delete of the names it answers true for fail.
+	failDeleteOf func(name string) bool
+	// deletes counts the deletes asked of the vault.
+	deletes int
 }
 
 func newMemoryVault() *memoryVault { return &memoryVault{entries: map[string]string{}} }
@@ -141,7 +145,8 @@ func (v *memoryVault) LookupAdminHiddenSecret(_ context.Context, name string) (s
 func (v *memoryVault) DeleteAdminHiddenSecret(_ context.Context, name string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if v.failDelete {
+	v.deletes++
+	if v.failDelete || (v.failDeleteOf != nil && v.failDeleteOf(name)) {
 		return fmt.Errorf("vault is closed")
 	}
 	delete(v.entries, name)

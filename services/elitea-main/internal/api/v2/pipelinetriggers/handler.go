@@ -200,14 +200,18 @@ type Handler struct {
 	// executionJobsSeen remembers that the shared execution jobs table exists
 	// (lastrun.go), so a settings read does not probe for it every time.
 	executionJobsSeen atomic.Bool
-	pool              *pgxpool.Pool
-	start             AgentStartUseCase
-	vault             HiddenVault
-	permissions       auth.PermissionResolver
-	recorder          audit.Recorder
-	logger            *slog.Logger
-	events            EventEmitter
-	runTracker        RunTracker
+	// legacySecretsRetired remembers that a pass over the vault entries of the
+	// legacy triggers ended with nothing left and nothing failed
+	// (legacy_secrets.go), so the sweep does not repeat the deletes for ever.
+	legacySecretsRetired atomic.Bool
+	pool                 *pgxpool.Pool
+	start                AgentStartUseCase
+	vault                HiddenVault
+	permissions          auth.PermissionResolver
+	recorder             audit.Recorder
+	logger               *slog.Logger
+	events               EventEmitter
+	runTracker           RunTracker
 	// governed makes every unattended run mandate-bound (governed.go). Nil
 	// with credential governance off.
 	governed *runmandate.Service

@@ -35,37 +35,65 @@ import (
 // legacySecretPrefix is the start of every legacy trigger secret name.
 const legacySecretPrefix = vaultFeature + "__"
 
+// LegacySecretRetirement is what one pass did.
+type LegacySecretRetirement struct {
+	// Deleted is how many names the vault was asked to delete and did.
+	Deleted int
+	// Failed is how many deletes the vault refused, and how many projects could
+	// not be read. The pass goes on after each of them.
+	Failed int
+}
+
 // RetireLegacyTriggerSecrets deletes the vault entry of every legacy trigger,
-// in every project that still has the table. It returns how many names it
-// asked the vault to delete.
-func (h *Handler) RetireLegacyTriggerSecrets(ctx context.Context) (int, error) {
-	if h == nil || h.pool == nil || h.vault == nil {
-		return 0, nil
+// in every project that still has the table.
+//
+// A delete that fails, or a project that cannot be read, does not stop the
+// pass: the rest is done, the failures are counted, and the error says how many
+// there were, so the next sweep tries again. A pass that ends with no failure
+// is remembered by this process, and the sweep does not delete the names again
+// until the process restarts: the routes that made a legacy trigger are gone,
+// so no entry can appear after a clean pass.
+func (h *Handler) RetireLegacyTriggerSecrets(ctx context.Context) (LegacySecretRetirement, error) {
+	var result LegacySecretRetirement
+	if h == nil || h.pool == nil || h.vault == nil || h.legacySecretsRetired.Load() {
+		return result, nil
 	}
 	schemas, err := h.legacyTriggerSchemas(ctx)
 	if err != nil {
-		return 0, err
+		return result, err
 	}
-	deleted := 0
+	var first error
+	fail := func(err error) {
+		result.Failed++
+		if first == nil {
+			first = err
+		}
+	}
 	for _, schema := range schemas {
 		names, err := h.legacySecretNames(ctx, schema)
 		if err != nil {
-			return deleted, err
+			fail(err)
+			continue
 		}
 		for _, name := range names {
 			if ctx.Err() != nil {
-				return deleted, ctx.Err()
+				return result, ctx.Err()
 			}
 			if !strings.HasPrefix(name, legacySecretPrefix) {
 				continue
 			}
 			if err := h.vault.DeleteAdminHiddenSecret(ctx, name); err != nil {
-				return deleted, fmt.Errorf("pipelinetriggers: delete a legacy trigger secret: %w", err)
+				fail(fmt.Errorf("pipelinetriggers: delete a legacy trigger secret: %w", err))
+				continue
 			}
-			deleted++
+			result.Deleted++
 		}
 	}
-	return deleted, nil
+	if result.Failed > 0 {
+		return result, fmt.Errorf("pipelinetriggers: %d legacy trigger secret steps failed, the first: %w", result.Failed, first)
+	}
+	h.legacySecretsRetired.Store(true)
+	return result, nil
 }
 
 // legacyTriggerSchemas lists the tenant schemas that hold the old table.
@@ -101,12 +129,20 @@ func (h *Handler) legacySecretNames(ctx context.Context, schema string) ([]strin
 	}
 	defer rows.Close()
 	var names []string
+	seen := map[string]bool{}
 	for rows.Next() {
 		var tokenID, stored string
 		if err := rows.Scan(&tokenID, &stored); err != nil {
 			return nil, err
 		}
-		names = append(names, stored, vaultSecretName(tokenID))
+		// The stored name and the derived one are the same for every row this
+		// service wrote: one delete, not two.
+		for _, name := range []string{stored, vaultSecretName(tokenID)} {
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
 	}
 	return names, rows.Err()
 }
