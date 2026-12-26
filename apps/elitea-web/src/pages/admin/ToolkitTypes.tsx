@@ -50,6 +50,7 @@ import { useAdminActionControl } from './adminWriteAccess';
 import { ToolkitTypeBulkDialog } from './ToolkitTypeBulkDialog';
 import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
 import { ToolkitTypeProjectsDialog } from './ToolkitTypeProjectsDialog';
+import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
 import { AdminToolkitTypesTable } from './ToolkitTypesTable';
 import {
   toolkitTypeFailureReason,
@@ -256,6 +257,8 @@ function ToolkitTypesPage() {
           <AdminToolkitTypesTable types={visible} onDecide={onDecide} onProjects={onProjects} />
         </>
       ) : null}
+
+      <ToolkitTargetReportPanel />
 
       <ToolkitTypeDecisionDialog
         toolkitType={dialog?.kind === 'decide' ? openRow : null}

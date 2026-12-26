@@ -21,6 +21,37 @@ export interface ToolkitGroup {
   readonly toolkit: DelegationItem;
   readonly tools: readonly DelegationItem[];
   readonly credentials: readonly DelegationItem[];
+  /** The toolkit's list of allowed targets (ADR-0044 amendment 2); empty is no restriction. */
+  readonly targets: readonly DelegationItem[];
+  /** The toolkit is of a family that has a list of allowed targets, so an empty list is worth saying. */
+  readonly hasTargetList: boolean;
+}
+
+/** The toolkit types that have a list of allowed targets: GitHub, Bitbucket, Azure DevOps and qTest. */
+const TARGET_FAMILIES: ReadonlySet<string> = new Set(['github', 'bitbucket', 'ado_boards', 'ado_plans', 'ado_wiki', 'ado_repos', 'qtest']);
+
+/** `toolkit:<id>` to the toolkit's type, read from the callee's own version. */
+export function toolkitKinds(tools: readonly VersionToolRef[] | undefined): ReadonlyMap<string, string> {
+  const kinds = new Map<string, string>();
+  for (const tool of tools ?? []) {
+    if (tool.type === 'application' || tool.tool_id === undefined || tool.type === undefined) continue;
+    kinds.set(`toolkit:${tool.tool_id}`, tool.type);
+  }
+  return kinds;
+}
+
+/** The toolkits whose list of allowed targets grew since the grant: each one needs re-approval. */
+export function grownTargetToolkits(added: readonly DelegationItem[] | undefined): ReadonlySet<string> {
+  return new Set((added ?? []).filter((item) => item.kind === 'target' && item.toolkit !== undefined).map((item) => item.toolkit as string));
+}
+
+/** What a toolkit's list says: the entries, or "any target the credential reaches" for no list. `undefined` for a family with no list. */
+export function targetsText(group: ToolkitGroup): string | undefined {
+  if (group.targets.length > 0) {
+    return t('agents.delegation.targets', 'Allowed targets: {{targets}}', { targets: group.targets.map((item) => item.name).join(', ') });
+  }
+  if (!group.hasTargetList) return undefined;
+  return t('agents.delegation.anyTarget', 'Allowed targets: any target the credential reaches');
 }
 
 export interface GroupedItems {
@@ -47,16 +78,25 @@ function toolkitLabel(key: string, names: ReadonlyMap<string, string>): string {
   return t('agents.delegation.toolkitFallback', 'Toolkit {{id}}', { id: shortId(key.replace(/^toolkit:/, '')) });
 }
 
+type MutableGroup = { toolkit: DelegationItem; tools: DelegationItem[]; credentials: DelegationItem[]; targets: DelegationItem[]; hasTargetList: boolean };
+
+/** Puts one tool, credential or target item into the list of its kind in the group. */
+function addToGroup(group: MutableGroup, item: DelegationItem): void {
+  if (item.kind === 'tool') group.tools.push(item);
+  if (item.kind === 'credential') group.credentials.push(item);
+  if (item.kind === 'target') group.targets.push(item);
+}
+
 /** Groups the flat item list of a grant by toolkit, so a person reads "Git: push, pull; credential" and not 14 lines. */
-export function groupItems(items: readonly DelegationItem[], names: ReadonlyMap<string, string> = new Map()): GroupedItems {
-  const toolkits = new Map<string, { toolkit: DelegationItem; tools: DelegationItem[]; credentials: DelegationItem[] }>();
+export function groupItems(items: readonly DelegationItem[], names: ReadonlyMap<string, string> = new Map(), kinds: ReadonlyMap<string, string> = new Map()): GroupedItems {
+  const toolkits = new Map<string, MutableGroup>();
   for (const item of items) {
-    if (item.kind === 'toolkit') toolkits.set(item.name, { toolkit: item, tools: [], credentials: [] });
+    if (item.kind !== 'toolkit') continue;
+    toolkits.set(item.name, { toolkit: item, tools: [], credentials: [], targets: [], hasTargetList: TARGET_FAMILIES.has(kinds.get(item.name) ?? '') });
   }
   for (const item of items) {
     const group = item.toolkit === undefined ? undefined : toolkits.get(item.toolkit);
-    if (item.kind === 'tool') group?.tools.push(item);
-    if (item.kind === 'credential') group?.credentials.push(item);
+    if (group !== undefined) addToGroup(group, item);
   }
   return {
     toolkits: [...toolkits.entries()].map(([key, group]) => ({ key, label: toolkitLabel(key, names), ...group })),

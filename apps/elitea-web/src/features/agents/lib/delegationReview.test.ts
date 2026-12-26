@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DelegationGrant, DelegationItem } from '@/shared/api/generated/model';
 
-import { edgeKindFor, grantView, groupItems, groupWithheldReason, isWithheld, itemKey, itemsToApprove, toolkitNames, withheldReason } from './delegationReview';
+import { edgeKindFor, grantView, grownTargetToolkits, groupItems, groupWithheldReason, isWithheld, itemKey, itemsToApprove, targetsText, toolkitKinds, toolkitNames, withheldReason } from './delegationReview';
 
 const GIT: DelegationItem = { kind: 'toolkit', name: 'toolkit:12' };
 const GIT_PUSH: DelegationItem = { kind: 'tool', name: 'push', toolkit: 'toolkit:12' };
@@ -78,5 +78,37 @@ describe('grantView', () => {
   it('makes a pipeline parent a pipeline child edge and any other an agent tool', () => {
     expect(edgeKindFor(true)).toBe('pipeline_child');
     expect(edgeKindFor(false)).toBe('agent_tool');
+  });
+});
+
+describe('the allowed targets of a toolkit (ADR-0044 amendment 2)', () => {
+  const TARGET: DelegationItem = { kind: 'target', name: 'acme/widgets', toolkit: 'toolkit:12' };
+  const KINDS = new Map([
+    ['toolkit:12', 'github'],
+    ['toolkit:13', 'jira'],
+  ]);
+
+  it('groups the targets under their toolkit and says what the list is', () => {
+    const [git, db] = groupItems([GIT, GIT_PUSH, TARGET, DB, DB_ALL], new Map(), KINDS).toolkits;
+    if (git === undefined || db === undefined) throw new Error('no group');
+    expect(git.targets).toEqual([TARGET]);
+    expect(targetsText(git)).toBe('Allowed targets: acme/widgets');
+    // A toolkit of another family has no list, so it says nothing about targets.
+    expect(targetsText(db)).toBeUndefined();
+  });
+
+  it('reads an empty list of a family that has one as any target the credential reaches', () => {
+    const git = groupItems([GIT, GIT_PUSH], new Map(), KINDS).toolkits[0];
+    if (git === undefined) throw new Error('no group');
+    expect(targetsText(git)).toBe('Allowed targets: any target the credential reaches');
+  });
+
+  it('knows the type of each toolkit of the callee, and names the toolkits whose list grew', () => {
+    expect([...toolkitKinds([
+      { id: '00000012-0000-4000-8001-000000000000', tool_id: '00000012-0000-4000-8001-000000000000', name: 'Git', type: 'github' },
+      { id: '00000099-0000-4000-8001-000000000000', tool_id: '00000099-0000-4000-8001-000000000000', name: 'Sub agent', type: 'application' },
+    ]).entries()]).toEqual([['toolkit:00000012-0000-4000-8001-000000000000', 'github']]);
+    expect([...grownTargetToolkits([TARGET, GIT_PUSH, { kind: 'target', name: '*', toolkit: 'toolkit:14' }])]).toEqual(['toolkit:12', 'toolkit:14']);
+    expect(grownTargetToolkits(undefined).size).toBe(0);
   });
 });

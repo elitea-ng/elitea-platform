@@ -377,6 +377,7 @@ export function ToolMenu({ applicationId, versionId: pinnedVersionId, currentToo
           calleeName={delegation.pending.calleeName}
           preview={delegation.pending.preview}
           names={delegation.pending.names}
+          kinds={delegation.pending.kinds}
           confirmLabel={delegation.pending.preview.governed ? t('agents.delegation.requestApproval', 'Request approval') : t('agents.delegation.approveAndAttach', 'Approve and attach')}
           attachOnlyLabel={t('agents.delegation.attachOnly', 'Attach without approving')}
           busy={delegation.busy}

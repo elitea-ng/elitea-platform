@@ -273,6 +273,11 @@ function InterruptBody({
           {interrupt.policyMessage}
         </Text>
       ) : null}
+      {interrupt.resolvedTarget ? (
+        <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.body, { color: palette.textSecondary }]}>
+          {`Goes to: ${interrupt.resolvedTarget}`}
+        </Text>
+      ) : null}
       {/* The Python worker sends the policy text as the message as well: say it once. */}
       {interrupt.message && !isAskUser(interrupt) && interrupt.message.trim() !== interrupt.policyMessage?.trim() ? (
         <Text maxFontSizeMultiplier={FONT_SCALE.body} style={[styles.body, { color: palette.text }]}>

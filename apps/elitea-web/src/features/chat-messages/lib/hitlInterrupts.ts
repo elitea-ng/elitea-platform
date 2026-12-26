@@ -100,6 +100,8 @@ export type NormalizedHitlInterrupt = {
   readonly action_label: string;
   readonly tool_args: unknown;
   readonly policy_message: string;
+  /** Where the call goes, for example `github: acme/widgets`; empty when the tool has no target. */
+  readonly resolved_target: string;
   readonly interrupt_id: string;
   readonly tool_call_id: string;
   readonly child_thread_id: string;
@@ -241,6 +243,7 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
     action_label: pickString('action_label'),
     tool_args: raw['tool_args'] ?? overlay['tool_args'] ?? null,
     policy_message: pickString('policy_message'),
+    resolved_target: pickString('resolved_target'),
     interrupt_id: nonEmpty(raw['interrupt_id']) || nonEmpty(overlay['interrupt_id']),
     tool_call_id: nonEmpty(raw['tool_call_id']) || nonEmpty(overlay['tool_call_id']),
     child_thread_id: childThreadId,

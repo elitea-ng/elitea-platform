@@ -11,7 +11,7 @@ import {
 import type { ApplicationDetail, DelegationGrant, DelegationItem, DelegationPreview } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { edgeKindFor, toolkitNames } from '../lib/delegationReview';
+import { edgeKindFor, toolkitKinds, toolkitNames } from '../lib/delegationReview';
 import { type AgentId, sameId, type VersionId } from '@elitea/client-core/ids';
 
 /**
@@ -40,6 +40,8 @@ export interface DelegationReviewRequest {
   readonly preview: DelegationPreview;
   /** `toolkit:<id>` to the toolkit's name, read from the callee's own version. */
   readonly names: ReadonlyMap<string, string>;
+  /** `toolkit:<id>` to the toolkit's type: a family with a list of allowed targets shows its scope. */
+  readonly kinds: ReadonlyMap<string, string>;
 }
 
 interface FetchReviewParams {
@@ -71,6 +73,7 @@ export async function fetchDelegationReview({ queryClient, projectId, applicatio
     calleeVersionId: versionId,
     preview,
     names: toolkitNames(version?.tools),
+    kinds: toolkitKinds(version?.tools),
   };
 }
 

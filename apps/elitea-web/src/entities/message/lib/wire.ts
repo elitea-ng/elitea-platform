@@ -214,6 +214,7 @@ export interface HitlInterruptRawWire {
   readonly action_label?: string;
   readonly tool_args?: unknown;
   readonly policy_message?: string;
+  readonly resolved_target?: string;
   readonly tool_call_id?: string;
   readonly child_thread_id?: string;
   readonly parent_agent_name?: string;

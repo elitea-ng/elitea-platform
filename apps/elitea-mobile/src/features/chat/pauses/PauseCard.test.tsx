@@ -30,6 +30,19 @@ describe('HITL card', () => {
     }));
   });
 
+  it('says where the call goes when the card names a target', async () => {
+    const pause = golden('python', 'hitl_interrupt');
+    const withTarget = { ...pause, interrupts: pause.interrupts.map((interrupt) => ({ ...interrupt, resolvedTarget: 'github: acme/widgets' })) } as TurnPause;
+    await renderCard(withTarget);
+    expect(await screen.findByText('Goes to: github: acme/widgets')).toBeTruthy();
+  });
+
+  it('shows no target line for a card with none', async () => {
+    await renderCard(golden('python', 'hitl_interrupt'));
+    await screen.findByText('github · delete_branch');
+    expect(screen.queryByText(/^Goes to:/)).toBeNull();
+  });
+
   it('masks the tool arguments until a value is tapped', async () => {
     await renderCard(golden('python', 'hitl_interrupt'));
     await fireEvent.press(await screen.findByText('Arguments (1)'));

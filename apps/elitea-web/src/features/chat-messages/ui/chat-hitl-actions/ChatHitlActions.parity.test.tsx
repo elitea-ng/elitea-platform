@@ -174,4 +174,13 @@ describe('ChatHitlActions message hardening', () => {
     expect(screen.getByTestId('sensitive-skill-script-provenance').textContent).toContain('Unknown skill');
     expect(screen.queryByTestId('sensitive-skill-script-sha256')).toBeNull();
   });
+  it('shows where a sensitive call goes, also when the model sent no target', () => {
+    renderCard({ hitlInterrupt: { ...SENSITIVE, resolved_target: 'github: acme/widgets' } });
+    expect(screen.getByTestId('sensitive-action-target')).toHaveTextContent('Goes to: github: acme/widgets');
+  });
+
+  it('shows no target line for a call whose tool has no target', () => {
+    renderCard({ hitlInterrupt: SENSITIVE });
+    expect(screen.queryByTestId('sensitive-action-target')).toBeNull();
+  });
 });

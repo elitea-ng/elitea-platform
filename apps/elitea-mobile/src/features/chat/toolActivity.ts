@@ -366,6 +366,8 @@ export interface HitlInterrupt {
   guardrailType: string | null;
   actionLabel: string | null;
   policyMessage: string | null;
+  /** Where the call goes, for example `github: acme/widgets` (ADR-0044 amendment 2); absent for a tool with no target. */
+  resolvedTarget?: string | null;
   toolName: string | null;
   toolkitName: string | null;
   /** The tool call's arguments (masked in the card until revealed). */
@@ -421,6 +423,7 @@ export function parseInterrupt(raw: unknown, fallback: Record<string, unknown> =
     guardrailType: asString(get('guardrail_type')),
     actionLabel: asName(get('action_label')),
     policyMessage: asString(get('policy_message')),
+    resolvedTarget: asString(get('resolved_target')),
     toolName: asName(get('tool_name')),
     toolkitName: asName(get('toolkit_name')),
     toolArgs: asRecord(get('tool_args')),
