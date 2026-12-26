@@ -118,7 +118,7 @@ type Row struct {
 	TotalChunks    int64
 
 	// Target and TargetBranch are the repository or project, and the branch,
-	// the last run read (target, target_branch; shared/0442), in the form of
+	// the last run read (target, target_branch; shared/0441), in the form of
 	// the toolkit's allowed-targets list. A scheduled run reads them again, and
 	// fails with `target_not_allowed` when the list no longer holds the target
 	// (ADR-0044 amendment 2). Empty until a run of a family with targets

@@ -1,4 +1,4 @@
--- 0442_index_registry_target.sql — the target of an index run is stored with
+-- 0441_index_registry_target.sql — the target of an index run is stored with
 -- the index (ADR-0044 amendment 2, A2.2 rule 5; issue 4593).
 --
 -- WHY. An index run is unattended and no model chooses its target at run time.

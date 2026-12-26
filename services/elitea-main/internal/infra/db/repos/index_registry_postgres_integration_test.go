@@ -160,7 +160,7 @@ func TestIndexRegistryInitializeCreatesRetriesAndStartsNextRun(t *testing.T) {
 	}
 }
 
-// The row keeps the target and branch the last run read (shared/0442): the
+// The row keeps the target and branch the last run read (shared/0441): the
 // first run stores them, a result leaves them, and the next run replaces them.
 func TestIndexRegistryKeepsTheTargetOfTheLastRun(t *testing.T) {
 	repo, _ := newRegistryTestRepo(t)

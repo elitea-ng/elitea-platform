@@ -29,7 +29,7 @@ import (
 // them; nothing in this file knows about SQL.
 
 // maxRegistryTargetBytes is the bound of a stored target or branch
-// (index_registry.target, shared/0442).
+// (index_registry.target, shared/0441).
 const maxRegistryTargetBytes = 512
 
 // RegistryInitialRun is the exact first write of one admitted run.
