@@ -12,17 +12,6 @@ const (
 	keyUUID2 = "9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02"
 )
 
-func base64Free(n int64) string {
-	if n == 0 {
-		return "0"
-	}
-	var out []byte
-	for ; n > 0; n /= 10 {
-		out = append([]byte{byte('0' + n%10)}, out...)
-	}
-	return string(out)
-}
-
 func TestPermissionTrimmingKeyForms(t *testing.T) {
 	resolve := fakeResolver(map[string]string{
 		KindAgentVersion + ":7:3": guidOne,
