@@ -22,15 +22,34 @@
 //!   that this gate does not touch.
 //!
 //! The loop asks a gate twice for one call (before the batch and at the
-//! dispatch), so the answer of Main is kept for the id of the call: one call,
-//! one ask, one row.
+//! dispatch). The two asks are told from a later, second use of the same call
+//! by what the gate remembers, and the memory is keyed by the call id, the
+//! toolkit, the tool and the digest of the arguments, never by the call id
+//! alone: a provider repeats ids (`call_0` in each response), and an id that
+//! comes back with other arguments or another tool is another call.
+//!
+//! * The first ask of a call goes to Main and, when Main says yes, leaves one
+//!   "dispatch to come" mark. The next ask of the same call is the dispatch: it
+//!   takes the mark and runs without a second ask or a second count.
+//! * Any other ask of the same call (no mark, or the mark is old) goes to Main
+//!   again with the next number of that call in its interrupt id, so a second
+//!   turn that makes the same call is checked and counted again. When the two
+//!   cannot be told apart the call is counted again, never let through free.
+//! * A run that is resumed in a new process has no memory. The first ask of a
+//!   call names the same interrupt id as before, and Main, which holds the row,
+//!   answers it as a repeat and counts nothing. The cost of that is one thing: a
+//!   later identical call in the new process names the first row again and
+//!   counts nothing until the numbers advance.
+//! * The memory is bounded. When it is full a new call asks a person.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use adk_rust::agent::ToolCallConfirmation;
 use async_trait::async_trait;
 use elitea_agent_runtime::toolkits::CallTargets;
+use ring::digest;
 use serde_json::Value;
 
 use super::unattended::GrantedApproval;
@@ -45,10 +64,21 @@ const INTERRUPT_PREFIX: &str = "webhook_grant_";
 const MAX_INTERRUPT_ID_BYTES: usize = 400;
 /// The longest target Main's ledger takes.
 const MAX_TARGET_BYTES: usize = 512;
+/// The room the id of a use keeps after the call id: `_`, 16 hex digits, `_`
+/// and a number.
+const INTERRUPT_SUFFIX_BYTES: usize = 1 + 16 + 1 + 10;
+/// How long an allowed ask waits for its dispatch before the next ask of the
+/// same call counts as a new use.
+const DISPATCH_WINDOW: Duration = Duration::from_secs(60);
+/// The most calls the memory holds. A call that does not fit asks a person.
+const MAX_REMEMBERED_CALLS: usize = 1024;
 
 /// One ask: the call, as the worker knows it.
 pub(crate) struct GrantUseAsk<'a> {
     pub(crate) interrupt_id: &'a str,
+    /// `sha256:` and the hex digest of the arguments, which the interrupt id
+    /// was built from.
+    pub(crate) argument_digest: &'a str,
     pub(crate) toolkit_name: &'a str,
     pub(crate) toolkit_type: &'a str,
     pub(crate) tool_name: &'a str,
@@ -71,8 +101,7 @@ struct LiveTool {
 pub(crate) struct WebhookGrantGate {
     tools: BTreeMap<Box<str>, LiveTool>,
     checker: Arc<dyn GrantUseChecker>,
-    /// The answer of Main for each call id: the loop asks twice for one call.
-    decided: Mutex<HashMap<String, bool>>,
+    memory: Mutex<Memory>,
     next: Option<Arc<dyn ToolCallConfirmation>>,
 }
 
@@ -106,25 +135,83 @@ impl WebhookGrantGate {
         Some(Arc::new(Self {
             tools,
             checker: Arc::clone(checker),
-            decided: Mutex::new(HashMap::new()),
+            memory: Mutex::new(Memory::default()),
             next,
         }))
     }
+}
 
-    fn remembered(&self, call_id: &str) -> Option<bool> {
-        self.decided
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(call_id)
-            .copied()
+/// What the gate remembers of the calls it has asked about.
+#[derive(Default)]
+struct Memory {
+    /// The allowed asks whose dispatch has not come: the key and when Main
+    /// said yes.
+    pending: HashMap<String, Instant>,
+    /// How many times Main counted each call, by key.
+    counted: HashMap<String, u32>,
+}
+
+impl Memory {
+    /// Takes the dispatch mark of a call. `true` when the ask is the dispatch
+    /// of a use that was counted already.
+    fn take_dispatch(&mut self, key: &str, now: Instant) -> bool {
+        self.pending
+            .remove(key)
+            .is_some_and(|at| now.saturating_duration_since(at) <= DISPATCH_WINDOW)
     }
 
-    fn remember(&self, call_id: &str, allowed: bool) {
-        self.decided
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(call_id.to_owned(), allowed);
+    /// The number of the next use of the call, or `None` when the memory is
+    /// full and the call is new.
+    fn next_number(&self, key: &str) -> Option<u32> {
+        match self.counted.get(key) {
+            Some(number) => Some(*number),
+            None if self.counted.len() >= MAX_REMEMBERED_CALLS => None,
+            None => Some(0),
+        }
     }
+
+    /// Main said yes to use `number` of the call: the next use is the one after
+    /// it, and a dispatch is to come.
+    fn allowed(&mut self, key: String, number: u32, now: Instant) {
+        self.pending
+            .retain(|_, at| now.saturating_duration_since(*at) <= DISPATCH_WINDOW);
+        self.counted.insert(key.clone(), number.saturating_add(1));
+        self.pending.insert(key, now);
+    }
+}
+
+/// The key of a call: the id the model gave it, the toolkit, the tool and the
+/// digest of the arguments.
+fn call_key(call_id: &str, toolkit_name: &str, tool_name: &str, argument_digest: &str) -> String {
+    format!("{call_id}\0{toolkit_name}\0{tool_name}\0{argument_digest}")
+}
+
+/// The id of a use in Main's ledger. The same call (id, toolkit, tool,
+/// arguments) names the same id for the same number, in any process; another
+/// tool or other arguments name another one.
+fn interrupt_id(
+    call_id: &str,
+    toolkit_name: &str,
+    tool_name: &str,
+    argument_digest: &str,
+    number: u32,
+) -> String {
+    let mut hasher = digest::Context::new(&digest::SHA256);
+    for part in [toolkit_name, tool_name, argument_digest] {
+        hasher.update(part.as_bytes());
+        hasher.update(&[0]);
+    }
+    let mut id = format!("{INTERRUPT_PREFIX}{call_id}_");
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    for byte in hasher.finish().as_ref().iter().take(8) {
+        id.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        id.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
+    }
+    if number > 0 {
+        id.push('_');
+        id.push_str(&number.to_string());
+    }
+    id
 }
 
 #[async_trait]
@@ -160,27 +247,53 @@ impl ToolCallConfirmation for WebhookGrantGate {
         if next_asks {
             return true;
         }
-        if let Some(allowed) = self.remembered(call_id) {
-            return !allowed;
-        }
-        let interrupt_id = format!("{INTERRUPT_PREFIX}{call_id}");
         if call_id.is_empty()
-            || interrupt_id.len() > MAX_INTERRUPT_ID_BYTES
-            || interrupt_id.chars().any(char::is_control)
+            || INTERRUPT_PREFIX.len() + call_id.len() + INTERRUPT_SUFFIX_BYTES
+                > MAX_INTERRUPT_ID_BYTES
+            || call_id.chars().any(char::is_control)
         {
             return true;
         }
+        let Ok(argument_digest) = super::events::unmasked_argument_digest(args) else {
+            return true;
+        };
+        let toolkit_name = tool.approval.toolkit_name();
+        let granted_tool = tool.approval.tool_name();
+        let key = call_key(call_id, toolkit_name, granted_tool, &argument_digest);
+        let number = {
+            let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+            if memory.take_dispatch(&key, Instant::now()) {
+                return false;
+            }
+            match memory.next_number(&key) {
+                Some(number) => number,
+                None => return true,
+            }
+        };
+        let interrupt_id = interrupt_id(
+            call_id,
+            toolkit_name,
+            granted_tool,
+            &argument_digest,
+            number,
+        );
         let allowed = self
             .checker
             .allows(&GrantUseAsk {
                 interrupt_id: &interrupt_id,
-                toolkit_name: tool.approval.toolkit_name(),
+                argument_digest: &argument_digest,
+                toolkit_name,
                 toolkit_type: &tool.toolkit_type,
-                tool_name: tool.approval.tool_name(),
+                tool_name: granted_tool,
                 arguments: args,
             })
             .await;
-        self.remember(call_id, allowed);
+        if allowed {
+            self.memory
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .allowed(key, number, Instant::now());
+        }
         !allowed
     }
 }
@@ -212,9 +325,6 @@ impl PlatformGrantChecker {
 #[async_trait]
 impl GrantUseChecker for PlatformGrantChecker {
     async fn allows(&self, ask: &GrantUseAsk<'_>) -> bool {
-        let Ok(argument_digest) = super::events::unmasked_argument_digest(ask.arguments) else {
-            return false;
-        };
         let target = self
             .targets
             .get(ask.toolkit_name)
@@ -226,7 +336,7 @@ impl GrantUseChecker for PlatformGrantChecker {
             toolkit_name: ask.toolkit_name.to_owned(),
             toolkit_type: ask.toolkit_type.to_owned(),
             tool_name: ask.tool_name.to_owned(),
-            argument_digest,
+            argument_digest: ask.argument_digest.to_owned(),
             target,
         };
         match self
@@ -273,6 +383,10 @@ mod tests {
 
         fn asks(&self) -> usize {
             self.asks.load(Ordering::SeqCst)
+        }
+
+        fn seen(&self) -> Vec<String> {
+            self.seen.lock().expect("the record of asks").clone()
         }
     }
 
@@ -328,9 +442,11 @@ mod tests {
             );
         }
         assert_eq!(checker.asks(), 1);
-        assert_eq!(
-            checker.seen.lock().expect("the record of asks").as_slice(),
-            ["webhook_grant_call-1|create_issue"]
+        let seen = checker.seen();
+        assert_eq!(seen.len(), 1);
+        assert!(
+            seen[0].starts_with("webhook_grant_call-1_") && seen[0].ends_with("|create_issue"),
+            "{seen:?}"
         );
         // Another call is another ask.
         assert!(
@@ -351,7 +467,11 @@ mod tests {
                     .await
             );
         }
-        assert_eq!(checker.asks(), 1, "a refusal is kept for the call too");
+        assert_eq!(
+            checker.asks(),
+            2,
+            "a refusal is not remembered: the next ask goes to Main again"
+        );
     }
 
     #[tokio::test]
@@ -400,6 +520,160 @@ mod tests {
         );
         assert!(!gate.requires_confirmation("list_issues", &json!({})).await);
         assert_eq!(checker.asks(), 0);
+    }
+
+    async fn one_use(
+        gate: &Arc<dyn ToolCallConfirmation>,
+        call_id: &str,
+        tool: &str,
+        args: &Value,
+    ) {
+        // The loop asks twice for one call: before the batch, at the dispatch.
+        for _ in 0..2 {
+            assert!(
+                !gate
+                    .requires_confirmation_for_call(call_id, tool, args)
+                    .await,
+                "{call_id} {tool}"
+            );
+        }
+    }
+
+    fn two_tool_gate(checker: &Arc<Fixed>) -> Arc<dyn ToolCallConfirmation> {
+        let checker: Arc<dyn GrantUseChecker> = Arc::clone(checker) as Arc<dyn GrantUseChecker>;
+        WebhookGrantGate::compose(
+            [
+                (
+                    "create_issue",
+                    "github",
+                    GrantedApproval::new_live(Arc::from("grant-1"), "github", "create_issue"),
+                ),
+                (
+                    "close_issue",
+                    "github",
+                    GrantedApproval::new_live(Arc::from("grant-1"), "github", "close_issue"),
+                ),
+            ],
+            &checker,
+            None,
+        )
+        .expect("a gate")
+    }
+
+    #[tokio::test]
+    async fn a_repeated_call_id_with_other_arguments_is_another_call_and_asks_main() {
+        let checker = Fixed::new(true);
+        let gate = gate(&checker, None);
+        one_use(&gate, "call_0", "create_issue", &json!({ "title": "a" })).await;
+        one_use(&gate, "call_0", "create_issue", &json!({ "title": "b" })).await;
+        assert_eq!(checker.asks(), 2, "the id came back with other arguments");
+        let seen = checker.seen();
+        assert_ne!(seen[0], seen[1], "the two uses name two interrupt ids");
+    }
+
+    #[tokio::test]
+    async fn a_repeated_call_id_with_another_tool_is_another_call_and_asks_main() {
+        let checker = Fixed::new(true);
+        let gate = two_tool_gate(&checker);
+        let args = json!({ "n": 1 });
+        one_use(&gate, "call_0", "create_issue", &args).await;
+        one_use(&gate, "call_0", "close_issue", &args).await;
+        assert_eq!(checker.asks(), 2);
+        let seen = checker.seen();
+        assert_ne!(seen[0], seen[1]);
+    }
+
+    #[tokio::test]
+    async fn the_same_call_in_a_later_turn_is_checked_and_counted_again() {
+        let checker = Fixed::new(true);
+        let gate = gate(&checker, None);
+        let args = json!({ "title": "a" });
+        one_use(&gate, "call_0", "create_issue", &args).await;
+        one_use(&gate, "call_0", "create_issue", &args).await;
+        one_use(&gate, "call_0", "create_issue", &args).await;
+        assert_eq!(checker.asks(), 3, "each use asks once, its dispatch not");
+        let seen = checker.seen();
+        assert_eq!(
+            seen.iter().collect::<std::collections::BTreeSet<_>>().len(),
+            3,
+            "each use names its own interrupt id: {seen:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_resume_in_a_new_process_names_the_same_interrupt_id() {
+        let args = json!({ "title": "a" });
+        let first = Fixed::new(true);
+        let before = gate(&first, None);
+        assert!(
+            !before
+                .requires_confirmation_for_call("call_0", "create_issue", &args)
+                .await
+        );
+        // The process ends before the dispatch. A new gate has no memory; it
+        // asks with the id of the first ask, which Main answers as a repeat.
+        let second = Fixed::new(true);
+        let after = gate(&second, None);
+        one_use(&after, "call_0", "create_issue", &args).await;
+        assert_eq!(first.seen(), second.seen());
+        assert_eq!(second.asks(), 1);
+    }
+
+    #[test]
+    fn the_dispatch_mark_is_taken_once_and_expires() {
+        let start = Instant::now();
+        let mut memory = Memory::default();
+        memory.allowed("k".to_owned(), 0, start);
+        assert!(memory.take_dispatch("k", start));
+        assert!(!memory.take_dispatch("k", start), "taken once");
+        memory.allowed("k".to_owned(), 1, start);
+        assert!(
+            !memory.take_dispatch("k", start + DISPATCH_WINDOW + Duration::from_secs(1)),
+            "an old mark is not a dispatch"
+        );
+        assert_eq!(memory.next_number("k"), Some(2));
+    }
+
+    #[test]
+    fn the_memory_is_bounded_and_a_new_call_that_does_not_fit_asks_a_person() {
+        let now = Instant::now();
+        let mut memory = Memory::default();
+        for index in 0..MAX_REMEMBERED_CALLS {
+            memory.allowed(format!("k{index}"), 0, now);
+        }
+        assert_eq!(memory.counted.len(), MAX_REMEMBERED_CALLS);
+        assert_eq!(memory.next_number("new"), None);
+        assert_eq!(
+            memory.next_number("k0"),
+            Some(1),
+            "a call that is remembered keeps its number"
+        );
+        let later = now + DISPATCH_WINDOW + Duration::from_secs(1);
+        memory.allowed("k0".to_owned(), 1, later);
+        assert_eq!(memory.pending.len(), 1, "expired marks are dropped");
+    }
+
+    #[tokio::test]
+    async fn a_full_memory_asks_a_person_for_a_new_call_without_asking_main() {
+        let checker = Fixed::new(true);
+        let gate = gate(&checker, None);
+        for index in 0..MAX_REMEMBERED_CALLS {
+            assert!(
+                !gate
+                    .requires_confirmation_for_call(
+                        &format!("c{index}"),
+                        "create_issue",
+                        &json!({})
+                    )
+                    .await
+            );
+        }
+        let before = checker.asks();
+        assert!(
+            gate.requires_confirmation_for_call("one-more", "create_issue", &json!({}))
+                .await
+        );
+        assert_eq!(checker.asks(), before);
     }
 
     #[test]
