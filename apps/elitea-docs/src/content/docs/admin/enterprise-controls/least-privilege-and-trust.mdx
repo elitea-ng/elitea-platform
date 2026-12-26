@@ -74,13 +74,19 @@ A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed ta
 
 The rule applies to every way a toolkit is saved: the toolkit form and its API, the agent that builds toolkits, a copy of a toolkit, an import or a copy of an agent with its toolkits, and the apply of an agent file. A toolkit that is already saved without a list keeps running. Only the next save is refused: a change of its settings or its type, not a rename. A toolkit that an import reuses is not written, so it is not judged. A type counts as one that can write when at least one of its tools has a category other than `read`; the categories are the ones of the [approval policy](/admin/enterprise-controls/runtime-safety).
 
-Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again:
+Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again. You can read it in three ways:
+
+- On **Admin › Toolkits**, in the section **Allowed targets**. It needs the permission `toolkit_catalogue.type.manage`.
+- With the call `GET /api/v2/admin/toolkit_target_report`, which needs the same permission.
+- With the command of the service:
 
 ```bash
 kubectl exec deploy/elitea-main -- /elitea-main toolkit-targets-report
 ```
 
-The command only reads. It prints JSON: the stored and the effective setting, and for each toolkit with no list its project, name, type, the number of tool calls in the last 30 days, and the targets that records hold. The target of a tool call is **not recorded** in the step record, so the report counts those calls and says so (`calls_without_recorded_target`). The targets of index runs are recorded, and are listed. Add a list to each toolkit that the report names, then turn the setting on.
+The report only reads. It gives the stored and the effective setting, and for each toolkit with no list its project, name, type, the number of tool calls in the last 30 days, and the targets that records hold. The target of a tool call is **not recorded** in the step record, so the report counts those calls and says so (`calls_without_recorded_target`). The targets of index runs are recorded, and are listed. Add a list to each toolkit that the report names, then turn the setting on.
+
+A person who approves a call sees where it goes: the card shows `Goes to: github: acme/widgets`, also when the model sent no target. The approval ledger holds the same text in the column `resolved_target`. The text is a record; no approval rule reads it, and the approval policy has no dimension for it. For the view of a toolkit owner, see [Limit a toolkit to some repositories or projects](/how-tos/credentials-toolkits/limit-a-toolkit-to-some-targets).
 
 ## Worker egress allowlist
 

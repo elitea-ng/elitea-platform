@@ -1,0 +1,39 @@
+---
+title: "Limit a toolkit to some repositories or projects"
+description: "Give a GitHub, Bitbucket, Azure DevOps or qTest toolkit a list of the repositories or projects it may use, and see what the list changes for approvals and for the platform setting that requires it."
+---
+
+A toolkit can reach every repository or project its credential reaches. A list of **allowed targets** cuts that down to the ones you name. Use it when an agent should write to one repository and the credential could write to a hundred.
+
+The list is for the toolkits of GitHub, Bitbucket, Azure DevOps (Boards, Plans, Wiki and Repos) and qTest. The setting is called **Allowed Targets** on the toolkit form.
+
+## Add a list
+
+<Steps>
+1. Open the toolkit and find **Allowed Targets**.
+2. Type the repositories or projects, separated by commas. A GitHub or Bitbucket repository is `owner/name`, and `owner/*` allows every repository of one owner. An Azure DevOps entry is a project name, which may hold a space. A qTest entry is a project number.
+3. Check the default. The repository or project that the toolkit names itself must be on the list. If it is not, the save is refused and the field shows why.
+4. Save the toolkit.
+</Steps>
+
+Leave the field empty for no limit: the toolkit then reaches any target the credential reaches. The form says so under the field.
+
+## What the list changes
+
+- A call that names a target that is not on the list is refused with `toolkit.target_not_allowed`. The answer names the default and the list, so the agent can choose again.
+- A call that names no target, on a toolkit with a list and no default, is refused with `toolkit.target_required`.
+- A read-only tool that lists the repositories or projects shows only the ones on the list.
+- An approval card shows where the call goes, for example `Goes to: github: acme/widgets`, also when the model sent no target. The approval ledger records the same text.
+- When an agent is attached as a tool to another agent, the review names the list of each toolkit: `Allowed targets: acme/widgets`, or `any target the credential reaches` when there is none. If the list grows later, the delegation needs approval again, and the review says so for that toolkit.
+
+The toolkit pages say what each family checks: [GitHub](/integrations/toolkits/github_toolkit#limit-the-toolkit-to-some-repositories), [Bitbucket](/integrations/toolkits/bitbucket_toolkit), [Azure DevOps Boards](/integrations/toolkits/ado_boards_toolkit), [qTest](/integrations/toolkits/qtest_toolkit).
+
+## When the platform requires a list
+
+An administrator can set **Toolkit Target Scope** to `required`, and the governed credential profile always does. A toolkit of these types that can write is then saved only with a list. If you save one without a list, the form shows the refusal under **Allowed Targets**: the platform requires a list of allowed targets for this toolkit type. Add the list and save again. A toolkit that is already saved keeps running; only its next save needs the list.
+
+The same rule applies when a toolkit is made by an import, by a copy of an agent or by an agent file. The plan of an agent file names the toolkit that would be refused before anything is written.
+
+## For an administrator: find the toolkits without a list
+
+Before you set the scope to `required`, open **Admin › Toolkits**. The section **Allowed targets** shows the scope in force and the toolkits that the setting would refuse at their next save, with their calls in the last 30 days and the targets that index runs recorded. A call does not record its target, so the table cannot say where those calls went. See [Require a list of allowed targets](/admin/enterprise-controls/least-privilege-and-trust#require-a-list-of-allowed-targets).
