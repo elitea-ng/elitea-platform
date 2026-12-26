@@ -59,6 +59,7 @@ export const PipelineReachItem = zod
       "agent",
       "pipeline",
       "edge",
+      "secret",
     ]),
     change: zod.enum(["added", "changed"]),
     node_id: zod.string(),
@@ -68,7 +69,7 @@ export const PipelineReachItem = zod
       .string()
       .optional()
       .describe(
-        "What the item does, in full for a `code` node (its language and code), and for the others the fields that give them reach (the toolkit, the tool, the agent, the action).\n",
+        "What the item does, in full for a `code` node (its language and code), and for the others the fields that give them reach (the toolkit, the tool, the agent, the action). A `toolkit` item can also come from the `tool_names` of an `llm` node (the toolkit and its tools), and a `secret` item names a secret the pipeline reads through a `{{secret.NAME}}` reference.\n",
       ),
     edge: PipelineEdgeRef.optional(),
   })

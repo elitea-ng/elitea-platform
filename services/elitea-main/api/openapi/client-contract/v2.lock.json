@@ -35268,6 +35268,12 @@
                         "type": "string"
                       }
                     },
+                    "state_changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "state_removed": {
                       "type": "array",
                       "items": {
@@ -35403,6 +35409,7 @@
                           "http",
                           "mcp",
                           "pipeline",
+                          "secret",
                           "toolkit"
                         ]
                       },
@@ -35561,6 +35568,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -35678,6 +35686,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -35768,6 +35777,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -35836,6 +35846,33 @@
             }
           }
         },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "501": {
           "content": {
             "application/json": {
@@ -35858,6 +35895,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -36153,6 +36191,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -36243,6 +36282,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -36311,6 +36351,33 @@
             }
           }
         },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "501": {
           "content": {
             "application/json": {
@@ -36333,6 +36400,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -37064,6 +37132,12 @@
                         "type": "string"
                       }
                     },
+                    "state_changed": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "state_removed": {
                       "type": "array",
                       "items": {
@@ -37199,6 +37273,7 @@
                           "http",
                           "mcp",
                           "pipeline",
+                          "secret",
                           "toolkit"
                         ]
                       },
@@ -37357,6 +37432,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -37474,6 +37550,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -37542,6 +37619,33 @@
             }
           }
         },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "501": {
           "content": {
             "application/json": {
@@ -37564,6 +37668,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -37833,6 +37938,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]
@@ -37901,6 +38007,33 @@
             }
           }
         },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "501": {
           "content": {
             "application/json": {
@@ -37923,6 +38056,7 @@
                     "pipeline_draft_request_invalid",
                     "pipeline_draft_too_many_changes",
                     "pipeline_draft_unparseable",
+                    "pipeline_draft_unpatchable",
                     "pipeline_schema_unavailable",
                     "pipeline_version_published"
                   ]

@@ -30069,6 +30069,11 @@ export type generatePipelineDraftResponse426 = {
   status: 426;
 };
 
+export type generatePipelineDraftResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
 export type generatePipelineDraftResponse501 = {
   data: PipelineDraftRefusedResponse;
   status: 501;
@@ -30096,6 +30101,7 @@ export type generatePipelineDraftResponseError = (
   | generatePipelineDraftResponse413
   | generatePipelineDraftResponse422
   | generatePipelineDraftResponse426
+  | generatePipelineDraftResponse500
   | generatePipelineDraftResponse501
   | generatePipelineDraftResponse502
   | generatePipelineDraftResponse503
@@ -30411,6 +30417,11 @@ export type generatePipelineDraftStreamResponse426 = {
   status: 426;
 };
 
+export type generatePipelineDraftStreamResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
 export type generatePipelineDraftStreamResponse501 = {
   data: PipelineDraftRefusedResponse;
   status: 501;
@@ -30432,6 +30443,7 @@ export type generatePipelineDraftStreamResponseError = (
   | generatePipelineDraftStreamResponse413
   | generatePipelineDraftStreamResponse422
   | generatePipelineDraftStreamResponse426
+  | generatePipelineDraftStreamResponse500
   | generatePipelineDraftStreamResponse501
   | generatePipelineDraftStreamResponse503
 ) & {
@@ -30770,6 +30782,11 @@ export type editPipelineDraftResponse426 = {
   status: 426;
 };
 
+export type editPipelineDraftResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
 export type editPipelineDraftResponse501 = {
   data: PipelineDraftRefusedResponse;
   status: 501;
@@ -30798,6 +30815,7 @@ export type editPipelineDraftResponseError = (
   | editPipelineDraftResponse413
   | editPipelineDraftResponse422
   | editPipelineDraftResponse426
+  | editPipelineDraftResponse500
   | editPipelineDraftResponse501
   | editPipelineDraftResponse502
   | editPipelineDraftResponse503
@@ -31122,6 +31140,11 @@ export type editPipelineDraftStreamResponse426 = {
   status: 426;
 };
 
+export type editPipelineDraftStreamResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
 export type editPipelineDraftStreamResponse501 = {
   data: PipelineDraftRefusedResponse;
   status: 501;
@@ -31145,6 +31168,7 @@ export type editPipelineDraftStreamResponseError = (
   | editPipelineDraftStreamResponse413
   | editPipelineDraftStreamResponse422
   | editPipelineDraftStreamResponse426
+  | editPipelineDraftStreamResponse500
   | editPipelineDraftStreamResponse501
   | editPipelineDraftStreamResponse503
 ) & {

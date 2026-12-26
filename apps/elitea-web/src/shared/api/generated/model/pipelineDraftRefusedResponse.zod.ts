@@ -59,6 +59,7 @@ export const PipelineDraftRefusedResponse = zod
       "pipeline_draft_not_available",
       "pipeline_draft_budget",
       "pipeline_schema_unavailable",
+      "pipeline_draft_unpatchable",
     ]),
     issues: zod
       .array(PipelineDraftIssue)
