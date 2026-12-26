@@ -225,6 +225,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `evaluation.cost_settling` | The evaluation run's billed cost is not final yet: the run has not finished, or some of its model calls are not billed yet. | Wait: the page reads the cost again until it is settled. | both | yes | elitea-main |
 | `evaluation.cost_unknown` | The evaluation run's billed cost cannot be determined. | Read the reason next to it; the estimated cost is still shown. | both | n/a | elitea-main |
 | `evaluation.cost_unpriced` | At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown. | Ask an administrator to set the model's price in the model catalogue; a later run then has a cost. | both | no | elitea-main |
+| `evaluation.path_rows_mixed` | The evaluation run selects the combined Expected path dimension together with one of its three groups. | Select either Expected path, or Required tool calls, Forbidden tools and Tool call budget, then start the run again. | user | no | elitea-main |
 | `evaluation.schedule.actor_refused` | The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project. | Ask a user who may start evaluation runs to save the gate suite again. | operator | yes | elitea-main |
 | `evaluation.schedule.budget_exhausted` | The scheduled evaluation did not start because the project's budget is used up. | Raise the project's budget or wait for it to reset; the scheduler tries again after one day. | operator | yes | elitea-main |
 | `evaluation.schedule.changed` | The scheduler evaluated the agent because its default version changed after its last score. | No action is needed. | operator | n/a | elitea-main |
@@ -351,10 +352,15 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `monitoring.agent_not_found` | The agent is not an agent of this project. | Choose an agent of this project. | user | no | elitea-main |
+| `monitoring.analysis_attempts_exhausted` | Too many analyses failed today, so no more are tried until tomorrow. | Try again tomorrow, or ask a platform administrator to check the project's model. | user | no | elitea-main |
 | `monitoring.analysis_budget_exhausted` | The budget of the project is used up, so the model was not called. | Ask the project owner to raise the budget, then try again. | user | no | elitea-main |
 | `monitoring.analysis_cap_reached` | The project has reached the number of analyses of chat history it may ask for today. | Try again tomorrow, or ask a platform administrator to raise the limit. | user | no | elitea-main |
 | `monitoring.analysis_failed` | The model gave no answer that the platform can use, so there is no analysis. | Try again in a moment. | user | yes | elitea-main |
 | `monitoring.analysis_no_run` | The agent has no recent run on chat history with judged turns to analyse. | Run the monitoring of the agent in History or Hybrid mode, then analyse it. | user | no | elitea-main |
+| `monitoring.analysis_run_not_latest` | Only the latest run on chat history of the agent can be analysed, and this is not it. | Open the latest run of the agent and analyse that one. | user | no | elitea-main |
+| `monitoring.analysis_version_changed` | The instructions of the agent version changed after this run, so the run no longer says anything about them. | Run the monitoring of the agent again, then analyse the new run. | user | no | elitea-main |
+| `monitoring.analysis_version_forbidden` | You may not read this agent version, so you cannot analyse it. | Ask a project admin who may read the version. | user | no | elitea-main |
+| `monitoring.analysis_version_gone` | The agent version that this run judged no longer exists. | Run the monitoring of the agent again, then analyse the new run. | user | no | elitea-main |
 | `monitoring.cap_reached` | The project already watches the most agents it may watch. | Stop watching another agent first. | user | no | elitea-main |
 | `monitoring.caps_invalid` | A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read. | Correct the monitoring caps in the platform settings. | operator | no | elitea-main |
 | `monitoring.consent_missing` | The project has not agreed that agent answers are scored from chat history, so no chat turn was read. | Ask a project administrator to grant the consent first. | both | no | elitea-main |

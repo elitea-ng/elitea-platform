@@ -72,10 +72,10 @@ export const MonitoringAnalysis = zod
     current_instructions: zod.string(),
     instruction_fix: zod.union([MonitoringInstructionFix, zod.null()]),
     instruction_fix_withheld: zod
-      .enum(["instructions_too_long", "contains_personal_data"])
+      .enum(["instructions_too_long", "contains_personal_data", "adds_link"])
       .optional()
       .describe(
-        "Why a fix was asked for and is not offered. Absent when it is offered, or when the model proposed none.",
+        "Why a fix was asked for and is not offered (adds_link: it adds a web address, e-mail address or domain that the current instructions do not hold). Absent when it is offered, or when the model proposed none.",
       ),
   })
   .describe(

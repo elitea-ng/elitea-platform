@@ -366,3 +366,58 @@ func TestRegressedCasesKeepTheRunOrder(t *testing.T) {
 
 // oid is the text of the test object id n.
 func oid(n uint64) string { return objectids.ObjectIDFromTestNumber(n).String() }
+
+// Review of issue 4135 (items 1 to 3): a result that is "not applicable" is
+// neither unscored nor incomplete in the gate, and a path dimension on which NO
+// case has a rule is not a silent pass.
+func notApplicable(caseID, dimensionID string) evaluation.RunResult {
+	return evaluation.RunResult{DatasetCaseID: caseID, DimensionID: dimensionID, Status: evaluation.ResultStatusNotApplicable}
+}
+
+func TestNotApplicableCasesAreNotIncompleteForTheGate(t *testing.T) {
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{threshold(oid(1), 50)}}
+	// Case 2 has no rule of this group; case 1 scored 100. The mean is the one
+	// case that applies, and nothing is incomplete.
+	state, _, failures := Evaluate([]SuiteEvidence{{
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 100, nil), notApplicable(oid(2), oid(1))),
+	}})
+	if state != StatePassed || len(failures) != 0 {
+		t.Fatalf("a case with no rule of the group must not make the dimension incomplete: %s %v", state, codes(failures))
+	}
+	// An error is still incomplete, next to a not applicable case.
+	_, _, failures = Evaluate([]SuiteEvidence{{
+		Suite: suite, Candidate: finished(10, ok(oid(1), oid(1), 100, nil), notApplicable(oid(2), oid(1)),
+			evaluation.RunResult{DatasetCaseID: oid(3), DimensionID: oid(1), Status: evaluation.ResultStatusError}),
+	}})
+	if len(failures) != 1 || failures[0].Code != FailureDimensionIncomplete {
+		t.Fatalf("an errored case stays incomplete: %v", codes(failures))
+	}
+}
+
+// No case has a rule of the group: the dimension has no score, so a threshold
+// on it is not met by default. It fails as unscored, with a message that says
+// to add a rule or take the criterion out.
+func TestADimensionNoCaseHasARuleForFailsTheGateInsteadOfPassing(t *testing.T) {
+	for name, criterion := range map[string]Criterion{"threshold": threshold(oid(1), 0), "no worse than": noWorse(oid(1), 100)} {
+		suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{criterion}}
+		state, _, failures := Evaluate([]SuiteEvidence{{
+			Suite: suite, Candidate: finished(10, notApplicable(oid(1), oid(1)), notApplicable(oid(2), oid(1))),
+			Baseline: finished(11, notApplicable(oid(1), oid(1)), notApplicable(oid(2), oid(1))),
+		}})
+		if state == StatePassed || len(failures) != 1 || failures[0].Code != FailureDimensionUnscored || !strings.Contains(failures[0].Message, "add a rule to a case") {
+			t.Errorf("%s: %s %v %+v", name, state, codes(failures), failures)
+		}
+	}
+}
+
+func TestANotApplicableCaseIsNeitherARegressionNorAnImprovement(t *testing.T) {
+	suite := SuiteConfig{DatasetID: objectids.ObjectIDFromTestNumber(4), Criteria: []Criterion{noWorse(oid(1), 5)}}
+	state, _, failures := Evaluate([]SuiteEvidence{{
+		Suite:     suite,
+		Baseline:  finished(11, ok(oid(1), oid(1), 100, nil), notApplicable(oid(2), oid(1))),
+		Candidate: finished(10, ok(oid(1), oid(1), 100, nil), notApplicable(oid(2), oid(1))),
+	}})
+	if state != StatePassed || len(failures) != 0 {
+		t.Fatalf("not applicable on both sides is no regression: %s %v", state, codes(failures))
+	}
+}

@@ -79,12 +79,21 @@ func (g *GovernanceChoices) page(ctx context.Context, sql string, limit, offset 
 	return out, nil
 }
 
-// Projects lists the projects whose name holds the text.
+// Projects lists the projects whose name holds the text, leaving out a project
+// whose creation did not finish (create_success is not set).
+//
+// Like the other choices it is an admin read: it is NOT narrowed by the folder
+// a project or an agent sits in. The governance pages are for the people who
+// administer the platform, who may name any project, and a folder is a view
+// preference of the people who work in one project, not a grant.
 func (g *GovernanceChoices) Projects(ctx context.Context, query string, limit, offset int) (agentidentity.ChoicePage, error) {
 	return g.page(ctx, `
 SELECT p.id::text, COALESCE(p.name, ''), ''
 FROM centry.project AS p
 WHERE COALESCE(p.name, '') ILIKE $1
+  -- A project whose creation did not finish (create_success is set last) has
+  -- nothing to grant on, and the pickers below would find nothing in it.
+  AND p.create_success IS TRUE
 ORDER BY p.name, p.id
 LIMIT $2 OFFSET $3`, limit, offset, likePattern(query))
 }
@@ -112,7 +121,8 @@ LIMIT $2 OFFSET $3`, schema, NotSystemApplicationSQL("a")), limit, offset, likeP
 }
 
 // Versions lists the versions of one agent of one project, newest first, whose
-// name holds the text. Detail is the status. An agent of another project has no
+// name holds the text. A system agent has none here, as it is not among the
+// Agents. Detail is the status. An agent of another project has no
 // versions here: the application id is matched inside this project's schema.
 func (g *GovernanceChoices) Versions(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string, limit, offset int) (agentidentity.ChoicePage, error) {
 	schema, err := schemaOf(projectID)
@@ -121,10 +131,11 @@ func (g *GovernanceChoices) Versions(ctx context.Context, projectID objectids.Pr
 	}
 	return g.page(ctx, fmt.Sprintf(`
 SELECT v.id::text, COALESCE(v.name, ''), COALESCE(v.status, '')
-FROM %s.application_versions AS v
+FROM %[1]s.application_versions AS v
 WHERE v.application_id = $2 AND COALESCE(v.name, '') ILIKE $1
+  AND EXISTS (SELECT 1 FROM %[1]s.applications AS a WHERE a.id = v.application_id AND %[2]s)
 ORDER BY v.created_at DESC, v.id
-LIMIT $3 OFFSET $4`, schema), limit, offset, likePattern(query), applicationID)
+LIMIT $3 OFFSET $4`, schema, NotSystemApplicationSQL("a")), limit, offset, likePattern(query), applicationID)
 }
 
 // Toolkits lists the toolkits of one project whose name holds the text. Detail

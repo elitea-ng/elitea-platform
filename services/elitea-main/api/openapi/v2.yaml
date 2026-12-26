@@ -12335,7 +12335,9 @@ components:
           type: string
           enum: [monitoring.cap_reached, monitoring.agent_not_found, monitoring.disabled_by_platform, monitoring.session_required,
             monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled,
-            monitoring.analysis_no_run, monitoring.analysis_cap_reached, monitoring.analysis_budget_exhausted, monitoring.analysis_failed]
+            monitoring.analysis_no_run, monitoring.analysis_cap_reached, monitoring.analysis_budget_exhausted, monitoring.analysis_failed,
+            monitoring.analysis_run_not_latest, monitoring.analysis_version_changed, monitoring.analysis_version_gone,
+            monitoring.analysis_attempts_exhausted, monitoring.analysis_version_forbidden]
         message: { type: string }
       description: >
         NOTE(W2): internal/api/v2/agentmonitoring/handler.go, writeCode.
@@ -12441,8 +12443,8 @@ components:
           allOf: [{ $ref: '#/components/schemas/MonitoringInstructionFix' }]
         instruction_fix_withheld:
           type: string
-          enum: [instructions_too_long, contains_personal_data]
-          description: 'Why a fix was asked for and is not offered. Absent when it is offered, or when the model proposed none.'
+          enum: [instructions_too_long, contains_personal_data, adds_link]
+          description: 'Why a fix was asked for and is not offered (adds_link: it adds a web address, e-mail address or domain that the current instructions do not hold). Absent when it is offered, or when the model proposed none.'
       description: >
         NOTE(W2): internal/api/v2/agentmonitoring/analysis.go, AnalysisView.
       example:
@@ -12461,6 +12463,14 @@ components:
         instruction_fix:
           rationale: Ask for the order number before any promise.
           instructions: Help customers with their orders. Always ask for the order number before you promise a refund.
+
+    MonitoringAnalysisRequest:
+      type: object
+      required: [run_id]
+      properties:
+        run_id: { type: string, format: uuid, description: 'The run the person looks at. It must be the agent''s latest run on chat history.' }
+      example:
+        run_id: "00000000-0000-4000-8000-010000000009"
 
     MonitoringFinding:
       type: object
@@ -19815,6 +19825,16 @@ components:
             string CLEARS the column — it is the clearing value, since the
             property is not nullable and a client must be able to erase the
             text it wrote (issue 824).
+        expected_instructions_sha256:
+          type: string
+          pattern: '^[0-9a-fA-F]{64}$'
+          description: >
+            PUT only. The hex SHA-256 of the instructions the caller read. When
+            it is sent, the save is refused with a 409 whose `error` is
+            `version_instructions_changed` unless the stored instructions
+            still have that digest; the check runs under the version's row
+            lock, in the same transaction as the write, so a newer edit is
+            never overwritten. Omit it for no precondition.
         welcome_message:
           type: string
           description: >
@@ -31844,6 +31864,11 @@ components:
             built from, and defaulting to "the latest" would make a run's
             meaning depend on when it was read.
         dimension_ids:
+          description: >
+            The dimensions to score. The combined `Expected path` dimension and one
+            of the three path groups (Required tool calls, Forbidden tools, Tool
+            call budget) judge the same rules, so a run may not select both: the
+            start is refused with 400 `evaluation.path_rows_mixed`.
           type: array
           items: { type: string, format: uuid }
           minItems: 1
@@ -31872,7 +31897,12 @@ components:
         dimension_id: { type: string, format: uuid }
         status:
           type: string
-          enum: [ok, error, pending_human, skipped]
+          enum: [ok, error, pending_human, skipped, not_applicable]
+          description: >
+            `not_applicable` is a path dimension that scores one group of rules
+            (Required tool calls, Forbidden tools, Tool call budget) on a case
+            that has no rule of that group. It is neither a score nor a gap: no
+            verdict, headline or release gate counts it as missing.
         native_score: { type: number, nullable: true }
         normalized_score: { type: number, nullable: true }
         target_met: { type: boolean, nullable: true }
@@ -60038,6 +60068,11 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '409':
+          description: (`version_instructions_changed`) the body names `expected_instructions_sha256` and the stored instructions have another digest. Nothing was written.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '422':
           description: (RUN_CAP_ABOVE_TIER, RUN_CAP_INVALID) meta.run_caps raises a platform run cap or is not a valid cap; (OUTPUT_CONTRACT_INVALID) meta.output_contract or the output_contract of a pipeline LLM node is not a valid contract
           content:
@@ -62537,11 +62572,19 @@ paths:
       summary: Analyze an agent's real traffic with AI
       description: >
         Asks the project's own model what goes wrong in the turns that scored
-        lowest in the agent's newest History run, and what to change in its
-        instructions. It reads what that run stored (the score and the masked
-        reading of each turn, at most 20 turns, lowest first) and never a fresh
-        sample of chat. The run must have finished in the last seven days under
-        the consent that counts now, else 409 `monitoring.analysis_no_run`; a
+        lowest in the run `run_id`, and what to change in its instructions. The
+        run must be the agent's LATEST run on chat history, else 409
+        `monitoring.analysis_run_not_latest`. It reads what that run stored (the
+        score and the masked reading of each turn, at most 20 turns, lowest
+        first) and never a fresh sample of chat. The run must belong to the
+        agent, have finished in the last seven days under the consent that
+        counts now, else 409 `monitoring.analysis_no_run`. The instructions of
+        the version must still be the ones the run judged (the run records their
+        digest when it starts): if they changed, or the run did not record them,
+        409 `monitoring.analysis_version_changed`; if the version is deleted,
+        409 `monitoring.analysis_version_gone`. The caller must also hold
+        `models.applications.versions.get`, else 403
+        `monitoring.analysis_version_forbidden`. A
         withdrawn consent or a switched-off platform setting answers 409
         `monitoring.consent_missing` or `monitoring.platform_disabled`. The text
         of the turns is sent to the model as data between markers, never as an
@@ -62549,7 +62592,11 @@ paths:
         finding that cites no turn of the run is dropped. The model is the
         project's own and the call is charged to the project and to the person
         who asked. The project may ask for `max_analyses_per_project_per_day`
-        analyses a day, else 429 `monitoring.analysis_cap_reached`. The
+        analyses a day (the day is the UTC day), else 429
+        `monitoring.analysis_cap_reached`. An analysis that delivers nothing (the
+        audit event, the model or the answer failed) gives its slot back, but at
+        most that many failed attempts are tried a day, else 429
+        `monitoring.analysis_attempts_exhausted`. The
         analysis is not stored: the only record is a count and one security
         audit event (`monitoring.analysis.read`, the person, the run, the
         consent, never a word of text). It saves nothing: the proposed
@@ -62557,6 +62604,11 @@ paths:
         version route. Requires
         `models.applications.evaluation.monitoring.analyze` (project admin only).
       tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MonitoringAnalysisRequest' }
       responses:
         '200':
           description: The analysis
@@ -62576,12 +62628,12 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }
         '409':
-          description: (code monitoring.analysis_no_run, monitoring.consent_missing or monitoring.platform_disabled) There is nothing the analysis may read
+          description: (code monitoring.analysis_no_run, monitoring.analysis_run_not_latest, monitoring.analysis_version_changed, monitoring.analysis_version_gone, monitoring.consent_missing or monitoring.platform_disabled) There is nothing the analysis may read
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }
         '429':
-          description: (code monitoring.analysis_cap_reached or monitoring.analysis_budget_exhausted) The day's analyses or the project's budget are used up
+          description: (code monitoring.analysis_cap_reached, monitoring.analysis_attempts_exhausted or monitoring.analysis_budget_exhausted) The day's analyses, the day's failed attempts or the project's budget are used up
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }

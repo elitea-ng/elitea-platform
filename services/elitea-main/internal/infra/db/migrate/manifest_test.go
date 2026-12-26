@@ -2500,7 +2500,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 281: tenant/0281_monitoring_analyses.sql, the count of the analyses of chat
 	// history, no text (issue 4130). No permission.
-	require.EqualValues(t, 281, Head(tenant))
+	//
+	// 282: tenant/0282_eval_not_applicable_and_analysis_attempts.sql, the
+	// not_applicable result status, the digest of the instructions a monitoring
+	// run judged and the state of an analysis slot (issues 4135 and 4130). No
+	// permission.
+	require.EqualValues(t, 282, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

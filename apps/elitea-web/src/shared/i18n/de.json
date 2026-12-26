@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Projekt",
   "pages.admin.agentIdentities.field.agentName": "Agent",
   "pages.admin.agentIdentities.field.versionName": "Agentenversion",
-  "pages.admin.credentialGrants.field.toolkitName": "Toolkit"
+  "pages.admin.credentialGrants.field.toolkitName": "Toolkit",
+  "features.agentMonitoring.analysis.withheldLink": "Der vorgeschlagene Text enthielt eine Webadresse, E-Mail-Adresse oder Domain, die in den Anweisungen nicht vorkommt, und wird deshalb nicht angezeigt.",
+  "features.agentMonitoring.analysis.stale": "Die Anweisungen wurden nach der Analyse geändert, daher wurde nichts gespeichert. Sie lauten jetzt:",
+  "features.agentMonitoring.analysis.notLatest": "Nur der neueste Lauf auf dem Chatverlauf kann analysiert werden. Öffnen Sie diesen Lauf, um ihn zu analysieren.",
+  "features.agentMonitoring.error.analysisNotLatest": "Nur der neueste Lauf auf dem Chatverlauf kann analysiert werden. Öffnen Sie stattdessen diesen Lauf.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Die Anweisungen wurden nach diesem Lauf geändert, daher passen seine Notizen nicht mehr. Führen Sie den Agenten erneut aus und analysieren Sie dann.",
+  "features.agentMonitoring.error.analysisVersionGone": "Die Version, die dieser Lauf bewertet hat, wurde gelöscht und kann daher nicht analysiert werden.",
+  "features.agentMonitoring.error.analysisAttempts": "Heute sind zu viele Analysen fehlgeschlagen, daher wird bis morgen keine weitere versucht.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Zum Analysieren eines Agenten brauchen Sie die Berechtigung, Agentenversionen zu lesen.",
+  "features.agentEvaluation.scorecard.notApplicable": "Nicht zutreffend",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path und seine drei Gruppen (Erforderliche Tool-Aufrufe, Verbotene Tools, Tool-Aufruf-Budget) beurteilen dieselben Regeln. Wählen Sie entweder Expected path oder die Gruppen, nicht beides: sonst wird der Lauf abgelehnt."
 }

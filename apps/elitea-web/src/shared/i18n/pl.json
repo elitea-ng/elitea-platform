@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Projekt",
   "pages.admin.agentIdentities.field.agentName": "Agent",
   "pages.admin.agentIdentities.field.versionName": "Wersja agenta",
-  "pages.admin.credentialGrants.field.toolkitName": "Zestaw narzędzi"
+  "pages.admin.credentialGrants.field.toolkitName": "Zestaw narzędzi",
+  "features.agentMonitoring.analysis.withheldLink": "Proponowany tekst dodawał adres internetowy, adres e-mail lub domenę, których nie ma w instrukcjach, więc nie jest wyświetlany.",
+  "features.agentMonitoring.analysis.stale": "Instrukcje zmieniły się po analizie, więc nic nie zapisano. Teraz brzmią:",
+  "features.agentMonitoring.analysis.notLatest": "Analizować można tylko najnowsze uruchomienie na historii czatu. Otwórz je, aby je przeanalizować.",
+  "features.agentMonitoring.error.analysisNotLatest": "Analizować można tylko najnowsze uruchomienie na historii czatu. Otwórz zamiast tego to uruchomienie.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Instrukcje zmieniły się po tym uruchomieniu, więc jego notatki już do nich nie pasują. Uruchom agenta ponownie, a potem analizuj.",
+  "features.agentMonitoring.error.analysisVersionGone": "Wersja oceniana w tym uruchomieniu została usunięta, więc nie można jej przeanalizować.",
+  "features.agentMonitoring.error.analysisAttempts": "Dziś zbyt wiele analiz się nie powiodło, więc do jutra nie będą podejmowane kolejne.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Aby analizować agenta, potrzebujesz uprawnienia do odczytu wersji agentów.",
+  "features.agentEvaluation.scorecard.notApplicable": "Nie dotyczy",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path i jego trzy grupy (Wymagane wywołania narzędzi, Zakazane narzędzia, Budżet wywołań) oceniają te same reguły. Wybierz Expected path albo grupy, nie oba naraz: w przeciwnym razie uruchomienie zostanie odrzucone."
 }

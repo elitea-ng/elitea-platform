@@ -239,6 +239,9 @@ type dimensionSummary struct {
 	mean       *float64
 	scored     int
 	incomplete int
+	// notApplicable counts the results that had nothing to judge (a path group
+	// the case has no rule for). They are neither scored nor incomplete.
+	notApplicable int
 }
 
 // summarise answers the mean normalised score per dimension over the `ok`
@@ -248,7 +251,11 @@ func summarise(results []evaluation.RunResult) map[string]dimensionSummary {
 	out := map[string]dimensionSummary{}
 	for _, result := range results {
 		summary := out[result.DimensionID]
-		if result.Status == evaluation.ResultStatusOK && result.NormalizedScore != nil {
+		if result.Status == evaluation.ResultStatusNotApplicable {
+			// A case with no rule of the group has nothing to judge: it is
+			// neither scored nor incomplete.
+			summary.notApplicable++
+		} else if result.Status == evaluation.ResultStatusOK && result.NormalizedScore != nil {
 			sums[result.DimensionID] += *result.NormalizedScore
 			summary.scored++
 		} else {
@@ -287,6 +294,14 @@ func evaluateCriterion(
 	scores := candidate[criterion.DimensionID]
 	result.Score = scores.mean
 	if scores.mean == nil {
+		if scores.notApplicable > 0 && scores.incomplete == 0 {
+			// Every case was not applicable: no case of the dataset has a rule
+			// of this group. The criterion cannot be met by saying nothing, so
+			// it fails closed and says why.
+			return fail(FailureDimensionUnscored, fmt.Sprintf(
+				"no case of the dataset has anything to judge on %s, so the candidate has no score on it; "+
+					"add a rule to a case, or take the criterion out of the suite", label))
+		}
 		return fail(FailureDimensionUnscored, "the candidate has no score on "+label)
 	}
 	if scores.incomplete > 0 {
@@ -337,6 +352,10 @@ func evaluateCriterion(
 // criterion's min_score on the normalised score. A result that is not `ok`
 // is decided as not passed.
 func casePass(result evaluation.RunResult, criterion Criterion) (bool, bool) {
+	if result.Status == evaluation.ResultStatusNotApplicable {
+		// Nothing was judged: it neither passed nor regressed.
+		return false, false
+	}
 	if result.Status != evaluation.ResultStatusOK || result.NormalizedScore == nil {
 		return false, true
 	}

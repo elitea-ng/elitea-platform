@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Проєкт",
   "pages.admin.agentIdentities.field.agentName": "Агент",
   "pages.admin.agentIdentities.field.versionName": "Версія агента",
-  "pages.admin.credentialGrants.field.toolkitName": "Набір інструментів"
+  "pages.admin.credentialGrants.field.toolkitName": "Набір інструментів",
+  "features.agentMonitoring.analysis.withheldLink": "Запропонований текст додавав вебадресу, адресу електронної пошти або домен, яких немає в інструкціях, тому його не показано.",
+  "features.agentMonitoring.analysis.stale": "Інструкції змінилися після аналізу, тому нічого не збережено. Зараз вони такі:",
+  "features.agentMonitoring.analysis.notLatest": "Аналізувати можна лише найновіший запуск за історією чатів. Відкрийте його, щоб проаналізувати.",
+  "features.agentMonitoring.error.analysisNotLatest": "Аналізувати можна лише найновіший запуск за історією чатів. Відкрийте його.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Інструкції змінилися після цього запуску, тому його нотатки їм більше не відповідають. Запустіть агента знову, потім аналізуйте.",
+  "features.agentMonitoring.error.analysisVersionGone": "Версію, яку оцінював цей запуск, видалено, тому аналіз неможливий.",
+  "features.agentMonitoring.error.analysisAttempts": "Сьогодні забагато аналізів завершилося помилкою, тому до завтра нові не запускаються.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Для аналізу агента потрібне право читати версії агентів.",
+  "features.agentEvaluation.scorecard.notApplicable": "Не застосовується",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path і три його групи (Обов’язкові виклики інструментів, Заборонені інструменти, Бюджет викликів) оцінюють одні й ті самі правила. Виберіть або Expected path, або групи, але не обидва варіанти: інакше запуск буде відхилено."
 }

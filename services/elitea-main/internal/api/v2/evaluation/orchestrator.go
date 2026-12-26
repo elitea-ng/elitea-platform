@@ -461,7 +461,7 @@ func (o *Orchestrator) settledCells(ctx context.Context, ref RunRef) map[string]
 		// pending_human is settled: re-scoring it would store the pending
 		// status over a score a reviewer may have recorded since.
 		if result.Status != ResultStatusOK && result.Status != ResultStatusSkipped &&
-			result.Status != ResultStatusPendingHuman {
+			result.Status != ResultStatusPendingHuman && result.Status != ResultStatusNotApplicable {
 			continue
 		}
 		if settled[result.DatasetCaseID] == nil {
@@ -643,7 +643,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 				})
 				continue
 			}
-			if binding.Engine == EnginePath && agentErr == nil {
+			if (binding.Engine == EnginePath || binding.Engine == EnginePathGroup) && agentErr == nil {
 				// Judged by code and not by a model: no judge call, no case limit.
 				scoredCheck := pathCheck
 				if dimension.PathRule != "" {
@@ -1050,6 +1050,11 @@ func pathResult(ref RunRef, testCase DatasetCase, binding SnapshotBinding, outpu
 	}
 	if testCase.ExpectedOutput != nil {
 		result.Evidence["expected_output"] = *testCase.ExpectedOutput
+	}
+	if check.NotApplicable {
+		result.Status = ResultStatusNotApplicable
+		result.Verdict = map[string]any{"reason": "Not applicable: " + check.Skipped, "not_applicable": true}
+		return result
 	}
 	if check.Skipped != "" {
 		result.Status = ResultStatusSkipped

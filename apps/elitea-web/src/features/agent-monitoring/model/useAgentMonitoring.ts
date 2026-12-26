@@ -86,12 +86,12 @@ export function useMonitoringTurn(projectId: string, applicationId: AgentId, run
 }
 
 /**
- * Analyze with AI on the agent's newest History run. A person starts it; nothing
+ * Analyze with AI on one run, which the server requires to be the agent's newest on chat history. A person starts it; nothing
  * is kept in the cache, because the analysis holds words of the judge's notes.
  */
 export function useMonitoringAnalysis(projectId: string, applicationId: AgentId) {
-  return useMutation<MonitoringAnalysis, Error, void>({
-    mutationFn: () => analyzeAgent(projectId, applicationId),
+  return useMutation<MonitoringAnalysis, Error, string>({
+    mutationFn: (runId) => analyzeAgent(projectId, applicationId, runId),
     gcTime: 0,
   });
 }
@@ -101,6 +101,8 @@ interface DraftArgs {
   readonly instructions: string;
   readonly name: string;
   readonly inPlace: boolean;
+  /** The instructions the analysis was made on. */
+  readonly analysed: string;
 }
 
 /** The answering version's name and status, to say whether it can be rewritten in place. */
@@ -116,7 +118,8 @@ export function useVersionState(projectId: string, applicationId: AgentId, versi
 /** Saves the proposal as a draft version; only the person's click calls it. */
 export function useSaveInstructionDraft(projectId: string, applicationId: AgentId) {
   return useMutation<ApplicationVersionDetail, Error, DraftArgs>({
-    mutationFn: ({ versionId, instructions, name, inPlace }) => saveInstructionDraft(projectId, applicationId, versionId, instructions, name, inPlace),
+    mutationFn: ({ versionId, instructions, name, inPlace, analysed }) =>
+      saveInstructionDraft(projectId, applicationId, versionId, instructions, name, inPlace, analysed),
   });
 }
 

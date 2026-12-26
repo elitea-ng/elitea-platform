@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "پراجیکٹ",
   "pages.admin.agentIdentities.field.agentName": "ایجنٹ",
   "pages.admin.agentIdentities.field.versionName": "ایجنٹ ورژن",
-  "pages.admin.credentialGrants.field.toolkitName": "ٹول کٹ"
+  "pages.admin.credentialGrants.field.toolkitName": "ٹول کٹ",
+  "features.agentMonitoring.analysis.withheldLink": "تجویز کردہ متن میں ویب پتہ، ای میل پتہ یا ڈومین شامل تھا جو ہدایات میں نہیں ہے، اس لیے نہیں دکھایا گیا۔",
+  "features.agentMonitoring.analysis.stale": "تجزیے کے بعد ہدایات بدل گئیں، اس لیے کچھ محفوظ نہیں ہوا۔ اب وہ یہ کہتی ہیں:",
+  "features.agentMonitoring.analysis.notLatest": "صرف چیٹ ہسٹری پر سب سے نیا رن تجزیے کے قابل ہے۔ تجزیے کے لیے وہی رن کھولیں۔",
+  "features.agentMonitoring.error.analysisNotLatest": "صرف چیٹ ہسٹری پر سب سے نیا رن تجزیے کے قابل ہے۔ اس کے بجائے وہی رن کھولیں۔",
+  "features.agentMonitoring.error.analysisVersionChanged": "اس رن کے بعد ہدایات بدل گئیں، اس لیے اس کے نوٹ اب ان سے میل نہیں کھاتے۔ ایجنٹ دوبارہ چلائیں، پھر تجزیہ کریں۔",
+  "features.agentMonitoring.error.analysisVersionGone": "جس ورژن کو اس رن نے جانچا تھا وہ حذف ہو چکا ہے، اس لیے اس کا تجزیہ نہیں ہو سکتا۔",
+  "features.agentMonitoring.error.analysisAttempts": "آج بہت سے تجزیے ناکام ہوئے، اس لیے کل تک مزید کوشش نہیں کی جائے گی۔",
+  "features.agentMonitoring.error.analysisVersionForbidden": "ایجنٹ کا تجزیہ کرنے کے لیے ایجنٹ ورژن پڑھنے کی اجازت درکار ہے۔",
+  "features.agentEvaluation.scorecard.notApplicable": "لاگو نہیں",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path اور اس کے تینوں گروپ (مطلوب ٹول کالز، ممنوعہ ٹولز، ٹول کال بجٹ) ایک ہی اصولوں کو جانچتے ہیں۔ Expected path یا گروپ میں سے ایک منتخب کریں، دونوں نہیں: ورنہ رن مسترد ہو جائے گا۔"
 }

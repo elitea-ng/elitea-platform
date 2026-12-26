@@ -235,6 +235,9 @@ func buildSnapshot(
 		snapshot.Cases = append(snapshot.Cases, SnapshotCase{ID: testCase.ID, OrderIndex: index, ExpectedPath: testCase.ExpectedPath})
 	}
 
+	if err := refuseMixedPathRows(dimensionIDs, byID); err != nil {
+		return RunSnapshot{}, err
+	}
 	for index, id := range dimensionIDs {
 		dimension, known := byID[id]
 		if !known {
@@ -272,6 +275,9 @@ func buildSnapshot(
 			frozen.Code, frozen.ReturnContract = dimension.Code, dimension.ReturnContract
 			snapshot.Dimensions[id] = frozen
 		}
+		if engine == EnginePath && dimension.PathRule != "" {
+			engine = EnginePathGroup
+		}
 		snapshot.Bindings = append(snapshot.Bindings, SnapshotBinding{
 			DimensionID:    id,
 			Engine:         engine,
@@ -282,6 +288,40 @@ func buildSnapshot(
 		})
 	}
 	return snapshot, nil
+}
+
+// refuseMixedPathRows refuses a run that selects the combined "Expected path"
+// dimension together with one of the three group dimensions (issue 4135). Both
+// judge the same rules, so the run would count every rule twice and weigh the
+// path more than a run that names either. It answers
+// evaluation.path_rows_mixed; the Runs form says the same before the start.
+func refuseMixedPathRows(dimensionIDs []string, byID map[string]Dimension) error {
+	combined, grouped := false, false
+	for _, id := range dimensionIDs {
+		dimension, known := byID[id]
+		if !known || !isPathDimension(dimension) {
+			continue
+		}
+		if dimension.PathRule == "" {
+			combined = true
+		} else {
+			grouped = true
+		}
+	}
+	if combined && grouped {
+		return faults.New(faults.EvaluationPathRowsMixed, nil)
+	}
+	return nil
+}
+
+// isPathDimension reports whether a dimension is scored by the path engine.
+func isPathDimension(dimension Dimension) bool {
+	for _, engine := range dimension.AllowedEngines {
+		if engine == EnginePath {
+			return true
+		}
+	}
+	return false
 }
 
 // runEngine picks the engine a run scores a dimension with: ai when the

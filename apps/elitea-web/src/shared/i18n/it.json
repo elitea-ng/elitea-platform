@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Progetto",
   "pages.admin.agentIdentities.field.agentName": "Agente",
   "pages.admin.agentIdentities.field.versionName": "Versione dell'agente",
-  "pages.admin.credentialGrants.field.toolkitName": "Toolkit"
+  "pages.admin.credentialGrants.field.toolkitName": "Toolkit",
+  "features.agentMonitoring.analysis.withheldLink": "Il testo proposto aggiungeva un indirizzo web, un indirizzo e-mail o un dominio che le istruzioni non contengono, quindi non viene mostrato.",
+  "features.agentMonitoring.analysis.stale": "Le istruzioni sono cambiate dopo l'analisi, quindi non è stato salvato nulla. Ora dicono:",
+  "features.agentMonitoring.analysis.notLatest": "Si può analizzare solo l'esecuzione più recente sulla cronologia chat. Apri quell'esecuzione per analizzarla.",
+  "features.agentMonitoring.error.analysisNotLatest": "Si può analizzare solo l'esecuzione più recente sulla cronologia chat. Apri invece quella.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Le istruzioni sono cambiate dopo questa esecuzione, quindi le sue note non corrispondono più. Esegui di nuovo l'agente, poi analizza.",
+  "features.agentMonitoring.error.analysisVersionGone": "La versione giudicata da questa esecuzione è stata eliminata, quindi non può essere analizzata.",
+  "features.agentMonitoring.error.analysisAttempts": "Oggi troppe analisi sono fallite, quindi non ne verranno tentate altre fino a domani.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Per analizzare un agente serve il permesso di leggere le versioni degli agenti.",
+  "features.agentEvaluation.scorecard.notApplicable": "Non applicabile",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path e i suoi tre gruppi (Chiamate di strumento richieste, Strumenti vietati, Budget di chiamate) giudicano le stesse regole. Seleziona Expected path oppure i gruppi, non entrambi: altrimenti l'esecuzione viene rifiutata."
 }

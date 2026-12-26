@@ -181,6 +181,7 @@ function ListDialogs({ projectId, data, dialog, list, canReadTurns, onEvaluateVe
           applicationId={dialog.agent.application_id}
           agentName={dialog.agent.name}
           runId={dialog.runId}
+          latestRunId={dialog.agent.last_run_id}
           canReadTurns={canReadTurns}
           onEvaluateVersion={onEvaluateVersion === undefined ? undefined : (versionId) => onEvaluateVersion(dialog.agent.application_id, versionId)}
           onClose={onClose}

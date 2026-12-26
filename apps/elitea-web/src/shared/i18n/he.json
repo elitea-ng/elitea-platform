@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "פרויקט",
   "pages.admin.agentIdentities.field.agentName": "סוכן",
   "pages.admin.agentIdentities.field.versionName": "גרסת הסוכן",
-  "pages.admin.credentialGrants.field.toolkitName": "ערכת כלים"
+  "pages.admin.credentialGrants.field.toolkitName": "ערכת כלים",
+  "features.agentMonitoring.analysis.withheldLink": "הטקסט המוצע הוסיף כתובת אינטרנט, כתובת דוא״ל או דומיין שאינם בהנחיות, ולכן הוא לא מוצג.",
+  "features.agentMonitoring.analysis.stale": "ההנחיות השתנו לאחר הניתוח, ולכן לא נשמר דבר. כעת הן אומרות:",
+  "features.agentMonitoring.analysis.notLatest": "ניתן לנתח רק את ההרצה האחרונה על היסטוריית הצ׳אט. פתחו אותה כדי לנתח.",
+  "features.agentMonitoring.error.analysisNotLatest": "ניתן לנתח רק את ההרצה האחרונה על היסטוריית הצ׳אט. פתחו אותה במקום.",
+  "features.agentMonitoring.error.analysisVersionChanged": "ההנחיות השתנו אחרי ההרצה הזו, ולכן ההערות שלה כבר לא מתאימות להן. הריצו את הסוכן שוב ואז נתחו.",
+  "features.agentMonitoring.error.analysisVersionGone": "הגרסה שההרצה הזו שפטה נמחקה, ולכן אי אפשר לנתח אותה.",
+  "features.agentMonitoring.error.analysisAttempts": "יותר מדי ניתוחים נכשלו היום, ולכן לא ייעשו ניסיונות נוספים עד מחר.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "כדי לנתח סוכן נדרשת הרשאה לקרוא גרסאות של סוכנים.",
+  "features.agentEvaluation.scorecard.notApplicable": "לא רלוונטי",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path ושלוש הקבוצות שלו (קריאות כלים נדרשות, כלים אסורים, תקציב קריאות) שופטים את אותם כללים. בחרו Expected path או את הקבוצות, לא את שניהם: אחרת ההרצה תידחה."
 }

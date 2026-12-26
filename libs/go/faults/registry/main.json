@@ -1250,6 +1250,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "evaluation.path_rows_mixed",
+      "sentence": "The evaluation run selects the combined Expected path dimension together with one of its three groups.",
+      "action": "Select either Expected path, or Required tool calls, Forbidden tools and Tool call budget, then start the run again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "evaluation.code_data_too_large",
       "sentence": "The case's input, output and expected output are too large to hand to validation code.",
       "action": "Shorten the case, or score the dimension with the AI or human engine.",
@@ -2087,6 +2095,46 @@
       "action": "Try again in a moment.",
       "audience": "user",
       "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_run_not_latest",
+      "sentence": "Only the latest run on chat history of the agent can be analysed, and this is not it.",
+      "action": "Open the latest run of the agent and analyse that one.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_changed",
+      "sentence": "The instructions of the agent version changed after this run, so the run no longer says anything about them.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_gone",
+      "sentence": "The agent version that this run judged no longer exists.",
+      "action": "Run the monitoring of the agent again, then analyse the new run.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_attempts_exhausted",
+      "sentence": "Too many analyses failed today, so no more are tried until tomorrow.",
+      "action": "Try again tomorrow, or ask a platform administrator to check the project's model.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_version_forbidden",
+      "sentence": "You may not read this agent version, so you cannot analyse it.",
+      "action": "Ask a project admin who may read the version.",
+      "audience": "user",
+      "retryable": "no",
       "owner": "elitea-main"
     },
     {

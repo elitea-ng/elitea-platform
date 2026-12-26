@@ -25,6 +25,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
+import { StaleInstructionsError } from '../api/agentMonitoringApi';
 import { monitoringError } from '../lib/monitoring';
 import { useMonitoringAnalysis, useSaveInstructionDraft, useVersionState } from '../model/useAgentMonitoring';
 
@@ -36,6 +37,10 @@ interface AnalysisTurn {
 export interface MonitoringAnalysisSectionProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
+  /** The run the dialog shows: the one that is analysed. */
+  readonly runId: string;
+  /** True only on the agent's newest run on chat history; any other run is not offered the button. */
+  readonly isLatest: boolean;
   /** The turns of the run, to name the ones a finding cites. */
   readonly turns: readonly AnalysisTurn[];
   readonly onOpenTurn: (turnId: string) => void;
@@ -55,9 +60,28 @@ function impactLabel(impact: string): string {
 }
 
 function withheldNote(reason: string): string {
-  return reason === 'instructions_too_long'
-    ? t('features.agentMonitoring.analysis.withheldTooLong', 'The instructions are too long to rewrite here, so no new text is proposed.')
-    : t('features.agentMonitoring.analysis.withheldMasked', 'The proposed text held data that looked personal, so it is not shown.');
+  switch (reason) {
+    case 'instructions_too_long':
+      return t('features.agentMonitoring.analysis.withheldTooLong', 'The instructions are too long to rewrite here, so no new text is proposed.');
+    case 'adds_link':
+      return t('features.agentMonitoring.analysis.withheldLink', 'The proposed text added a web address, e-mail address or domain that the instructions do not have, so it is not shown.');
+    default:
+      return t('features.agentMonitoring.analysis.withheldMasked', 'The proposed text held data that looked personal, so it is not shown.');
+  }
+}
+
+/** The text of a conflict: the instructions changed after they were analysed, and what they say now. */
+function StaleNote({ current }: { readonly current: string }): ReactNode {
+  return (
+    <Alert severity="warning" data-testid="agent-monitoring-fix-stale">
+      <Typography variant="bodyMedium">
+        {t('features.agentMonitoring.analysis.stale', 'The instructions changed after they were analysed, so nothing was saved. They now say:')}
+      </Typography>
+      <Typography variant="bodySmall" sx={textSx} data-testid="agent-monitoring-fix-stale-text">
+        {current}
+      </Typography>
+    </Alert>
+  );
 }
 
 function Finding({ finding, turns, onOpenTurn }: { readonly finding: MonitoringFinding; readonly turns: readonly AnalysisTurn[]; readonly onOpenTurn: (id: string) => void }): ReactNode {
@@ -185,7 +209,8 @@ function Proposal({ projectId, applicationId, analysis, onEvaluateVersion }: Pro
         <Saved inPlace={save.variables.inPlace} versionId={save.data.id} onEvaluateVersion={onEvaluateVersion} />
       ) : (
         <>
-          {save.isError ? <Alert severity="error">{monitoringError(save.error)}</Alert> : null}
+          {save.error instanceof StaleInstructionsError ? <StaleNote current={save.error.current} /> : null}
+          {save.isError && !(save.error instanceof StaleInstructionsError) ? <Alert severity="error">{monitoringError(save.error)}</Alert> : null}
           {state.isPending ? null : (
             <InPlaceChoice state={state.data} blocked={blocked} checked={inPlace} disabled={save.isPending} onChange={setInPlace} />
           )}
@@ -195,7 +220,13 @@ function Proposal({ projectId, applicationId, analysis, onEvaluateVersion }: Pro
               disabled={save.isPending || versionId === null}
               onClick={() => {
                 if (versionId !== null) {
-                  save.mutate({ versionId, instructions: fix.instructions, name: `analysis-fix-${Date.now().toString(36)}`, inPlace: rewrite });
+                  save.mutate({
+                    versionId,
+                    instructions: fix.instructions,
+                    name: `analysis-fix-${Date.now().toString(36)}`,
+                    inPlace: rewrite,
+                    analysed: analysis.current_instructions,
+                  });
                 }
               }}
               data-testid="agent-monitoring-save-fix"
@@ -211,7 +242,7 @@ function Proposal({ projectId, applicationId, analysis, onEvaluateVersion }: Pro
   );
 }
 
-export function MonitoringAnalysisSection({ projectId, applicationId, turns, onOpenTurn, onEvaluateVersion }: MonitoringAnalysisSectionProps): ReactNode {
+export function MonitoringAnalysisSection({ projectId, applicationId, runId, isLatest, turns, onOpenTurn, onEvaluateVersion }: MonitoringAnalysisSectionProps): ReactNode {
   const analyze = useMonitoringAnalysis(projectId, applicationId);
   const analysis = analyze.data;
   return (
@@ -230,11 +261,17 @@ export function MonitoringAnalysisSection({ projectId, applicationId, turns, onO
         </Alert>
       ) : null}
       {analysis === undefined ? (
-        <Box>
-          <BaseBtn variant="secondary" disabled={analyze.isPending} onClick={() => analyze.mutate()} data-testid="agent-monitoring-analyze">
-            {t('features.agentMonitoring.analysis.start', 'Analyze with AI')}
-          </BaseBtn>
-        </Box>
+        isLatest ? (
+          <Box>
+            <BaseBtn variant="secondary" disabled={analyze.isPending} onClick={() => analyze.mutate(runId)} data-testid="agent-monitoring-analyze">
+              {t('features.agentMonitoring.analysis.start', 'Analyze with AI')}
+            </BaseBtn>
+          </Box>
+        ) : (
+          <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-analysis-not-latest">
+            {t('features.agentMonitoring.analysis.notLatest', 'Only the newest run on chat history can be analysed. Open that run to analyse it.')}
+          </Typography>
+        )
       ) : (
         <>
           <Typography variant="bodySmall" color="role.textMuted">

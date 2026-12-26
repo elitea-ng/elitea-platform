@@ -20,7 +20,11 @@
 -- library row. A run copies the rule into its snapshot, so a later change of
 -- the row changes no run.
 --
--- Idempotent and guarded on the table like 0267. No BEGIN/COMMIT.
+-- Idempotent and guarded on the table like 0267. No BEGIN/COMMIT. A statement
+-- that cannot get its lock in 5 seconds fails the migration, so a long
+-- transaction on the table is a refusal to start and never a stalled schema.
+SELECT set_config('lock_timeout', '5s', true);
+
 DO $$
 BEGIN
     IF to_regclass('eval_dimensions') IS NOT NULL THEN

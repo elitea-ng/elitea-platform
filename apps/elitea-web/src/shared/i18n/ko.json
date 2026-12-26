@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "프로젝트",
   "pages.admin.agentIdentities.field.agentName": "에이전트",
   "pages.admin.agentIdentities.field.versionName": "에이전트 버전",
-  "pages.admin.credentialGrants.field.toolkitName": "툴킷"
+  "pages.admin.credentialGrants.field.toolkitName": "툴킷",
+  "features.agentMonitoring.analysis.withheldLink": "제안된 텍스트가 지침에 없는 웹 주소, 이메일 주소 또는 도메인을 추가했으므로 표시하지 않습니다.",
+  "features.agentMonitoring.analysis.stale": "분석 후에 지침이 변경되어 아무것도 저장되지 않았습니다. 현재 내용:",
+  "features.agentMonitoring.analysis.notLatest": "채팅 기록에 대한 가장 최근 실행만 분석할 수 있습니다. 해당 실행을 열어 분석하세요.",
+  "features.agentMonitoring.error.analysisNotLatest": "채팅 기록에 대한 가장 최근 실행만 분석할 수 있습니다. 대신 그 실행을 여세요.",
+  "features.agentMonitoring.error.analysisVersionChanged": "이 실행 후에 지침이 변경되어 실행 기록이 더 이상 맞지 않습니다. 에이전트를 다시 실행한 다음 분석하세요.",
+  "features.agentMonitoring.error.analysisVersionGone": "이 실행이 평가한 버전이 삭제되어 분석할 수 없습니다.",
+  "features.agentMonitoring.error.analysisAttempts": "오늘 실패한 분석이 너무 많아 내일까지 더 이상 시도하지 않습니다.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "에이전트를 분석하려면 에이전트 버전을 읽을 권한이 필요합니다.",
+  "features.agentEvaluation.scorecard.notApplicable": "해당 없음",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path와 그 세 그룹(필수 도구 호출, 금지된 도구, 도구 호출 예산)은 같은 규칙을 평가합니다. Expected path 또는 그룹 중 하나만 선택하세요. 둘 다 선택하면 실행이 거부됩니다."
 }

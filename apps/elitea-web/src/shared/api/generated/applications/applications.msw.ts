@@ -2199,6 +2199,7 @@ export const getGetEvalScorecardResponseMock = (
       "error",
       "pending_human",
       "skipped",
+      "not_applicable",
     ] as const),
     native_score: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),
@@ -2631,6 +2632,7 @@ export const getRecordEvalHumanScoreResponseMock = (
       "error",
       "pending_human",
       "skipped",
+      "not_applicable",
     ] as const),
     native_score: faker.helpers.arrayElement([
       faker.number.float({ fractionDigits: 2 }),

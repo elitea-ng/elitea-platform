@@ -1098,6 +1098,7 @@ export * from "./moderationStatusParams.zod";
 export * from "./monitoringAgent.zod";
 export * from "./monitoringAgentRequest.zod";
 export * from "./monitoringAnalysis.zod";
+export * from "./monitoringAnalysisRequest.zod";
 export * from "./monitoringCaps.zod";
 export * from "./monitoringConsent.zod";
 export * from "./monitoringConsentRequest.zod";

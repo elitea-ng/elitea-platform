@@ -2,7 +2,9 @@ package agentmonitoring
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -45,10 +47,23 @@ type AnalysisView struct {
 	InstructionFixWithheld string                         `json:"instruction_fix_withheld,omitempty"`
 }
 
-// Analyze serves POST: one model call over what the agent's newest History run
-// stored. It needs the analyze permission (the route's gate), a consent that
-// allows reading now, a recent run and a free slot of the day. It saves no
-// version: a person saves the proposal through the version route.
+// AnalysisRequestBody names the run the person looks at. The server checks that
+// it is the agent's latest run on chat history, under the consent that counts
+// now and within seven days.
+type AnalysisRequestBody struct {
+	RunID objectids.ObjectID `json:"run_id"`
+}
+
+// PermissionVersionGet is the permission to read an agent version. The analysis
+// returns the instructions of the version, so it needs it as well as analyze.
+const PermissionVersionGet = "models.applications.versions.get"
+
+// Analyze serves POST: one model call over what the named run stored. It needs
+// the analyze permission (the route's gate), the permission to read the agent
+// version (checked here), a consent that allows reading now, the agent's latest
+// run, instructions that are still the ones the run judged, and a free slot of
+// the day. It saves no version: a person saves the proposal through the version
+// route.
 func (h *Handler) Analyze(w http.ResponseWriter, r *http.Request) {
 	if !h.ready(w) {
 		return
@@ -76,8 +91,20 @@ func (h *Handler) Analyze(w http.ResponseWriter, r *http.Request) {
 		writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 		return
 	}
+	if held, err := h.holdsPermission(r, PermissionVersionGet); err != nil {
+		h.internal(r.Context(), w, err)
+		return
+	} else if !held {
+		writeCode(w, http.StatusForbidden, faults.MonitoringAnalysisVersionForbidden)
+		return
+	}
+	var body AnalysisRequestBody
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&body); err != nil || !body.RunID.Valid() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "run_id is required"})
+		return
+	}
 	got, err := h.analyst.Analyze(r.Context(), agentmonitoring.AnalysisRequest{
-		ProjectID: projectID, ApplicationID: application, Actor: user, Now: h.now(),
+		ProjectID: projectID, ApplicationID: application, RunID: body.RunID, Actor: user, Now: h.now(),
 	})
 	if err != nil {
 		h.refuseAnalysis(r.Context(), w, err)
@@ -104,6 +131,14 @@ func (h *Handler) refuseAnalysis(ctx context.Context, w http.ResponseWriter, err
 		writeCode(w, http.StatusConflict, refusal.Code)
 	case errors.Is(err, agentmonitoring.ErrNoAnalysisRun):
 		writeCode(w, http.StatusConflict, faults.MonitoringAnalysisNoRun)
+	case errors.Is(err, agentmonitoring.ErrAnalysisRunNotLatest):
+		writeCode(w, http.StatusConflict, faults.MonitoringAnalysisRunNotLatest)
+	case errors.Is(err, agentmonitoring.ErrAnalysisVersionChanged):
+		writeCode(w, http.StatusConflict, faults.MonitoringAnalysisVersionChanged)
+	case errors.Is(err, agentmonitoring.ErrAnalysisVersionGone):
+		writeCode(w, http.StatusConflict, faults.MonitoringAnalysisVersionGone)
+	case errors.Is(err, agentmonitoring.ErrAnalysisAttemptsExhausted):
+		writeCode(w, http.StatusTooManyRequests, faults.MonitoringAnalysisAttemptsExhausted)
 	case errors.Is(err, agentmonitoring.ErrAnalysisCapReached):
 		writeCode(w, http.StatusTooManyRequests, faults.MonitoringAnalysisCapReached)
 	case errors.Is(err, agentmonitoring.ErrBudgetExhausted):

@@ -7,14 +7,19 @@ package repos
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 func TestAvatarPackRoundTripsAndReachesTheParticipantPersona(t *testing.T) {
@@ -151,5 +156,60 @@ SELECT $1, participant.id, '{"version_id": "00000000-0000-0000-0000-000000000071
 		if _, ok := participant.Persona["avatar_pack_v1"]; ok {
 			t.Fatalf("a cleared pack still reached the persona: %v", participant.Persona)
 		}
+	}
+}
+
+// Item 5 of the review of Analyze with AI: a save that names the instructions
+// it read is refused when they are not the stored ones any more, in the same
+// write, and nothing is changed.
+func TestUpdateVersionRefusesAStaleInstructionsDigestWithoutWriting(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedAgentReleaseFixture(t, pool)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000062', 'Stale Agent', 'fixture', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.application_versions (
+    id, application_id, name, status, author_id, llm_settings, instructions,
+    conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
+) VALUES (
+    '00000000-0000-0000-0000-000000000072', '00000000-0000-0000-0000-000000000062', 'base', 'draft', '00000000-0000-0000-0000-000000000011',
+    '{}'::jsonb, 'Version A', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'
+)`); err != nil {
+		t.Fatal(err)
+	}
+	apps := NewApplicationsRepo(pool)
+	project := objectids.ProjectIDFromTestNumber(1).String()
+	app := objectids.ApplicationIDFromTestNumber(62).String()
+	version := objectids.ApplicationVersionIDFromTestNumber(72).String()
+	sum := func(text string) string { h := sha256.Sum256([]byte(text)); return hex.EncodeToString(h[:]) }
+	save := func(text, expected string) error {
+		_, err := apps.UpdateVersion(ctx, project, app, version, applications.Version{
+			Instructions: text, ExpectedInstructionsSHA256: expected, Present: applications.VersionFieldSet{Instructions: true},
+		})
+		return err
+	}
+	stored := func() string {
+		got, err := apps.GetVersion(ctx, project, app, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Instructions
+	}
+	// The instructions read were "Version A", and they still are: saved.
+	if err := save("Version B", sum("Version A")); err != nil {
+		t.Fatalf("a save of the text that was read: %v", err)
+	}
+	// Someone changed them since: a save based on "Version A" is refused whole.
+	err := save("Version C", sum("Version A"))
+	var apiErr *apierr.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict || apiErr.Message != applications.InstructionsChangedMessage {
+		t.Fatalf("want the 409 %q, got %v", applications.InstructionsChangedMessage, err)
+	}
+	if stored() != "Version B" {
+		t.Fatalf("a refused save changed the instructions: %q", stored())
+	}
+	// No precondition: the last write wins, as before.
+	if err := save("Version D", ""); err != nil || stored() != "Version D" {
+		t.Fatalf("a save without a digest is as it was: %v %q", err, stored())
 	}
 }

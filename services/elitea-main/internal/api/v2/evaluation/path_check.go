@@ -220,6 +220,10 @@ type PathCheck struct {
 	// Unreadable is why the arguments rules could not be judged, when they
 	// could not. It is also Skipped for the combined dimension.
 	Unreadable string
+	// NotApplicable is true when the case has no rule of the group that was
+	// asked for. Skipped then holds the reason, and the result is stored as
+	// not_applicable, not skipped.
+	NotApplicable bool
 }
 
 // PathLine is one rule of a case beside what the run did: the "Expected vs
@@ -264,6 +268,9 @@ func (c PathCheck) Evidence() map[string]any {
 	figures := map[string]any{"rules": c.Rules, "tool_calls": c.ToolCalls, "broken": broken, "lines": lines}
 	if c.Skipped != "" {
 		figures["skipped"] = c.Skipped
+	}
+	if c.NotApplicable {
+		figures["not_applicable"] = true
 	}
 	return figures
 }
@@ -339,16 +346,17 @@ func PathGroupSkipped(group string) string {
 }
 
 // ForGroup narrows a judgement to the rules of one group. A case with no rule
-// in the group is skipped with the reason; a case that could not be judged at
-// all keeps that reason. Arguments that were not kept hold back only the
+// in the group is not applicable, with the reason; a case that could not be
+// judged at all keeps that reason. Arguments that were not kept hold back only the
 // tool_match group, which is the one that compares them.
 func (c PathCheck) ForGroup(path *ExpectedPath, group string) PathCheck {
-	if c.Skipped != "" && c.Unreadable == "" {
-		return c
-	}
 	rules := path.ruleCount(group)
 	if rules == 0 {
-		return PathCheck{Skipped: PathGroupSkipped(group), ToolCalls: c.ToolCalls}
+		// Nothing of this group to judge, whatever else happened: not applicable.
+		return PathCheck{Skipped: PathGroupSkipped(group), NotApplicable: true, ToolCalls: c.ToolCalls}
+	}
+	if c.Skipped != "" && c.Unreadable == "" {
+		return c
 	}
 	out := PathCheck{ToolCalls: c.ToolCalls, Rules: rules}
 	for _, broken := range c.Broken {

@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "项目",
   "pages.admin.agentIdentities.field.agentName": "智能体",
   "pages.admin.agentIdentities.field.versionName": "智能体版本",
-  "pages.admin.credentialGrants.field.toolkitName": "工具包"
+  "pages.admin.credentialGrants.field.toolkitName": "工具包",
+  "features.agentMonitoring.analysis.withheldLink": "建议的文本添加了说明中没有的网址、电子邮件地址或域名，因此不予显示。",
+  "features.agentMonitoring.analysis.stale": "分析之后说明已更改，因此未保存任何内容。现在的内容是：",
+  "features.agentMonitoring.analysis.notLatest": "只能分析基于聊天记录的最新一次运行。请打开那次运行进行分析。",
+  "features.agentMonitoring.error.analysisNotLatest": "只能分析基于聊天记录的最新一次运行。请改为打开那次运行。",
+  "features.agentMonitoring.error.analysisVersionChanged": "此次运行之后说明已更改，运行的记录不再适用。请重新运行智能体，然后再分析。",
+  "features.agentMonitoring.error.analysisVersionGone": "此次运行评判的版本已被删除，因此无法分析。",
+  "features.agentMonitoring.error.analysisAttempts": "今天失败的分析次数过多，因此明天之前不再尝试。",
+  "features.agentMonitoring.error.analysisVersionForbidden": "分析智能体需要读取智能体版本的权限。",
+  "features.agentEvaluation.scorecard.notApplicable": "不适用",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path 及其三个分组（必需的工具调用、禁用工具、工具调用预算）评判的是同一组规则。请选择 Expected path 或这些分组之一，不要同时选择：否则运行会被拒绝。"
 }

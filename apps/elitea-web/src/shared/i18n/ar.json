@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "المشروع",
   "pages.admin.agentIdentities.field.agentName": "الوكيل",
   "pages.admin.agentIdentities.field.versionName": "إصدار الوكيل",
-  "pages.admin.credentialGrants.field.toolkitName": "مجموعة الأدوات"
+  "pages.admin.credentialGrants.field.toolkitName": "مجموعة الأدوات",
+  "features.agentMonitoring.analysis.withheldLink": "أضاف النص المقترح عنوان ويب أو بريدًا إلكترونيًا أو نطاقًا غير موجود في التعليمات، لذلك لا يُعرض.",
+  "features.agentMonitoring.analysis.stale": "تغيّرت التعليمات بعد تحليلها، لذلك لم يُحفظ شيء. تقول الآن:",
+  "features.agentMonitoring.analysis.notLatest": "يمكن تحليل أحدث تشغيل على سجل الدردشة فقط. افتح ذلك التشغيل لتحليله.",
+  "features.agentMonitoring.error.analysisNotLatest": "يمكن تحليل أحدث تشغيل على سجل الدردشة فقط. افتح ذلك التشغيل بدلًا من ذلك.",
+  "features.agentMonitoring.error.analysisVersionChanged": "تغيّرت التعليمات بعد هذا التشغيل، لذا لم تعد ملاحظاته مناسبة لها. شغّل الوكيل مرة أخرى ثم حلّل.",
+  "features.agentMonitoring.error.analysisVersionGone": "حُذف الإصدار الذي قيّمه هذا التشغيل، لذلك لا يمكن تحليله.",
+  "features.agentMonitoring.error.analysisAttempts": "فشلت تحليلات كثيرة اليوم، لذلك لن تُجرَّب أخرى حتى الغد.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "تحتاج إلى صلاحية قراءة إصدارات الوكلاء لتحليل وكيل.",
+  "features.agentEvaluation.scorecard.notApplicable": "لا ينطبق",
+  "features.agentEvaluation.runs.pathRowsHint": "يقيّم Expected path ومجموعاته الثلاث (استدعاءات الأدوات المطلوبة، الأدوات المحظورة، ميزانية الاستدعاءات) القواعد نفسها. اختر Expected path أو المجموعات، وليس الاثنين معًا، وإلا سيُرفض التشغيل."
 }

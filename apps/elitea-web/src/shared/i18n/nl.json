@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Project",
   "pages.admin.agentIdentities.field.agentName": "Agent",
   "pages.admin.agentIdentities.field.versionName": "Agentversie",
-  "pages.admin.credentialGrants.field.toolkitName": "Toolkit"
+  "pages.admin.credentialGrants.field.toolkitName": "Toolkit",
+  "features.agentMonitoring.analysis.withheldLink": "De voorgestelde tekst voegde een webadres, e-mailadres of domein toe dat niet in de instructies staat en wordt daarom niet getoond.",
+  "features.agentMonitoring.analysis.stale": "De instructies zijn na de analyse gewijzigd, dus er is niets opgeslagen. Ze luiden nu:",
+  "features.agentMonitoring.analysis.notLatest": "Alleen de nieuwste run op de chatgeschiedenis kan worden geanalyseerd. Open die run om hem te analyseren.",
+  "features.agentMonitoring.error.analysisNotLatest": "Alleen de nieuwste run op de chatgeschiedenis kan worden geanalyseerd. Open in plaats daarvan die run.",
+  "features.agentMonitoring.error.analysisVersionChanged": "De instructies zijn na deze run gewijzigd, dus de notities passen er niet meer bij. Voer de agent opnieuw uit en analyseer dan.",
+  "features.agentMonitoring.error.analysisVersionGone": "De versie die deze run beoordeelde is verwijderd en kan dus niet worden geanalyseerd.",
+  "features.agentMonitoring.error.analysisAttempts": "Vandaag zijn te veel analyses mislukt, dus er worden er tot morgen geen meer geprobeerd.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Om een agent te analyseren heb je toestemming nodig om agentversies te lezen.",
+  "features.agentEvaluation.scorecard.notApplicable": "Niet van toepassing",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path en zijn drie groepen (Vereiste toolaanroepen, Verboden tools, Budget voor toolaanroepen) beoordelen dezelfde regels. Kies Expected path of de groepen, niet beide: anders wordt de run geweigerd."
 }

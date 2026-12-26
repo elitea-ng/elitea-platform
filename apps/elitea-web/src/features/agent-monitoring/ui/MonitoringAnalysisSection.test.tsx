@@ -65,9 +65,11 @@ function mock(answer: () => Response | Promise<Response>, status = 'published'):
   return seen;
 }
 
-function render(onOpenTurn: (id: string) => void = () => undefined, onEvaluateVersion?: (id: string) => void): void {
+const RUN = '00000002-0000-4000-8001-000000000000';
+
+function render(onOpenTurn: (id: string) => void = () => undefined, onEvaluateVersion?: (id: string) => void, isLatest = true): void {
   renderWithQueryAndTheme(
-    <MonitoringAnalysisSection projectId={PROJECT} applicationId={AGENT} turns={[{ id: TURN, label: 'User 3' }]} onOpenTurn={onOpenTurn} onEvaluateVersion={onEvaluateVersion} />,
+    <MonitoringAnalysisSection projectId={PROJECT} applicationId={AGENT} runId={RUN} isLatest={isLatest} turns={[{ id: TURN, label: 'User 3' }]} onOpenTurn={onOpenTurn} onEvaluateVersion={onEvaluateVersion} />,
   );
 }
 
@@ -75,6 +77,70 @@ beforeEach(() => configureGeneratedClient({ baseUrl: BASE }));
 afterEach(() => resetGeneratedClient());
 
 describe('MonitoringAnalysisSection', () => {
+  it('sends the run it shows and offers the button only on the newest run', async () => {
+    let body: unknown;
+    mock(() => HttpResponse.json(analysis()));
+    server.use(
+      http.post(ANALYZE, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(analysis());
+      }),
+    );
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    await screen.findByTestId('agent-monitoring-analysis-summary');
+    expect(body).toEqual({ run_id: RUN });
+  });
+
+  it('offers no button on a run that is not the newest, and says why', () => {
+    mock(() => HttpResponse.json(analysis()));
+    render(undefined, undefined, false);
+    expect(screen.queryByTestId('agent-monitoring-analyze')).toBeNull();
+    expect(screen.getByTestId('agent-monitoring-analysis-not-latest')).toHaveTextContent('Only the newest run');
+  });
+
+  it('refuses a new draft when the instructions changed since the analysis, and shows the new text', async () => {
+    const seen = mock(() => HttpResponse.json(analysis()));
+    server.use(
+      http.get(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, () =>
+        HttpResponse.json({ id: VERSION, application_id: AGENT, name: 'v1', status: 'published', instructions: 'Edited by someone else.', agent_type: 'openai' }),
+      ),
+    );
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-save-fix'));
+    expect(await screen.findByTestId('agent-monitoring-fix-stale-text')).toHaveTextContent('Edited by someone else.');
+    expect(seen.versions).toHaveLength(0);
+  });
+
+  it('sends the digest of the analysed text with an in-place save and shows the new text on a conflict', async () => {
+    const draft = mock(() => HttpResponse.json(analysis()), 'draft');
+    let sent: Record<string, unknown> = {};
+    let reads = 0;
+    server.use(
+      http.get(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, () => {
+        reads += 1;
+        // The first read is the save's own base; later reads see the newer edit.
+        const text = reads <= 2 ? 'Help customers.\nBe brief.' : 'Someone saved this meanwhile.';
+        return HttpResponse.json({ id: VERSION, application_id: AGENT, name: 'v1', status: 'draft', instructions: text, agent_type: 'openai' });
+      }),
+      http.put(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, async ({ request }) => {
+        sent = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ error: 'version_instructions_changed' }, { status: 409 });
+      }),
+    );
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    const box = await screen.findByRole('checkbox');
+    await waitFor(() => expect(box).toBeEnabled());
+    await userEvent.click(box);
+    await userEvent.click(screen.getByTestId('agent-monitoring-save-fix'));
+    expect(await screen.findByTestId('agent-monitoring-fix-stale-text')).toHaveTextContent('Someone saved this meanwhile.');
+    const expected = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('Help customers.\nBe brief.'))), (b) => b.toString(16).padStart(2, '0')).join('');
+    expect(sent['expected_instructions_sha256']).toBe(expected);
+    expect(draft.versions).toHaveLength(0);
+  });
+
   it('asks nothing before the click, then shows findings that cite turns and opens one', async () => {
     const seen = mock(() => HttpResponse.json(analysis()));
     const open = vi.fn();
@@ -158,10 +224,22 @@ describe('MonitoringAnalysisSection', () => {
     expect(screen.queryByTestId('agent-monitoring-save-fix')).toBeNull();
   });
 
+  it('says a fix that adds a link is withheld, and why', async () => {
+    mock(() => HttpResponse.json(analysis({ instruction_fix: null, instruction_fix_withheld: 'adds_link' })));
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    expect(await screen.findByTestId('agent-monitoring-fix-withheld')).toHaveTextContent('web address, e-mail address or domain');
+  });
+
   it.each([
     [409, 'monitoring.analysis_no_run', 'no recent run'],
     [429, 'monitoring.analysis_cap_reached', 'used its analyses for today'],
     [409, 'monitoring.consent_missing', 'has not agreed'],
+    [409, 'monitoring.analysis_run_not_latest', 'Only the newest run'],
+    [409, 'monitoring.analysis_version_changed', 'instructions changed after this run'],
+    [409, 'monitoring.analysis_version_gone', 'was deleted'],
+    [429, 'monitoring.analysis_attempts_exhausted', 'Too many analyses failed'],
+    [403, 'monitoring.analysis_version_forbidden', 'permission to read agent versions'],
   ])('shows the refusal %s %s as a sentence', async (status, code, text) => {
     mock(() => HttpResponse.json({ error: code, code, message: 'x' }, { status }));
     render();

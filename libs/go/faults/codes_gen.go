@@ -258,6 +258,8 @@ const (
 	EvaluationCostUnknown Code = "evaluation.cost_unknown"
 	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
 	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
+	// The evaluation run selects the combined Expected path dimension together with one of its three groups.
+	EvaluationPathRowsMixed Code = "evaluation.path_rows_mixed"
 	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
 	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
 	// The scheduled evaluation did not start because the project's budget is used up.
@@ -410,6 +412,8 @@ const (
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
 	// The agent is not an agent of this project.
 	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
+	// Too many analyses failed today, so no more are tried until tomorrow.
+	MonitoringAnalysisAttemptsExhausted Code = "monitoring.analysis_attempts_exhausted"
 	// The budget of the project is used up, so the model was not called.
 	MonitoringAnalysisBudgetExhausted Code = "monitoring.analysis_budget_exhausted"
 	// The project has reached the number of analyses of chat history it may ask for today.
@@ -418,6 +422,14 @@ const (
 	MonitoringAnalysisFailed Code = "monitoring.analysis_failed"
 	// The agent has no recent run on chat history with judged turns to analyse.
 	MonitoringAnalysisNoRun Code = "monitoring.analysis_no_run"
+	// Only the latest run on chat history of the agent can be analysed, and this is not it.
+	MonitoringAnalysisRunNotLatest Code = "monitoring.analysis_run_not_latest"
+	// The instructions of the agent version changed after this run, so the run no longer says anything about them.
+	MonitoringAnalysisVersionChanged Code = "monitoring.analysis_version_changed"
+	// You may not read this agent version, so you cannot analyse it.
+	MonitoringAnalysisVersionForbidden Code = "monitoring.analysis_version_forbidden"
+	// The agent version that this run judged no longer exists.
+	MonitoringAnalysisVersionGone Code = "monitoring.analysis_version_gone"
 	// The project already watches the most agents it may watch.
 	MonitoringCapReached Code = "monitoring.cap_reached"
 	// A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
@@ -1470,6 +1471,9 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, userID, storedTags))
 }
 
+// sha256Hex is a hex SHA-256: the digest of a precondition.
+var sha256Hex = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
 func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	applicationID := chi.URLParam(r, "applicationID")
@@ -1563,6 +1567,14 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	if instructions, ok := body["instructions"].(string); ok {
 		v.Instructions = instructions
 		v.Present.Instructions = true
+	}
+	if expected, ok := body["expected_instructions_sha256"]; ok {
+		digest, isText := expected.(string)
+		if !isText || !sha256Hex.MatchString(digest) {
+			apierr.Write(w, apierr.BadRequest("expected_instructions_sha256 must be 64 hex characters"))
+			return
+		}
+		v.ExpectedInstructionsSHA256 = strings.ToLower(digest)
 	}
 	if welcomeMessage, ok := body["welcome_message"].(string); ok {
 		v.WelcomeMessage = welcomeMessage

@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Проект",
   "pages.admin.agentIdentities.field.agentName": "Агент",
   "pages.admin.agentIdentities.field.versionName": "Версия агента",
-  "pages.admin.credentialGrants.field.toolkitName": "Набор инструментов"
+  "pages.admin.credentialGrants.field.toolkitName": "Набор инструментов",
+  "features.agentMonitoring.analysis.withheldLink": "Предложенный текст добавлял веб-адрес, адрес электронной почты или домен, которых нет в инструкциях, поэтому он не показан.",
+  "features.agentMonitoring.analysis.stale": "Инструкции изменились после анализа, поэтому ничего не сохранено. Сейчас они такие:",
+  "features.agentMonitoring.analysis.notLatest": "Анализировать можно только самый новый запуск по истории чатов. Откройте его, чтобы проанализировать.",
+  "features.agentMonitoring.error.analysisNotLatest": "Анализировать можно только самый новый запуск по истории чатов. Откройте его.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Инструкции изменились после этого запуска, поэтому его заметки им больше не соответствуют. Запустите агента снова, затем анализируйте.",
+  "features.agentMonitoring.error.analysisVersionGone": "Версия, которую оценивал этот запуск, удалена, поэтому анализ невозможен.",
+  "features.agentMonitoring.error.analysisAttempts": "Сегодня слишком много анализов завершилось ошибкой, поэтому до завтра новые не запускаются.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Для анализа агента нужно право читать версии агентов.",
+  "features.agentEvaluation.scorecard.notApplicable": "Не применимо",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path и три его группы (Обязательные вызовы инструментов, Запрещённые инструменты, Бюджет вызовов) оценивают одни и те же правила. Выберите либо Expected path, либо группы, но не оба варианта: иначе запуск будет отклонён."
 }

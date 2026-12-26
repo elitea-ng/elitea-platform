@@ -226,6 +226,7 @@ import type {
   MonitoringAgent,
   MonitoringAgentRequest,
   MonitoringAnalysis,
+  MonitoringAnalysisRequest,
   MonitoringConsentRequest,
   MonitoringConsentResult,
   MonitoringNotice,
@@ -33256,6 +33257,11 @@ export type updateApplicationVersionResponse404 = {
   status: 404;
 };
 
+export type updateApplicationVersionResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
 export type updateApplicationVersionResponse422 = {
   data: RunCapRefusal | OutputContractRefusal;
   status: 422;
@@ -33270,6 +33276,7 @@ export type updateApplicationVersionResponseError = (
   | updateApplicationVersionResponse401
   | updateApplicationVersionResponse403
   | updateApplicationVersionResponse404
+  | updateApplicationVersionResponse409
   | updateApplicationVersionResponse422
 ) & {
   headers: Headers;
@@ -33355,6 +33362,7 @@ export const getUpdateApplicationVersionQueryOptions = <
     | N401Response
     | N403Response
     | N404Response
+    | ErrorResponse
     | RunCapRefusal
     | OutputContractRefusal,
 >(
@@ -33421,6 +33429,7 @@ export type UpdateApplicationVersionQueryError =
   | N401Response
   | N403Response
   | N404Response
+  | ErrorResponse
   | RunCapRefusal
   | OutputContractRefusal;
 
@@ -33431,6 +33440,7 @@ export function useUpdateApplicationVersion<
     | N401Response
     | N403Response
     | N404Response
+    | ErrorResponse
     | RunCapRefusal
     | OutputContractRefusal,
 >(
@@ -33467,6 +33477,7 @@ export function useUpdateApplicationVersion<
     | N401Response
     | N403Response
     | N404Response
+    | ErrorResponse
     | RunCapRefusal
     | OutputContractRefusal,
 >(
@@ -33503,6 +33514,7 @@ export function useUpdateApplicationVersion<
     | N401Response
     | N403Response
     | N404Response
+    | ErrorResponse
     | RunCapRefusal
     | OutputContractRefusal,
 >(
@@ -33535,6 +33547,7 @@ export function useUpdateApplicationVersion<
     | N401Response
     | N403Response
     | N404Response
+    | ErrorResponse
     | RunCapRefusal
     | OutputContractRefusal,
 >(
@@ -43793,19 +43806,46 @@ export const getAnalyzeMonitoredAgentUrl = (
 };
 
 /**
- * Asks the project's own model what goes wrong in the turns that scored lowest in the agent's newest History run, and what to change in its instructions. It reads what that run stored (the score and the masked reading of each turn, at most 20 turns, lowest first) and never a fresh sample of chat. The run must have finished in the last seven days under the consent that counts now, else 409 `monitoring.analysis_no_run`; a withdrawn consent or a switched-off platform setting answers 409 `monitoring.consent_missing` or `monitoring.platform_disabled`. The text of the turns is sent to the model as data between markers, never as an instruction. What the model writes is masked again and capped, and a finding that cites no turn of the run is dropped. The model is the project's own and the call is charged to the project and to the person who asked. The project may ask for `max_analyses_per_project_per_day` analyses a day, else 429 `monitoring.analysis_cap_reached`. The analysis is not stored: the only record is a count and one security audit event (`monitoring.analysis.read`, the person, the run, the consent, never a word of text). It saves nothing: the proposed instructions are a proposal, and a person saves a version through the version route. Requires `models.applications.evaluation.monitoring.analyze` (project admin only).
+ * Asks the project's own model what goes wrong in the turns that scored lowest in the run `run_id`, and what to change in its instructions. The run must be the agent's LATEST run on chat history, else 409 `monitoring.analysis_run_not_latest`. It reads what that run stored (the score and the masked reading of each turn, at most 20 turns, lowest first) and never a fresh sample of chat. The run must belong to the agent, have finished in the last seven days under the consent that counts now, else 409 `monitoring.analysis_no_run`. The instructions of the version must still be the ones the run judged (the run records their digest when it starts): if they changed, or the run did not record them, 409 `monitoring.analysis_version_changed`; if the version is deleted, 409 `monitoring.analysis_version_gone`. The caller must also hold `models.applications.versions.get`, else 403 `monitoring.analysis_version_forbidden`. A withdrawn consent or a switched-off platform setting answers 409 `monitoring.consent_missing` or `monitoring.platform_disabled`. The text of the turns is sent to the model as data between markers, never as an instruction. What the model writes is masked again and capped, and a finding that cites no turn of the run is dropped. The model is the project's own and the call is charged to the project and to the person who asked. The project may ask for `max_analyses_per_project_per_day` analyses a day (the day is the UTC day), else 429 `monitoring.analysis_cap_reached`. An analysis that delivers nothing (the audit event, the model or the answer failed) gives its slot back, but at most that many failed attempts are tried a day, else 429 `monitoring.analysis_attempts_exhausted`. The analysis is not stored: the only record is a count and one security audit event (`monitoring.analysis.read`, the person, the run, the consent, never a word of text). It saves nothing: the proposed instructions are a proposal, and a person saves a version through the version route. Requires `models.applications.evaluation.monitoring.analyze` (project admin only).
  * @summary Analyze an agent's real traffic with AI
  */
 export const analyzeMonitoredAgent = async (
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<analyzeMonitoredAgentResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
   return eliteaFetch<analyzeMonitoredAgentResponse>(
     getAnalyzeMonitoredAgentUrl(projectId, applicationId),
     {
       ...options,
       method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(monitoringAnalysisRequest),
     },
   );
 };
@@ -43813,10 +43853,12 @@ export const analyzeMonitoredAgent = async (
 export const getAnalyzeMonitoredAgentQueryKey = (
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest?: MonitoringAnalysisRequest,
 ) => {
   return [
     "POST",
     `/projects/${projectId}/agent_monitoring/agents/${applicationId}/analyses`,
+    monitoringAnalysisRequest,
   ] as const;
 };
 
@@ -43827,6 +43869,7 @@ export const getAnalyzeMonitoredAgentQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43842,12 +43885,16 @@ export const getAnalyzeMonitoredAgentQueryOptions = <
 
   const queryKey =
     queryOptions?.queryKey ??
-    getAnalyzeMonitoredAgentQueryKey(projectId, applicationId);
+    getAnalyzeMonitoredAgentQueryKey(
+      projectId,
+      applicationId,
+      monitoringAnalysisRequest,
+    );
 
   const queryFn: QueryFunction<
     Awaited<ReturnType<typeof analyzeMonitoredAgent>>
   > = ({ signal }) =>
-    analyzeMonitoredAgent(projectId, applicationId, {
+    analyzeMonitoredAgent(projectId, applicationId, monitoringAnalysisRequest, {
       signal,
       ...requestOptions,
     });
@@ -43881,6 +43928,7 @@ export function useAnalyzeMonitoredAgent<
 >(
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -43910,6 +43958,7 @@ export function useAnalyzeMonitoredAgent<
 >(
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43939,6 +43988,7 @@ export function useAnalyzeMonitoredAgent<
 >(
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43964,6 +44014,7 @@ export function useAnalyzeMonitoredAgent<
 >(
   projectId: string,
   applicationId: string,
+  monitoringAnalysisRequest: MonitoringAnalysisRequest,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43981,6 +44032,7 @@ export function useAnalyzeMonitoredAgent<
   const queryOptions = getAnalyzeMonitoredAgentQueryOptions(
     projectId,
     applicationId,
+    monitoringAnalysisRequest,
     options,
   );
 

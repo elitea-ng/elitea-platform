@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "پروژه",
   "pages.admin.agentIdentities.field.agentName": "عامل",
   "pages.admin.agentIdentities.field.versionName": "نسخهٔ عامل",
-  "pages.admin.credentialGrants.field.toolkitName": "جعبه‌ابزار"
+  "pages.admin.credentialGrants.field.toolkitName": "جعبه‌ابزار",
+  "features.agentMonitoring.analysis.withheldLink": "متن پیشنهادی نشانی وب، نشانی ایمیل یا دامنه‌ای را اضافه کرده بود که در دستورها نیست، پس نشان داده نمی‌شود.",
+  "features.agentMonitoring.analysis.stale": "دستورها پس از تحلیل تغییر کرده‌اند، پس چیزی ذخیره نشد. اکنون این‌طور است:",
+  "features.agentMonitoring.analysis.notLatest": "فقط جدیدترین اجرا روی تاریخچهٔ گفتگو قابل تحلیل است. برای تحلیل، همان اجرا را باز کنید.",
+  "features.agentMonitoring.error.analysisNotLatest": "فقط جدیدترین اجرا روی تاریخچهٔ گفتگو قابل تحلیل است. به‌جای آن، همان اجرا را باز کنید.",
+  "features.agentMonitoring.error.analysisVersionChanged": "دستورها پس از این اجرا تغییر کرده‌اند و یادداشت‌های آن دیگر با آن‌ها نمی‌خواند. عامل را دوباره اجرا کنید، سپس تحلیل کنید.",
+  "features.agentMonitoring.error.analysisVersionGone": "نسخه‌ای که این اجرا ارزیابی کرد حذف شده است، پس نمی‌توان آن را تحلیل کرد.",
+  "features.agentMonitoring.error.analysisAttempts": "امروز تحلیل‌های زیادی ناموفق بودند، پس تا فردا تحلیل دیگری امتحان نمی‌شود.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "برای تحلیل یک عامل به مجوز خواندن نسخه‌های عامل نیاز دارید.",
+  "features.agentEvaluation.scorecard.notApplicable": "قابل اجرا نیست",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path و سه گروه آن (فراخوانی‌های ابزار الزامی، ابزارهای ممنوع، بودجهٔ فراخوانی) همان قواعد را ارزیابی می‌کنند. یا Expected path یا گروه‌ها را انتخاب کنید، نه هر دو: در غیر این صورت اجرا رد می‌شود."
 }

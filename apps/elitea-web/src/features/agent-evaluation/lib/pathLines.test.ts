@@ -30,6 +30,14 @@ describe('pathLinesByCase', () => {
     expect(brokenLineCount(lines.get('a'))).toBe(2);
   });
 
+  it('lists two identical required calls of one result as two, and still lists a rule two results share once', () => {
+    const first = { ...required, held: true };
+    const second = { ...required, held: false, actual: 'called 1 time(s)' };
+    const lines = pathLinesByCase([result('a', '1', [first, second]), result('a', '2', [first, second])]);
+    expect(lines.get('a')?.map((line) => line.state)).toEqual(['held', 'broken']);
+    expect(brokenLineCount(lines.get('a'))).toBe(1);
+  });
+
   it('reads a rule that was not judged as unjudged, never as held', () => {
     const lines = pathLinesByCase([result('a', '1', [{ ...required, held: false, judged: false }])]);
     expect(lines.get('a')?.[0]?.state).toBe('unjudged');

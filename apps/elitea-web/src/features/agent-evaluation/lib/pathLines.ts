@@ -4,7 +4,8 @@
  *
  * Several dimensions can judge the same case, each one its own group of rules,
  * so the lines of a case are collected from every result of it and a rule that
- * two results both name is listed once. A result that was skipped has no lines.
+ * two results both name is listed once. Two identical required calls inside ONE
+ * result are two rules and are listed as two. A result that was skipped has no lines.
  * Nothing is made up: a case with no path result has no lines, and a rule that
  * could not be judged says so instead of passing.
  */
@@ -44,12 +45,17 @@ function linesOf(result: EvalRunResult): readonly PathLineView[] {
 /** The rule lines of each case, by case id, in the order the server judged them. */
 export function pathLinesByCase(results: readonly EvalRunResult[]): ReadonlyMap<string, readonly PathLineView[]> {
   const byCase = new Map<string, PathLineView[]>();
-  const seen = new Set<string>();
+  // How many times each line is already listed for a case. A result names its
+  // own lines n times; only the part beyond what an earlier result listed is new.
+  const listed = new Map<string, number>();
   for (const result of results) {
+    const inThisResult = new Map<string, number>();
     for (const line of linesOf(result)) {
       const key = `${result.dataset_case_id}\u0000${line.rule}\u0000${line.expected}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const nth = (inThisResult.get(key) ?? 0) + 1;
+      inThisResult.set(key, nth);
+      if (nth <= (listed.get(key) ?? 0)) continue;
+      listed.set(key, nth);
       byCase.set(result.dataset_case_id, [...(byCase.get(result.dataset_case_id) ?? []), line]);
     }
   }

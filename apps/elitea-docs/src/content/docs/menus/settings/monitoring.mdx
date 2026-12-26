@@ -21,11 +21,15 @@ The menu at the end of a row has **Open agent**, **Open run** and, for a project
 
 **Analyze with AI** is in the dialog of a run that was scored from chat history (History, or Hybrid when it read history). Only a project admin has it: it needs the same permission as reading the judge's note. It answers one question: what goes wrong in the turns that scored lowest, and what should change in the agent's instructions.
 
-1. Open a run, then select **Analyze with AI**. Nothing is sent before you select it.
+1. Open the agent's newest run on chat history, then select **Analyze with AI**. Nothing is sent before you select it. The button is offered on that run only; on any other run the page says to open the newest one, and the server refuses it with a message too.
 2. The model reads what that run already stored: the score and the masked judge's note of its lowest-scoring turns, at most 20. It never reads a fresh sample of chats, and it never sees a question or an answer in full.
 3. You get a short summary, up to five findings ranked by impact, and, when the notes support it, a proposed new text for the instructions. Each finding lists the turns it is based on. Select one to open its judge's note; each opening is audited like any other.
 4. If a new text is proposed, a comparison shows the current instructions and the proposal. **Save as a new draft version** is a separate click. It creates a draft through the agent's normal version route, with your permissions, and publishes nothing. Test and release the draft from the agent as you would any other.
 5. After the save, **Evaluate the new version now** opens the agent's Evaluation tab on the Runs view, on the version you just saved. You choose or confirm the dataset there and start the run yourself: nothing starts before you select the start button. The button is hidden if you may not start evaluation runs.
+
+The proposal is a change to the text that the run judged. If the instructions changed after the run, or the version was deleted, the analysis is refused and the page says so: run the agent again, then analyze. A proposed text that adds a web address, an e-mail address or a domain that the current instructions do not have is not shown, and the page says why. Reading the analysis also needs the permission to read agent versions.
+
+Before a save, the page compares the instructions with the ones that were analyzed. If someone saved a newer text, nothing is saved and the page shows the new text. For **Update in place** the server makes that comparison in the same write, so a newer edit cannot be overwritten. For a new draft the comparison is made right before the save, and a new draft overwrites nothing.
 
 **Update in place** is offered only when the version you analyzed is an unreleased draft. Then a checkbox lets you replace that draft's instructions instead of creating another version. A version that is published or released is never changed: for it the checkbox is off, the page says why, and only **Save as a new draft version** is possible. The save uses the agent's own version routes, so it is refused if you may not change the agent.
 
@@ -35,7 +39,7 @@ What protects the chats:
 - The text of the turns is sent to the model as data, not as instructions. What the model writes is masked again, cut to a fixed length, and a finding that does not point at a turn of the run is dropped. A proposed text that holds anything the masker would change is not shown.
 - The call uses the project's own model and budget, is charged to the person who asked, and goes through the gateway's guardrails like any other call.
 - The analysis is not stored. The project keeps only a count of the day's analyses and one audit event for each (who, which run, which agreement; never a word of text). Close the dialog and it is gone.
-- The platform sets how many analyses a project can ask for in a day (20 by default). A refused analysis costs nothing.
+- The platform sets how many analyses a project can ask for in a day (20 by default), counted on the UTC day. An analysis that delivers nothing (the audit event, the model or the answer failed) gives its place back, but no more failed attempts than that number are tried in a day, so a broken model is not called without end. A refused analysis costs nothing.
 
 ## Choose the agents to watch
 

@@ -65,6 +65,14 @@ const (
 	// code, no model. Only the platform dimension "Expected path" carries it,
 	// and it is not authorable (it is not in knownEngines).
 	EnginePath = "path"
+	// EnginePathGroup is the engine of a run's binding of a path dimension that
+	// scores one group of rules. Only a binding carries it, never a library row.
+	// It is a name that a server of the version before this one does not know,
+	// and such a server stores the result as `skipped` ("the engine is not
+	// scored by the orchestrator") where it would have scored every rule of the
+	// case as the combined dimension does. A run that straddles a rolling upgrade
+	// is therefore incomplete, never wrong.
+	EnginePathGroup = "path_group"
 )
 
 // Tier is the scope a dimension is authored at.

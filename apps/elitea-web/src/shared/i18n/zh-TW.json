@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "專案",
   "pages.admin.agentIdentities.field.agentName": "代理",
   "pages.admin.agentIdentities.field.versionName": "代理版本",
-  "pages.admin.credentialGrants.field.toolkitName": "工具包"
+  "pages.admin.credentialGrants.field.toolkitName": "工具包",
+  "features.agentMonitoring.analysis.withheldLink": "建議的文字新增了說明中沒有的網址、電子郵件地址或網域，因此不予顯示。",
+  "features.agentMonitoring.analysis.stale": "分析之後說明已變更，因此未儲存任何內容。目前的內容是：",
+  "features.agentMonitoring.analysis.notLatest": "只能分析基於聊天記錄的最新一次執行。請開啟那次執行進行分析。",
+  "features.agentMonitoring.error.analysisNotLatest": "只能分析基於聊天記錄的最新一次執行。請改為開啟那次執行。",
+  "features.agentMonitoring.error.analysisVersionChanged": "此次執行之後說明已變更，執行的記錄不再適用。請重新執行代理，然後再分析。",
+  "features.agentMonitoring.error.analysisVersionGone": "此次執行評判的版本已被刪除，因此無法分析。",
+  "features.agentMonitoring.error.analysisAttempts": "今天失敗的分析次數過多，因此明天之前不再嘗試。",
+  "features.agentMonitoring.error.analysisVersionForbidden": "分析代理需要讀取代理版本的權限。",
+  "features.agentEvaluation.scorecard.notApplicable": "不適用",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path 及其三個群組（必要的工具呼叫、禁用工具、工具呼叫預算）評判的是同一組規則。請選擇 Expected path 或這些群組之一，不要同時選擇：否則執行會被拒絕。"
 }

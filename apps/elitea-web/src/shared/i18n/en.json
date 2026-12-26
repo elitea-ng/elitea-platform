@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Project",
   "pages.admin.agentIdentities.field.agentName": "Agent",
   "pages.admin.agentIdentities.field.versionName": "Agent version",
-  "pages.admin.credentialGrants.field.toolkitName": "Toolkit"
+  "pages.admin.credentialGrants.field.toolkitName": "Toolkit",
+  "features.agentMonitoring.analysis.withheldLink": "The proposed text added a web address, e-mail address or domain that the instructions do not have, so it is not shown.",
+  "features.agentMonitoring.analysis.stale": "The instructions changed after they were analysed, so nothing was saved. They now say:",
+  "features.agentMonitoring.analysis.notLatest": "Only the newest run on chat history can be analysed. Open that run to analyse it.",
+  "features.agentMonitoring.error.analysisNotLatest": "Only the newest run on chat history can be analysed. Open that run instead.",
+  "features.agentMonitoring.error.analysisVersionChanged": "The instructions changed after this run, so its notes no longer fit them. Run the agent again, then analyse.",
+  "features.agentMonitoring.error.analysisVersionGone": "The version this run judged was deleted, so it cannot be analysed.",
+  "features.agentMonitoring.error.analysisAttempts": "Too many analyses failed today, so no more are tried until tomorrow.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "You need permission to read agent versions to analyse an agent.",
+  "features.agentEvaluation.scorecard.notApplicable": "Not applicable",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path and its three groups (Required tool calls, Forbidden tools, Tool call budget) judge the same rules. Select either Expected path or the groups, not both: the run is refused otherwise."
 }

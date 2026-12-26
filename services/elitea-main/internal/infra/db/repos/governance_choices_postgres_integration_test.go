@@ -38,12 +38,16 @@ func TestGovernanceChoicesSearchPageAndStayInTheirProject(t *testing.T) {
 		return id
 	}
 	writerOne := agent(schemaOne, "Writer", `{}`)
+	systemOne := agent(schemaOne, "System agent with versions", `{"system": "support"}`)
 	agent(schemaOne, "Reader", `{}`)
 	agent(schemaOne, "Hidden system agent", `{"system": "support"}`)
 	agent(schemaTwo, "Other project writer", `{}`)
 	for _, name := range []string{"v1", "v2", "v3"} {
 		exec(fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, llm_settings, instructions, conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES ($1, $2::varchar, 'draft', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC' + $3::int * interval '1 minute')`, schemaOne), writerOne, name, int(name[1]-'0'))
 	}
+	exec(fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, llm_settings, instructions, conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES ($1, 'system v1', 'draft', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, '', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, schemaOne), systemOne)
+	// A project whose creation did not finish: a row and no tenant schema.
+	exec(`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, 'Half made project', '00000000-0000-0000-0000-000000000001', false)`, objectids.V4FromTestNumber[objectids.ProjectID](77))
 	exec(fmt.Sprintf(`INSERT INTO %s.elitea_tools (type, name, settings, author_id, owner_id, meta, created_at) VALUES ('jira', 'Jira prod', '{"token":"SECRET-TOKEN"}', gen_random_uuid(), gen_random_uuid(), '{}', now() AT TIME ZONE 'UTC')`, schemaOne))
 	exec(fmt.Sprintf(`INSERT INTO %s.elitea_tools (type, name, settings, author_id, owner_id, meta, created_at) VALUES ('github', 'Other project tool', '{}', gen_random_uuid(), gen_random_uuid(), '{}', now() AT TIME ZONE 'UTC')`, schemaTwo))
 
@@ -53,7 +57,7 @@ func TestGovernanceChoicesSearchPageAndStayInTheirProject(t *testing.T) {
 		t.Fatalf("a percent sign is searched as itself: %+v %v", got, err)
 	}
 	var total int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.project`).Scan(&total); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM centry.project WHERE create_success IS TRUE`).Scan(&total); err != nil {
 		t.Fatal(err)
 	}
 	seen := 0
@@ -77,6 +81,9 @@ func TestGovernanceChoicesSearchPageAndStayInTheirProject(t *testing.T) {
 		t.Fatalf("a page is never over the bound: %d", len(got.Rows))
 	}
 
+	if got, _ = choices.Projects(ctx, "Half made", 25, 0); len(got.Rows) != 0 {
+		t.Fatalf("a project that was whose creation did not finish is not offered: %+v", got)
+	}
 	// Agents: this project's, never a system agent, never another project's.
 	got, err = choices.Agents(ctx, one, "", 25, 0)
 	names := []string{}
@@ -100,6 +107,9 @@ func TestGovernanceChoicesSearchPageAndStayInTheirProject(t *testing.T) {
 	got, err = choices.Versions(ctx, one, writerOne, "", 2, 0)
 	if err != nil || len(got.Rows) != 2 || !got.HasMore || got.Rows[0].Name != "v3" || got.Rows[0].Detail != "draft" {
 		t.Fatalf("versions: %+v %v", got, err)
+	}
+	if got, _ = choices.Versions(ctx, one, systemOne, "", 25, 0); len(got.Rows) != 0 {
+		t.Fatalf("a system agent has no versions among the choices, as it is not among the agents: %+v", got)
 	}
 	if got, _ = choices.Versions(ctx, two, writerOne, "", 25, 0); len(got.Rows) != 0 {
 		t.Fatalf("an agent of project one has no versions in project two: %+v", got)

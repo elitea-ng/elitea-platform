@@ -78,6 +78,11 @@ const (
 	ResultStatusError        = "error"
 	ResultStatusPendingHuman = "pending_human"
 	ResultStatusSkipped      = "skipped"
+	// ResultStatusNotApplicable is written for a path dimension that scores one
+	// group of rules on a case that has no rule of that group (issue 4135). The
+	// case had nothing to judge on that dimension, so it is neither a score nor
+	// a gap: no verdict, headline or gate counts it as missing.
+	ResultStatusNotApplicable = "not_applicable"
 )
 
 // TerminalRunStatuses is the reference's `isRunTerminal`.

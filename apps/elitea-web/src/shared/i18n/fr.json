@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "Projet",
   "pages.admin.agentIdentities.field.agentName": "Agent",
   "pages.admin.agentIdentities.field.versionName": "Version de l’agent",
-  "pages.admin.credentialGrants.field.toolkitName": "Boîte à outils"
+  "pages.admin.credentialGrants.field.toolkitName": "Boîte à outils",
+  "features.agentMonitoring.analysis.withheldLink": "Le texte proposé ajoutait une adresse web, une adresse e-mail ou un domaine absents des instructions ; il n’est donc pas affiché.",
+  "features.agentMonitoring.analysis.stale": "Les instructions ont changé après l’analyse ; rien n’a été enregistré. Elles disent maintenant :",
+  "features.agentMonitoring.analysis.notLatest": "Seule l’exécution la plus récente sur l’historique de chat peut être analysée. Ouvrez cette exécution pour l’analyser.",
+  "features.agentMonitoring.error.analysisNotLatest": "Seule l’exécution la plus récente sur l’historique de chat peut être analysée. Ouvrez plutôt celle-ci.",
+  "features.agentMonitoring.error.analysisVersionChanged": "Les instructions ont changé après cette exécution ; ses notes ne correspondent plus. Relancez l’agent, puis analysez.",
+  "features.agentMonitoring.error.analysisVersionGone": "La version jugée par cette exécution a été supprimée ; elle ne peut donc pas être analysée.",
+  "features.agentMonitoring.error.analysisAttempts": "Trop d’analyses ont échoué aujourd’hui ; plus aucune n’est tentée jusqu’à demain.",
+  "features.agentMonitoring.error.analysisVersionForbidden": "Vous avez besoin du droit de lire les versions d’agent pour analyser un agent.",
+  "features.agentEvaluation.scorecard.notApplicable": "Sans objet",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path et ses trois groupes (Appels d’outils requis, Outils interdits, Budget d’appels d’outils) jugent les mêmes règles. Sélectionnez soit Expected path, soit les groupes, pas les deux : sinon l’exécution est refusée."
 }

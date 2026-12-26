@@ -11144,5 +11144,15 @@
   "pages.admin.agentGovernance.filter.projectName": "プロジェクト",
   "pages.admin.agentIdentities.field.agentName": "エージェント",
   "pages.admin.agentIdentities.field.versionName": "エージェントのバージョン",
-  "pages.admin.credentialGrants.field.toolkitName": "ツールキット"
+  "pages.admin.credentialGrants.field.toolkitName": "ツールキット",
+  "features.agentMonitoring.analysis.withheldLink": "提案された文には、指示にないWebアドレス、メールアドレス、またはドメインが追加されていたため、表示されません。",
+  "features.agentMonitoring.analysis.stale": "分析のあとで指示が変更されたため、何も保存されませんでした。現在の内容:",
+  "features.agentMonitoring.analysis.notLatest": "分析できるのは、チャット履歴に対する最新の実行だけです。その実行を開いて分析してください。",
+  "features.agentMonitoring.error.analysisNotLatest": "分析できるのは、チャット履歴に対する最新の実行だけです。代わりにその実行を開いてください。",
+  "features.agentMonitoring.error.analysisVersionChanged": "この実行のあとで指示が変更されたため、実行の記録はもう合いません。エージェントを再実行してから分析してください。",
+  "features.agentMonitoring.error.analysisVersionGone": "この実行が評価したバージョンは削除されたため、分析できません。",
+  "features.agentMonitoring.error.analysisAttempts": "本日は分析の失敗が多すぎたため、明日まで再試行しません。",
+  "features.agentMonitoring.error.analysisVersionForbidden": "エージェントを分析するには、エージェントのバージョンを読み取る権限が必要です。",
+  "features.agentEvaluation.scorecard.notApplicable": "対象外",
+  "features.agentEvaluation.runs.pathRowsHint": "Expected path とその3つのグループ（必須のツール呼び出し、禁止ツール、ツール呼び出し予算）は同じルールを評価します。Expected path かグループのどちらか一方だけを選んでください。両方を選ぶと実行は拒否されます。"
 }

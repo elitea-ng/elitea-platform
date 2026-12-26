@@ -23,7 +23,7 @@ func groupedPathRun() (*recordingRepo, RunRef) {
 			Name: group, ScaleType: ScaleBinary, ScaleMin: 0, ScaleMax: 1, Polarity: PolarityHigherBetter, PathRule: group,
 		}
 		run.Snapshot.Bindings = append(run.Snapshot.Bindings, SnapshotBinding{
-			DimensionID: id, Engine: EnginePath, Weight: 1, Target: &one, TargetOperator: ">=", OrderIndex: index,
+			DimensionID: id, Engine: EnginePathGroup, Weight: 1, Target: &one, TargetOperator: ">=", OrderIndex: index,
 		})
 	}
 	// Case 11 states a rule of every group. Case 12 states only a budget.
@@ -78,7 +78,7 @@ func TestEachPathDimensionScoresOnlyItsOwnRules(t *testing.T) {
 	}
 
 	// Case 12 has only a budget: it breaks it, and the other two groups are
-	// skipped with the reason, not scored 1 and not scored 0.
+	// not applicable to it: not scored 1, not scored 0 and not a gap.
 	over := got[oid(12)+"/"+PathGroupStepBudget]
 	if over.NativeScore == nil || *over.NativeScore != 0 || over.Verdict["reason"] != "tool calls 3 / budget 1" {
 		t.Errorf("3 calls break a budget of 1: %+v", over)
@@ -86,8 +86,8 @@ func TestEachPathDimensionScoresOnlyItsOwnRules(t *testing.T) {
 	for _, group := range []string{PathGroupToolMatch, PathGroupForbiddenTools} {
 		skipped := got[oid(12)+"/"+group]
 		reason, _ := skipped.Verdict["reason"].(string)
-		if skipped.Status != ResultStatusSkipped || skipped.NativeScore != nil || !strings.HasPrefix(reason, "Skipped: this case has no ") {
-			t.Errorf("%s has no rule on case 12 and is skipped: %+v", group, skipped)
+		if skipped.Status != ResultStatusNotApplicable || skipped.NativeScore != nil || !strings.HasPrefix(reason, "Not applicable: this case has no ") {
+			t.Errorf("%s has no rule on case 12 and is not applicable: %+v", group, skipped)
 		}
 	}
 }
