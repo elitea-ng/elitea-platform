@@ -362,3 +362,50 @@ func TestAWaitingRunIsAnsweredByItsOwnerAndByNobodyElse(t *testing.T) {
 		}
 	}
 }
+
+// A pipeline webhook cannot hold a grant (#4590): the screen offers nothing and
+// the create route refuses it, with the same typed reason.
+func TestAPipelineWebhookCannotHoldAGrant(t *testing.T) {
+	h := newWebhookHarness(t)
+	h.allowGrants(t)
+	hook := h.seedWebhook(t, webhookSeed{kind: "pipeline", authMode: "hmac_sha256"})
+	body, _ := readCandidates(t, h, hook.id)
+	if body["can_grant"] != false {
+		t.Fatalf("a pipeline webhook is offered a grant: %v", body)
+	}
+	reason, _ := body["blocked_by"].(string)
+	if reason == "" {
+		t.Fatalf("a pipeline webhook that cannot hold a grant gives no reason: %v", body)
+	}
+	response := h.do(t, http.MethodPost, grantPath(hook.id), goodGrantBody, nil)
+	got := decode(t, response)
+	if response.Code < 400 {
+		t.Fatalf("a grant on a pipeline webhook was made: %d %v", response.Code, got)
+	}
+	if code, _ := got["reason"].(string); code != reason {
+		if code, _ = got["code"].(string); code != reason {
+			t.Fatalf("the create route says %v, the screen says %q", got, reason)
+		}
+	}
+}
+
+// At the low tier the approval policy asks for nothing, so no tool stops a run
+// and a grant has nothing to lift: the screen offers no tool (#4590).
+func TestAtTheLowTierNoToolIsOfferedForAGrant(t *testing.T) {
+	h := newWebhookHarness(t)
+	agent := h.seedGrantAgent(t)
+	h.allowGrants(t)
+	h.setTier(t, agent, "low")
+	body, tools := readCandidates(t, h, agent.hook.id)
+	if body["tier"] != "low" {
+		t.Fatalf("answer = %v", body)
+	}
+	for name, tool := range tools {
+		if tool.named {
+			t.Fatalf("the tool %s can be named at the low tier: %+v", name, tool)
+		}
+	}
+	if len(tools) != 0 {
+		t.Fatalf("the low tier lists tools that stop a run: %v", tools)
+	}
+}
