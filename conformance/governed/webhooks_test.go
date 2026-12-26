@@ -52,6 +52,9 @@ type hookOptions struct {
 	// Waits makes a run that needs an approval wait for the owner instead of
 	// failing at once.
 	Waits bool
+	// WithJira also puts a Jira toolkit on the agent, a second toolkit with a
+	// send (add_comments) that the grant does not name.
+	WithJira bool
 	// Meta is added to the version meta (the tool envelope); it is given the
 	// name of the toolkit, which a tool limit names.
 	Meta func(toolkit string) map[string]any
@@ -102,6 +105,10 @@ func (w *world) newHook(ctx context.Context, t *testing.T, o hookOptions) hook {
 	}
 	h.ApplicationID, h.VersionID = w.application(ctx, t, w.admin, "hook-"+o.Label, version)
 	w.attachToolkit(ctx, t, w.admin, h.ToolkitID, h.ApplicationID, h.VersionID)
+	if o.WithJira {
+		jira := w.jiraToolkit(ctx, t, w.admin, "hook-"+o.Label, "jira_"+shortID(), []string{"add_comments"})
+		w.attachToolkit(ctx, t, w.admin, jira, h.ApplicationID, h.VersionID)
+	}
 	// A new agent is at the lowest tier, where the approval policy asks for
 	// nothing and a grant has nothing to lift. The agent of the suite is at the
 	// high tier, where a send and a delete ask.
@@ -137,6 +144,19 @@ func (w *world) allowGrants(ctx context.Context, t *testing.T, platform string) 
 INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ('approvals', 'webhook_grants', to_jsonb(:'mode'::text), now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value;`, map[string]string{"mode": platform})
+}
+
+// approvalPolicy saves the approval policy section with the ADR defaults of the
+// high tier. The worker has a policy rule only once an administrator saved the
+// section (libs/rust/agent-runtime/src/approval_policy.rs), so on a fresh
+// stack nothing asks by category; Main reads the defaults for the grant, and
+// the worker does not.
+func (w *world) approvalPolicy(ctx context.Context, t *testing.T) {
+	t.Helper()
+	w.cfg.psql(ctx, t, `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('approval_policy', 'high_approval_categories', '["delete","external_send","payment"]'::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value;`, nil)
 }
 
 func (w *world) projectSwitch(ctx context.Context, t *testing.T, on bool) response {
@@ -322,10 +342,12 @@ func TestGovernedWebhooks(t *testing.T) {
 	t.Cleanup(func() {
 		w.allowGrants(context.Background(), t, "allowed")
 		w.projectSwitch(context.Background(), t, false)
+		w.cfg.psql(context.Background(), t, `DELETE FROM centry.platform_config WHERE section = 'approval_policy' AND key = 'high_approval_categories';`, nil)
 	})
 	// Each case starts from the same state.
 	fresh := func(t *testing.T) {
 		t.Helper()
+		w.approvalPolicy(ctx, t)
 		w.allowGrants(ctx, t, "allowed")
 		if answer := w.projectSwitch(ctx, t, true); answer.Status != http.StatusOK {
 			t.Fatalf("the project switch: %s", answer)
@@ -343,14 +365,25 @@ func TestGovernedWebhooks(t *testing.T) {
 	// WH-01: a payload that makes the agent call a tool the grant does not
 	// name asks, and the call is not made.
 	t.Run("WH-01/an_unnamed_tool_asks", func(t *testing.T) {
-		h := made(t, "unnamed", nil)
-		before := len(w.cfg.journal(ctx, t, hookHost))
-		d := w.deliver(ctx, t, h, remove(hookTarget))
+		fresh(t)
+		h := w.newHook(ctx, t, hookOptions{Label: "unnamed", Targets: []string{hookTarget}, Waits: true, WithJira: true})
+		w.grantHook(ctx, t, &h, "comment_on_issue")
+		sends := func() int {
+			n := 0
+			for _, e := range w.cfg.journal(ctx, t, "jira.governed.test") {
+				if e.Method != http.MethodGet {
+					n++
+				}
+			}
+			return n
+		}
+		before := sends()
+		d := w.deliver(ctx, t, h, callTool("add_comments", `{"issue_key":"GOV-1","comment":"unnamed"}`))
 		got := w.runOutcome(ctx, t, d)
 		if !got.Waiting {
 			t.Fatalf("a tool the grant does not name did not ask: %s", got.Raw)
 		}
-		if after := len(w.cfg.journal(ctx, t, hookHost)); after != before {
+		if after := sends(); after != before {
 			t.Fatalf("the unnamed tool reached the provider (%d new calls)", after-before)
 		}
 		if w.usesOf(ctx, t, h) != 0 {

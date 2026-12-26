@@ -288,6 +288,9 @@ func credentialOf(r *http.Request) (string, string) {
 	switch {
 	case strings.HasPrefix(header, "Bearer "):
 		return "bearer", sha(strings.TrimPrefix(header, "Bearer "))
+	case strings.HasPrefix(header, "token "):
+		// The GitHub toolkit sends its access token as `token <value>`.
+		return "token", sha(strings.TrimPrefix(header, "token "))
 	case strings.HasPrefix(header, "Basic "):
 		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(header, "Basic "))
 		if err != nil {
