@@ -32,7 +32,7 @@ impl ExternalWaitHost for RecordingHost {
     }
 }
 
-fn settings(extra: Value) -> Map<String, Value> {
+fn settings(extra: &Value) -> Map<String, Value> {
     let mut settings = json!({
         "repository": "acme/service",
         "github_configuration": {"credential_reference_id": "0192f0aa-0000-7000-8000-000000000004"}
@@ -80,7 +80,7 @@ fn context() -> Arc<dyn ToolContext> {
 #[tokio::test]
 async fn only_wait_for_ci_is_listed() {
     let toolset =
-        build(&settings(json!({})), &Arc::new(RecordingHost::default())).expect("toolset");
+        build(&settings(&json!({})), &Arc::new(RecordingHost::default())).expect("toolset");
     let names: Vec<String> = tools(&toolset)
         .await
         .iter()
@@ -96,7 +96,8 @@ async fn a_tool_the_toolkit_selected_besides_the_wait_does_not_exist() {
         "create_pull_request", "create_file", "update_file", "delete_file", "read_file",
         "get_check_runs_for_ref", WAIT_FOR_CI
     ]});
-    let toolset = build(&settings(selected), &Arc::new(RecordingHost::default())).expect("toolset");
+    let toolset =
+        build(&settings(&selected), &Arc::new(RecordingHost::default())).expect("toolset");
     let listed = tools(&toolset).await;
     assert_eq!(listed.len(), 1);
     for name in [
@@ -118,7 +119,7 @@ async fn a_tool_the_toolkit_selected_besides_the_wait_does_not_exist() {
 #[tokio::test]
 async fn another_repository_is_refused_before_the_wait_is_made() {
     let host = Arc::new(RecordingHost::default());
-    let toolset = build(&settings(json!({})), &host).expect("toolset");
+    let toolset = build(&settings(&json!({})), &host).expect("toolset");
     let tool = tools(&toolset).await.remove(0);
     let answer = tool
         .execute(
@@ -146,7 +147,7 @@ async fn another_repository_is_refused_before_the_wait_is_made() {
 async fn the_toolkits_allowed_targets_apply_before_the_wait_is_made() {
     let host = Arc::new(RecordingHost::default());
     let toolset = build(
-        &settings(json!({"allowed_targets": ["acme/service"]})),
+        &settings(&json!({"allowed_targets": ["acme/service"]})),
         &host,
     )
     .expect("toolset");
@@ -164,7 +165,7 @@ async fn the_toolkits_allowed_targets_apply_before_the_wait_is_made() {
 #[test]
 fn a_toolkit_without_a_credential_reference_is_a_clear_error() {
     let host = Arc::new(RecordingHost::default());
-    let mut bare = settings(json!({}));
+    let mut bare = settings(&json!({}));
     bare.insert(
         "github_configuration".to_owned(),
         json!({"access_token": "x"}),
@@ -173,7 +174,7 @@ fn a_toolkit_without_a_credential_reference_is_a_clear_error() {
         build(&bare, &host),
         Err(GovernedError::InvalidConfiguration)
     ));
-    let mut no_repository = settings(json!({}));
+    let mut no_repository = settings(&json!({}));
     no_repository.remove("repository");
     assert!(matches!(
         build(&no_repository, &host),
@@ -188,14 +189,14 @@ fn a_run_without_the_wait_authority_or_selecting_no_wait_is_not_governable() {
         wait_toolset(
             "team-github",
             Some(ToolkitId::from_test_number(77)),
-            &settings(json!({})),
+            &settings(&json!({})),
             &policy(),
             None
         ),
         Err(GovernedError::ToolkitNotGovernable)
     ));
     assert!(matches!(
-        build(&settings(json!({"selected_tools": ["read_file"]})), &host),
+        build(&settings(&json!({"selected_tools": ["read_file"]})), &host),
         Err(GovernedError::ToolkitNotGovernable)
     ));
 }
