@@ -29,6 +29,10 @@ const (
 	// attestation of the request (ADR-0040 decision 6) a precondition of
 	// its approval.
 	KeyCatalogueRequireArchitectureAttestation = "require_architecture_attestation"
+	// KeyToolkitTargetScope is the toolkit target scope (ADR-0044
+	// amendment 2): whether a toolkit that can write must carry a list of
+	// allowed targets when it is saved.
+	KeyToolkitTargetScope = "toolkit_target_scope"
 )
 
 // CatalogueMode is the platform mode.
@@ -39,15 +43,34 @@ const (
 	CatalogueApprovedOnly CatalogueMode = "approved_only"
 )
 
+// ToolkitTargetScope is the platform setting `toolkit_target_scope` (ADR-0044
+// amendment 2, A2.3).
+//
+// `open` (the default) saves a toolkit of a family with targets (GitHub,
+// Bitbucket, Azure DevOps, qTest) with or without a list of allowed targets,
+// as before the list existed. `required` refuses to save a toolkit of such a
+// family that can write unless it holds a non-empty list. The governed
+// credential profile forces `required`, whatever this says
+// (connectorapproval.EffectiveTargetScope). A toolkit that is already saved
+// without a list keeps running: only a save is refused.
+type ToolkitTargetScope string
+
+const (
+	ToolkitTargetScopeOpen     ToolkitTargetScope = "open"
+	ToolkitTargetScopeRequired ToolkitTargetScope = "required"
+)
+
 // CatalogueSettings is the platform section.
 type CatalogueSettings struct {
-	Mode                           CatalogueMode `json:"mode"`
-	RequireArchitectureAttestation bool          `json:"require_architecture_attestation"`
+	Mode                           CatalogueMode      `json:"mode"`
+	RequireArchitectureAttestation bool               `json:"require_architecture_attestation"`
+	ToolkitTargetScope             ToolkitTargetScope `json:"toolkit_target_scope"`
 }
 
-// DefaultCatalogueSettings is a deployment that never saved the section.
+// DefaultCatalogueSettings is a deployment that never saved the section. A
+// fresh install and an upgrade both start here: the target scope is open.
 func DefaultCatalogueSettings() CatalogueSettings {
-	return CatalogueSettings{Mode: CatalogueOpen}
+	return CatalogueSettings{Mode: CatalogueOpen, ToolkitTargetScope: ToolkitTargetScopeOpen}
 }
 
 // LoadCatalogueSettings reads the section over the defaults. A query error
@@ -67,8 +90,8 @@ func LoadCatalogueSettings(ctx context.Context, pool *pgxpool.Pool) (CatalogueSe
 }
 
 // CatalogueSettingsFromValues is the overlay. An unknown mode is
-// `approved_only`: a hand-written row that misspelt the mode narrows, never
-// widens.
+// `approved_only` and an unknown target scope is `required`: a hand-written
+// row that misspelt either narrows, never widens.
 func CatalogueSettingsFromValues(values Values) CatalogueSettings {
 	settings := DefaultCatalogueSettings()
 	if raw, present := values[KeyCatalogueMode]; present {
@@ -84,6 +107,16 @@ func CatalogueSettingsFromValues(values Values) CatalogueSettings {
 		required, ok := raw.(bool)
 		// A value that is not a boolean requires the attestation: narrower.
 		settings.RequireArchitectureAttestation = required || !ok
+	}
+	if raw, present := values[KeyToolkitTargetScope]; present {
+		scope, _ := raw.(string)
+		switch ToolkitTargetScope(strings.TrimSpace(scope)) {
+		case ToolkitTargetScopeOpen:
+			settings.ToolkitTargetScope = ToolkitTargetScopeOpen
+		default:
+			// An unknown scope is `required`, like an unknown mode above.
+			settings.ToolkitTargetScope = ToolkitTargetScopeRequired
+		}
 	}
 	return settings
 }
