@@ -35545,6 +35545,11 @@ export type exportApplicationResponse200ApplicationZip = {
   status: 200;
 };
 
+export type exportApplicationResponse400 = {
+  data: InvalidClientVersionError;
+  status: 400;
+};
+
 export type exportApplicationResponse401 = {
   data: N401Response;
   status: 401;
@@ -35560,6 +35565,11 @@ export type exportApplicationResponse404 = {
   status: 404;
 };
 
+export type exportApplicationResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
 export type exportApplicationResponseSuccess = (
   | exportApplicationResponse200ApplicationJson
   | exportApplicationResponse200TextMarkdown
@@ -35568,9 +35578,11 @@ export type exportApplicationResponseSuccess = (
   headers: Headers;
 };
 export type exportApplicationResponseError = (
+  | exportApplicationResponse400
   | exportApplicationResponse401
   | exportApplicationResponse403
   | exportApplicationResponse404
+  | exportApplicationResponse426
 ) & {
   headers: Headers;
 };
@@ -35645,7 +35657,12 @@ export const getExportApplicationQueryKey = (
 
 export const getExportApplicationQueryOptions = <
   TData = Awaited<ReturnType<typeof exportApplication>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   id: string,
@@ -35692,11 +35709,20 @@ export type ExportApplicationQueryResult = NonNullable<
   Awaited<ReturnType<typeof exportApplication>>
 >;
 export type ExportApplicationQueryError =
-  N401Response | N403Response | N404Response;
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse;
 
 export function useExportApplication<
   TData = Awaited<ReturnType<typeof exportApplication>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   id: string,
@@ -35725,7 +35751,12 @@ export function useExportApplication<
 };
 export function useExportApplication<
   TData = Awaited<ReturnType<typeof exportApplication>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   id: string,
@@ -35754,7 +35785,12 @@ export function useExportApplication<
 };
 export function useExportApplication<
   TData = Awaited<ReturnType<typeof exportApplication>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   id: string,
@@ -35779,7 +35815,12 @@ export function useExportApplication<
 
 export function useExportApplication<
   TData = Awaited<ReturnType<typeof exportApplication>>,
-  TError = N401Response | N403Response | N404Response,
+  TError =
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
   id: string,

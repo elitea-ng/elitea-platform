@@ -13828,6 +13828,11 @@
     "GET /elitea_core/export_import/prompt_lib/{project_id}/{id}": {
       "operation_id": "exportApplication",
       "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
         "path:id": {
           "required": true,
           "schema": {
@@ -14692,6 +14697,25 @@
             }
           }
         },
+        "400": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "error_description"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "401": {
           "content": {
             "application/json": {
@@ -14770,6 +14794,33 @@
                   "type": "string"
                 }
               }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
             }
           }
         }

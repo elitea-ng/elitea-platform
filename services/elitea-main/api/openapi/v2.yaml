@@ -60706,6 +60706,7 @@ paths:
         version of the application is attached to a skill (:3535-3541).
       tags: [applications, client]
       parameters:
+        - $ref: '#/components/parameters/XClientVersion'
         - name: fork
           in: query
           schema: { type: boolean }
@@ -60773,9 +60774,16 @@ paths:
                 Answer the user's question.
             application/zip:
               schema: { type: string, format: binary }
+        '400':
+          description: The client version does not parse.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidClientVersionError'
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
 
   /elitea_core/export_converter/prompt_lib:
     post:
