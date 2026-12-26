@@ -191,6 +191,7 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 	if err != nil {
 		return scope.OwningDefinition{}, err
 	}
+	chain := []scope.Wire{wire}
 	ancestors := []scope.Reference{}
 	seen := map[string]bool{wire.ScopeID: true}
 	current := wire
@@ -209,8 +210,12 @@ func (repo *ExecutionChildScopesRepository) readRegistered(ctx context.Context, 
 		if _, err = parent.Member(current.Family.ParentThreadID); err != nil {
 			return scope.OwningDefinition{}, scope.ErrDenied
 		}
+		chain = append(chain, parent)
 		ancestors = append(ancestors, *current.Parent)
 		current = parent
+	}
+	if err := verifyDelegatedLaunchChainTx(ctx, tx, chain); err != nil {
+		return scope.OwningDefinition{}, err
 	}
 	if current.Family.ParentThreadID != root.ThreadID {
 		return scope.OwningDefinition{}, scope.ErrDenied
@@ -277,17 +282,25 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 				return err
 			}
 			// M1 / SEC-PR2-01: enforce ancestor MemberPath allowance across all kinds,
-			// require node allowance for graph/fan-out kinds, and restrict nested
-			// agent_native registrations strictly to non-pipeline parents.
+			// require node allowance for graph/fan-out kinds, restrict nested
+			// agent_native registrations strictly to non-pipeline parents, and
+			// restrict nested orchestrator_launch strictly to orchestrator_launch parents.
 			if !parentMemberPathAllowed(parent) {
 				return scope.ErrDenied
 			}
-			if request.Family.Kind == "agent_native" {
+			switch request.Family.Kind {
+			case "agent_native":
 				if isPipeline, ok := savedChildIsPipeline(parent.PreRedemptionVersion); !ok || isPipeline {
 					return scope.ErrDenied
 				}
-			} else if !parent.AllowsNode(request.Family.NodeID) {
-				return scope.ErrDenied
+			case "orchestrator_launch":
+				if parent.Family.Kind != "orchestrator_launch" || parent.Family.DelegatedLaunch == nil || parent.MemberPath != "" {
+					return scope.ErrDenied
+				}
+			default:
+				if !parent.AllowsNode(request.Family.NodeID) {
+					return scope.ErrDenied
+				}
 			}
 		}
 		if parent.ThreadID != request.Family.ParentThreadID {
@@ -297,8 +310,61 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 		if err != nil {
 			return err
 		}
-		if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
-			return scope.ErrDenied
+		var launchReceipt *delegatedLaunchReceipt
+		if request.Family.Kind == "orchestrator_launch" {
+			if request.Family.DelegatedLaunch == nil || request.Selected.MemberPath != "" {
+				return scope.ErrDenied
+			}
+			receipt, err := readDelegatedLaunchReceiptTx(ctx, tx, claim.ExecutionID, claim.Generation, request.Family.DelegatedLaunch.LaunchID)
+			if err != nil {
+				return err
+			}
+			if receipt.State != "admitted" ||
+				receipt.DigestSHA256 != request.Family.DelegatedLaunch.DigestSHA256 ||
+				receipt.ResourceProjectID != original.ProjectID ||
+				receipt.ProjectionProjectID != original.ProjectionProjectID ||
+				receipt.ActorID != original.ActorID ||
+				receipt.RootInputSHA256 != scope.Digest(original.Payload) ||
+				receipt.ApplicationID != request.Selected.ApplicationID ||
+				receipt.VersionID != request.Selected.VersionID ||
+				receipt.DefinitionSHA256 != request.Selected.FrozenDefinitionSHA256 ||
+				receipt.CallID != request.Family.OriginalCallID ||
+				scope.Digest([]byte(receipt.BatchEventID)) != request.Family.OriginalBatchSHA256 ||
+				receipt.Ordinal != request.Family.Ordinal ||
+				receipt.ArgumentsSHA256 != request.Family.InputSHA256 ||
+				request.Family.ChildThreadID != scope.OrchestratorLaunchChildThread(parent.ThreadID, receipt.LaunchID, receipt.DigestSHA256) ||
+				int(receipt.Depth)+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
+				return scope.ErrDenied
+			}
+			if request.Parent == nil {
+				if parent.ThreadID != root.ThreadID || receipt.ParentLaunchID != "" || receipt.Depth != 1 {
+					return scope.ErrDenied
+				}
+			} else if receipt.ParentLaunchID != parent.Family.DelegatedLaunch.LaunchID || receipt.Depth < 2 {
+				return scope.ErrDenied
+			}
+			launchReceipt = &receipt
+		} else {
+			if verifyCapturedSavedToolFamily(root, parent, request.Family) != nil {
+				return scope.ErrDenied
+			}
+			// Enforce cumulative depth <= MaxMemberPathTiers across any enclosing
+			// orchestrator_launch scope and static child families.
+			if request.Parent != nil {
+				enclosingDepth, underOrch, err := enclosingOrchestratorStaticDepthTx(ctx, tx, claim, *request.Parent, parent.MemberPath)
+				if err != nil {
+					return err
+				}
+				if underOrch {
+					hop := 0
+					if request.Family.Kind == "agent_native" || request.Family.Kind == "agent_graph" {
+						hop = 1
+					}
+					if enclosingDepth+hop+maxRequestedMemberDepth(request.Members) > scope.MaxMemberPathTiers {
+						return scope.ErrDenied
+					}
+				}
+			}
 		}
 		candidate := scope.Wire{SchemaVersion: scope.Schema, Revision: 1, ExecutionID: claim.ExecutionID, Generation: claim.Generation, TenantID: original.TenantID, ResourceProjectID: original.ProjectID, ProjectionProjectID: original.ProjectionProjectID, ActorID: original.ActorID, RootInputSHA256: scope.Digest(original.Payload), Parent: request.Parent, Family: request.Family, Selected: request.Selected, RequestedPurposes: append([]scope.Purpose(nil), request.Purposes...)}
 		parentAllowed := map[scope.Purpose]bool{}
@@ -308,7 +374,8 @@ func (repo *ExecutionChildScopesRepository) RegisterSavedChild(ctx context.Conte
 			}
 		}
 		for _, purpose := range request.Purposes {
-			if repo.purposes[purpose] && (request.Parent == nil || parentAllowed[purpose]) {
+			if repo.purposes[purpose] && (request.Parent == nil || parentAllowed[purpose]) &&
+				(launchReceipt == nil || launchAllowsPurpose(launchReceipt.AllowedPurposes, purpose)) {
 				candidate.Purposes = append(candidate.Purposes, purpose)
 			}
 		}
@@ -579,6 +646,21 @@ func (repo *ExecutionChildScopesRepository) WithSavedChildCatalog(catalog storag
 // AllowsPurpose reports whether purpose is enabled in this repository's operator policy.
 func (repo *ExecutionChildScopesRepository) AllowsPurpose(purpose scope.Purpose) bool {
 	return repo != nil && purpose.Valid() && repo.purposes[purpose]
+}
+
+// AllowedPurposes returns the sorted operator-policy purpose allowlist.
+func (repo *ExecutionChildScopesRepository) AllowedPurposes() []scope.Purpose {
+	if repo == nil || len(repo.purposes) == 0 {
+		return nil
+	}
+	out := make([]scope.Purpose, 0, len(repo.purposes))
+	for purpose, allowed := range repo.purposes {
+		if allowed && purpose.Valid() {
+			out = append(out, purpose)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // HasCatalog reports whether a Main-owned SavedChildCatalogSource is attached.
