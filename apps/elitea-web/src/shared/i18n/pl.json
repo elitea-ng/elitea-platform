@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Brak niedawnego przebiegu na historii czatu do analizy. Najpierw uruchom agenta, a potem spróbuj ponownie.",
   "features.agentMonitoring.error.analysisCapReached": "Projekt wykorzystał dzisiejsze analizy. Spróbuj ponownie jutro.",
   "features.agentMonitoring.error.analysisBudget": "Budżet projektu został wyczerpany, więc model nie został wywołany.",
-  "features.agentMonitoring.error.analysisFailed": "Model nie dał użytecznej odpowiedzi. Spróbuj ponownie za chwilę."
+  "features.agentMonitoring.error.analysisFailed": "Model nie dał użytecznej odpowiedzi. Spróbuj ponownie za chwilę.",
+  "features.agentMonitoring.analysis.saveInPlace": "Zaktualizuj tę wersję",
+  "features.agentMonitoring.analysis.savedInPlace": "Wersja robocza została zaktualizowana. Nie jest opublikowana: otwórz agenta, aby ją przetestować i wydać.",
+  "features.agentMonitoring.analysis.evaluate": "Oceń nową wersję teraz",
+  "features.agentMonitoring.analysis.inPlace": "Zaktualizuj „{{name}}” w miejscu",
+  "features.agentMonitoring.analysis.inPlaceUnread": "Nie udało się odczytać przypiętej wersji, więc nie można jej zaktualizować w miejscu.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} nie jest nieopublikowanym szkicem (stan: {{status}}). Poprawka jest zapisywana jako nowa wersja robocza, która przechodzi zwykłą ścieżkę wydania."
 }

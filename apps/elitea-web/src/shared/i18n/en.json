@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "There is no recent run on chat history to analyse. Run the agent first, then try again.",
   "features.agentMonitoring.error.analysisCapReached": "The project has used its analyses for today. Try again tomorrow.",
   "features.agentMonitoring.error.analysisBudget": "The budget of the project is used up, so the model was not called.",
-  "features.agentMonitoring.error.analysisFailed": "The model gave no answer that could be used. Try again in a moment."
+  "features.agentMonitoring.error.analysisFailed": "The model gave no answer that could be used. Try again in a moment.",
+  "features.agentMonitoring.analysis.saveInPlace": "Update this version",
+  "features.agentMonitoring.analysis.savedInPlace": "The draft version was updated. It is not published: open the agent to test and release it.",
+  "features.agentMonitoring.analysis.evaluate": "Evaluate the new version now",
+  "features.agentMonitoring.analysis.inPlace": "Update “{{name}}” in place",
+  "features.agentMonitoring.analysis.inPlaceUnread": "The pinned version could not be read, so it cannot be updated in place.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} is not an unreleased draft (it is {{status}}). A fix to it is saved as a new draft version, which follows the release path."
 }

@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Es gibt keinen aktuellen Lauf über den Chatverlauf zum Analysieren. Führen Sie den Agenten zuerst aus und versuchen Sie es dann erneut.",
   "features.agentMonitoring.error.analysisCapReached": "Das Projekt hat seine Analysen für heute aufgebraucht. Versuchen Sie es morgen erneut.",
   "features.agentMonitoring.error.analysisBudget": "Das Budget des Projekts ist aufgebraucht, daher wurde das Modell nicht aufgerufen.",
-  "features.agentMonitoring.error.analysisFailed": "Das Modell hat keine verwertbare Antwort gegeben. Versuchen Sie es gleich noch einmal."
+  "features.agentMonitoring.error.analysisFailed": "Das Modell hat keine verwertbare Antwort gegeben. Versuchen Sie es gleich noch einmal.",
+  "features.agentMonitoring.analysis.saveInPlace": "Diese Version aktualisieren",
+  "features.agentMonitoring.analysis.savedInPlace": "Die Entwurfsversion wurde aktualisiert. Sie ist nicht veröffentlicht: Öffnen Sie den Agenten, um sie zu testen und freizugeben.",
+  "features.agentMonitoring.analysis.evaluate": "Neue Version jetzt bewerten",
+  "features.agentMonitoring.analysis.inPlace": "„{{name}}“ direkt aktualisieren",
+  "features.agentMonitoring.analysis.inPlaceUnread": "Die angeheftete Version konnte nicht gelesen werden und kann daher nicht direkt aktualisiert werden.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} ist kein unveröffentlichter Entwurf (Status: {{status}}). Eine Korrektur wird als neue Entwurfsversion gespeichert, die dem Freigabeweg folgt."
 }

@@ -39,19 +39,23 @@ function analysis(overrides: Partial<MonitoringAnalysis> = {}): MonitoringAnalys
   };
 }
 
-function mock(answer: () => Response | Promise<Response>): { asked: number; versions: Record<string, unknown>[]; published: number } {
-  const seen = { asked: 0, versions: [] as Record<string, unknown>[], published: 0 };
+function mock(answer: () => Response | Promise<Response>, status = 'published'): { asked: number; versions: Record<string, unknown>[]; updates: Record<string, unknown>[]; published: number } {
+  const seen = { asked: 0, versions: [] as Record<string, unknown>[], updates: [] as Record<string, unknown>[], published: 0 };
   server.use(
     http.post(ANALYZE, () => {
       seen.asked += 1;
       return answer();
     }),
     http.get(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, () =>
-      HttpResponse.json({ id: VERSION, application_id: AGENT, name: 'v1', status: 'published', instructions: 'Help customers.\nBe brief.', agent_type: 'openai', llm_settings: { model_name: 'qwen' } }),
+      HttpResponse.json({ id: VERSION, application_id: AGENT, name: 'v1', status, instructions: 'Help customers.\nBe brief.', agent_type: 'openai', llm_settings: { model_name: 'qwen' } }),
     ),
     http.post(`${LIFECYCLE}/versions/prompt_lib/:projectId/:applicationId`, async ({ request }) => {
       seen.versions.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({ id: '0000000a-0000-4000-8001-000000000000', application_id: AGENT, name: 'x', status: 'draft' }, { status: 201 });
+    }),
+    http.put(`${LIFECYCLE}/version/prompt_lib/:projectId/:applicationId/:versionId`, async ({ request }) => {
+      seen.updates.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ id: VERSION, application_id: AGENT, name: 'v1', status: 'draft' });
     }),
     http.post(`${LIFECYCLE}/publish/*`, () => {
       seen.published += 1;
@@ -61,9 +65,9 @@ function mock(answer: () => Response | Promise<Response>): { asked: number; vers
   return seen;
 }
 
-function render(onOpenTurn: (id: string) => void = () => undefined): void {
+function render(onOpenTurn: (id: string) => void = () => undefined, onEvaluateVersion?: (id: string) => void): void {
   renderWithQueryAndTheme(
-    <MonitoringAnalysisSection projectId={PROJECT} applicationId={AGENT} turns={[{ id: TURN, label: 'User 3' }]} onOpenTurn={onOpenTurn} />,
+    <MonitoringAnalysisSection projectId={PROJECT} applicationId={AGENT} turns={[{ id: TURN, label: 'User 3' }]} onOpenTurn={onOpenTurn} onEvaluateVersion={onEvaluateVersion} />,
   );
 }
 
@@ -97,6 +101,53 @@ describe('MonitoringAnalysisSection', () => {
     expect(seen.versions[0]).toMatchObject({ instructions: 'Help customers.\nAlways ask for the order number.', copy_tools_from_version_id: VERSION });
     expect(seen.versions[0]?.['name']).toMatch(/^analysis-fix-[a-z0-9]+$/);
     expect(seen.published).toBe(0);
+  });
+
+  it('offers Evaluate the new version only after the save and only with the permission, and starts nothing itself', async () => {
+    mock(() => HttpResponse.json(analysis()));
+    const evaluate = vi.fn();
+    render(undefined, evaluate);
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    await screen.findByTestId('agent-monitoring-fix-diff');
+    expect(screen.queryByTestId('agent-monitoring-evaluate-version')).toBeNull();
+    await userEvent.click(screen.getByTestId('agent-monitoring-save-fix'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-evaluate-version'));
+    expect(evaluate).toHaveBeenCalledWith('0000000a-0000-4000-8001-000000000000');
+  });
+
+  it('hides Evaluate the new version without the permission to start a run', async () => {
+    mock(() => HttpResponse.json(analysis()));
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-save-fix'));
+    await screen.findByTestId('agent-monitoring-fix-saved');
+    expect(screen.queryByTestId('agent-monitoring-evaluate-version')).toBeNull();
+  });
+
+  it('offers Update in place only for an unreleased draft, and a published version only gets a new draft', async () => {
+    const published = mock(() => HttpResponse.json(analysis()), 'published');
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    expect(await screen.findByTestId('agent-monitoring-in-place-note')).toHaveTextContent('is not an unreleased draft');
+    expect(screen.getByRole('checkbox')).toBeDisabled();
+    await userEvent.click(screen.getByTestId('agent-monitoring-save-fix'));
+    await screen.findByTestId('agent-monitoring-fix-saved');
+    expect(published.versions).toHaveLength(1);
+    expect(published.updates).toHaveLength(0);
+  });
+
+  it('rewrites the version itself when it is a draft and the person ticks Update in place', async () => {
+    const draft = mock(() => HttpResponse.json(analysis()), 'draft');
+    render();
+    await userEvent.click(screen.getByTestId('agent-monitoring-analyze'));
+    const box = await screen.findByRole('checkbox');
+    await waitFor(() => expect(box).toBeEnabled());
+    await userEvent.click(box);
+    await userEvent.click(screen.getByTestId('agent-monitoring-save-fix'));
+    expect(await screen.findByTestId('agent-monitoring-fix-saved')).toHaveTextContent('was updated');
+    expect(draft.updates).toHaveLength(1);
+    expect(draft.updates[0]).toMatchObject({ instructions: 'Help customers.\nAlways ask for the order number.', name: 'v1' });
+    expect(draft.versions).toHaveLength(0);
   });
 
   it('says why no fix is offered, and offers no save', async () => {

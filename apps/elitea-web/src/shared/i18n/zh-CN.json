@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "没有可供分析的近期聊天记录运行。请先运行该智能体，然后重试。",
   "features.agentMonitoring.error.analysisCapReached": "该项目今天的分析次数已用完。请明天再试。",
   "features.agentMonitoring.error.analysisBudget": "项目预算已用完，因此未调用模型。",
-  "features.agentMonitoring.error.analysisFailed": "模型没有给出可用的答案。请稍后重试。"
+  "features.agentMonitoring.error.analysisFailed": "模型没有给出可用的答案。请稍后重试。",
+  "features.agentMonitoring.analysis.saveInPlace": "更新此版本",
+  "features.agentMonitoring.analysis.savedInPlace": "草稿版本已更新。尚未发布：请打开该智能体进行测试和发布。",
+  "features.agentMonitoring.analysis.evaluate": "立即评估新版本",
+  "features.agentMonitoring.analysis.inPlace": "就地更新“{{name}}”",
+  "features.agentMonitoring.analysis.inPlaceUnread": "无法读取固定的版本，因此不能就地更新。",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} 不是未发布的草稿（状态：{{status}}）。修复会保存为新的草稿版本，并遵循发布流程。"
 }

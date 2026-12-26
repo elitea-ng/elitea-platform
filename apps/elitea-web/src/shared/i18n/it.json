@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Non c'è nessuna esecuzione recente sulla cronologia chat da analizzare. Esegui prima l'agente, poi riprova.",
   "features.agentMonitoring.error.analysisCapReached": "Il progetto ha usato le analisi di oggi. Riprova domani.",
   "features.agentMonitoring.error.analysisBudget": "Il budget del progetto è esaurito, quindi il modello non è stato chiamato.",
-  "features.agentMonitoring.error.analysisFailed": "Il modello non ha dato una risposta utilizzabile. Riprova tra poco."
+  "features.agentMonitoring.error.analysisFailed": "Il modello non ha dato una risposta utilizzabile. Riprova tra poco.",
+  "features.agentMonitoring.analysis.saveInPlace": "Aggiorna questa versione",
+  "features.agentMonitoring.analysis.savedInPlace": "La versione bozza è stata aggiornata. Non è pubblicata: apri l'agente per testarla e rilasciarla.",
+  "features.agentMonitoring.analysis.evaluate": "Valuta ora la nuova versione",
+  "features.agentMonitoring.analysis.inPlace": "Aggiorna «{{name}}» sul posto",
+  "features.agentMonitoring.analysis.inPlaceUnread": "La versione fissata non ha potuto essere letta, quindi non può essere aggiornata sul posto.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} non è una bozza non pubblicata (stato: {{status}}). Una correzione viene salvata come nuova versione bozza, che segue il percorso di rilascio."
 }

@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Il n’y a aucune exécution récente sur l’historique de chat à analyser. Exécutez d’abord l’agent, puis réessayez.",
   "features.agentMonitoring.error.analysisCapReached": "Le projet a utilisé ses analyses du jour. Réessayez demain.",
   "features.agentMonitoring.error.analysisBudget": "Le budget du projet est épuisé ; le modèle n’a donc pas été appelé.",
-  "features.agentMonitoring.error.analysisFailed": "Le modèle n’a donné aucune réponse exploitable. Réessayez dans un instant."
+  "features.agentMonitoring.error.analysisFailed": "Le modèle n’a donné aucune réponse exploitable. Réessayez dans un instant.",
+  "features.agentMonitoring.analysis.saveInPlace": "Mettre à jour cette version",
+  "features.agentMonitoring.analysis.savedInPlace": "La version brouillon a été mise à jour. Elle n’est pas publiée : ouvrez l’agent pour la tester et la publier.",
+  "features.agentMonitoring.analysis.evaluate": "Évaluer la nouvelle version maintenant",
+  "features.agentMonitoring.analysis.inPlace": "Mettre à jour « {{name}} » sur place",
+  "features.agentMonitoring.analysis.inPlaceUnread": "La version épinglée n’a pas pu être lue, elle ne peut donc pas être mise à jour sur place.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} n’est pas un brouillon non publié (état : {{status}}). Un correctif est enregistré comme nouvelle version brouillon, qui suit le circuit de publication."
 }

@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "אין הרצה עדכנית על היסטוריית הצ'אט לניתוח. הריצו קודם את הסוכן ונסו שוב.",
   "features.agentMonitoring.error.analysisCapReached": "הפרויקט ניצל את הניתוחים של היום. נסו שוב מחר.",
   "features.agentMonitoring.error.analysisBudget": "תקציב הפרויקט נוצל במלואו, ולכן המודל לא הופעל.",
-  "features.agentMonitoring.error.analysisFailed": "המודל לא נתן תשובה שאפשר להשתמש בה. נסו שוב בעוד רגע."
+  "features.agentMonitoring.error.analysisFailed": "המודל לא נתן תשובה שאפשר להשתמש בה. נסו שוב בעוד רגע.",
+  "features.agentMonitoring.analysis.saveInPlace": "עדכון הגרסה הזו",
+  "features.agentMonitoring.analysis.savedInPlace": "גרסת הטיוטה עודכנה. היא לא פורסמה: פתחו את הסוכן כדי לבדוק ולהפיץ אותה.",
+  "features.agentMonitoring.analysis.evaluate": "הערכת הגרסה החדשה עכשיו",
+  "features.agentMonitoring.analysis.inPlace": "עדכון של “{{name}}” במקום",
+  "features.agentMonitoring.analysis.inPlaceUnread": "לא ניתן היה לקרוא את הגרסה המוצמדת, ולכן אי אפשר לעדכן אותה במקום.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} אינה טיוטה שלא פורסמה (מצב: {{status}}). תיקון נשמר כגרסת טיוטה חדשה שעוברת את מסלול השחרור."
 }

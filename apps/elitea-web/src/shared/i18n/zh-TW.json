@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "沒有可供分析的近期聊天記錄執行。請先執行該代理，然後重試。",
   "features.agentMonitoring.error.analysisCapReached": "該專案今天的分析次數已用完。請明天再試。",
   "features.agentMonitoring.error.analysisBudget": "專案預算已用完，因此未呼叫模型。",
-  "features.agentMonitoring.error.analysisFailed": "模型沒有給出可用的答案。請稍後重試。"
+  "features.agentMonitoring.error.analysisFailed": "模型沒有給出可用的答案。請稍後重試。",
+  "features.agentMonitoring.analysis.saveInPlace": "更新此版本",
+  "features.agentMonitoring.analysis.savedInPlace": "草稿版本已更新。尚未發布：請開啟該代理進行測試和發布。",
+  "features.agentMonitoring.analysis.evaluate": "立即評估新版本",
+  "features.agentMonitoring.analysis.inPlace": "就地更新「{{name}}」",
+  "features.agentMonitoring.analysis.inPlaceUnread": "無法讀取固定的版本，因此不能就地更新。",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} 不是未發布的草稿（狀態：{{status}}）。修正會儲存為新的草稿版本，並依循發布流程。"
 }

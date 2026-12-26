@@ -15,12 +15,14 @@ import {
   putMonitoringConsent,
   runMonitoredAgentNow,
   saveApplicationNewVersion,
+  updateApplicationVersion,
 } from '@/shared/api/generated/applications/applications';
 import type {
   ApplicationVersionDetail,
   MonitoringAgent,
   MonitoringAnalysis,
   SaveApplicationNewVersionBody,
+  VersionWriteRequest,
   MonitoringAgentRequest,
   MonitoringConsentResult,
   MonitoringNotice,
@@ -81,10 +83,22 @@ export async function analyzeAgent(projectId: string, applicationId: AgentId): P
   return bodyOf<MonitoringAnalysis>(await analyzeMonitoredAgent(projectId, applicationId));
 }
 
+/** What the analysis reads of the answering version: its name and status decide whether it can be rewritten in place. */
+export interface VersionState {
+  readonly name: string;
+  readonly status: string;
+}
+
+export async function fetchVersionState(projectId: string, applicationId: AgentId, versionId: VersionId): Promise<VersionState> {
+  const detail = bodyOf<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
+  return { name: detail.name, status: detail.status };
+}
+
 /**
- * Saves the proposed instructions as a new DRAFT version, through the agent's
- * own version route (its permission, its limits). It publishes nothing: a draft
- * is not a release. The analysis calls this only from a person's click.
+ * Saves the proposed instructions through the agent's own version routes (their
+ * permissions, their limits): a new DRAFT version, or, when the person chose it
+ * and the version is an unreleased draft, the same version rewritten. It
+ * publishes nothing. The analysis calls this only from a person's click.
  */
 export async function saveInstructionDraft(
   projectId: string,
@@ -92,8 +106,17 @@ export async function saveInstructionDraft(
   versionId: VersionId,
   instructions: string,
   name: string,
+  inPlace: boolean,
 ): Promise<ApplicationVersionDetail> {
   const base = bodyOf<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
+  if (inPlace) {
+    // The server refuses a published or embedded version; its reason is shown as it is.
+    const updated = await updateApplicationVersion(projectId, applicationId, versionId, {
+      ...draftVersionBody(base, instructions),
+      name: base.name,
+    } satisfies VersionWriteRequest);
+    return bodyOf<ApplicationVersionDetail>(updated);
+  }
   const created = await saveApplicationNewVersion(projectId, applicationId, {
     ...draftVersionBody(base, instructions),
     name,

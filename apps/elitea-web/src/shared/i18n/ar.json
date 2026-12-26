@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "لا يوجد تشغيل حديث على سجل الدردشة لتحليله. شغّل الوكيل أولًا ثم حاول مجددًا.",
   "features.agentMonitoring.error.analysisCapReached": "استنفد المشروع تحليلات اليوم. حاول مرة أخرى غدًا.",
   "features.agentMonitoring.error.analysisBudget": "نفدت ميزانية المشروع، لذلك لم يُستدعَ النموذج.",
-  "features.agentMonitoring.error.analysisFailed": "لم يُعطِ النموذج إجابة قابلة للاستخدام. حاول مرة أخرى بعد قليل."
+  "features.agentMonitoring.error.analysisFailed": "لم يُعطِ النموذج إجابة قابلة للاستخدام. حاول مرة أخرى بعد قليل.",
+  "features.agentMonitoring.analysis.saveInPlace": "تحديث هذا الإصدار",
+  "features.agentMonitoring.analysis.savedInPlace": "تم تحديث إصدار المسودة. لم يُنشر: افتح الوكيل لاختباره وإصداره.",
+  "features.agentMonitoring.analysis.evaluate": "تقييم الإصدار الجديد الآن",
+  "features.agentMonitoring.analysis.inPlace": "تحديث «{{name}}» في مكانه",
+  "features.agentMonitoring.analysis.inPlaceUnread": "تعذرت قراءة الإصدار المثبّت، لذا لا يمكن تحديثه في مكانه.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} ليس مسودة غير منشورة (حالته: {{status}}). يُحفظ الإصلاح كإصدار مسودة جديد يتبع مسار الإصدار."
 }

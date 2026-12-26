@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Er is geen recente run op de chatgeschiedenis om te analyseren. Voer eerst de agent uit en probeer het dan opnieuw.",
   "features.agentMonitoring.error.analysisCapReached": "Het project heeft zijn analyses voor vandaag opgebruikt. Probeer het morgen opnieuw.",
   "features.agentMonitoring.error.analysisBudget": "Het budget van het project is op, dus het model is niet aangeroepen.",
-  "features.agentMonitoring.error.analysisFailed": "Het model gaf geen bruikbaar antwoord. Probeer het zo opnieuw."
+  "features.agentMonitoring.error.analysisFailed": "Het model gaf geen bruikbaar antwoord. Probeer het zo opnieuw.",
+  "features.agentMonitoring.analysis.saveInPlace": "Deze versie bijwerken",
+  "features.agentMonitoring.analysis.savedInPlace": "De conceptversie is bijgewerkt. Ze is niet gepubliceerd: open de agent om haar te testen en vrij te geven.",
+  "features.agentMonitoring.analysis.evaluate": "Nieuwe versie nu evalueren",
+  "features.agentMonitoring.analysis.inPlace": "“{{name}}” ter plaatse bijwerken",
+  "features.agentMonitoring.analysis.inPlaceUnread": "De vastgezette versie kon niet worden gelezen en kan dus niet ter plaatse worden bijgewerkt.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} is geen ongepubliceerd concept (status: {{status}}). Een correctie wordt opgeslagen als nieuwe conceptversie, die het releasepad volgt."
 }

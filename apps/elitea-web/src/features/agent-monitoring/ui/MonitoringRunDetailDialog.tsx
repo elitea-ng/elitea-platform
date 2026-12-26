@@ -29,6 +29,8 @@ export interface MonitoringRunDetailDialogProps {
   readonly agentName: string;
   readonly runId: string;
   readonly canReadTurns: boolean;
+  /** Opens the evaluation start for a version; absent without the permission to start a run. */
+  readonly onEvaluateVersion?: ((versionId: string) => void) | undefined;
   readonly onClose: () => void;
 }
 
@@ -87,7 +89,7 @@ function Reading({ projectId, applicationId, runId, turnId }: { readonly project
 }
 
 export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps): ReactNode {
-  const { projectId, applicationId, agentName, runId, canReadTurns, onClose } = props;
+  const { projectId, applicationId, agentName, runId, canReadTurns, onEvaluateVersion, onClose } = props;
   const run = useMonitoringRun(projectId, applicationId, runId);
   const [openTurn, setOpenTurn] = useState<string | undefined>(undefined);
   return (
@@ -122,7 +124,7 @@ export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps)
                 </Typography>
               )}
               {canReadTurns && run.data.mode !== 'live' && run.data.fallback !== 'live' && run.data.turns.some((turn) => turn.has_text) ? (
-                <MonitoringAnalysisSection projectId={projectId} applicationId={applicationId} turns={run.data.turns} onOpenTurn={setOpenTurn} />
+                <MonitoringAnalysisSection projectId={projectId} applicationId={applicationId} turns={run.data.turns} onOpenTurn={setOpenTurn} onEvaluateVersion={onEvaluateVersion} />
               ) : null}
               {run.data.turns.map((turn) => (
                 <Turn

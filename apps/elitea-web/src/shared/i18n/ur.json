@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "تجزیے کے لیے چیٹ ہسٹری پر کوئی حالیہ رن نہیں ہے۔ پہلے ایجنٹ چلائیں، پھر دوبارہ کوشش کریں۔",
   "features.agentMonitoring.error.analysisCapReached": "پروجیکٹ آج کے تجزیے استعمال کر چکا ہے۔ کل دوبارہ کوشش کریں۔",
   "features.agentMonitoring.error.analysisBudget": "پروجیکٹ کا بجٹ ختم ہو چکا ہے، اس لیے ماڈل کو نہیں بلایا گیا۔",
-  "features.agentMonitoring.error.analysisFailed": "ماڈل نے کوئی قابلِ استعمال جواب نہیں دیا۔ کچھ دیر بعد دوبارہ کوشش کریں۔"
+  "features.agentMonitoring.error.analysisFailed": "ماڈل نے کوئی قابلِ استعمال جواب نہیں دیا۔ کچھ دیر بعد دوبارہ کوشش کریں۔",
+  "features.agentMonitoring.analysis.saveInPlace": "اس ورژن کو اپ ڈیٹ کریں",
+  "features.agentMonitoring.analysis.savedInPlace": "مسودہ ورژن اپ ڈیٹ ہو گیا۔ یہ شائع نہیں ہوا: ایجنٹ کھول کر اسے آزمائیں اور جاری کریں۔",
+  "features.agentMonitoring.analysis.evaluate": "نئے ورژن کا ابھی جائزہ لیں",
+  "features.agentMonitoring.analysis.inPlace": "«{{name}}» کو اسی جگہ اپ ڈیٹ کریں",
+  "features.agentMonitoring.analysis.inPlaceUnread": "پن کیا ہوا ورژن پڑھا نہ جا سکا، اس لیے اسے اسی جگہ اپ ڈیٹ نہیں کیا جا سکتا۔",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} غیر شائع شدہ ڈرافٹ نہیں ہے (حالت: {{status}})۔ درستی نئے ڈرافٹ ورژن کے طور پر محفوظ ہوتی ہے جو ریلیز کے راستے پر چلتا ہے۔"
 }

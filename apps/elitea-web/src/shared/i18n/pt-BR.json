@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Não há execução recente sobre o histórico de chat para analisar. Execute o agente primeiro e tente de novo.",
   "features.agentMonitoring.error.analysisCapReached": "O projeto usou suas análises de hoje. Tente novamente amanhã.",
   "features.agentMonitoring.error.analysisBudget": "O orçamento do projeto acabou, então o modelo não foi chamado.",
-  "features.agentMonitoring.error.analysisFailed": "O modelo não deu uma resposta utilizável. Tente novamente em instantes."
+  "features.agentMonitoring.error.analysisFailed": "O modelo não deu uma resposta utilizável. Tente novamente em instantes.",
+  "features.agentMonitoring.analysis.saveInPlace": "Atualizar esta versão",
+  "features.agentMonitoring.analysis.savedInPlace": "A versão de rascunho foi atualizada. Ela não está publicada: abra o agente para testá-la e lançá-la.",
+  "features.agentMonitoring.analysis.evaluate": "Avaliar a nova versão agora",
+  "features.agentMonitoring.analysis.inPlace": "Atualizar “{{name}}” no próprio lugar",
+  "features.agentMonitoring.analysis.inPlaceUnread": "Não foi possível ler a versão fixada, então ela não pode ser atualizada no próprio lugar.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} não é um rascunho não publicado (está {{status}}). Uma correção é salva como uma nova versão rascunho, que segue o caminho de publicação."
 }

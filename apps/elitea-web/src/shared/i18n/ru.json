@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Нет недавнего запуска по истории чатов для анализа. Сначала запустите агента, затем повторите попытку.",
   "features.agentMonitoring.error.analysisCapReached": "Проект исчерпал сегодняшние анализы. Повторите попытку завтра.",
   "features.agentMonitoring.error.analysisBudget": "Бюджет проекта исчерпан, поэтому модель не вызывалась.",
-  "features.agentMonitoring.error.analysisFailed": "Модель не дала пригодного ответа. Повторите попытку чуть позже."
+  "features.agentMonitoring.error.analysisFailed": "Модель не дала пригодного ответа. Повторите попытку чуть позже.",
+  "features.agentMonitoring.analysis.saveInPlace": "Обновить эту версию",
+  "features.agentMonitoring.analysis.savedInPlace": "Черновая версия обновлена. Она не опубликована: откройте агента, чтобы проверить и выпустить её.",
+  "features.agentMonitoring.analysis.evaluate": "Оценить новую версию сейчас",
+  "features.agentMonitoring.analysis.inPlace": "Обновить «{{name}}» на месте",
+  "features.agentMonitoring.analysis.inPlaceUnread": "Закреплённую версию не удалось прочитать, поэтому обновить её на месте нельзя.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} не является неопубликованным черновиком (статус: {{status}}). Исправление сохраняется как новая версия-черновик, которая проходит обычный путь выпуска."
 }

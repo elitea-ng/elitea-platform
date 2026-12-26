@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "No hay una ejecución reciente sobre el historial de chat para analizar. Ejecuta primero el agente y vuelve a intentarlo.",
   "features.agentMonitoring.error.analysisCapReached": "El proyecto ha usado sus análisis de hoy. Inténtalo de nuevo mañana.",
   "features.agentMonitoring.error.analysisBudget": "El presupuesto del proyecto se ha agotado, así que no se llamó al modelo.",
-  "features.agentMonitoring.error.analysisFailed": "El modelo no dio una respuesta utilizable. Inténtalo de nuevo en un momento."
+  "features.agentMonitoring.error.analysisFailed": "El modelo no dio una respuesta utilizable. Inténtalo de nuevo en un momento.",
+  "features.agentMonitoring.analysis.saveInPlace": "Actualizar esta versión",
+  "features.agentMonitoring.analysis.savedInPlace": "La versión borrador se actualizó. No está publicada: abre el agente para probarla y publicarla.",
+  "features.agentMonitoring.analysis.evaluate": "Evaluar la nueva versión ahora",
+  "features.agentMonitoring.analysis.inPlace": "Actualizar «{{name}}» en el mismo lugar",
+  "features.agentMonitoring.analysis.inPlaceUnread": "No se pudo leer la versión fijada, así que no se puede actualizar en el mismo lugar.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} no es un borrador sin publicar (está en estado {{status}}). Una corrección se guarda como una versión borrador nueva, que sigue el camino de publicación."
 }

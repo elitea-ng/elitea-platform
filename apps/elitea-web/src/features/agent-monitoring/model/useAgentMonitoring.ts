@@ -27,6 +27,7 @@ import {
   fetchRun,
   fetchTurn,
   runNow,
+  fetchVersionState,
   saveInstructionDraft,
   unwatchAgent,
   watchAgent,
@@ -99,12 +100,23 @@ interface DraftArgs {
   readonly versionId: VersionId;
   readonly instructions: string;
   readonly name: string;
+  readonly inPlace: boolean;
+}
+
+/** The answering version's name and status, to say whether it can be rewritten in place. */
+export function useVersionState(projectId: string, applicationId: AgentId, versionId: VersionId | null) {
+  return useQuery({
+    queryKey: ['monitoringVersionState', projectId, applicationId, versionId],
+    queryFn: () => fetchVersionState(projectId, applicationId, versionId as VersionId),
+    enabled: versionId !== null,
+    retry: false,
+  });
 }
 
 /** Saves the proposal as a draft version; only the person's click calls it. */
 export function useSaveInstructionDraft(projectId: string, applicationId: AgentId) {
   return useMutation<ApplicationVersionDetail, Error, DraftArgs>({
-    mutationFn: ({ versionId, instructions, name }) => saveInstructionDraft(projectId, applicationId, versionId, instructions, name),
+    mutationFn: ({ versionId, instructions, name, inPlace }) => saveInstructionDraft(projectId, applicationId, versionId, instructions, name, inPlace),
   });
 }
 

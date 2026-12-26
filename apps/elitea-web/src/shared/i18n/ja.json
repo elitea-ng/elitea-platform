@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "分析できる最近のチャット履歴の実行がありません。先にエージェントを実行してから、もう一度お試しください。",
   "features.agentMonitoring.error.analysisCapReached": "このプロジェクトは本日の分析回数を使い切りました。明日もう一度お試しください。",
   "features.agentMonitoring.error.analysisBudget": "プロジェクトの予算を使い切ったため、モデルは呼び出されませんでした。",
-  "features.agentMonitoring.error.analysisFailed": "モデルから利用できる回答が得られませんでした。しばらくしてからもう一度お試しください。"
+  "features.agentMonitoring.error.analysisFailed": "モデルから利用できる回答が得られませんでした。しばらくしてからもう一度お試しください。",
+  "features.agentMonitoring.analysis.saveInPlace": "このバージョンを更新",
+  "features.agentMonitoring.analysis.savedInPlace": "下書きバージョンを更新しました。公開はされていません。エージェントを開いてテストと公開を行ってください。",
+  "features.agentMonitoring.analysis.evaluate": "新しいバージョンを今すぐ評価",
+  "features.agentMonitoring.analysis.inPlace": "「{{name}}」をその場で更新",
+  "features.agentMonitoring.analysis.inPlaceUnread": "固定されたバージョンを読み取れなかったため、その場で更新できません。",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} は未公開の下書きではありません（状態: {{status}}）。修正は新しい下書きバージョンとして保存され、リリース手順に従います。"
 }

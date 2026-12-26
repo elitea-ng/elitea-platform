@@ -37,6 +37,16 @@ export const MonitoringContent = memo(function MonitoringContent() {
           <MonitoringPanel
             projectId={projectId}
             canReadTurns={permissions.has(PERMISSIONS.monitoring.analyze)}
+            onEvaluateVersion={
+              permissions.has(PERMISSIONS.evaluation.runCreate)
+                ? (id, versionId) =>
+                    void navigate({
+                      to: '/agents/$tab/$agentId/$version',
+                      params: { tab: 'all', agentId: String(id), version: versionId },
+                      search: { evaluation_view: 'runs' },
+                    })
+                : undefined
+            }
             onOpenAgent={(id) => void navigate({ to: '/agents/$tab/$agentId', params: { tab: 'all', agentId: String(id) } })}
           />
         )}

@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "Немає нещодавнього запуску за історією чатів для аналізу. Спершу запустіть агента, потім повторіть спробу.",
   "features.agentMonitoring.error.analysisCapReached": "Проєкт вичерпав сьогоднішні аналізи. Спробуйте завтра.",
   "features.agentMonitoring.error.analysisBudget": "Бюджет проєкту вичерпано, тому модель не викликали.",
-  "features.agentMonitoring.error.analysisFailed": "Модель не дала придатної відповіді. Спробуйте ще раз за мить."
+  "features.agentMonitoring.error.analysisFailed": "Модель не дала придатної відповіді. Спробуйте ще раз за мить.",
+  "features.agentMonitoring.analysis.saveInPlace": "Оновити цю версію",
+  "features.agentMonitoring.analysis.savedInPlace": "Чернеткову версію оновлено. Її не опубліковано: відкрийте агента, щоб перевірити й випустити її.",
+  "features.agentMonitoring.analysis.evaluate": "Оцінити нову версію зараз",
+  "features.agentMonitoring.analysis.inPlace": "Оновити «{{name}}» на місці",
+  "features.agentMonitoring.analysis.inPlaceUnread": "Закріплену версію не вдалося прочитати, тому оновити її на місці не можна.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} не є неопублікованою чернеткою (стан: {{status}}). Виправлення зберігається як нова версія-чернетка, що проходить звичайний шлях випуску."
 }

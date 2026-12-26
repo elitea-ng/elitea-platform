@@ -8,7 +8,7 @@
  * The analysis is held in this component only and is gone when the dialog
  * closes: it carries words from the judge's notes.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -21,10 +21,12 @@ import { t } from '@/shared/i18n';
 import { lineDiff } from '@/shared/lib/lineDiff';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { DiffView } from '@/shared/ui/DiffView';
+import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 import { monitoringError } from '../lib/monitoring';
-import { useMonitoringAnalysis, useSaveInstructionDraft } from '../model/useAgentMonitoring';
+import { useMonitoringAnalysis, useSaveInstructionDraft, useVersionState } from '../model/useAgentMonitoring';
 
 interface AnalysisTurn {
   readonly id: string;
@@ -37,6 +39,8 @@ export interface MonitoringAnalysisSectionProps {
   /** The turns of the run, to name the ones a finding cites. */
   readonly turns: readonly AnalysisTurn[];
   readonly onOpenTurn: (turnId: string) => void;
+  /** Absent without the permission to start a run: the button is then not shown. */
+  readonly onEvaluateVersion?: ((versionId: string) => void) | undefined;
 }
 
 function impactLabel(impact: string): string {
@@ -84,12 +88,84 @@ interface ProposalProps {
   readonly projectId: string;
   readonly applicationId: AgentId;
   readonly analysis: MonitoringAnalysis;
+  readonly onEvaluateVersion: ((versionId: string) => void) | undefined;
 }
 
-function Proposal({ projectId, applicationId, analysis }: ProposalProps): ReactNode {
+/** Why the answering version cannot be rewritten in place, or undefined when it can. */
+function inPlaceBlock(state: { readonly name: string; readonly status: string } | undefined): string | undefined {
+  if (state === undefined) return t('features.agentMonitoring.analysis.inPlaceUnread', 'The pinned version could not be read, so it cannot be updated in place.');
+  if (state.status === 'draft') return undefined;
+  return t(
+    'features.agentMonitoring.analysis.inPlaceNotDraft',
+    '{{name}} is not an unreleased draft (it is {{status}}). A fix to it is saved as a new draft version, which follows the release path.',
+    { name: state.name, status: state.status },
+  );
+}
+
+interface InPlaceChoiceProps {
+  readonly state: { readonly name: string; readonly status: string } | undefined;
+  readonly blocked: string | undefined;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (checked: boolean) => void;
+}
+
+/** Update in place is offered only for an unreleased draft; for any other version the reason is shown. */
+function InPlaceChoice({ state, blocked, checked, disabled, onChange }: InPlaceChoiceProps): ReactNode {
+  return (
+    <>
+      <FormControlLabel
+        control={
+          <BaseCheckbox
+            checked={checked}
+            disabled={blocked !== undefined || disabled}
+            onChange={(event) => onChange(event.target.checked)}
+            data-testid="agent-monitoring-in-place"
+          />
+        }
+        label={t('features.agentMonitoring.analysis.inPlace', 'Update “{{name}}” in place', { name: state?.name ?? '' })}
+      />
+      {blocked === undefined ? null : (
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-in-place-note">
+          {blocked}
+        </Typography>
+      )}
+    </>
+  );
+}
+
+interface SavedProps {
+  readonly inPlace: boolean;
+  readonly versionId: string;
+  readonly onEvaluateVersion: ((versionId: string) => void) | undefined;
+}
+
+function Saved({ inPlace, versionId, onEvaluateVersion }: SavedProps): ReactNode {
+  return (
+    <>
+      <Alert severity="success" data-testid="agent-monitoring-fix-saved">
+        {inPlace
+          ? t('features.agentMonitoring.analysis.savedInPlace', 'The draft version was updated. It is not published: open the agent to test and release it.')
+          : t('features.agentMonitoring.analysis.saved', 'Saved as a new draft version. It is not published: open the agent to test and release it.')}
+      </Alert>
+      {onEvaluateVersion === undefined ? null : (
+        <Box>
+          <BaseBtn variant="secondary" onClick={() => onEvaluateVersion(versionId)} data-testid="agent-monitoring-evaluate-version">
+            {t('features.agentMonitoring.analysis.evaluate', 'Evaluate the new version now')}
+          </BaseBtn>
+        </Box>
+      )}
+    </>
+  );
+}
+
+function Proposal({ projectId, applicationId, analysis, onEvaluateVersion }: ProposalProps): ReactNode {
   const save = useSaveInstructionDraft(projectId, applicationId);
   const fix = analysis.instruction_fix;
   const versionId = parseObjectId(analysis.version_id);
+  const state = useVersionState(projectId, applicationId, versionId);
+  const [inPlace, setInPlace] = useState(false);
+  const blocked = inPlaceBlock(state.data);
   if (fix === null) {
     return analysis.instruction_fix_withheld === undefined ? null : (
       <Typography variant="bodySmall" color="role.textMuted" data-testid="agent-monitoring-fix-withheld">
@@ -97,6 +173,7 @@ function Proposal({ projectId, applicationId, analysis }: ProposalProps): ReactN
       </Typography>
     );
   }
+  const rewrite = inPlace && blocked === undefined;
   return (
     <Box sx={proposalSx} data-testid="agent-monitoring-fix">
       <Typography variant="labelMedium">{t('features.agentMonitoring.analysis.fixTitle', 'Proposed change to the instructions')}</Typography>
@@ -105,24 +182,27 @@ function Proposal({ projectId, applicationId, analysis }: ProposalProps): ReactN
       </Typography>
       <DiffView parts={lineDiff(analysis.current_instructions, fix.instructions)} data-testid="agent-monitoring-fix-diff" />
       {save.isSuccess ? (
-        <Alert severity="success" data-testid="agent-monitoring-fix-saved">
-          {t('features.agentMonitoring.analysis.saved', 'Saved as a new draft version. It is not published: open the agent to test and release it.')}
-        </Alert>
+        <Saved inPlace={save.variables.inPlace} versionId={save.data.id} onEvaluateVersion={onEvaluateVersion} />
       ) : (
         <>
           {save.isError ? <Alert severity="error">{monitoringError(save.error)}</Alert> : null}
+          {state.isPending ? null : (
+            <InPlaceChoice state={state.data} blocked={blocked} checked={inPlace} disabled={save.isPending} onChange={setInPlace} />
+          )}
           <Box>
             <BaseBtn
               variant="secondary"
               disabled={save.isPending || versionId === null}
               onClick={() => {
                 if (versionId !== null) {
-                  save.mutate({ versionId, instructions: fix.instructions, name: `analysis-fix-${Date.now().toString(36)}` });
+                  save.mutate({ versionId, instructions: fix.instructions, name: `analysis-fix-${Date.now().toString(36)}`, inPlace: rewrite });
                 }
               }}
               data-testid="agent-monitoring-save-fix"
             >
-              {t('features.agentMonitoring.analysis.save', 'Save as a new draft version')}
+              {rewrite
+                ? t('features.agentMonitoring.analysis.saveInPlace', 'Update this version')
+                : t('features.agentMonitoring.analysis.save', 'Save as a new draft version')}
             </BaseBtn>
           </Box>
         </>
@@ -131,7 +211,7 @@ function Proposal({ projectId, applicationId, analysis }: ProposalProps): ReactN
   );
 }
 
-export function MonitoringAnalysisSection({ projectId, applicationId, turns, onOpenTurn }: MonitoringAnalysisSectionProps): ReactNode {
+export function MonitoringAnalysisSection({ projectId, applicationId, turns, onOpenTurn, onEvaluateVersion }: MonitoringAnalysisSectionProps): ReactNode {
   const analyze = useMonitoringAnalysis(projectId, applicationId);
   const analysis = analyze.data;
   return (
@@ -173,7 +253,7 @@ export function MonitoringAnalysisSection({ projectId, applicationId, turns, onO
           ) : (
             analysis.findings.map((finding) => <Finding key={finding.rank} finding={finding} turns={turns} onOpenTurn={onOpenTurn} />)
           )}
-          <Proposal projectId={projectId} applicationId={applicationId} analysis={analysis} />
+          <Proposal projectId={projectId} applicationId={applicationId} analysis={analysis} onEvaluateVersion={onEvaluateVersion} />
         </>
       )}
     </Box>

@@ -11132,5 +11132,11 @@
   "features.agentMonitoring.error.analysisNoRun": "اجرای تازه‌ای روی تاریخچهٔ چت برای تحلیل وجود ندارد. ابتدا عامل را اجرا کنید و دوباره تلاش کنید.",
   "features.agentMonitoring.error.analysisCapReached": "پروژه تحلیل‌های امروز خود را مصرف کرده است. فردا دوباره تلاش کنید.",
   "features.agentMonitoring.error.analysisBudget": "بودجهٔ پروژه تمام شده است، پس مدل فراخوانی نشد.",
-  "features.agentMonitoring.error.analysisFailed": "مدل پاسخ قابل استفاده‌ای نداد. چند لحظهٔ دیگر دوباره تلاش کنید."
+  "features.agentMonitoring.error.analysisFailed": "مدل پاسخ قابل استفاده‌ای نداد. چند لحظهٔ دیگر دوباره تلاش کنید.",
+  "features.agentMonitoring.analysis.saveInPlace": "به‌روزرسانی این نسخه",
+  "features.agentMonitoring.analysis.savedInPlace": "نسخهٔ پیش‌نویس به‌روزرسانی شد. منتشر نشده است: عامل را باز کنید تا آن را آزمایش و منتشر کنید.",
+  "features.agentMonitoring.analysis.evaluate": "ارزیابی نسخهٔ جدید همین حالا",
+  "features.agentMonitoring.analysis.inPlace": "به‌روزرسانی «{{name}}» در جا",
+  "features.agentMonitoring.analysis.inPlaceUnread": "نسخهٔ سنجاق‌شده خوانده نشد، بنابراین در جا به‌روزرسانی نمی‌شود.",
+  "features.agentMonitoring.analysis.inPlaceNotDraft": "{{name}} پیش‌نویس منتشرنشده نیست (وضعیت: {{status}}). اصلاح به‌صورت نسخهٔ پیش‌نویس تازه ذخیره می‌شود که مسیر انتشار را دنبال می‌کند."
 }
