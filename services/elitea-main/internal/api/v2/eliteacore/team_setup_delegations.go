@@ -15,12 +15,16 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	appgrants "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationgrants"
 	dg "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolkittargets"
 )
+
+// settleTimeout bounds the settling of the grants after the commit.
+const settleTimeout = 30 * time.Second
 
 // The states and reasons the result uses.
 const (
@@ -32,6 +36,7 @@ const (
 	reasonTargetList            = "target_list_required"
 	reasonNothingToApprove      = "nothing_to_approve"
 	reasonNotRecorded           = "not_recorded"
+	reasonItemsWithheld         = "items_withheld"
 	hintEditorOfCaller          = "editor_of_caller"
 	hintAnotherPerson           = "another_person"
 	setupCredentialBound        = "bound"
@@ -113,6 +118,11 @@ func (h *Handler) settleGrant(ctx context.Context, project objectids.ProjectID, 
 	}
 	approved, err := h.importDelegations.Approve(ctx, project, caller, view.Grant.ID, actor, nil)
 	switch {
+	case err == nil && len(approved.Grant.Omitted) > 0:
+		// The approver holds only part of what the callee holds: the grant
+		// covers that part and the rest is left out. Saying "approved" would
+		// claim the whole.
+		return delegationRow(caller, callee, &approved, delegationPending, reasonItemsWithheld, hintAnotherPerson)
 	case err == nil:
 		return delegationRow(caller, callee, &approved, delegationApproved, "", "")
 	case errors.Is(err, dg.ErrGoverned):
@@ -168,6 +178,10 @@ func agentTypeOf(entry map[string]any) string {
 // teamSetupResult says what the setup step did.
 func (h *Handler) teamSetupResult(ctx context.Context, project objectids.ProjectID, actor objectids.UserID, doc setupDoc,
 	outcome importOutcome, prepared preparedSetup, approve bool) map[string]any {
+	// The team is committed: a client that has gone away must not leave the
+	// grants half settled.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	defer cancel()
 	connection := map[string]bool{}
 	for _, row := range outcome.resultToolkits {
 		if needs, _ := row[setupToolkitNeedsConnection].(bool); needs {

@@ -19,6 +19,9 @@ function delegationText(row: ResultDelegation, names: ReadonlyMap<string, string
   if (row.state === 'approval_requested') {
     return t('features.agentLifecycle.import.setup.doneRequested', 'Approval requested for {{caller}}. A different person decides.', { caller });
   }
+  if (row.reason === 'items_withheld') {
+    return t('features.agentLifecycle.import.setup.doneWithheld', 'Pending for {{caller}}: you hold only part of what its member holds, so the grant covers that part. A person who holds the rest approves it with "Review delegation".', { caller });
+  }
   if (row.reason === 'target_list_required') {
     return t('features.agentLifecycle.import.setup.doneTargets', 'Pending for {{caller}}: add a list of allowed targets to the toolkit, then request the approval.', { caller });
   }

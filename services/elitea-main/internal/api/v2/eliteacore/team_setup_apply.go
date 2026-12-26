@@ -86,6 +86,9 @@ func (h *Handler) prepareTeamSetup(ctx context.Context, project objectids.Projec
 	for index, choice := range setup.Agents {
 		field := fmt.Sprintf("setup.agents[%d]", index)
 		if choice.Model != nil {
+			if agentTypeOf(doc.agents[choice.ImportUUID]) == "pipeline" {
+				return prepared, invalidSetup(field+".model", "a pipeline has no model of its own"), nil
+			}
 			if refusal := pinChosenModel(models, doc.agents[choice.ImportUUID], field, choice.Model.Name, choice.Model.ProjectID); refusal != nil {
 				return prepared, refusal, nil
 			}

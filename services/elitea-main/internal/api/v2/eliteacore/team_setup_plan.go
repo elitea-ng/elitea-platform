@@ -108,7 +108,8 @@ func (h *Handler) planDelegationToolkit(use toolUse, governed bool) (map[string]
 func (h *Handler) TeamImportSetupPlan(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	projectID := chi.URLParam(r, "projectID")
-	if _, ok := tenantSchema(w, projectID); !ok {
+	schema, ok := tenantSchema(w, projectID)
+	if !ok {
 		return
 	}
 	project, projectOK := objectids.Param[objectids.ProjectID](projectID)
@@ -145,7 +146,21 @@ func (h *Handler) TeamImportSetupPlan(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"missing": missing})
 		return
 	}
-	plan, planRefusal := h.buildSetupPlan(ctx, project, newSetupDoc(entities, agents, body.Members), declaredSetup(body))
+	// A toolkit the person chose to use is read as it exists: the grant covers
+	// that toolkit, so the tools and targets shown are its own.
+	reuse, reuseRefusal, err := h.toolkitReuseChoices(ctx, projectID, schema, entities)
+	if err != nil {
+		slog.ErrorContext(ctx, "team import setup: the toolkit choices could not be checked", "schema", schema, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
+		return
+	}
+	if reuseRefusal != nil {
+		writeTeamImportRefusal(w, http.StatusConflict, reuseRefusal.code, reuseRefusal.message,
+			map[string]any{"import_uuid": reuseRefusal.importUUID, "toolkit_id": reuseRefusal.toolkitID})
+		return
+	}
+	doc := newSetupDoc(entities, agents, body.Members).withReused(entities, reuse)
+	plan, planRefusal := h.buildSetupPlan(ctx, project, doc, declaredSetup(body))
 	if planRefusal != nil {
 		planRefusal.write(w)
 		return
@@ -218,8 +233,11 @@ func (h *Handler) buildSetupPlan(ctx context.Context, project objectids.ProjectI
 			"import_uuid": uuid, "name": toolkit.name, "type": toolkit.kind,
 			"credential_fields": h.credentialFieldsOf(toolkit.kind), "supports_always_draft": toolkit.kind == "github",
 		}
-		if recommended, declares := declaredToolkits[uuid]; declares && toolkit.kind == "github" {
-			item["always_draft"] = recommended
+		if toolkit.kind == "github" {
+			// The value the step shows. The file's own setting and the
+			// author's suggestion may differ: the safer one, on, is the default.
+			own, _ := toolkit.settings[githubAlwaysDraftKey].(bool)
+			item["always_draft"] = own || declaredToolkits[uuid]
 		}
 		toolkitsOut = append(toolkitsOut, item)
 	}
@@ -227,7 +245,10 @@ func (h *Handler) buildSetupPlan(ctx context.Context, project objectids.ProjectI
 	models := h.importModelResolverFor(ctx, project.String())
 	agentsOut := []map[string]any{}
 	for _, uuid := range doc.agentOrder {
-		item := map[string]any{"import_uuid": uuid, "name": agentName(doc.agents[uuid]), "models": planModels(models, declaredCapability(declared, uuid))}
+		item := map[string]any{"import_uuid": uuid, "name": agentName(doc.agents[uuid]), "models": []map[string]any{}}
+		if agentTypeOf(doc.agents[uuid]) != "pipeline" { // a pipeline has no model of its own
+			item["models"] = planModels(models, declaredCapability(declared, uuid))
+		}
 		for _, suggestion := range declared.Agents {
 			if suggestion.ImportUUID != uuid {
 				continue

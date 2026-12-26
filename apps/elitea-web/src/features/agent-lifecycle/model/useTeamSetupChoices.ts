@@ -52,7 +52,9 @@ function suggestedModel(agent: TeamImportSetupPlan['agents'][number]): PlanModel
  * existing one: they take no credential here.
  */
 export function useTeamSetupChoices(plan: TeamImportSetupPlan | undefined, reused: ReadonlySet<string>): TeamSetupChoices {
-  const [approve, setApprove] = useState(false);
+  // The tick belongs to the plan it was made for: a different plan, for example after the person replaced a toolkit, starts unticked.
+  const [approvedPlan, setApprovedPlan] = useState<TeamImportSetupPlan>();
+  const approve = plan !== undefined && approvedPlan === plan;
   const [tiers, setTiers] = useState<Readonly<Record<string, Tier>>>({});
   const [models, setModels] = useState<Readonly<Record<string, { name: string; projectId: string }>>>({});
   const [credentials, setCredentials] = useState<Readonly<Record<string, CredentialChoice | undefined>>>({});
@@ -95,7 +97,7 @@ export function useTeamSetupChoices(plan: TeamImportSetupPlan | undefined, reuse
     };
     return {
       approve: approve && mayApprove,
-      setApprove,
+      setApprove: (on) => setApprovedPlan(on ? plan : undefined),
       tierOf,
       setTier: (uuid, tier) => setTiers((current) => ({ ...current, [uuid]: tier })),
       modelOf,

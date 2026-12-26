@@ -135,7 +135,14 @@ func newSetupEnv(t *testing.T, delegations *setupDelegations, permissions ...str
 	return newSetupEnvWith(t, delegations, nil, permissions...)
 }
 
-func newSetupEnvWith(t *testing.T, delegations *setupDelegations, extra []eliteacore.Option, permissions ...string) *setupEnv {
+func optionsOf(extra func(*pgxpool.Pool) []eliteacore.Option, pool *pgxpool.Pool) []eliteacore.Option {
+	if extra == nil {
+		return nil
+	}
+	return extra(pool)
+}
+
+func newSetupEnvWith(t *testing.T, delegations *setupDelegations, extra func(*pgxpool.Pool) []eliteacore.Option, permissions ...string) *setupEnv {
 	t.Helper()
 	pool := newImportLinkPool(t)
 	checker, err := workerruncaps.NewChecker(setupRunCaps{}, setupLowTier{})
@@ -149,7 +156,7 @@ func newSetupEnvWith(t *testing.T, delegations *setupDelegations, extra []elitea
 		eliteacore.WithImportDelegations(delegations),
 		eliteacore.WithImportTierSetter(env.tiers),
 		eliteacore.WithImportToolkitSettings(setupDefinitions{}, setupValidator{}),
-	}, extra...)...)
+	}, optionsOf(extra, pool)...)...)
 	env.router = chi.NewRouter()
 	env.router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -412,7 +419,9 @@ func setupJSON(value any) string {
 }
 
 func TestTeamImportKeepsAModelOfTheCatalogueAndRefusesAnotherName(t *testing.T) {
-	env := newSetupEnvWith(t, &setupDelegations{}, []eliteacore.Option{eliteacore.WithImportModelCatalog(setupCatalogue{})}, setupApproveRight)
+	env := newSetupEnvWith(t, &setupDelegations{}, func(*pgxpool.Pool) []eliteacore.Option {
+		return []eliteacore.Option{eliteacore.WithImportModelCatalog(setupCatalogue{})}
+	}, setupApproveRight)
 	pick := func(name string) map[string]any {
 		return map[string]any{"agents": []any{map[string]any{"import_uuid": "md-impl",
 			"model": map[string]any{"name": name, "project_id": projectOf(1).String()}}}}
