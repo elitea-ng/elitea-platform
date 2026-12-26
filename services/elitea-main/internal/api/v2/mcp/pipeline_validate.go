@@ -295,6 +295,16 @@ var builtInStateChannels = map[string]string{
 	"printer_output":  "str",
 	"session_id":      "str",
 	"node_errors":     "list",
+	// The channels the Worker's admission lets a node read without a
+	// declaration (compiler.rs builtin_state_key). chat_history is the reader's
+	// context view: read by name, never written (R_CHAT_HISTORY_WRITE).
+	"chat_history":      "list",
+	"state_types":       "dict",
+	"context_info":      "dict",
+	"hitl_decisions":    "list",
+	"hitl_interrupt":    "dict",
+	"parallel_tasks":    "list",
+	"_pipeline_blocked": "bool",
 }
 
 // validatePipelineStateMap validates pipeline `state` declarations and returns normalized types and reducers.
@@ -925,6 +935,24 @@ func ValidatePipelineYAML(
 		}
 	}
 
+	// 5b. Worker admission parity (#4245): the rules the Worker applies to a
+	// stored definition. The checks above name their own rules; this is the
+	// one that cannot disagree with a run's start, so a pipeline that passes
+	// here is not refused by the Worker for a rule main knows.
+	if report.OK {
+		if err := pipelinelimits.CheckDefinition(rawYAML); err != nil {
+			code, message := "R_ADMISSION", err.Error()
+			nodeID, field := "", ""
+			if refusal := pipelinelimits.Refusal(err); refusal != nil {
+				code, message = refusal.Code, refusal.Message
+			}
+			if issue := pipelinelimits.IssueOf(err); issue != nil {
+				nodeID, field = issue.Node, issue.Field
+			}
+			report.addError(code, nodeID, field, message, "Fix the reported node or field; the Worker refuses this definition.")
+		}
+	}
+
 	// 6. Composition & project DB/HTTP rule checks when pool is wired.
 	if pool != nil && projectID.Valid() {
 		if err := repos.CheckHTTPActionOperations(ctx, pool, projectID, rawYAML); err != nil {
@@ -1154,6 +1182,10 @@ func validateSingleNodeSemantics(
 		for _, item := range rawOut {
 			key, _ := item.(string)
 			if key == "" {
+				continue
+			}
+			if key == "chat_history" {
+				report.addError("R_CHAT_HISTORY_WRITE", nodeID, "output", fmt.Sprintf("node %q writes \"chat_history\", which a node can read but cannot write", nodeID), "Write the result to a state variable you declare.")
 				continue
 			}
 			if knownVars[key] == "" {

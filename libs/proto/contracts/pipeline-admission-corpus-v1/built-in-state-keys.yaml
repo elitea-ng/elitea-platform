@@ -1,0 +1,13 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: echo
+nodes:
+- id: echo
+  type: llm
+  input: [text, input, chat_history]
+  input_mapping:
+    task: {type: fstring, value: "Text: {text}"}
+    chat_history: {type: variable, value: chat_history}
+  output: [out, messages]
+  transition: END

@@ -1,0 +1,59 @@
+{
+  "contract": "pipeline-admission-corpus-v1",
+  "description": "One corpus of pipeline definitions with the verdict of worker admission. A definition that the Worker refuses is refused by the Go validator (the shared pipeline validator and pipelinelimits.CheckDefinition) too, and one that the Worker admits is not refused by it. Read by services/elitea-worker-rust src/agents/graph/pipeline_admission_corpus_tests.rs and by services/elitea-main internal/domain/pipelinelimits pipeline_admission_corpus_test.go. Every <name>.yaml in this folder needs exactly one entry below, and every entry needs its file, so a shape cannot be added to one layer only. Shapes that only the Worker can judge (a toolkit argument the tool does not have, the code of a Code node, a toolkit that is not attached) are not in the corpus because the Go side has no verdict for them. 'since' names the issue that found the shape.",
+  "cases": {
+    "base-echo": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "two-nodes-in-a-chain": {
+      "verdict": "admit"
+    },
+    "state-defaults-of-their-type": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "state-default-dict-is-text": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "llm-mapping-field-unknown": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "input-not-declared": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "output-not-declared": {
+      "verdict": "refuse",
+      "since": "4245"
+    },
+    "next-node-missing": {
+      "verdict": "refuse"
+    },
+    "entry-point-missing": {
+      "verdict": "refuse"
+    },
+    "unknown-top-level-key": {
+      "verdict": "refuse"
+    },
+    "duplicate-node-id": {
+      "verdict": "refuse"
+    },
+    "node-type-not-admitted": {
+      "verdict": "refuse"
+    },
+    "no-nodes": {
+      "verdict": "refuse"
+    },
+    "built-in-state-keys": {
+      "verdict": "admit",
+      "since": "4245"
+    },
+    "chat-history-write": {
+      "verdict": "refuse",
+      "since": "4245"
+    }
+  }
+}
