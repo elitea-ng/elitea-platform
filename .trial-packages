@@ -1,0 +1,4 @@
+./internal/api/v2/eliteacore
+./internal/api
+./internal/infra/db/repos
+./internal/infra/db/migrate
