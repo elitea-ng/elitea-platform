@@ -1,0 +1,4 @@
+./internal/infra/db/repos
+./internal/api/v2/pipelinetriggers
+./internal/api/v2/admin
+./internal/platformconfig
