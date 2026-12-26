@@ -87,6 +87,7 @@ allowed allowed refused refused refused refused restricted restricted refused  r
 allowed allowed refused refused allowed refused allowed    allowed    allowed  read    GET /api/v2/admin/access/tokens -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/agent_identities -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities/choices -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities/definition_digest -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
@@ -212,8 +213,6 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  w
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/mandates -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/mandates -
 allowed allowed refused refused refused refused allowed    allowed    allowed  approve POST /api/v2/admin/mandates/{id}:approve -

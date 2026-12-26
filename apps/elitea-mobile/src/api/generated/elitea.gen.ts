@@ -3287,6 +3287,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_forked: boolean;
+            /** @description The stable identity of the agent inside its project (ADR-0070): 1 to 64 characters, lower-case letters, digits, `-` and `_`, unique in the project. Null when the agent has none. A copy (an import, a clone, a fork, an install) has none. */
+            key?: string | null;
             /**
              * @description The most agent tiers on one path, the root included (shared contract application-composition-limits-v1.json). An agent or pipeline root counts as one tier, so a candidate fits as a tool when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only with `include_nesting_tiers=true`.
              * @example 6
@@ -6878,6 +6880,8 @@ export interface components {
             /** @description ADR-0050 decision 6. Omit the key to leave the stored pack alone; null clears it; an object replaces it whole and also writes its still into `meta.icon_meta`, so a client that reads only the old field shows it. Every url must be media uploaded to this project (`/api/v2/agent_media/{this project}/...`). A pack that breaks a rule is REFUSED with a 400 `avatar_pack_invalid` before anything is written. */
             avatar_pack?: components["schemas"]["AgentAvatarPackV1"] | null;
             conversation_starters?: components["schemas"]["ConversationStarters"];
+            /** @description PUT only. The hex SHA-256 of the instructions the caller read. When it is sent, the save is refused with a 409 whose `error` is `version_instructions_changed` unless the stored instructions still have that digest; the check runs under the version's row lock, in the same transaction as the write, so a newer edit is never overwritten. Omit it for no precondition. */
+            expected_instructions_sha256?: string;
             /** @description Omit the key to leave the stored text alone. An explicit empty string CLEARS the column — it is the clearing value, since the property is not nullable and a client must be able to erase the text it wrote (issue 824). */
             instructions?: string;
             llm_settings?: components["schemas"]["LlmSettings"];

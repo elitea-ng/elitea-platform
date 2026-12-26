@@ -115,7 +115,7 @@ func TestStandardWebhooksAcceptsARawSecret(t *testing.T) {
 // verifier reads it back the same way. A mismatch between the two would make
 // every delivery fail while each function looks right on its own.
 func TestStandardWebhooksMintedSecretRoundTrips(t *testing.T) {
-	_, secret, hash, err := newCredential(triggerAuthMode{AuthMode: AuthModeStandardWebhooks})
+	secret, hash, err := newSecret(triggerAuthMode{AuthMode: AuthModeStandardWebhooks})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestStandardWebhooksMintedSecretRoundTrips(t *testing.T) {
 		t.Fatal("a delivery signed with the minted secret did not verify")
 	}
 
-	_, bearer, _, err := newCredential(defaultAuthMode())
+	bearer, _, err := newSecret(defaultAuthMode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestPresentedSecretReadsTheGitLabTokenHeader(t *testing.T) {
 		{"a padded gitlab header is trimmed", map[string]string{GitLabTokenHeader: "  right  "}, "", "right"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			request := httptest.NewRequest(http.MethodPost, "/api/v2/pipeline_trigger/1/abc"+test.query, nil)
+			request := httptest.NewRequest(http.MethodPost, "/api/v2/hooks/1"+test.query, nil)
 			for key, value := range test.headers {
 				request.Header.Set(key, value)
 			}
@@ -234,11 +234,11 @@ func TestStandardWebhooksIsASigningModeEverywhere(t *testing.T) {
 	if !inboundBodyWithinCap(triggerRow{AuthMode: AuthModeStandardWebhooks}, large) {
 		t.Fatal("a signed GitLab delivery over the bearer cap is refused")
 	}
-	view := withSecret(triggerView{URL: "/api/v2/pipeline_trigger/1/abc/gitlab", AuthMode: AuthModeStandardWebhooks}, "whsec_x")
+	view := withWebhookSecret(webhookView{Address: "/api/v2/hooks/1/gitlab", AuthMode: AuthModeStandardWebhooks}, "whsec_x")
 	if view.SecretURL != "" {
 		t.Fatalf("a signing trigger was handed a secret_url: %q", view.SecretURL)
 	}
-	bearer := withSecret(triggerView{URL: "/api/v2/pipeline_trigger/1/abc/gitlab", AuthMode: AuthModeToken}, "s")
+	bearer := withWebhookSecret(webhookView{Address: "/api/v2/hooks/1/gitlab", AuthMode: AuthModeToken}, "s")
 	if bearer.SecretURL == "" {
 		t.Fatal("a GitLab bearer trigger lost its secret_url")
 	}

@@ -52,6 +52,15 @@ func mountWebhookRoutes(router *chi.Mux, handler *pipelinetriggers.Handler) {
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:decline_owner", handler.DeclineWebhookOwner)
 	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{id}:cancel_owner_change", handler.CancelWebhookOwnerChange)
 	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/owner_change", handler.GetWebhookOwnerChange)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant", handler.CreateWebhookGrant)
+	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant", handler.GetWebhookGrant)
+	router.Post("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant:renew", handler.RenewWebhookGrant)
+	router.Delete("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant", handler.WithdrawWebhookGrant)
+	router.Post("/api/v2/projects/{projectID}/webhook_grants:withdraw_all", handler.WithdrawAllWebhookGrants)
+	router.Get("/api/v2/projects/{projectID}/inbound_webhooks/{webhookID}/grant_candidates", handler.GetWebhookGrantCandidates)
+	router.Get("/api/v2/projects/{projectID}/webhook_waiting_runs", handler.ListWebhookWaitingRuns)
+	router.Get("/api/v2/projects/{projectID}/webhook_grant_settings", handler.GetWebhookGrantSettings)
+	router.Put("/api/v2/projects/{projectID}/webhook_grant_settings", handler.PutWebhookGrantSettings)
 }
 
 func versionHooksPath(versionID objectids.ApplicationVersionID) string {
@@ -189,73 +198,6 @@ func TestACreateWithNoNameOrAnUnknownVersionIsRefused(t *testing.T) {
 	}
 	if code := h.do(t, http.MethodPost, versionHooksPath(objectids.ApplicationVersionIDFromTestNumber(999)), `{"name":"x"}`, nil).Code; code != http.StatusNotFound {
 		t.Errorf("unknown version: status = %d, want 404", code)
-	}
-}
-
-func TestTheOldCreateRouteAnswersATypedConflictAndStillRotatesALiveTrigger(t *testing.T) {
-	h := newWebhookHarness(t)
-	// Seed an old trigger the way every older test does, then close the route.
-	version, tokenID, oldSecret := h.mintTrigger(t, homeProject, homeSchema, "Old", ownerUserID)
-	pipelinetriggers.SetLegacyCreateForTest(t, false)
-
-	// A version with no old trigger: a new old-style trigger is refused.
-	fresh := seedPipeline(t, h.pool, homeSchema, "Fresh", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, fresh)
-	response := h.do(t, http.MethodPost, target, "", nil)
-	body := decode(t, response)
-	if response.Code != http.StatusConflict || body["code"] != "webhook_legacy_create_refused" ||
-		body["webhooks_url"] != versionHooksPath(fresh) {
-		t.Fatalf("old create on a fresh version: status = %d, body = %s", response.Code, response.Body.String())
-	}
-	if n := h.count(t, fmt.Sprintf(`SELECT count(*) FROM %s.pipeline_triggers WHERE version_id = $1`, homeSchema), fresh); n != 0 {
-		t.Fatalf("the refused create wrote %d old trigger rows", n)
-	}
-
-	// A live old trigger is rotated: the old address stays, the secret changes.
-	rotated := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
-	if rotated.Code != http.StatusOK {
-		t.Fatalf("rotation of a live old trigger = %d, body = %s", rotated.Code, rotated.Body.String())
-	}
-	answer := decode(t, rotated)
-	newSecret, _ := answer["secret"].(string)
-	newToken, _ := answer["token_id"].(string)
-	if newSecret == "" || newSecret == oldSecret || newToken == "" {
-		t.Fatalf("the rotation did not make a new secret: %v", answer)
-	}
-	_ = tokenID
-	if code := h.do(t, http.MethodPost, inboundTarget(homeProject, newToken), `{"input":"x"}`,
-		map[string]string{"Authorization": "Bearer " + newSecret}).Code; code != http.StatusAccepted {
-		t.Fatalf("the trigger address with the new secret = %d, want 202", code)
-	}
-
-	// Once it is revoked, a create is a NEW trigger again and is refused.
-	h.do(t, http.MethodDelete, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
-	again := h.do(t, http.MethodPost, fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil)
-	if again.Code != http.StatusConflict {
-		t.Fatalf("create over a revoked old trigger = %d, want 409", again.Code)
-	}
-}
-
-func TestARevokeThroughTheOldRouteStopsTheOldAddressAndLeavesWebhooksAlone(t *testing.T) {
-	h := newWebhookHarness(t)
-	oldVersion, tokenID, oldSecret := h.mintTrigger(t, homeProject, homeSchema, "Both", ownerUserID)
-	version := oldVersion
-	created := h.createHook(t, version, `{"name":"New"}`)
-	id, secret := created["id"].(string), created["secret"].(string)
-
-	if code := h.do(t, http.MethodDelete,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version), "", nil).Code; code != http.StatusOK {
-		t.Fatalf("old revoke = %d", code)
-	}
-	if code := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"x"}`,
-		map[string]string{"Authorization": "Bearer " + oldSecret}).Code; code != http.StatusUnauthorized {
-		t.Fatalf("the old address after the old revoke = %d, want 401", code)
-	}
-	if state := h.webhookState(t, id); state != "active" {
-		t.Fatalf("the webhook is %s after the old revoke, want active", state)
-	}
-	if code := h.callHook(t, id, secret); code != http.StatusAccepted {
-		t.Fatalf("the webhook after the old revoke = %d, want 202", code)
 	}
 }
 

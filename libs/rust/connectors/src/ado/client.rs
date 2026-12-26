@@ -29,6 +29,11 @@ const OCTET_STREAM_CONTENT_TYPE: &str = "application/octet-stream";
 const MAX_PROVIDER_MESSAGE_BYTES: usize = 1_024;
 const MAX_ETAG_BYTES: usize = 1_024;
 const USER_AGENT_VALUE: &str = "elitea-worker-rust/0.1";
+/// The address of the Azure DevOps Search service of `dev.azure.com`
+/// organizations (Microsoft's documented `almsearch.dev.azure.com`): a
+/// different host from the rest of the API, so an operator's egress allowlist
+/// has to name it. Azure DevOps Server serves search from its own host.
+pub const SEARCH_HOST: &str = "almsearch.dev.azure.com";
 
 /// The client every Azure DevOps family builds: HTTPS only, no redirect, no
 /// retry, these timeouts. A host passes it to its reqwest adapter.
@@ -60,7 +65,9 @@ pub enum AdoClientErrorCode {
     /// The host is not on the egress allowlist; nothing was sent. Names no
     /// host: the error keeps no URL. An index source names the hosts it is
     /// configured to reach when it is built (`Failure::refused_at`, #3400),
-    /// so this is a host the provider sent the request to.
+    /// so this is a host the provider sent the request to. A search request
+    /// is the exception: its error names the search address, which an
+    /// administrator must allow (`AdoClientError::search_host_refused`).
     EgressRefused,
 }
 
@@ -101,7 +108,9 @@ impl AdoClientError {
     pub fn model_visible_message(&self) -> Option<&str> {
         matches!(
             self.code,
-            AdoClientErrorCode::InvalidInput | AdoClientErrorCode::Conflict
+            AdoClientErrorCode::InvalidInput
+                | AdoClientErrorCode::Conflict
+                | AdoClientErrorCode::EgressRefused
         )
         .then_some(self.provider_message.as_deref())
         .flatten()
@@ -116,6 +125,27 @@ impl AdoClientError {
             code: AdoClientErrorCode::InvalidInput,
             retryable: false,
             provider_message: Some(message.into().into_boxed_str()),
+        }
+    }
+
+    /// The egress policy refused the search host before anything was sent.
+    /// The sentence names the address an administrator must allow: the host is
+    /// the service's own fixed address (or the Azure DevOps Server the
+    /// toolkit names), never a secret.
+    #[must_use]
+    pub fn search_host_refused(host: &str) -> Self {
+        Self {
+            code: AdoClientErrorCode::EgressRefused,
+            retryable: false,
+            provider_message: Some(
+                format!(
+                    "search is served from {host}, a different address from the rest of Azure DevOps, \
+                     and the worker egress allowlist does not contain it. An administrator must add {host} \
+                     to the allowlist (Agent rules > Worker Egress, or the project's worker egress entries). \
+                     Nothing was sent."
+                )
+                .into_boxed_str(),
+            ),
         }
     }
 
@@ -302,6 +332,8 @@ impl AdoTransport for HttpAdoTransport {
 pub enum AdoScope {
     Organization,
     Project,
+    /// The Search service: the project's route on the search host.
+    Search,
 }
 
 pub enum AdoRequestBody {
@@ -349,6 +381,11 @@ impl<'a> AdoRequest<'a> {
 
     pub fn get(segments: &'a [&'a str], api_version: &'static str) -> Self {
         Self::new(Method::GET, AdoScope::Project, segments, api_version)
+    }
+
+    /// A query to the Search service (`POST`, with a JSON body).
+    pub fn search(segments: &'a [&'a str], api_version: &'static str) -> Self {
+        Self::new(Method::POST, AdoScope::Search, segments, api_version)
     }
 
     #[must_use]
@@ -463,14 +500,39 @@ impl AdoClient {
         }
     }
 
-    fn url(&self, request: &AdoRequest<'_>) -> Result<Url, AdoClientError> {
+    /// The organization's address for the Search service: `dev.azure.com`
+    /// organizations are searched on [`SEARCH_HOST`], Azure DevOps Server on
+    /// its own host. A `visualstudio.com` organization has no documented
+    /// search address, so it is refused in words.
+    fn search_base(&self) -> Result<Url, AdoClientError> {
         let mut url = self.connection.organization_url().clone();
+        let host = url.host_str().map(str::to_owned);
+        match host.as_deref() {
+            Some("dev.azure.com") => url
+                .set_host(Some(SEARCH_HOST))
+                .map_err(|_| invalid_configuration())?,
+            Some(host) if host.ends_with(".visualstudio.com") => {
+                return Err(AdoClientError::refused(
+                    "search is available for dev.azure.com organizations and Azure DevOps Server; this organization uses a visualstudio.com address",
+                ));
+            }
+            _ => {}
+        }
+        Ok(url)
+    }
+
+    fn url(&self, request: &AdoRequest<'_>) -> Result<Url, AdoClientError> {
+        let mut url = if request.scope == AdoScope::Search {
+            self.search_base()?
+        } else {
+            self.connection.organization_url().clone()
+        };
         {
             let mut path = url
                 .path_segments_mut()
                 .map_err(|()| invalid_configuration())?;
             path.pop_if_empty();
-            if request.scope == AdoScope::Project {
+            if matches!(request.scope, AdoScope::Project | AdoScope::Search) {
                 // A toolkit with no project only reaches the organization; a
                 // call names its project before a project route is built.
                 if !self.connection.has_project() {
@@ -628,8 +690,18 @@ impl AdoClient {
         request: AdoRequest<'_>,
         effect: bool,
     ) -> Result<AdoHttpResponse, AdoClientError> {
+        let search = request.scope == AdoScope::Search;
         let http = self.build(request)?;
-        let response = self.transport.execute(http, effect).await?;
+        let host = http.url().host_str().map(ToOwned::to_owned);
+        let response = match self.transport.execute(http, effect).await {
+            Ok(response) => response,
+            Err(error) if search && error.code() == AdoClientErrorCode::EgressRefused => {
+                return Err(AdoClientError::search_host_refused(
+                    host.as_deref().unwrap_or(SEARCH_HOST),
+                ));
+            }
+            Err(error) => return Err(error),
+        };
         if !response.status.is_success()
             || response.status == StatusCode::NON_AUTHORITATIVE_INFORMATION
         {

@@ -329,6 +329,7 @@ async fn stage3_zero_dialog_launch_uses_pinned_model_bubbles_hitl_and_enforces_d
             grant_json: Bytes::new(),
             required_toolkit_types: vec!["github".to_owned()],
             required_data_classes: vec![],
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
     );
 
@@ -406,6 +407,7 @@ async fn stage3_launch_refuses_delegation_depth_and_missing_grant() {
             grant_json: Bytes::new(),
             required_toolkit_types: vec!["github".to_owned()],
             required_data_classes: vec![],
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
     );
 
@@ -644,6 +646,7 @@ async fn nb2_and_nb3_trust_normalization_and_ancestor_guard_cleanup_on_failure()
                 grant_json: Bytes::new(),
                 required_toolkit_types: vec![],
                 required_data_classes: vec![],
+                ..pb::AdmitDelegatedLaunchResponseV1::default()
             },
         );
     let runtime = Arc::new(OrchestratorRuntime {
@@ -1035,6 +1038,7 @@ async fn b3_grant_json_verification_fails_closed_on_malformed_or_digest_mismatch
             grant_json: Bytes::from(bad_digest_bytes),
             required_toolkit_types: vec![],
             required_data_classes: vec![],
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
     );
     let launcher = Arc::new(ScriptedLaunchRunner {
@@ -1114,6 +1118,7 @@ fn build_b4_guarded_orchestrator(deps: Arc<LaunchMaterializationDeps>) -> Arc<dy
                     grant_json: Bytes::new(),
                     required_toolkit_types: vec![],
                     required_data_classes: vec![],
+                    ..pb::AdmitDelegatedLaunchResponseV1::default()
                 },
             )),
         )),
@@ -1231,6 +1236,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
             grant_json: Bytes::new(),
             required_toolkit_types: vec![],
             required_data_classes: vec![],
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
         ApplicationId::from_test_number(1),
     )
@@ -1252,6 +1258,7 @@ async fn launch_capability_refusals_include_resolved_entity_name() {
             grant_json: Bytes::from_static(b"{malformed"),
             required_toolkit_types: vec![],
             required_data_classes: vec![],
+            ..pb::AdmitDelegatedLaunchResponseV1::default()
         },
         ApplicationId::from_test_number(2),
     )

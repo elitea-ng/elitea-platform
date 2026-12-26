@@ -78,6 +78,11 @@ const (
 	ResultStatusError        = "error"
 	ResultStatusPendingHuman = "pending_human"
 	ResultStatusSkipped      = "skipped"
+	// ResultStatusNotApplicable is written for a path dimension that scores one
+	// group of rules on a case that has no rule of that group (issue 4135). The
+	// case had nothing to judge on that dimension, so it is neither a score nor
+	// a gap: no verdict, headline or gate counts it as missing.
+	ResultStatusNotApplicable = "not_applicable"
 )
 
 // TerminalRunStatuses is the reference's `isRunTerminal`.
@@ -112,6 +117,11 @@ type SnapshotDimension struct {
 	// leaves the server in a run's response (withoutFrozenAgent).
 	Code           string `json:"code,omitempty"`
 	ReturnContract string `json:"return_contract,omitempty"`
+	// PathRule is the group of expected-path rules a path dimension scores
+	// (PathGroupToolMatch and its siblings), empty for the one that scores all
+	// of them. Frozen like the rubric, and never part of a run's response
+	// (withoutFrozenAgent).
+	PathRule string `json:"path_rule,omitempty"`
 }
 
 // SnapshotBinding is what the suite table will hold when it exists. In this

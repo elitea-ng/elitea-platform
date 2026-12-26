@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -113,16 +114,24 @@ func withoutFrozenAgent(run Run) Run {
 	// library: it is not part of a run's response.
 	hasCode := false
 	for _, dimension := range run.Snapshot.Dimensions {
-		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != ""
+		hasCode = hasCode || dimension.Code != "" || dimension.ReturnContract != "" || dimension.PathRule != ""
 	}
 	if hasCode {
 		stripped := make(map[string]SnapshotDimension, len(run.Snapshot.Dimensions))
 		for id, dimension := range run.Snapshot.Dimensions {
-			dimension.Code, dimension.ReturnContract = "", ""
+			dimension.Code, dimension.ReturnContract, dimension.PathRule = "", "", ""
 			stripped[id] = dimension
 		}
 		run.Snapshot.Dimensions = stripped
 	}
+	// EnginePathGroup is a name between servers. The contract knows `path`.
+	bindings := slices.Clone(run.Snapshot.Bindings)
+	for index := range bindings {
+		if bindings[index].Engine == EnginePathGroup {
+			bindings[index].Engine = EnginePath
+		}
+	}
+	run.Snapshot.Bindings = bindings
 	return run
 }
 
@@ -235,6 +244,9 @@ func buildSnapshot(
 		snapshot.Cases = append(snapshot.Cases, SnapshotCase{ID: testCase.ID, OrderIndex: index, ExpectedPath: testCase.ExpectedPath})
 	}
 
+	if err := refuseMixedPathRows(dimensionIDs, byID); err != nil {
+		return RunSnapshot{}, err
+	}
 	for index, id := range dimensionIDs {
 		dimension, known := byID[id]
 		if !known {
@@ -265,11 +277,15 @@ func buildSnapshot(
 			ScaleMin:    dimension.ScaleMin,
 			ScaleMax:    dimension.ScaleMax,
 			Polarity:    dimension.Polarity,
+			PathRule:    dimension.PathRule,
 		}
 		if engine == EngineCode {
 			frozen := snapshot.Dimensions[id]
 			frozen.Code, frozen.ReturnContract = dimension.Code, dimension.ReturnContract
 			snapshot.Dimensions[id] = frozen
+		}
+		if engine == EnginePath && dimension.PathRule != "" {
+			engine = EnginePathGroup
 		}
 		snapshot.Bindings = append(snapshot.Bindings, SnapshotBinding{
 			DimensionID:    id,
@@ -281,6 +297,40 @@ func buildSnapshot(
 		})
 	}
 	return snapshot, nil
+}
+
+// refuseMixedPathRows refuses a run that selects the combined "Expected path"
+// dimension together with one of the three group dimensions (issue 4135). Both
+// judge the same rules, so the run would count every rule twice and weigh the
+// path more than a run that names either. It answers
+// evaluation.path_rows_mixed; the Runs form says the same before the start.
+func refuseMixedPathRows(dimensionIDs []string, byID map[string]Dimension) error {
+	combined, grouped := false, false
+	for _, id := range dimensionIDs {
+		dimension, known := byID[id]
+		if !known || !isPathDimension(dimension) {
+			continue
+		}
+		if dimension.PathRule == "" {
+			combined = true
+		} else {
+			grouped = true
+		}
+	}
+	if combined && grouped {
+		return faults.New(faults.EvaluationPathRowsMixed, nil)
+	}
+	return nil
+}
+
+// isPathDimension reports whether a dimension is scored by the path engine.
+func isPathDimension(dimension Dimension) bool {
+	for _, engine := range dimension.AllowedEngines {
+		if engine == EnginePath {
+			return true
+		}
+	}
+	return false
 }
 
 // runEngine picks the engine a run scores a dimension with: ai when the

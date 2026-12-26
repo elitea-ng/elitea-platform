@@ -78,18 +78,18 @@ function ReachItem({ item, checked, onToggle }: { readonly item: PipelineReach; 
     <Box
       component="li"
       data-testid={`reach-item-${item.id}`}
-      sx={(theme: Theme) => ({ border: `1px solid ${theme.vars.palette.border.lines}`, borderRadius: theme.vars.shape.radiusMd, padding: 1.5, display: 'flex', flexDirection: 'column', gap: 1, listStyle: 'none' })}
+      sx={(theme: Theme) => ({ border: `1px solid ${theme.vars.palette.role.border}`, borderRadius: theme.vars.shape.radiusMd, padding: 1.5, display: 'flex', flexDirection: 'column', gap: 1, listStyle: 'none' })}
     >
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
         <Typography variant="labelMedium">{KIND_LABEL[item.kind]()}</Typography>
         <Typography variant="bodyMedium" sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono, wordBreak: 'break-all' }}>
           <SafeText>{itemName(item)}</SafeText>
         </Typography>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" color="role.text">
           {item.change === 'added' ? t('widgets.pipelineAiDraft.changeAdded', 'New') : t('widgets.pipelineAiDraft.changeChanged', 'Changed')}
         </Typography>
       </Box>
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {KIND_HELP[item.kind]()}
       </Typography>
       {edge !== undefined && (

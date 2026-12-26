@@ -24,13 +24,13 @@ export function ModelText({ children, 'data-testid': testId }: ModelTextProps): 
     <Box
       data-testid={testId}
       sx={(theme: Theme) => ({
-        border: `1px dashed ${theme.vars.palette.border.lines}`,
+        border: `1px dashed ${theme.vars.palette.role.border}`,
         borderRadius: theme.vars.shape.radiusMd,
         padding: 1,
         minWidth: 0,
       })}
     >
-      <Typography variant="labelSmall" color="text.secondary" component="p" sx={{ margin: 0, marginBottom: 0.5 }}>
+      <Typography variant="labelSmall" color="role.text" component="p" sx={{ margin: 0, marginBottom: 0.5 }}>
         {t('widgets.pipelineAiDraft.modelWords', 'Written by the model')}
       </Typography>
       <Typography

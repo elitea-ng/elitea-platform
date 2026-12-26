@@ -73,22 +73,6 @@ type draftView struct {
 	} `json:"diff"`
 }
 
-func reachKinds(view draftView) []string {
-	var kinds []string
-	for _, item := range view.Reach {
-		kinds = append(kinds, item.Kind+":"+item.NodeID)
-	}
-	return kinds
-}
-
-func issueCodes(body issuesBody) []string {
-	var codes []string
-	for _, issue := range body.Issues {
-		codes = append(codes, issue.Code)
-	}
-	return codes
-}
-
 func hasIssue(body issuesBody, code, field string) bool {
 	for _, issue := range body.Issues {
 		if issue.Code == code && (field == "" || issue.Field == field) {

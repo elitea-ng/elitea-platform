@@ -2419,12 +2419,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// /api/v2 subrouter rather than a child of it, which is what keeps the URL
 	// an external system was given stable.
 	if cfg.PipelineTriggers != nil {
-		r.Post(v2pipelinetriggers.InboundPath, cfg.PipelineTriggers.Trigger)
-		// The same handler at the provider-suffixed URL a preset mints
-		// (#970). Registered rather than matched with a wildcard so that only
-		// the suffixes this service hands out resolve here; see
-		// InboundProviderPath for why the segment decides nothing.
-		r.Post(v2pipelinetriggers.InboundProviderPath, cfg.PipelineTriggers.Trigger)
+		// The ADDRESS OF A LEGACY TRIGGER ended with the GUID switch
+		// (ADR-0069, issue 4561). Every shape of it, with any method, gets
+		// the one refusal of the hooks route and nothing else: no lookup, no
+		// hint, no redirect, and never the web app.
+		r.HandleFunc(v2pipelinetriggers.OldAddressRoot, cfg.PipelineTriggers.OldAddress)
+		r.HandleFunc(v2pipelinetriggers.OldAddressPath, cfg.PipelineTriggers.OldAddress)
 		// The inbound WEBHOOK (ADR-0069): the same mount and the same rule,
 		// but the address is the id of the webhook alone. It names no project;
 		// the directory says which one (webhook_inbound.go). The provider
@@ -2841,6 +2841,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The plan and apply of an agent file limit meta.memory.write auto to the
+	// agent's tier as the version save does. A nil gate stays out of the
+	// interface: a typed nil would read as a gate.
+	if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
+		v2core.WithMemoryAutoGate(gate)(coreHandler)
+	}
 	// The import judges a toolkit's type as a save does (#4510): a handler
 	// without that rule would import what the toolkits API refuses.
 	if !coreHandler.ToolkitTypeCheckerWired() {
@@ -3191,6 +3197,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					permissionResolver, platformauth.PermissionModeDefault,
 					credentialgrant.PermissionManage, credentialgrant.PermissionApprove)
 				r.With(grantsRead).Get("/projects/{projectID}/credential_grants", grants.List)
+				// The toolkits of the project by name, for the grant form (issue
+				// 4133). The same gate as the list: whoever may read the grants
+				// here may choose the toolkit of one.
+				r.With(grantsRead).Get("/projects/{projectID}/credential_grants/toolkits", grants.ToolkitsOf)
 				r.With(grantsManage).Post("/projects/{projectID}/credential_grants", grants.Propose)
 				r.With(grantsApprove).Post("/projects/{projectID}/credential_grants/{id}:approve", grants.Approve)
 				r.With(grantsManage).Post("/projects/{projectID}/credential_grants/{id}:suspend", grants.Suspend)
@@ -3282,6 +3292,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			if cfg.Pool != nil {
 				adminOptions = append(adminOptions,
 					admin.WithPlatformRoutines(routines.NewStore(cfg.Pool)))
+			}
+			// A save that leaves approvals.webhook_grants off ends every webhook
+			// grant (ADR-0069 decision 14). The handler is the one that does it.
+			if cfg.PipelineTriggers != nil {
+				adminOptions = append(adminOptions, admin.WithWebhookGrantLapser(cfg.PipelineTriggers))
 			}
 			// The Microsoft Default app registry, composed with the credential
 			// handler above: the admin routes below and the project-facing
@@ -4098,8 +4113,18 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						permissionResolver, platformauth.PermissionModeAdministration,
 						v2agentidentity.PermissionMandatesManage, v2agentidentity.PermissionMandatesApprove,
 					)
+					choicesRead := apimw.RequireCentralPermissions(
+						permissionResolver, platformauth.PermissionModeAdministration,
+						v2agentidentity.PermissionBindingsManage, v2agentidentity.PermissionBindingsApprove,
+						v2agentidentity.PermissionMandatesManage, v2agentidentity.PermissionMandatesApprove,
+					)
 					r.With(bindingsRead).Get("/agent_identities", agentIdentities.ListBindings)
 					r.With(bindingsRead).Get("/agent_identities/definition_digest", agentIdentities.DefinitionDigestOf)
+					// The pickers of the identity, grant and mandate forms (issue
+					// 4133): projects, the agents of one project and the versions
+					// of one agent, by name. Any of the four read permissions of
+					// those pages opens it; it returns names and ids only.
+					r.With(choicesRead).Get("/agent_identities/choices", agentIdentities.ChoicesOf)
 					r.With(bindingsManage).Post("/agent_identities", agentIdentities.CreateBinding)
 					r.With(bindingsApprove).Post("/agent_identities/{id}:approve", agentIdentities.ApproveBinding)
 					r.With(bindingsManage).Post("/agent_identities/{id}:suspend", agentIdentities.SuspendBinding)
@@ -4151,8 +4176,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						r.Use(attachManage)
 						r.Put("/pipeline_schedules/{projectID}/{versionID}", attachments.AttachPipelineSchedule)
 						r.Delete("/pipeline_schedules/{projectID}/{versionID}", attachments.DetachPipelineSchedule)
-						r.Put("/pipeline_triggers/{projectID}/{versionID}", attachments.AttachPipelineTrigger)
-						r.Delete("/pipeline_triggers/{projectID}/{versionID}", attachments.DetachPipelineTrigger)
 						r.Put("/index_schedules/{projectID}/{toolkitID}/{indexName}", attachments.AttachIndexSchedule)
 						r.Delete("/index_schedules/{projectID}/{toolkitID}/{indexName}", attachments.DetachIndexSchedule)
 					})
@@ -6853,6 +6876,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// which existing toolkits a file's toolkits could reuse.
 				r.With(projectPermission("models.applications.export_import.import")).
 					Post("/toolkit_import_check/prompt_lib/{projectID}", coreHandler.CheckToolkitImport)
+				// Agent files (ADR-0070): the plan reads a file and writes
+				// nothing; the apply writes it as a draft and needs the right
+				// to change a version as well as the right to import.
+				r.With(projectPermission("models.applications.export_import.import")).
+					Post("/agent_file_plan/prompt_lib/{projectID}", coreHandler.PlanAgentFile)
+				r.With(projectPermission("models.applications.export_import.import"), projectPermission("models.applications.version.update")).
+					Post("/agent_file_apply/prompt_lib/{projectID}", coreHandler.ApplyAgentFile)
 				// A set of agents imported as one saved team, in one transaction
 				// (issue 3010): it creates agents AND a team, so it takes both
 				// rights.
@@ -7173,43 +7203,24 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// not the current body.
 			requireConversationContextRead := projectPermission("models.chat.conversation.details")
 			requireConversationContextWrite := projectPermission("models.chat.conversation.edit")
-			// === Pipeline triggers and schedules (issues 192, 193) ===
+			// === Inbound webhooks (ADR-0069) ===
 			//
-			// The SETTINGS half of both. These six ARE session-authenticated
-			// and project-gated; only the inbound call mounted above the Auth
-			// group is not.
-			//
-			// The gates are the pipeline VERSION's own read and update
-			// permissions, so a person who may edit a pipeline may configure
-			// how it starts and a person who may only look at one may only look
-			// at this. No new permission is introduced, which is what keeps
-			// this feature off the "a new grant needs a new shared migration
-			// AND a manifest head bump" path.
-			//
-			// `reveal` is separated from the plain read and carries the WRITE
-			// permission, because handing back a live credential is a different
-			// act from reporting that one exists. See the package's
-			// triggers.go.
+			// The settings routes of the webhook as a resource are
+			// session-authenticated and project-gated; only the sender's own
+			// call, mounted above the Auth group, is not. The gates are the
+			// pipeline VERSION's own read and update permissions, so a person
+			// who may edit a pipeline may configure how it starts. No new
+			// permission is introduced.
 			if cfg.PipelineTriggers != nil {
 				pipelineTriggers := cfg.PipelineTriggers
 				requirePipelineRead := projectPermission(v2pipelinetriggers.ReadPermission)
 				requirePipelineWrite := projectPermission(v2pipelinetriggers.WritePermission)
-				r.Route("/pipeline_triggers", func(r chi.Router) {
-					r.With(requirePipelineRead).
-						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetTrigger)
-					r.With(requirePipelineWrite).
-						Get("/secret/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevealTrigger)
-					r.With(requirePipelineWrite).
-						Post("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.CreateOrRotateTrigger)
-					r.With(requirePipelineWrite).
-						Delete("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevokeTrigger)
-				})
 				// === Inbound webhooks (ADR-0069, issues 4552 and 4556) ===
 				//
 				// The routes of the webhook as a resource: create, list, read,
 				// change, pause, resume, revoke, move to a version, rotate and
 				// regenerate. Session-authenticated and project-gated, with the
-				// same two permissions as the legacy trigger above (the read of
+				// same two permissions as every route here (the read of
 				// the pipeline version for a read, its update for a write); a
 				// write also needs the right to run the agent, and the owner is
 				// the one who writes (the handler checks both). The sender's own
@@ -7259,6 +7270,33 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/projects/{projectID}/inbound_webhooks/{id}:cancel_owner_change", pipelineTriggers.CancelWebhookOwnerChange)
 				r.With(requirePipelineRead).
 					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/owner_change", pipelineTriggers.GetWebhookOwnerChange)
+				// The grant of "run without asking" (webhook_grant_routes.go). The
+				// handlers check who the caller is: the owner makes and renews,
+				// the owner or a holder of the manage permission withdraws, and
+				// only a holder of the manage permission reads or saves the
+				// switches and withdraws every grant of the project.
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.CreateWebhookGrant)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.GetWebhookGrant)
+				r.With(requirePipelineWrite).
+					Post("/projects/{projectID}/inbound_webhooks/{webhookID}/grant:renew", pipelineTriggers.RenewWebhookGrant)
+				r.With(requirePipelineRead).
+					Delete("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.WithdrawWebhookGrant)
+				// What a screen offers for a grant, and the project page's list
+				// of waiting runs (webhook_grant_candidates.go, webhook_project_views.go).
+				// Each handler shows a member their own and a holder of the
+				// manage permission every one.
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/grant_candidates", pipelineTriggers.GetWebhookGrantCandidates)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/webhook_waiting_runs", pipelineTriggers.ListWebhookWaitingRuns)
+				r.With(requirePipelineRead).
+					Post("/projects/{projectID}/webhook_grants:withdraw_all", pipelineTriggers.WithdrawAllWebhookGrants)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/webhook_grant_settings", pipelineTriggers.GetWebhookGrantSettings)
+				r.With(requirePipelineRead).
+					Put("/projects/{projectID}/webhook_grant_settings", pipelineTriggers.PutWebhookGrantSettings)
 				r.Route("/pipeline_schedules", func(r chi.Router) {
 					r.With(requirePipelineRead).
 						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetSchedule)

@@ -55,7 +55,7 @@ function ScopeSection({ scope }: { readonly scope: PipelineDraftScope }): ReactN
     <Section title={t('widgets.pipelineAiDraft.scope.title', 'What the model saw')} testId="draft-scope">
       <Typography variant="bodyMedium">{scopeSentence(scope)}</Typography>
       {scope.mode === 'skeleton' && scope.node_ids.length > 0 && (
-        <Typography variant="bodySmall" color="text.secondary" sx={{ wordBreak: 'break-word' }}>
+        <Typography variant="bodySmall" color="role.text" sx={{ wordBreak: 'break-word' }}>
           {t('widgets.pipelineAiDraft.scope.nodes', 'Nodes in full: {{nodes}}', { nodes: markInvisible(scope.node_ids.join(', ')) })}
         </Typography>
       )}
@@ -75,7 +75,7 @@ function YamlDiffSection({ base, draft }: { readonly base: string; readonly draf
   const onlyTheEnd = base !== draft && !wholeBlock && parts.every((part) => part.kind === 'unchanged');
   return (
     <Section title={t('widgets.pipelineAiDraft.review.yamlTitle', 'YAML changes')} testId="draft-yaml">
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" color="role.text">
         {t('widgets.pipelineAiDraft.review.yamlNote', 'This is the text that will be in the editor. It is saved only when you save the pipeline.')}
       </Typography>
       {wholeBlock && (
@@ -123,7 +123,7 @@ export function PipelineDraftReview({ draft, baseInstructions, acknowledgements 
       <ScopeSection scope={draft.scope} />
       <Section title={t('widgets.pipelineAiDraft.reachTitle', 'What this draft adds')} testId="draft-reach">
         {draft.reach.length === 0 ? (
-          <Typography variant="bodyMedium" color="text.secondary">
+          <Typography variant="bodyMedium" color="role.text">
             {t('widgets.pipelineAiDraft.review.reachNone', 'This draft adds no code, tool, agent or pipeline call.')}
           </Typography>
         ) : (
@@ -135,7 +135,7 @@ export function PipelineDraftReview({ draft, baseInstructions, acknowledgements 
               )}
             </Typography>
             <ReachList reach={draft.reach} acknowledged={acknowledgements.acknowledged} onToggle={acknowledgements.toggle} />
-            <Typography variant="bodySmall" color="text.secondary" aria-live="polite" data-testid="reach-progress">
+            <Typography variant="bodySmall" color="role.text" aria-live="polite" data-testid="reach-progress">
               {t('widgets.pipelineAiDraft.review.reachProgress', '{{done}} of {{total}} accepted', { done, total: draft.reach.length })}
             </Typography>
           </>
@@ -146,7 +146,7 @@ export function PipelineDraftReview({ draft, baseInstructions, acknowledgements 
       </Section>
       {draft.warnings.length > 0 && (
         <Section title={t('widgets.pipelineAiDraft.review.warnings', 'Warnings')} testId="draft-warnings">
-          <Box component="ul" sx={{ margin: 0, paddingLeft: 2.5 }}>
+          <Box component="ul" sx={{ margin: 0, paddingLeft: 3 }}>
             {draft.warnings.map((warning, index) => (
               // The same warning may be given twice for one node, so the position is part of the key.
               <Typography key={`${String(index)}|${warning.code}|${warning.node_id ?? ''}`} component="li" variant="bodySmall" sx={{ wordBreak: 'break-word' }}>

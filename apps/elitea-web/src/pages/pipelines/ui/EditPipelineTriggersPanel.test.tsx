@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import {
-  getGetPipelineInboundTriggerResponseMock,
   getGetPipelineScheduleResponseMock,
 } from '@/shared/api/generated/applications/applications.msw';
 import { getGetConversationMockHandler, getGetConversationResponseMock } from '@/shared/api/generated/chat/chat.msw';
@@ -19,10 +18,8 @@ import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
  *
  * Every assertion here is about what a person can SEE and DO, driven through
  * msw against the real generated client, because the two defects this section
- * is most likely to ship are both invisible to a shallow render:
+ * is most likely to ship is invisible to a shallow render:
  *
- *   - the credential leaking into the read that runs on every open, which is
- *     a rendering fact and not a network one;
  *   - the response envelope read one level too shallow, which compiles, gives
  *     `undefined` on a 200, and paints the "no trigger" empty state over a
  *     configured pipeline. That exact shape has shipped twice here (issue
@@ -30,16 +27,6 @@ import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
  *     and never a hand-built `{data: …}`.
  */
 
-const CONFIGURED_TRIGGER = {
-  configured: true,
-  token_id: 'ab12cd34',
-  url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
-  created_by: '00000006-0000-4000-8001-000000000000',
-  created_at: '2026-02-01T10:00:00Z',
-  last_used_at: '2026-02-02T11:30:00Z',
-};
-
-const NO_TRIGGER = { configured: false };
 const NO_SCHEDULE = { configured: false, active: false };
 
 const CONFIGURED_SCHEDULE = {
@@ -53,7 +40,6 @@ const CONFIGURED_SCHEDULE = {
 };
 
 interface Fixtures {
-  readonly trigger?: unknown;
   readonly schedule?: unknown;
   /** The refusal the schedule save answers with (400), instead of saving. */
   readonly refuseSave?: unknown;
@@ -61,33 +47,16 @@ interface Fixtures {
 
 /** Records what the section asked for, so a test can assert the write actually left. */
 interface Recorded {
-  rotated: number;
-  revoked: number;
   saved: unknown[];
   deleted: number;
 }
 
 function serve(fixtures: Fixtures = {}): Recorded {
-  const recorded: Recorded = { rotated: 0, revoked: 0, saved: [], deleted: 0 };
+  const recorded: Recorded = { saved: [], deleted: 0 };
   server.use(
     http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () =>
       HttpResponse.json({ items: [], truncated: false }),
     ),
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () =>
-      HttpResponse.json(fixtures.trigger ?? NO_TRIGGER),
-    ),
-    http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => {
-      recorded.rotated += 1;
-      return HttpResponse.json({
-        ...CONFIGURED_TRIGGER,
-        secret: 'fresh-secret',
-        secret_url: `${CONFIGURED_TRIGGER.url}?token=fresh-secret`,
-      });
-    }),
-    http.delete('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => {
-      recorded.revoked += 1;
-      return HttpResponse.json({ ...CONFIGURED_TRIGGER, revoked_at: '2026-02-03T09:00:00Z' });
-    }),
     http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () =>
       HttpResponse.json(fixtures.schedule ?? NO_SCHEDULE),
     ),
@@ -263,7 +232,7 @@ describe('EditPipelineTriggersPanel', () => {
   });
 
   it('offers no write to a read-only viewer', async () => {
-    serve({ trigger: CONFIGURED_TRIGGER, schedule: CONFIGURED_SCHEDULE });
+    serve({ schedule: CONFIGURED_SCHEDULE });
     renderPanel(true);
 
     // Wait for the LOADED state first: the buttons render before the queries settle.
@@ -276,7 +245,7 @@ describe('EditPipelineTriggersPanel', () => {
   /** ADR-0045 decision 9: the v2.yaml examples, whose thread the project's listing names. */
   it('shows the schedule thread target as "Runs on <thread>" with a link, and a busy thread as skipped', async () => {
     const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
-    serve({ trigger: getGetPipelineInboundTriggerResponseMock(), schedule: getGetPipelineScheduleResponseMock() });
+    serve({ schedule: getGetPipelineScheduleResponseMock() });
     server.use(getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })));
     renderPanel();
 
@@ -287,8 +256,8 @@ describe('EditPipelineTriggersPanel', () => {
   });
 
   /** ADR-0069: the pipeline editor shows the same Webhooks component as the agent editor, on the webhook routes. */
-  it('shows the webhooks of the version and makes none through the old trigger route', async () => {
-    const recorded = serve();
+  it('shows the webhooks of the version and makes none by itself', async () => {
+    serve();
     let listReads = 0;
     server.use(
       http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () => {
@@ -301,18 +270,6 @@ describe('EditPipelineTriggersPanel', () => {
     expect(await screen.findByText('You have no webhooks on this version yet.')).toBeInTheDocument();
     expect(screen.getByTestId('inbound-webhook-create')).toBeEnabled();
     expect(listReads).toBeGreaterThan(0);
-    expect(recorded.rotated).toBe(0);
-  });
-
-  it('marks an old trigger as ending at the switch, with its last call, and offers revoke only', async () => {
-    serve({ trigger: CONFIGURED_TRIGGER });
-    renderPanel();
-
-    const legacy = await screen.findByTestId('inbound-webhook-legacy');
-    expect(legacy).toHaveTextContent('Ends at the switch');
-    expect(legacy).toHaveTextContent(CONFIGURED_TRIGGER.url);
-    expect(screen.getByTestId('inbound-webhook-legacy-last')).not.toHaveTextContent('Never');
-    expect(screen.queryByTestId('pipeline-trigger-rotate')).not.toBeInTheDocument();
   });
 
   it('warns, without blocking, when a schedule is set on a pipeline with a human-input node', async () => {

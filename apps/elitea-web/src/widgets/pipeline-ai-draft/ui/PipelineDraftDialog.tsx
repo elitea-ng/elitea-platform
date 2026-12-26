@@ -37,7 +37,7 @@ function Progress({ text }: { readonly text: string }): ReactNode {
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, paddingY: 2 }} data-testid="draft-progress">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         <CircularProgress size={18} />
-        <Typography variant="bodyMedium" color="text.secondary">
+        <Typography variant="bodyMedium" color="role.text">
           {t('widgets.pipelineAiDraft.generating', 'Drafting your pipeline...')}
         </Typography>
       </Box>
@@ -69,7 +69,7 @@ function ReviewActions({ dialog, draft }: { readonly dialog: DraftDialog; readon
   const blocked = unticked || dialog.stale;
   return (
     <>
-      <Typography variant="bodySmall" color="text.secondary" sx={{ flex: 1 }}>
+      <Typography variant="bodySmall" color="role.text" sx={{ flex: 1 }}>
         {unticked
           ? t('widgets.pipelineAiDraft.applyBlocked', 'Tick every item above to continue.')
           : t('widgets.pipelineAiDraft.applyNote', 'Apply to Editor changes the editor only. Nothing is saved until you save the pipeline.')}

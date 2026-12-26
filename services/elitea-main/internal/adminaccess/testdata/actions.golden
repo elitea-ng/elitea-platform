@@ -106,8 +106,6 @@ DELETE	/api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}
 PUT	/api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}	-	none	false	allow	allowed	false
 DELETE	/api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}	-	none	false	allow	allowed	false
 PUT	/api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}	-	none	false	allow	allowed	false
-DELETE	/api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}	-	none	false	allow	allowed	false
-PUT	/api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates/{id}:approve	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates/{id}:revoke	-	none	false	allow	allowed	false

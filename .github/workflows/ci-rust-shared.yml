@@ -80,6 +80,7 @@ jobs:
             args: >-
               --workspace --exclude elitea-agent-runtime --exclude elitea-local-tools
               --exclude elitea-workspace-runner --exclude elitea-local-index --exclude elitea-office-core
+              --exclude elitea-graph-search-test
               --all-targets --all-features
             # The one writer of the cargo git cache below.
             git-db-writer: "true"

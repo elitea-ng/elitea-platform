@@ -73,6 +73,7 @@ type Handler struct {
 	service     Service
 	now         func() time.Time
 	definitions DefinitionDigests
+	choices     Choices
 }
 
 // WithDefinitionDigests makes every binding view carry the computed digest

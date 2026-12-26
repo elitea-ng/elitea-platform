@@ -96,7 +96,7 @@ export function DraftFailureNotice({ failure }: DraftFailureNoticeProps): ReactN
       {issues.length > 0 && (
         <Box sx={{ marginTop: 1 }}>
           <Typography variant="labelMedium">{t('widgets.pipelineAiDraft.failure.issuesTitle', 'Rules that failed')}</Typography>
-          <Box component="ul" data-testid="draft-failure-issues" sx={{ margin: 0, paddingLeft: 2.5 }}>
+          <Box component="ul" data-testid="draft-failure-issues" sx={{ margin: 0, paddingLeft: 3 }}>
             {issues.map((issue, index) => (
               <Typography
                 key={`${String(index)}|${issue.code}|${issue.node_id ?? ''}|${issue.field ?? ''}|${issue.message}`}

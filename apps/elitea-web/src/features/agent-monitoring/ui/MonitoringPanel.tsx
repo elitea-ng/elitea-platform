@@ -34,6 +34,8 @@ export interface MonitoringPanelProps {
   /** May open the masked reading of a judged turn (the analyze permission). */
   readonly canReadTurns?: boolean;
   readonly onOpenAgent?: ((applicationId: AgentId) => void) | undefined;
+  /** Opens the evaluation start of an agent's version. Absent without the permission to start a run. */
+  readonly onEvaluateVersion?: ((applicationId: AgentId, versionId: string) => void) | undefined;
 }
 
 const DEFAULT_MODE: MonitoringMode = 'live';
@@ -148,10 +150,11 @@ interface ListDialogsProps {
   readonly dialog: OpenDialog | undefined;
   readonly list: ReturnType<typeof useWatchList>;
   readonly canReadTurns: boolean;
+  readonly onEvaluateVersion: ((applicationId: AgentId, versionId: string) => void) | undefined;
   readonly onClose: () => void;
 }
 
-function ListDialogs({ projectId, data, dialog, list, canReadTurns, onClose }: ListDialogsProps): ReactNode {
+function ListDialogs({ projectId, data, dialog, list, canReadTurns, onEvaluateVersion, onClose }: ListDialogsProps): ReactNode {
   return (
     <>
       <MonitoringRunDialog
@@ -178,7 +181,9 @@ function ListDialogs({ projectId, data, dialog, list, canReadTurns, onClose }: L
           applicationId={dialog.agent.application_id}
           agentName={dialog.agent.name}
           runId={dialog.runId}
+          latestRunId={dialog.agent.last_run_id}
           canReadTurns={canReadTurns}
+          onEvaluateVersion={onEvaluateVersion === undefined ? undefined : (versionId) => onEvaluateVersion(dialog.agent.application_id, versionId)}
           onClose={onClose}
         />
       ) : null}
@@ -186,7 +191,7 @@ function ListDialogs({ projectId, data, dialog, list, canReadTurns, onClose }: L
   );
 }
 
-export function MonitoringPanel({ projectId, canReadTurns = false, onOpenAgent }: MonitoringPanelProps): ReactNode {
+export function MonitoringPanel({ projectId, canReadTurns = false, onOpenAgent, onEvaluateVersion }: MonitoringPanelProps): ReactNode {
   const [following, setFollowing] = useFollowing();
   const overview = useMonitoringOverview(projectId, true, following);
   const list = useWatchList(projectId, () => setFollowing(true));
@@ -240,7 +245,7 @@ export function MonitoringPanel({ projectId, canReadTurns = false, onOpenAgent }
           ))}
         </Box>
       )}
-      <ListDialogs projectId={projectId} data={data} dialog={dialog} list={list} canReadTurns={canReadTurns} onClose={close} />
+      <ListDialogs projectId={projectId} data={data} dialog={dialog} list={list} canReadTurns={canReadTurns} onEvaluateVersion={onEvaluateVersion} onClose={close} />
     </Box>
   );
 }

@@ -69,7 +69,7 @@ func (h *Handler) RunWebhookWithSample(w http.ResponseWriter, r *http.Request) {
 			"the webhook is "+hook.State+", which does not allow a sample run")
 		return
 	}
-	if !webhookKindServed(hook.TargetKind) {
+	if !webhookKindRunsVersion(hook.TargetKind) {
 		writeCodedError(w, http.StatusNotImplemented, "webhook_kind_not_served",
 			"this kind of webhook does not run on this release")
 		return

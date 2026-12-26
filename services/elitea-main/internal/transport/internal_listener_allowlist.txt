@@ -143,6 +143,7 @@ grpc | content | /elitea.runtime.v1.RuntimeContentService/RememberAgentMemory | 
 grpc | content | /elitea.runtime.v1.RuntimeContentService/RecallAgentMemory | read | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ForgetAgentMemory | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/HandFloor | write | claim | runtime worker execution claim
+grpc | content | /elitea.runtime.v1.RuntimeContentService/UseWebhookGrant | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ProposeAgent | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/ProposeDismissal | write | claim | runtime worker execution claim
 grpc | content | /elitea.runtime.v1.RuntimeContentService/MarketplaceWorkforce | write | claim | runtime worker execution claim

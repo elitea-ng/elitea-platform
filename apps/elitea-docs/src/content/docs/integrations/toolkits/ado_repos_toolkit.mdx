@@ -35,7 +35,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (22)">
+<Accordion title="Available tools (23)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -58,6 +58,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | List repositories | `read` |
 | Read file | `read` |
 | Remove index | `delete` |
+| Search code | `read` |
 | Search index | `read` |
 | Set active branch | `write` |
 | Stepback search index | `read` |
@@ -65,6 +66,15 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Update file | `write` |
 
 </Accordion>
+
+
+## Search
+
+<Note>
+Free-text search is served by the Azure DevOps Search service, on its own address: for an organization on `dev.azure.com` the worker calls `almsearch.dev.azure.com`, not `dev.azure.com`. A deployment that limits outbound addresses must allow `almsearch.dev.azure.com` (Agent rules > Worker Egress, or the project's worker egress entries) before **Search code** can work. Until it is allowed, the call fails with a sentence that names this address and says nothing was sent. An organization on Azure DevOps Server uses its own server's address, which the toolkit already reaches; the Search extension must be installed there. Organizations on the old `visualstudio.com` address are not supported by search. The token needs the **Code (read)** scope.
+</Note>
+
+**Search code** finds the files of the repository that contain a word or a phrase, with the lines around the first matches of the first five files. It does not return whole files: read one with **Read file**. Only the default branch is indexed unless more branches are added under Searchable branches in the repository settings. A response that was cut carries `next_skip`: pass it back as `skip` to read on, up to 1000 results in all. Like the other repos tools it takes `project` and `repository_id`.
 
 ## Large pull requests
 
@@ -96,6 +106,8 @@ Every tool takes an optional **project**, and the tools that act on one reposito
 **List repositories** is a read-only tool that takes an optional **project**, or the toolkit's project when it is empty. It answers with `{target, name, ...}` entries, where **target** is `Project/Repository`. When **Allowed Targets** is not empty, the answer holds only the repositories on the list. A toolkit with no project must name one in the call. At most 1,000 entries are read before the list is applied, so in a very large project a listed repository may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+An index run reads the project and repository that the toolkit names when the run starts, and the index keeps it (with the branch, for a code toolkit). A scheduled run reads that project and repository again, even if the toolkit's own one was changed since, so the index keeps the content it was made from. If the list no longer holds it, the scheduled run does not start and fails with `target_not_allowed`; the failure shows in the history of the index and in a notification to the person who made the schedule. Index again by hand to read the toolkit's current project and repository.
 
 When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
 

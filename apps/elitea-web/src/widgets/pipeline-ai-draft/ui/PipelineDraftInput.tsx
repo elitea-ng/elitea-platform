@@ -137,7 +137,7 @@ export function PipelineDraftInput(props: PipelineDraftInputProps): ReactNode {
           htmlInput: { 'aria-label': t('widgets.pipelineAiDraft.requestLabel', 'Your request') },
         }}
       />
-      <Typography variant="bodySmall" color="text.secondary" data-testid="draft-limits">
+      <Typography variant="bodySmall" color="role.text" data-testid="draft-limits">
         {t(
           'widgets.pipelineAiDraft.limits',
           'The model makes at most two tries for each click. Nothing is saved until you save the pipeline. The model does not write HTTP or database nodes.',

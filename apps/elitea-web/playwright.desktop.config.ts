@@ -8,11 +8,21 @@
  * Kept apart from playwright.config.ts, whose webServer brings the E2E stack
  * up: these journeys need none of it. CI: ci-web.yml's `desktop-journeys`.
  *
- *   npx playwright test -c playwright.desktop.config.ts
+ *   npx playwright test -c playwright.desktop.config.ts --project desktop-harness
+ *
+ * Two projects: `desktop-harness` (the journeys) and `desktop-visual` (`*.visual.spec.ts`, the shell's screenshots, #3075).
+ * The screenshots run only in ci-web-e2e.yml's `visual` job, inside the pinned Playwright container, and their baselines
+ * are written only by that workflow's `update_visual_baselines` dispatch (e2e/visual/README.md says why).
  */
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = Number(process.env['DESKTOP_HARNESS_PORT'] ?? 5179);
+const VISUAL_SPECS = /\.visual\.spec\.ts$/;
+const harnessUse = {
+  ...devices['Desktop Chrome'],
+  viewport: { width: 1280, height: 860 },
+  ...(process.env['DESKTOP_HARNESS_CHANNEL'] === undefined ? {} : { channel: process.env['DESKTOP_HARNESS_CHANNEL'] }),
+};
 
 export default defineConfig({
   testDir: './e2e/desktop',
@@ -27,6 +37,8 @@ export default defineConfig({
   retries: 0,
   reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-desktop' }]],
   outputDir: 'test-results-desktop',
+  // The shell's screenshots live beside the web suite's, so the baseline dispatch uploads them in the same artifact.
+  snapshotDir: 'e2e/snapshots/desktop',
   // The harness is Vite's dev build (unbundled modules, React's dev runtime): on a CI runner a send's chain of renders
   // to the host's start takes seconds (about 2 s at an 8x CPU throttle, 3 s with the Participants tab open, which the
   // composer chip opens since #3081). 5 s, the default, failed four journeys on a loaded runner; a wait ends on the
@@ -37,7 +49,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   // `DESKTOP_HARNESS_CHANNEL=chrome`: an installed Chrome instead of Playwright's own Chromium (a local run without the download).
-  projects: [{ name: 'desktop-harness', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 }, ...(process.env['DESKTOP_HARNESS_CHANNEL'] === undefined ? {} : { channel: process.env['DESKTOP_HARNESS_CHANNEL'] }) } }],
+  projects: [
+    { name: 'desktop-harness', testIgnore: VISUAL_SPECS, use: harnessUse },
+    { name: 'desktop-visual', testMatch: VISUAL_SPECS, use: harnessUse },
+  ],
   webServer: {
     command: `npx vite --mode desktop --port ${String(PORT)} --strictPort`,
     url: `http://localhost:${String(PORT)}/?harness`,

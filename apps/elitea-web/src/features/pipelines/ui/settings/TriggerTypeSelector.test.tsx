@@ -16,13 +16,11 @@ const BASE = '/api/v2';
 const PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const VERSION_ID = '00000007-0000-4000-8001-000000000000';
 const SCHEDULE_URL = `${BASE}/pipeline_schedules/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
-const TRIGGER_URL = `${BASE}/pipeline_triggers/prompt_lib/${PROJECT_ID}/${VERSION_ID}`;
 const LIST_URL = `${BASE}/projects/${PROJECT_ID}/application_versions/${VERSION_ID}/inbound_webhooks`;
 /** The "this pipeline has neither" answer both reads give — a 200, never a 404. */
 function serveNothingConfigured(): void {
   server.use(
     http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-    http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
     http.get(LIST_URL, () => HttpResponse.json({ items: [], truncated: false })),
   );
 }
@@ -131,10 +129,10 @@ describe('TriggerTypeSelector', () => {
     expect(await findByText('Schedule settings')).toBeInTheDocument();
   });
 
-  it('lists a configured schedule and a configured webhook side by side', async () => {
+  it('lists a configured schedule and a webhook of the version side by side', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * 1' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: true, token_id: 'tok', url: '/api/v2/pipeline_trigger/1/tok' })),
+      http.get(LIST_URL, () => HttpResponse.json({ items: [{ id: '4b0e0c1a-6f2d-4c0e-9a57-2f3d1e8b7c10', name: 'Alerts', target_kind: 'pipeline', state: 'active' }], truncated: false })),
     );
 
     const { findByTestId } = renderWithRouterAndProject(
@@ -146,17 +144,17 @@ describe('TriggerTypeSelector', () => {
     );
 
     expect(await findByTestId('pipeline-trigger-row-schedule')).toHaveTextContent('0 9 * * 1');
-    expect(await findByTestId('pipeline-trigger-row-webhook')).toHaveTextContent('old trigger, ends at the switch');
+    expect(await findByTestId('pipeline-trigger-row-webhook')).toHaveTextContent('1 webhook(s)');
   });
 
-  /** ADR-0069: the old route no longer makes a trigger, so choosing Webhook opens the window of the webhook routes and posts nothing to it. */
-  it('opens the Webhooks window, and never posts to the old trigger route, when Webhook is selected', async () => {
+  /** ADR-0069: choosing Webhook opens the window of the webhook routes and makes nothing by itself. */
+  it('opens the Webhooks window, and makes nothing, when Webhook is selected', async () => {
     serveNothingConfigured();
     let posted = false;
     server.use(
-      http.post(TRIGGER_URL, () => {
+      http.post(LIST_URL, () => {
         posted = true;
-        return HttpResponse.json({ error: 'refused', code: 'webhook_legacy_create_refused' }, { status: 409 });
+        return HttpResponse.json({ error: 'unexpected' }, { status: 500 });
       }),
     );
     const user = userEvent.setup();
@@ -178,7 +176,6 @@ describe('TriggerTypeSelector', () => {
   it('lists the webhooks of the version and manages them in the window, with no delete button on the row', async () => {
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: false, active: false })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
       http.get(LIST_URL, () =>
         HttpResponse.json({
           items: [
@@ -220,7 +217,6 @@ describe('TriggerTypeSelector', () => {
     let deleted = false;
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 9 * * 1' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
       http.delete(SCHEDULE_URL, () => {
         deleted = true;
         return HttpResponse.json({ configured: false, active: false });
@@ -246,7 +242,6 @@ describe('TriggerTypeSelector', () => {
     // returned -- discarding the real `{"error": "boom"}` envelope's message.
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json({ configured: true, active: true, cron: '0 0 * * 6' })),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
       http.delete(SCHEDULE_URL, () => HttpResponse.json({ error: 'boom' }, { status: 400 })),
     );
     const user = userEvent.setup();
@@ -277,7 +272,6 @@ describe('TriggerTypeSelector', () => {
     const thread = '6f1c2d3e-4a5b-4c6d-8e7f-901234567890';
     server.use(
       http.get(SCHEDULE_URL, () => HttpResponse.json(getGetPipelineScheduleResponseMock())),
-      http.get(TRIGGER_URL, () => HttpResponse.json({ configured: false })),
       getGetConversationMockHandler(getGetConversationResponseMock({ id: thread, name: 'Nightly checks' })),
     );
     const { findByTestId } = renderWithRouterAndProject(

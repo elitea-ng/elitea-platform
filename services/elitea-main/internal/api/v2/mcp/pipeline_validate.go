@@ -31,13 +31,11 @@ const (
 )
 
 var (
-	parseYAMLIntoDraftDoc       = pipelinedraft.ParseDoc
-	normalizeYAMLMap            = pipelinedraft.NormalizeMap
-	validatePipelineStateMap    = pipelinedraft.ValidateStateMap
-	builtInStateChannels        = pipelinedraft.BuiltInChannels
-	validateSingleNodeSemantics = pipelinedraft.ValidateNode
-	truncateUTF8                = pipelinedraft.TruncateUTF8
-	computePipelineTopology     = pipelinedraft.ComputeTopology
+	parseYAMLIntoDraftDoc    = pipelinedraft.ParseDoc
+	normalizeYAMLMap         = pipelinedraft.NormalizeMap
+	validatePipelineStateMap = pipelinedraft.ValidateStateMap
+	truncateUTF8             = pipelinedraft.TruncateUTF8
+	computePipelineTopology  = pipelinedraft.ComputeTopology
 )
 
 // ValidatePipelineYAML validates a pipeline document: the shared pure rules

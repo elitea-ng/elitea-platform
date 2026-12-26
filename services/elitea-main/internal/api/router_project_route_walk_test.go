@@ -86,10 +86,6 @@ var projectRouteAllowlist = map[string]string{
 	// built from the path and the configuration alone, never from the project,
 	// so a project that does not exist answers exactly like one that does.
 	"GET /.well-known/oauth-protected-resource/app/{projectID}/mcp": "RFC 9728 metadata of the project MCP server; public by design, no project data and no project lookup",
-
-	// Inbound pipeline triggers, authenticated by the secret in the request.
-	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}":            "inbound trigger mounted above the session auth group; its credential is the per-pipeline secret, checked by the handler against the named project",
-	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}/{provider}": "inbound provider trigger, same credential as above",
 }
 
 const (

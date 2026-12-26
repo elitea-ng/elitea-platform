@@ -3313,7 +3313,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// CONFIGURING a pipeline's unattended entry points does not need the
 	// execution runtime, and #899 is what happens when it is treated as though
 	// it did: with `runtime.enabled` off the handler above was never built, so
-	// `/pipeline_triggers` and `/pipeline_schedules` were not mounted at all
+	// the webhook routes and `/pipeline_schedules` were not mounted at all
 	// and the editor's whole Schedule/Webhook surface 404ed — the "affordance
 	// the user cannot repair" the SPA's own capability module exists to
 	// prevent.
@@ -3512,6 +3512,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		// Run now goes through the same scheduler; without one it answers 503.
 		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
+			return err
+		}
+		if err := wireMonitoringAnalysis(agentMonitoringHandler, predictCompleter, pool); err != nil {
 			return err
 		}
 	}

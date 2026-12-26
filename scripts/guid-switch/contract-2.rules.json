@@ -215,6 +215,8 @@
     "ImportedSkill": "skill",
     "ImportedToolkit": "toolkit",
     "InboundWebhook": "stay",
+    "InboundWebhookGrant": "stay",
+    "InboundWebhookGrantSummary": "stay",
     "LegalHold": "stay",
     "ManagedRoleBinding": "stay",
     "Mandate": "stay",

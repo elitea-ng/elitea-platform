@@ -1130,10 +1130,18 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 750 -> 754 (contract 2.0, 2026-12-25): the global secret vault has its own five operations (listGlobalSecrets,
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
-// 754 -> 759 (contract 2.0, 2026-12-25, ADR-0037 amendment 1): the pipeline drafts: generatePipelineDraft and its
+// 754 -> 755 (issue 4130, 2026-12-25): analyzeMonitoredAgent, Analyze with AI on real traffic. The run dialog calls it.
+// 755 -> 757 (issue 4133, 2026-12-25): listGovernanceChoices and listCredentialGrantToolkits, the name pickers of the
+// identity, grant and mandate forms. The admin console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
+// 757 -> 760 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
+// settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page, less the six operations
+// of the old per-version trigger.
+// 760 -> 762 (issues 4563 and 4565, 2026-12-25): planAgentFile and applyAgentFile, the two routes of the agent file
+// (ADR-0070) that the command line calls. No screen calls them, so MANIFEST_ENTRY_COUNT is unchanged.
+// 762 -> 767 (contract 2.0, 2026-12-25, ADR-0037 amendment 1): the pipeline drafts: generatePipelineDraft and its
 // stream, editPipelineDraft and its stream, and getPipelineSchema. The web part (issue 4579) calls them; the
 // manifest count follows it.
-const GENERATED_OPERATION_COUNT = 759;
+const GENERATED_OPERATION_COUNT = 767;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1511,11 +1519,17 @@ const GENERATED_OPERATION_COUNT = 759;
  * 431 -> 439 (issues 4552, 4553 and 4556, 2026-12-24): the inbound webhook hooks of
  * entities/inbound-webhook. Generated.
  *
- * 439 -> 443 (issue 4579, 2026-12-25): the four pipeline draft routes of Build with AI and Edit with AI
+ * 439 -> 440 (issue 4130, 2026-12-25): agentMonitoring.analyze. Generated.
+ *
+ * 440 -> 445 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw,
+ * withdraw all, settings read and write, candidates) and the waiting runs of the Inbound
+ * webhooks page, and the renewal of a grant, less the list of old triggers. Generated.
+ *
+ * 445 -> 449 (issue 4579, 2026-12-25): the four pipeline draft routes of Build with AI and Edit with AI
  * (generatePipelineDraft, editPipelineDraft and their streams), called by widgets/pipeline-ai-draft through
  * eliteaFetch like the agent drafts. Hand-written.
  */
-const MANIFEST_ENTRY_COUNT = 443;
+const MANIFEST_ENTRY_COUNT = 449;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

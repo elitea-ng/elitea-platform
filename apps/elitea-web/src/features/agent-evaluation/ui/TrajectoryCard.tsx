@@ -21,6 +21,8 @@ import { t } from '@/shared/i18n';
 
 import { formatAnswerTime, formatCount } from '../lib/insightsFormat';
 import type { CaseGuardrail, CaseTrajectory, TrajectorySummary, UntrackedCase } from '../lib/trajectory';
+import { brokenLineCount, type PathLineView } from '../lib/pathLines';
+import { TrajectoryPathLines } from './TrajectoryPathLines';
 import { TrajectorySteps } from './TrajectorySteps';
 
 const cardSx: SxProps<Theme> = {
@@ -125,8 +127,9 @@ function UntrackedRow({ entry }: { readonly entry: UntrackedCase }): ReactNode {
   );
 }
 
-function CaseRow({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
+function CaseRow({ entry, pathLines }: { readonly entry: CaseTrajectory; readonly pathLines: readonly PathLineView[] | undefined }): ReactNode {
   const flag = flagText(entry);
+  const brokenRules = brokenLineCount(pathLines);
   return (
     <Box component="details" data-testid={`trajectory-case-${entry.caseId}`}>
       <Box component="summary" sx={rowSx}>
@@ -156,12 +159,18 @@ function CaseRow({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
             {flag}
           </Typography>
         )}
+        {brokenRules > 0 && (
+          <Typography variant="bodySmall" color="error" component="span" data-testid={`trajectory-path-broken-${entry.caseId}`}>
+            {t('features.agentEvaluation.path.brokenCount', '{{count}} path rule(s) broken', { count: brokenRules })}
+          </Typography>
+        )}
       </Box>
       {entry.guardrail !== undefined && entry.guardrail.events > 0 && (
         <Typography variant="bodySmall" color="text.secondary" component="div" data-testid={`trajectory-guardrail-${entry.caseId}`}>
           {guardrailBreakdown(entry.guardrail)}
         </Typography>
       )}
+      {pathLines !== undefined && pathLines.length > 0 && <TrajectoryPathLines caseId={entry.caseId} lines={pathLines} />}
       <TrajectorySteps entry={entry} />
     </Box>
   );
@@ -170,9 +179,11 @@ function CaseRow({ entry }: { readonly entry: CaseTrajectory }): ReactNode {
 export interface TrajectoryCardProps {
   /** `undefined` when no case recorded a trajectory. */
   readonly summary: TrajectorySummary | undefined;
+  /** The expected-path rules of each case beside what the run did (issue 4135), by case id. */
+  readonly pathLines?: ReadonlyMap<string, readonly PathLineView[]>;
 }
 
-export function TrajectoryCard({ summary }: TrajectoryCardProps): ReactNode {
+export function TrajectoryCard({ summary, pathLines }: TrajectoryCardProps): ReactNode {
   return (
     <Box sx={cardSx} data-testid="run-trajectory">
       <Typography variant="labelMedium">{t('features.agentEvaluation.trajectory.title', 'Trajectory')}</Typography>
@@ -221,7 +232,7 @@ export function TrajectoryCard({ summary }: TrajectoryCardProps): ReactNode {
             <UntrackedRow key={entry.caseId} entry={entry} />
           ))}
           {summary.cases.map((entry) => (
-            <CaseRow key={entry.caseId} entry={entry} />
+            <CaseRow key={entry.caseId} entry={entry} pathLines={pathLines?.get(entry.caseId)} />
           ))}
         </>
       )}

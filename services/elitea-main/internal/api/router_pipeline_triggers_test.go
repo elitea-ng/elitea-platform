@@ -38,48 +38,46 @@ func pipelineTriggerRouter() http.Handler {
 	})
 }
 
-// TestInboundPipelineTriggerIsReachableWithoutASession.
-func TestInboundPipelineTriggerIsReachableWithoutASession(t *testing.T) {
+// oldAddressRefusal is the body of the one refusal of an old trigger address:
+// the one an unknown webhook gets on the hooks route. The Auth middleware's 401
+// has another body, so the body is what tells the two apart.
+const oldAddressRefusal = `{"error":"this webhook cannot be used"}`
+
+// TestAnOldTriggerAddressAnswersTheOneRefusalWithoutASession (ADR-0069, issue
+// 4561). Every shape of an old address, with any method, answers the single
+// refusal. It does no lookup (the handler here has no pool, and the answer is
+// not the 503 of a handler that wanted one), it asks for no session, and it
+// never falls through to the web app.
+func TestAnOldTriggerAddressAnswersTheOneRefusalWithoutASession(t *testing.T) {
 	router := pipelineTriggerRouter()
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/pipeline_trigger/7/abcdef", strings.NewReader(""))
-	router.ServeHTTP(recorder, request)
-
-	if recorder.Code == http.StatusUnauthorized {
-		t.Fatal("the inbound trigger answered 401 to a request with no session. It is mounted under " +
-			"the Auth group, which makes every configured webhook stop working: its only credential " +
-			"is the per-pipeline secret, and the caller is an external system with no cookie.")
-	}
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503 from the handler itself (no pool in this composition); body = %s",
-			recorder.Code, recorder.Body.String())
+	for _, test := range []struct{ method, path string }{
+		{http.MethodPost, "/api/v2/pipeline_trigger/7/abcdef"},
+		{http.MethodPost, "/api/v2/pipeline_trigger/00000000-0000-0000-0000-000000000007/abcdef"},
+		{http.MethodPost, "/api/v2/pipeline_trigger/7/abcdef/github"},
+		{http.MethodPost, "/api/v2/pipeline_trigger/7/abcdef/github/more/segments"},
+		{http.MethodPost, "/api/v2/pipeline_trigger/"},
+		{http.MethodPost, "/api/v2/pipeline_trigger"},
+		{http.MethodGet, "/api/v2/pipeline_trigger/7/abcdef"},
+		{http.MethodPut, "/api/v2/pipeline_trigger/7/abcdef"},
+		{http.MethodDelete, "/api/v2/pipeline_trigger/7/abcdef"},
+		{http.MethodHead, "/api/v2/pipeline_trigger/7/abcdef"},
+		{http.MethodOptions, "/api/v2/pipeline_trigger/7/abcdef"},
+	} {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			router.ServeHTTP(recorder, httptest.NewRequest(test.method, test.path, strings.NewReader("{}")))
+			if recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want the refusal 401; body = %s", recorder.Code, recorder.Body.String())
+			}
+			if test.method != http.MethodHead && strings.TrimSpace(recorder.Body.String()) != oldAddressRefusal {
+				t.Fatalf("body = %s, want the refusal %s (not the answer of the Auth middleware, and not the web app)",
+					recorder.Body.String(), oldAddressRefusal)
+			}
+		})
 	}
 }
 
-// TestProviderSuffixedInboundTriggerIsReachableWithoutASession — the URL a
-// GitHub-preset trigger hands out (#970) is a SECOND registration of the same
-// handler, so it is a second thing that can be mounted in the wrong place. A
-// suffixed URL that answered 401 would be a webhook nobody could configure,
-// which is the defect #970 exists to fix arriving by another route.
-func TestProviderSuffixedInboundTriggerIsReachableWithoutASession(t *testing.T) {
-	router := pipelineTriggerRouter()
-
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodPost,
-		"/api/v2/pipeline_trigger/7/abcdef/github", strings.NewReader(""))
-	router.ServeHTTP(recorder, request)
-
-	if recorder.Code == http.StatusUnauthorized {
-		t.Fatal("the provider-suffixed inbound trigger answered 401 to a request with no session")
-	}
-	if recorder.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503 from the handler itself (no pool in this composition); body = %s",
-			recorder.Code, recorder.Body.String())
-	}
-}
-
-// TestPipelineTriggerSettingsRoutesRequireASession is the other direction.
+// TestPipelineTriggerSettingsRoutesRequireASession is the other direction: the schedule routes sit under the Auth group.
 func TestPipelineTriggerSettingsRoutesRequireASession(t *testing.T) {
 	router := pipelineTriggerRouter()
 
@@ -87,10 +85,6 @@ func TestPipelineTriggerSettingsRoutesRequireASession(t *testing.T) {
 		method string
 		path   string
 	}{
-		{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
-		{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
-		{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
-		{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
 		{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
 		{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},
 		{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1"},

@@ -25,6 +25,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -115,6 +116,9 @@ type webhookRow struct {
 	OwnerChangeRequestedBy   *objectids.UserID
 	OwnerChangeRequestedAt   *time.Time
 	OwnerChangePreviousState *string
+	// KeysForSecretLife: the replay keys of this webhook live as long as the
+	// secret (ADR-0069 decision 14). Set once a grant was made; never cleared.
+	KeysForSecretLife bool
 }
 
 const webhookColumns = `id::text, name, description, application_id, version_id, target_kind,
@@ -124,7 +128,8 @@ const webhookColumns = `id::text, name, description, application_id, version_id,
 	created_by, created_at, rotated_at, revoked_at, last_used_at, last_execution_id,
 	suspended_reason, previous_secret_name, previous_secret_hash, previous_valid_until,
 	max_in_flight, max_per_window, max_waiting_approval,
-	pending_owner_id, owner_change_requested_by, owner_change_requested_at, owner_change_previous_state`
+	pending_owner_id, owner_change_requested_by, owner_change_requested_at, owner_change_previous_state,
+	keys_for_secret_life`
 
 func scanWebhook(row pgx.Row) (webhookRow, error) {
 	var hook webhookRow
@@ -138,6 +143,7 @@ func scanWebhook(row pgx.Row) (webhookRow, error) {
 		&hook.SuspendedReason, &hook.PreviousSecretName, &hook.PreviousSecretHash, &hook.PreviousValidUntil,
 		&hook.Limits.InFlight, &hook.Limits.PerWindow, &hook.Limits.WaitingApproval,
 		&hook.PendingOwnerID, &hook.OwnerChangeRequestedBy, &hook.OwnerChangeRequestedAt, &hook.OwnerChangePreviousState,
+		&hook.KeysForSecretLife,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return webhookRow{}, ErrNotFound
@@ -181,6 +187,7 @@ func (hook webhookRow) asTrigger() triggerRow {
 		PreviousTokenHash:      hook.PreviousSecretHash,
 		PreviousValidUntil:     hook.PreviousValidUntil,
 		Limits:                 hook.Limits,
+		KeysForSecretLife:      hook.KeysForSecretLife,
 	}
 	if hook.PreviousSecretName != nil {
 		trigger.PreviousSecretName = *hook.PreviousSecretName
@@ -333,7 +340,7 @@ INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VA
 }
 
 // stampWebhookUse records that the webhook started a run. The stamp belongs to
-// the row and not to the request, as stampTriggerUse does.
+// the row and not to the request.
 func (h *Handler) stampWebhookUse(ctx context.Context, schema string, id uuid.UUID, executionID string) {
 	ctx = context.WithoutCancel(ctx)
 	var execution *string
@@ -386,7 +393,9 @@ RETURNING name`, schema), id.String(), webhookSuspendedOwnerAccess).Scan(&name)
 	})
 	if err != nil {
 		h.log().Error("pipelinetriggers: could not suspend a webhook whose owner lost access", "err", err)
+		return
 	}
+	h.voidGrant(ctx, projectID, id, repos.WebhookGrantLapseOwnerAccess)
 }
 
 // notifyWebhookSuspended writes one notice for each administrator of the

@@ -149,7 +149,7 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
  * (chat_message | schedule | webhook) and a schedule/webhook jsonb blob, over
  * a legacy route that no longer exists. `internal/api/v2/pipelinetriggers`
  * serves two INDEPENDENT facilities instead -- `/pipeline_schedules` and
- * `/pipeline_triggers` -- with no trigger-type column at all and with both
+ * the webhook routes -- with no trigger-type column at all and with both
  * able to exist on one pipeline version. So:
  *
  *  - the dropdown still offers Chat Message / Schedule / Webhook, because
@@ -160,10 +160,10 @@ function TriggerRowList({ projectId, entries, disabled, onEdit, onDelete }: Trig
  *  - whatever is configured is LISTED beneath it, one row per kind, each
  *    with its own edit and delete action, because both can be on at once and
  *    a single-valued control cannot say so.
- *  - the Webhook modal shows the endpoint URL and the credential the backend
- *    hands back, with reveal/rotate/revoke, and the per-trigger mode the Go
- *    inbound route verifies: Custom, GitHub, GitLab secret token and GitLab
- *    signing token (#970, legacy issue 6664).
+ *  - the Webhook window is `entities/inbound-webhook`: it lists the webhooks
+ *    of the version and makes, rotates, pauses and revokes them, with the
+ *    mode the inbound route verifies: Custom, GitHub, GitLab secret token and
+ *    GitLab signing token (#970, legacy issue 6664).
  *
  * OTHER DEVIATIONS FROM BASELINE:
  *  1. `useFormikContext()` -> explicit `versionId`/`versionInstructions`

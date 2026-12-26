@@ -72,6 +72,9 @@ type Handler struct {
 	// approvalPolicy is the cached approval policy a save drops
 	// (approval_policy.go).
 	approvalPolicy SectionInvalidator
+	// webhookGrants ends the webhook grants a save of approvals.webhook_grants
+	// no longer allows (approvals_webhook_grants.go).
+	webhookGrants WebhookGrantLapser
 	// contentControls is the cached content controls (ADR-0043) a save of
 	// ai_disclosure, platform_preamble or approval_policy drops
 	// (content_controls.go).

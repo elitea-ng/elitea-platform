@@ -445,8 +445,6 @@ func actionRows() []Action {
 		post(admin("/mandates/{id}:suspend"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		put(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		del(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		post(admin("/credential_references"), AgentIdentityBindingsManage),

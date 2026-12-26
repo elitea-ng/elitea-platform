@@ -754,7 +754,9 @@
         "libs/go/faults/registry/**",
         "libs/rust/engine-core/**",
         "libs/rust/object-ids/**",
+        "libs/rust/graph-search-test/**",
         "libs/rust/Cargo.toml",
+        "libs/rust/Cargo.lock",
         ".github/workflows/ci-vector.yml"
       ]
     },

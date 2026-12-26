@@ -59,7 +59,7 @@ export function StructuralDiffView({ diff }: StructuralDiffViewProps): ReactNode
   const rows = structuralRows(diff);
   if (rows.length === 0) {
     return (
-      <Typography variant="bodyMedium" color="text.secondary" data-testid="structural-diff-none">
+      <Typography variant="bodyMedium" color="role.text" data-testid="structural-diff-none">
         {t('widgets.pipelineAiDraft.diff.none', 'The structure of the pipeline does not change.')}
       </Typography>
     );

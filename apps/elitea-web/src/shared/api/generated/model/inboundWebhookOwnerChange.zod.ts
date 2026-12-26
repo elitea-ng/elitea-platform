@@ -47,9 +47,13 @@ export const inboundWebhookOwnerChangeWaitedSecondsMin = 0;
 
 export const InboundWebhookOwnerChange = zod
   .object({
-    webhook_id: zod.uuid(),
     webhook_name: zod.string(),
-    target_kind: zod.enum(["pipeline", "agent"]),
+    target_kind: zod.enum([
+      "pipeline",
+      "agent",
+      "workspace_thread",
+      "external_condition_recheck",
+    ]),
     target_name: zod.string(),
     application_id: zod.uuid(),
     version_id: zod.uuid(),
