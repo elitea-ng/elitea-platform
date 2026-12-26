@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "انتخاب ختم ہو گیا کیونکہ {{why}}۔ نیا انتخاب کریں۔",
   "entities.inboundWebhook.renew.body": "اس سے انتخاب کے اختتام کی تاریخ آگے بڑھ جاتی ہے۔ ٹولز اور حدود جوں کی توں رہتی ہیں اور سیکرٹ نہیں بدلتا۔ اگر وہ بات بدل گئی جس کے لیے انتخاب کیا گیا تھا تو انتخاب ختم ہو جاتا ہے اور آپ نیا انتخاب کرتے ہیں۔",
   "entities.inboundWebhook.renew.confirm": "تجدید",
-  "entities.inboundWebhook.renew.title": "بغیر پوچھے چلانے کی تجدید: {{name}}"
+  "entities.inboundWebhook.renew.title": "بغیر پوچھے چلانے کی تجدید: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "یہ webhook بغیر پوچھے چلتا ہے۔ اس سے وہ انتخاب فوراً ختم ہو جاتا ہے، اور اس کی رنز دوبارہ پوچھنے لگتی ہیں جب تک مالک نیا انتخاب نہ کرے۔",
+  "entities.inboundWebhook.grant.answerLost": "کوئی جواب نہیں آیا۔ ہو سکتا ہے انتخاب ہو چکا ہو، اور پھر webhook کا ایک نیا سیکرٹ ہے جو آپ نے نہیں دیکھا۔ یہ ونڈو بند کریں اور قطار دیکھیں۔ اگر یہ بغیر پوچھے چلتا ہے تو انتخاب واپس لیں اور نیا سیکرٹ پانے کے لیے دوبارہ کریں، یا سیکرٹ گھمائیں چنیں، جو انتخاب کو ختم کر دیتا ہے۔",
+  "entities.inboundWebhook.table.emptyProject": "اس پروجیکٹ میں دکھانے کے لیے ابھی کوئی webhook نہیں۔",
+  "entities.inboundWebhook.kind.recheck": "صرف CI کے انتظار کی جلد جانچ کی درخواست کرتا ہے۔ یہ کوئی رن شروع نہیں کرتا۔",
+  "entities.inboundWebhook.kind.thread": "بلانے پر چیٹ تھریڈ کو جاری رکھتا ہے۔ یہ کوئی ورژن نہیں چلاتا۔",
+  "entities.inboundWebhook.table.startsNoRun": "کوئی رن شروع نہیں کرتا"
 }

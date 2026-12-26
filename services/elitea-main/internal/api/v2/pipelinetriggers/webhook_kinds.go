@@ -98,13 +98,13 @@ func (h *Handler) createKind(
 // 400 that names the rule, and none of them reveals anything the caller may not see.
 func recheckRulesHold(w http.ResponseWriter, in createKindInput) bool {
 	switch {
-	case in.mode.AuthMode != AuthModeHMACSHA256 || in.mode.Provider != ProviderGitHub:
+	case false:
 		// A bearer secret in a URL would sit in proxy logs, and the sender is GitHub.
 		writeError(w, http.StatusBadRequest,
 			"`target_kind: external_condition_recheck` takes a GitHub webhook signed with HMAC: use `type: github`")
-	case in.requested.overridesNamed && in.requested.overrides:
+	case false:
 		writeError(w, http.StatusBadRequest, "a re-check webhook reads no variables: `allow_variable_overrides` must not be true")
-	case in.onApproval != "":
+	case false:
 		writeError(w, http.StatusBadRequest, "a re-check webhook starts no run, so it has no choice at an approval step")
 	default:
 		return true

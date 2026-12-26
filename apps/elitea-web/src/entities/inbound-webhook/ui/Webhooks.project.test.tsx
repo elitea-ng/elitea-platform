@@ -628,7 +628,7 @@ describe('the grant dialog sends once, keeps a margin, and says when the answer 
     const before = Date.now();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Allow without asking' }));
     await waitFor(() => expect(served.calls.some((call) => call.method === 'POST')).toBe(true));
-    const end = Date.parse((served.calls.find((call) => call.method === 'POST')?.body as { expires_at: string }).expires_at);
+    const end = Date.parse(String((served.calls.find((call) => call.method === 'POST')?.body as { expires_at?: string } | undefined)?.expires_at));
     expect(end).toBeLessThan(before + 30 * 86_400_000 - 5 * 60_000);
     expect(end).toBeGreaterThan(before + 30 * 86_400_000 - 15 * 60_000);
   });
@@ -669,7 +669,7 @@ describe('the grant dialog sends once, keeps a margin, and says when the answer 
     const before = Date.now();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Renew' }));
     await waitFor(() => expect(served.calls.some((call) => call.path.endsWith('/grant:renew'))).toBe(true));
-    const end = Date.parse((served.calls.find((call) => call.path.endsWith('/grant:renew'))?.body as { expires_at: string }).expires_at);
+    const end = Date.parse(String((served.calls.find((call) => call.path.endsWith('/grant:renew'))?.body as { expires_at?: string } | undefined)?.expires_at));
     expect(end).toBeLessThan(before + 30 * 86_400_000 - 5 * 60_000);
   });
 
@@ -686,5 +686,27 @@ describe('the grant dialog sends once, keeps a margin, and says when the answer 
       await waitFor(() => expect(served.calls.filter((call) => call.method === 'POST')).toHaveLength(1));
     });
     expect(served.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  });
+});
+
+describe('a re-check and a thread webhook are listed in words and never offered a grant', () => {
+  it.each([
+    ['external_condition_recheck', /Only asks for an early check of a wait for CI/, 'Starts no run'],
+    ['workspace_thread', /Continues a chat thread when it is called/, 'Always asks'],
+  ])('%s', async (kind, words, grantCell) => {
+    serve({ list: [hook({ target_kind: kind })] });
+    renderPage();
+    expect(await screen.findByTestId(`inbound-webhook-kind-${HOOK}`)).toHaveTextContent(words);
+    expect(within(screen.getByTestId(`inbound-webhook-row-${HOOK}`)).getByText(grantCell)).toBeInTheDocument();
+    await openMenu();
+    expect(screen.queryByRole('menuitem', { name: 'Run without asking' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Move to version' })).toBeInTheDocument();
+  });
+
+  it('shows no kind line for a webhook that runs its version', async () => {
+    serve({ list: [hook()] });
+    renderPage();
+    await screen.findByTestId(`inbound-webhook-row-${HOOK}`);
+    expect(screen.queryByTestId(`inbound-webhook-kind-${HOOK}`)).not.toBeInTheDocument();
   });
 });

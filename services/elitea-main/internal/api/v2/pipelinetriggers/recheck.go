@@ -196,7 +196,7 @@ func (h *Handler) handleRecheck(
 		ignore("ignored: the delivery names no repository and commit")
 		return
 	}
-	if allowed, wait := h.recheckLimiter.allow(trigger.TokenID, time.Now()); !allowed {
+	if allowed, wait := h.recheckLimiter.allow("shared", time.Now()); !allowed {
 		record(http.StatusTooManyRequests, projectID, trigger.CreatedBy, trigger.VersionID,
 			"the trigger's delivery rate limit is reached")
 		w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))

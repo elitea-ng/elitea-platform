@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "Выбор закончился, потому что {{why}}. Сделайте новый.",
   "entities.inboundWebhook.renew.body": "Это переносит конец действия выбора. Инструменты и ограничения остаются прежними, секрет не меняется. Если изменилось то, для чего был сделан выбор, он заканчивается, и вы делаете новый.",
   "entities.inboundWebhook.renew.confirm": "Продлить",
-  "entities.inboundWebhook.renew.title": "Продлить запуск без запроса: {{name}}"
+  "entities.inboundWebhook.renew.title": "Продлить запуск без запроса: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Этот вебхук запускается без запроса. Это сразу завершает такой выбор, и его запуски снова спрашивают, пока владелец не сделает новый.",
+  "entities.inboundWebhook.grant.answerLost": "Ответ не пришёл. Выбор мог быть сделан, и тогда у вебхука новый секрет, которого вы не видели. Закройте это окно и посмотрите на строку. Если он запускается без запроса, отзовите выбор и сделайте его снова, чтобы получить новый секрет, или выберите Сменить секрет, что завершает выбор.",
+  "entities.inboundWebhook.table.emptyProject": "В этом проекте пока нет вебхуков для показа.",
+  "entities.inboundWebhook.kind.recheck": "Только просит досрочно проверить ожидание CI. Он не запускает ни одного прогона.",
+  "entities.inboundWebhook.kind.thread": "При вызове продолжает ветку чата. Он не запускает ни одной версии.",
+  "entities.inboundWebhook.table.startsNoRun": "Не запускает прогон"
 }

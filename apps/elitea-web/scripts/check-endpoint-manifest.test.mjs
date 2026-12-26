@@ -1132,7 +1132,8 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // administration half of the project ones. The admin page keeps its hand-written client.
 // 754 -> 763 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
 // settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page.
-const GENERATED_OPERATION_COUNT = 763;
+// 763 -> 757 (issue 4589, 2026-12-26): the six operations of the old per-version trigger are gone with it.
+const GENERATED_OPERATION_COUNT = 757;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
@@ -1517,7 +1518,7 @@ const GENERATED_OPERATION_COUNT = 763;
  * 448 -> 447 -> 448 (issue 4589 follow-up): the list of old triggers is removed (the old
  * addresses end with the GUID switch) and the renewal of a grant is added.
  */
-const MANIFEST_ENTRY_COUNT = 448;
+const MANIFEST_ENTRY_COUNT = 444;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

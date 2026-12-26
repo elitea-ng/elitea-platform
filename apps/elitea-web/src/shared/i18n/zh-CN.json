@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "该选择已结束，因为{{why}}。请重新选择。",
   "entities.inboundWebhook.renew.body": "这会推迟该选择的结束时间。工具和限制保持不变，密钥也不会改变。如果做出该选择所依据的内容已发生变化，它会结束，需要重新选择。",
   "entities.inboundWebhook.renew.confirm": "续期",
-  "entities.inboundWebhook.renew.title": "续期无需询问即运行：{{name}}"
+  "entities.inboundWebhook.renew.title": "续期无需询问即运行：{{name}}",
+  "entities.inboundWebhook.action.endsGrant": "此 Webhook 无需询问即运行。这会立即结束该选择，其运行会再次询问，直到所有者做出新的选择。",
+  "entities.inboundWebhook.grant.answerLost": "没有收到响应。选择可能已经做出，此时 Webhook 有一个您还没看到的新密钥。请关闭此窗口并查看该行。如果它无需询问即运行，请撤回该选择并重新做出，以获得新密钥；或选择“轮换密钥”，这会结束该选择。",
+  "entities.inboundWebhook.table.emptyProject": "此项目中还没有可显示的 Webhook。",
+  "entities.inboundWebhook.kind.recheck": "只请求提前检查对 CI 的等待。它不会开始任何运行。",
+  "entities.inboundWebhook.kind.thread": "被调用时继续一个聊天线程。它不运行任何版本。",
+  "entities.inboundWebhook.table.startsNoRun": "不开始运行"
 }

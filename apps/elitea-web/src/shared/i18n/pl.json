@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "Zgoda wygasła, ponieważ {{why}}. Udziel nowej.",
   "entities.inboundWebhook.renew.body": "To przesuwa koniec zgody. Narzędzia i limity pozostają bez zmian, a sekret się nie zmienia. Jeśli zmieniło się coś, czego dotyczyła zgoda, wygasa ona i udzielasz nowej.",
   "entities.inboundWebhook.renew.confirm": "Odnów",
-  "entities.inboundWebhook.renew.title": "Odnów uruchamianie bez pytania: {{name}}"
+  "entities.inboundWebhook.renew.title": "Odnów uruchamianie bez pytania: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Ten webhook działa bez pytania. To natychmiast kończy tę zgodę, a jego uruchomienia znów pytają, dopóki właściciel nie udzieli nowej.",
+  "entities.inboundWebhook.grant.answerLost": "Nie nadeszła odpowiedź. Zgoda mogła zostać udzielona, a wtedy webhook ma nowy sekret, którego nie widziałeś. Zamknij to okno i sprawdź wiersz. Jeśli działa bez pytania, wycofaj zgodę i udziel jej ponownie, aby dostać nowy sekret, albo wybierz Zmień sekret, co kończy zgodę.",
+  "entities.inboundWebhook.table.emptyProject": "W tym projekcie nie ma jeszcze webhooków do pokazania.",
+  "entities.inboundWebhook.kind.recheck": "Prosi tylko o wcześniejsze sprawdzenie oczekiwania na CI. Nie uruchamia żadnego przebiegu.",
+  "entities.inboundWebhook.kind.thread": "Kontynuuje wątek czatu po wywołaniu. Nie uruchamia żadnej wersji.",
+  "entities.inboundWebhook.table.startsNoRun": "Nie uruchamia przebiegu"
 }

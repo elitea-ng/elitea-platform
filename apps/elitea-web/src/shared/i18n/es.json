@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "La decisión terminó porque {{why}}. Toma una nueva.",
   "entities.inboundWebhook.renew.body": "Esto mueve el final de la decisión. Las herramientas y los límites se quedan como están, y el secreto no cambia. Si algo para lo que se tomó la decisión ha cambiado, termina y tomas una nueva.",
   "entities.inboundWebhook.renew.confirm": "Renovar",
-  "entities.inboundWebhook.renew.title": "Renovar ejecutar sin preguntar: {{name}}"
+  "entities.inboundWebhook.renew.title": "Renovar ejecutar sin preguntar: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "Este webhook se ejecuta sin preguntar. Esto termina esa decisión de inmediato, y sus ejecuciones vuelven a preguntar hasta que el propietario tome una nueva.",
+  "entities.inboundWebhook.grant.answerLost": "No llegó respuesta. Es posible que la decisión se haya tomado, y entonces el webhook tiene un secreto nuevo que no has visto. Cierra esta ventana y mira la fila. Si se ejecuta sin preguntar, retírala y tómala de nuevo para obtener un secreto nuevo, o elige Rotar secreto, que termina la decisión.",
+  "entities.inboundWebhook.table.emptyProject": "Todavía no hay webhooks que mostrar en este proyecto.",
+  "entities.inboundWebhook.kind.recheck": "Solo pide una comprobación anticipada de una espera de CI. No inicia ninguna ejecución.",
+  "entities.inboundWebhook.kind.thread": "Continúa un hilo de chat cuando se le llama. No ejecuta ninguna versión.",
+  "entities.inboundWebhook.table.startsNoRun": "No inicia ninguna ejecución"
 }

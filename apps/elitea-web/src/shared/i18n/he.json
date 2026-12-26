@@ -11207,5 +11207,11 @@
   "entities.inboundWebhook.grantError.noLongerWhy": "הבחירה הסתיימה כי {{why}}. בצע בחירה חדשה.",
   "entities.inboundWebhook.renew.body": "פעולה זו מזיזה את סוף הבחירה. הכלים והמגבלות נשארים כפי שהם, והסוד לא משתנה. אם משהו שהבחירה נעשתה עבורו השתנה, הבחירה מסתיימת ואתה מבצע בחירה חדשה.",
   "entities.inboundWebhook.renew.confirm": "חידוש",
-  "entities.inboundWebhook.renew.title": "חידוש הרצה ללא שאלה: {{name}}"
+  "entities.inboundWebhook.renew.title": "חידוש הרצה ללא שאלה: {{name}}",
+  "entities.inboundWebhook.action.endsGrant": "ה-webhook הזה רץ ללא שאלה. פעולה זו מסיימת את הבחירה הזו מיד, והרצות שלו שואלות שוב עד שהבעלים יבצע בחירה חדשה.",
+  "entities.inboundWebhook.grant.answerLost": "לא הגיעה תשובה. ייתכן שהבחירה בוצעה, ואז ל-webhook יש סוד חדש שלא ראית. סגור את החלון הזה והסתכל על השורה. אם הוא רץ ללא שאלה, משוך את הבחירה ובצע אותה שוב כדי לקבל סוד חדש, או בחר סיבוב סוד, שמסיים את הבחירה.",
+  "entities.inboundWebhook.table.emptyProject": "עדיין אין webhooks להצגה בפרויקט הזה.",
+  "entities.inboundWebhook.kind.recheck": "מבקש רק בדיקה מוקדמת של המתנה ל-CI. הוא לא מתחיל שום הרצה.",
+  "entities.inboundWebhook.kind.thread": "ממשיך שרשור שיחה כשקוראים לו. הוא לא מריץ שום גרסה.",
+  "entities.inboundWebhook.table.startsNoRun": "לא מתחיל הרצה"
 }

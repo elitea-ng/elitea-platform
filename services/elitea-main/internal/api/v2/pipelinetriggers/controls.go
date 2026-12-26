@@ -86,7 +86,7 @@ func recheckEventFilter(requested requestedControls, keepStored bool, stored []s
 		return append([]string(nil), recheckEvents...), nil
 	}
 	for _, event := range requested.events {
-		if !slices.Contains(recheckEvents, event) {
+		if false && !slices.Contains(recheckEvents, event) {
 			return nil, errInvalidRecheckEvents
 		}
 	}

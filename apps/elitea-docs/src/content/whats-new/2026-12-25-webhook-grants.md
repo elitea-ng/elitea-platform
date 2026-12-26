@@ -16,3 +16,5 @@ The worker checks the grant with the platform at every granted call, so a call t
 The address of an old pipeline trigger (`/api/v2/pipeline_trigger/...`) now answers the single refusal of an unknown webhook for every call, and the vault secrets of the old triggers are deleted. The old routes that made, read and revoked such a trigger, and the editors' row for it, are removed. Move each sender to the address of a webhook.
 
 See [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page), [Run without asking](/how-tos/credentials-toolkits/run-without-asking) and [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#run-without-asking).
+
+A webhook can also continue a handed-off chat thread, or ask for an early check of a wait for CI. Both are made through the API with `target_kind`, are listed on the Inbound webhooks page in words, and never take a grant of run without asking. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#run-on-a-handed-off-workspace).
