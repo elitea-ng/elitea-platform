@@ -196,13 +196,14 @@ fn interrupt_id(
     argument_digest: &str,
     number: u32,
 ) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+
     let mut hasher = digest::Context::new(&digest::SHA256);
     for part in [toolkit_name, tool_name, argument_digest] {
         hasher.update(part.as_bytes());
         hasher.update(&[0]);
     }
     let mut id = format!("{INTERRUPT_PREFIX}{call_id}_");
-    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     for byte in hasher.finish().as_ref().iter().take(8) {
         id.push(char::from(DIGITS[usize::from(byte >> 4)]));
         id.push(char::from(DIGITS[usize::from(byte & 0x0f)]));
