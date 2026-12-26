@@ -1,6 +1,9 @@
 package projectskills
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestEnabledIsTrueOnlyForTrue(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -45,4 +48,32 @@ func TestDefaultNewTurnsItOnUnlessStated(t *testing.T) {
 		t.Fatalf("a stated off was overwritten: %v", stated)
 	}
 	DefaultNew(nil)
+}
+
+func TestSearchTermsAreTheWordsThatTellSkillsApart(t *testing.T) {
+	for _, tc := range []struct {
+		query string
+		want  []string
+	}{
+		{"", nil},
+		{"  ", nil},
+		{"Deploy the Release", []string{"deploy", "release"}},
+		{"sea poem, sea!", []string{"sea", "poem"}},
+		{"use skills for a PR", nil},
+		{"deploy-helper (staging)", []string{"deploy", "helper", "staging"}},
+	} {
+		got := SearchTerms(tc.query)
+		if len(got) != len(tc.want) {
+			t.Fatalf("SearchTerms(%q) = %v, want %v", tc.query, got, tc.want)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Fatalf("SearchTerms(%q) = %v, want %v", tc.query, got, tc.want)
+			}
+		}
+	}
+	long := strings.Repeat("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda omega zulu ", 2)
+	if got := SearchTerms(long); len(got) != searchMaxTerms {
+		t.Fatalf("a long query holds %d terms, want %d", len(got), searchMaxTerms)
+	}
 }

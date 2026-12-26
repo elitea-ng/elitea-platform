@@ -38,6 +38,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/platformcall"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
@@ -601,6 +602,72 @@ func (s *Server) ReadSkillFile(
 		Eof:            dto.EOF,
 		Truncated:      dto.Truncated,
 	}, nil
+}
+
+// SearchSkills searches the project skills the person of the run's bearer can
+// read, by name and description, for list_skills (#3656). It runs the
+// internal-only search route in process, with the bearer's own project
+// permission check; the route holds the catalogue's exclusions.
+func (s *Server) SearchSkills(
+	ctx context.Context,
+	request *runtimev1.SearchSkillsRequestV1,
+) (*runtimev1.SearchSkillsResponseV1, error) {
+	if s.skillFileHandler == nil {
+		return nil, status.Error(codes.FailedPrecondition, "skill search handler is not configured")
+	}
+	projectID, err := projectParam(request.GetProjectId(), "project_id")
+	if err != nil {
+		return nil, err
+	}
+	query := strings.TrimSpace(request.GetQuery())
+	if len(query) > projectskills.SearchMaxQueryBytes {
+		return nil, status.Errorf(codes.InvalidArgument, "query is longer than %d bytes", projectskills.SearchMaxQueryBytes)
+	}
+	values := url.Values{}
+	if query != "" {
+		values.Set("query", query)
+	}
+	httpRequest, err := platformcall.NewRequest(ctx, http.MethodGet,
+		"/api/v2/elitea_core/skill_search_internal/prompt_lib/"+projectID.String(), values, nil)
+	if err != nil {
+		return nil, err
+	}
+	httpRequest.Header.Set("Accept", "application/json")
+	writer := platformcall.NewBuffer(maxAnswerBytes)
+	if aborted := platformcall.Serve(s.skillFileHandler, writer, httpRequest, s.logger); aborted {
+		return nil, handlerBroke(ctx)
+	}
+	if ctxErr := platformcall.ContextStatus(ctx); ctxErr != nil {
+		return nil, ctxErr
+	}
+	if !platformcall.Success(writer.Status()) {
+		return nil, refuse(ctx, writer.Status(), writer.Body())
+	}
+	if writer.TooLarge() {
+		return nil, status.Errorf(codes.ResourceExhausted, "the skill search response exceeds %d bytes", maxAnswerBytes)
+	}
+	var dto struct {
+		Skills []struct {
+			SkillID        objectids.SkillID        `json:"skill_id"`
+			SkillVersionID objectids.SkillVersionID `json:"skill_version_id"`
+			Name           string                   `json:"name"`
+			Description    string                   `json:"description"`
+			ArgumentHint   string                   `json:"argument_hint"`
+		} `json:"skills"`
+		TotalMatching uint32 `json:"total_matching"`
+		Capped        bool   `json:"capped"`
+	}
+	if err := json.Unmarshal(writer.Body(), &dto); err != nil {
+		return nil, status.Error(codes.Internal, "the skill search response is not valid JSON")
+	}
+	entries := make([]*runtimev1.SkillSearchEntryV1, 0, len(dto.Skills))
+	for _, skill := range dto.Skills {
+		entries = append(entries, &runtimev1.SkillSearchEntryV1{
+			SkillId: skill.SkillID.String(), SkillVersionId: skill.SkillVersionID.String(),
+			Name: skill.Name, Description: skill.Description, ArgumentHint: skill.ArgumentHint,
+		})
+	}
+	return &runtimev1.SearchSkillsResponseV1{Skills: entries, TotalMatching: dto.TotalMatching, Capped: dto.Capped}, nil
 }
 
 func isHexSHA256(value string) bool {
