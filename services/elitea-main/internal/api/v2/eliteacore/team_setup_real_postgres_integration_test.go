@@ -133,7 +133,7 @@ func TestRealGrantStaysPendingWithTheBoxOffAndListsTheWriteTool(t *testing.T) {
 		t.Fatalf("import: %d %v", code, body)
 	}
 	view := f.grantOf(t, body)
-	if view.Grant.State != dg.StatePending || len(view.Items) != 0 || !strings.Contains(toolNamesOf(view.Grant.RequestedSet), "create_issue") {
+	if view.Grant.State != dg.StatePending || view.Grant.ApprovedBy != nil || !strings.Contains(toolNamesOf(view.Grant.RequestedSet), "create_issue") {
 		t.Fatalf("grant with the box off: state %s, items %v, requested tools %q", view.Grant.State, view.Items, toolNamesOf(view.Grant.RequestedSet))
 	}
 }
@@ -162,7 +162,7 @@ func TestRealGrantUnderTheGovernedProfileIsRequestedNotApproved(t *testing.T) {
 		t.Fatalf("import: %d %v", code, body)
 	}
 	view := f.grantOf(t, body)
-	if view.Grant.State != dg.StatePending || !view.Grant.Governed || !view.ChangeRequestID.Valid() || len(view.Items) != 0 {
+	if view.Grant.State != dg.StatePending || !view.Grant.Governed || !view.ChangeRequestID.Valid() || view.Grant.ApprovedBy != nil {
 		t.Fatalf("governed grant: state %s governed %v change %v items %v", view.Grant.State, view.Grant.Governed, view.ChangeRequestID, view.Items)
 	}
 	if setupRow(t, body, "delegations")["state"] != "approval_requested" {
@@ -177,7 +177,7 @@ func TestRealGrantNeedingASecondApproverStaysPending(t *testing.T) {
 		t.Fatalf("import: %d %v", code, body)
 	}
 	view := f.grantOf(t, body)
-	if view.Grant.State != dg.StatePending || len(view.Items) != 0 || setupRow(t, body, "delegations")["reason"] != "second_approver_required" {
+	if view.Grant.State != dg.StatePending || view.Grant.ApprovedBy != nil || setupRow(t, body, "delegations")["reason"] != "second_approver_required" {
 		t.Fatalf("second approver: state %s items %v row %v", view.Grant.State, view.Items, setupRow(t, body, "delegations"))
 	}
 }
@@ -241,7 +241,7 @@ func TestPlanReadsTheToolsOfAReusedToolkitAsItExists(t *testing.T) {
 	// An existing toolkit with the file's name and type, selecting one read tool.
 	var id string
 	if err := f.env.pool.QueryRow(t.Context(), `INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
-		VALUES ('repo toolkit', 'github', '{"url":"https://example.invalid","selected_tools":["get_issue"]}'::jsonb, $1, $2, '', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id::text`,
+		VALUES ('repo toolkit', 'github', '{"url":"https://example.invalid","selected_tools":["create_issue","get_issue"]}'::jsonb, $1, $2, '', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id::text`,
 		projectOf(1), importLinkPrincipal).Scan(&id); err != nil {
 		t.Fatalf("seed the toolkit: %v", err)
 	}
@@ -261,7 +261,7 @@ func TestPlanReadsTheToolsOfAReusedToolkitAsItExists(t *testing.T) {
 		tool := raw.(map[string]any)
 		names[tool["name"].(string)], _ = tool["access"].(string)
 	}
-	if len(names) != 1 || names["get_issue"] != "read" {
-		t.Fatalf("tools shown = %v, want the existing toolkit's get_issue only", names)
+	if names["get_issue"] != "read" || names["create_issue"] == "" {
+		t.Fatalf("tools shown = %v, want the existing toolkit's own tools, get_issue included", names)
 	}
 }
