@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,8 +17,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
@@ -27,16 +24,8 @@ import (
 // database that the migrations built. The check changes nothing, and what it
 // reports is what stands between this command and a run on a real database.
 func TestCheckReadsTheRealListOnTheRealSchema(t *testing.T) {
-	pool, _ := newEmptyDatabase(t)
+	pool, _ := migratedDatabase(t)
 	ctx := context.Background()
-	exec(t, pool, bootstrapschema.Initial)
-	runner := migrate.New(pool, platformmigrations.Files)
-	require.NoError(t, runner.ApplyShared(ctx))
-	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
-	exec(t, pool, `SELECT create_tenant_schema('p_2')`)
-	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
-	}
 	before, err := guidswitch.ReadSignature(ctx, pool)
 	require.NoError(t, err)
 
@@ -65,16 +54,7 @@ func TestCheckReadsTheRealListOnTheRealSchema(t *testing.T) {
 
 func realDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool, _ := newEmptyDatabase(t)
-	ctx := context.Background()
-	exec(t, pool, bootstrapschema.Initial)
-	runner := migrate.New(pool, platformmigrations.Files)
-	require.NoError(t, runner.ApplyShared(ctx))
-	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`)
-	exec(t, pool, `SELECT create_tenant_schema('p_2')`)
-	for _, id := range []int64{1, 2} {
-		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
-	}
+	pool, _ := migratedDatabase(t)
 	// The people that the rows of the tests name: a number without a person is emptied.
 	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	return pool
