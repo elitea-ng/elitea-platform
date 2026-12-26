@@ -468,9 +468,9 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 			return platformconfig.LoadDelegationSettings(ctx, dependencies.AdmissionPool)
 		}, 0)
 	}
-	// The platform's approval_policy section (ADR-0041 decision 5). Main
-	// sends the policy only once an administrator saved it; until then a
-	// command is unchanged byte for byte, so an older worker accepts it.
+	// The platform's approval_policy section (ADR-0041 decision 5). Every
+	// agent command carries the policy: the saved section, or the ADR
+	// defaults when nobody saved it.
 	approvalSettings := dependencies.ApprovalPolicySettings
 	if approvalSettings == nil {
 		approvalSettings = platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ApprovalPolicySettings, error) {

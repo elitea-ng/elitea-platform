@@ -824,15 +824,15 @@ The default policy is the ADR default:
 
 #### Limits
 
-- The policy applies only after an administrator saves **Agent rules › Approval Policy**. Until then, only the platform rule applies, as in earlier releases. Save the section only after every worker runs this release: a worker from an earlier release refuses commands that carry the policy.
+- The policy applies without a save. Until an administrator saves **Agent rules › Approval Policy**, the table above is the policy. A saved tier replaces the default of that tier, and a tier saved with an empty list asks for nothing. To keep the behaviour of releases before 9.0.0, save every tier with an empty list and the rule tiers with an empty list. See the [upgrade note](https://github.com/elitea-ng/elitea-platform/blob/main/docs/upgrading/2026-12-26-1498-approval-policy-default.md).
 - A tool that is not declared is `write`. A policy that names `write` asks for approval on every tool that is not declared, and on every MCP tool without a category. When you port a toolkit, declare the categories of its tools in the contract.
 - Direct tool calls from outside a run (the platform's MCP endpoint) do not use the policy. They refuse every tool that is not read-only.
 - A change to the policy applies to the commands that the main service sends after the change, at once on the replica that saved it and within 15 seconds on the other replicas.
-- An approval escalation, a [security signal response](/admin/enterprise-controls/security-signals#responses) of the kind `require_approval`, adds `write`, `delete`, `external_send`, `payment` and `code_execution` to the policy of each run of the person admitted while it is active, also when the section was never saved. A run admitted before it started or after it ended keeps its own policy.
+- An approval escalation, a [security signal response](/admin/enterprise-controls/security-signals#responses) of the kind `require_approval`, adds `write`, `delete`, `external_send`, `payment` and `code_execution` to the policy of each run of the person admitted while it is active, on top of the policy of its tier, saved or default. A run admitted before it started or after it ended keeps its own policy.
 
 ### Configure
 
-Under **Agent rules › Approval Policy**, a platform administrator (permission `agents.governance.manage`) sets, for each tier, the categories whose tools need approval. The defaults are the table above.
+Under **Agent rules › Approval Policy**, a platform administrator (permission `agents.governance.manage`) sets, for each tier, the categories whose tools need approval. The defaults are the table above, and they apply before the first save.
 
 In the same section, **Tiers With the Read Untrusted, Then Act Rule** selects the tiers whose runs use the "read untrusted, then act" rule. The default is `high` and `critical`. With the default policy, these tiers already ask for an approval of each `delete`, `external_send` and `payment` call, so the default adds no approval. The rule adds approvals only at a tier where you remove these categories from the policy, or where you add the tier to the rule. An empty list turns the rule off.
 
