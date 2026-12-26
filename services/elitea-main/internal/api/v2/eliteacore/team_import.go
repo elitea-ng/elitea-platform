@@ -72,6 +72,9 @@ type importOutcome struct {
 	errorSkills    []any
 	// agents maps an agent entry's import_uuid to what was written for it.
 	agents map[string]importedAgentRef
+	// toolkits maps a toolkit entry's import_uuid to the row written for it.
+	// A toolkit the person chose to reuse is not in it.
+	toolkits map[string]objectids.ToolkitID
 }
 
 func (o importOutcome) failed() bool {
@@ -155,6 +158,9 @@ type teamImportBody struct {
 	FloorPolicy string   `json:"floor_policy"`
 	Lead        string   `json:"lead"`
 	Members     []string `json:"members"`
+	// Setup is the archive's own suggestions (`team.setup`). They prefill the
+	// setup step and are never applied (team_setup.go).
+	Setup json.RawMessage `json:"setup"`
 }
 
 // TeamImportPost is POST /elitea_core/team_import/prompt_lib/{projectID}.
@@ -188,9 +194,9 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": refusal})
 		return
 	}
-	var body teamImportBody
-	if raw, err := json.Marshal(bodyMap["team"]); err != nil || bodyMap["team"] == nil || json.Unmarshal(raw, &body) != nil {
-		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportInvalid, "the request body must carry a team object", nil)
+	body, bodyRefusal := teamBodyOf(bodyMap)
+	if bodyRefusal != "" {
+		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportInvalid, bodyRefusal, nil)
 		return
 	}
 	userID, ok := importPrincipalUserID(ctx)
@@ -212,8 +218,29 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The same check the import route runs, before the transaction opens.
-	if !h.admitImport(w, r, projectID, entities) {
+	// The setup step (team_setup.go): the person's choices, never the
+	// archive's. A request to approve is refused outright, before anything is
+	// read further, from a person without the right to edit the agents.
+	doc := newSetupDoc(entities, agents, roster)
+	setup, choiceRefusal := parseTeamSetup(bodyMap, doc)
+	if choiceRefusal != nil {
+		choiceRefusal.write(w)
+		return
+	}
+	if setup.ApproveDelegations && !h.callerHolds(ctx, projectID, teamSetupApprovePermission) {
+		(&setupRefusal{status: http.StatusForbidden, code: teamSetupForbidden,
+			message: "You may not approve delegations in this project. Import the team without approving, and ask a person who can edit the agents."}).write(w)
+		return
+	}
+
+	// The same check the import route runs, before the transaction opens. A
+	// chosen tier moves the check of the run caps to the setup step, which
+	// reads each agent's cap against the tier it will have.
+	admit := r
+	if chosenTier(setup) {
+		admit = r.WithContext(context.WithValue(ctx, deferRunCapTier{}, true))
+	}
+	if !h.admitImport(w, admit, projectID, entities) {
 		return
 	}
 
@@ -228,6 +255,17 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	if reuseRefusal != nil {
 		writeTeamImportRefusal(w, http.StatusConflict, reuseRefusal.code, reuseRefusal.message,
 			map[string]any{"import_uuid": reuseRefusal.importUUID, "toolkit_id": reuseRefusal.toolkitID})
+		return
+	}
+
+	prepared, prepareRefusal, err := h.prepareTeamSetup(ctx, project, doc, setup)
+	if err != nil {
+		slog.ErrorContext(ctx, "team import: the setup could not be checked", "schema", s, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": importWriteFailed})
+		return
+	}
+	if prepareRefusal != nil {
+		prepareRefusal.write(w)
 		return
 	}
 
@@ -272,6 +310,12 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"errors": withoutAbortedStatements(outcome).envelope()["errors"]})
 		return
 	}
+	if err := h.writeTeamSetup(ctx, tx, s, project, userID.ID(), outcome, prepared); err != nil {
+		slog.ErrorContext(ctx, "team import: the setup could not be written", "schema", s, "error", err)
+		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportFailed,
+			"The team was not imported, and nothing of it was kept: the setup could not be written.", nil)
+		return
+	}
 	for index, uuid := range roster {
 		written := outcome.agents[uuid]
 		team.Members[index] = agentteams.Member{
@@ -300,6 +344,7 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 	}
 	response := outcome.envelope()
 	response["team"] = teamImportJSON(teamID, project, team)
+	response["setup"] = h.teamSetupResult(ctx, project, userID.ID(), doc, outcome, prepared, setup.ApproveDelegations)
 	writeJSON(w, http.StatusCreated, response)
 }
 

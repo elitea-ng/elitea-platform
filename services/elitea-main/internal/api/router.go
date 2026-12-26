@@ -2753,6 +2753,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// Without a pool the routes and the attach hook are absent.
 	delegationService := cfg.DelegationGrants
 	var delegationHook v2core.DelegationGrantHook
+	// importDelegations is the delegation use case the team import's setup
+	// step proposes and approves grants through; nil leaves the grants to
+	// the sync that runs after a save.
+	var importDelegations v2core.ImportDelegations
 	// driftTrigger asks for a drift check of a project after a write that can
 	// change a callee agent (story S4); nil without the grant store.
 	var driftTrigger func(projectID objectids.ProjectID, actorID objectids.UserID)
@@ -2769,6 +2773,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		if delegationService == nil {
 			delegationService = delegation.service
 		}
+		importDelegations = delegation.service
 	}
 	// Run step records (ADR-0042, #1499): without a pool the store stays
 	// nil and the routes answer 503; without an object store the stored
@@ -2841,6 +2846,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The setup step of a team import (issue 4113). Each part is composed only
+	// when it exists: a typed nil would read as a composed part.
+	if importDelegations != nil {
+		v2core.WithImportDelegations(importDelegations)(coreHandler)
+	}
+	if agentLifecycle != nil {
+		v2core.WithImportTierSetter(agentLifecycle)(coreHandler)
+	}
+	v2core.WithImportToolkitSettings(cfg.ToolkitSettingsDefinitions, cfg.ToolkitSettingsValidator)(coreHandler)
 	// The plan and apply of an agent file limit meta.memory.write auto to the
 	// agent's tier as the version save does. A nil gate stays out of the
 	// interface: a typed nil would read as a gate.
@@ -6888,6 +6902,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// rights.
 				r.With(projectPermission("models.applications.export_import.import"), projectPermission(agentteamsdomain.CreatePermission)).
 					Post("/team_import/prompt_lib/{projectID}", coreHandler.TeamImportPost)
+				// What the team import's setup step shows: the delegations, the
+				// credential fields, the models and the tiers. A read.
+				r.With(projectPermission("models.applications.export_import.import"), projectPermission(agentteamsdomain.CreatePermission)).
+					Post("/team_import_setup/prompt_lib/{projectID}", coreHandler.TeamImportSetupPlan)
 
 				// Users / Roles (served under /admin/ for UI compat, registered
 				// here as fallback). elitea_core has no users.py or roles.py;

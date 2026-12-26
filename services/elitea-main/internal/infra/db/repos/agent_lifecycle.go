@@ -516,6 +516,39 @@ RETURNING `+registryColumns,
 	return updated, nil
 }
 
+// RaiseNewAgentTierTx sets the risk tier of an agent the same transaction
+// created, to the tier its importer chose (the team import's setup step). It
+// follows the rule of UpdateRegistry for a raise: the importer owns the new
+// agent, so CheckTierChange admits it, and the move is audited as
+// agent.registry.tier_changed. A new agent has no certification, so there is
+// no cadence to move. The tier of a new agent is low; a lower or equal tier is
+// a no-op. A database without the registry table is left as it is: the first
+// read creates the row at low.
+func (s *AgentLifecycle) RaiseNewAgentTierTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor objectids.UserID, tier agentlifecycle.Tier) error {
+	if err := agentlifecycle.CheckTierChange(agentlifecycle.TierChange{
+		From: agentlifecycle.TierLow, To: tier, CallerIsOwner: true,
+	}); err != nil {
+		return err
+	}
+	if tier == agentlifecycle.TierLow {
+		return nil
+	}
+	if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, actor); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+UPDATE elitea_lifecycle.agent_registry SET risk_tier = $3, updated_at = clock_timestamp()
+WHERE tenant_project_id = $1 AND application_id = $2 AND risk_tier = 'low'`, projectID, applicationID, string(tier))
+	if err != nil {
+		return fmt.Errorf("agent lifecycle: set the tier of a new agent: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return agentlifecycle.Refuse(agentlifecycle.NotFoundCode, "The agent does not exist.")
+	}
+	return s.append(ctx, tx, lifecycleEvent(projectID, agentlifecycle.ActionRegistryTierChanged, actor,
+		"agent", agentRef(applicationID), "from:low", "to:"+string(tier)))
+}
+
 // applyTierCadence moves a certification to its new tier's cadence, in the
 // tier change's transaction: recertify_by becomes certified_at plus the
 // cadence, NULL when the tier has none. A due, lapsed or suspended agent

@@ -28055,6 +28055,120 @@ components:
           minItems: 1
           maxItems: 16
           items: { type: string }
+        setup: { $ref: '#/components/schemas/TeamImportDeclared' }
+
+    TeamImportDeclared:
+      type: object
+      description: >
+        What a team archive suggests for its setup (the `setup` block of
+        `team.yaml`). Suggestions only: the server reads them to prefill the
+        confirmation step and to name what the team needs, and never applies
+        one. An archive carries no approval, no credential and no model
+        name of an installation. The delegation edges are not declared here:
+        the server derives them from the members, so an archive cannot
+        hide or invent one.
+      properties:
+        agents:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/TeamImportDeclaredAgent' }
+        toolkits:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/TeamImportDeclaredToolkit' }
+
+    TeamImportDeclaredAgent:
+      type: object
+      required: [import_uuid]
+      properties:
+        import_uuid: { type: string }
+        risk_tier: { $ref: '#/components/schemas/TeamImportTier' }
+        model_capability: { $ref: '#/components/schemas/TeamImportModelCapability' }
+
+    TeamImportDeclaredToolkit:
+      type: object
+      required: [import_uuid]
+      properties:
+        import_uuid: { type: string }
+        credential_type:
+          type: string
+          description: >
+            The credential type the toolkit needs. The server states the
+            type from the toolkit's schema when it knows it; this value
+            is for a toolkit type it cannot read.
+        always_draft:
+          type: boolean
+          description: The archive recommends this setting on (GitHub toolkits).
+
+    TeamImportTier:
+      type: string
+      enum: [low, medium, high, critical]
+
+    TeamImportModelCapability:
+      type: string
+      description: >
+        A property of a catalogue model that an agent needs, never a model
+        name of one installation.
+      enum: [reasoning, vision, low_tier, high_tier]
+
+    TeamImportSetup:
+      type: object
+      description: >
+        The choices of the person who confirms the setup step. Nothing in
+        it comes from the archive: a script sends it, or the web import
+        step does. Absent, the team is imported as before: no credential, the
+        project's default model, tier low, and the delegations pending.
+      properties:
+        approve_delegations:
+          type: boolean
+          description: >
+            The person's explicit act. True approves the delegation grants of
+            the team when the person holds the right to approve them and the
+            project does not need a second person; under the governed profile
+            it requests the approval instead, and another person decides. A
+            person without the right who sends true is refused with 403 and
+            nothing is created.
+        agents:
+          type: array
+          maxItems: 16
+          items: { $ref: '#/components/schemas/TeamImportAgentChoice' }
+        toolkits:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/TeamImportToolkitChoice' }
+
+    TeamImportAgentChoice:
+      type: object
+      required: [import_uuid]
+      properties:
+        import_uuid: { type: string }
+        risk_tier: { $ref: '#/components/schemas/TeamImportTier' }
+        model:
+          type: object
+          description: A model of the project's catalogue. One the catalogue does not hold is refused.
+          required: [name, project_id]
+          properties:
+            name: { type: string }
+            project_id: { type: string, format: uuid }
+
+    TeamImportToolkitChoice:
+      type: object
+      required: [import_uuid]
+      properties:
+        import_uuid: { type: string }
+        credentials:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [field, elitea_title]
+            properties:
+              field: { type: string, description: The credential field of the toolkit's settings. }
+              elitea_title: { type: string }
+              private: { type: boolean }
+        always_draft:
+          type: boolean
+          description: Sets the always-draft setting of a GitHub toolkit. Absent keeps the archive's value.
 
     TeamImportRequest:
       type: object
@@ -28073,6 +28187,7 @@ components:
         skills:
           type: array
           items: { $ref: '#/components/schemas/ImportEntity' }
+        setup: { $ref: '#/components/schemas/TeamImportSetup' }
 
     TeamImportCreated:
       type: object
@@ -28096,7 +28211,8 @@ components:
 
     TeamImportResponse:
       description: >
-        The import envelope of every entity written, plus the team.
+        The import envelope of every entity written, plus the team and, when
+        the document names delegations or credentials, what the setup did.
         NOTE(W2): internal/api/v2/eliteacore/team_import.go:278.
       allOf:
         - $ref: '#/components/schemas/ImportWizardResponse'
@@ -28104,6 +28220,185 @@ components:
           required: [team]
           properties:
             team: { $ref: '#/components/schemas/TeamImportCreated' }
+            setup: { $ref: '#/components/schemas/TeamImportSetupResult' }
+
+    TeamImportSetupResult:
+      type: object
+      description: >
+        What the setup step did, so a script can read what is left to do.
+        Every delegation is `approved`, `approval_requested` or `pending`;
+        a `pending` one says who must act and where (`reason`).
+      required: [delegations, toolkits]
+      properties:
+        delegations:
+          type: array
+          items:
+            type: object
+            required: [caller_application_id, callee_application_id, state]
+            properties:
+              caller_application_id: { type: string, format: uuid }
+              callee_application_id: { type: string, format: uuid }
+              grant_id: { type: string, format: uuid }
+              state:
+                type: string
+                enum: [approved, approval_requested, pending]
+              reason:
+                type: string
+                description: >
+                  Why the grant is not approved: `not_asked` (the person did
+                  not approve), `second_approver_required`,
+                  `target_list_required` (the governed profile needs an
+                  allowed-targets list on a toolkit), `nothing_to_approve`
+                  or `not_recorded`. The grant is then reviewed with
+                  "Review delegation" on the caller's Tools row, by a person
+                  who holds the right to edit the caller.
+              approver_hint:
+                type: string
+                enum: [editor_of_caller, another_person]
+        toolkits:
+          type: array
+          items:
+            type: object
+            required: [import_uuid, toolkit_id, credential_state]
+            properties:
+              import_uuid: { type: string }
+              toolkit_id: { type: string, format: uuid }
+              credential_state:
+                type: string
+                description: >
+                  `bound` (a credential was chosen and checked), `missing`
+                  (the toolkit needs one and has none; it cannot call its
+                  service yet) or `not_needed`.
+                enum: [bound, missing, not_needed]
+        agents:
+          type: array
+          items:
+            type: object
+            required: [import_uuid, application_id, risk_tier]
+            properties:
+              import_uuid: { type: string }
+              application_id: { type: string, format: uuid }
+              risk_tier: { $ref: '#/components/schemas/TeamImportTier' }
+
+    TeamImportSetupPlan:
+      type: object
+      description: >
+        What the confirmation step shows before an import. Derived by the
+        server from the document and the project; nothing is written.
+      required: [approval, delegations, toolkits, agents, tiers]
+      properties:
+        approval:
+          type: object
+          required: [mode]
+          properties:
+            mode:
+              type: string
+              description: >
+                `approve`: the person may approve the delegations now.
+                `request`: the governed profile; the approval is requested and
+                another person decides. `none`: the person lacks the right, or
+                the project needs a second person; the grants stay pending.
+              enum: [approve, request, none]
+            reason:
+              type: string
+              enum: [no_right, second_approver_required]
+        delegations:
+          type: array
+          items:
+            type: object
+            required: [caller_import_uuid, callee_import_uuid, caller_name, callee_name, toolkits]
+            properties:
+              caller_import_uuid: { type: string }
+              callee_import_uuid: { type: string }
+              caller_name: { type: string }
+              callee_name: { type: string }
+              toolkits:
+                type: array
+                items:
+                  type: object
+                  required: [import_uuid, name, type, all_tools, tools, allowed_targets, target_list_required]
+                  properties:
+                    import_uuid: { type: string }
+                    name: { type: string }
+                    type: { type: string }
+                    all_tools: { type: boolean }
+                    tools:
+                      type: array
+                      items:
+                        type: object
+                        required: [name, access]
+                        properties:
+                          name: { type: string }
+                          access: { type: string, enum: [read, write] }
+                    allowed_targets:
+                      type: array
+                      items: { type: string }
+                    target_list_required:
+                      type: boolean
+                      description: True under the governed profile for a toolkit that has targets and an empty list.
+        toolkits:
+          type: array
+          items:
+            type: object
+            required: [import_uuid, name, type, credential_fields, supports_always_draft]
+            properties:
+              import_uuid: { type: string }
+              name: { type: string }
+              type: { type: string }
+              credential_fields:
+                type: array
+                items:
+                  type: object
+                  required: [field, types]
+                  properties:
+                    field: { type: string }
+                    types:
+                      type: array
+                      items: { type: string }
+              supports_always_draft: { type: boolean }
+              always_draft:
+                type: boolean
+                description: The archive's recommendation, when it has one.
+        agents:
+          type: array
+          items:
+            type: object
+            required: [import_uuid, name, models]
+            properties:
+              import_uuid: { type: string }
+              name: { type: string }
+              risk_tier: { $ref: '#/components/schemas/TeamImportTier' }
+              model_capability: { $ref: '#/components/schemas/TeamImportModelCapability' }
+              run_caps_tool_calls:
+                type: integer
+                format: int64
+                description: The tool-call cap the agent's own run caps ask for, when it sets one.
+              models:
+                type: array
+                items:
+                  type: object
+                  required: [name, project_id, matches]
+                  properties:
+                    name: { type: string }
+                    display_name: { type: string }
+                    project_id: { type: string, format: uuid }
+                    matches: { type: boolean, description: True when the model has the capability the archive suggests. }
+                    default: { type: boolean }
+        tiers:
+          type: array
+          items:
+            type: object
+            required: [tier, caps]
+            properties:
+              tier: { $ref: '#/components/schemas/TeamImportTier' }
+              caps:
+                type: object
+                required: [max_tool_calls, max_model_turns, max_records_read, max_spend]
+                properties:
+                  max_tool_calls: { type: integer, format: int64 }
+                  max_model_turns: { type: integer, format: int64 }
+                  max_records_read: { type: integer, format: int64 }
+                  max_spend: { type: number }
 
     TeamImportErrors:
       type: object
@@ -62187,6 +62482,18 @@ paths:
         `use_existing_toolkit_id`, as importWizard documents; a choice that
         cannot be honoured answers 409 with code `toolkit_reuse_unavailable`
         or `toolkit_reuse_forbidden` and nothing is created.
+
+        The optional `setup` holds the choices of the person: a credential
+        per toolkit, a risk tier and a model per agent, and
+        `approve_delegations`. An archive never carries an approval that
+        applies itself: the `setup` block of an archive (`team.setup`) is read
+        as suggestions and is never applied. Each choice is checked on the
+        server: a credential must be one the person may use and of the type
+        the toolkit needs, a model must be in the catalogue, a tier must not
+        put an agent's own run caps above the platform cap, and the approval
+        needs the right to edit the agents. A refused choice answers 422
+        (`team_setup_invalid`) and a request to approve without the right
+        answers 403 (`delegation_approval_forbidden`); nothing is created.
       tags: [applications]
       requestBody:
         required: true
@@ -62216,6 +62523,46 @@ paths:
             the import checks (code import_invalid, with field, rule, index
             and name, the ImportRefusal shape), or an entity could not be
             written; nothing was created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamImportRefusal'
+
+  /elitea_core/team_import_setup/prompt_lib/{project_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+
+    post:
+      operationId: planTeamImportSetup
+      summary: Read what a team import needs set up, before it is imported
+      description: |
+        A read for the confirmation step of a team import (and for a script):
+        nothing is written. The body is the document importTeam takes; its
+        `setup` is ignored. The answer lists each delegation of the team with
+        the toolkits and tools it covers (read and write marked apart), the
+        credential fields each toolkit needs and their types, the models of
+        the project's catalogue, and the platform's run caps at each tier.
+        It says whether the person may approve the delegations now. Needs the
+        same rights as importTeam.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamImportRequest'
+      responses:
+        '200':
+          description: The setup of the team
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamImportSetupPlan'
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '422':
+          description: The team is invalid or a toolkit is missing; nothing was read further
           content:
             application/json:
               schema:

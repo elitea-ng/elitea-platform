@@ -43,13 +43,15 @@
 import * as zod from "zod";
 import { ImportWizardResponse } from "./importWizardResponse.zod";
 import { TeamImportCreated } from "./teamImportCreated.zod";
+import { TeamImportSetupResult } from "./teamImportSetupResult.zod";
 
 export const TeamImportResponse = ImportWizardResponse.and(
   zod.object({
     team: TeamImportCreated,
+    setup: TeamImportSetupResult.optional(),
   }),
 ).describe(
-  "The import envelope of every entity written, plus the team. NOTE(W2): internal/api/v2/eliteacore/team_import.go:278.\n",
+  "The import envelope of every entity written, plus the team and, when the document names delegations or credentials, what the setup did. NOTE(W2): internal/api/v2/eliteacore/team_import.go:278.\n",
 );
 
 export type TeamImportResponse = zod.input<typeof TeamImportResponse>;

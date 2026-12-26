@@ -141,6 +141,19 @@ func (s *Service) view(ctx context.Context, grant dg.Grant) (View, error) {
 	return v, nil
 }
 
+// ApprovalMode says how a grant of a project is approved now: under the
+// governed profile through a change request that another person decides, and
+// otherwise directly, unless the project needs a second person (a person
+// cannot then approve a grant they proposed). The team import's setup step
+// reads it to tell the person what the approval will do. An unreadable
+// second-approver rule reads as required, the closed side.
+func (s *Service) ApprovalMode(ctx context.Context, projectID objectids.ProjectID) (governed, secondApprover bool) {
+	if s.governed(ctx) {
+		return true, false
+	}
+	return false, s.secondApprover != nil && s.secondApprover(ctx, projectID)
+}
+
 // ProposeRequest asks for the grant of one edge.
 type ProposeRequest struct {
 	ProjectID       objectids.ProjectID

@@ -42,6 +42,7 @@
  */
 import * as zod from "zod";
 import { ImportEntity } from "./importEntity.zod";
+import { TeamImportSetup } from "./teamImportSetup.zod";
 import { TeamImportTeam } from "./teamImportTeam.zod";
 
 export const TeamImportRequest = zod
@@ -50,6 +51,7 @@ export const TeamImportRequest = zod
     applications: zod.array(ImportEntity),
     toolkits: zod.array(ImportEntity).optional(),
     skills: zod.array(ImportEntity).optional(),
+    setup: TeamImportSetup.optional(),
   })
   .describe(
     "An import document plus the team its agents form. NOTE(W2): internal/api/v2/eliteacore/team_import.go:103 (`importEntitiesFrom`).\n",

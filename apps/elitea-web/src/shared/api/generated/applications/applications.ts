@@ -318,6 +318,7 @@ import type {
   TeamImportRefusal,
   TeamImportRequest,
   TeamImportResponse,
+  TeamImportSetupPlan,
   ToolkitImportCheckRequest,
   ToolkitImportCheckResponse,
   ToolkitReuseRefusal,
@@ -39052,6 +39053,18 @@ export const getImportTeamUrl = (projectId: string) => {
  * `use_existing_toolkit_id`, as importWizard documents; a choice that
  * cannot be honoured answers 409 with code `toolkit_reuse_unavailable`
  * or `toolkit_reuse_forbidden` and nothing is created.
+ *
+ * The optional `setup` holds the choices of the person: a credential
+ * per toolkit, a risk tier and a model per agent, and
+ * `approve_delegations`. An archive never carries an approval that
+ * applies itself: the `setup` block of an archive (`team.setup`) is read
+ * as suggestions and is never applied. Each choice is checked on the
+ * server: a credential must be one the person may use and of the type
+ * the toolkit needs, a model must be in the catalogue, a tier must not
+ * put an agent's own run caps above the platform cap, and the approval
+ * needs the right to edit the agents. A refused choice answers 422
+ * (`team_setup_invalid`) and a request to approve without the right
+ * answers 403 (`delegation_approval_forbidden`); nothing is created.
  * @summary Import a set of agents as one saved team, all or nothing
  */
 export const importTeam = async (
@@ -39228,6 +39241,276 @@ export function useImportTeam<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getImportTeamQueryOptions(
+    projectId,
+    teamImportRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type planTeamImportSetupResponse200 = {
+  data: TeamImportSetupPlan;
+  status: 200;
+};
+
+export type planTeamImportSetupResponse400 = {
+  data: N400Response;
+  status: 400;
+};
+
+export type planTeamImportSetupResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type planTeamImportSetupResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type planTeamImportSetupResponse422 = {
+  data: TeamImportRefusal;
+  status: 422;
+};
+
+export type planTeamImportSetupResponseSuccess =
+  planTeamImportSetupResponse200 & {
+    headers: Headers;
+  };
+export type planTeamImportSetupResponseError = (
+  | planTeamImportSetupResponse400
+  | planTeamImportSetupResponse401
+  | planTeamImportSetupResponse403
+  | planTeamImportSetupResponse422
+) & {
+  headers: Headers;
+};
+
+export type planTeamImportSetupResponse =
+  planTeamImportSetupResponseSuccess | planTeamImportSetupResponseError;
+
+export const getPlanTeamImportSetupUrl = (projectId: string) => {
+  return `/elitea_core/team_import_setup/prompt_lib/${projectId}`;
+};
+
+/**
+ * A read for the confirmation step of a team import (and for a script):
+ * nothing is written. The body is the document importTeam takes; its
+ * `setup` is ignored. The answer lists each delegation of the team with
+ * the toolkits and tools it covers (read and write marked apart), the
+ * credential fields each toolkit needs and their types, the models of
+ * the project's catalogue, and the platform's run caps at each tier.
+ * It says whether the person may approve the delegations now. Needs the
+ * same rights as importTeam.
+ * @summary Read what a team import needs set up, before it is imported
+ */
+export const planTeamImportSetup = async (
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<planTeamImportSetupResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<planTeamImportSetupResponse>(
+    getPlanTeamImportSetupUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(teamImportRequest),
+    },
+  );
+};
+
+export const getPlanTeamImportSetupQueryKey = (
+  projectId: string,
+  teamImportRequest?: TeamImportRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/team_import_setup/prompt_lib/${projectId}`,
+    teamImportRequest,
+  ] as const;
+};
+
+export const getPlanTeamImportSetupQueryOptions = <
+  TData = Awaited<ReturnType<typeof planTeamImportSetup>>,
+  TError = N400Response | N401Response | N403Response | TeamImportRefusal,
+>(
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof planTeamImportSetup>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPlanTeamImportSetupQueryKey(projectId, teamImportRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof planTeamImportSetup>>
+  > = ({ signal }) =>
+    planTeamImportSetup(projectId, teamImportRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof planTeamImportSetup>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PlanTeamImportSetupQueryResult = NonNullable<
+  Awaited<ReturnType<typeof planTeamImportSetup>>
+>;
+export type PlanTeamImportSetupQueryError =
+  N400Response | N401Response | N403Response | TeamImportRefusal;
+
+export function usePlanTeamImportSetup<
+  TData = Awaited<ReturnType<typeof planTeamImportSetup>>,
+  TError = N400Response | N401Response | N403Response | TeamImportRefusal,
+>(
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof planTeamImportSetup>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planTeamImportSetup>>,
+          TError,
+          Awaited<ReturnType<typeof planTeamImportSetup>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePlanTeamImportSetup<
+  TData = Awaited<ReturnType<typeof planTeamImportSetup>>,
+  TError = N400Response | N401Response | N403Response | TeamImportRefusal,
+>(
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof planTeamImportSetup>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planTeamImportSetup>>,
+          TError,
+          Awaited<ReturnType<typeof planTeamImportSetup>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePlanTeamImportSetup<
+  TData = Awaited<ReturnType<typeof planTeamImportSetup>>,
+  TError = N400Response | N401Response | N403Response | TeamImportRefusal,
+>(
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof planTeamImportSetup>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read what a team import needs set up, before it is imported
+ */
+
+export function usePlanTeamImportSetup<
+  TData = Awaited<ReturnType<typeof planTeamImportSetup>>,
+  TError = N400Response | N401Response | N403Response | TeamImportRefusal,
+>(
+  projectId: string,
+  teamImportRequest: TeamImportRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof planTeamImportSetup>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPlanTeamImportSetupQueryOptions(
     projectId,
     teamImportRequest,
     options,

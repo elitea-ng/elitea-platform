@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { TeamImportDeclared } from "./teamImportDeclared.zod";
 
 export const teamImportTeamNameMax = 128;
 
@@ -61,6 +62,7 @@ export const TeamImportTeam = zod
       .optional()
       .describe("The import_uuid of the lead member."),
     members: zod.array(zod.string()).min(1).max(teamImportTeamMembersMax),
+    setup: TeamImportDeclared.optional(),
   })
   .describe(
     "The team of a team import (issue 3010). `members` names the agent entries of the document by their `import_uuid`, in roster order; `lead`, when set, is one of them and makes the floor `lead`. NOTE(W2): internal/api/v2/eliteacore/team_import.go:147 (`teamImportBody`).\n",

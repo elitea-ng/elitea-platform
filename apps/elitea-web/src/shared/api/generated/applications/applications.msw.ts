@@ -49,6 +49,8 @@ import {
   AgentMemoryKind,
   AgentMemoryStatus,
   PermissionTrimmingItemKind,
+  TeamImportModelCapability,
+  TeamImportTier,
 } from "../model";
 import type {
   AgentAttestation,
@@ -173,6 +175,7 @@ import type {
   RunStepsVerification,
   SetAgentMemoryOptOut200,
   TeamImportResponse,
+  TeamImportSetupPlan,
   ToolkitImportCheckResponse,
   TrendingAuthor,
   UnpublishResponse,
@@ -16251,7 +16254,180 @@ export const getImportTeamResponseMock = (): TeamImportResponse => ({
         name: faker.string.alpha({ length: { min: 10, max: 256 } }),
       })),
     },
+    setup: faker.helpers.arrayElement([
+      {
+        delegations: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          caller_application_id: faker.string.uuid(),
+          callee_application_id: faker.string.uuid(),
+          grant_id: faker.helpers.arrayElement([
+            faker.string.uuid(),
+            undefined,
+          ]),
+          state: faker.helpers.arrayElement([
+            "approved",
+            "approval_requested",
+            "pending",
+          ] as const),
+          reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          approver_hint: faker.helpers.arrayElement([
+            faker.helpers.arrayElement([
+              "editor_of_caller",
+              "another_person",
+            ] as const),
+            undefined,
+          ]),
+        })),
+        toolkits: Array.from(
+          { length: faker.number.int({ min: 1, max: 10 }) },
+          (_, i) => i + 1,
+        ).map(() => ({
+          import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          toolkit_id: faker.string.uuid(),
+          credential_state: faker.helpers.arrayElement([
+            "bound",
+            "missing",
+            "not_needed",
+          ] as const),
+        })),
+        agents: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+            application_id: faker.string.uuid(),
+            risk_tier: faker.helpers.arrayElement(
+              Object.values(TeamImportTier),
+            ),
+          })),
+          undefined,
+        ]),
+      },
+      undefined,
+    ]),
   },
+});
+
+export const getPlanTeamImportSetupResponseMock = (
+  overrideResponse: Partial<Extract<TeamImportSetupPlan, object>> = {},
+): TeamImportSetupPlan => ({
+  approval: {
+    mode: faker.helpers.arrayElement(["approve", "request", "none"] as const),
+    reason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        "no_right",
+        "second_approver_required",
+      ] as const),
+      undefined,
+    ]),
+  },
+  delegations: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    caller_import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    callee_import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    caller_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    callee_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    toolkits: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      all_tools: faker.datatype.boolean(),
+      tools: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => ({
+        name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        access: faker.helpers.arrayElement(["read", "write"] as const),
+      })),
+      allowed_targets: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+      target_list_required: faker.datatype.boolean(),
+    })),
+  })),
+  toolkits: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    credential_fields: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      field: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      types: Array.from(
+        { length: faker.number.int({ min: 1, max: 10 }) },
+        (_, i) => i + 1,
+      ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    })),
+    supports_always_draft: faker.datatype.boolean(),
+    always_draft: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+  })),
+  agents: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    import_uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    risk_tier: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(TeamImportTier)),
+      undefined,
+    ]),
+    model_capability: faker.helpers.arrayElement([
+      faker.helpers.arrayElement(Object.values(TeamImportModelCapability)),
+      undefined,
+    ]),
+    run_caps_tool_calls: faker.helpers.arrayElement([
+      faker.number.int(),
+      undefined,
+    ]),
+    models: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      display_name: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      project_id: faker.string.uuid(),
+      matches: faker.datatype.boolean(),
+      default: faker.helpers.arrayElement([
+        faker.datatype.boolean(),
+        undefined,
+      ]),
+    })),
+  })),
+  tiers: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    tier: faker.helpers.arrayElement(Object.values(TeamImportTier)),
+    caps: {
+      max_tool_calls: faker.number.int(),
+      max_model_turns: faker.number.int(),
+      max_records_read: faker.number.int(),
+      max_spend: faker.number.float({ fractionDigits: 2 }),
+    },
+  })),
+  ...overrideResponse,
 });
 
 export const getUploadApplicationIconResponseMock = (
@@ -25026,6 +25202,32 @@ export const getImportTeamMockHandler = (
   );
 };
 
+export const getPlanTeamImportSetupMockHandler = (
+  overrideResponse?:
+    | TeamImportSetupPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<TeamImportSetupPlan> | TeamImportSetupPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/team_import_setup/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPlanTeamImportSetupResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getUploadApplicationIconMockHandler = (
   overrideResponse?:
     | IconUploadResponse
@@ -27055,6 +27257,7 @@ export const getApplicationsMock = () => [
   getApplyAgentFileMockHandler(),
   getCheckToolkitImportMockHandler(),
   getImportTeamMockHandler(),
+  getPlanTeamImportSetupMockHandler(),
   getUploadApplicationIconMockHandler(),
   getReplaceApplicationIconMockHandler(),
   getDeleteApplicationIconMockHandler(),
