@@ -92,7 +92,8 @@ pub fn read(path: &Path) -> Res<Vec<Question>> {
 /// the corpus. The second list holds the ids left out for a missing document.
 ///
 /// # Errors
-/// A message when the split is none of the three or an id is unknown.
+/// A message when the split is none of the three, an id is unknown, or an
+/// id belongs to another split than the one asked for.
 pub fn select(
     all: &[Question],
     split: &str,
@@ -103,8 +104,14 @@ pub fn select(
         return Err(format!("the split is tune, final or all, not {split}"));
     }
     for id in ids {
-        if !all.iter().any(|q| &q.id == id) {
+        let Some(q) = all.iter().find(|q| &q.id == id) else {
             return Err(format!("there is no question {id}"));
+        };
+        if split != "all" && q.split != split {
+            return Err(format!(
+                "the question {id} is in the {} split, not in {split}",
+                q.split
+            ));
         }
     }
     let mut chosen = Vec::new();
@@ -190,5 +197,12 @@ mod tests {
         assert_eq!(chosen.len(), 1);
         assert!(select(&all, "all", &["zz".to_owned()], &present).is_err());
         assert!(select(&all, "dev", &[], &present).is_err());
+        // an id of the other split is refused, not dropped: it cannot be used to get round the split
+        let mixed = vec![
+            question("a", "tune", &["x.md"]),
+            question("c", "final", &["x.md"]),
+        ];
+        assert!(select(&mixed, "tune", &["c".to_owned()], &present).is_err());
+        assert!(select(&mixed, "final", &["c".to_owned()], &present).is_ok());
     }
 }
