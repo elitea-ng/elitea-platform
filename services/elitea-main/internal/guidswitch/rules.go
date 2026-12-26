@@ -254,7 +254,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			// The member scope of the budget ledger: "<project>:<user>" (counters.go).
 			"shared gateway.llm_budget_accumulators.scope_id": RewriteBudgetScopeID,
 			// Object keys (rules_keys.go): one holds the project in front, two hold none.
-			"shared elitea_runtime.run_step_content_pending.object_key": rewriteProjectPrefixedKey,
+			"shared elitea_runtime.run_step_content_pending.object_key": checkedKey(runStepContentKey),
 			"shared elitea_runtime.code_debug_artifacts.object_key":     checkedKey(debugArtifactKey),
 			"shared elitea_runtime.workspace_segments.object_key":       rewriteWorkspaceSegmentKey,
 		},

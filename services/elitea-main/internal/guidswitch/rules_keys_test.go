@@ -81,19 +81,17 @@ func TestWorkspaceSegmentAndDebugKeys(t *testing.T) {
 	}
 }
 
-func TestProjectPrefixedKey(t *testing.T) {
-	resolve := fakeResolver(map[string]string{KindProject + ":4:4": guidOne})
-	if got, err := rewriteProjectPrefixedKey("4/runs/r/s/in", resolve); err != nil || got != guidOne+"/runs/r/s/in" {
-		t.Fatalf("got %q, %v", got, err)
+func TestRunStepContentKeyStaysAsWritten(t *testing.T) {
+	keep := checkedKey(runStepContentKey)
+	for _, in := range []string{"4/runs/r/s/inputs", keyUUID1 + "/runs/r/s/outputs"} {
+		if got, err := keep(in, nil); err != nil || got != in {
+			t.Fatalf("%q: got %q, %v", in, got, err)
+		}
 	}
-	if got, err := rewriteProjectPrefixedKey(keyUUID1+"/runs/r", resolve); err != nil || got != keyUUID1+"/runs/r" {
-		t.Fatalf("a converted key stays: %q, %v", got, err)
-	}
-	if _, err := rewriteProjectPrefixedKey("9/runs/r", resolve); !errors.Is(err, ErrNoObject) {
-		t.Fatalf("a project that is gone: %v", err)
-	}
-	if _, err := rewriteProjectPrefixedKey("name/runs/r", resolve); !errors.Is(err, ErrShape) {
-		t.Fatalf("a first part that is neither: %v", err)
+	for _, bad := range []string{"name/runs/r", "4/other/r", "4", ""} {
+		if _, err := keep(bad, nil); !errors.Is(err, ErrShape) {
+			t.Fatalf("%q: got %v, want a shape refusal", bad, err)
+		}
 	}
 }
 

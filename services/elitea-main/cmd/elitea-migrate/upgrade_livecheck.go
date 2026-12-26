@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -14,6 +18,32 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/upgrade"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
+
+const (
+	// liveScanLimit is the time the scan of stored keys and documents may take.
+	liveScanLimit = 5 * time.Minute
+	// liveCheckTotal is the time of the whole check before the stop.
+	liveCheckTotal = 10 * time.Minute
+)
+
+// announceNotProven shows what the check before the stop did not prove. It is a
+// block on the error output and a log record of its own, because a line among
+// others would read as "all was checked".
+func announceNotProven(ctx context.Context, log *slog.Logger, w io.Writer, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	var b strings.Builder
+	b.WriteString("\n==== NOT PROVEN BEFORE THE STOP ====\n")
+	b.WriteString("The check of the running database could not read everything. Nothing is refused for it,\n")
+	b.WriteString("and the same questions are asked again on the copy, after the platform has stopped:\n")
+	for _, line := range lines {
+		b.WriteString("  - " + line + "\n")
+	}
+	b.WriteString("====================================\n")
+	_, _ = io.WriteString(w, b.String())
+	log.ErrorContext(ctx, "NOT PROVEN BEFORE THE STOP", "count", len(lines), "items", lines)
+}
 
 // tenantRows is the canonical form of a row of the tenant ledger: the current
 // text of a migration or a text that it was released with (migrate.releasedTexts).
@@ -40,9 +70,15 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 	if !ok || dsn == "" {
 		return nil
 	}
+	var unproven []string
 	notProven := func(what string, err error) {
-		env.Log.WarnContext(ctx, "a check of the database before the stop could not run; the preflight of the copy asks it again", "check", what, "err", err)
+		unproven = append(unproven, what+": the check could not run ("+err.Error()+"); the preflight of the copy asks it again, after the stop")
 	}
+	// Whatever was not proven is shown as one block at the end of the check, and
+	// again in the log, whatever else the check found.
+	defer func() { announceNotProven(ctx, env.Log, os.Stderr, unproven) }()
+	ctx, cancelScan := context.WithTimeout(ctx, liveCheckTotal)
+	defer cancelScan()
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil // Survey names the unusable URL
@@ -65,12 +101,13 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 	canon, err := tenantRows()
 	if err != nil {
 		notProven("tenant history", err)
-	} else if found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon); err != nil {
+	} else if found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, liveScanLimit); err != nil {
 		notProven("keys, documents and tenant history", err)
 	} else {
-		for _, p := range found {
+		for _, p := range found.Problems {
 			problems = append(problems, errors.New(p))
 		}
+		unproven = append(unproven, found.NotProven...)
 	}
 
 	list := platformmigrations.IDColumns
@@ -88,6 +125,8 @@ func (s *surveyor) checkLive(ctx context.Context, env upgrade.Env) []error {
 		notProven("vaults", err)
 	} else if !report.OK() {
 		problems = append(problems, errors.New(report.String()))
+	} else if report.HalfWritten > 0 {
+		env.Log.WarnContext(ctx, "vaults with a key row and no data row (an old condition, not refused)", "count", report.HalfWritten)
 	}
 	for _, line := range s.selfCheckSettings(ctx, pool) {
 		problems = append(problems, errors.New(line))
@@ -155,7 +194,8 @@ func vaultKeySettings(get func(string) string) []string {
 		return []string{"the key of the vaults is not valid, and the new server refuses to start with it: " + err.Error()}
 	}
 	if ring != nil {
-		ring.Destroy()
+		// The ring is the one the process caches (vaultring.Current): it is
+		// never destroyed here, the self-check of this process opens vaults with it.
 		return nil
 	}
 	if get(v2secrets.AllowUnwrappedEnvVar) == "true" {

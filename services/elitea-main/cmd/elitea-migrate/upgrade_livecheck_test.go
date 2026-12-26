@@ -2,9 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"log/slog"
 	"strings"
 	"testing"
+
+	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
 func envOf(pairs ...string) func(string) string {
@@ -50,5 +54,41 @@ func TestSettingsRefusals(t *testing.T) {
 				t.Fatal("a refusal never holds a key")
 			}
 		})
+	}
+}
+
+// The ring belongs to the process: the check can run twice with the same answer,
+// and a vault can still be opened with the ring after it.
+func TestVaultKeySettingsDoesNotDestroyTheCachedRing(t *testing.T) {
+	key := base64.URLEncoding.EncodeToString(bytes.Repeat([]byte{6}, 32))
+	get := envOf("SECRETS_MASTER_KEY", key)
+	for i := 0; i < 2; i++ {
+		if got := vaultKeySettings(get); len(got) != 0 {
+			t.Fatalf("run %d: %v", i, got)
+		}
+	}
+	lookup := func(name string) (string, bool) { v := get(name); return v, v != "" }
+	ring, err := v2secrets.RingFromEnv(lookup)
+	if err != nil || ring == nil {
+		t.Fatalf("ring: %v %v", ring, err)
+	}
+	if _, err := ring.Raw(ring.Active()); err != nil {
+		t.Fatalf("the ring was destroyed by the check: %v", err)
+	}
+}
+
+func TestAnnounceNotProvenIsABlockAndALogRecord(t *testing.T) {
+	var out, logs bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&logs, nil))
+	announceNotProven(context.Background(), log, &out, nil)
+	if out.Len() != 0 || logs.Len() != 0 {
+		t.Fatal("nothing to say, nothing printed")
+	}
+	announceNotProven(context.Background(), log, &out, []string{"a column: time limit"})
+	if !strings.Contains(out.String(), "NOT PROVEN BEFORE THE STOP") || !strings.Contains(out.String(), "a column: time limit") {
+		t.Fatalf("the block: %q", out.String())
+	}
+	if !strings.Contains(logs.String(), "NOT PROVEN BEFORE THE STOP") || !strings.Contains(logs.String(), `"level":"ERROR"`) {
+		t.Fatalf("the record: %q", logs.String())
 	}
 }

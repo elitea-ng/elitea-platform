@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -25,6 +26,9 @@ const keyRows = `
 INSERT INTO elitea_lifecycle.permission_trimming_observed (tenant_project_id, application_id, item_kind, item_key) VALUES
   (1, 1, 'toolkit', '2/1'), (1, 1, 'tool', '2/2/search files'), (1, 1, 'egress_host', 'platform:example.test'),
   (1, 1, 'credential_grant', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/1/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02');
+-- A journal entry in flight: the object of a step that is not yet in a step row.
+INSERT INTO elitea_runtime.run_step_content_pending (object_key, run_id, step_id, project_id)
+  VALUES ('1/runs/run-1/0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/inputs', 'run-1', '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1);
 INSERT INTO elitea_runtime.workspace_segments (project_id, conversation_uuid, seq, epoch, kind, sha256, byte_length, writer, object_key, physical_bucket)
   VALUES (1, gen_random_uuid(), 1, 1, 'PUSH', repeat('ab', 32), 5, 'desktop', 't/0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/seg/' || repeat('ab', 32) || '.seg', 'b');
 `
@@ -38,15 +42,16 @@ func TestCheckLiveSaysWhatTheConversionWouldRefuse(t *testing.T) {
 	exec(t, pool, keyRows)
 	canon := tenantCanon(t)
 
-	found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon)
+	found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, time.Minute)
 	require.NoError(t, err)
-	require.Empty(t, found, "keys and documents of the forms the code writes")
+	require.Empty(t, found.Problems, "keys and documents of the forms the code writes")
+	require.Empty(t, found.NotProven)
 
 	exec(t, pool, `INSERT INTO elitea_lifecycle.permission_trimming_observed (tenant_project_id, application_id, item_kind, item_key) VALUES (1, 1, 'tool', 'SECRET-LOOKING/odd form')`)
 	exec(t, pool, `UPDATE elitea_runtime.workspace_segments SET object_key = 'segments/odd'`)
-	found, err = guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon)
+	found, err = guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, time.Minute)
 	require.NoError(t, err)
-	joined := strings.Join(found, "\n")
+	joined := strings.Join(found.Problems, "\n")
 	require.Contains(t, joined, "permission_trimming_observed.item_key")
 	require.Contains(t, joined, "workspace_segments.object_key")
 	require.NotContains(t, joined, "SECRET-LOOKING", "a value is never printed")
@@ -63,16 +68,16 @@ func TestCheckLiveReadsEncodedDocuments(t *testing.T) {
 	exec(t, pool, `
 INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin, grant_id, grant_json, max_continuations, deadline, last_execution_id)
 VALUES (repeat('a', 32), 1, 1, gen_random_uuid(), 'cloud', gen_random_uuid(), $1::jsonb, 3, now(), repeat('a', 32))`, string(doc))
-	found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon)
+	found, err := guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, time.Minute)
 	require.NoError(t, err)
-	require.Empty(t, found)
+	require.Empty(t, found.Problems)
 
 	bad, err := json.Marshal(map[string]any{"start": map[string]any{"llm_settings": "not base64 at all %"}})
 	require.NoError(t, err)
 	exec(t, pool, `UPDATE elitea_runtime.run_chains SET grant_json = $1::jsonb`, string(bad))
-	found, err = guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon)
+	found, err = guidswitch.CheckLive(ctx, pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), canon, time.Minute)
 	require.NoError(t, err)
-	require.Contains(t, strings.Join(found, "\n"), "run_chains.grant_json")
+	require.Contains(t, strings.Join(found.Problems, "\n"), "run_chains.grant_json")
 }
 
 func TestConversionRewritesTheKeysAndTheEncodedDocument(t *testing.T) {
@@ -95,6 +100,10 @@ VALUES (repeat('a', 32), 1, 1, gen_random_uuid(), 'cloud', gen_random_uuid(), $1
 	require.ElementsMatch(t, []string{version2 + "/" + tool1, version2 + "/" + tool2 + "/search files", "platform:example.test",
 		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02"},
 		column(t, pool, `SELECT item_key FROM elitea_lifecycle.permission_trimming_observed`))
+	// The journal entry keeps the key as written (so it still agrees with the step row and the
+	// object, which the switch does not rename); its project is the GUID.
+	require.Equal(t, "1/runs/run-1/0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/inputs", scalar[string](t, pool, `SELECT object_key FROM elitea_runtime.run_step_content_pending`))
+	require.Equal(t, project1, scalar[string](t, pool, `SELECT project_id::text FROM elitea_runtime.run_step_content_pending`))
 	require.Equal(t, segmentKey, scalar[string](t, pool, `SELECT object_key FROM elitea_runtime.workspace_segments`), "a key with no number stays")
 
 	var stored string
@@ -127,4 +136,15 @@ func TestTenantLedgerAcceptsReleasedAndCurrentAndRefusesDrift(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, problems, 1)
 	require.Contains(t, problems[0], "150")
+}
+
+// A scan that runs out of time says which columns it did not read.
+func TestCheckLiveSaysWhatItDidNotRead(t *testing.T) {
+	pool := realDatabase(t)
+	exec(t, pool, realRows)
+	found, err := guidswitch.CheckLive(context.Background(), pool, platformmigrations.IDColumns, guidswitch.DefaultRules(), tenantCanon(t), time.Nanosecond)
+	require.NoError(t, err)
+	require.Empty(t, found.Problems)
+	require.NotEmpty(t, found.NotProven)
+	require.Contains(t, found.NotProven[0], "time limit")
 }

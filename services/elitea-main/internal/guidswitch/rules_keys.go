@@ -15,7 +15,21 @@ var (
 	hexDigest64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// code_debug_artifacts.object_key: 16 or more random bytes in hex and ".json".
 	debugArtifactKey = regexp.MustCompile(`^[0-9a-f]{16,128}\.json$`)
+	// run_step_content_pending.object_key: "<project number or GUID>/runs/<run>/<step>/<side>"
+	// (runevidence.ContentKey). The key stays as it is: see runStepContentKey.
+	runStepContentKey = regexp.MustCompile(`^([0-9]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/runs/.+$`)
 )
+
+// The key of the content of a run step is in three places that must agree: the
+// journal entry (run_step_content_pending.object_key), the step row
+// (run_steps.inputs_object_key and outputs_object_key) and the object in the
+// platform bucket "run-evidence". The step row is hashed evidence and stays as it
+// was written, and the bucket is platform-scoped, so the switch does not rename
+// its objects. Every reader uses the key of the row as it is, and the purge of
+// orphans compares the journal entry with the row. The entry therefore stays as it
+// was written too (checkedKey(runStepContentKey)): a new key (written after the
+// switch) holds the GUID of the project, an old one the number, and each is read
+// and purged by itself.
 
 // checkedKey is the rewriter of a key that holds no number: the key stays, and a
 // key that does not have the form the code writes stops the switch.
@@ -38,34 +52,6 @@ func rewriteWorkspaceSegmentKey(old string, _ Resolver) (string, error) {
 		return old, nil
 	}
 	return "", fmt.Errorf("%w: a workspace segment key that is not t/<uuid>/seg/<sha256>.seg", ErrShape)
-}
-
-// rewriteProjectPrefixedKey is the rewriter of an object key that starts with
-// the project: "<project>/runs/<run>/<step>/<side>" (runevidence.ContentKey).
-// The number becomes the GUID of the project, as the object is renamed to it.
-func rewriteProjectPrefixedKey(old string, resolve Resolver) (string, error) {
-	head, rest, ok := strings.Cut(old, "/")
-	if !ok || rest == "" {
-		return "", fmt.Errorf("%w: a key with no project in front", ErrShape)
-	}
-	switch {
-	case uuidText.MatchString(head):
-		return old, nil
-	case digitsText.MatchString(head):
-		number, err := strconv.ParseInt(head, 10, 64)
-		if err != nil {
-			return "", fmt.Errorf("%w: a project number that is too long", ErrShape)
-		}
-		guid, found, err := resolve(KindProject, number, number)
-		if err != nil {
-			return "", err
-		}
-		if !found {
-			return "", fmt.Errorf("%w: project %d", ErrNoObject, number)
-		}
-		return guid + "/" + rest, nil
-	}
-	return "", fmt.Errorf("%w: a key whose first part is neither a project number nor a GUID", ErrShape)
 }
 
 // rewritePermissionTrimmingKey rewrites item_key of the two permission-trimming

@@ -41,13 +41,13 @@ func TestCheckVaultsOpenBothWays(t *testing.T) {
 		t.Fatalf("the refusal names counts and classes only: %q", text)
 	}
 
-	// A key row without its data row does not open either.
+	// A key row without its data row is old and only reported.
 	if _, err := pool.Exec(ctx, `DELETE FROM centry.secrets_data WHERE id = $1`, dbKey("4712")); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv(MasterKeyEnvVar, writer)
 	report, err = NewHandler(pool).CheckVaultsOpen(ctx)
-	if err != nil || report.Failed != 1 {
-		t.Fatalf("one half-written vault: %+v, %v", report, err)
+	if err != nil || !report.OK() || report.HalfWritten != 1 || !strings.Contains(report.String(), "not refused") {
+		t.Fatalf("one half-written vault is reported and not refused: %+v, %v", report, err)
 	}
 }
