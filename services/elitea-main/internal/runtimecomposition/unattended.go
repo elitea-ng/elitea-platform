@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runbrief"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runfinished"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattendedchain"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -36,9 +37,12 @@ func unattendedGrantPolicy(
 	controls := platformconfig.NewCachedSection(func(ctx context.Context) (platformconfig.ContentControlsSettings, error) {
 		return platformconfig.LoadContentControlsSettings(ctx, pool)
 	}, 0)
+	// The guardrails mark tools as sensitive; a webhook grant never lifts one.
+	// Not cached: the start must see a mark made a moment ago.
+	marks := guardrailReader{pool: pool}
 	return &agentexecutionapp.UnattendedGrantPolicy{
 		Settings: settings, Approval: approval, RunCaps: runCaps, Tiers: tiers,
-		Controls: controls, WebhookGrants: platformconfig.WebhookGrantSettingsSource{Pool: pool},
+		Controls: controls, WebhookGrants: platformconfig.WebhookGrantSettingsSource{Pool: pool}, Guardrails: marks,
 	}
 }
 
@@ -115,4 +119,11 @@ func (c chainSweepStore) SweepChains(ctx context.Context, quiet time.Duration, l
 // unattendedChainSweeper ends the chains that nothing else will end.
 func unattendedChainSweeper(pool *pgxpool.Pool, logger *slog.Logger) (*unattendedchain.Sweeper, error) {
 	return unattendedchain.NewSweeper(chainSweepStore{repos.NewRunChainsRepository(pool)}, logger)
+}
+
+// guardrailReader reads the guardrails at each start of a webhook run.
+type guardrailReader struct{ pool *pgxpool.Pool }
+
+func (r guardrailReader) Get(ctx context.Context) (guardrails.Policy, error) {
+	return platformconfig.LoadGuardrails(ctx, r.pool)
 }

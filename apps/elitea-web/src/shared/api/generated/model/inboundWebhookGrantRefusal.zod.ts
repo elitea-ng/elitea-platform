@@ -48,9 +48,15 @@ export const InboundWebhookGrantRefusal = zod
     code: zod.string(),
     reason: zod.string(),
     tool: zod.string().optional(),
+    lapse_reason: zod
+      .string()
+      .optional()
+      .describe(
+        "With `no_longer_holds` (a renewal): what changed since the grant was made, one of the lapse reasons.",
+      ),
   })
   .describe(
-    "A refused grant. `code` is `webhook_grant_refused`; `reason` is one of `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`, `tool_not_resolved`, `category_not_allowed`, `category_withheld`, `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`, `target_list_required`, `targets_differ`, `any_target_not_confirmed`, `any_target_not_allowed_governed`, `private_data_not_confirmed`, `nested_agent`, `mandate_required` or `no_longer_holds`. `tool` names the tool the reason is about.\n",
+    "A refused grant. `code` is `webhook_grant_refused`; `reason` is one of `not_an_agent`, `unsigned_mode`, `base_version`, `webhook_not_active`, `tool_not_resolved`, `category_not_allowed`, `category_withheld`, `tier_not_allowed`, `tier_requires_hitl`, `conditional_candidate`, `guardrail_sensitive`, `target_list_required`, `targets_differ`, `any_target_not_confirmed`, `any_target_not_allowed_governed`, `private_data_not_confirmed`, `nested_agent`, `mandate_required` or `no_longer_holds`. `tool` names the tool the reason is about.\n",
   );
 
 export type InboundWebhookGrantRefusal = zod.input<

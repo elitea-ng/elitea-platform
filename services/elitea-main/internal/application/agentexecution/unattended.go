@@ -29,6 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/approvalpolicy"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -65,6 +66,12 @@ type UnattendedWebhookGrants interface {
 	Get(ctx context.Context) (platformconfig.WebhookGrantSettings, error)
 }
 
+// UnattendedGuardrails reads the guardrails, which mark tools as sensitive.
+// The start reads them to refuse a webhook grant that names such a tool.
+type UnattendedGuardrails interface {
+	Get(ctx context.Context) (guardrails.Policy, error)
+}
+
 // UnattendedGrantPolicy is what the grant admission reads.
 type UnattendedGrantPolicy struct {
 	Settings UnattendedGrantSettings
@@ -76,6 +83,8 @@ type UnattendedGrantPolicy struct {
 	// guesses a yes.
 	Controls      UnattendedContentControls
 	WebhookGrants UnattendedWebhookGrants
+	// Guardrails is read for the same grant: without it the grant is refused.
+	Guardrails UnattendedGuardrails
 }
 
 func (p *UnattendedGrantPolicy) complete() bool {

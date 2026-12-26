@@ -55,6 +55,7 @@ import { Route as ShellSettingsDbActionsRouteImport } from './routes/_shell/sett
 import { Route as ShellSettingsDevicesRouteImport } from './routes/_shell/settings/devices'
 import { Route as ShellSettingsEnvironmentRouteImport } from './routes/_shell/settings/environment'
 import { Route as ShellSettingsHttpActionsRouteImport } from './routes/_shell/settings/http-actions'
+import { Route as ShellSettingsInboundWebhooksRouteImport } from './routes/_shell/settings/inbound-webhooks'
 import { Route as ShellSettingsMemoryRouteImport } from './routes/_shell/settings/memory'
 import { Route as ShellSettingsModelConfigurationRouteImport } from './routes/_shell/settings/model-configuration'
 import { Route as ShellSettingsMonitoringRouteImport } from './routes/_shell/settings/monitoring'
@@ -347,6 +348,12 @@ const ShellSettingsHttpActionsRoute =
   ShellSettingsHttpActionsRouteImport.update({
     id: '/http-actions',
     path: '/http-actions',
+    getParentRoute: () => ShellSettingsRouteRoute,
+  } as any)
+const ShellSettingsInboundWebhooksRoute =
+  ShellSettingsInboundWebhooksRouteImport.update({
+    id: '/inbound-webhooks',
+    path: '/inbound-webhooks',
     getParentRoute: () => ShellSettingsRouteRoute,
   } as any)
 const ShellSettingsMemoryRoute = ShellSettingsMemoryRouteImport.update({
@@ -700,6 +707,7 @@ export interface FileRoutesByFullPath {
   '/settings/devices': typeof ShellSettingsDevicesRoute
   '/settings/environment': typeof ShellSettingsEnvironmentRoute
   '/settings/http-actions': typeof ShellSettingsHttpActionsRoute
+  '/settings/inbound-webhooks': typeof ShellSettingsInboundWebhooksRoute
   '/settings/memory': typeof ShellSettingsMemoryRoute
   '/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
   '/settings/monitoring': typeof ShellSettingsMonitoringRoute
@@ -802,6 +810,7 @@ export interface FileRoutesByTo {
   '/settings/devices': typeof ShellSettingsDevicesRoute
   '/settings/environment': typeof ShellSettingsEnvironmentRoute
   '/settings/http-actions': typeof ShellSettingsHttpActionsRoute
+  '/settings/inbound-webhooks': typeof ShellSettingsInboundWebhooksRoute
   '/settings/memory': typeof ShellSettingsMemoryRoute
   '/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
   '/settings/monitoring': typeof ShellSettingsMonitoringRoute
@@ -908,6 +917,7 @@ export interface FileRoutesById {
   '/_shell/settings/devices': typeof ShellSettingsDevicesRoute
   '/_shell/settings/environment': typeof ShellSettingsEnvironmentRoute
   '/_shell/settings/http-actions': typeof ShellSettingsHttpActionsRoute
+  '/_shell/settings/inbound-webhooks': typeof ShellSettingsInboundWebhooksRoute
   '/_shell/settings/memory': typeof ShellSettingsMemoryRoute
   '/_shell/settings/model-configuration': typeof ShellSettingsModelConfigurationRoute
   '/_shell/settings/monitoring': typeof ShellSettingsMonitoringRoute
@@ -1013,6 +1023,7 @@ export interface FileRouteTypes {
     | '/settings/devices'
     | '/settings/environment'
     | '/settings/http-actions'
+    | '/settings/inbound-webhooks'
     | '/settings/memory'
     | '/settings/model-configuration'
     | '/settings/monitoring'
@@ -1115,6 +1126,7 @@ export interface FileRouteTypes {
     | '/settings/devices'
     | '/settings/environment'
     | '/settings/http-actions'
+    | '/settings/inbound-webhooks'
     | '/settings/memory'
     | '/settings/model-configuration'
     | '/settings/monitoring'
@@ -1220,6 +1232,7 @@ export interface FileRouteTypes {
     | '/_shell/settings/devices'
     | '/_shell/settings/environment'
     | '/_shell/settings/http-actions'
+    | '/_shell/settings/inbound-webhooks'
     | '/_shell/settings/memory'
     | '/_shell/settings/model-configuration'
     | '/_shell/settings/monitoring'
@@ -1618,6 +1631,13 @@ declare module '@tanstack/react-router' {
       path: '/http-actions'
       fullPath: '/settings/http-actions'
       preLoaderRoute: typeof ShellSettingsHttpActionsRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
+    '/_shell/settings/inbound-webhooks': {
+      id: '/_shell/settings/inbound-webhooks'
+      path: '/inbound-webhooks'
+      fullPath: '/settings/inbound-webhooks'
+      preLoaderRoute: typeof ShellSettingsInboundWebhooksRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
     '/_shell/settings/memory': {
@@ -2048,6 +2068,7 @@ interface ShellSettingsRouteRouteChildren {
   ShellSettingsDevicesRoute: typeof ShellSettingsDevicesRoute
   ShellSettingsEnvironmentRoute: typeof ShellSettingsEnvironmentRoute
   ShellSettingsHttpActionsRoute: typeof ShellSettingsHttpActionsRoute
+  ShellSettingsInboundWebhooksRoute: typeof ShellSettingsInboundWebhooksRoute
   ShellSettingsMemoryRoute: typeof ShellSettingsMemoryRoute
   ShellSettingsModelConfigurationRoute: typeof ShellSettingsModelConfigurationRoute
   ShellSettingsMonitoringRoute: typeof ShellSettingsMonitoringRoute
@@ -2081,6 +2102,7 @@ const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsDevicesRoute: ShellSettingsDevicesRoute,
   ShellSettingsEnvironmentRoute: ShellSettingsEnvironmentRoute,
   ShellSettingsHttpActionsRoute: ShellSettingsHttpActionsRoute,
+  ShellSettingsInboundWebhooksRoute: ShellSettingsInboundWebhooksRoute,
   ShellSettingsMemoryRoute: ShellSettingsMemoryRoute,
   ShellSettingsModelConfigurationRoute: ShellSettingsModelConfigurationRoute,
   ShellSettingsMonitoringRoute: ShellSettingsMonitoringRoute,

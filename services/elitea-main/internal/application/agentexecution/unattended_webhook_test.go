@@ -10,6 +10,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -29,6 +30,20 @@ func (s webhookGrantsStub) Get(context.Context) (platformconfig.WebhookGrantSett
 	return settings, nil
 }
 
+// guardrailsStub is the reader of the marks of the administrators.
+type guardrailsStub struct {
+	policy guardrails.Policy
+	err    error
+}
+
+func (s guardrailsStub) Get(context.Context) (guardrails.Policy, error) { return s.policy, s.err }
+
+func marked(toolkit string, tools ...string) guardrailsStub {
+	return guardrailsStub{policy: guardrails.NewPolicy(guardrails.PolicyInput{
+		SensitiveTools: map[string][]string{toolkit: tools},
+	})}
+}
+
 var webhookGrantVersion = objectids.ApplicationVersionIDFromTestNumber(9)
 
 func webhookGrantService(tier string) *CurrentApplicationStartService {
@@ -39,6 +54,7 @@ func webhookGrantService(tier string) *CurrentApplicationStartService {
 		UntrustedReadThenActTiers: []agentlifecycle.Tier{agentlifecycle.TierLow},
 	}}
 	service.unattended.WebhookGrants = webhookGrantsStub{allowed: true}
+	service.unattended.Guardrails = guardrailsStub{}
 	return service
 }
 
@@ -164,6 +180,20 @@ func TestAdmitWebhookGrantRefusals(t *testing.T) {
 		{"an origin that is not a webhook", "low", func(target *unattendedTarget, _ *CurrentApplicationStartService) {
 			target.triggerOrigin = executiondomain.TriggerOriginSchedule
 		}, []unattended.Tool{jira}, unattended.RefusedOrigin},
+		// A guardrail is not an approval of the approval policy: a grant never
+		// lifts it. Each case fails when the start does not read the marks.
+		{"a tool the administrators marked as sensitive", "low", func(_ *unattendedTarget, service *CurrentApplicationStartService) {
+			service.unattended.Guardrails = marked("jira", "create_issue")
+		}, []unattended.Tool{jira}, unattended.RefusedWebhookGuardrail},
+		{"a tool marked by a wildcard", "low", func(_ *unattendedTarget, service *CurrentApplicationStartService) {
+			service.unattended.Guardrails = marked("*", "create_issue")
+		}, []unattended.Tool{jira}, unattended.RefusedWebhookGuardrail},
+		{"marks that cannot be read", "low", func(_ *unattendedTarget, service *CurrentApplicationStartService) {
+			service.unattended.Guardrails = guardrailsStub{err: errors.New("the settings are down")}
+		}, []unattended.Tool{jira}, unattended.RefusedWebhookGuardrail},
+		{"no reader of the marks", "low", func(_ *unattendedTarget, service *CurrentApplicationStartService) {
+			service.unattended.Guardrails = nil
+		}, []unattended.Tool{jira}, unattended.RefusedDisabled},
 		{"a withheld category", "low", func(_ *unattendedTarget, service *CurrentApplicationStartService) {
 			settings := platformconfig.DefaultUnattendedSettings()
 			settings.Withheld = append(settings.Withheld, "write")

@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -57,6 +58,7 @@ const (
 	grantRefusedTier               = "tier_not_allowed"
 	grantRefusedTierHITL           = "tier_requires_hitl"
 	grantRefusedConditional        = "conditional_candidate"
+	grantRefusedGuardrail          = "guardrail_sensitive"
 	grantRefusedTargetListNeeded   = "target_list_required"
 	grantRefusedTargetsMismatch    = "targets_differ"
 	grantRefusedAnyTarget          = "any_target_not_confirmed"
@@ -116,6 +118,17 @@ func grantViewOf(grant repos.WebhookGrant) grantView {
 		MaxRunsPerHour: grant.MaxRunsPerHour, MaxUsesPerDay: grant.MaxUsesPerDay, MaxSpendPerDay: grant.MaxSpendPerDay,
 		Confirmations: confirmations, CreatedAt: grant.CreatedAt, RenewedAt: grant.RenewedAt, EndedAt: grant.EndedAt,
 	}
+}
+
+// grantNoLongerHolds answers 422 webhook_grant_refused with the reason
+// no_longer_holds and, in lapse_reason, what changed, so a screen can say it.
+func grantNoLongerHolds(w http.ResponseWriter, lapseReason string) {
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+		"error":        "the grant no longer holds (" + lapseReason + "); make a new one",
+		"code":         codeGrantRefused,
+		"reason":       grantRefusedChanged,
+		"lapse_reason": lapseReason,
+	})
 }
 
 // grantRefusal answers 422 webhook_grant_refused with the reason and, when it
@@ -273,6 +286,10 @@ type createGrantBody struct {
 	ConfirmAnyTarget           bool       `json:"confirm_any_target"`
 	MaxRunsPerHour             int        `json:"max_runs_per_hour"`
 	MaxUsesPerDay              int        `json:"max_uses_per_day"`
+	// MaxSpendPerDay is the most the grant may spend in a day, in US dollars.
+	// Absent, it is the platform maximum (defaultGrantSpend); it may be lower,
+	// never higher.
+	MaxSpendPerDay *float64 `json:"max_spend_per_day"`
 	// Secret is the new secret of a webhook whose secret the sender makes (a
 	// GitLab signing token). Empty for every other webhook.
 	Secret string `json:"secret"`
@@ -330,7 +347,10 @@ func (h *Handler) CreateWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	// Every rule that can be read is decided BEFORE the secret is touched, so a
 	// refusal leaves the old secret as it was.
-	spend := h.defaultGrantSpend(r.Context(), route.projectID, hook.ApplicationID, settings)
+	spend, err := grantSpendLimit(body.MaxSpendPerDay, h.defaultGrantSpend(r.Context(), route.projectID, hook.ApplicationID, settings))
+	if h.failGrantWrite(w, err, "check the spend limit of a grant") {
+		return
+	}
 	draft := repos.NewWebhookGrant{
 		ProjectID: route.projectID, WebhookID: hook.ID, VersionID: hook.VersionID, OwnerID: hook.OwnerID,
 		CreatedBy: actorID, Tools: plan.tools, ToolSetDigest: plan.digest, Confirmations: plan.confirmations,
@@ -487,6 +507,15 @@ func (h *Handler) planGrant(
 		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
 		return grantPlan{}, false
 	}
+	// The tools the administrators marked as sensitive are a guardrail. When
+	// they cannot be read the grant is not made: a tool that may be one would
+	// run without asking.
+	guardrails, err := platformconfig.LoadGuardrails(ctx, h.pool)
+	if err != nil {
+		h.log().Error("pipelinetriggers: read the sensitive tools for a grant", "err", err)
+		writeError(w, http.StatusInternalServerError, "the grant could not be saved")
+		return grantPlan{}, false
+	}
 	toolkits, err := h.versionGrantToolkits(ctx, route.schema, hook.VersionID)
 	if err != nil {
 		h.log().Error("pipelinetriggers: read the toolkits of a version for a grant", "err", err)
@@ -519,7 +548,8 @@ func (h *Handler) planGrant(
 			return grantPlan{}, false
 		}
 		seen[name] = true
-		if reason, text := judgeGrantTool(rules, tier, category); reason != "" {
+		_, sensitive := guardrails.SensitiveMatch(named.ToolName, toolkit.Type, toolkit.Name)
+		if reason, text := judgeGrantTool(rules, tier, category, sensitive); reason != "" {
 			grantRefusal(w, reason, name, text)
 			return grantPlan{}, false
 		}
@@ -562,8 +592,8 @@ const platformconfigMaxTools = 16
 
 // judgeGrantTool applies the rules of the platform to one tool. It returns the
 // reason and a sentence, or "".
-func judgeGrantTool(rules webhookgrant.Rules, tier agentlifecycle.Tier, category toolcategory.Category) (string, string) {
-	switch rules.Judge(tier, category) {
+func judgeGrantTool(rules webhookgrant.Rules, tier agentlifecycle.Tier, category toolcategory.Category, sensitive bool) (string, string) {
+	switch rules.JudgeTool(tier, category, sensitive) {
 	case webhookgrant.CategoryNotAllowed:
 		return grantRefusedCategory, "only a tool that writes or sends can run without asking; a delete, a payment and a code run always ask"
 	case webhookgrant.TierNotAllowed:
@@ -574,6 +604,8 @@ func judgeGrantTool(rules webhookgrant.Rules, tier agentlifecycle.Tier, category
 		return grantRefusedTierHITL, "the approval policy requires a person to approve this kind of tool at the tier of this agent"
 	case webhookgrant.ConditionalCandidate:
 		return grantRefusedConditional, "this tool asks after the agent reads content from outside, so a grant cannot cover it"
+	case webhookgrant.GuardrailSensitive:
+		return grantRefusedGuardrail, "an administrator marked this tool as sensitive, and a grant lifts only the approval of the approval policy, never a guardrail"
 	}
 	return "", ""
 }
@@ -649,7 +681,7 @@ func (h *Handler) RenewWebhookGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	if reason, differs := h.grantLapseReason(r.Context(), route.schema, route.projectID, hook.ID, stored); differs {
 		h.voidGrant(r.Context(), route.projectID, hook.ID, reason)
-		grantRefusal(w, grantRefusedChanged, "", "the grant no longer holds ("+reason+"); make a new one")
+		grantNoLongerHolds(w, reason)
 		return
 	} else if reason != "" {
 		writeError(w, http.StatusServiceUnavailable, "the grant could not be checked")
@@ -832,6 +864,28 @@ func (h *Handler) WithdrawAllWebhookGrants(w http.ResponseWriter, r *http.Reques
 	}
 	h.stopGrantRuns(r.Context(), route.projectID, ids)
 	writeJSON(w, http.StatusOK, map[string]any{"withdrawn": len(ended)})
+}
+
+// grantSpendLimit is the spend limit per day a new grant gets. platformMax is
+// the most the platform allows for this agent (0 when it sets no cap). With no
+// request the grant takes the maximum. A request may be lower; a request above
+// the maximum, below zero or not a number is refused, and so is "no limit" (0)
+// when the platform has a cap, so the owner cannot lift a cap by asking for 0.
+func grantSpendLimit(requested *float64, platformMax float64) (float64, error) {
+	if requested == nil {
+		return platformMax, nil
+	}
+	value := *requested
+	invalid := func(format string, args ...any) error {
+		return fmt.Errorf("%w: %s", repos.ErrWebhookGrantInvalid, fmt.Sprintf(format, args...))
+	}
+	switch {
+	case math.IsNaN(value) || math.IsInf(value, 0) || value < 0:
+		return 0, invalid("the spend limit per day must be a number that is not below 0")
+	case platformMax > 0 && (value == 0 || value > platformMax):
+		return 0, invalid("the spend limit per day must be above 0 and at most %.2f dollars", platformMax)
+	}
+	return value, nil
 }
 
 // defaultGrantSpend is the spend limit per day of a new grant: the per-run cap

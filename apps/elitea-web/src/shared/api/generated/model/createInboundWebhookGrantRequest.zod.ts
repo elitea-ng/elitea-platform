@@ -45,6 +45,8 @@ import { InboundWebhookGrantToolRequest } from "./inboundWebhookGrantToolRequest
 
 export const createInboundWebhookGrantRequestToolsMax = 16;
 
+export const createInboundWebhookGrantRequestMaxSpendPerDayMin = 0;
+
 export const CreateInboundWebhookGrantRequest = zod
   .object({
     tools: zod
@@ -76,6 +78,13 @@ export const CreateInboundWebhookGrantRequest = zod
       .min(1)
       .optional()
       .describe("The platform maximum when absent."),
+    max_spend_per_day: zod
+      .number()
+      .min(createInboundWebhookGrantRequestMaxSpendPerDayMin)
+      .optional()
+      .describe(
+        "The most the grant may spend in a day, in US dollars. The platform maximum when absent (`limits.max_spend_per_day` of the candidates). It may be lower; a value above it, or 0 when the platform sets a cap, is refused with `webhook_grant_invalid`.",
+      ),
     secret: zod
       .string()
       .optional()

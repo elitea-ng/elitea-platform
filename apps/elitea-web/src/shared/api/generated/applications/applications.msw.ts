@@ -123,10 +123,12 @@ import type {
   InboundWebhook,
   InboundWebhookDeliveryList,
   InboundWebhookGrant,
+  InboundWebhookGrantCandidates,
   InboundWebhookGrantCreated,
   InboundWebhookGrantSettings,
   InboundWebhookList,
   InboundWebhookOwnerChange,
+  InboundWebhookWaitingRunList,
   ListAgentAutomaticActions200,
   ListAgentScorecards200,
   ListAgentWorkforceProposals200,
@@ -17792,6 +17794,37 @@ export const getListProjectInboundWebhooksResponseMock = (
       faker.date.past().toISOString().slice(0, 19) + "Z",
       undefined,
     ]),
+    application_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    version_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    grant: faker.helpers.arrayElement([
+      {
+        ...{
+          id: faker.string.uuid(),
+          state: faker.helpers.arrayElement([
+            "active",
+            "lapsed",
+            "withdrawn",
+          ] as const),
+          lapse_reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+          tool_count: faker.number.int(),
+        },
+      },
+      undefined,
+    ]),
     secret: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -17904,6 +17937,37 @@ export const getListVersionInboundWebhooksResponseMock = (
     ]),
     previous_secret_valid_until: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    application_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    version_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    grant: faker.helpers.arrayElement([
+      {
+        ...{
+          id: faker.string.uuid(),
+          state: faker.helpers.arrayElement([
+            "active",
+            "lapsed",
+            "withdrawn",
+          ] as const),
+          lapse_reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+          tool_count: faker.number.int(),
+        },
+      },
       undefined,
     ]),
     secret: faker.helpers.arrayElement([
@@ -18031,6 +18095,37 @@ export const getGetInboundWebhookResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -18133,6 +18228,37 @@ export const getUpdateInboundWebhookResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -18239,6 +18365,37 @@ export const getRevokeInboundWebhookResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -18341,6 +18498,37 @@ export const getPauseInboundWebhookResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -18447,6 +18635,37 @@ export const getResumeInboundWebhookResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -18549,6 +18768,37 @@ export const getMoveInboundWebhookToVersionResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -18655,6 +18905,37 @@ export const getRotateInboundWebhookSecretResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -18757,6 +19038,37 @@ export const getRegenerateInboundWebhookSecretResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -18918,6 +19230,37 @@ export const getChangeInboundWebhookOwnerResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -19020,6 +19363,37 @@ export const getAcceptInboundWebhookOwnerResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -19126,6 +19500,37 @@ export const getDeclineInboundWebhookOwnerResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
+    undefined,
+  ]),
   secret: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -19228,6 +19633,37 @@ export const getCancelInboundWebhookOwnerChangeResponseMock = (
   ]),
   previous_secret_valid_until: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
+    undefined,
+  ]),
+  application_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  version_name: faker.helpers.arrayElement([
+    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    undefined,
+  ]),
+  caller_is_owner: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
+  grant: faker.helpers.arrayElement([
+    {
+      ...{
+        id: faker.string.uuid(),
+        state: faker.helpers.arrayElement([
+          "active",
+          "lapsed",
+          "withdrawn",
+        ] as const),
+        lapse_reason: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 10, max: 20 } }),
+          undefined,
+        ]),
+        expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+        tool_count: faker.number.int(),
+      },
+    },
     undefined,
   ]),
   secret: faker.helpers.arrayElement([
@@ -19509,6 +19945,37 @@ export const getCreateInboundWebhookGrantResponseMock = (
       faker.date.past().toISOString().slice(0, 19) + "Z",
       undefined,
     ]),
+    application_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    version_name: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    caller_is_owner: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
+      undefined,
+    ]),
+    grant: faker.helpers.arrayElement([
+      {
+        ...{
+          id: faker.string.uuid(),
+          state: faker.helpers.arrayElement([
+            "active",
+            "lapsed",
+            "withdrawn",
+          ] as const),
+          lapse_reason: faker.helpers.arrayElement([
+            faker.string.alpha({ length: { min: 10, max: 20 } }),
+            undefined,
+          ]),
+          expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+          tool_count: faker.number.int(),
+        },
+      },
+      undefined,
+    ]),
     secret: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -19759,6 +20226,110 @@ export const getPutInboundWebhookGrantSettingsResponseMock = (
   max_days: faker.number.int(),
   max_runs_per_hour: faker.number.int(),
   max_uses_per_day: faker.number.int(),
+  ...overrideResponse,
+});
+
+export const getGetInboundWebhookGrantCandidatesResponseMock = (
+  overrideResponse: Partial<
+    Extract<InboundWebhookGrantCandidates, object>
+  > = {},
+): InboundWebhookGrantCandidates => ({
+  can_grant: faker.datatype.boolean(),
+  caller_is_owner: faker.datatype.boolean(),
+  blocked_by: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      "webhook_not_owner",
+      "webhook_not_active",
+      "not_an_agent",
+      "unsigned_mode",
+      "base_version",
+      "webhook_grant_forbidden",
+      "webhook_grant_project_off",
+      "webhook_grant_exists",
+      "nested_agent",
+      "mandate_required",
+    ] as const),
+    undefined,
+  ]),
+  tier: faker.helpers.arrayElement([
+    "low",
+    "medium",
+    "high",
+    "critical",
+  ] as const),
+  governed: faker.datatype.boolean(),
+  max_tools: faker.number.int(),
+  not_listed: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  limits: {
+    default_days: faker.number.int(),
+    max_days: faker.number.int(),
+    max_runs_per_hour: faker.number.int(),
+    max_uses_per_day: faker.number.int(),
+    max_spend_per_day: faker.number.float({ fractionDigits: 2 }),
+  },
+  tools: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    toolkit_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    tool_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    category: faker.helpers.arrayElement([
+      "read",
+      "write",
+      "delete",
+      "external_send",
+      "payment",
+      "code_execution",
+    ] as const),
+    stops_because: faker.helpers.arrayElements([
+      "policy",
+      "untrusted_input",
+      "guardrail",
+    ] as const),
+    can_be_named: faker.datatype.boolean(),
+    reason: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        "category_not_allowed",
+        "category_withheld",
+        "tier_not_allowed",
+        "tier_requires_hitl",
+        "conditional_candidate",
+        "guardrail_sensitive",
+        "target_list_required",
+        "any_target_not_allowed_governed",
+      ] as const),
+      undefined,
+    ]),
+    has_target_list: faker.datatype.boolean(),
+    targets: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+    any_target: faker.datatype.boolean(),
+  })),
+  ...overrideResponse,
+});
+
+export const getListInboundWebhookWaitingRunsResponseMock = (
+  overrideResponse: Partial<Extract<InboundWebhookWaitingRunList, object>> = {},
+): InboundWebhookWaitingRunList => ({
+  items: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    webhook_id: faker.string.uuid(),
+    webhook_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    conversation_id: faker.string.uuid(),
+    waiting_since: faker.date.past().toISOString().slice(0, 19) + "Z",
+    expires_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    can_answer: faker.datatype.boolean(),
+  })),
   ...overrideResponse,
 });
 
@@ -25081,6 +25652,60 @@ export const getPutInboundWebhookGrantSettingsMockHandler = (
   );
 };
 
+export const getGetInboundWebhookGrantCandidatesMockHandler = (
+  overrideResponse?:
+    | InboundWebhookGrantCandidates
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        Promise<InboundWebhookGrantCandidates> | InboundWebhookGrantCandidates),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/inbound_webhooks/:webhookId/grant_candidates",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetInboundWebhookGrantCandidatesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListInboundWebhookWaitingRunsMockHandler = (
+  overrideResponse?:
+    | InboundWebhookWaitingRunList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) =>
+        Promise<InboundWebhookWaitingRunList> | InboundWebhookWaitingRunList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/webhook_waiting_runs",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListInboundWebhookWaitingRunsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getReceiveInboundWebhookMockHandler = (
   overrideResponse?:
     | PipelineInboundTriggerRunAccepted
@@ -25378,6 +26003,8 @@ export const getApplicationsMock = () => [
   getWithdrawAllInboundWebhookGrantsMockHandler(),
   getGetInboundWebhookGrantSettingsMockHandler(),
   getPutInboundWebhookGrantSettingsMockHandler(),
+  getGetInboundWebhookGrantCandidatesMockHandler(),
+  getListInboundWebhookWaitingRunsMockHandler(),
   getReceiveInboundWebhookMockHandler(),
   getReceiveInboundWebhookForProviderMockHandler(),
   getRunPipelineInboundTriggerForProviderMockHandler(),

@@ -121,6 +121,8 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
       : []),
     { id: 'secrets', label: 'Secrets' },
     { id: 'webhooks', label: 'Webhooks' },
+    // ADR-0069: the webhooks others call to start a run. Every member sees their own; the server lists every member's for a manager.
+    { id: 'inbound-webhooks', label: 'Inbound webhooks' },
     // ADR-0050 decisions 5c and 5k (issue 1617): the automatic hiring and
     // dismissal policy, for agent managers only.
     ...(workforceManager ? [{ id: 'agent-workforce', label: 'Agent workforce' }] : []),

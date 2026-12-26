@@ -152,6 +152,10 @@ const (
 	// the same name. The worker matches a granted tool by name, so a grant could
 	// reach a tool of another toolkit.
 	RefusedWebhookNested = "webhook_nested_agent"
+	// RefusedWebhookGuardrail: the administrators marked the tool as sensitive,
+	// or the marks could not be read. A grant lifts only the approval of the
+	// approval policy, never a guardrail.
+	RefusedWebhookGuardrail = "guardrail_sensitive"
 )
 
 // Run brief states (run_chains.brief_state, ADR-0045 decision 11).

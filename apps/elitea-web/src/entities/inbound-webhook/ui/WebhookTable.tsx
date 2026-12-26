@@ -21,14 +21,19 @@ import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
 
 import { fullAddress, whenText } from '../model/address';
 import { approvalRuleLabel, authModeLabel, providerLabel } from '../model/kinds';
+import { GrantCell, OwnerCell, TargetCell } from './WebhookExtraCells';
 
-export type WebhookRowAction = 'pause' | 'resume' | 'rotate' | 'regenerate' | 'move' | 'revoke';
+export type WebhookRowAction = 'pause' | 'resume' | 'rotate' | 'regenerate' | 'move' | 'revoke' | 'grant' | 'renew-grant' | 'withdraw-grant';
 
 export interface WebhookTableProps {
   readonly webhooks: readonly InboundWebhook[];
   /** The person may read but not change: every action is off. */
   readonly isReadOnly: boolean;
   readonly busy: boolean;
+  /** Names the agent or pipeline and the version in a column: the page lists the whole project. */
+  readonly showTarget?: boolean;
+  /** The names of the owners by id; set only for a person who sees every owner's webhooks (the server's permission decides), and then the owner column shows. */
+  readonly owners?: ReadonlyMap<string, string> | undefined;
   readonly onAction: (action: WebhookRowAction, webhook: InboundWebhook) => void;
 }
 
@@ -84,6 +89,17 @@ function stateNote(webhook: InboundWebhook): string | undefined {
   }
 }
 
+/** The choices about "run without asking". Only the owner of an agent webhook makes one; the server refuses anyone else. */
+function grantItems(webhook: InboundWebhook, item: (action: WebhookRowAction, label: string) => ControlsDropdownItem): ControlsDropdownItem[] {
+  if (webhook.target_kind !== 'agent') return [];
+  if (webhook.grant?.state === 'active') {
+    const withdraw = item('withdraw-grant', t('entities.inboundWebhook.action.withdrawGrant', 'Withdraw run without asking'));
+    // Only the owner renews; an administrator may withdraw.
+    return webhook.caller_is_owner === false ? [withdraw] : [item('renew-grant', t('entities.inboundWebhook.action.renewGrant', 'Renew run without asking')), withdraw];
+  }
+  return webhook.caller_is_owner === false ? [] : [item('grant', t('entities.inboundWebhook.action.grant', 'Run without asking'))];
+}
+
 function rowActions(webhook: InboundWebhook, disabled: boolean, onAction: WebhookTableProps['onAction']): ControlsDropdownItem[] {
   const item = (action: WebhookRowAction, label: string): ControlsDropdownItem => ({
     key: action,
@@ -97,7 +113,7 @@ function rowActions(webhook: InboundWebhook, disabled: boolean, onAction: Webhoo
   const revoke = item('revoke', t('entities.inboundWebhook.action.revoke', 'Revoke'));
   switch (webhook.state) {
     case 'active':
-      return [item('pause', t('entities.inboundWebhook.action.pause', 'Pause')), rotate, regenerate, move, revoke];
+      return [item('pause', t('entities.inboundWebhook.action.pause', 'Pause')), ...grantItems(webhook, item), rotate, regenerate, move, revoke];
     case 'paused':
       return [item('resume', t('entities.inboundWebhook.action.resume', 'Resume')), rotate, regenerate, move, revoke];
     case 'suspended':
@@ -178,13 +194,20 @@ function AddressCell({ webhook }: { readonly webhook: InboundWebhook }): ReactNo
   );
 }
 
-/** The six columns: the name, the sender and mode, the state, the address, the last call and the actions. */
-export function WebhookTable({ webhooks, isReadOnly, busy, onAction }: WebhookTableProps): ReactNode {
+/** The columns: the name, what it runs and its owner where the page shows them, the sender and mode, the state, "without asking", the address, the last call and the actions. */
+export function WebhookTable({ webhooks, isReadOnly, busy, showTarget = false, owners, onAction }: WebhookTableProps): ReactNode {
   const columns = useMemo(
     (): GridTableColumn<InboundWebhook>[] => [
       { field: 'name', label: t('entities.inboundWebhook.table.name', 'Name'), width: '1.2fr', render: (row) => <NameCell webhook={row} /> },
+      ...(showTarget
+        ? [{ field: 'target', label: t('entities.inboundWebhook.table.target', 'Runs'), width: '1.2fr', render: (row: InboundWebhook) => <TargetCell webhook={row} /> }]
+        : []),
+      ...(owners === undefined
+        ? []
+        : [{ field: 'owner', label: t('entities.inboundWebhook.table.owner', 'Owner'), width: '1fr', render: (row: InboundWebhook) => <OwnerCell webhook={row} owners={owners} /> }]),
       { field: 'type', label: t('entities.inboundWebhook.table.type', 'Sender'), width: '1.2fr', render: (row) => <TypeCell webhook={row} /> },
       { field: 'state', label: t('entities.inboundWebhook.table.state', 'State'), width: '1.6fr', render: (row) => <StateCell webhook={row} /> },
+      { field: 'grant', label: t('entities.inboundWebhook.table.grant', 'Without asking'), width: '1.4fr', render: (row) => <GrantCell webhook={row} /> },
       { field: 'address', label: t('entities.inboundWebhook.table.address', 'Address'), width: '1.6fr', render: (row) => <AddressCell webhook={row} /> },
       {
         field: 'last',
@@ -206,7 +229,7 @@ export function WebhookTable({ webhooks, isReadOnly, busy, onAction }: WebhookTa
         ),
       },
     ],
-    [isReadOnly, busy, onAction],
+    [isReadOnly, busy, onAction, showTarget, owners],
   );
   const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({ columns });
   return (

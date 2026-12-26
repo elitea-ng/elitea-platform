@@ -7256,6 +7256,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/projects/{projectID}/inbound_webhooks/{webhookID}/grant:renew", pipelineTriggers.RenewWebhookGrant)
 				r.With(requirePipelineRead).
 					Delete("/projects/{projectID}/inbound_webhooks/{webhookID}/grant", pipelineTriggers.WithdrawWebhookGrant)
+				// What a screen offers for a grant, and the project page's list
+				// of waiting runs (webhook_grant_candidates.go, webhook_project_views.go).
+				// Each handler shows a member their own and a holder of the
+				// manage permission every one.
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/inbound_webhooks/{webhookID}/grant_candidates", pipelineTriggers.GetWebhookGrantCandidates)
+				r.With(requirePipelineRead).
+					Get("/projects/{projectID}/webhook_waiting_runs", pipelineTriggers.ListWebhookWaitingRuns)
 				r.With(requirePipelineRead).
 					Post("/projects/{projectID}/webhook_grants:withdraw_all", pipelineTriggers.WithdrawAllWebhookGrants)
 				r.With(requirePipelineRead).

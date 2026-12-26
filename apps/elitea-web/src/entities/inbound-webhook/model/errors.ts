@@ -2,6 +2,8 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { InboundWebhookConnectionsRefusal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { grantCodeText, grantRefusalText } from './grantText';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -63,11 +65,23 @@ function codedText(code: string): string | undefined {
   }
 }
 
+function stringField(body: Record<string, unknown>, key: string): string | undefined {
+  const value = body[key];
+  return typeof value === 'string' ? value : undefined;
+}
+
+/** The words for a refused grant: the reason, the tool it is about, and what changed when a choice no longer holds. */
+function refusedGrantText(raw: unknown): string {
+  const body = isRecord(raw) ? raw : {};
+  return grantRefusalText(stringField(body, 'reason'), stringField(body, 'tool'), stringField(body, 'lapse_reason'));
+}
+
 /** The sentence for a refused webhook call, in the person's language. */
 export function webhookErrorText(error: unknown): string {
   const failure = webhookFailureOf(error);
   if (failure === undefined) return t('entities.inboundWebhook.error.generic', 'That change could not be saved. Try again.');
-  const coded = failure.code === undefined ? undefined : codedText(failure.code);
+  if (failure.code === 'webhook_grant_refused') return refusedGrantText(failure.body);
+  const coded = failure.code === undefined ? undefined : (grantCodeText(failure.code) ?? codedText(failure.code));
   if (coded !== undefined) return coded;
   if (failure.status === 403) {
     return t('entities.inboundWebhook.error.forbidden', 'You do not have the permission to do this in this project.');

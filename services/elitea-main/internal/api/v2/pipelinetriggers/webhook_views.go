@@ -92,6 +92,16 @@ type webhookView struct {
 	LastUsedAt               *time.Time        `json:"last_used_at,omitempty"`
 	LastExecutionID          string            `json:"last_execution_id,omitempty"`
 	PreviousSecretValidUntil *time.Time        `json:"previous_secret_valid_until,omitempty"`
+	// ApplicationName and VersionName name what the webhook runs. They are set
+	// only in a list, where a row alone would show two GUIDs.
+	ApplicationName string `json:"application_name,omitempty"`
+	VersionName     string `json:"version_name,omitempty"`
+	// Grant is the newest grant of "run without asking", in any state. It is set
+	// only in a list, and only for a webhook that ever had one.
+	Grant *webhookGrantSummary `json:"grant,omitempty"`
+	// CallerIsOwner is the caller being the owner: the one who may make a grant
+	// and the one who may answer a waiting run. Set only in a list.
+	CallerIsOwner *bool `json:"caller_is_owner,omitempty"`
 	// Secret and SecretURL are set only by the routes that make a secret.
 	Secret    string `json:"secret,omitempty"`
 	SecretURL string `json:"secret_url,omitempty"`

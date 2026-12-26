@@ -50,7 +50,7 @@ func (service *CurrentApplicationStartService) admitWebhookGrant(
 		return nil, nil, unattended.Refused("webhook_grant", "", unattended.RefusedWebhookVersion)
 	}
 	policy := service.unattended
-	if !policy.complete() || policy.Controls == nil || policy.WebhookGrants == nil {
+	if !policy.complete() || policy.Controls == nil || policy.WebhookGrants == nil || policy.Guardrails == nil {
 		return nil, nil, unattended.Refused("webhook_grant", "", unattended.RefusedDisabled)
 	}
 	platform, err := policy.WebhookGrants.Get(ctx)
@@ -82,6 +82,12 @@ func (service *CurrentApplicationStartService) admitWebhookGrant(
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the content controls: %w", err)
 	}
+	// The marks of the administrators are read now. A failure to read them is a
+	// refusal: the start never guesses that no tool is marked.
+	marks, err := policy.Guardrails.Get(ctx)
+	if err != nil {
+		return nil, nil, unattended.Refused("webhook_grant", "", unattended.RefusedWebhookGuardrail)
+	}
 	rules := webhookgrant.Rules{
 		Policy: approval.Policy, Withheld: settings.Withholds, UntrustedReadThenAct: controls.UntrustedReadThenAct,
 	}
@@ -106,8 +112,11 @@ func (service *CurrentApplicationStartService) admitWebhookGrant(
 		if !ok || toolkit.idText() != grant.ToolkitIDs[i] {
 			return nil, nil, unattended.Refused("sensitive_tools", name, unattended.RefusedToolNotResolved)
 		}
-		switch rules.Judge(tier, grantToolCategory(toolkit, tool.ToolName)) {
+		_, sensitive := marks.SensitiveMatch(tool.ToolName, toolkit.Type, toolkit.ToolkitName)
+		switch rules.JudgeTool(tier, grantToolCategory(toolkit, tool.ToolName), sensitive) {
 		case webhookgrant.Holds:
+		case webhookgrant.GuardrailSensitive:
+			return nil, nil, unattended.Refused("sensitive_tools", name, unattended.RefusedWebhookGuardrail)
 		case webhookgrant.CategoryNotAllowed:
 			return nil, nil, unattended.Refused("sensitive_tools", name, unattended.RefusedWebhookCategory)
 		case webhookgrant.TierNotAllowed:

@@ -24,7 +24,7 @@ Each row of the list shows the name, the sender and how it proves itself, the st
 
 A webhook that is **Suspended** shows why. If its owner can no longer run the version, give the owner access again and choose **Resume**. Resume makes a new secret and shows it once. If a connection of the version cannot be used without a person, the list names each connection and why, and nothing is created. Only the owner of a webhook changes it; others see a message that says so.
 
-A trigger made before webhooks were their own resource stays in the list, marked **Ends at the switch**, with the time of its last call. It can only be revoked. Make a webhook to replace it, and revoke the old trigger once the sender uses the new address.
+The address of a trigger made before webhooks were their own resource stopped answering with the upgrade. Make a webhook for a sender that still called it. See [Move a sender to a webhook](/how-tos/credentials-toolkits/move-a-sender-to-a-webhook). All the webhooks of a project are on one page, described in [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page).
 
 <Screenshot id="pipeline-trigger-schedule-panel" alt="Triggers and schedules panel on a pipeline's configuration form" mask="trigger-url" />
 
@@ -186,7 +186,7 @@ What it does and does not do:
 
 ## Inbound webhooks
 
-The delivery list, the run with a sample, the limits of a webhook and the change of owner are available through the API now. The screens for them follow. The routes are listed below.
+The list of the project, the grant of run without asking, and the runs that wait have a screen: [The Inbound webhooks page](/how-tos/credentials-toolkits/inbound-webhooks-page). The delivery list, the run with a sample, the limits of a webhook and the change of owner are available through the API now, and the screens for them follow. The routes are listed below.
 
 An inbound webhook is a named address that runs one agent version when a sender calls it. A version can hold many webhooks, for example one for the monitor and one for the build, and each has its own secret that you can rotate on its own.
 
@@ -290,7 +290,7 @@ Each step is in the audit log: asked, accepted, declined, cancelled, and the new
 
 ### Run without asking
 
-The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. It is off until two switches allow it: an administrator sets **Webhook Grants** to `allowed` in the approvals section of the agent policies, and the project turns webhook grants on for itself. The platform setting is `forbidden` on a new installation, so every grant is refused until an administrator changes it.
+The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. The owner makes it in a dialog; the steps are in [Run without asking](/how-tos/credentials-toolkits/run-without-asking). Private data can be posted to a place the outsider can read. The content of what a tool sends to an allowed target is not bounded. A schedule does not have this choice. It is off until two switches allow it: an administrator sets **Webhook Grants** to `allowed` in the approvals section of the agent policies, and the project turns webhook grants on for itself. The platform setting is `forbidden` on a new installation, so every grant is refused until an administrator changes it.
 
 A grant names at most 16 tools. It has an end date (30 days by default, 90 at most), and it has limits: runs started per hour, uses of the named tools per day, and spend per day. An owner can lower a limit and cannot raise it above the platform maximum. Each use of a named tool is a row in the approval ledger with the reason `webhook_grant`, the id of the webhook and the owner.
 

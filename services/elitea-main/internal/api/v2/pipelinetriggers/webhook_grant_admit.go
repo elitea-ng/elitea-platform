@@ -271,8 +271,17 @@ func (h *Handler) grantLapseReason(
 	if err != nil {
 		return failed(err)
 	}
+	// A tool the administrators marked as sensitive after the grant was made is
+	// a guardrail now, and a grant never lifts one. When the marks cannot be
+	// read, the run asks.
+	guardrails, err := platformconfig.LoadGuardrails(ctx, h.pool)
+	if err != nil {
+		return failed(err)
+	}
 	for _, tool := range stored.Tools {
-		if rules.Judge(tier, toolcategory.Category(tool.Category)) != webhookgrant.Holds {
+		toolkit, _, _ := resolveGrantTool(toolkits, tool.ToolkitName, tool.ToolName)
+		_, sensitive := guardrails.SensitiveMatch(tool.ToolName, toolkit.Type, toolkit.Name)
+		if rules.JudgeTool(tier, toolcategory.Category(tool.Category), sensitive) != webhookgrant.Holds {
 			return repos.WebhookGrantLapsePolicyChanged, true
 		}
 	}

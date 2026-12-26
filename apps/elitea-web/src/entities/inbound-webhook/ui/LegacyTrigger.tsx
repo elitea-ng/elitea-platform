@@ -12,7 +12,7 @@ import { fullAddress, whenText } from '../model/address';
 import { authModeLabel, providerLabel } from '../model/kinds';
 
 export interface LegacyTriggerProps {
-  readonly trigger: PipelineInboundTrigger;
+  readonly trigger: PipelineInboundTrigger | undefined;
   readonly isReadOnly: boolean;
   readonly busy: boolean;
   readonly onRevoke: () => void;
@@ -24,6 +24,7 @@ export interface LegacyTriggerProps {
  * marked, with the time of its last call, to let the person replace it first.
  */
 export function LegacyTrigger({ trigger, isReadOnly, busy, onRevoke }: LegacyTriggerProps): ReactNode {
+  if (trigger === undefined) return null;
   return (
     <Box
       data-testid="inbound-webhook-legacy"

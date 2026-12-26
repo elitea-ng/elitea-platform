@@ -5276,6 +5276,114 @@
       "usedBy": [
         "entities/inbound-webhook"
       ]
+    },
+    {
+      "id": "inboundWebhooks.listProject",
+      "method": "GET",
+      "path": "/projects/{project_id}/inbound_webhooks",
+      "operationId": "listProjectInboundWebhooks",
+      "source": "generated",
+      "responseSchema": "InboundWebhookList",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grant",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant",
+      "operationId": "createInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantCreated",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.renewGrant",
+      "method": "POST",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant:renew",
+      "operationId": "renewInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrant",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.withdrawGrant",
+      "method": "DELETE",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant",
+      "operationId": "withdrawInboundWebhookGrant",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrant",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.withdrawAllGrants",
+      "method": "POST",
+      "path": "/projects/{project_id}/webhook_grants:withdraw_all",
+      "operationId": "withdrawAllInboundWebhookGrants",
+      "source": "generated",
+      "responseSchema": null,
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grantSettings",
+      "method": "GET",
+      "path": "/projects/{project_id}/webhook_grant_settings",
+      "operationId": "getInboundWebhookGrantSettings",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantSettings",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.setGrantSettings",
+      "method": "PUT",
+      "path": "/projects/{project_id}/webhook_grant_settings",
+      "operationId": "putInboundWebhookGrantSettings",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantSettings",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.grantCandidates",
+      "method": "GET",
+      "path": "/projects/{project_id}/inbound_webhooks/{webhook_id}/grant_candidates",
+      "operationId": "getInboundWebhookGrantCandidates",
+      "source": "generated",
+      "responseSchema": "InboundWebhookGrantCandidates",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
+    },
+    {
+      "id": "inboundWebhooks.waitingRuns",
+      "method": "GET",
+      "path": "/projects/{project_id}/webhook_waiting_runs",
+      "operationId": "listInboundWebhookWaitingRuns",
+      "source": "generated",
+      "responseSchema": "InboundWebhookWaitingRunList",
+      "fixture": null,
+      "usedBy": [
+        "entities/inbound-webhook"
+      ]
     }
   ]
 }

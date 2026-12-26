@@ -85,6 +85,18 @@ func grantPath(id string) string { return hookPath(id) + "/grant" }
 const goodGrantBody = `{"tools":[{"toolkit_name":"github","tool_name":"create_issue","targets":["acme/service"]}],` +
 	`"confirm_private_data_can_leave":true}`
 
+// markSensitive sets the sensitive tools of the administrators' guardrails: a
+// JSON object of toolkit (type or name) to tool names.
+func (h *harness) markSensitive(t *testing.T, value string) {
+	t.Helper()
+	if _, err := h.pool.Exec(context.Background(), `
+INSERT INTO centry.platform_config (section, key, value, updated_at)
+VALUES ('guardrails', 'sensitive_tools', $1::jsonb, now() AT TIME ZONE 'UTC')
+ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, value); err != nil {
+		t.Fatalf("mark the tool as sensitive: %v", err)
+	}
+}
+
 // makeGrant makes the grant through the route and returns the new secret.
 func (h *harness) makeGrant(t *testing.T, id, body string) string {
 	t.Helper()
@@ -333,6 +345,9 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
 				t.Fatal(err)
 			}
 		}, repos.WebhookGrantLapsePolicyChanged},
+		{"an administrator marks the granted tool as sensitive", func(t *testing.T, h *harness, _ grantedAgent) {
+			h.markSensitive(t, `{"github":["create_issue"]}`)
+		}, repos.WebhookGrantLapsePolicyChanged},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -525,6 +540,10 @@ func TestARenewalMovesTheEndAndRefusesAGrantThatNoLongerHolds(t *testing.T) {
 	response = h.do(t, http.MethodPost, grantPath(agent.hook.id)+":renew", `{}`, nil)
 	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), "no_longer_holds") {
 		t.Fatalf("a renewal after the tools changed: %d %s", response.Code, response.Body.String())
+	}
+	// The refusal says what changed, so a screen can tell the owner.
+	if got := decode(t, response)["lapse_reason"]; got != repos.WebhookGrantLapseToolsChanged {
+		t.Fatalf("lapse_reason of the refused renewal = %v, want %s", got, repos.WebhookGrantLapseToolsChanged)
 	}
 	last, err := h.grantStore().Latest(context.Background(), grantProject, uuid.MustParse(agent.hook.id))
 	if err != nil || last.State != repos.WebhookGrantLapsed || last.LapseReason != repos.WebhookGrantLapseToolsChanged {

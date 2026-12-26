@@ -8,13 +8,19 @@ import type { WebhookTargetKind } from '../model/kinds';
 import { MoveDialog, RegenerateDialog, ResumeSuspendedDialog, RevokeDialog, RotateDialog } from './ActionDialogs';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CreateWebhookDialog } from './CreateWebhookDialog';
+import { GrantDialogs, type GrantDialogKind } from './GrantDialogs';
 import { SecretDialog } from './SecretDialog';
 
 /** The dialog that is open: at most one. */
 export type WebhookDialog =
   | { readonly kind: 'create' }
   | { readonly kind: 'rotate' | 'regenerate' | 'resume' | 'move' | 'revoke'; readonly webhook: InboundWebhook }
-  | { readonly kind: 'revoke-legacy' };
+  | { readonly kind: 'revoke-legacy' }
+  | GrantDialogKind;
+
+function isGrantDialog(dialog: WebhookDialog): dialog is GrantDialogKind {
+  return dialog.kind === 'grant' || dialog.kind === 'renew-grant' || dialog.kind === 'withdraw-grant' || dialog.kind === 'withdraw-all' || dialog.kind === 'switch';
+}
 
 export interface WebhookDialogsProps {
   readonly dialog: WebhookDialog | undefined;
@@ -38,6 +44,7 @@ export function WebhookDialogs(props: WebhookDialogsProps): ReactNode {
   const { dialog, secret, projectId, targetKind, actions, onClose, onDone, onSecretClose } = props;
   if (secret !== undefined) return <SecretDialog webhook={secret} onClose={onSecretClose} />;
   if (dialog === undefined) return null;
+  if (isGrantDialog(dialog)) return <GrantDialogs dialog={dialog} project={projectId} actions={actions} onClose={onClose} onDone={onDone} />;
   const common = { busy: actions.busy, error: actions.error, onClose };
   const finish = async (call: Promise<InboundWebhook | undefined>): Promise<void> => {
     const result = await call;
