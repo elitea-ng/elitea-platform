@@ -10,7 +10,6 @@ DELETE /api/v2/admin/gateway/providers/{configID}
 DELETE /api/v2/admin/identity_providers/administration/{key}
 DELETE /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}
 DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key}
 DELETE /api/v2/admin/modes/administration
 DELETE /api/v2/admin/native_clients/administration/{clientID}
@@ -252,7 +251,6 @@ PUT /api/v2/admin/identity_providers/administration/{key}
 PUT /api/v2/admin/maintenance/{mode}
 PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}
 PUT /api/v2/admin/mcp_prebuilt_servers/administration/{key}
 PUT /api/v2/admin/microsoft_oauth_apps/settings
 PUT /api/v2/admin/microsoft_oauth_apps/{id}

@@ -340,7 +340,7 @@ INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VA
 }
 
 // stampWebhookUse records that the webhook started a run. The stamp belongs to
-// the row and not to the request, as stampTriggerUse does.
+// the row and not to the request.
 func (h *Handler) stampWebhookUse(ctx context.Context, schema string, id uuid.UUID, executionID string) {
 	ctx = context.WithoutCancel(ctx)
 	var execution *string

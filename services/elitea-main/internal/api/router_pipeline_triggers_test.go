@@ -77,7 +77,7 @@ func TestAnOldTriggerAddressAnswersTheOneRefusalWithoutASession(t *testing.T) {
 	}
 }
 
-// TestPipelineTriggerSettingsRoutesRequireASession is the other direction.
+// TestPipelineTriggerSettingsRoutesRequireASession is the other direction: the schedule routes sit under the Auth group.
 func TestPipelineTriggerSettingsRoutesRequireASession(t *testing.T) {
 	router := pipelineTriggerRouter()
 

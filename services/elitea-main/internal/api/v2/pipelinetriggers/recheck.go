@@ -240,7 +240,9 @@ func (h *Handler) handleRecheck(
 	if deliveryKey != "" {
 		h.completeDelivery(r.Context(), schema, trigger.TokenID, deliveryKey, runOutcome{ExecutionID: recheckDeliveryMarker})
 	}
-	h.stampTriggerUse(r.Context(), schema, trigger.ID, "")
+	if id, ok := parseWebhookID(trigger.WebhookID); ok {
+		h.stampWebhookUse(r.Context(), schema, id, "")
+	}
 	record(http.StatusAccepted, projectID, trigger.CreatedBy, trigger.VersionID,
 		"re-check requested for "+strconv.Itoa(moved)+" waiting target(s)")
 	writeJSON(w, http.StatusAccepted, map[string]any{"status": "accepted"})

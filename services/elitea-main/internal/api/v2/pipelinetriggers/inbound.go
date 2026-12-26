@@ -1,8 +1,8 @@
 package pipelinetriggers
 
-// The inbound trigger — issue 192.
+// The inbound call of a webhook — issues 192 and 4552.
 //
-//	POST /api/v2/pipeline_trigger/{projectID}/{tokenID}
+//	POST /api/v2/hooks/{webhookID}
 //
 // Mounted on the ROOT mux, ABOVE the Auth group, exactly where the anonymous
 // shared-chat routes, the branding bootstrap and the public icon routes are
@@ -11,6 +11,10 @@ package pipelinetriggers
 // second, weaker copy of the routing table, and the first time the two
 // disagreed the exemption would win. internal/api/router.go states the same
 // rule at the shared-chat mount.
+//
+// The address of the old per-version trigger, /api/v2/pipeline_trigger/..., is
+// not served by this file any more: it always answers one refusal
+// (old_address.go).
 //
 // The four authorization rules this file implements are stated once, in the
 // package doc, and are not restated here. What follows is what the WIRE looks
@@ -39,29 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
-
-// InboundPath is the route pattern. It is exported so the router registers the
-// same string the audit row records, rather than two copies that can drift.
-const InboundPath = "/api/v2/pipeline_trigger/{projectID}/{tokenID}"
-
-// InboundProviderPath is the same route with the provider SUFFIX a preset
-// mints (#970) — `/github` today.
-//
-// It exists because a sender's configuration screen is given ONE url and must
-// be able to keep it: GitHub's webhook form takes a payload URL, and the URL
-// this service hands out for a GitHub-preset trigger ends in `/github`. chi
-// will not match that against the bare pattern, so it is a second
-// registration of the same handler rather than a wildcard — a wildcard would
-// also match `/anything`, and a URL that is not the one we minted must not
-// quietly work.
-//
-// The segment is DECORATION. It never selects the validation: the stored
-// `auth_mode` does. What the handler does with it is check it against the
-// stored provider, so a `/github` suffix on a bearer trigger is refused
-// instead of being ignored.
-const InboundProviderPath = InboundPath + "/{provider}"
 
 // TriggerTokenHeader is the preferred way to present the secret.
 //
@@ -111,17 +93,6 @@ const maxInboundBody = int64(64 * 1024)
 // and refused with a 413 that says the body is too large.
 const maxSignedInboundBody = int64(1024 * 1024)
 
-// refusal is the ONE answer to every unusable credential.
-//
-// Unknown project, unknown token id, wrong secret, revoked trigger, deleted
-// version, creator without permission — all of them, one status and one
-// sentence. A refusal that named which one it was would be an oracle for
-// enumerating a deployment's pipelines and for probing which credentials still
-// exist. The cost is stated rather than hidden: an operator debugging their own
-// webhook gets no detail from the response, and has to read the audit row,
-// which records the same request with the reason attached.
-const refusal = "this trigger cannot be used"
-
 // inboundBody is the accepted request body. Everything else in it is ignored.
 //
 // `input` is TEXT the pipeline or agent sees. `variables` re-values an
@@ -139,101 +110,8 @@ type inboundBody struct {
 	Variables json.RawMessage `json:"variables"`
 }
 
-// Trigger admits one inbound run from a legacy trigger row.
-//
-// NO PRODUCTION ROUTE MOUNTS IT any more: the address of a legacy trigger ends
-// with the GUID switch and answers the one refusal of OldAddress (issue 4561).
-// It stays because the tests of the admission path that a legacy row and a
-// webhook share (serveInbound) still mint their rows through the legacy store;
-// it goes with that store.
-func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
-	started := time.Now()
-	projectIDText := chi.URLParam(r, "projectID")
-	tokenID := chi.URLParam(r, "tokenID")
-
-	// The audit row's entity type is the trigger's KIND once the row is
-	// read, so an agent's webhook calls are not listed as pipeline calls.
-	entityType := TargetKindPipeline
-	record := func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string) {
-		h.recordInbound(r, started, InboundPath, status, entityType, projectID, userID, versionID, reason)
-	}
-
-	if h.pool == nil {
-		record(http.StatusServiceUnavailable, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "no database on this deployment")
-		writeError(w, http.StatusServiceUnavailable, "triggers are not available on this deployment")
-		return
-	}
-	projectID, ok := objectids.Param[objectids.ProjectID](projectIDText)
-	if !ok {
-		record(http.StatusUnauthorized, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "malformed project id")
-		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	}
-	schema, err := tenantschema.Quote(projectID.String())
-	if err != nil {
-		record(http.StatusUnauthorized, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "malformed project id")
-		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	}
-
-	// THE RAW BODY IS READ ONCE, FIRST, AND KEPT.
-	//
-	// A signature is computed over the bytes the sender signed, so the body
-	// cannot be decoded and then re-read: `http.Request.Body` is a stream and
-	// a second read of it yields nothing, which would make every signature
-	// verify against an empty body — the one failure that would make a wrong
-	// signature LOOK right for an empty payload. Reading it once, keeping the
-	// bytes, and decoding the same bytes afterwards is what makes the check
-	// replay-safe.
-	//
-	// It also moved AHEAD of the credential read, which #970 changed
-	// deliberately: a signing trigger presents no bearer secret at all, so the
-	// old "no credential presented" early refusal would have refused every
-	// GitHub call before the row that says so was even looked up.
-	raw, err := readInboundRaw(r)
-	if err != nil {
-		record(http.StatusRequestEntityTooLarge, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "body too large")
-		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
-		return
-	}
-	body := decodeInboundBody(raw)
-
-	trigger, err := h.triggerByTokenID(r.Context(), schema, tokenID)
-	switch {
-	case errors.Is(err, ErrNotFound):
-		// An unknown project and an unknown trigger both end here, after the
-		// same statements (triggerByTokenID).
-		//
-		// The compare below is skipped, which is the one place this handler's
-		// duration differs by cause. It is unavoidable — there is no stored
-		// digest to compare against — and it is not an oracle for the SECRET,
-		// only for whether a 32-hex token id exists at all, which an attacker
-		// would have to guess 128 bits to reach.
-		record(http.StatusUnauthorized, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "no such trigger")
-		// The platform partition: no row resolved the project.
-		signalRefusalPresented(r, SignalReasonTriggerUnknown)
-		writeError(w, http.StatusUnauthorized, refusal)
-		return
-	case err != nil:
-		h.log().Error("pipelinetriggers: inbound lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "trigger lookup failed")
-		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-		return
-	}
-	entityType = auditEntityType(trigger.TargetKind)
-
-	h.serveInbound(w, r, inboundCall{
-		schema: schema, projectID: projectID, trigger: trigger, raw: raw, body: body, record: record,
-		refusalText: refusal,
-	})
-}
-
-// inboundCall is one authenticated-by-lookup call, after the row it names has
-// been read. The legacy route and the hooks route differ only in how they find
-// that row; everything that follows is the same code, so the two cannot drift
-// apart in what they admit or in how they refuse.
+// inboundCall is one authenticated-by-lookup call, after the webhook it names
+// has been read (webhook_inbound.go).
 type inboundCall struct {
 	schema    string
 	projectID objectids.ProjectID
@@ -243,7 +121,7 @@ type inboundCall struct {
 	record    func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string)
 	// refusalText is the body of the single refusal: the route's own sentence.
 	refusalText string
-	// note is the list of deliveries of a webhook; nil for a legacy trigger.
+	// note is the list of deliveries of a webhook.
 	note *webhookDeliveryNote
 }
 
@@ -266,19 +144,6 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 			signalRefusal(r, projectID, SignalReasonProviderMismatch)
 		}
 		writeError(w, http.StatusUnauthorized, refusalText)
-		return
-	}
-
-	// THE BEARER CAP, now that the row says which mode this is. See
-	// `maxSignedInboundBody`: the read above is deliberately larger than a
-	// bearer call is allowed, so the refusal moves here rather than
-	// disappearing. A webhook applies it only after the credential is accepted
-	// (below): an early 413 for an address that exists, against the single
-	// refusal for one that does not, would tell a caller which ids exist.
-	if !isWebhook && !inboundBodyWithinCap(trigger, raw) {
-		record(http.StatusRequestEntityTooLarge, projectID, trigger.CreatedBy, trigger.VersionID,
-			"body too large")
-		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
 
@@ -640,12 +505,8 @@ func (h *Handler) serveInbound(w http.ResponseWriter, r *http.Request, call inbo
 	}
 
 	call.note.ranAs(outcome)
-	if isWebhook {
-		if id, ok := parseWebhookID(trigger.WebhookID); ok {
-			h.stampWebhookUse(r.Context(), schema, id, outcome.ExecutionID)
-		}
-	} else {
-		h.stampTriggerUse(r.Context(), schema, trigger.ID, outcome.ExecutionID)
+	if id, ok := parseWebhookID(trigger.WebhookID); ok {
+		h.stampWebhookUse(r.Context(), schema, id, outcome.ExecutionID)
 	}
 	record(http.StatusAccepted, projectID, trigger.CreatedBy, trigger.VersionID,
 		admittedNote(outcome.InputSource, variablesNote))

@@ -886,8 +886,6 @@ const (
 	WebhookGrantRefused Code = "webhook.grant_refused"
 	// The chosen version is not the same kind as the webhook was made for.
 	WebhookKindDiffers Code = "webhook.kind_differs"
-	// A new webhook cannot be made with the old trigger route.
-	WebhookLegacyCreateRefused Code = "webhook.legacy_create_refused"
 	// Only a project administrator may do this to a webhook.
 	WebhookManageRequired Code = "webhook.manage_required"
 	// A webhook of this version already has this name.

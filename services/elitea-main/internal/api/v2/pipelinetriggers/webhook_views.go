@@ -23,7 +23,6 @@ import (
 // (libs/go/faults/registry/main.json); the wire carries them in snake_case, as
 // the skill import codes do.
 var (
-	codeLegacyCreateRefused   = wireCode(faults.WebhookLegacyCreateRefused)
 	codeNameTaken             = wireCode(faults.WebhookNameTaken)
 	codeConnectionsRefused    = wireCode(faults.WebhookConnectionsRefused)
 	codeRunPermissionRequired = wireCode(faults.WebhookRunPermissionRequired)

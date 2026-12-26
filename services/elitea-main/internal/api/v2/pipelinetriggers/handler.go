@@ -232,11 +232,6 @@ type Handler struct {
 	grantStore *repos.WebhookGrantStore
 }
 
-// legacyCreateOpen lets the old create route make a NEW trigger. It is false
-// in every deployment. The package's tests set it (export_test.go) because
-// most of them seed an old trigger through that route.
-var legacyCreateOpen bool
-
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
 // this package does not import internal/events and close a cycle.
 // *events.Publisher satisfies this structurally.

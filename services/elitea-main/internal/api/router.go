@@ -4148,8 +4148,6 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						r.Use(attachManage)
 						r.Put("/pipeline_schedules/{projectID}/{versionID}", attachments.AttachPipelineSchedule)
 						r.Delete("/pipeline_schedules/{projectID}/{versionID}", attachments.DetachPipelineSchedule)
-						r.Put("/pipeline_triggers/{projectID}/{versionID}", attachments.AttachPipelineTrigger)
-						r.Delete("/pipeline_triggers/{projectID}/{versionID}", attachments.DetachPipelineTrigger)
 						r.Put("/index_schedules/{projectID}/{toolkitID}/{indexName}", attachments.AttachIndexSchedule)
 						r.Delete("/index_schedules/{projectID}/{toolkitID}/{indexName}", attachments.DetachIndexSchedule)
 					})
@@ -7157,43 +7155,24 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// not the current body.
 			requireConversationContextRead := projectPermission("models.chat.conversation.details")
 			requireConversationContextWrite := projectPermission("models.chat.conversation.edit")
-			// === Pipeline triggers and schedules (issues 192, 193) ===
+			// === Inbound webhooks (ADR-0069) ===
 			//
-			// The SETTINGS half of both. These six ARE session-authenticated
-			// and project-gated; only the inbound call mounted above the Auth
-			// group is not.
-			//
-			// The gates are the pipeline VERSION's own read and update
-			// permissions, so a person who may edit a pipeline may configure
-			// how it starts and a person who may only look at one may only look
-			// at this. No new permission is introduced, which is what keeps
-			// this feature off the "a new grant needs a new shared migration
-			// AND a manifest head bump" path.
-			//
-			// `reveal` is separated from the plain read and carries the WRITE
-			// permission, because handing back a live credential is a different
-			// act from reporting that one exists. See the package's
-			// triggers.go.
+			// The settings routes of the webhook as a resource are
+			// session-authenticated and project-gated; only the sender's own
+			// call, mounted above the Auth group, is not. The gates are the
+			// pipeline VERSION's own read and update permissions, so a person
+			// who may edit a pipeline may configure how it starts. No new
+			// permission is introduced.
 			if cfg.PipelineTriggers != nil {
 				pipelineTriggers := cfg.PipelineTriggers
 				requirePipelineRead := projectPermission(v2pipelinetriggers.ReadPermission)
 				requirePipelineWrite := projectPermission(v2pipelinetriggers.WritePermission)
-				r.Route("/pipeline_triggers", func(r chi.Router) {
-					r.With(requirePipelineRead).
-						Get("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.GetTrigger)
-					r.With(requirePipelineWrite).
-						Get("/secret/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevealTrigger)
-					r.With(requirePipelineWrite).
-						Post("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.CreateOrRotateTrigger)
-					r.With(requirePipelineWrite).
-						Delete("/prompt_lib/{projectID}/{versionID}", pipelineTriggers.RevokeTrigger)
-				})
 				// === Inbound webhooks (ADR-0069, issues 4552 and 4556) ===
 				//
 				// The routes of the webhook as a resource: create, list, read,
 				// change, pause, resume, revoke, move to a version, rotate and
 				// regenerate. Session-authenticated and project-gated, with the
-				// same two permissions as the legacy trigger above (the read of
+				// same two permissions as every route here (the read of
 				// the pipeline version for a read, its update for a write); a
 				// write also needs the right to run the agent, and the owner is
 				// the one who writes (the handler checks both). The sender's own

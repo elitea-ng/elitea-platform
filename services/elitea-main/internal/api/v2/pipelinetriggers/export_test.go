@@ -5,7 +5,6 @@ package pipelinetriggers
 
 import (
 	"context"
-	"testing"
 
 	"github.com/google/uuid"
 
@@ -68,18 +67,6 @@ func (h *Handler) CreateWebhookForTest(ctx context.Context, in WebhookForTest) (
 	return CreatedWebhookForTest{ID: created.Row.ID.String(), Secret: created.Secret, Address: created.Address}, nil
 }
 
-func init() { legacyCreateOpen = true }
-
-// SetLegacyCreateForTest opens or closes the old create route for one test.
-// The package's older tests seed their triggers through it, so it is open
-// unless a test closes it; the tests of the refusal close it.
-func SetLegacyCreateForTest(t testing.TB, open bool) {
-	t.Helper()
-	previous := legacyCreateOpen
-	legacyCreateOpen = open
-	t.Cleanup(func() { legacyCreateOpen = previous })
-}
-
 // ErrWebhookNameTakenForTest is the refusal of a name a version already has.
 var ErrWebhookNameTakenForTest = ErrWebhookNameTaken
 
@@ -140,3 +127,6 @@ func WebhookSecretNameForTest(id uuid.UUID) string { return webhookSecretName(id
 
 // WebhookPreviousSecretNameForTest is the vault name of its previous secret.
 func WebhookPreviousSecretNameForTest(id uuid.UUID) string { return webhookPreviousSecretName(id) }
+
+// LegacyVaultSecretNameForTest is the vault name an old trigger's secret had.
+func LegacyVaultSecretNameForTest(tokenID string) string { return vaultSecretName(tokenID) }

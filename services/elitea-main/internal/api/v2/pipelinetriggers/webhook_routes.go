@@ -675,38 +675,6 @@ func (h *Handler) moveTarget(
 	return target, true
 }
 
-// legacyCreateAllowed is the refusal of a NEW old-style trigger (ADR-0069
-// decision 4, issue 4552). The route stays for the rotation of a trigger that
-// is live: that acts on the old row only and never touches a webhook. A
-// version with no old trigger, or with a revoked one, would get a new old
-// address, which ends at the switch; it is answered 409 and points to the
-// routes that make a webhook. It reports whether the request goes on.
-func (h *Handler) legacyCreateAllowed(
-	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID,
-) bool {
-	if legacyCreateOpen {
-		return true
-	}
-	previous, err := h.triggerByVersion(r.Context(), schema, versionID)
-	switch {
-	case err == nil && previous.RevokedAt == nil:
-		return true
-	case err == nil || errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "a new webhook is made with the webhook routes of the version; " +
-				"this route only rotates the secret of an old trigger that is still live",
-			"code": codeLegacyCreateRefused,
-			"webhooks_url": "/api/v2/projects/" + projectID.String() +
-				"/application_versions/" + versionID.String() + "/inbound_webhooks",
-		})
-		return false
-	default:
-		h.log().Error("pipelinetriggers: read trigger", "err", err)
-		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
-		return false
-	}
-}
-
 // webhookParam reads the webhook id out of the route. The plain routes name it
 // `webhookID`; the `:action` routes name it `id`, as every other `{id}:action`
 // route does, because the spec conformance test compares the spelling of a
