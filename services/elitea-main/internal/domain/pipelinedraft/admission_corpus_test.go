@@ -1,7 +1,6 @@
-package mcp
+package pipelinedraft
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 )
 
@@ -29,7 +27,7 @@ func admissionCorpus(t *testing.T) (string, map[string]admissionVerdict) {
 	if !ok {
 		t.Fatal("cannot locate the test file")
 	}
-	dir := filepath.Join(filepath.Dir(file), "../../../../../../libs/proto/contracts/pipeline-admission-corpus-v1")
+	dir := filepath.Join(filepath.Dir(file), "../../../../../libs/proto/contracts/pipeline-admission-corpus-v1")
 	raw, err := os.ReadFile(filepath.Join(dir, "verdicts.json"))
 	if err != nil {
 		t.Fatalf("read the corpus verdicts: %v", err)
@@ -78,7 +76,7 @@ func TestValidatorAgreesWithWorkerAdmissionOnTheCorpus(t *testing.T) {
 				t.Fatal(err)
 			}
 			yaml := string(raw)
-			report := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, name, "chat", yaml)
+			report := Validate(Options{Name: name, Trigger: "chat"}, yaml)
 			refused := !report.OK
 			if want.Verdict == "admit" {
 				if err := pipelinelimits.CheckDefinition(yaml); err != nil {
