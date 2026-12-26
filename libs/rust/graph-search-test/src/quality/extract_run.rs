@@ -39,6 +39,7 @@ struct Counters {
     micros: AtomicU64,
     not_strict_json: AtomicU64,
     empty_text: AtomicU64,
+    schema_echoes: AtomicU64,
 }
 
 impl Counters {
@@ -102,6 +103,10 @@ pub struct Report {
     pub answers_repaired_or_unreadable: u64,
     /// Answers without text.
     pub empty_answers: u64,
+    /// Answers in which the model wrote its entities, relations and claims
+    /// inside a copy of the schema (`{"type": "object", "properties": {...}}`);
+    /// they were read from inside it.
+    pub schema_echoes: u64,
     /// Tokens of the prompts.
     pub prompt_tokens: u64,
     /// Tokens written, reasoning included.
@@ -218,6 +223,26 @@ async fn collect_one(
     Ok(())
 }
 
+/// The model sometimes answers with a copy of the schema it was shown, its
+/// entities, relations and claims inside `properties`:
+/// `{"type": "object", "required": [...], "properties": {"entities": [...]}}`.
+/// The extractor reads the top level only, so such a chunk would read as
+/// having no entity (about one in five chunks with this model). This gives
+/// what is inside `properties`, and nothing for any other answer.
+fn unwrap_schema_echo(text: &str) -> Option<String> {
+    let (start, end) = (text.find('{')?, text.rfind('}')?);
+    if end < start {
+        return None;
+    }
+    let value: Value = serde_json::from_str(&text[start..=end]).ok()?;
+    if value.get("entities").is_some() {
+        return None;
+    }
+    let inner = value.get("properties")?;
+    inner.get("entities")?.as_array()?;
+    Some(inner.to_string())
+}
+
 async fn read_chunk(
     chat: Chat,
     settings: Arc<Settings>,
@@ -266,7 +291,13 @@ async fn read_chunk(
                         reply.finish
                     )));
                 }
-                Ok(reply.text)
+                match unwrap_schema_echo(&reply.text) {
+                    Some(inner) => {
+                        counters.schema_echoes.fetch_add(1, Ordering::Relaxed);
+                        Ok(inner)
+                    }
+                    None => Ok(reply.text),
+                }
             }
         }
     };
@@ -332,6 +363,7 @@ fn report(
         retry_calls: get(&counters.retry_calls),
         answers_repaired_or_unreadable: get(&counters.not_strict_json),
         empty_answers: get(&counters.empty_text),
+        schema_echoes: get(&counters.schema_echoes),
         prompt_tokens: get(&counters.prompt_tokens),
         completion_tokens: get(&counters.completion_tokens),
         reasoning_tokens: get(&counters.reasoning_tokens),
@@ -380,5 +412,18 @@ mod tests {
         assert_eq!(get(&counters.not_strict_json), 1);
         assert_eq!(get(&counters.empty_text), 1);
         assert_eq!(get(&counters.micros), 4_000_000);
+    }
+
+    #[test]
+    fn an_answer_inside_a_copy_of_the_schema_is_read_from_inside() {
+        let echo = r#"```json
+{"type": "object", "required": ["entities"], "properties": {"entities": [{"name": "A"}], "relations": [], "claims": []}}
+```"#;
+        let inner = unwrap_schema_echo(echo).expect("unwrapped");
+        let value: Value = serde_json::from_str(&inner).expect("json");
+        assert_eq!(value["entities"][0]["name"], "A");
+        assert!(unwrap_schema_echo(r#"{"entities": [], "relations": []}"#).is_none());
+        assert!(unwrap_schema_echo(r#"{"properties": {"other": 1}}"#).is_none());
+        assert!(unwrap_schema_echo("no json").is_none());
     }
 }

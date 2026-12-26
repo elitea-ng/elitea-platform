@@ -258,7 +258,7 @@ export function reportMarkdown(analysis) {
   if (ex) {
     L.push("## Extraction", "", `${ex.chunks} chunks read with ${ex.model} at reasoning effort ${ex.effort} (prompt version ${ex.prompt_version}).`, "");
     L.push(`- ${ex.model_calls} model calls (${ex.retry_calls} repeats), ${ex.prompt_tokens} prompt tokens, ${ex.completion_tokens} tokens written (${ex.reasoning_tokens} of reasoning), ${f1(ex.model_seconds / 3600)} hours of model time.`);
-    L.push(`- ${ex.failed_chunks} chunks gave nothing (${ex.transient_failures} may be read again); ${ex.chunks_without_entities} gave no entity; ${ex.answers_repaired_or_unreadable} answers were not valid JSON as written; ${ex.empty_answers} answers had no text.`);
+    L.push(`- ${ex.failed_chunks} chunks gave nothing (${ex.transient_failures} may be read again); ${ex.chunks_without_entities} gave no entity; ${ex.answers_repaired_or_unreadable} answers were not valid JSON as written; ${ex.empty_answers} answers had no text; ${ex.schema_echoes ?? 0} answers held their content inside a copy of the schema and were read from inside it.`);
     L.push(`- ${ex.entities} entity records, ${ex.relations} relation records and ${ex.claims} claims before entity resolution.`, "");
   }
   L.push("## Judge", "", "The judge is the same model as the one that wrote the answers: no second model could be reached. It is given the question, the reference answer, the needed facts and one answer, never the variant, and the verdicts were made in a seeded random order. A person should check the sample in verdict-sample.md before the verdicts are relied on; the sample starts with the cells whose verdicts changed between repeats, where the judge or the answer was least stable.", "");

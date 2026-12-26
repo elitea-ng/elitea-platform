@@ -220,7 +220,20 @@ async fn load_spaces(
     Ok((scopes, builds))
 }
 
-/// `run`: the questions through the four variants.
+/// The texts of the chunks of each document.
+fn corpus_texts(chunks: &[ChunkRec]) -> std::collections::HashMap<String, Vec<String>> {
+    let mut by_doc: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
+    for chunk in chunks {
+        by_doc
+            .entry(chunk.document.clone())
+            .or_default()
+            .push(chunk.text.clone());
+    }
+    by_doc
+}
+
+/// `run`: the questions through the six variants.
 ///
 /// # Errors
 /// A message when a step fails, or when the final split is asked for with
@@ -276,17 +289,7 @@ pub async fn run_questions(args: &Args) -> Res<()> {
             .iter()
             .map(|d| (d.id.clone(), d.title.clone()))
             .collect(),
-        corpus: {
-            let mut by_doc: std::collections::HashMap<String, Vec<String>> =
-                std::collections::HashMap::new();
-            for chunk in &setup.chunks {
-                by_doc
-                    .entry(chunk.document.clone())
-                    .or_default()
-                    .push(chunk.text.clone());
-            }
-            by_doc
-        },
+        corpus: corpus_texts(&setup.chunks),
         progress: Arc::clone(&setup.progress),
     };
     let answers = !args.has("no-answers");

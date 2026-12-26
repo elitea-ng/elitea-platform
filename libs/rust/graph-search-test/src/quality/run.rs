@@ -707,7 +707,7 @@ async fn answer_all(
                 // The agent has answered already, turn by turn.
                 let row = &mut rows[index];
                 charge(row, &agent.usage);
-                row.answer = agent.answer.trim().to_owned();
+                agent.answer.trim().clone_into(&mut row.answer);
                 row.answer_finish.clone_from(&agent.finish);
             } else {
                 let prompt = answer_prompt(&q.question, &found.context.text, settings.answer_words);
