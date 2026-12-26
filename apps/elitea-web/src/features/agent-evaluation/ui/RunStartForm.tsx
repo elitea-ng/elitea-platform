@@ -215,7 +215,7 @@ export function RunStartForm(props: RunStartFormProps): ReactNode {
       ))}
 
       {dimensions.some((dimension) => dimension.allowed_engines.includes(EVAL_ENGINE.path)) && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="run-path-rows-hint">
+        <Typography variant="bodySmall" color="role.text" data-testid="run-path-rows-hint">
           {t(
             'features.agentEvaluation.runs.pathRowsHint',
             'Expected path and its three groups (Required tool calls, Forbidden tools, Tool call budget) judge the same rules. Select either Expected path or the groups, not both: the run is refused otherwise.',
