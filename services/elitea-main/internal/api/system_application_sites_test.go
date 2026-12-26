@@ -71,6 +71,8 @@ var reviewedApplicationQuerySites = map[string]int{
 	"internal/infra/db/repos/entitlements.go":            1,
 	"internal/infra/db/repos/entity_folders.go":          2,
 	"internal/infra/db/repos/eval_code_scorer_store.go":  2,
+	// The agent picker of the governance forms lists agents without the platform's own.
+	"internal/infra/db/repos/governance_choices.go": 2,
 	// The agent of a new run comes from the body: the statement refuses the scorer.
 	"internal/infra/db/repos/eval_runs.go": 1,
 	// The watch statement refuses the scorer, so it is never in monitored_agents

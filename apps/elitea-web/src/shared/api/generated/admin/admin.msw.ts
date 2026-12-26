@@ -123,6 +123,7 @@ import type {
   ExternalAgentIdentityDriftResponse,
   ExternalAgentIdentityListResponse,
   GlobalUserInviteResult,
+  GovernanceChoicePage,
   LegacyPermissionReplaced,
   LegacyPermissionRoles,
   LegalHold,
@@ -5389,6 +5390,14 @@ export const getGetAgentDefinitionDigestResponseMock = (
   ...overrideResponse,
 });
 
+export const getListGovernanceChoicesResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
+
 export const getListMandatesResponseMock = (
   overrideResponse: Partial<Extract<MandateListResponse, object>> = {},
 ): MandateListResponse => ({
@@ -7536,6 +7545,14 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
       },
     ],
   ]);
+
+export const getListCredentialGrantToolkitsResponseMock =
+  (): GovernanceChoicePage => ({
+    rows: [
+      { id: "00000000-0000-4000-8000-0000000000a1", name: "Support agent" },
+    ],
+    has_more: false,
+  });
 
 export const getListCredentialUseGrantsResponseMock = (
   overrideResponse: Partial<
@@ -11347,6 +11364,32 @@ export const getGetAgentDefinitionDigestMockHandler = (
   );
 };
 
+export const getListGovernanceChoicesMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/agent_identities/choices",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListGovernanceChoicesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListMandatesMockHandler = (
   overrideResponse?:
     | MandateListResponse
@@ -12874,6 +12917,32 @@ export const getExportAuditTrailMockHandler = (
   );
 };
 
+export const getListCredentialGrantToolkitsMockHandler = (
+  overrideResponse?:
+    | GovernanceChoicePage
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<GovernanceChoicePage> | GovernanceChoicePage),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/projects/:projectId/credential_grants/toolkits",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListCredentialGrantToolkitsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListCredentialUseGrantsMockHandler = (
   overrideResponse?:
     | CredentialUseGrantListResponse
@@ -13246,6 +13315,7 @@ export const getAdminMock = () => [
   getCancelCredentialGovernanceChangeMockHandler(),
   getListCredentialGovernanceWouldDenyMockHandler(),
   getGetAgentDefinitionDigestMockHandler(),
+  getListGovernanceChoicesMockHandler(),
   getListMandatesMockHandler(),
   getCreateMandateMockHandler(),
   getApproveMandateMockHandler(),
@@ -13304,6 +13374,7 @@ export const getAdminMock = () => [
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),
   getExportAuditTrailMockHandler(),
+  getListCredentialGrantToolkitsMockHandler(),
   getListCredentialUseGrantsMockHandler(),
   getProposeCredentialUseGrantMockHandler(),
   getApproveCredentialUseGrantMockHandler(),

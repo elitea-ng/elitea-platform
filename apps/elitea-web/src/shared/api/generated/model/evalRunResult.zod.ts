@@ -48,7 +48,11 @@ export const EvalRunResult = zod
     run_id: zod.uuid(),
     dataset_case_id: zod.uuid(),
     dimension_id: zod.uuid(),
-    status: zod.enum(["ok", "error", "pending_human", "skipped"]),
+    status: zod
+      .enum(["ok", "error", "pending_human", "skipped", "not_applicable"])
+      .describe(
+        "`not_applicable` is a path dimension that scores one group of rules (Required tool calls, Forbidden tools, Tool call budget) on a case that has no rule of that group. It is neither a score nor a gap: no verdict, headline or release gate counts it as missing.\n",
+      ),
     native_score: zod.number().nullable(),
     normalized_score: zod.number().nullable(),
     target_met: zod.boolean().nullish(),

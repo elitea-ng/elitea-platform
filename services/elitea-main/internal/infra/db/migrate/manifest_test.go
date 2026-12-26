@@ -2502,7 +2502,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 278: tenant/0278_inbound_webhook_owner_change.sql, the request to change
 	// the owner of a webhook while it waits for the new owner (ADR-0069
 	// decision 7a, issue 4554). No permission.
-	require.EqualValues(t, 278, Head(tenant))
+	//
+	// 279: tenant/0279_eval_path_dimensions_by_rule.sql, eval_dimensions.path_rule
+	// and the one-row-per-rule index of the three built-in path dimensions
+	// (issue 4135). No permission.
+	//
+	// 280: tenant/0280_monitoring_analyses.sql, the count of the analyses of chat
+	// history, no text (issue 4130). No permission.
+	//
+	// 281: tenant/0281_eval_not_applicable_and_analysis_attempts.sql, the
+	// not_applicable result status, the digest of the instructions a monitoring
+	// run judged and the state of an analysis slot (issues 4135 and 4130). No
+	// permission.
+	require.EqualValues(t, 281, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

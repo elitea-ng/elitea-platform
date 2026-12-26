@@ -42,6 +42,7 @@ func (unusedAgentIdentityService) TransitionMandate(context.Context, string, man
 
 var agentIdentityRoutes = []string{
 	"GET /api/v2/admin/agent_identities",
+	"GET /api/v2/admin/agent_identities/choices",
 	"POST /api/v2/admin/agent_identities",
 	"POST /api/v2/admin/agent_identities/{id}:approve",
 	"POST /api/v2/admin/agent_identities/{id}:suspend",
@@ -77,6 +78,7 @@ func TestAgentIdentityRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.T) {
 	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/admin/no_such_surface_1112")
 	for _, probe := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/admin/agent_identities"},
+		{http.MethodGet, "/api/v2/admin/agent_identities/choices?kind=project"},
 		{http.MethodPost, "/api/v2/admin/agent_identities"},
 		{http.MethodPost, "/api/v2/admin/agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
 		{http.MethodGet, "/api/v2/admin/mandates"},

@@ -633,23 +633,33 @@ func wrapEvalWrite(op string, err error) error {
 	return fmt.Errorf("eval: %s: %w", op, err)
 }
 
-// ensurePathDimension makes the built-in platform dimension "Expected path"
-// exist in the tenant schema (issue 4135), the first time a case gets rules.
-// The unique index of tenant 0267 makes a concurrent first save harmless.
+// ensurePathDimension makes the three built-in platform dimensions of the
+// expected path exist in the tenant schema (issue 4135), the first time a case
+// gets rules: "Required tool calls", "Forbidden tools" and "Tool call budget".
+// Each scores one group of the rules and is skipped on a case with none of
+// them. The unique index of tenant 0279 makes a concurrent first save
+// harmless. The one "Expected path" row that 0267 made is left as it is.
 type evalExec interface {
 	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
 }
 
 func ensurePathDimension(ctx context.Context, exec evalExec, schema string) error {
-	if _, err := exec.Exec(ctx, fmt.Sprintf(`
+	for _, dimension := range []struct{ name, rule, description string }{
+		{"Required tool calls", evaluation.PathGroupToolMatch,
+			"Scores 1 when the agent made every tool call the case requires, with the arguments it names and in the order it names, 0 when one is missing. Judged by the platform's own code on every step, never by a model. A case with no required call is skipped."},
+		{"Forbidden tools", evaluation.PathGroupForbiddenTools,
+			"Scores 1 when the agent called none of the tools the case forbids, 0 when it called one. Judged by the platform's own code on every step, never by a model. A case with no forbidden tool is skipped."},
+		{"Tool call budget", evaluation.PathGroupStepBudget,
+			"Scores 1 when the agent stayed within the most tool calls and the repeated calls the case allows, 0 when it went over. Judged by the platform's own code on every step, never by a model. A case with neither limit is skipped."},
+	} {
+		if _, err := exec.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_dimensions (
 			name, description, tier, allowed_engines, scale_type, scale_min, scale_max,
-			polarity, default_weight, default_target, default_target_operator)
-		VALUES ('Expected path',
-		        'Scores 1 when the agent kept to the expected tool path of the case (no required call missing, no forbidden tool called, within the most tool calls), 0 when a rule is broken. Judged by the platform''s own code on every step, never by a model. A case with no rules is skipped.',
-		        'platform', ARRAY['path']::text[], 'binary', 0, 1, 'higher_better', 1, 1, '>=')
-		ON CONFLICT DO NOTHING`, schema)); err != nil {
-		return fmt.Errorf("eval datasets: the Expected path dimension: %w", err)
+			polarity, default_weight, default_target, default_target_operator, path_rule)
+		VALUES ($1, $2, 'platform', ARRAY['path']::text[], 'binary', 0, 1, 'higher_better', 1, 1, '>=', $3)
+		ON CONFLICT DO NOTHING`, schema), dimension.name, dimension.description, dimension.rule); err != nil {
+			return fmt.Errorf("eval datasets: the %s dimension: %w", dimension.name, err)
+		}
 	}
 	return nil
 }
