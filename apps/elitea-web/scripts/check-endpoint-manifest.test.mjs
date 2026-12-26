@@ -1131,7 +1131,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // showGlobalSecret, createGlobalSecret, updateGlobalSecret, deleteGlobalSecret) in place of createSecretInMode and the
 // administration half of the project ones. The admin page keeps its hand-written client.
 // 754 -> 755 (issue 4130, 2026-12-25): analyzeMonitoredAgent, Analyze with AI on real traffic. The run dialog calls it.
-const GENERATED_OPERATION_COUNT = 755;
+// 755 -> 757 (issue 4133, 2026-12-25): listGovernanceChoices and listCredentialGrantToolkits, the name pickers of the
+// identity, grant and mandate forms. The admin console calls them through its own hooks, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 757;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

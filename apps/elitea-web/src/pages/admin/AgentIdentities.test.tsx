@@ -13,8 +13,10 @@ import {
   BINDING_ID,
   DIGEST,
   EXTERNAL_ID,
+  pick,
   recordWrites,
   refuseList,
+  serveChoices,
   serveList,
   setField,
   signInAs,
@@ -25,6 +27,16 @@ import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './_
 const G = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 const LIST = '*/admin/agent_identities';
 const EXTERNAL = '*/admin/external_agent_identities';
+const CHOICES = '*/admin/agent_identities/choices';
+
+/** The project, agent and version the create form chooses from. */
+function serveCreateChoices(): URLSearchParams[] {
+  return serveChoices(CHOICES, (params) => {
+    if (params.get('kind') === 'project') return [{ id: G(7), name: 'Alpha' }, { id: G(8), name: 'Beta' }];
+    if (params.get('kind') === 'agent') return params.get('project_id') === G(7) ? [{ id: G(31), name: 'Writer' }] : [];
+    return params.get('application_id') === G(31) ? [{ id: G(4), name: 'v1', detail: 'draft' }] : [];
+  });
+}
 const row = (): Promise<HTMLElement> => screen.findByTestId(`agent-identities-row-${BINDING_ID}`);
 const button = (action: string): HTMLElement => screen.getByTestId(`agent-identities-${action}-${BINDING_ID}`);
 
@@ -145,6 +157,7 @@ describe('AdminAgentIdentities', () => {
 
   it('proposes an identity from the form, and holds the button until the form is valid', async () => {
     serveList(LIST, []);
+    serveCreateChoices();
     serveList(EXTERNAL, [
       { id: EXTERNAL_ID, mode: 'dedicated_agent', provider: 'entra', external_id: 'object-1', state: 'active' },
       { id: 'retired', mode: 'dedicated_agent', provider: 'entra', external_id: 'object-2', state: 'retired' },
@@ -155,9 +168,9 @@ describe('AdminAgentIdentities', () => {
     await userEvent.click(screen.getByTestId('agent-identities-create'));
     const dialog = await screen.findByTestId('agent-identity-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
-    setField('agent-identity-project', G(7));
-    setField('agent-identity-agent', G(31));
-    setField('agent-identity-version', G(4));
+    await pick('agent-identity-project', 'Alpha');
+    await pick('agent-identity-agent', 'Writer');
+    await pick('agent-identity-version', 'v1 (draft)');
     setField('agent-identity-digest', '0'.repeat(64));
     expect(send).toBeDisabled();
     setField('agent-identity-digest', DIGEST.toUpperCase());
@@ -180,8 +193,38 @@ describe('AdminAgentIdentities', () => {
     await waitFor(() => expect(screen.queryByTestId('agent-identity-create')).toBeNull());
   });
 
+  it('chooses the project, agent and version by name, and clears what depended on a changed choice', async () => {
+    serveList(LIST, []);
+    serveList(EXTERNAL, []);
+    const reads = serveCreateChoices();
+    renderAdminRoute(<AdminAgentIdentities />);
+    await screen.findByTestId('agent-identities-empty');
+    await userEvent.click(screen.getByTestId('agent-identities-create'));
+    const dialog = await screen.findByTestId('agent-identity-create');
+    // The agent and the version wait for what they depend on, and read nothing.
+    expect(screen.getByTestId('agent-identity-agent')).toBeDisabled();
+    expect(screen.getByTestId('agent-identity-version')).toBeDisabled();
+    expect(dialog).toHaveTextContent('Choose the project first.');
+    expect(reads.map((read) => read.get('kind'))).not.toContain('agent');
+    await pick('agent-identity-project', 'Alpha');
+    await pick('agent-identity-agent', 'Writer');
+    await pick('agent-identity-version', /v1/);
+    const agentRead = reads.find((read) => read.get('kind') === 'agent');
+    expect(agentRead?.get('project_id')).toBe(G(7));
+    const versionRead = reads.find((read) => read.get('kind') === 'version');
+    expect(versionRead?.get('project_id')).toBe(G(7));
+    expect(versionRead?.get('application_id')).toBe(G(31));
+    expect(screen.getByTestId('agent-identity-agent')).toHaveValue('Writer');
+    // Another project: the agent and the version of the first are gone.
+    await pick('agent-identity-project', 'Beta');
+    expect(screen.getByTestId('agent-identity-agent')).toHaveValue('');
+    expect(screen.getByTestId('agent-identity-version')).toBeDisabled();
+    expect(screen.getByTestId('agent-identity-version')).toHaveValue('');
+  }, 30_000);
+
   it('asks for a SPIFFE id for a runtime domain identity, and keeps the form open on a refusal', async () => {
     serveList(LIST, []);
+    serveCreateChoices();
     serveList(EXTERNAL, [
       { id: EXTERNAL_ID, mode: 'runtime_domain_binding', provider: 'spire', external_id: 'object-3', state: 'pending_activation' },
     ]);
@@ -191,9 +234,9 @@ describe('AdminAgentIdentities', () => {
     await userEvent.click(screen.getByTestId('agent-identities-create'));
     const dialog = await screen.findByTestId('agent-identity-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
-    setField('agent-identity-project', G(7));
-    setField('agent-identity-agent', G(31));
-    setField('agent-identity-version', G(4));
+    await pick('agent-identity-project', 'Alpha');
+    await pick('agent-identity-agent', 'Writer');
+    await pick('agent-identity-version', 'v1 (draft)');
     setField('agent-identity-digest', DIGEST);
     setField('agent-identity-mode', 'runtime_domain_binding');
     await userEvent.click(within(dialog).getByRole('combobox', { name: /External identity/ }));

@@ -1,12 +1,12 @@
 /**
  * The create form of an agent identity (issue 4133): the project, agent and
- * version by number, the mode, the external identity and the digest of the
+ * version chosen by name, the mode, the external identity and the digest of the
  * version's definition.
  *
  * "Fill from the agent version" reads the digest of the stored definition
  * (`GET /admin/agent_identities/definition_digest`), so a person does not have
- * to compute it. The contract has no agent or version names for the console
- * to choose from, so the three ids are still typed. The server takes a digest
+ * to compute it. The three are chosen by name with a search; the agents and
+ * versions listed are those of the project and agent above them. The server takes a digest
  * that is not the version's own and then gives its runs no identity, so the
  * list marks a mismatch.
  */
@@ -22,6 +22,8 @@ import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
+import { GovernanceChoicePicker } from './GovernanceChoicePicker';
+import type { GovernanceChoice } from './api/governanceChoicesApi';
 import { fetchDefinitionDigest } from './api/credentialGovernanceApi';
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { IDENTITY_MODES, externalIdentityName, identityModeLabel } from './agentGovernanceCopy';
@@ -34,9 +36,9 @@ import {
 import type { ProjectId } from '@elitea/client-core/ids';
 
 interface IdentityForm {
-  readonly project: string;
-  readonly agent: string;
-  readonly version: string;
+  readonly project: GovernanceChoice | null;
+  readonly agent: GovernanceChoice | null;
+  readonly version: GovernanceChoice | null;
   readonly mode: string;
   readonly external: string;
   readonly workload: string;
@@ -48,10 +50,15 @@ function isUsable(row: ExternalAgentIdentity, mode: string): boolean {
   return row.mode === mode && (row.state === 'active' || row.state === 'pending_activation');
 }
 
+/** The id of a chosen row, when it is an object id. */
+function chosenId(choice: GovernanceChoice | null): string | undefined {
+  return choice === null ? undefined : objectIdText(choice.id);
+}
+
 function identityBody(form: IdentityForm): AgentIdentityBindingCreate | undefined {
-  const project = objectIdText(form.project);
-  const agent = objectIdText(form.agent);
-  const version = objectIdText(form.version);
+  const project = chosenId(form.project);
+  const agent = chosenId(form.agent);
+  const version = chosenId(form.version);
   const digest = definitionDigest(form.digest);
   if (project === undefined || agent === undefined || version === undefined || digest === undefined) return undefined;
   // An approval needs one in every mode, and it cannot be added to a stored record.
@@ -74,11 +81,10 @@ interface FieldProps {
   readonly label: string;
   readonly testId: string;
   readonly helper?: string;
-  readonly objectId?: boolean;
   readonly onChange: (value: string) => void;
 }
 
-function Field({ value, label, testId, helper, objectId = false, onChange }: FieldProps): ReactNode {
+function Field({ value, label, testId, helper, onChange }: FieldProps): ReactNode {
   return (
     <TextField
       size="small"
@@ -87,7 +93,6 @@ function Field({ value, label, testId, helper, objectId = false, onChange }: Fie
       value={value}
       label={label}
       helperText={helper}
-      error={objectId && value.trim() !== '' && objectIdText(value) === undefined}
       onChange={(event) => onChange(event.target.value)}
       slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': testId } }}
     />
@@ -104,7 +109,7 @@ export interface AgentIdentityCreateDialogProps {
 }
 
 function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm; readonly onChange: (external: string) => void }): ReactNode {
-  const choices = useExternalIdentityChoices(objectIdText(form.project), objectIdText(form.agent));
+  const choices = useExternalIdentityChoices(chosenId(form.project), chosenId(form.agent));
   const usable = (choices.data ?? []).filter((row) => isUsable(row, form.mode));
   const helper = (): string => {
     if (choices.error !== null) return t('pages.admin.agentIdentities.field.externalError', 'The external identities could not be loaded.');
@@ -141,9 +146,9 @@ function ExternalIdentityField({ form, onChange }: { readonly form: IdentityForm
 /** The button that reads the digest of the typed version, and says when it cannot. */
 function FillDigest({ form, onFilled }: { readonly form: IdentityForm; readonly onFilled: (digest: string) => void }): ReactNode {
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
-  const project = objectIdText(form.project);
-  const agent = objectIdText(form.agent);
-  const version = objectIdText(form.version);
+  const project = chosenId(form.project);
+  const agent = chosenId(form.agent);
+  const version = chosenId(form.version);
   const ready = project !== undefined && agent !== undefined && version !== undefined;
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
@@ -168,7 +173,7 @@ function FillDigest({ form, onFilled }: { readonly form: IdentityForm; readonly 
       </Button>
       {state === 'failed' ? (
         <Alert severity="warning" data-testid="agent-identity-fill-failed">
-          {t('pages.admin.agentIdentities.field.fillFailed', 'The version could not be read. Check the three ids.')}
+          {t('pages.admin.agentIdentities.field.fillFailed', 'The version could not be read. Check the project, agent and version.')}
         </Alert>
       ) : null}
     </Stack>
@@ -177,9 +182,10 @@ function FillDigest({ form, onFilled }: { readonly form: IdentityForm; readonly 
 
 export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onCreate }: AgentIdentityCreateDialogProps): ReactNode {
   const [form, setForm] = useState<IdentityForm>({
-    project: projectId === undefined ? '' : String(projectId),
-    agent: '',
-    version: '',
+    // The project the list is narrowed to, shown by its id until a search names it.
+    project: projectId === undefined ? null : { id: String(projectId), name: '' },
+    agent: null,
+    version: null,
     mode: IDENTITY_MODES[0],
     external: '',
     workload: '',
@@ -205,9 +211,29 @@ export function AgentIdentityCreateDialog({ projectId, busy, error, onClose, onC
       actions={{ confirmText: t('pages.admin.agentGovernance.propose', 'Send for approval'), confirming: busy, confirmDisabled: body === undefined }}
       content={
         <Stack spacing={2} sx={{ pt: 2 }}>
-          <Field objectId value={form.project} testId="agent-identity-project" label={t('pages.admin.agentGovernance.filter.project', 'Project id')} onChange={(project) => set({ project, external: '' })} />
-          <Field objectId value={form.agent} testId="agent-identity-agent" label={t('pages.admin.agentIdentities.field.agent', 'Agent id')} onChange={(agent) => set({ agent, external: '' })} />
-          <Field objectId value={form.version} testId="agent-identity-version" label={t('pages.admin.agentIdentities.field.version', 'Agent version id')} onChange={(version) => set({ version })} />
+          <GovernanceChoicePicker
+            source={{ kind: 'project' }}
+            value={form.project}
+            testId="agent-identity-project"
+            label={t('pages.admin.agentGovernance.filter.projectName', 'Project')}
+            onChange={(project) => set({ project, agent: null, version: null, external: '' })}
+          />
+          <GovernanceChoicePicker
+            source={{ kind: 'agent', projectId: chosenId(form.project) }}
+            value={form.agent}
+            testId="agent-identity-agent"
+            label={t('pages.admin.agentIdentities.field.agentName', 'Agent')}
+            waitingFor={t('pages.admin.agentGovernance.picker.chooseProject', 'Choose the project first.')}
+            onChange={(agent) => set({ agent, version: null, external: '' })}
+          />
+          <GovernanceChoicePicker
+            source={{ kind: 'version', projectId: chosenId(form.project), applicationId: chosenId(form.agent) }}
+            value={form.version}
+            testId="agent-identity-version"
+            label={t('pages.admin.agentIdentities.field.versionName', 'Agent version')}
+            waitingFor={t('pages.admin.agentGovernance.picker.chooseAgent', 'Choose the agent first.')}
+            onChange={(version) => set({ version })}
+          />
           <TextField
             select
             size="small"

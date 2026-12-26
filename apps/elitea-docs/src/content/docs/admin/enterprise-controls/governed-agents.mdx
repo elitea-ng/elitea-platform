@@ -33,7 +33,7 @@ Each row shows the agent and its version, the kind of identity, the state, and t
 
 To create one, select **Create agent identity**:
 
-1. Enter the project id, the agent id and the agent version id.
+1. Choose the project, the agent and the agent version by name. Type a part of the name to search. The agent list shows the agents of that project, and the version list the versions of that agent, with their status. If a list is long, select **Show more**. Changing the project clears the agent and the version.
 2. Choose the kind of identity. The security policy decides which kinds are allowed.
 3. Choose the external identity. The form needs one, because an approval needs it and you cannot add it later. The external identity is created through the API, see [External agent identities](/deployment/credential-governance#external-agent-identities).
 4. Enter the definition digest: the SHA-256 of the version's definition. A run of the version records it as `source_definition_sha256`.
@@ -45,7 +45,7 @@ An identity is tied to the definition of the agent version. When someone edits t
 
 ## Grants
 
-Grants belong to a project, so enter the project id first. To create one, choose the agent identity and the credential, enter the toolkit id, and name the allowed operations as `provider.resource.verb`, one per line. A run needs the **Use** capability. **Reveal**, **Manage** and **Approve** give the agent more than the use of the credential, so choose them only if the agent needs them. You can also limit the resources and set an end date.
+Grants belong to a project, so enter the project id first. To create one, choose the agent identity, the toolkit and the credential by name (the toolkit list shows the toolkits of that project, with their type), and name the allowed operations as `provider.resource.verb`, one per line. A run needs the **Use** capability. **Reveal**, **Manage** and **Approve** give the agent more than the use of the credential, so choose them only if the agent needs them. You can also limit the resources and set an end date.
 
 The page shows a credential by its provider and target. It never shows the value or where the value is stored.
 
@@ -53,7 +53,7 @@ A grant that asks for a person's approval at each use says so in its row: this r
 
 ## Mandates
 
-A mandate lets a schedule or a trigger run with no person present. To create one, enter the project id, choose the agent identity, and choose if the agent acts on its own authority or for a user. Then name the operations and set the end date. The security policy limits how long a mandate can last.
+A mandate lets a schedule or a trigger run with no person present. To create one, choose the project by name, choose the agent identity, and choose if the agent acts on its own authority or for a user. Then name the operations and set the end date. The security policy limits how long a mandate can last.
 
 ## Stop an agent
 
@@ -69,3 +69,7 @@ A mandate lets a schedule or a trigger run with no person present. To create one
 To start a suspended record again, approve it. A revoked record cannot come back: create a new one. To stop an agent at once, whatever its records say, use the [kill switch](/admin/enterprise-controls/runtime-safety#suspension-and-kill-switch).
 
 Every change writes an event to the security audit chain.
+
+## Choosing by name
+
+The project, agent, version and toolkit fields are searchable lists. Each list loads one page of 25 names at a time from the server, which also does the search, so a long list is never cut without saying so. A row holds a name, an id and one short word (the status of a version, the type of a toolkit), and never a setting or a secret. The project, agent and version lists need any of the rights to manage or approve agent identities or mandates. The toolkit list needs the same right as the Grants tab, in that project. A person without it sees that the list could not be loaded.

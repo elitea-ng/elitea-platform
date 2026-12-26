@@ -12491,6 +12491,32 @@ components:
         rationale: Ask for the order number before any promise.
         instructions: Help customers with their orders. Always ask for the order number before you promise a refund.
 
+    GovernanceChoice:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        detail: { type: string, description: 'One short word: the status of a version, the type of a toolkit.' }
+      example:
+        id: "00000000-0000-4000-8000-0000000000a1"
+        name: Support agent
+        detail: published
+
+    GovernanceChoicePage:
+      type: object
+      required: [rows, has_more]
+      properties:
+        rows:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/GovernanceChoice' }
+        has_more: { type: boolean, description: 'Another page follows.' }
+      example:
+        rows:
+          - { id: "00000000-0000-4000-8000-0000000000a1", name: Support agent }
+        has_more: false
+
     MonitoringCaps:
       type: object
       required: [lookback_days, max_turns_per_agent, max_turns_per_conversation, max_user_share_percent, min_turns,
@@ -41796,6 +41822,57 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/agent_identities/choices:
+    get:
+      operationId: listGovernanceChoices
+      summary: Choose a project, an agent or a version by name
+      description: >
+        One bounded page of choices for the identity, grant and mandate forms
+        of the admin console. `kind` is `project` (all projects), `agent` (the
+        agents of `project_id`) or `version` (the versions of `application_id`
+        in `project_id`, newest first). `q` is a part of the name. A page holds
+        at most 50 rows and says in `has_more` that another follows. A row has
+        an id, a name and one short word (the status of a version); it holds no
+        setting, no definition and no credential. A project or agent that is
+        not a GUID, or that does not exist, answers an empty page. Gated on
+        `models.agent_identity.bindings.manage`, `.approve` or
+        `models.agent_identity.mandates.manage`, `.approve` in the
+        administration mode. Mounted only when the enterprise credential
+        governance flag is on.
+      tags: [admin]
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          schema: { type: string, enum: [project, agent, version] }
+        - { name: project_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: application_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: One page of choices
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GovernanceChoicePage' }
+        '400':
+          description: An unknown kind, a missing project or agent for the kind, or a bound that is not met.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Credential governance is off.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/mandates:
     get:
       operationId: listMandates
@@ -61933,6 +62010,44 @@ paths:
         '500': { $ref: '#/components/responses/500' }
 
   # APPLICATIONS — project context
+  /projects/{project_id}/credential_grants/toolkits:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listCredentialGrantToolkits
+      summary: Choose the toolkit of a grant by name
+      description: >
+        One bounded page of the toolkits of the project, for the grant form of
+        the admin console. `q` is a part of the name. A page holds at most 50
+        rows and says in `has_more` that another follows. A row has an id, a
+        name and the toolkit type; the settings of a toolkit are never
+        returned. Only the path project is read. Gated like the list of the
+        project's grants: `models.credentials.governed.manage` or
+        `models.credentials.governed.approve`, resolved in the project.
+        Mounted only when the enterprise credential governance flag is on.
+      tags: [admin]
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 25 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: One page of toolkits
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GovernanceChoicePage' }
+        '400':
+          description: A bound that is not met.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The caller lacks the permission in the project.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /projects/{project_id}/credential_grants:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
