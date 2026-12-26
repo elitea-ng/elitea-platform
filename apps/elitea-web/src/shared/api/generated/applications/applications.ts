@@ -64,6 +64,11 @@ import type {
   AgentChangeRequest,
   AgentChangeRequestCreate,
   AgentChangeRequestList,
+  AgentFileApplied,
+  AgentFileApplyRequest,
+  AgentFilePlan,
+  AgentFilePlanRequest,
+  AgentFileRefusal,
   AgentGateOverride,
   AgentHeartbeatList,
   AgentHeartbeatRefusal,
@@ -36340,6 +36345,616 @@ export function useImportWizard<
   const queryOptions = getImportWizardQueryOptions(
     projectId,
     importWizardRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type planAgentFileResponse200 = {
+  data: AgentFilePlan;
+  status: 200;
+};
+
+export type planAgentFileResponse400 = {
+  data: AgentFileRefusal | InvalidClientVersionError;
+  status: 400;
+};
+
+export type planAgentFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type planAgentFileResponse403 = {
+  data: AgentFileRefusal;
+  status: 403;
+};
+
+export type planAgentFileResponse422 = {
+  data: AgentFileRefusal;
+  status: 422;
+};
+
+export type planAgentFileResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type planAgentFileResponseSuccess = planAgentFileResponse200 & {
+  headers: Headers;
+};
+export type planAgentFileResponseError = (
+  | planAgentFileResponse400
+  | planAgentFileResponse401
+  | planAgentFileResponse403
+  | planAgentFileResponse422
+  | planAgentFileResponse426
+) & {
+  headers: Headers;
+};
+
+export type planAgentFileResponse =
+  planAgentFileResponseSuccess | planAgentFileResponseError;
+
+export const getPlanAgentFileUrl = (projectId: string) => {
+  return `/elitea_core/agent_file_plan/prompt_lib/${projectId}`;
+};
+
+/**
+ * ADR-0070, client contract 2.x (additive). The server reads one agent
+ * file (`elitea.agent/v1`, a `.agent.md` or a `.agent.zip`) with its own
+ * import rules and answers what `applyAgentFile` would do with it. It
+ * writes nothing, whatever the file says. The project is the one in the
+ * path. A personal token that is bound to another project is refused
+ * with 403 `token_project_mismatch`.
+ *
+ * The file is matched to an agent by its `key` (the optional front matter
+ * key of `elitea.agent/v1`), never by name or id. An agent with the same
+ * name and no key gives the problem `adopt_needed`; the request field
+ * `adopt` binds the file to that one agent and writes the key. The target
+ * version is the front matter key `version` (default `base`).
+ *
+ * The answer is always 200 for a file that could be read. What would
+ * refuse an apply is in `problems`, each with a machine code; what is
+ * only worth knowing is in `warnings`. `bindings` lists what runs the
+ * target version unattended (a webhook in any state except revoked, a
+ * schedule, an old trigger), by kind, never by secret. `changes` is the
+ * difference path by path. A file that cannot be read at all is 422
+ * (`file_unreadable`, `file_too_large`, `schema_unsupported`).
+ *
+ * Needs `models.applications.export_import.import`. The limits of the
+ * file are the import limits: 1 MiB for each file, 50 entries and 10 MiB
+ * unpacked for a zip, nesting at most 32 levels.
+ * @summary Read an agent file and say what applying it would do
+ */
+export const planAgentFile = async (
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<planAgentFileResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<planAgentFileResponse>(getPlanAgentFileUrl(projectId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agentFilePlanRequest),
+  });
+};
+
+export const getPlanAgentFileQueryKey = (
+  projectId: string,
+  agentFilePlanRequest?: AgentFilePlanRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/agent_file_plan/prompt_lib/${projectId}`,
+    agentFilePlanRequest,
+  ] as const;
+};
+
+export const getPlanAgentFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof planAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof planAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getPlanAgentFileQueryKey(projectId, agentFilePlanRequest);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof planAgentFile>>> = ({
+    signal,
+  }) =>
+    planAgentFile(projectId, agentFilePlanRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof planAgentFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type PlanAgentFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof planAgentFile>>
+>;
+export type PlanAgentFileQueryError =
+  | AgentFileRefusal
+  | InvalidClientVersionError
+  | N401Response
+  | ClientUpgradeRequiredResponse;
+
+export function usePlanAgentFile<
+  TData = Awaited<ReturnType<typeof planAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof planAgentFile>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planAgentFile>>,
+          TError,
+          Awaited<ReturnType<typeof planAgentFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePlanAgentFile<
+  TData = Awaited<ReturnType<typeof planAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof planAgentFile>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof planAgentFile>>,
+          TError,
+          Awaited<ReturnType<typeof planAgentFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function usePlanAgentFile<
+  TData = Awaited<ReturnType<typeof planAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof planAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read an agent file and say what applying it would do
+ */
+
+export function usePlanAgentFile<
+  TData = Awaited<ReturnType<typeof planAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFilePlanRequest: AgentFilePlanRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof planAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getPlanAgentFileQueryOptions(
+    projectId,
+    agentFilePlanRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type applyAgentFileResponse200 = {
+  data: AgentFileApplied;
+  status: 200;
+};
+
+export type applyAgentFileResponse400 = {
+  data: AgentFileRefusal | InvalidClientVersionError;
+  status: 400;
+};
+
+export type applyAgentFileResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type applyAgentFileResponse403 = {
+  data: AgentFileRefusal;
+  status: 403;
+};
+
+export type applyAgentFileResponse409 = {
+  data: AgentFileRefusal;
+  status: 409;
+};
+
+export type applyAgentFileResponse422 = {
+  data: AgentFileRefusal;
+  status: 422;
+};
+
+export type applyAgentFileResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type applyAgentFileResponseSuccess = applyAgentFileResponse200 & {
+  headers: Headers;
+};
+export type applyAgentFileResponseError = (
+  | applyAgentFileResponse400
+  | applyAgentFileResponse401
+  | applyAgentFileResponse403
+  | applyAgentFileResponse409
+  | applyAgentFileResponse422
+  | applyAgentFileResponse426
+) & {
+  headers: Headers;
+};
+
+export type applyAgentFileResponse =
+  applyAgentFileResponseSuccess | applyAgentFileResponseError;
+
+export const getApplyAgentFileUrl = (projectId: string) => {
+  return `/elitea_core/agent_file_apply/prompt_lib/${projectId}`;
+};
+
+/**
+ * ADR-0070, client contract 2.x (additive). Applies one agent file as a
+ * DRAFT. It never publishes, never changes a published version, a
+ * toolkit, the risk tier, the owner, tags, the heartbeat switch,
+ * evaluation datasets or memory seeds of an existing agent, never
+ * carries a credential and never deletes. It does not call a change
+ * request route.
+ *
+ * What it writes: a new agent (with the key, and its create-only
+ * definitions), a new draft version of an agent that has the key, or the
+ * draft version of that agent in place as ONE new revision, marked as
+ * written by apply, with the owner of the token as author. A toolkit
+ * entry with `ref` (or a toolkit that exists with the same type and name)
+ * is linked and never changed; a toolkit that does not exist and has no
+ * credential in the file is created, as import creates one. Variables,
+ * the model settings, the instructions, the persona and the other
+ * version fields are the file's. Skills, attached agents and avatar
+ * files are not written (a warning says so).
+ *
+ * The checks and the write run in one transaction with the version row
+ * locked, so that a publish, a tag, a webhook or a schedule that is made
+ * at the same time cannot slip between them. Every refusal is one of the
+ * codes of `AgentFileProblemCode`; the answer lists all problems the
+ * plan would list. Nothing is written when any refusal applies.
+ *
+ * - 409 `published_version`: the target version is published or
+ *   embedded.
+ * - 409 `drift`: the revision moved since `expected_revision`, or the
+ *   version was saved outside Git after the last apply. `paths` names
+ *   what changed. `force` overrides it.
+ * - 409 `live_binding`: a webhook (active, paused, pending acceptance
+ *   or suspended; not revoked), a schedule or an old trigger runs the
+ *   version. `allow_live` lifts it only for an agent at the low risk
+ *   tier, and never when a webhook with an active grant is bound.
+ * - 409 `tagged_version`: the version carries a tag. Apply writes no
+ *   tag.
+ * - 409 `adopt_needed`, `adopt_ambiguous`, `key_conflict`.
+ * - 422: the file cannot be read, a problem of the file (`key_missing`,
+ *   `import_invalid`, `reference_missing`, `reference_ambiguous`,
+ *   `secret_in_file`, `tags_differ`, `agent_type_changed`,
+ *   `pipeline_references`).
+ *
+ * An apply of a file that changes nothing is `noop` and writes nothing.
+ * Needs `models.applications.export_import.import` and
+ * `models.applications.version.update`. A personal token that is bound
+ * to another project is refused with 403 `token_project_mismatch`.
+ * The plan, `force` and `allow_live` are recorded on the revision.
+ * @summary Write an agent file as a draft
+ */
+export const applyAgentFile = async (
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<applyAgentFileResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<applyAgentFileResponse>(getApplyAgentFileUrl(projectId), {
+    ...options,
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(agentFileApplyRequest),
+  });
+};
+
+export const getApplyAgentFileQueryKey = (
+  projectId: string,
+  agentFileApplyRequest?: AgentFileApplyRequest,
+) => {
+  return [
+    "POST",
+    `/elitea_core/agent_file_apply/prompt_lib/${projectId}`,
+    agentFileApplyRequest,
+  ] as const;
+};
+
+export const getApplyAgentFileQueryOptions = <
+  TData = Awaited<ReturnType<typeof applyAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getApplyAgentFileQueryKey(projectId, agentFileApplyRequest);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof applyAgentFile>>> = ({
+    signal,
+  }) =>
+    applyAgentFile(projectId, agentFileApplyRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof applyAgentFile>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ApplyAgentFileQueryResult = NonNullable<
+  Awaited<ReturnType<typeof applyAgentFile>>
+>;
+export type ApplyAgentFileQueryError =
+  | AgentFileRefusal
+  | InvalidClientVersionError
+  | N401Response
+  | ClientUpgradeRequiredResponse;
+
+export function useApplyAgentFile<
+  TData = Awaited<ReturnType<typeof applyAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentFile>>, TError, TData>
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof applyAgentFile>>,
+          TError,
+          Awaited<ReturnType<typeof applyAgentFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApplyAgentFile<
+  TData = Awaited<ReturnType<typeof applyAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentFile>>, TError, TData>
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof applyAgentFile>>,
+          TError,
+          Awaited<ReturnType<typeof applyAgentFile>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useApplyAgentFile<
+  TData = Awaited<ReturnType<typeof applyAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Write an agent file as a draft
+ */
+
+export function useApplyAgentFile<
+  TData = Awaited<ReturnType<typeof applyAgentFile>>,
+  TError =
+    | AgentFileRefusal
+    | InvalidClientVersionError
+    | N401Response
+    | ClientUpgradeRequiredResponse,
+>(
+  projectId: string,
+  agentFileApplyRequest: AgentFileApplyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<Awaited<ReturnType<typeof applyAgentFile>>, TError, TData>
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getApplyAgentFileQueryOptions(
+    projectId,
+    agentFileApplyRequest,
     options,
   );
 
