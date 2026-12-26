@@ -473,6 +473,7 @@ jobs:
               -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
               -e E2E_TZ="${E2E_TZ:-UTC}" \
               -e E2E_SEALED_CREDENTIAL \
+              -e E2E_SEALED_CREDENTIAL_END \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=sealed-break-glass --reporter=list --output=playwright-results/sealed-break-glass
       - name: SAML sign-in and SAML re-authentication before a break-glass start (smoke leg)
