@@ -319,6 +319,17 @@ func (c *converter) preflight(ctx context.Context, pool *pgxpool.Pool, env upgra
 	for _, p := range report.Problems {
 		refusals = append(refusals, fmt.Errorf("%s: %s", p.Column, p.Problem))
 	}
+	canon, err := tenantRows()
+	if err != nil {
+		return err
+	}
+	ledgerProblems, err := guidswitch.CheckTenantLedgers(ctx, pool, canon)
+	if err != nil {
+		return fmt.Errorf("check the tenant migrations: %w", err)
+	}
+	for _, p := range ledgerProblems {
+		refusals = append(refusals, errors.New(p))
+	}
 	checked, err := guids.Check(ctx, pool)
 	if err != nil {
 		return fmt.Errorf("check the GUIDs: %w", err)
@@ -439,7 +450,12 @@ func (c *converter) Convert(ctx context.Context, env upgrade.Env, place upgrade.
 	if runID == "" {
 		runID = "install"
 	}
+	tenantRow, err := tenantRows()
+	if err != nil {
+		return err
+	}
 	options := guidswitch.Options{
+		TenantRow:          tenantRow,
 		Confirm:            true,
 		Parallel:           parallel,
 		LockWait:           lockWait,

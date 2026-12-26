@@ -9,10 +9,14 @@
 // databases, the schemas, the mapping table, the stored objects, the pods.
 //
 //   upgrade        the plain upgrade, and a second one that finds nothing to do
-//   failing-check  a check fails inside the window (a stored secret that does
-//                  not open): the old servers run again on the original
-//                  database, the copy is gone, the old release image starts on
-//                  it again, and the retry after the fix finishes
+//   failing-check  two faults, one after the other. A stored secret that does
+//                  not open is refused by step A1 BEFORE the stop (exit 3): the
+//                  platform is never fenced, no copy is made. Then a fault that
+//                  only the copy can show (a table of a later migration exists
+//                  in a wrong form) fails the window after the copy: the old
+//                  servers run again on the original database, the copy is gone,
+//                  the old release image starts on it again, and the retry after
+//                  the fix finishes
 //   killed-job     the upgrade pod is killed in two phases of the window: the
 //                  next instance resumes and finishes
 //
@@ -418,7 +422,7 @@ async function assertContract(report, guid, label, seededKeys) {
 }
 
 /** After a return: the original database and the old servers are as they were. */
-async function assertReturned(report, collector, before, sigBefore, label) {
+async function assertReturned(report, collector, before, sigBefore, label, why = /does not open/) {
   const sigAfter = signature();
   report.check(`${label}: the original database is unchanged`, JSON.stringify(sigAfter) === JSON.stringify({ ...sigBefore, databases: sigAfter.databases }), `before ${JSON.stringify(sigBefore).slice(0, 120)}`);
   const wanted = sigBefore.databases.filter((d) => !d.startsWith("elitea_upgrade_"));
@@ -442,7 +446,7 @@ async function assertReturned(report, collector, before, sigBefore, label) {
   const codes = pods.map((p) => podExitCode(p)).filter((c) => c !== null);
   report.check(`${label}: the upgrade job refused or returned (exit 3 or 6)`, codes.some((c) => c === 3 || c === 6), `exit codes ${codes.join(", ") || "none"}${failed ? " (a pod is still live)" : ""}`);
   const lines = parseJsonLog(collector.readAll("upgrade"));
-  report.check(`${label}: the log says why`, lines.some((l) => /does not open/.test(`${l.msg} ${l.err ?? ""}`)), "");
+  report.check(`${label}: the log says why`, lines.some((l) => why.test(`${l.msg} ${l.err ?? ""}`)), "");
 
   // The old release image must start on the original: this is what catches a migration that reached it.
   kn(["rollout", "restart", "deploy/elitea-main"]);
@@ -474,10 +478,8 @@ async function runUpgrade(report, collector, values, sigBefore) {
   report.check("the platform kept running through the second upgrade", pods.length === 0, pods.join(", "));
 }
 
-// A sealed secret that does not open stops the upgrade in the check of its
-// work part, INSIDE the window (Prepare, after the platform is fenced and the
-// copy exists), so the return has real work to undo. A provider database of its
-// own would stop it in A1, before anything is fenced: that is not this case.
+// Fault one: a sealed secret that does not open. Step A1 reads it in the running
+// database and refuses BEFORE anything is stopped (exit 3).
 const BROKEN_ROW = "ci-guid-upgrade-secret-that-does-not-open--0001".slice(0, 43);
 function breakASecret() {
   sql(
@@ -490,21 +492,81 @@ function mendTheSecret() {
   sql("elitea", `DELETE FROM elitea_auth.mcp_oauth_clients WHERE id = '${BROKEN_ROW}'`);
 }
 
+// Fault two: what the live check cannot know. A table that migration 0408 of the
+// copy must create exists in the original in a wrong form (no column the
+// migration's index names), so the migration of the copy fails INSIDE the window,
+// after the platform is fenced and the copy exists. It is an ordinary failure of
+// the work step: nothing in the product is switched for it.
+function breakAMigration() {
+  sql("elitea", "CREATE SCHEMA IF NOT EXISTS elitea_storage; CREATE TABLE IF NOT EXISTS elitea_storage.guid_copies (wrong_form integer)");
+}
+function mendTheMigration() {
+  sql("elitea", "DROP TABLE IF EXISTS elitea_storage.guid_copies");
+}
+
+/** Samples the replica counts every few seconds until stop(); returns the samples that differ from before. */
+function watchReplicas(before) {
+  const differing = [];
+  let running = true;
+  const loop = (async () => {
+    while (running) {
+      try {
+        const now = deployments();
+        for (const [name, v] of Object.entries(before)) {
+          if ((now[name]?.replicas ?? 1) !== (v.replicas ?? 1)) differing.push(`${name}: ${now[name]?.replicas} instead of ${v.replicas}`);
+        }
+      } catch { /* a read that fails says nothing */ }
+      await sleep(3000);
+    }
+  })();
+  return async () => {
+    running = false;
+    await loop;
+    return differing;
+  };
+}
+
 async function runFailingCheck(report, collector, values, before) {
+  // a) A broken stored secret: refused before the stop.
   breakASecret();
   const sigBroken = signature();
-  const first = helmUpgrade(values, [], "failing");
+  const stopWatching = watchReplicas(before);
+  const first = helmUpgrade(values, [], "refused");
   const code = await first.done;
-  report.check("helm upgrade failed, as the failing check must make it", code !== 0, `exit ${code}`);
+  report.check("helm upgrade failed, as the refusal must make it", code !== 0, `exit ${code}`);
+  await sleep(5000);
+  const differing = await stopWatching();
+  const refusedLog = parseJsonLog(collector.readAll("upgrade"));
+  const pods = JSON.parse(kn(["get", "pods", "-l", "app.kubernetes.io/name=elitea-upgrade,app.kubernetes.io/component=upgrade", "-o", "json"]).out || '{"items":[]}').items;
+  report.check("refused: the upgrade job ended with exit 3", pods.map((p) => podExitCode(p)).includes(3), `exit codes ${pods.map((p) => podExitCode(p)).join(", ")}`);
+  report.check("refused: the log names the table and the row, never a value", refusedLog.some((l) => /mcp_oauth_clients/.test(`${l.msg} ${l.err ?? ""}`) && new RegExp(BROKEN_ROW).test(`${l.msg} ${l.err ?? ""}`)), "");
+  report.check("refused: the platform was never put in maintenance", !logHas(refusedLog, "maintenance is on"), "");
+  report.check(
+    "refused: nothing was fenced and no copy was made",
+    !logHas(refusedLog, "the copy is complete") && !refusedLog.some((l) => l.msg === "step starts" && ["maintenance", "fence-1", "settle", "fence-2", "copy", "work"].includes(l.step)),
+    "",
+  );
+  report.check("refused: the replicas never changed", differing.length === 0, differing.slice(0, 3).join("; "));
+  const afterRefusal = signature();
+  report.check("refused: the original database is unchanged and no copy exists", JSON.stringify(afterRefusal) === JSON.stringify({ ...sigBroken, databases: afterRefusal.databases }) && !afterRefusal.databases.some((d) => d.startsWith("elitea_v2_guid_new") || d.startsWith("elitea_guid_new")), "");
+  const api = await wikiKeys(PROJECT).catch((e) => ({ status: 0, keys: [], body: String(e) }));
+  report.check("refused: the old API answered all the time and lists the files of project 1", api.status === 200 && api.keys.length > 0, `${api.status}, ${api.keys.length} keys`);
+
+  // b) The secret is mended; a fault that only the copy shows fails the window.
+  mendTheSecret();
+  breakAMigration();
+  const sigWrong = signature();
+  const second = helmUpgrade(values, [], "failing");
+  const secondCode = await second.done;
+  report.check("helm upgrade failed, as the failing work step must make it", secondCode !== 0, `exit ${secondCode}`);
   await sleep(5000);
   const lines = parseJsonLog(collector.readAll("upgrade"));
   report.check("the window was entered: the platform was fenced and a copy was made", logHas(lines, "the copy is complete"), "");
-  report.check("the log names the table and the row, never a value", lines.some((l) => /mcp_oauth_clients/.test(`${l.msg} ${l.err ?? ""}`)), "");
   report.check("the upgrade went back by itself", logHas(lines, "the platform is back in the old state"), "");
-  await assertReturned(report, collector, before, sigBroken, "failing check");
+  await assertReturned(report, collector, before, sigWrong, "failing work step", /guid_copies|migration/);
 
-  // The fix: the row is removed. The same command finishes.
-  mendTheSecret();
+  // c) The fix: the table is removed. The same command finishes.
+  mendTheMigration();
   const retryRun = helmUpgrade(values, [], "retry");
   const retryCode = await retryRun.done;
   report.check("the retry after the fix ended with 0", retryCode === 0, `exit ${retryCode}`);

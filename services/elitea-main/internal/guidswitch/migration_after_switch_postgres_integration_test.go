@@ -76,24 +76,26 @@ func switchedAtTheSwitchHead(t *testing.T) *pgxpool.Pool {
 }
 
 // listAtTheSwitch is id_columns.json as the release of the switch had it: the
-// four columns of tenant 0277 and 0278 were not there, and the switch refuses a
-// column that the list names and the database does not have.
+// four columns of tenant 0277 and 0278 and the record of an apply (shared 0443)
+// were not there, and the switch refuses a column that the list names and the
+// database does not have.
 func listAtTheSwitch(t *testing.T) []byte {
 	t.Helper()
 	var lines []map[string]any
 	require.NoError(t, json.Unmarshal(platformmigrations.IDColumns, &lines))
 	later := map[string]bool{
-		"inbound_webhook_deliveries.version_id": true, "inbound_webhook_deliveries.release_id": true,
-		"inbound_webhooks.pending_owner_id": true, "inbound_webhooks.owner_change_requested_by": true,
+		"project/inbound_webhook_deliveries.version_id": true, "project/inbound_webhook_deliveries.release_id": true,
+		"project/inbound_webhooks.pending_owner_id": true, "project/inbound_webhooks.owner_change_requested_by": true,
+		"shared/elitea_lifecycle.version_revisions.apply_record": true,
 	}
 	kept := lines[:0]
 	for _, line := range lines {
-		if line["scope"] == "project" && later[fmt.Sprint(line["table"])+"."+fmt.Sprint(line["column"])] {
+		if later[fmt.Sprint(line["scope"])+"/"+fmt.Sprint(line["table"])+"."+fmt.Sprint(line["column"])] {
 			continue
 		}
 		kept = append(kept, line)
 	}
-	require.Len(t, kept, len(lines)-4)
+	require.Len(t, kept, len(lines)-len(later))
 	out, err := json.Marshal(kept)
 	require.NoError(t, err)
 	return out

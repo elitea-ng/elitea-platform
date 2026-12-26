@@ -234,6 +234,14 @@ var releasedTexts = map[Scope]map[int64]released{
 			checksum:   "77fb59247302d490ed2ed36103197fb74d1d8f6a9f323ec164ba84a922f72a68",
 			executable: "fc38b3264f66dc58eb51ec2e6593c4b9657fa483324acbcb0830364beedac505",
 		},
+		// 294 was released in the nightlies v7.11.0-nightly.20261203.560 and
+		// v7.11.0-nightly.20261204.561 (both with this checksum). The comment on
+		// client_key was rewritten the same day (#3241, owner decision of
+		// 2026-12-04 on addresses of access signals); the executable text is the same.
+		294: {
+			checksum:   "196af123130f11499b21d6df1281ea5fc7ec8378e3d82459487e1248f5d64d97",
+			executable: "a8182db3b32f3d6e732a7262c53b3dabec638bd25c4a9af7fb2e4da3629d98bb",
+		},
 	},
 	ScopeTenant: {
 		122: {

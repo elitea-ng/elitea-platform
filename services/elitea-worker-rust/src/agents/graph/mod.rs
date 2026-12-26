@@ -139,6 +139,8 @@ mod node_admission_parity_tests;
 #[doc(hidden)]
 pub mod node_settings_bench;
 #[cfg(test)]
+mod pipeline_admission_corpus_tests;
+#[cfg(test)]
 mod pipeline_pg_test_support;
 #[cfg(test)]
 mod routing_tests;

@@ -2841,6 +2841,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The plan and apply of an agent file limit meta.memory.write auto to the
+	// agent's tier as the version save does. A nil gate stays out of the
+	// interface: a typed nil would read as a gate.
+	if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
+		v2core.WithMemoryAutoGate(gate)(coreHandler)
+	}
 	// The import judges a toolkit's type as a save does (#4510): a handler
 	// without that rule would import what the toolkits API refuses.
 	if !coreHandler.ToolkitTypeCheckerWired() {
@@ -2855,6 +2861,14 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// mountMCPServerRoutes.
 	draftHandler := v2drafts.NewHandler(cfg.PredictCompleter,
 		v2drafts.WithAppsRepo(cfg.AppsRepo),
+		v2drafts.WithApplicationVersions(cfg.AppsRepo),
+		v2drafts.WithSecretNames(prebuiltMCPVault),
+		v2drafts.WithCompositionCheck(func(ctx context.Context, projectID string, appID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+			if cfg.Pool == nil {
+				return nil
+			}
+			return dbrepos.CheckDraftComposition(ctx, cfg.Pool, projectID, appID, versionID, instructions)
+		}),
 		v2drafts.WithSkillsRepo(cfg.SkillsRepo),
 		v2drafts.WithSkillVersions(cfg.SkillsRepo),
 		v2drafts.WithPermissions(coreResolver),
@@ -6051,6 +6065,19 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					Post("/generate_application_draft_stream/prompt_lib/{projectID}", draftHandler.GenerateApplicationDraftStream)
 				r.With(projectPermission("models.applications.applications.create")).
 					Get("/agent_schema/prompt_lib/{projectID}", draftHandler.GetAgentSchema)
+				// ADR-0037 amendment 1: pipeline drafts beside the agent drafts. Build
+				// takes the permission of the create route, Edit that of the version
+				// update route; neither saves anything.
+				r.With(projectPermission("models.applications.applications.create")).
+					Post("/generate_pipeline_draft/prompt_lib/{projectID}", draftHandler.GeneratePipelineDraft)
+				r.With(projectPermission("models.applications.applications.create")).
+					Post("/generate_pipeline_draft_stream/prompt_lib/{projectID}", draftHandler.GeneratePipelineDraftStream)
+				r.With(projectPermission("models.applications.version.update")).
+					Post("/edit_pipeline_draft/prompt_lib/{projectID}", draftHandler.EditPipelineDraft)
+				r.With(projectPermission("models.applications.version.update")).
+					Post("/edit_pipeline_draft_stream/prompt_lib/{projectID}", draftHandler.EditPipelineDraftStream)
+				r.With(projectPermission("models.applications.applications.create")).
+					Get("/pipeline_schema/prompt_lib/{projectID}", draftHandler.GetPipelineSchema)
 				r.With(projectPermission("models.applications.skills.create")).
 					Post("/generate_skill_draft/prompt_lib/{projectID}", draftHandler.GenerateSkillDraft)
 				r.With(projectPermission("models.project_context.edit")).
@@ -6849,6 +6876,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// which existing toolkits a file's toolkits could reuse.
 				r.With(projectPermission("models.applications.export_import.import")).
 					Post("/toolkit_import_check/prompt_lib/{projectID}", coreHandler.CheckToolkitImport)
+				// Agent files (ADR-0070): the plan reads a file and writes
+				// nothing; the apply writes it as a draft and needs the right
+				// to change a version as well as the right to import.
+				r.With(projectPermission("models.applications.export_import.import")).
+					Post("/agent_file_plan/prompt_lib/{projectID}", coreHandler.PlanAgentFile)
+				r.With(projectPermission("models.applications.export_import.import"), projectPermission("models.applications.version.update")).
+					Post("/agent_file_apply/prompt_lib/{projectID}", coreHandler.ApplyAgentFile)
 				// A set of agents imported as one saved team, in one transaction
 				// (issue 3010): it creates agents AND a team, so it takes both
 				// rights.

@@ -2055,7 +2055,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 442: shared/0442_webhook_grant_ledger.sql, the ledger reason webhook_grant
 	// and the webhook and the target of the call on a ledger row (ADR-0069
 	// decision 14, issues 4560 and 4588). No permission.
-	require.EqualValues(t, 442, Head(shared))
+	//
+	// 443: shared/0443_version_revision_origin.sql, who wrote a draft revision and what
+	// the apply of an agent file recorded (ADR-0070, issue 4565).
+	require.EqualValues(t, 443, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2523,7 +2526,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// asking" of a webhook with its counters and project switch, and delivery
 	// keys that live as long as the secret (ADR-0069 decision 14, issues 4559 and
 	// 4560). No permission.
-	require.EqualValues(t, 282, Head(tenant))
+	//
+	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
+	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
+	require.EqualValues(t, 283, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

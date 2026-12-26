@@ -3287,6 +3287,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             is_forked: boolean;
+            /** @description The stable identity of the agent inside its project (ADR-0070): 1 to 64 characters, lower-case letters, digits, `-` and `_`, unique in the project. Null when the agent has none. A copy (an import, a clone, a fork, an install) has none. */
+            key?: string | null;
             /**
              * @description The most agent tiers on one path, the root included (shared contract application-composition-limits-v1.json). An agent or pipeline root counts as one tier, so a candidate fits as a tool when `1 + agent_subtree_tiers <= max_agent_nesting_tiers`. Only with `include_nesting_tiers=true`.
              * @example 6

@@ -12,6 +12,7 @@ import { FileTokenStore } from "./core/token-store.ts";
 import { TokenSession } from "./core/session.ts";
 import { EXIT, NO_BROWSER_SIGN_IN, SignInError, Unsupported, failureOf } from "./failure.ts";
 import { storeOf } from "./connection.ts";
+import { apiKeyOf } from "./secrets.ts";
 import type { Runtime } from "./io.ts";
 import { UsageError, namedOrigin } from "./paths.ts";
 import { codeFromPasted } from "./paste.ts";
@@ -41,6 +42,7 @@ type Winner =
   | { kind: "error"; error: unknown };
 
 export async function login(rt: Runtime, options: { url?: string; noBrowser: boolean; json: boolean }): Promise<number> {
+  if (apiKeyOf(rt.env) !== undefined) throw new UsageError("ELITEA_API_KEY is set, so every command uses that key and a sign-in is not needed. Unset it to sign in with the browser.");
   const store = storeOf(rt);
   const origin = namedOrigin(options.url, rt.env) ?? (await store.read())?.origin;
   if (!origin) throw new UsageError("elitea login needs the address of your deployment: elitea login --url https://elitea.example.com (or set ELITEA_URL)");

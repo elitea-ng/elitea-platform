@@ -233,6 +233,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		TextScoped: map[string]ScopedTextRewriter{
 			"shared elitea_identity.credential_last_use.credential_id":     rewriteCredentialUseKey,
 			"shared elitea_identity.credential_review_state.credential_id": rewriteCredentialUseKey,
+			// The report's key of an item: version/toolkit[/tool], the key of a grant,
+			// or an egress entry (rules_keys.go).
+			"shared elitea_lifecycle.permission_trimming_candidates.item_key": rewritePermissionTrimmingKey,
+			"shared elitea_lifecycle.permission_trimming_observed.item_key":   rewritePermissionTrimmingKey,
 		},
 		Text: map[string]TextRewriter{
 			// "shared" and "agentstate" name a part that has no project.
@@ -249,6 +253,10 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			"shared elitea_runtime.agent_admission_reservations.idempotency_scope": rewriteIdempotencyScope,
 			// The member scope of the budget ledger: "<project>:<user>" (counters.go).
 			"shared gateway.llm_budget_accumulators.scope_id": RewriteBudgetScopeID,
+			// Object keys (rules_keys.go): one holds the project in front, two hold none.
+			"shared elitea_runtime.run_step_content_pending.object_key": checkedKey(runStepContentKey),
+			"shared elitea_runtime.code_debug_artifacts.object_key":     checkedKey(debugArtifactKey),
+			"shared elitea_runtime.workspace_segments.object_key":       rewriteWorkspaceSegmentKey,
 		},
 		Later: map[string]string{
 			"shared elitea_runtime.security_signal_counters.group_key":  "story #4480 (SIEM version 2): the parts of the key depend on the rule, and the counters cover a short window",

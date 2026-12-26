@@ -25,6 +25,8 @@ import (
 
 // localNoonUTC is the middle of the host's "Today" window, in UTC (see
 // seedTodayConversations for why the fixture's plain timestamps need it).
+// Offsets from it are whole hours: the test database takes any other value that
+// equals the clock of its session zone for a local time in a UTC column.
 func localNoonUTC() time.Time {
 	now := time.Now()
 	return time.Date(now.Year(), now.Month(), now.Day(), 12, 0, 0, 0, now.Location()).UTC()
@@ -72,7 +74,7 @@ func TestGroupedListingBucketsByLastMessage(t *testing.T) {
 	seedPinnedListingConversationAt(t, pool, "autotest_today_newer", noon.Add(-time.Hour), nil)
 	written := seedPinnedListingConversationAt(t, pool, "autotest_old_written", old, nil)
 	seedMessageAt(t, pool, written, old.Add(time.Minute))
-	seedMessageAt(t, pool, written, noon.Add(-time.Minute))
+	seedMessageAt(t, pool, written, noon)
 	stale := seedPinnedListingConversationAt(t, pool, "autotest_old_stale", old, nil)
 	seedMessageAt(t, pool, stale, old.Add(time.Minute))
 
@@ -116,7 +118,7 @@ func TestGroupedListingKeepsAFolderConversationInItsFolder(t *testing.T) {
 		}
 	}
 	// A message today in the older one of the two.
-	seedMessageAt(t, pool, second, noon.Add(-time.Minute))
+	seedMessageAt(t, pool, second, noon)
 
 	folders := []handler.Folder{{ID: "00000000-0000-0000-0000-000000000005", ProjectID: pinnedProjectPath, Name: "autotest_activity_folder"}}
 	listing := readPagedListing(t, pool, folders, "?grouped=true")

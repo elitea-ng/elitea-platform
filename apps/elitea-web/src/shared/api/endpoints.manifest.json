@@ -348,6 +348,54 @@
       ]
     },
     {
+      "id": "applications.generatePipelineDraft",
+      "method": "POST",
+      "path": "/elitea_core/generate_pipeline_draft/prompt_lib/{project_id}",
+      "operationId": "generatePipelineDraft",
+      "source": "handwritten",
+      "responseSchema": "PipelineDraft",
+      "fixture": null,
+      "usedBy": [
+        "widgets/pipeline-ai-draft"
+      ]
+    },
+    {
+      "id": "applications.generatePipelineDraftStream",
+      "method": "POST",
+      "path": "/elitea_core/generate_pipeline_draft_stream/prompt_lib/{project_id}",
+      "operationId": "generatePipelineDraftStream",
+      "source": "handwritten",
+      "responseSchema": null,
+      "fixture": null,
+      "usedBy": [
+        "widgets/pipeline-ai-draft"
+      ]
+    },
+    {
+      "id": "applications.editPipelineDraft",
+      "method": "POST",
+      "path": "/elitea_core/edit_pipeline_draft/prompt_lib/{project_id}",
+      "operationId": "editPipelineDraft",
+      "source": "handwritten",
+      "responseSchema": "PipelineDraft",
+      "fixture": null,
+      "usedBy": [
+        "widgets/pipeline-ai-draft"
+      ]
+    },
+    {
+      "id": "applications.editPipelineDraftStream",
+      "method": "POST",
+      "path": "/elitea_core/edit_pipeline_draft_stream/prompt_lib/{project_id}",
+      "operationId": "editPipelineDraftStream",
+      "source": "handwritten",
+      "responseSchema": null,
+      "fixture": null,
+      "usedBy": [
+        "widgets/pipeline-ai-draft"
+      ]
+    },
+    {
       "id": "applications.getAgentCategories",
       "method": "GET",
       "path": "/elitea_core/agent_categories/prompt_lib/{project_id}",

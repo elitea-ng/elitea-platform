@@ -23,8 +23,13 @@ import (
 // NotSystemApplicationSQL / the `meta->>'system'` predicate, or say here, with
 // the number, that it needs none.
 var reviewedApplicationQuerySites = map[string]int{
-	"internal/api/v2/applications/handler.go":                1,
-	"internal/api/v2/eliteacore/admin_published_agents.go":   2,
+	"internal/api/v2/applications/handler.go":              1,
+	"internal/api/v2/eliteacore/admin_published_agents.go": 2,
+	// The agent file routes (ADR-0070). Every read names NotSystemApplicationSQL;
+	// the three writes take the id of an agent that read returned, or make a new row.
+	"internal/api/v2/eliteacore/agentfile_bindings.go":       1,
+	"internal/api/v2/eliteacore/agentfile_eval.go":           4,
+	"internal/api/v2/eliteacore/agentfile_write.go":          3,
 	"internal/api/v2/eliteacore/application_relation.go":     1,
 	"internal/api/v2/eliteacore/author_lookup.go":            2,
 	"internal/api/v2/eliteacore/catalog_mirror.go":           3,

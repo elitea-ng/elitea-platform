@@ -43,6 +43,8 @@
 import * as zod from "zod";
 import { Author } from "./author.zod";
 
+export const applicationKeyRegExp = new RegExp("^[a-z0-9_-]{1,64}$");
+
 export const Application = zod
   .object({
     id: zod.uuid(),
@@ -51,6 +53,13 @@ export const Application = zod
     description: zod.string().optional(),
     type: zod.string().optional(),
     icon: zod.string().optional(),
+    key: zod
+      .string()
+      .regex(applicationKeyRegExp)
+      .nullish()
+      .describe(
+        "The stable identity of the agent inside its project (ADR-0070): 1 to 64 characters, lower-case letters, digits, `-` and `_`, unique in the project. Null when the agent has none. A copy (an import, a clone, a fork, an install) has none.\n",
+      ),
     tags: zod
       .array(zod.string())
       .describe(

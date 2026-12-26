@@ -1,0 +1,12 @@
+state:
+  text: {type: str, value: hello}
+entry_point: echo
+settings: {}
+nodes:
+- id: echo
+  type: llm
+  input: [text]
+  input_mapping:
+    task: {type: fstring, value: "Text: {text}"}
+  output: [text]
+  transition: END

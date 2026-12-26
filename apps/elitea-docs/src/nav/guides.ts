@@ -53,8 +53,10 @@ export const guidesTab: NavTab = {
       pages: [
         { kind: 'page', slug: 'how-tos/agents-pipelines/blueprints', title: 'Start from a blueprint' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/build-agent-with-ai', title: 'Build an agent with AI' },
+        { kind: 'page', slug: 'how-tos/agents-pipelines/build-pipeline-with-ai', title: 'Build and edit a pipeline with AI' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/entity-versioning', title: 'Version agents and pipelines' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/import-export', title: 'Import and export entities' },
+        { kind: 'page', slug: 'how-tos/agents-pipelines/agents-in-git', title: 'Agents and pipelines in Git' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/forking', title: 'Fork an agent or toolkit' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-memory', title: 'Agent memory' },
         { kind: 'page', slug: 'how-tos/agents-pipelines/agent-heartbeat', title: 'Proactive agents (heartbeat)' },

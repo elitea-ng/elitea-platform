@@ -58,6 +58,8 @@ import type {
   AgentChangeApprovalOutcome,
   AgentChangeRequest,
   AgentChangeRequestList,
+  AgentFileApplied,
+  AgentFilePlan,
   AgentHeartbeatList,
   AgentHeartbeatSettings,
   AgentMediaGenerateResponse,
@@ -144,8 +146,10 @@ import type {
   OkResponse,
   PermissionTrimmingRemoveResult,
   PermissionTrimmingReport,
+  PipelineDraft,
   PipelineInboundTriggerRunAccepted,
   PipelineSchedule,
+  PipelineSchemaResponse,
   PredictLLMResponse,
   ProjectContext,
   ProjectInfo,
@@ -7139,6 +7143,74 @@ export const getGetAgentSchemaResponseMock = (): AgentSchemaResponse => ({
   },
 });
 
+export const getGeneratePipelineDraftResponseMock = (): PipelineDraft => ({
+  instructions:
+    "state:\n  text:\n    type: str\n    value: hello\nentry_point: echo\nnodes:\n- id: echo\n  type: llm\n  transition: END\n",
+  instructions_sha256:
+    "5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11",
+  warnings: [],
+  operations: [],
+  scope: {
+    mode: "whole",
+    sent_nodes: 0,
+    total_nodes: 0,
+    node_ids: [],
+    summary: "scope: 0 of 0 nodes",
+  },
+  reach: [],
+  diff: {
+    nodes_added: ["echo"],
+    nodes_removed: [],
+    nodes_changed: [],
+    edges_added: [],
+    edges_removed: [],
+    state_added: ["text"],
+    state_removed: [],
+    attachments_added: [],
+  },
+});
+
+export const getGeneratePipelineDraftStreamResponseMock = (): string =>
+  'event: draft.token\ndata: {"text":"{\\"state\\": "}\n\nevent: draft.complete\ndata: {"instructions":"entry_point: echo\\n","instructions_sha256":"5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11","warnings":[],"operations":[],"scope":{"mode":"whole","sent_nodes":0,"total_nodes":0,"node_ids":[],"summary":"scope: 0 of 0 nodes"},"reach":[],"diff":{"nodes_added":[],"nodes_removed":[],"nodes_changed":[],"edges_added":[],"edges_removed":[],"state_added":[],"state_removed":[],"attachments_added":[]}}\n\n';
+
+export const getEditPipelineDraftResponseMock = (): PipelineDraft => ({
+  instructions:
+    "state:\n  text:\n    type: str\n    value: hello\nentry_point: echo\nnodes:\n- id: echo\n  type: llm\n  transition: END\n",
+  instructions_sha256:
+    "5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11",
+  warnings: [],
+  operations: [],
+  scope: {
+    mode: "whole",
+    sent_nodes: 0,
+    total_nodes: 0,
+    node_ids: [],
+    summary: "scope: 0 of 0 nodes",
+  },
+  reach: [],
+  diff: {
+    nodes_added: ["echo"],
+    nodes_removed: [],
+    nodes_changed: [],
+    edges_added: [],
+    edges_removed: [],
+    state_added: ["text"],
+    state_removed: [],
+    attachments_added: [],
+  },
+});
+
+export const getEditPipelineDraftStreamResponseMock = (): string =>
+  'event: draft.token\ndata: {"text":"{\\"state\\": "}\n\nevent: draft.complete\ndata: {"instructions":"entry_point: echo\\n","instructions_sha256":"5d41402abc4b2a76b9719d911017c592ae7e3a9a1b5c5d3f0f3e3d0a8d6a8c11","warnings":[],"operations":[],"scope":{"mode":"whole","sent_nodes":0,"total_nodes":0,"node_ids":[],"summary":"scope: 0 of 0 nodes"},"reach":[],"diff":{"nodes_added":[],"nodes_removed":[],"nodes_changed":[],"edges_added":[],"edges_removed":[],"state_added":[],"state_removed":[],"attachments_added":[]}}\n\n';
+
+export const getGetPipelineSchemaResponseMock = (): PipelineSchemaResponse => ({
+  schema_version: "7c01d2e9ab34",
+  pipeline_definition: {
+    type: "object",
+    required: ["state", "entry_point", "nodes"],
+  },
+});
+
 export const getListApplicationsResponseMock = (
   overrideResponse: Partial<Extract<ApplicationList, object>> = {},
 ): ApplicationList => ({
@@ -7159,6 +7231,13 @@ export const getListApplicationsResponseMock = (
     ]),
     icon: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    key: faker.helpers.arrayElement([
+      faker.helpers.arrayElement([
+        faker.helpers.fromRegExp("^[a-z0-9_-]{1,64}$"),
+        null,
+      ]),
       undefined,
     ]),
     tags: Array.from(
@@ -15333,6 +15412,56 @@ export const getImportWizardResponseMock = (
       ...overrideResponse,
     },
   ]);
+
+export const getPlanAgentFileResponseMock = (): AgentFilePlan => ({
+  action: "update",
+  key: "research-scout",
+  name: "Research Scout",
+  version: "base",
+  agent_type: "agent",
+  application_id: "3c0f6f4e-5a3e-4b3a-8f1e-0e2a1d9c7b11",
+  version_id: "9b1d2c40-7f55-4f0a-a5c1-62d0b8e4a2d7",
+  creates_version: false,
+  adopt: false,
+  risk_tier: "low",
+  changes: [
+    {
+      path: "instructions",
+      before: "Answer briefly.",
+      after: "Answer briefly and cite sources.",
+    },
+    { path: "llm_settings.temperature", before: 0.7, after: 0.2 },
+  ],
+  problems: [],
+  warnings: [],
+  bindings: [],
+  current_revision: 4,
+  last_applied_digest:
+    "5f0c3a1d9e7b2c8a4d6f1e0b3a5c7d9e2f4a6b8c0d1e3f5a7b9c1d3e5f7a9b1c",
+  changed_outside_git: false,
+  file_digest:
+    "a3c1e5f7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3",
+  allow_live: { requested: false, permitted: true },
+});
+
+export const getApplyAgentFileResponseMock = (): AgentFileApplied => ({
+  action: "updated",
+  key: "research-scout",
+  application_id: "3c0f6f4e-5a3e-4b3a-8f1e-0e2a1d9c7b11",
+  version_id: "9b1d2c40-7f55-4f0a-a5c1-62d0b8e4a2d7",
+  version: "base",
+  revision: 6,
+  file_digest:
+    "a3c1e5f7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c3e5b7d9f1a3",
+  changes: [
+    {
+      path: "instructions",
+      before: "Answer briefly.",
+      after: "Answer briefly and cite sources.",
+    },
+  ],
+  warnings: [],
+});
 
 export const getCheckToolkitImportResponseMock =
   (): ToolkitImportCheckResponse => ({
@@ -24052,6 +24181,148 @@ export const getGetAgentSchemaMockHandler = (
   );
 };
 
+export const getGeneratePipelineDraftMockHandler = (
+  overrideResponse?:
+    | PipelineDraft
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<PipelineDraft> | PipelineDraft),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/generate_pipeline_draft/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGeneratePipelineDraftResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGeneratePipelineDraftStreamMockHandler = (
+  overrideResponse?:
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/generate_pipeline_draft_stream/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGeneratePipelineDraftStreamResponseMock();
+      const textBody =
+        typeof resolvedBody === "string"
+          ? resolvedBody
+          : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    },
+    options,
+  );
+};
+
+export const getEditPipelineDraftMockHandler = (
+  overrideResponse?:
+    | PipelineDraft
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<PipelineDraft> | PipelineDraft),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/edit_pipeline_draft/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEditPipelineDraftResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getEditPipelineDraftStreamMockHandler = (
+  overrideResponse?:
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/edit_pipeline_draft_stream/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getEditPipelineDraftStreamResponseMock();
+      const textBody =
+        typeof resolvedBody === "string"
+          ? resolvedBody
+          : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    },
+    options,
+  );
+};
+
+export const getGetPipelineSchemaMockHandler = (
+  overrideResponse?:
+    | PipelineSchemaResponse
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<PipelineSchemaResponse> | PipelineSchemaResponse),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/elitea_core/pipeline_schema/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetPipelineSchemaResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListApplicationsMockHandler = (
   overrideResponse?:
     | ApplicationList
@@ -24645,6 +24916,58 @@ export const getImportWizardMockHandler = (
             : overrideResponse
           : getImportWizardResponseMock(),
         { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getPlanAgentFileMockHandler = (
+  overrideResponse?:
+    | AgentFilePlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentFilePlan> | AgentFilePlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/agent_file_plan/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getPlanAgentFileResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getApplyAgentFileMockHandler = (
+  overrideResponse?:
+    | AgentFileApplied
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentFileApplied> | AgentFileApplied),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/elitea_core/agent_file_apply/prompt_lib/:projectId",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getApplyAgentFileResponseMock(),
+        { status: 200 },
       );
     },
     options,
@@ -26700,6 +27023,11 @@ export const getApplicationsMock = () => [
   getGenerateApplicationDraftMockHandler(),
   getGenerateApplicationDraftStreamMockHandler(),
   getGetAgentSchemaMockHandler(),
+  getGeneratePipelineDraftMockHandler(),
+  getGeneratePipelineDraftStreamMockHandler(),
+  getEditPipelineDraftMockHandler(),
+  getEditPipelineDraftStreamMockHandler(),
+  getGetPipelineSchemaMockHandler(),
   getListApplicationsMockHandler(),
   getCreateApplicationMockHandler(),
   getListPublicApplicationsMockHandler(),
@@ -26723,6 +27051,8 @@ export const getApplicationsMock = () => [
   getExportApplicationMockHandler(),
   getConvertLegacyApplicationMockHandler(),
   getImportWizardMockHandler(),
+  getPlanAgentFileMockHandler(),
+  getApplyAgentFileMockHandler(),
   getCheckToolkitImportMockHandler(),
   getImportTeamMockHandler(),
   getUploadApplicationIconMockHandler(),

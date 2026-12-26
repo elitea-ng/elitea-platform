@@ -263,6 +263,7 @@
     "services/elitea-main/internal/api/v2/desktopops/remote_toolkit.go": 2,
     "services/elitea-main/internal/api/v2/desktopops/resolved_version.go": 2,
     "services/elitea-main/internal/api/v2/drafts/drafts.go": 1,
+    "services/elitea-main/internal/api/v2/eliteacore/agentfile_handler.go": 1,
     "services/elitea-main/internal/api/v2/eliteacore/author_lookup.go": 1,
     "services/elitea-main/internal/api/v2/eliteacore/handler.go": 3,
     "services/elitea-main/internal/api/v2/eliteacore/marketplace_feedback.go": 3,

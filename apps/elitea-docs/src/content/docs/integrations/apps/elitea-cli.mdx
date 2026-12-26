@@ -1,9 +1,9 @@
 ---
 title: "Elitea command line"
-description: "Sign in to Elitea from a terminal, print a fresh access token for tools that take a key from a helper command (Claude Code apiKeyHelper, Codex auth command), and ask an agent a question from a script."
+description: "Sign in to Elitea from a terminal or a pipeline, print a fresh access token for tools that take a key from a helper command (Claude Code apiKeyHelper, Codex auth command), ask an agent a question from a script, and keep agents and pipelines as files in Git."
 ---
 
-The `elitea` command line signs you in to a deployment with the browser, keeps the session fresh, and gives other tools a token. It has four jobs: `elitea login` and `elitea logout` manage the sign-in, `elitea token` prints a short-lived access token for tools that call the gateway, `elitea whoami` shows who you are, and `elitea ask` asks an agent or pipeline a question and prints the answer.
+The `elitea` command line signs you in to a deployment with the browser, keeps the session fresh, and gives other tools a token. It has five jobs. `elitea agents` keeps agents and pipelines as files in a directory, for Git ([how to](/how-tos/agents-pipelines/agents-in-git)). The other four: `elitea login` and `elitea logout` manage the sign-in, `elitea token` prints a short-lived access token for tools that call the gateway, `elitea whoami` shows who you are, and `elitea ask` asks an agent or pipeline a question and prints the answer.
 
 <Note>
 Browser sign-in needs an admin to register the `elitea-cli` native client once on the deployment. A deployment without it answers `elitea login` with a message that names the client. Use a personal access token in the meantime.
@@ -52,6 +52,10 @@ If the browser is on another machine, or none can be opened, use `elitea login -
 | `elitea token [--min-valid S]` | A fresh access token on standard output, and nothing else. Exits 3 when you are signed out. `--min-valid` refreshes a token that would not stay good for that many seconds (0 to 600) |
 | `elitea ask <agent-id> <question...> [--timeout S] [--json]` | Ask an agent or pipeline by its id (a GUID) and print the answer. The question can come from standard input (`-`). The wait is 60 seconds by default |
 | `elitea resume <conversation> <answer>` | Read the answer of an `ask` that was still running, waiting for a decision, or cut off |
+| `elitea agents export <dir>` | Write one file per agent or pipeline into the directory, named by its key |
+| `elitea agents validate <dir> [--adopt] [--force] [--allow-live]` | Check every file with the server's rules. Writes nothing. Exits 7 when a file has a problem |
+| `elitea agents diff <dir> [--adopt] [--force] [--allow-live]` | Show what apply would change, path by path, and what was changed on the server outside Git. Writes nothing |
+| `elitea agents apply <dir> [--dry-run] [--adopt] [--force] [--allow-live] [--yes]` | Write the files as drafts. Never publishes and never deletes |
 
 If the server does not confirm a revoke, `elitea logout` keeps the sign-in and exits 5; run it again, or use `--local`.
 
@@ -70,7 +74,22 @@ When a question is not answered in time, `elitea ask` exits 6 and prints the com
 | 4 | This deployment or this version cannot do it: no native client registered, or the command is too old |
 | 5 | A temporary problem: the server could not be reached or was busy. Try again |
 | 6 | The run is not finished (parked or still working) |
+| 7 | Refused: a file has a problem, or the deployment does not allow the change (the agent changed in the web app, the version is published or runs live). The message says which |
 | 130 | Interrupted |
+
+## Sign in from a pipeline
+
+A pipeline has no browser. Set two environment variables and every command uses them:
+
+```bash
+export ELITEA_URL=https://your.deployment.example
+export ELITEA_API_KEY=<a personal access token>
+elitea whoami
+```
+
+There is no option for the key. The command never prints it, writes no `session.json` while the key is used, and hides any value that starts with `elitea_pat_` in every output, also in an error or in `--json`. It sends the key to the deployment in `ELITEA_URL` only and does not follow a redirect with it. A key the deployment rejects exits with 3. While the key is set, `elitea login` and `elitea token` refuse, and the key is not used for any other address.
+
+Create the token as in [Create a personal access token](/getting-started/create-personal-access-token), for a dedicated user. [The command line in CI](/integrations/apps/elitea-cli-in-ci) says how.
 
 ## One project per repository
 
@@ -88,7 +107,7 @@ Projects and agents used to have numbers. The platform no longer accepts them. A
 
 The session is one file, `session.json`, in `~/.config/elitea` (`$XDG_CONFIG_HOME/elitea` when set, `%APPDATA%\elitea` on Windows). `ELITEA_CONFIG_DIR` moves it. On macOS and Linux the directory is `0700` and the file `0600`. On Windows the file inherits the access list of your profile directory, which other users cannot read by default; use a directory in your profile.
 
-The command never takes a token as an option, so a token cannot end up in the process list or the shell history. It never prints a token except `elitea token` on standard output, and it makes text that comes from the server safe before it reaches the terminal. Two terminals that refresh at the same moment share one lock: only one asks the server, the other reads the result, and neither ends the other's session.
+The command never takes a token or a key as an option, so one cannot end up in the process list or the shell history. It never prints a token except `elitea token` on standard output, and it makes text that comes from the server safe before it reaches the terminal. Two terminals that refresh at the same moment share one lock: only one asks the server, the other reads the result, and neither ends the other's session.
 
 ## Use it as the key helper of another tool
 

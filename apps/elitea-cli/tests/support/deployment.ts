@@ -58,6 +58,12 @@ export interface Deployment extends FakeElitea {
   tokenOutage: boolean;
   /** Answer the revoke endpoint with 503 while true. */
   revokeOutage: boolean;
+  /** Personal access tokens the deployment accepts (the `ELITEA_API_KEY` of a pipeline). Every other bearer value is refused with a 401. */
+  apiKeys: Set<string>;
+  /** The bearer value of every API call, as the client sent it. */
+  bearers: string[];
+  /** Answer every API call with a redirect to this address. */
+  redirectApiTo?: string;
   /** Take an access token to the expired state, as the passing of time does. */
   expireAccess(): void;
   /** What the browser does at the end of the authorize page: the redirect target. */
@@ -93,6 +99,8 @@ export async function startDeployment(options: Options = {}): Promise<Deployment
     revoked: [] as string[],
     tokenOutage: false,
     revokeOutage: false,
+    apiKeys: new Set<string>(),
+    bearers: [] as string[],
   });
   const expired = new Set<string>();
   d.expireAccess = () => { for (const t of byAccess.keys()) expired.add(t); };
@@ -200,6 +208,14 @@ export async function startDeployment(options: Options = {}): Promise<Deployment
       res.writeHead(200).end();
       return true;
     }
+    if (d.redirectApiTo && path.startsWith("/api/v2/")) {
+      res.writeHead(302, { location: `${d.redirectApiTo}${path}` }).end();
+      return true;
+    }
+    // A personal access token acts as the fixed contract token, in every project its user may use.
+    const presented = (req.headers.authorization ?? "").replace(/^Bearer /, "");
+    if (path.startsWith("/api/v2/")) d.bearers.push(presented);
+    if (d.apiKeys.has(presented)) req.headers.authorization = `Bearer ${TOKEN}`;
     // Every other call needs a live session's access token; the default handlers then see the fixed contract token.
     const header = req.headers.authorization ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : "";

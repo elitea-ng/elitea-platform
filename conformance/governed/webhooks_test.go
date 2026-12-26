@@ -23,6 +23,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -364,8 +365,10 @@ func TestGovernedWebhooks(t *testing.T) {
 	// resolver never blocks a call). A plain run is delivered until one is
 	// answered, so that no case below meets this first request.
 	t.Run("warm_up", func(t *testing.T) {
-		h := w.newHook(ctx, t, hookOptions{Label: "warm", Targets: []string{hookTarget}})
 		for attempt := 0; ; attempt++ {
+			// A webhook keeps one conversation, and its last message is the
+			// answer a run is read by: each attempt has a webhook of its own.
+			h := w.newHook(ctx, t, hookOptions{Label: fmt.Sprintf("warm%d", attempt), Targets: []string{hookTarget}})
 			got := w.runOutcome(ctx, t, w.deliver(ctx, t, h, "say hello"))
 			if !rejectedBySetup(got) {
 				return

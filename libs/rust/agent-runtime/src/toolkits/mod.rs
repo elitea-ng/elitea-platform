@@ -139,6 +139,8 @@ mod gitlab_tests;
 #[cfg(test)]
 mod google_places_tests;
 #[cfg(test)]
+mod governed_github_wait_tests;
+#[cfg(test)]
 mod governed_synthetic_tests;
 #[cfg(test)]
 mod governed_tests;

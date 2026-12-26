@@ -1,14 +1,12 @@
-package mcp
+package pipelinedraft
 
 import (
-	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 )
 
 // #3493: a Code node's package_lock is bounded in Main as in the worker.
-func TestValidatePipelineYAMLBoundsTheCodePackageLock(t *testing.T) {
+func TestValidateBoundsTheCodePackageLock(t *testing.T) {
 	pipeline := func(lock string) string {
 		return `
 state:
@@ -28,7 +26,7 @@ nodes:
 `
 	}
 	lockError := func(document string) string {
-		report := ValidatePipelineYAML(context.Background(), nil, objectids.ProjectIDFromTestNumber(7), nil, nil, "lock", "chat", document)
+		report := Validate(Options{Name: "lock", Trigger: "chat"}, document)
 		for _, issue := range report.Errors {
 			if issue.Rule == "R_CODE_PACKAGE_LOCK" {
 				return issue.Message + " " + issue.Suggestion

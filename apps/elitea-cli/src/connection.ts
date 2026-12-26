@@ -11,22 +11,38 @@ import { ProjectResolver, type ProjectOverride, type Resolution } from "./core/p
 import { NotSignedIn } from "./failure.ts";
 import type { Runtime } from "./io.ts";
 import { SESSION_FILE, UsageError, configDir, namedOrigin } from "./paths.ts";
+import { apiKeyOf } from "./secrets.ts";
 
 export function storeOf(rt: Pick<Runtime, "env">): FileTokenStore {
   return new FileTokenStore(join(configDir(rt.env), SESSION_FILE));
+}
+
+/** Where a command gets its credential: the stored session, or the key of `ELITEA_API_KEY`. */
+export interface Credential {
+  accessToken(signal?: AbortSignal): Promise<string | null>;
 }
 
 export interface Connection {
   origin: string;
   /** True when this run named the deployment (--url or the environment), so a hint must repeat it. */
   named: boolean;
-  store: FileTokenStore;
-  session: TokenSession;
+  /** True when the credential is `ELITEA_API_KEY`: there is no session, and nothing is read from or written to the session file. */
+  keyed: boolean;
+  session: Credential;
   api: ApiClient;
 }
 
 /** The session of the named deployment, or of the one that was signed in to last. Throws NotSignedIn without one. */
 export async function connect(rt: Runtime, flagUrl: string | undefined, options: { minValidMs?: number } = {}): Promise<Connection> {
+  const key = apiKeyOf(rt.env);
+  if (key !== undefined) {
+    // The key is the credential of a pipeline that names its deployment. It is never sent to an address
+    // the session file chose, and the session file is neither read nor written.
+    const named = namedOrigin(flagUrl, rt.env);
+    if (!named) throw new UsageError("ELITEA_API_KEY needs the deployment it is for: set ELITEA_URL (or pass --url).");
+    const credential: Credential = { accessToken: async () => key };
+    return { origin: named, named: true, keyed: true, session: credential, api: new ApiClient(named, async () => key) };
+  }
   const store = storeOf(rt);
   const named = namedOrigin(flagUrl, rt.env);
   const stored = await store.read();
@@ -42,7 +58,7 @@ export async function connect(rt: Runtime, flagUrl: string | undefined, options:
   const now = options.minValidMs ? () => Date.now() + options.minValidMs! : undefined;
   const session = new TokenSession({ store, origin, ...(now ? { now } : {}) });
   const api = new ApiClient(origin, () => session.accessToken(rt.signal));
-  return { origin, named: named !== undefined, store, session, api };
+  return { origin, named: named !== undefined, keyed: false, session, api };
 }
 
 /** `--project <id>`, else the repository's `.elitea/project.json`. The flag wins. */
