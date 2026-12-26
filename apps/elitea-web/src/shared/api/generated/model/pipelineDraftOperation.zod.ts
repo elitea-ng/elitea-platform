@@ -50,6 +50,7 @@ export const PipelineDraftOperation = zod
       "remove_node",
       "set_edge",
       "set_entry_point",
+      "set_state",
     ]),
     node_id: zod
       .string()
@@ -79,9 +80,20 @@ export const PipelineDraftOperation = zod
       .describe(
         "The route name of `set_edge`; without it the `transition` is set.",
       ),
+    name: zod
+      .string()
+      .optional()
+      .describe("The state variable that `set_state` declares or replaces."),
+    declaration: zod
+      .object({
+        type: zod.enum(["str", "int", "float", "bool", "list", "dict"]),
+        value: zod.unknown().optional(),
+      })
+      .optional()
+      .describe("The type and the default of the variable of `set_state`."),
   })
   .describe(
-    "One change of an Edit with AI draft, as the server applied it. At most 16 nodes change per draft. An edge is the `transition` of a node, or with a label one of its `routes`.\n",
+    "One change of an Edit with AI draft, as the server applied it. At most 16 nodes change per draft. An edge is the `transition` of a node, or with a label one of its `routes`. `set_state` declares a state variable (a new node needs its keys declared) and does not count as a node.\n",
   );
 
 export type PipelineDraftOperation = zod.input<typeof PipelineDraftOperation>;

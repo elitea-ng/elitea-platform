@@ -18857,11 +18857,12 @@ components:
       description: >
         One change of an Edit with AI draft, as the server applied it. At most
         16 nodes change per draft. An edge is the `transition` of a node, or
-        with a label one of its `routes`.
+        with a label one of its `routes`. `set_state` declares a state variable
+        (a new node needs its keys declared) and does not count as a node.
       properties:
         op:
           type: string
-          enum: [add_node, update_node, remove_node, set_edge, set_entry_point]
+          enum: [add_node, update_node, remove_node, set_edge, set_entry_point, set_state]
         node_id:
           type: string
           description: The node added, updated or removed, the source of an edge, or the new entry point.
@@ -18889,6 +18890,19 @@ components:
         label:
           type: string
           description: The route name of `set_edge`; without it the `transition` is set.
+        name:
+          type: string
+          description: The state variable that `set_state` declares or replaces.
+        declaration:
+          type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [str, int, float, bool, list, dict] }
+            value:
+              x-elitea-passthrough: >-
+                NOTE(W2): the default is a value of the declared type, whatever that is;
+                internal/domain/pipelinedraft/validate.go:438 checks it against the type.
+          description: The type and the default of the variable of `set_state`.
       example: { op: add_node, node_id: translate, node: { id: translate, type: llm, transition: approve } }
 
     PipelineReachItem:

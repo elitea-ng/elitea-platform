@@ -35290,7 +35290,30 @@
                       "op"
                     ],
                     "properties": {
+                      "declaration": {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bool",
+                              "dict",
+                              "float",
+                              "int",
+                              "list",
+                              "str"
+                            ]
+                          },
+                          "value": {}
+                        }
+                      },
                       "label": {
+                        "type": "string"
+                      },
+                      "name": {
                         "type": "string"
                       },
                       "node": {
@@ -35307,6 +35330,7 @@
                           "remove_node",
                           "set_edge",
                           "set_entry_point",
+                          "set_state",
                           "update_node"
                         ]
                       },
@@ -37062,7 +37086,30 @@
                       "op"
                     ],
                     "properties": {
+                      "declaration": {
+                        "type": "object",
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "bool",
+                              "dict",
+                              "float",
+                              "int",
+                              "list",
+                              "str"
+                            ]
+                          },
+                          "value": {}
+                        }
+                      },
                       "label": {
+                        "type": "string"
+                      },
+                      "name": {
                         "type": "string"
                       },
                       "node": {
@@ -37079,6 +37126,7 @@
                           "remove_node",
                           "set_edge",
                           "set_entry_point",
+                          "set_state",
                           "update_node"
                         ]
                       },
