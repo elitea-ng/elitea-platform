@@ -84,14 +84,13 @@ export function OAuthFormFields({
         label={
           <Typography
             variant="bodyMedium"
-            color="text.primary"
             sx={{ display: 'flex', alignItems: 'center' }}
           >
             {t('mcps.oauthForm.scopeLabel', 'Scope (optional)')}
             {availableScopes.length > 0 && (
               <InfoTooltip
                 title={t('mcps.oauthForm.scopeTooltip', 'MCP server supports: {{scopes}}.', { scopes: availableScopes.join(', ') })}
-                sx={{ display: 'inline-flex', alignItems: 'center', marginLeft: '0.25rem', color: 'text.secondary', cursor: 'default' }}
+                sx={{ display: 'inline-flex', alignItems: 'center', marginLeft: 0.5, color: 'role.text', cursor: 'default' }}
               />
             )}
           </Typography>
@@ -111,12 +110,11 @@ export function OAuthFormFields({
           label={
             <Typography
               variant="bodyMedium"
-              color="text.primary"
             >
               {t('mcps.oauthForm.rememberCredentials', 'Remember credentials for this session')}
             </Typography>
           }
-          sx={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}
+          sx={{ marginTop: 1, marginBottom: 1 }}
         />
       )}
     </>
