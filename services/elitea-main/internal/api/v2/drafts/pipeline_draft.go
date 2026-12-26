@@ -35,10 +35,20 @@ const (
 	PipelineNotAvailableCode      = "pipeline_draft_not_available"
 	PipelineBudgetCode            = "pipeline_draft_budget"
 	PipelineSchemaUnavailableCode = "pipeline_schema_unavailable"
+	PipelineUnpatchableCode       = "pipeline_draft_unpatchable"
 )
 
 // maxPipelineDescriptionRunes bounds the description of a request.
 const maxPipelineDescriptionRunes = 16384
+
+// maxSelectedNodeIDs is the maxItems of selected_node_ids in the contract.
+const maxSelectedNodeIDs = 128
+
+// Output bounds of one completion: a whole pipeline, and a list of operations.
+const (
+	pipelineBuildMaxTokens = 16384
+	pipelineEditMaxTokens  = 8192
+)
 
 var baseRevisionPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
@@ -112,6 +122,9 @@ func (r editPipelineRequest) issues() []PipelineDraftIssue {
 	}
 	if !baseRevisionPattern.MatchString(r.BaseRevision) {
 		issues = append(issues, requestIssue("base_revision", "base_revision must be the 64 hex characters of the SHA-256 of the version's instructions"))
+	}
+	if len(r.SelectedNodeIDs) > maxSelectedNodeIDs {
+		issues = append(issues, requestIssue("selected_node_ids", "selected_node_ids holds more than 128 ids"))
 	}
 	return issues
 }

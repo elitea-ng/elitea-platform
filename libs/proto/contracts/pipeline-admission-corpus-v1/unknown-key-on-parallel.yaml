@@ -1,0 +1,19 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: parallel
+  branches: [{id: a, node: b}]
+  max_concurrency: 1
+  wait: all
+  output: [out]
+  transition: END
+  bogus_key: 1
+- id: b
+  type: llm
+  input: [text]
+  input_mapping:
+    task: {type: fstring, value: "Text: {text}"}
+  output: [out]

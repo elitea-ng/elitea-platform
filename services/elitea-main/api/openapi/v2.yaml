@@ -18920,7 +18920,7 @@ components:
           description: A stable key of the item for the acknowledgement, for example `node:translate:added`.
         kind:
           type: string
-          enum: [code, http, db, mcp, toolkit, agent, pipeline, edge]
+          enum: [code, http, db, mcp, toolkit, agent, pipeline, edge, secret]
         change:
           type: string
           enum: [added, changed]
@@ -18932,7 +18932,10 @@ components:
           description: >
             What the item does, in full for a `code` node (its language and
             code), and for the others the fields that give them reach
-            (the toolkit, the tool, the agent, the action).
+            (the toolkit, the tool, the agent, the action). A `toolkit` item
+            can also come from the `tool_names` of an `llm` node (the toolkit
+            and its tools), and a `secret` item names a secret the pipeline
+            reads through a `{{secret.NAME}}` reference.
         edge:
           $ref: '#/components/schemas/PipelineEdgeRef'
       example: { id: 'node:run_script:added', kind: code, change: added, node_id: run_script, node_type: code, summary: A code node runs code in the sandbox., detail: 'language: python' }
@@ -18982,6 +18985,10 @@ components:
         entry_point_to: { type: string }
         state_added: { type: array, items: { type: string } }
         state_removed: { type: array, items: { type: string } }
+        state_changed:
+          type: array
+          items: { type: string }
+          description: The state variables whose declaration (type, default value or reducer) changed.
         attachments_added: { type: array, items: { $ref: '#/components/schemas/PipelineAttachmentRef' } }
       example:
         nodes_added: [translate]
@@ -19059,6 +19066,7 @@ components:
             - pipeline_draft_not_available
             - pipeline_draft_budget
             - pipeline_schema_unavailable
+            - pipeline_draft_unpatchable
         issues:
           type: array
           items: { $ref: '#/components/schemas/PipelineDraftIssue' }
@@ -58031,6 +58039,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/PipelineDraftRefusedResponse'
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '500':
+          description: >
+            A read the draft needs failed (the permissions of the caller, the project's toolkits,
+            agents or secrets, the saved version, the composition check), or the pipeline schema
+            is not available (`pipeline_schema_unavailable`). It is the server's failure, not a
+            finding about the draft, so no repair was tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
           content:
@@ -58105,6 +58123,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/PipelineDraftRefusedResponse'
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '500':
+          description: >
+            A read the draft needs failed (the permissions of the caller, the project's toolkits,
+            agents or secrets, the saved version, the composition check), or the pipeline schema
+            is not available (`pipeline_schema_unavailable`). It is the server's failure, not a
+            finding about the draft, so no repair was tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
           content:
@@ -58153,7 +58181,11 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
-          description: The pipeline or its version, or a toolkit the draft names, was not found, or the caller may not see it.
+          description: >
+            The pipeline or its version was not found, or the caller may not see it. A toolkit,
+            agent or secret the draft names that is missing is not a 404. It is an issue of a 422
+            (`R_TOOLKIT_NOT_FOUND`, `R_AGENT_NOT_FOUND`, `R_SECRET_NOT_FOUND`), the same answer
+            for a name that does not exist and for one the caller may not see.
           content:
             application/json:
               schema:
@@ -58178,7 +58210,7 @@ paths:
             The request lacks a field (`pipeline_draft_request_invalid`), holds credential
             material (`pipeline_draft_credentials`), or the generation is unusable after
             the one repair: not JSON, cut off, not valid (`issues` names each rule), an
-            operation outside what the model was sent, or more than 16 changed nodes.
+            operation outside what the model was sent, or more than 16 changed nodes. A pipeline whose text uses an anchor, an alias, a merge key or several documents is refused before any completion (`pipeline_draft_unpatchable`), because the change could not be written into it without rewriting the rest. `selected_node_ids` holds at most 128 ids.
           content:
             application/json:
               schema:
@@ -58190,6 +58222,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/PipelineDraftRefusedResponse'
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '500':
+          description: >
+            A read the draft needs failed (the permissions of the caller, the project's toolkits,
+            agents or secrets, the saved version, the composition check), or the pipeline schema
+            is not available (`pipeline_schema_unavailable`). It is the server's failure, not a
+            finding about the draft, so no repair was tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
           content:
@@ -58249,7 +58291,11 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404':
-          description: The pipeline or its version, or a toolkit the draft names, was not found, or the caller may not see it.
+          description: >
+            The pipeline or its version was not found, or the caller may not see it. A toolkit,
+            agent or secret the draft names that is missing is not a 404. It is an issue of a 422
+            (`R_TOOLKIT_NOT_FOUND`, `R_AGENT_NOT_FOUND`, `R_SECRET_NOT_FOUND`), the same answer
+            for a name that does not exist and for one the caller may not see.
           content:
             application/json:
               schema:
@@ -58278,6 +58324,16 @@ paths:
               schema:
                 $ref: '#/components/schemas/PipelineDraftRefusedResponse'
         '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '500':
+          description: >
+            A read the draft needs failed (the permissions of the caller, the project's toolkits,
+            agents or secrets, the saved version, the composition check), or the pipeline schema
+            is not available (`pipeline_schema_unavailable`). It is the server's failure, not a
+            finding about the draft, so no repair was tried.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '501':
           description: The draft is not available in this deployment yet (`pipeline_draft_not_available`).
           content:

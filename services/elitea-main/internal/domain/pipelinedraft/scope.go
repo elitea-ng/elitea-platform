@@ -41,17 +41,32 @@ func (s Scope) Allowed() map[string]struct{} {
 	return set
 }
 
+// ScopeVerdict is the outcome of choosing a scope.
+type ScopeVerdict int
+
+// The outcomes of ChooseScope.
+const (
+	ScopeChosen ScopeVerdict = iota
+	// ScopeNeedsSelection: the pipeline is over the budget and no selected node
+	// is in it, so nothing can be chosen.
+	ScopeNeedsSelection
+	// ScopeTooLarge: the selected nodes alone are over the budget.
+	ScopeTooLarge
+)
+
 // ChooseScope decides what the model sees. size is the byte length of the
 // pipeline's YAML. Over the budget, the selected nodes and the nodes one step
-// from them (a node they lead to, or that leads to them) go in full; with no
-// selection nothing can be chosen and ok is false. The selected ids that are
-// not in the pipeline are dropped.
-func ChooseScope(doc *Doc, size, budget int, selected []string) (scope Scope, ok bool) {
+// from them (a node they lead to, or that leads to them) go in full, and the
+// text that goes in full is held to the budget as well: when the neighbours
+// do not fit they are left out, and when the selected nodes alone do not fit
+// nothing is sent. The selected ids that are not in the pipeline are dropped.
+func ChooseScope(doc *Doc, size, budget int, selected []string) (Scope, ScopeVerdict) {
+	var scope Scope
 	byID, order := nodesByID(doc)
 	scope.Total = len(order)
 	if size <= budget {
 		scope.Whole, scope.Full = true, order
-		return scope, true
+		return scope, ScopeChosen
 	}
 	chosen := map[string]struct{}{}
 	for _, id := range selected {
@@ -60,7 +75,7 @@ func ChooseScope(doc *Doc, size, budget int, selected []string) (scope Scope, ok
 		}
 	}
 	if len(chosen) == 0 {
-		return scope, false
+		return scope, ScopeNeedsSelection
 	}
 	near := map[string]struct{}{}
 	for id := range chosen {
@@ -76,12 +91,28 @@ func ChooseScope(doc *Doc, size, budget int, selected []string) (scope Scope, ok
 			}
 		}
 	}
+	fullBytes := func(ids map[string]struct{}) int {
+		total := 0
+		for id := range ids {
+			if node, ok := byID[id]; ok {
+				total += len(NodeYAML(node))
+			}
+		}
+		return total
+	}
+	pick := near
+	if fullBytes(pick) > budget {
+		pick = chosen
+	}
+	if fullBytes(pick) > budget {
+		return scope, ScopeTooLarge
+	}
 	for _, id := range order {
-		if _, in := near[id]; in {
+		if _, in := pick[id]; in {
 			scope.Full = append(scope.Full, id)
 		}
 	}
-	return scope, true
+	return scope, ScopeChosen
 }
 
 // SkeletonLine is a node the model sees without its content: the id, the type

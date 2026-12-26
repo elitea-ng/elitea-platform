@@ -1,0 +1,13 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: split_out
+  source: text
+  output: [out]
+  split: {}
+  destination: out
+  transition: END
+  bogus_key: 1

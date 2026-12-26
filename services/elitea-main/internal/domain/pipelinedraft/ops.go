@@ -10,6 +10,10 @@ import (
 // MaxChangedNodes is how many nodes one Edit with AI draft may touch.
 const MaxChangedNodes = 16
 
+// MaxOperations is how many operations one answer may hold. It is checked
+// before any is applied, so a long list costs nothing.
+const MaxOperations = 64
+
 // Operation is one change of an Edit with AI draft, as the model wrote it.
 type Operation struct {
 	Op          string         `json:"op"`
@@ -75,6 +79,13 @@ func TypeRefusedForModel(nodeType string) bool {
 func ApplyOperations(base *Doc, ops []Operation, allowed map[string]struct{}) (*Doc, []string, []OpIssue) {
 	doc := copyDoc(base)
 	var issues []OpIssue
+	if len(ops) > MaxOperations {
+		return doc, nil, []OpIssue{{Rule: RuleTooManyEdits, Field: "operations",
+			Message: fmt.Sprintf("the answer holds %d operations; at most %d are applied at once", len(ops), MaxOperations)}}
+	}
+	// A node added by this answer was written by the model, so the answer may
+	// wire it even when the pipeline was sent as a skeleton.
+	addedHere := map[string]struct{}{}
 	touched := map[string]struct{}{}
 	touch := func(id string) { touched[id] = struct{}{} }
 	refuse := func(rule, node, field, format string, args ...any) {
@@ -90,6 +101,9 @@ func ApplyOperations(base *Doc, ops []Operation, allowed map[string]struct{}) (*
 	}
 	inScope := func(id string) bool {
 		if allowed == nil {
+			return true
+		}
+		if _, ok := addedHere[id]; ok {
 			return true
 		}
 		_, ok := allowed[id]
@@ -110,6 +124,7 @@ func ApplyOperations(base *Doc, ops []Operation, allowed map[string]struct{}) (*
 				refuse(RuleNodeDuplicate, id, field, "the node %q exists already; use update_node", id)
 			default:
 				doc.Nodes = append(doc.Nodes, NormalizeMap(copyMap(op.Node)))
+				addedHere[id] = struct{}{}
 				touch(id)
 			}
 		case OpUpdateNode:
@@ -177,11 +192,7 @@ func ApplyOperations(base *Doc, ops []Operation, allowed map[string]struct{}) (*
 			if doc.State == nil {
 				doc.State = map[string]any{}
 			}
-			if op.Declaration.Value == nil {
-				doc.State[op.Name] = op.Declaration.Type
-			} else {
-				doc.State[op.Name] = map[string]any{"type": op.Declaration.Type, "value": copyValue(op.Declaration.Value)}
-			}
+			doc.State[op.Name] = declare(doc.State[op.Name], op.Declaration)
 		default:
 			refuse(RuleOpInvalid, "", field, "the operation %q is not known", op.Op)
 		}
@@ -200,13 +211,23 @@ func ApplyOperations(base *Doc, ops []Operation, allowed map[string]struct{}) (*
 	return doc, ids, issues
 }
 
+// setEdge writes one edge into a node. A node type takes only the edge fields
+// its worker parser has: a transition, named routes (HITL), or a default
+// output (decision and router); anything else is refused.
 func setEdge(node map[string]any, op Operation) string {
-	if op.Label == "" {
+	nodeType, _ := node["type"].(string)
+	switch {
+	case op.Label == "" && NodeHasField(nodeType, "transition"):
 		node["transition"] = op.To
+		return ""
+	case op.Label == "":
+		return fmt.Sprintf("a %s node has no transition; name the route or use default_output", nodeType)
+	case op.Label == "default_output" && NodeHasField(nodeType, "default_output"):
+		node["default_output"] = op.To
 		return ""
 	}
 	routes, ok := node["routes"].(map[string]any)
-	if !ok {
+	if !ok || !NodeHasField(nodeType, "routes") {
 		return fmt.Sprintf("the node %q has no named routes; set_edge without a label", op.NodeID)
 	}
 	routes[op.Label] = op.To
@@ -249,4 +270,22 @@ func copyValue(value any) any {
 		return out
 	}
 	return value
+}
+
+// declare writes a declaration over the one a state variable has. A descriptor
+// keeps the fields the declaration does not name (the reducer), so a change of
+// type or default does not drop them.
+func declare(existing any, declaration *Declaration) any {
+	if current, ok := existing.(map[string]any); ok {
+		merged := copyMap(current)
+		merged["type"] = declaration.Type
+		if declaration.Value != nil {
+			merged["value"] = copyValue(declaration.Value)
+		}
+		return merged
+	}
+	if declaration.Value == nil {
+		return declaration.Type
+	}
+	return map[string]any{"type": declaration.Type, "value": copyValue(declaration.Value)}
 }

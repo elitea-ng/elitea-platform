@@ -81,3 +81,40 @@ func collectSecretReferences(value any, found map[string]struct{}) {
 		}
 	}
 }
+
+// SecretRef is a {{secret.NAME}} reference a node (or the state, as "state")
+// makes.
+type SecretRef struct{ NodeID, Name string }
+
+// NewSecretRefs lists the references the draft makes that the base did not make
+// from the same node, in document order. A reference the model leaves in a
+// node it did not change is not new.
+func NewSecretRefs(base, draft *Doc) []SecretRef {
+	var refs []SecretRef
+	baseNodes, _ := nodesByID(base)
+	for _, node := range draft.Nodes {
+		had := map[string]struct{}{}
+		for _, name := range SecretReferences(baseNodes[nodeID(node)]) {
+			had[name] = struct{}{}
+		}
+		for _, name := range SecretReferences(node) {
+			if _, known := had[name]; !known {
+				refs = append(refs, SecretRef{NodeID: nodeID(node), Name: name})
+			}
+		}
+	}
+	var before any
+	if base != nil {
+		before = base.State
+	}
+	had := map[string]struct{}{}
+	for _, name := range SecretReferences(before) {
+		had[name] = struct{}{}
+	}
+	for _, name := range SecretReferences(draft.State) {
+		if _, known := had[name]; !known {
+			refs = append(refs, SecretRef{NodeID: "state", Name: name})
+		}
+	}
+	return refs
+}

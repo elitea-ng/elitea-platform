@@ -81,6 +81,10 @@ type Report struct {
 	InstructionsSHA256 string    `json:"instructions_sha256"`
 	YAMLBytes          int       `json:"yaml_bytes"`
 	Topology           *Topology `json:"topology,omitempty"`
+	// Structural says the document could not be walked (it is not one mapping,
+	// it breaks a size limit, it has no nodes): the checks that need a walk, and
+	// the project's rule checks, do not run. Callers stop on it.
+	Structural bool `json:"-"`
 }
 
 func (r *Report) AddError(rule, nodeID, field, msg, suggestion string) {
@@ -755,10 +759,12 @@ func Validate(opts Options, rawYAML string) Report {
 
 	if len(rawYAML) > pipelinelimits.MaxInstructionsBytes {
 		report.AddError("R_YAML_SIZE", "", "", pipelinelimits.ErrInstructionsTooLarge.Error(), "Reduce pipeline YAML size to <= 512 KiB.")
+		report.Structural = true
 		return report
 	}
 	if strings.TrimSpace(rawYAML) == "" {
 		report.AddError("R_YAML_EMPTY", "", "", "pipeline YAML cannot be empty", "Add nodes and entry_point first.")
+		report.Structural = true
 		return report
 	}
 
@@ -766,6 +772,7 @@ func Validate(opts Options, rawYAML string) Report {
 	var docRoot yaml.Node
 	if err := yaml.NewDecoder(strings.NewReader(rawYAML)).Decode(&docRoot); err != nil || len(docRoot.Content) != 1 {
 		report.AddError("R_YAML_SYNTAX", "", "", "pipeline YAML could not be parsed as a single mapping document", "Fix YAML syntax errors.")
+		report.Structural = true
 		return report
 	}
 	if err := pipelinelimits.Check(rawYAML); err != nil {
@@ -774,12 +781,14 @@ func Validate(opts Options, rawYAML string) Report {
 			code = refusal.Code
 		}
 		report.AddError(code, "", "", err.Error(), "Fix the reported node, setting, or YAML expansion limit.")
+		report.Structural = true
 		return report
 	}
 
 	var parsed map[string]any
 	if err := yaml.Unmarshal([]byte(rawYAML), &parsed); err != nil || parsed == nil {
 		report.AddError("R_YAML_MAPPING", "", "", "pipeline YAML root must be a mapping", "Provide state, entry_point, and nodes.")
+		report.Structural = true
 		return report
 	}
 	parsed = NormalizeMap(parsed)
@@ -811,10 +820,12 @@ func Validate(opts Options, rawYAML string) Report {
 	rawNodes, ok := parsed["nodes"].([]any)
 	if !ok || len(rawNodes) == 0 {
 		report.AddError("R_NODES_EMPTY", "", "nodes", "pipeline must declare at least 1 node", "Add nodes with add_or_update_nodes.")
+		report.Structural = true
 		return report
 	}
 	if len(rawNodes) > pipelinelimits.MaxNodes {
 		report.AddError("R_NODES_LIMIT", "", "nodes", pipelinelimits.ErrTooManyNodes.Error(), "Split into sub-pipelines.")
+		report.Structural = true
 		return report
 	}
 
@@ -855,6 +866,13 @@ func Validate(opts Options, rawYAML string) Report {
 		if _, ok := admittedSet[nodeType]; !ok {
 			report.AddError("R_NODE_TYPE", nodeID, "type", fmt.Sprintf("node %q uses unsupported type %q", nodeID, nodeType), "Use an admitted node type from get_pipeline_docs('overview').")
 			continue
+		}
+		for _, key := range unknownNodeFields(nodeType, node) {
+			suggestion := "Remove the key; the worker refuses a " + nodeType + " node that has it."
+			if key == "transition" {
+				suggestion = "A " + nodeType + " node has no transition; its edges are its own fields (see get_pipeline_docs)."
+			}
+			report.AddError("R_NODE_FIELD_UNKNOWN", nodeID, key, fmt.Sprintf("node %q (%s) has the key %q, which that node type does not take", nodeID, nodeType, key), suggestion)
 		}
 		if nodeType == "printer" {
 			report.AddWarning("W_NODE_DEPRECATED", nodeID, "type", fmt.Sprintf("node %q uses deprecated type 'printer'", nodeID), "Prefer 'hitl' or state output.")

@@ -56,6 +56,12 @@ export const PipelineStructuralDiff = zod
     entry_point_to: zod.string().optional(),
     state_added: zod.array(zod.string()),
     state_removed: zod.array(zod.string()),
+    state_changed: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The state variables whose declaration (type, default value or reducer) changed.",
+      ),
     attachments_added: zod.array(PipelineAttachmentRef),
   })
   .describe(
