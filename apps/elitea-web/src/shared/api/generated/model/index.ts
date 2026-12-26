@@ -123,6 +123,7 @@ export * from "./agentFileApplyRequest.zod";
 export * from "./agentFileBinding.zod";
 export * from "./agentFileChange.zod";
 export * from "./agentFileContent.zod";
+export * from "./agentFileDependency.zod";
 export * from "./agentFileOverride.zod";
 export * from "./agentFilePlan.zod";
 export * from "./agentFilePlanRequest.zod";

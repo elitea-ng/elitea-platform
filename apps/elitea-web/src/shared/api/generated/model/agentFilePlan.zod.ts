@@ -43,6 +43,7 @@
 import * as zod from "zod";
 import { AgentFileBinding } from "./agentFileBinding.zod";
 import { AgentFileChange } from "./agentFileChange.zod";
+import { AgentFileDependency } from "./agentFileDependency.zod";
 import { AgentFileOverride } from "./agentFileOverride.zod";
 import { AgentFileProblem } from "./agentFileProblem.zod";
 import { AgentFileWarning } from "./agentFileWarning.zod";
@@ -70,6 +71,12 @@ export const AgentFilePlan = zod.object({
   problems: zod.array(AgentFileProblem),
   warnings: zod.array(AgentFileWarning),
   bindings: zod.array(AgentFileBinding),
+  depends_on: zod
+    .array(AgentFileDependency)
+    .optional()
+    .describe(
+      "The agents and pipelines the file attaches, in file order, as the `nested_agents` and `nested_pipelines` blocks of the file name them. The names are APPLICATION names (the `name` of the other agent file), not toolkit names. Apply does not attach them; it warns (`nested_not_applied`) and keeps the attachments the server has. A client that applies several files applies the file of an attached agent before the file that attaches it.\n",
+    ),
   current_revision: zod
     .int()
     .nullable()

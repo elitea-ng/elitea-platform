@@ -64,12 +64,13 @@ export const AgentFileProblemCode = zod
     "drift",
     "live_binding",
     "tagged_version",
+    "dependency_cycle",
     "expected_revision_required",
     "token_project_mismatch",
     "invalid_request",
   ])
   .describe(
-    "The codes of a refusal. The first group (to `pipeline_references`) answers 422 and is a fault of the file; the second (`adopt_needed` to `tagged_version`) answers 409 and is the state of the server; `expected_revision_required` and `invalid_request` answer 400; `token_project_mismatch` answers 403.\n",
+    "The codes of a refusal. The first group (to `pipeline_references`) answers 422 and is a fault of the file; the second (`adopt_needed` to `tagged_version`) answers 409 and is the state of the server; `dependency_cycle` answers 422 (the file attaches an agent that attaches this agent, directly or through others); `expected_revision_required` and `invalid_request` answer 400; `token_project_mismatch` answers 403.\n",
   );
 
 export type AgentFileProblemCode = zod.input<typeof AgentFileProblemCode>;

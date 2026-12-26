@@ -27112,6 +27112,7 @@ components:
         - drift
         - live_binding
         - tagged_version
+        - dependency_cycle
         - expected_revision_required
         - token_project_mismatch
         - invalid_request
@@ -27119,6 +27120,8 @@ components:
         The codes of a refusal. The first group (to `pipeline_references`)
         answers 422 and is a fault of the file; the second (`adopt_needed` to
         `tagged_version`) answers 409 and is the state of the server;
+        `dependency_cycle` answers 422 (the file attaches an agent that attaches
+        this agent, directly or through others);
         `expected_revision_required` and `invalid_request` answer 400;
         `token_project_mismatch` answers 403.
 
@@ -27293,6 +27296,17 @@ components:
         bindings:
           type: array
           items: { $ref: '#/components/schemas/AgentFileBinding' }
+        depends_on:
+          type: array
+          items: { $ref: '#/components/schemas/AgentFileDependency' }
+          description: >
+            The agents and pipelines the file attaches, in file order, as the
+            `nested_agents` and `nested_pipelines` blocks of the file name them.
+            The names are APPLICATION names (the `name` of the other agent
+            file), not toolkit names. Apply does not attach them; it warns
+            (`nested_not_applied`) and keeps the attachments the server has.
+            A client that applies several files applies the file of an attached
+            agent before the file that attaches it.
         current_revision:
           type: integer
           nullable: true
@@ -27310,6 +27324,21 @@ components:
           type: string
           description: SHA-256 (hex) of the bytes of the file.
         allow_live: { $ref: '#/components/schemas/AgentFileOverride' }
+
+    AgentFileDependency:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          description: The name of the attached agent or pipeline, as its own file writes `name`.
+        version:
+          type: string
+          description: The version named by the block; absent when it names none.
+        kind:
+          type: string
+          enum: [agent, pipeline]
+          description: Which block of the file named it (`nested_agents` or `nested_pipelines`).
 
     AgentFileApplied:
       type: object
@@ -60675,7 +60704,7 @@ paths:
         :3557-3570). follow_version_ids is accepted for old-SPA parity and is
         not read. The document carries a top-level `skills` array when a
         version of the application is attached to a skill (:3535-3541).
-      tags: [applications]
+      tags: [applications, client]
       parameters:
         - name: fork
           in: query
@@ -60692,6 +60721,14 @@ paths:
           style: form
           explode: true
           description: Old-SPA parameter; accepted but not read.
+        - name: include_nested
+          in: query
+          schema: { type: boolean, default: true }
+          description: >
+            With `format=md`: `false` answers the file of this agent alone,
+            without the files of the agents and pipelines it attaches (the file
+            still names them in `nested_agents` and `nested_pipelines`). An
+            agent with avatar files still answers a zip. Ignored for JSON.
         - name: format
           in: query
           schema:
