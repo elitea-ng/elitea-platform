@@ -16,11 +16,13 @@
 //! ```
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use elitea_graph_search_test::filter::{Reader, build};
 use elitea_graph_search_test::ids::{point_id, relation_key};
 use elitea_graph_search_test::layout::{Address, TestCollection};
 use elitea_graph_search_test::model::{ChunkIn, EntityIn, Graph, Kind, RelationIn, Scope};
+use elitea_graph_search_test::points::graph_points;
 use elitea_graph_search_test::search::{Config, Outcome, Question, Searcher, Variant};
 use elitea_graph_search_test::store::Store;
 use qdrant_client::Payload;
@@ -491,6 +493,15 @@ async fn loading_twice_changes_nothing_and_a_new_generation_is_separate() {
         .load(&collection, &scope(), &graph)
         .await
         .expect("again");
+    let state = store
+        .wait_indexed(&collection, Duration::from_secs(120))
+        .await
+        .expect("a small collection is indexed soon");
+    assert!(state.ready);
+    assert_eq!(
+        usize::try_from(state.points),
+        Ok(graph_points(&scope(), &graph).expect("points").len())
+    );
     let everyone = reader(&["d_sec", "d_sec2"]);
     let count = |scope: Scope, kind: Kind| {
         let filter = build(&scope, &everyone, &[kind], Vec::new());

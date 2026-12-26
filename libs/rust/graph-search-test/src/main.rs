@@ -6,9 +6,11 @@
 //!                           [--dimension N] [--restricted-percent P] [--concurrency K]
 //! graph-search-test measure --qdrant-url URL --collection graphtest_NAME --relations N [--seed S]
 //!                           [--dimension N] [--restricted-percent P] [--readable-percent P]
-//!                           [--clients 8] [--queries 50] [--out FILE]
+//!                           [--clients 8] [--queries 50] [--index-wait-seconds 3600] [--out FILE]
 //! graph-search-test drop    --qdrant-url URL --collection graphtest_NAME
 //! ```
+//!
+//! `measure` first waits until Qdrant has indexed what `load` wrote.
 //!
 //! There is no default address and no default collection: both are given
 //! every time, and the collection must start with `graphtest_`. `load` and
@@ -19,6 +21,7 @@
 use std::collections::HashMap;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use elitea_graph_search_test::layout::{Address, TestCollection};
 use elitea_graph_search_test::measure::{MeasureConfig, report, run};
@@ -29,6 +32,8 @@ use tokio::task::JoinSet;
 
 const ENTITY_BLOCK: u64 = 500;
 const CHUNK_BLOCK: u64 = 100;
+/// Points between two progress lines of a load.
+const PROGRESS_POINTS: usize = 100_000;
 
 struct Args(HashMap<String, String>);
 
@@ -123,8 +128,11 @@ async fn load(args: &Args) -> Result<(), String> {
         );
     for graph in blocks {
         if jobs.len() >= concurrency {
+            let before = written / PROGRESS_POINTS;
             written += join_one(&mut jobs).await?;
-            eprintln!("{written} points");
+            if written / PROGRESS_POINTS > before {
+                eprintln!("{written} points");
+            }
         }
         let (store, collection, scope) = (Arc::clone(&store), collection.clone(), scope.clone());
         jobs.spawn(async move {
@@ -161,8 +169,14 @@ async fn measure(args: &Args) -> Result<(), String> {
         search: Config::default(),
     };
     let counts = synth.counts();
+    let patience = Duration::from_secs(args.number("index-wait-seconds", Some(3600))?);
+    let index = store
+        .wait_indexed(&collection, patience)
+        .await
+        .map_err(|e| e.to_string())?;
+    eprintln!("indexed: {index:?}");
     let (result, wall) = run(Arc::new(store), collection, synth, config.clone()).await;
-    let text = serde_json::to_string_pretty(&report(&result, &config, counts, wall))
+    let text = serde_json::to_string_pretty(&report(&result, &config, counts, wall, index))
         .map_err(|e| e.to_string())?;
     if let Some(path) = args.0.get("out") {
         std::fs::write(path, text).map_err(|e| e.to_string())
