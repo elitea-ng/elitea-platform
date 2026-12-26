@@ -1,0 +1,8 @@
+---
+date: 2026-12-25
+---
+## Path rules in three scores, and Analyze with AI on real traffic
+
+The expected tool path of a test case is now scored by three dimensions of its own: Required tool calls, Forbidden tools and Tool call budget. A case that breaks one rule fails only the dimension that owns the rule, and the run page shows each rule next to what the agent did (Expected vs actual). A rule that cannot be judged says why.
+
+In Settings > Monitoring, a project admin can open a run that was scored from chat history and select **Analyze with AI**. The project's own model reads the judge's notes on the lowest-scoring turns, ranks what goes wrong, cites the turns, and may propose a new text for the instructions. It reads only what the run stored, under the project's agreement, with personal data masked. It saves nothing: **Save as a new draft version** is a separate click and publishes nothing. See [Monitoring](/menus/settings/monitoring) and [Agents](/menus/agents).

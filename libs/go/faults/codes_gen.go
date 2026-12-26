@@ -410,6 +410,14 @@ const (
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
 	// The agent is not an agent of this project.
 	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
+	// The budget of the project is used up, so the model was not called.
+	MonitoringAnalysisBudgetExhausted Code = "monitoring.analysis_budget_exhausted"
+	// The project has reached the number of analyses of chat history it may ask for today.
+	MonitoringAnalysisCapReached Code = "monitoring.analysis_cap_reached"
+	// The model gave no answer that the platform can use, so there is no analysis.
+	MonitoringAnalysisFailed Code = "monitoring.analysis_failed"
+	// The agent has no recent run on chat history with judged turns to analyse.
+	MonitoringAnalysisNoRun Code = "monitoring.analysis_no_run"
 	// The project already watches the most agents it may watch.
 	MonitoringCapReached Code = "monitoring.cap_reached"
 	// A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.

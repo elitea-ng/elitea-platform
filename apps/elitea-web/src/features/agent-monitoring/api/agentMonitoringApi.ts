@@ -4,7 +4,9 @@
  * caller reads a field of the envelope as if it were the answer.
  */
 import {
+  analyzeMonitoredAgent,
   deleteMonitoredAgent,
+  getApplicationVersionDetail,
   getAgentMonitoring,
   getMonitoringNotice,
   getMonitoringRun,
@@ -12,9 +14,13 @@ import {
   putMonitoredAgent,
   putMonitoringConsent,
   runMonitoredAgentNow,
+  saveApplicationNewVersion,
 } from '@/shared/api/generated/applications/applications';
 import type {
+  ApplicationVersionDetail,
   MonitoringAgent,
+  MonitoringAnalysis,
+  SaveApplicationNewVersionBody,
   MonitoringAgentRequest,
   MonitoringConsentResult,
   MonitoringNotice,
@@ -23,7 +29,8 @@ import type {
   MonitoringRunStarted,
   MonitoringTurnReading,
 } from '@/shared/api/generated/model';
-import { type AgentId } from '@elitea/client-core/ids';
+import { draftVersionBody } from '@/shared/lib/versionDraft';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 function bodyOf<T>(envelope: unknown): T {
   return (envelope as { readonly data: T }).data;
@@ -67,4 +74,31 @@ export async function fetchRun(projectId: string, applicationId: AgentId, runId:
 /* manifest: agentMonitoring.turn */
 export async function fetchTurn(projectId: string, applicationId: AgentId, runId: string, turnId: string): Promise<MonitoringTurnReading> {
   return bodyOf<MonitoringTurnReading>(await getMonitoringTurn(projectId, applicationId, runId, turnId));
+}
+
+/* manifest: agentMonitoring.analyze */
+export async function analyzeAgent(projectId: string, applicationId: AgentId): Promise<MonitoringAnalysis> {
+  return bodyOf<MonitoringAnalysis>(await analyzeMonitoredAgent(projectId, applicationId));
+}
+
+/**
+ * Saves the proposed instructions as a new DRAFT version, through the agent's
+ * own version route (its permission, its limits). It publishes nothing: a draft
+ * is not a release. The analysis calls this only from a person's click.
+ */
+export async function saveInstructionDraft(
+  projectId: string,
+  applicationId: AgentId,
+  versionId: VersionId,
+  instructions: string,
+  name: string,
+): Promise<ApplicationVersionDetail> {
+  const base = bodyOf<ApplicationVersionDetail>(await getApplicationVersionDetail(projectId, applicationId, versionId));
+  const created = await saveApplicationNewVersion(projectId, applicationId, {
+    ...draftVersionBody(base, instructions),
+    name,
+    copy_skills_from_version_id: versionId,
+    copy_tools_from_version_id: versionId,
+  } satisfies SaveApplicationNewVersionBody);
+  return bodyOf<ApplicationVersionDetail>(created);
 }

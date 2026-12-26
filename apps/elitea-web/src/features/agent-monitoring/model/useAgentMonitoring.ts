@@ -7,7 +7,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getGetAgentMonitoringQueryKey, getGetMonitoringNoticeQueryKey, getGetMonitoringRunQueryKey, getGetMonitoringTurnQueryKey } from '@/shared/api/generated/applications/applications';
 import type {
+  ApplicationVersionDetail,
   MonitoringAgent,
+  MonitoringAnalysis,
   MonitoringAgentRequest,
   MonitoringConsentResult,
   MonitoringNotice,
@@ -17,8 +19,19 @@ import type {
   MonitoringTurnReading,
 } from '@/shared/api/generated/model';
 
-import { decideConsent, fetchNotice, fetchOverview, fetchRun, fetchTurn, runNow, unwatchAgent, watchAgent } from '../api/agentMonitoringApi';
-import { type AgentId } from '@elitea/client-core/ids';
+import {
+  analyzeAgent,
+  decideConsent,
+  fetchNotice,
+  fetchOverview,
+  fetchRun,
+  fetchTurn,
+  runNow,
+  saveInstructionDraft,
+  unwatchAgent,
+  watchAgent,
+} from '../api/agentMonitoringApi';
+import { type AgentId, type VersionId } from '@elitea/client-core/ids';
 
 /**
  * The overview, read again every few seconds while a run is going (or just
@@ -68,6 +81,30 @@ export function useMonitoringTurn(projectId: string, applicationId: AgentId, run
     gcTime: 0,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * Analyze with AI on the agent's newest History run. A person starts it; nothing
+ * is kept in the cache, because the analysis holds words of the judge's notes.
+ */
+export function useMonitoringAnalysis(projectId: string, applicationId: AgentId) {
+  return useMutation<MonitoringAnalysis, Error, void>({
+    mutationFn: () => analyzeAgent(projectId, applicationId),
+    gcTime: 0,
+  });
+}
+
+interface DraftArgs {
+  readonly versionId: VersionId;
+  readonly instructions: string;
+  readonly name: string;
+}
+
+/** Saves the proposal as a draft version; only the person's click calls it. */
+export function useSaveInstructionDraft(projectId: string, applicationId: AgentId) {
+  return useMutation<ApplicationVersionDetail, Error, DraftArgs>({
+    mutationFn: ({ versionId, instructions, name }) => saveInstructionDraft(projectId, applicationId, versionId, instructions, name),
   });
 }
 

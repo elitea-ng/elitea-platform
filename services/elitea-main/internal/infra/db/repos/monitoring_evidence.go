@@ -22,6 +22,9 @@ import (
 const (
 	ActionHistoryRead = "monitoring.history.read"
 	ActionTurnViewed  = "monitoring.turn.viewed"
+	// ActionAnalysisRead is an Analyze with AI that read the stored readings of
+	// a run (A1.10).
+	ActionAnalysisRead = "monitoring.analysis.read"
 )
 
 // eraseMonitoringText erases the chat-derived text of monitoring results whose
@@ -96,8 +99,9 @@ func NewMonitoringEvidence(pool *pgxpool.Pool) (*MonitoringEvidence, error) {
 }
 
 var (
-	_ agentmonitoring.EvidenceStore = (*MonitoringEvidence)(nil)
-	_ agentmonitoring.Auditor       = (*MonitoringEvidence)(nil)
+	_ agentmonitoring.EvidenceStore   = (*MonitoringEvidence)(nil)
+	_ agentmonitoring.Auditor         = (*MonitoringEvidence)(nil)
+	_ agentmonitoring.AnalysisAuditor = (*MonitoringEvidence)(nil)
 )
 
 // Projects lists the projects whose tenant schema holds the monitoring result
@@ -202,6 +206,18 @@ func (m *MonitoringEvidence) TurnViewed(ctx context.Context, e agentmonitoring.T
 		Reasons:      []string{"run:" + e.RunID.String(), "conversation:" + e.ConversationUUID},
 		PrincipalRef: userref.Ref(e.Viewer),
 		ResourceType: "monitoring_turn",
+		ResourceID:   "monitoring_run:" + e.RunID.String(),
+	}.InProject(uuid.UUID(e.ProjectID)))
+}
+
+// AnalysisRead writes the event of an analysis that read the stored readings of
+// a run: the person who asked, the run and the consent, never a word of text.
+func (m *MonitoringEvidence) AnalysisRead(ctx context.Context, e agentmonitoring.AnalysisReadEvent) error {
+	return m.append(ctx, securityaudit.SecurityEvent{
+		Type: securityaudit.TypeEvidenceRead, Action: ActionAnalysisRead, Effect: securityaudit.EffectAllow,
+		Reasons:      []string{"consent:" + e.ConsentID.String(), fmt.Sprintf("turns:%d", e.Turns)},
+		PrincipalRef: userref.Ref(e.Actor),
+		ResourceType: "monitoring_run",
 		ResourceID:   "monitoring_run:" + e.RunID.String(),
 	}.InProject(uuid.UUID(e.ProjectID)))
 }

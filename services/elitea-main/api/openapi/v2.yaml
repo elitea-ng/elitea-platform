@@ -12334,7 +12334,8 @@ components:
         code:
           type: string
           enum: [monitoring.cap_reached, monitoring.agent_not_found, monitoring.disabled_by_platform, monitoring.session_required,
-            monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled]
+            monitoring.run_in_progress, monitoring.run_too_soon, monitoring.consent_missing, monitoring.platform_disabled,
+            monitoring.analysis_no_run, monitoring.analysis_cap_reached, monitoring.analysis_budget_exhausted, monitoring.analysis_failed]
         message: { type: string }
       description: >
         NOTE(W2): internal/api/v2/agentmonitoring/handler.go, writeCode.
@@ -12420,6 +12421,75 @@ components:
         id: "00000000-0000-4000-8000-010000000031"
         run_id: "00000000-0000-4000-8000-010000000009"
         rationale: The answer was on topic and in the agent's role.
+
+    MonitoringAnalysis:
+      type: object
+      required: [run_id, version_id, considered_turns, used_turns, summary, findings, current_instructions, instruction_fix]
+      properties:
+        run_id: { type: string, format: uuid, description: 'The run that was read.' }
+        version_id: { type: string, format: uuid, description: 'The version that answered in that run; the proposal is a change of its instructions.' }
+        considered_turns: { type: integer, description: 'The judged turns of the run that still have a masked reading.' }
+        used_turns: { type: integer, maximum: 20, description: 'The lowest-scoring of them that were sent to the model.' }
+        summary: { type: string, maxLength: 1500 }
+        findings:
+          type: array
+          maxItems: 5
+          items: { $ref: '#/components/schemas/MonitoringFinding' }
+        current_instructions: { type: string }
+        instruction_fix:
+          nullable: true
+          allOf: [{ $ref: '#/components/schemas/MonitoringInstructionFix' }]
+        instruction_fix_withheld:
+          type: string
+          enum: [instructions_too_long, contains_personal_data]
+          description: 'Why a fix was asked for and is not offered. Absent when it is offered, or when the model proposed none.'
+      description: >
+        NOTE(W2): internal/api/v2/agentmonitoring/analysis.go, AnalysisView.
+      example:
+        run_id: "00000000-0000-4000-8000-010000000009"
+        version_id: "00000000-0000-4000-8000-010000000004"
+        considered_turns: 10
+        used_turns: 6
+        summary: The agent answers refund questions without asking for the order number.
+        findings:
+          - rank: 1
+            impact: high
+            title: No order number asked
+            detail: In most low-scoring turns the agent promised a refund before it had an order number.
+            turns: ["00000000-0000-4000-8000-010000000031"]
+        current_instructions: Help customers with their orders.
+        instruction_fix:
+          rationale: Ask for the order number before any promise.
+          instructions: Help customers with their orders. Always ask for the order number before you promise a refund.
+
+    MonitoringFinding:
+      type: object
+      required: [rank, impact, title, detail, turns]
+      properties:
+        rank: { type: integer, minimum: 1, maximum: 5 }
+        impact: { type: string, enum: [high, medium, low] }
+        title: { type: string, maxLength: 200 }
+        detail: { type: string, maxLength: 1500 }
+        turns:
+          type: array
+          description: 'Judged turns of the run that the finding cites. Opening one is the turn route and is audited.'
+          items: { type: string, format: uuid }
+      example:
+        rank: 1
+        impact: high
+        title: No order number asked
+        detail: In most low-scoring turns the agent promised a refund before it had an order number.
+        turns: ["00000000-0000-4000-8000-010000000031"]
+
+    MonitoringInstructionFix:
+      type: object
+      required: [rationale, instructions]
+      properties:
+        rationale: { type: string, maxLength: 1000 }
+        instructions: { type: string, description: 'The complete new instructions. A proposal: nothing is saved.' }
+      example:
+        rationale: Ask for the order number before any promise.
+        instructions: Help customers with their orders. Always ask for the order number before you promise a refund.
 
     MonitoringCaps:
       type: object
@@ -62339,6 +62409,73 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MonitoringRefusal' }
         '503': { description: 'The evidence recorder is not available, so no text is served' }
+
+  /projects/{project_id}/agent_monitoring/agents/{application_id}/analyses:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: application_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: analyzeMonitoredAgent
+      summary: Analyze an agent's real traffic with AI
+      description: >
+        Asks the project's own model what goes wrong in the turns that scored
+        lowest in the agent's newest History run, and what to change in its
+        instructions. It reads what that run stored (the score and the masked
+        reading of each turn, at most 20 turns, lowest first) and never a fresh
+        sample of chat. The run must have finished in the last seven days under
+        the consent that counts now, else 409 `monitoring.analysis_no_run`; a
+        withdrawn consent or a switched-off platform setting answers 409
+        `monitoring.consent_missing` or `monitoring.platform_disabled`. The text
+        of the turns is sent to the model as data between markers, never as an
+        instruction. What the model writes is masked again and capped, and a
+        finding that cites no turn of the run is dropped. The model is the
+        project's own and the call is charged to the project and to the person
+        who asked. The project may ask for `max_analyses_per_project_per_day`
+        analyses a day, else 429 `monitoring.analysis_cap_reached`. The
+        analysis is not stored: the only record is a count and one security
+        audit event (`monitoring.analysis.read`, the person, the run, the
+        consent, never a word of text). It saves nothing: the proposed
+        instructions are a proposal, and a person saves a version through the
+        version route. Requires
+        `models.applications.evaluation.monitoring.analyze` (project admin only).
+      tags: [applications]
+      responses:
+        '200':
+          description: The analysis
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringAnalysis' }
+        '400':
+          description: A bad id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: (code monitoring.agent_not_found) The agent is not on the watch list, or the caller may not open it
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '409':
+          description: (code monitoring.analysis_no_run, monitoring.consent_missing or monitoring.platform_disabled) There is nothing the analysis may read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '429':
+          description: (code monitoring.analysis_cap_reached or monitoring.analysis_budget_exhausted) The day's analyses or the project's budget are used up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '502':
+          description: (code monitoring.analysis_failed) The model gave no usable answer, or a guardrail stopped the call
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MonitoringRefusal' }
+        '503': { description: 'Analysis is not available on this server' }
 
   /projects/{project_id}/agent_monitoring/consent:
     parameters:

@@ -20,6 +20,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 
 import { modeLabel, monitoringError, reasonLabel, statusLabel } from '../lib/monitoring';
 import { useMonitoringRun, useMonitoringTurn } from '../model/useAgentMonitoring';
+import { MonitoringAnalysisSection } from './MonitoringAnalysisSection';
 import type { AgentId } from '@elitea/client-core/ids';
 
 export interface MonitoringRunDetailDialogProps {
@@ -120,6 +121,9 @@ export function MonitoringRunDetailDialog(props: MonitoringRunDetailDialogProps)
                     : t('features.agentMonitoring.runDetail.noTurns', 'No chat turn was judged in this run.')}
                 </Typography>
               )}
+              {canReadTurns && run.data.mode !== 'live' && run.data.fallback !== 'live' && run.data.turns.some((turn) => turn.has_text) ? (
+                <MonitoringAnalysisSection projectId={projectId} applicationId={applicationId} turns={run.data.turns} onOpenTurn={setOpenTurn} />
+              ) : null}
               {run.data.turns.map((turn) => (
                 <Turn
                   key={turn.id}

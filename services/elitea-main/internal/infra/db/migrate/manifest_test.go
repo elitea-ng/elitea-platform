@@ -2497,7 +2497,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 280: tenant/0280_eval_path_dimensions_by_rule.sql, eval_dimensions.path_rule
 	// and the one-row-per-rule index of the three built-in path dimensions
 	// (issue 4135). No permission. 279 is held by another branch.
-	require.EqualValues(t, 280, Head(tenant))
+	//
+	// 281: tenant/0281_monitoring_analyses.sql, the count of the analyses of chat
+	// history, no text (issue 4130). No permission.
+	require.EqualValues(t, 281, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

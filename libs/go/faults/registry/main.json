@@ -2058,6 +2058,38 @@
       "owner": "elitea-main"
     },
     {
+      "code": "monitoring.analysis_no_run",
+      "sentence": "The agent has no recent run on chat history with judged turns to analyse.",
+      "action": "Run the monitoring of the agent in History or Hybrid mode, then analyse it.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_cap_reached",
+      "sentence": "The project has reached the number of analyses of chat history it may ask for today.",
+      "action": "Try again tomorrow, or ask a platform administrator to raise the limit.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_budget_exhausted",
+      "sentence": "The budget of the project is used up, so the model was not called.",
+      "action": "Ask the project owner to raise the budget, then try again.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "monitoring.analysis_failed",
+      "sentence": "The model gave no answer that the platform can use, so there is no analysis.",
+      "action": "Try again in a moment.",
+      "audience": "user",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
       "code": "credential_governance.mode_locked",
       "sentence": "The deployment locks the credential governance mode, so it cannot be changed here.",
       "action": "Change the mode through the deployment configuration and restart.",

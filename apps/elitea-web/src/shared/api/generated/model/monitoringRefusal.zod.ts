@@ -56,6 +56,10 @@ export const MonitoringRefusal = zod
       "monitoring.run_too_soon",
       "monitoring.consent_missing",
       "monitoring.platform_disabled",
+      "monitoring.analysis_no_run",
+      "monitoring.analysis_cap_reached",
+      "monitoring.analysis_budget_exhausted",
+      "monitoring.analysis_failed",
     ]),
     message: zod.string(),
   })

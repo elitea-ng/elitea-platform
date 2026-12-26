@@ -351,6 +351,10 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
 | `monitoring.agent_not_found` | The agent is not an agent of this project. | Choose an agent of this project. | user | no | elitea-main |
+| `monitoring.analysis_budget_exhausted` | The budget of the project is used up, so the model was not called. | Ask the project owner to raise the budget, then try again. | user | no | elitea-main |
+| `monitoring.analysis_cap_reached` | The project has reached the number of analyses of chat history it may ask for today. | Try again tomorrow, or ask a platform administrator to raise the limit. | user | no | elitea-main |
+| `monitoring.analysis_failed` | The model gave no answer that the platform can use, so there is no analysis. | Try again in a moment. | user | yes | elitea-main |
+| `monitoring.analysis_no_run` | The agent has no recent run on chat history with judged turns to analyse. | Run the monitoring of the agent in History or Hybrid mode, then analyse it. | user | no | elitea-main |
 | `monitoring.cap_reached` | The project already watches the most agents it may watch. | Stop watching another agent first. | user | no | elitea-main |
 | `monitoring.caps_invalid` | A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read. | Correct the monitoring caps in the platform settings. | operator | no | elitea-main |
 | `monitoring.consent_missing` | The project has not agreed that agent answers are scored from chat history, so no chat turn was read. | Ask a project administrator to grant the consent first. | both | no | elitea-main |

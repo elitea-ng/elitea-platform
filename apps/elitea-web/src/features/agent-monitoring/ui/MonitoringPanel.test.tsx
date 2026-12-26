@@ -184,6 +184,26 @@ describe('MonitoringPanel', () => {
     await userEvent.click(screen.getByTestId('agent-monitoring-read-turn-00000031-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-monitoring-reading')).toHaveTextContent('On topic.');
     expect(reads).toBe(1);
+    // Analyze with AI is offered with the same permission, and not before it is pressed.
+    expect(screen.getByTestId('agent-monitoring-analysis')).toBeInTheDocument();
+  });
+
+  it('offers no Analyze with AI to a person who may not read turns', async () => {
+    mock(overview());
+    server.use(
+      http.get(`${ROOT}/agents/:applicationId/runs/:runId`, () =>
+        HttpResponse.json({
+          id: '00000002-0000-4000-8001-000000000000', mode: 'history', trigger: 'scheduled', status: 'finished', outcome: 'passed', headline: 84.4, judged_turns: 1, sampled_turns: 1,
+          finished_at: '2026-12-02T10:00:00Z', created_at: '2026-12-02T09:59:00Z',
+          turns: [{ id: '00000031-0000-4000-8001-000000000000', label: 'User 1', status: 'ok', score: 84.4, dimension_scores: {}, has_text: true }],
+        }),
+      ),
+    );
+    renderWithQueryAndTheme(<MonitoringPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
+    await userEvent.click(await screen.findByTestId('agent-monitoring-menu-00000041-0000-4000-8001-000000000000'));
+    await userEvent.click(await screen.findByTestId('agent-monitoring-open-run-00000041-0000-4000-8001-000000000000'));
+    await screen.findByTestId('agent-monitoring-turn-00000031-0000-4000-8001-000000000000');
+    expect(screen.queryByTestId('agent-monitoring-analysis')).toBeNull();
   });
 
   it('says why nothing is evaluated when the consent is not active', async () => {
