@@ -128,12 +128,23 @@ func newDatabase(t *testing.T, seed bool) (*pgxpool.Pool, string) {
 
 func newEmptyDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	t.Helper()
+	return createDatabase(t, "")
+}
+
+// createDatabase makes a database for one test and drops it at the end. With a
+// template it is a copy of that database.
+func createDatabase(t *testing.T, template string) (*pgxpool.Pool, string) {
+	t.Helper()
 	dsn := adminURL(t)
 	ctx := context.Background()
 	admin, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)
 	name := fmt.Sprintf("elitea_gswitch_%d_%d", os.Getpid(), time.Now().UnixNano())
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
+	create := "CREATE DATABASE " + name
+	if template != "" {
+		create += " TEMPLATE " + template
+	}
+	_, err = admin.Exec(ctx, create)
 	require.NoError(t, err)
 	config, err := pgxpool.ParseConfig(dsn)
 	require.NoError(t, err)

@@ -44,8 +44,9 @@
     {
       "name": "infra-suites",
       "storage": false,
-      "description": "The packages that measured 2-5 minutes each beside the rest on 2026-11-19 (the shard that held them took 35 minutes): the testpg harness, the migration corpus, the system and workspace tests, the NATS test server and the fault registry.",
+      "description": "The packages that measured 2-5 minutes each beside the rest on 2026-11-19 (the shard that held them took 35 minutes): the testpg harness, the migration corpus, the system and workspace tests, the NATS test server and the fault registry, and the second half (by test name) of the tests of the switch to GUIDs, which reached the 20 minute limit of go test in one shard.",
       "packages": [
+        "services/elitea-main/internal/guidswitch#2/2",
         "services/elitea-main/internal/testpg",
         "services/elitea-main/migrations/...",
         "services/elitea-main/tests/...",
@@ -58,6 +59,7 @@
       "storage": false,
       "description": "Every package that no other shard names: the rest of elitea-main and every other workspace module.",
       "packages": [
+        "services/elitea-main/internal/guidswitch#1/2",
         "..."
       ]
     }
