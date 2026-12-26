@@ -123,6 +123,8 @@ func (s *surveyor) CheckInputs(ctx context.Context, env upgrade.Env) error {
 			return storagefactory.New(ctx, cfg, nil)
 		})...)
 	}
+	// What only the data can say, read from the database that serves (read only).
+	problems = append(problems, s.checkLive(ctx, env)...)
 	for _, name := range []string{compRuntime, compGateway, compAgentState, compVector, compDeepWiki, compInventory} {
 		if !comps[name] {
 			env.Log.InfoContext(ctx, "component not in use: its checks are skipped", "component", name)

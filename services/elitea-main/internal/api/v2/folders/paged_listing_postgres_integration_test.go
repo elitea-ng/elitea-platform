@@ -127,14 +127,21 @@ func bucketNamed(t *testing.T, buckets []pagedBucket, name string) pagedBucket {
 // "Yesterday" on any host that is not UTC; a seed in UTC round-trips to the
 // same instant.
 //
-// So anchor at local noon, the middle of the local "Today" window, expressed
-// in UTC, and spread the rows up to n minutes before it. Every row stays
-// inside "Today" at any hour, on any host zone.
+// So anchor at the current moment, or shortly after local midnight when the day
+// has only begun, expressed in UTC, and spread the rows up to n minutes before
+// it. Every row stays inside "Today" at any hour, on any host zone. A fixed hour
+// such as noon does not work: once a day it is the clock of the database's
+// session zone, and the test database refuses such a value as a local time
+// written into a UTC column (dbtest, naive clock probe).
 func seedTodayConversations(t *testing.T, pool *pgxpool.Pool, prefix string, n int) []objectids.ConversationID {
 	t.Helper()
 	now := time.Now()
 	localMidnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	anchor := localMidnight.Add(12 * time.Hour).UTC()
+	anchor := now
+	if earliest := localMidnight.Add(time.Duration(n+1) * time.Minute); anchor.Before(earliest) {
+		anchor = earliest
+	}
+	anchor = anchor.UTC()
 	base := anchor.Add(-time.Duration(n) * time.Minute)
 	ids := make([]objectids.ConversationID, 0, n)
 	for i := range n {

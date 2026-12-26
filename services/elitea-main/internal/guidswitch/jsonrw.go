@@ -2,9 +2,11 @@ package guidswitch
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 )
 
@@ -35,6 +37,9 @@ type rewriter struct {
 	// DeleteRow is set when a value without an object asks for the whole row to
 	// go (remove-row).
 	DeleteRow bool
+	// inner is the path of the ids inside a document that the text at path
+	// holds in the form EncodedBase64JSON. Nil for a text that is an id itself.
+	inner *JSONPath
 }
 
 // rewrite changes the document and reports whether it changed.
@@ -245,6 +250,9 @@ func (w *rewriter) leaf(value any) (any, error) {
 		}
 		return w.convert(number, typed.String(), typed)
 	case string:
+		if w.inner != nil {
+			return w.encoded(typed)
+		}
 		if guidText.MatchString(typed) {
 			return typed, nil
 		}
@@ -298,4 +306,48 @@ func (w *rewriter) convert(number int64, shown string, original any) (any, error
 		return original, nil
 	}
 	return nil, fmt.Errorf("%w: %s holds the number %s and no object has it", ErrNumberLeft, w.where, shown)
+}
+
+// encoded rewrites the ids inside a text that holds a JSON document as standard
+// base64. An empty text is no document and stays. A text that is not base64, or
+// does not decode to one JSON value, stops the switch: the ids in it cannot be
+// read, so they cannot be left as they are. A document without a number at the
+// inner path is returned as it came, byte for byte.
+func (w *rewriter) encoded(text string) (any, error) {
+	if text == "" {
+		return text, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w: the text is not base64", w.where, ErrShape)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var root any
+	if err := decoder.Decode(&root); err != nil {
+		return nil, fmt.Errorf("%s: %w: the text is not the base64 of JSON", w.where, ErrShape)
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, fmt.Errorf("%s: %w: the decoded text holds more than one JSON value", w.where, ErrShape)
+	}
+	inside := &rewriter{path: *w.inner, onDelete: w.onDelete, resolve: w.resolve, where: w.where + " (inside the base64)"}
+	root, err = inside.walk(root, inside.path.Segs)
+	if err != nil {
+		return nil, err
+	}
+	w.Converted += inside.Converted
+	w.Emptied += inside.Emptied
+	w.Removed += inside.Removed
+	w.Kept += inside.Kept
+	if inside.DeleteRow {
+		w.DeleteRow = true
+	}
+	if inside.Converted+inside.Emptied+inside.Removed == 0 {
+		return text, nil
+	}
+	out, err := json.Marshal(root)
+	if err != nil {
+		return nil, err
+	}
+	return base64.StdEncoding.EncodeToString(out), nil
 }

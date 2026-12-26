@@ -38,6 +38,9 @@ SELECT 'constraint ' || rel.schema_name || '.' || rel.relname || '.' || k.connam
        k.contype::text || ' columns=' || COALESCE((SELECT string_agg(a.attname, ',' ORDER BY a.attname) FROM pg_attribute a WHERE a.attrelid = k.conrelid AND a.attnum = ANY (k.conkey)), '')
   FROM rel JOIN pg_constraint AS k ON k.conrelid = rel.oid
 UNION ALL
+SELECT 'checkdef ' || rel.schema_name || '.' || rel.relname || '.' || k.conname, pg_get_constraintdef(k.oid)
+  FROM rel JOIN pg_constraint AS k ON k.conrelid = rel.oid AND k.contype = 'c'
+UNION ALL
 SELECT 'index ' || rel.schema_name || '.' || rel.relname || '.' || ic.relname,
        'unique=' || i.indisunique || ' columns=' || COALESCE((SELECT string_agg(a.attname, ',' ORDER BY a.attname) FROM pg_attribute a WHERE a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey::int2[])), '')
   FROM rel JOIN pg_index AS i ON i.indrelid = rel.oid JOIN pg_class AS ic ON ic.oid = i.indexrelid
@@ -112,6 +115,7 @@ func deadLegacyTenantTable(kind, rest string) bool {
 // the keys and checks on it, is gone from the converted database and may still
 // be in the fresh one.
 func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
+	converted, fresh = withoutEquivalentCheckNames(converted, fresh)
 	converted, fresh = withoutRetypedFunctions(converted), withoutRetypedFunctions(fresh)
 	entries, err := LoadList(rawList)
 	if err != nil {
@@ -327,4 +331,65 @@ func providerOwnTable(table string) bool {
 		}
 	}
 	return false
+}
+
+// checkdefPrefix is the signature key of the definition of a check constraint.
+const checkdefPrefix = "checkdef "
+
+// withoutEquivalentCheckNames treats two check constraints as the same when only
+// their names differ. A table that a migration made with a name of its own for a
+// check (chk_...), and the same table made by an earlier text of the baseline
+// with the name that PostgreSQL gives (..._check), hold the same rule: a database
+// that took either path is as good as the other. Only a check that is in one
+// database, whose definition is also the definition of a check in the other, is
+// dropped from the comparison; a check whose definition is in neither stays a
+// difference. The definition keys are removed from both signatures.
+func withoutEquivalentCheckNames(converted, fresh Signature) (Signature, Signature) {
+	defs := func(s Signature) map[string]map[string]string { // table -> name -> definition
+		out := map[string]map[string]string{}
+		for key, value := range s {
+			rest, ok := strings.CutPrefix(key, checkdefPrefix)
+			if !ok {
+				continue
+			}
+			table, name, _ := cutLast(rest, ".")
+			if out[table] == nil {
+				out[table] = map[string]string{}
+			}
+			out[table][name] = value
+		}
+		return out
+	}
+	haveDefs, wantDefs := defs(converted), defs(fresh)
+	strip := func(s Signature) Signature {
+		out := make(Signature, len(s))
+		for key, value := range s {
+			if !strings.HasPrefix(key, checkdefPrefix) {
+				out[key] = value
+			}
+		}
+		return out
+	}
+	dropOnly := func(own Signature, ownDefs, otherDefs map[string]map[string]string, other Signature) {
+		for table, names := range ownDefs {
+			for name, def := range names {
+				key := "constraint " + table + "." + name
+				if _, there := other[key]; there {
+					continue
+				}
+				for _, otherDef := range otherDefs[table] {
+					if otherDef == def {
+						delete(own, key)
+						break
+					}
+				}
+			}
+		}
+	}
+	// Both sides are decided on the signatures as they were read.
+	cc, ff := strip(converted), strip(fresh)
+	cOrig, fOrig := converted, fresh
+	dropOnly(cc, haveDefs, wantDefs, fOrig)
+	dropOnly(ff, wantDefs, haveDefs, cOrig)
+	return cc, ff
 }

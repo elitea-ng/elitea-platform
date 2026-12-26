@@ -42,7 +42,17 @@ type Entry struct {
 	// When the service has a database of its own, the upgrade converts that
 	// database with the lines of its name (ConvertProvider).
 	Provider string `json:"provider,omitempty"`
+	// Encoded says that the text at Path is not an id but a document in another
+	// form, and Inner is the path of the ids inside that document. The only form
+	// is EncodedBase64JSON: the standard base64 of a JSON document, as Go writes a
+	// byte slice into JSON. A text that is not that form stops the switch.
+	Encoded string `json:"encoded,omitempty"`
+	Inner   string `json:"inner,omitempty"`
 }
+
+// EncodedBase64JSON is the value of Entry.Encoded for the base64 of a JSON
+// document.
+const EncodedBase64JSON = "base64-json"
 
 // The services that own tables with their own migrations.
 const (
@@ -116,12 +126,30 @@ func LoadList(raw []byte) ([]Entry, error) {
 				return nil, fmt.Errorf("guidswitch: %s: %w", e.Key(), err)
 			}
 		}
+		if err := validEncoding(e); err != nil {
+			return nil, err
+		}
 		if seen[e.Key()] {
 			return nil, fmt.Errorf("guidswitch: the list has %s twice", e.Key())
 		}
 		seen[e.Key()] = true
 	}
 	return entries, nil
+}
+
+// validEncoding checks the two fields of an encoded path: both or neither, only
+// on a path that moves, and an inner path that parses.
+func validEncoding(e Entry) error {
+	if e.Encoded == "" && e.Inner == "" {
+		return nil
+	}
+	if e.Encoded != EncodedBase64JSON || e.Inner == "" || e.Path == "" || !e.Moves() {
+		return fmt.Errorf("guidswitch: %s: encoded is %q and inner is %q; an encoded path needs a moving path, encoded %q and an inner path", e.Key(), e.Encoded, e.Inner, EncodedBase64JSON)
+	}
+	if _, err := ParsePath(e.Inner); err != nil {
+		return fmt.Errorf("guidswitch: %s: inner: %w", e.Key(), err)
+	}
+	return nil
 }
 
 // ListHash is the SHA-256 of the list as it was read.
