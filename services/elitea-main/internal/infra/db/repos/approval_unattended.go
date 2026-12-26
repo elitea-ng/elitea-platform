@@ -168,6 +168,14 @@ func (outcome rootPauseOutcome) failureMessage() string {
 	return approvalFailedMessage
 }
 
+// failureCode is the typed error the ended response carries.
+func (outcome rootPauseOutcome) failureCode() string {
+	if outcome == rootPauseFailedWaitLimit {
+		return ApprovalTooManyWaitingCode
+	}
+	return ApprovalRequiredUnattendedCode
+}
+
 // projectRootApprovalPause records the pause rows of a root HITL pause on the
 // terminal transaction, and applies the run's unattended action. mixed is a
 // pause that also waits for an MCP sign-in, which only a person can give: an
@@ -263,6 +271,9 @@ func projectRootApprovalPause(
 			failed := entry
 			failed.Phase, failed.Outcome, failed.Reason = approvalPhaseDecision, ApprovalOutcomeUnattendedFailed,
 				ApprovalRequiredUnattendedCode
+			if capped {
+				failed.Reason = ApprovalTooManyWaitingCode
+			}
 			if _, err := recordApproval(ctx, tx, failed); err != nil {
 				return rootPauseWaits, err
 			}
@@ -278,7 +289,7 @@ func projectRootApprovalPause(
 // error instead of the pause: nothing can answer it.
 func finalizeUnattendedApprovalFailure(
 	ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, threadID string, invokedSkills []byte,
-	skipped json.RawMessage, message string,
+	skipped json.RawMessage, message, code string,
 ) error {
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
@@ -293,7 +304,7 @@ SET is_streaming = FALSE,
         || CASE WHEN jsonb_typeof($6::jsonb) = 'object'
             THEN jsonb_build_object('skipped_capabilities', $6::jsonb) ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $1`, messageGroupID, threadID, message, ApprovalRequiredUnattendedCode,
+WHERE id = $1`, messageGroupID, threadID, message, code,
 		string(invokedSkills), string(cloneJSONOrDefault(skipped, []byte("null"))))
 	if err != nil || tag.RowsAffected() != 1 {
 		return fmt.Errorf("end the unattended response that needs an approval: %w", terminalWriteError(err))

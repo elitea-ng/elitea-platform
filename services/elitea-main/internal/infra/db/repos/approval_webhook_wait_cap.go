@@ -26,7 +26,7 @@ import (
 // approvalWaitLimitMessage is what the response says when the cap ended it.
 const approvalWaitLimitMessage = "The run stopped: a step needs an approval, and this webhook already has the " +
 	"most runs that may wait for an approval at the same time. Answer or cancel a waiting run, then start " +
-	"this one again. (" + ApprovalRequiredUnattendedCode + ")"
+	"this one again. (" + ApprovalTooManyWaitingCode + ")"
 
 // webhookWaitCapReached reports whether the webhook that started this run
 // already has as many runs waiting as it may. A run that did not start from a
