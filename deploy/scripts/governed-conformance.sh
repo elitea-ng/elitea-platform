@@ -17,6 +17,7 @@
 #
 #   off        flag off, as installed       TestGovernedFlagOff     (GOV-001)
 #   on         flag on, governed worker     TestGovernedProfile     (GOV-002..010)
+#                                           TestGovernedTargets     (TGT-01, TGT-02, TGT-06, #4598)
 #   oldworker  flag on, worker WITHOUT the  TestGovernedOldWorker   (GOV-007)
 #              governed context
 #   restored   flag on, governed worker     TestGovernedRestored    (GOV-007, rollback prep)
@@ -388,7 +389,7 @@ phases() {
   store_policy
   set_phase on
   recreate elitea-main elitea-worker
-  run_phase on TestGovernedProfile || status=1
+  run_phase on "(TestGovernedProfile|TestGovernedTargets)" || status=1
 
   set_phase oldworker
   recreate elitea-worker
