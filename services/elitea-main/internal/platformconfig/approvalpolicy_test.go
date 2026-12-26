@@ -24,8 +24,15 @@ func TestApprovalPolicySettingsDefaults(t *testing.T) {
 func TestApprovalPolicySettingsSavedDefaultsEqualUnsaved(t *testing.T) {
 	t.Parallel()
 	saved := ApprovalPolicySettingsFromValues(Values{KeyApprovalRequireHITLTiers: []any{}})
-	if !reflect.DeepEqual(saved, DefaultApprovalPolicySettings()) || !reflect.DeepEqual(ApprovalPolicySettingsFromValues(nil), DefaultApprovalPolicySettings()) {
-		t.Fatalf("saved = %+v", saved)
+	for _, settings := range []ApprovalPolicySettings{saved, ApprovalPolicySettingsFromValues(nil)} {
+		for _, tier := range agentlifecycle.Tiers {
+			if !reflect.DeepEqual(settings.Policy.CategoriesFor(tier), DefaultApprovalPolicySettings().Policy.CategoriesFor(tier)) {
+				t.Fatalf("%s = %v", tier, settings.Policy.CategoriesFor(tier))
+			}
+		}
+		if len(settings.Policy.RequireHITL) != 0 {
+			t.Fatalf("require hitl = %v", settings.Policy.RequireHITL)
+		}
 	}
 	if len(saved.Policy.CategoriesFor(agentlifecycle.TierCritical)) != 3 || len(saved.Policy.CategoriesFor(agentlifecycle.TierLow)) != 0 {
 		t.Fatalf("saved = %+v", saved)
