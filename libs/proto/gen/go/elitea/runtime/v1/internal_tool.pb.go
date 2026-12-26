@@ -1074,8 +1074,19 @@ type AdmitDelegatedLaunchRequestV1 struct {
 	VersionId         string                 `protobuf:"bytes,18,opt,name=version_id,json=versionId,proto3" json:"version_id,omitempty"`
 	ActiveAncestorIds []string               `protobuf:"bytes,19,rep,name=active_ancestor_ids,json=activeAncestorIds,proto3" json:"active_ancestor_ids,omitempty"`
 	CurrentDepth      uint32                 `protobuf:"varint,8,opt,name=current_depth,json=currentDepth,proto3" json:"current_depth,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Optional claim/lineage binding fields required to mint an immutable
+	// execution_delegated_launches receipt for orchestrator_launch scopes.
+	// Mixed-version behavior: callers omitting claim_id/fence_token receive no
+	// receipt (empty launch_id) and cannot register an orchestrator_launch scope.
+	ClaimId         string `protobuf:"bytes,20,opt,name=claim_id,json=claimId,proto3" json:"claim_id,omitempty"`
+	FenceToken      []byte `protobuf:"bytes,21,opt,name=fence_token,json=fenceToken,proto3" json:"fence_token,omitempty"`
+	ParentLaunchId  string `protobuf:"bytes,22,opt,name=parent_launch_id,json=parentLaunchId,proto3" json:"parent_launch_id,omitempty"`
+	CallId          string `protobuf:"bytes,23,opt,name=call_id,json=callId,proto3" json:"call_id,omitempty"`
+	BatchEventId    string `protobuf:"bytes,24,opt,name=batch_event_id,json=batchEventId,proto3" json:"batch_event_id,omitempty"`
+	Ordinal         uint32 `protobuf:"varint,25,opt,name=ordinal,proto3" json:"ordinal,omitempty"`
+	ArgumentsSha256 string `protobuf:"bytes,26,opt,name=arguments_sha256,json=argumentsSha256,proto3" json:"arguments_sha256,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *AdmitDelegatedLaunchRequestV1) Reset() {
@@ -1164,6 +1175,55 @@ func (x *AdmitDelegatedLaunchRequestV1) GetCurrentDepth() uint32 {
 	return 0
 }
 
+func (x *AdmitDelegatedLaunchRequestV1) GetClaimId() string {
+	if x != nil {
+		return x.ClaimId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetFenceToken() []byte {
+	if x != nil {
+		return x.FenceToken
+	}
+	return nil
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetParentLaunchId() string {
+	if x != nil {
+		return x.ParentLaunchId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetCallId() string {
+	if x != nil {
+		return x.CallId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetBatchEventId() string {
+	if x != nil {
+		return x.BatchEventId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetOrdinal() uint32 {
+	if x != nil {
+		return x.Ordinal
+	}
+	return 0
+}
+
+func (x *AdmitDelegatedLaunchRequestV1) GetArgumentsSha256() string {
+	if x != nil {
+		return x.ArgumentsSha256
+	}
+	return ""
+}
+
 type AdmitDelegatedLaunchResponseV1 struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	Admitted       bool                   `protobuf:"varint,1,opt,name=admitted,proto3" json:"admitted,omitempty"`
@@ -1179,8 +1239,15 @@ type AdmitDelegatedLaunchResponseV1 struct {
 	GrantJson            []byte   `protobuf:"bytes,9,opt,name=grant_json,json=grantJson,proto3" json:"grant_json,omitempty"`
 	RequiredToolkitTypes []string `protobuf:"bytes,10,rep,name=required_toolkit_types,json=requiredToolkitTypes,proto3" json:"required_toolkit_types,omitempty"`
 	RequiredDataClasses  []string `protobuf:"bytes,11,rep,name=required_data_classes,json=requiredDataClasses,proto3" json:"required_data_classes,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Durable receipt metadata minted only when verified against a live claim,
+	// active workload session, RUNNING job, and atomically captured definition.
+	// Callers observing an empty launch_id must fail closed for orchestrator_launch.
+	LaunchId           string `protobuf:"bytes,18,opt,name=launch_id,json=launchId,proto3" json:"launch_id,omitempty"`
+	LaunchDigestSha256 string `protobuf:"bytes,19,opt,name=launch_digest_sha256,json=launchDigestSha256,proto3" json:"launch_digest_sha256,omitempty"`
+	DefinitionSha256   string `protobuf:"bytes,20,opt,name=definition_sha256,json=definitionSha256,proto3" json:"definition_sha256,omitempty"`
+	AdmittedDepth      uint32 `protobuf:"varint,21,opt,name=admitted_depth,json=admittedDepth,proto3" json:"admitted_depth,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *AdmitDelegatedLaunchResponseV1) Reset() {
@@ -1288,6 +1355,34 @@ func (x *AdmitDelegatedLaunchResponseV1) GetRequiredDataClasses() []string {
 		return x.RequiredDataClasses
 	}
 	return nil
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetLaunchId() string {
+	if x != nil {
+		return x.LaunchId
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetLaunchDigestSha256() string {
+	if x != nil {
+		return x.LaunchDigestSha256
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetDefinitionSha256() string {
+	if x != nil {
+		return x.DefinitionSha256
+	}
+	return ""
+}
+
+func (x *AdmitDelegatedLaunchResponseV1) GetAdmittedDepth() uint32 {
+	if x != nil {
+		return x.AdmittedDepth
+	}
+	return 0
 }
 
 type ReadSkillFileRequestV1 struct {
@@ -2222,7 +2317,7 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x14\n" +
 	"\x05trust\x18\x05 \x01(\tR\x05trust\x12\x1b\n" +
 	"\tspec_json\x18\x06 \x01(\fR\bspecJson\x12\x1c\n" +
-	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xd1\x02\n" +
+	"\ttruncated\x18\a \x01(\bR\ttruncatedJ\x04\b\b\x10\x10J\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\xbb\x04\n" +
 	"\x1dAdmitDelegatedLaunchRequestV1\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x10 \x01(\tR\tprojectId\x12.\n" +
@@ -2233,7 +2328,15 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"\n" +
 	"version_id\x18\x12 \x01(\tR\tversionId\x12.\n" +
 	"\x13active_ancestor_ids\x18\x13 \x03(\tR\x11activeAncestorIds\x12#\n" +
-	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepthJ\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xc9\x03\n" +
+	"\rcurrent_depth\x18\b \x01(\rR\fcurrentDepth\x12\x19\n" +
+	"\bclaim_id\x18\x14 \x01(\tR\aclaimId\x12\x1f\n" +
+	"\vfence_token\x18\x15 \x01(\fR\n" +
+	"fenceToken\x12(\n" +
+	"\x10parent_launch_id\x18\x16 \x01(\tR\x0eparentLaunchId\x12\x17\n" +
+	"\acall_id\x18\x17 \x01(\tR\x06callId\x12$\n" +
+	"\x0ebatch_event_id\x18\x18 \x01(\tR\fbatchEventId\x12\x18\n" +
+	"\aordinal\x18\x19 \x01(\rR\aordinal\x12)\n" +
+	"\x10arguments_sha256\x18\x1a \x01(\tR\x0fargumentsSha256J\x04\b\t\x10\x10J\x04\b\x01\x10\x02J\x04\b\x05\x10\x06J\x04\b\x06\x10\aJ\x04\b\a\x10\b\"\xec\x04\n" +
 	"\x1eAdmitDelegatedLaunchResponseV1\x12\x1a\n" +
 	"\badmitted\x18\x01 \x01(\bR\badmitted\x12!\n" +
 	"\frefusal_code\x18\x02 \x01(\tR\vrefusalCode\x12'\n" +
@@ -2248,7 +2351,11 @@ const file_elitea_runtime_v1_internal_tool_proto_rawDesc = "" +
 	"grant_json\x18\t \x01(\fR\tgrantJson\x124\n" +
 	"\x16required_toolkit_types\x18\n" +
 	" \x03(\tR\x14requiredToolkitTypes\x122\n" +
-	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClassesJ\x04\b\f\x10\x10J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb4\x02\n" +
+	"\x15required_data_classes\x18\v \x03(\tR\x13requiredDataClasses\x12\x1b\n" +
+	"\tlaunch_id\x18\x12 \x01(\tR\blaunchId\x120\n" +
+	"\x14launch_digest_sha256\x18\x13 \x01(\tR\x12launchDigestSha256\x12+\n" +
+	"\x11definition_sha256\x18\x14 \x01(\tR\x10definitionSha256\x12%\n" +
+	"\x0eadmitted_depth\x18\x15 \x01(\rR\radmittedDepthJ\x04\b\f\x10\x10J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\xb4\x02\n" +
 	"\x16ReadSkillFileRequestV1\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x10 \x01(\tR\tprojectId\x12\x19\n" +

@@ -3514,6 +3514,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
 			return err
 		}
+		if err := wireMonitoringAnalysis(agentMonitoringHandler, predictCompleter, pool); err != nil {
+			return err
+		}
 	}
 	// The recertification pass of agent lifecycle governance (ADR-0040
 	// decision 5) reads the gate's scheduled re-evaluations and writes the

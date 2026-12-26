@@ -26,7 +26,6 @@ type ownerChangeToolkit struct {
 
 // ownerChangeView is the answer of GET .../owner_change.
 type ownerChangeView struct {
-	WebhookID       string                         `json:"webhook_id"`
 	WebhookName     string                         `json:"webhook_name"`
 	TargetKind      string                         `json:"target_kind"`
 	TargetName      string                         `json:"target_name"`
@@ -69,7 +68,7 @@ func (h *Handler) GetWebhookOwnerChange(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	view := ownerChangeView{
-		WebhookID: hook.ID.String(), WebhookName: hook.Name, TargetKind: hook.TargetKind,
+		WebhookName: hook.Name, TargetKind: hook.TargetKind,
 		ApplicationID: hook.ApplicationID, VersionID: hook.VersionID, State: hook.State,
 		CurrentOwnerID: hook.OwnerID, PendingOwnerID: hook.PendingOwnerID,
 		RequestedBy: hook.OwnerChangeRequestedBy, RequestedAt: hook.OwnerChangeRequestedAt,

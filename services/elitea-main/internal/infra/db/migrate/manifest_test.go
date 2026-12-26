@@ -2043,11 +2043,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// of private files, the record of destroyed keys and the classes that are
 	// closed to plaintext (ADR-0063, issue 4515). No permission.
 	//
-	// 441: shared/0441_webhook_grant_ledger.sql, the ledger reason webhook_grant
+	// 440: shared/0440_execution_delegated_launches.sql, immutable Main-owned
+	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
+	// backing the orchestrator_launch saved-child scope family (Track D1a).
+	// No permission.
+	//
+	// 441: shared/0441_index_registry_target.sql, the target and the branch an
+	// index run read, kept on the registry row so a scheduled run reads them
+	// again (ADR-0044 amendment 2, issue 4593). No permission.
+	//
+	// 442: shared/0442_webhook_grant_ledger.sql, the ledger reason webhook_grant
 	// and the webhook and the target of the call on a ledger row (ADR-0069
-	// decision 14, issues 4560 and 4588). No permission. 0440 is taken by an
-	// open change.
-	require.EqualValues(t, 441, Head(shared))
+	// decision 14, issues 4560 and 4588). No permission.
+	require.EqualValues(t, 442, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2499,11 +2507,23 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the owner of a webhook while it waits for the new owner (ADR-0069
 	// decision 7a, issue 4554). No permission.
 	//
-	// 279: tenant/0279_inbound_webhook_grants.sql, the grant of "run without
+	// 279: tenant/0279_eval_path_dimensions_by_rule.sql, eval_dimensions.path_rule
+	// and the one-row-per-rule index of the three built-in path dimensions
+	// (issue 4135). No permission.
+	//
+	// 280: tenant/0280_monitoring_analyses.sql, the count of the analyses of chat
+	// history, no text (issue 4130). No permission.
+	//
+	// 281: tenant/0281_eval_not_applicable_and_analysis_attempts.sql, the
+	// not_applicable result status, the digest of the instructions a monitoring
+	// run judged and the state of an analysis slot (issues 4135 and 4130). No
+	// permission.
+	//
+	// 282: tenant/0282_inbound_webhook_grants.sql, the grant of "run without
 	// asking" of a webhook with its counters and project switch, and delivery
 	// keys that live as long as the secret (ADR-0069 decision 14, issues 4559 and
 	// 4560). No permission.
-	require.EqualValues(t, 279, Head(tenant))
+	require.EqualValues(t, 282, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

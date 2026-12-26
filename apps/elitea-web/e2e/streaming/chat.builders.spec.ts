@@ -243,11 +243,11 @@ async function sendTurn(page: import('@playwright/test').Page, prepared: Prepare
   expect(startUrl.searchParams.get('execution_contract'), 'the builder turn must execute the saved application').toBe(
     'agent.execute.application.v1',
   );
-  const startBody = startResponse.request().postDataJSON() as { participant_id?: string; project_id?: string };
+  const startBody = startResponse.request().postDataJSON() as { participant_id?: string };
   expect(String(startBody.participant_id ?? ''), 'the admitted target must be the exact builder application participant').toBe(
     prepared.participantId,
   );
-  expect(String(startBody.project_id ?? ''), 'the admitted project must be the builder project').toBe(prepared.projectId);
+  expect(Object.keys(startBody), 'the path alone names the project').not.toContain('project_id');
   const outcome = (await startResponse.json()) as { response_message_id?: string };
   const responseMessageId = outcome.response_message_id ?? '';
   expect(responseMessageId, 'the admitted turn must identify its stored response').not.toBe('');

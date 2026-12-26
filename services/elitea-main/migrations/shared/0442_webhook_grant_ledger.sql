@@ -1,4 +1,4 @@
--- 0441_webhook_grant_ledger.sql — the approval ledger accepts the reason
+-- 0442_webhook_grant_ledger.sql — the approval ledger accepts the reason
 -- webhook_grant, and names the webhook and the target of the call
 -- (ADR-0069 decision 14.2 rule 9; stories 11 and 13 of epic 4546, issues 4560
 -- and 4588).

@@ -864,7 +864,7 @@ export function scanTsParse(text) {
   for (const match of text.matchAll(TYPEOF_NUMBER)) {
     // typeof x === 'string' || typeof x === 'number' takes both forms of an id: that is the goal.
     const around = text.slice(Math.max(0, match.index - 160), match.index + match[0].length + 160);
-    if (new RegExp(`typeof\\s+${match[1].replace(/[.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
+    if (new RegExp(`typeof\\s+${match[1].replace(/[\\.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
     const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }

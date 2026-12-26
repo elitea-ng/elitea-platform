@@ -194,6 +194,7 @@ import type {
   GlobalUserInviteRefusal,
   GlobalUserInviteRequest,
   GlobalUserInviteResult,
+  GovernanceChoicePage,
   ImportBrandingPackageBody,
   ImportBrandingPackageParams,
   LegacyPermissionReplaced,
@@ -216,6 +217,7 @@ import type {
   ListBrandingPackageVersions200,
   ListCredentialGovernanceChangesParams,
   ListCredentialGovernanceWouldDenyParams,
+  ListCredentialGrantToolkitsParams,
   ListCredentialInventoryParams,
   ListCredentialReferencesParams,
   ListCredentialUseGrantsParams,
@@ -224,6 +226,7 @@ import type {
   ListExecutionSuspensionsParams,
   ListExternalAgentIdentitiesParams,
   ListExternalAgentIdentityDriftFindingsParams,
+  ListGovernanceChoicesParams,
   ListLegalHoldsParams,
   ListMandatesParams,
   ListNativeDevicesAdministrationParams,
@@ -33152,6 +33155,235 @@ export function useGetAgentDefinitionDigest<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type listGovernanceChoicesResponse200 = {
+  data: GovernanceChoicePage;
+  status: 200;
+};
+
+export type listGovernanceChoicesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listGovernanceChoicesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listGovernanceChoicesResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listGovernanceChoicesResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listGovernanceChoicesResponseSuccess =
+  listGovernanceChoicesResponse200 & {
+    headers: Headers;
+  };
+export type listGovernanceChoicesResponseError = (
+  | listGovernanceChoicesResponse400
+  | listGovernanceChoicesResponse401
+  | listGovernanceChoicesResponse403
+  | listGovernanceChoicesResponse404
+) & {
+  headers: Headers;
+};
+
+export type listGovernanceChoicesResponse =
+  listGovernanceChoicesResponseSuccess | listGovernanceChoicesResponseError;
+
+export const getListGovernanceChoicesUrl = (
+  params: ListGovernanceChoicesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/agent_identities/choices?${stringifiedParams}`
+    : `/admin/agent_identities/choices`;
+};
+
+/**
+ * One bounded page of choices for the identity, grant and mandate forms of the admin console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
+ * @summary Choose a project, an agent or a version by name
+ */
+export const listGovernanceChoices = async (
+  params: ListGovernanceChoicesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listGovernanceChoicesResponse> => {
+  return eliteaFetch<listGovernanceChoicesResponse>(
+    getListGovernanceChoicesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListGovernanceChoicesQueryKey = (
+  params?: ListGovernanceChoicesParams,
+) => {
+  return [
+    `/admin/agent_identities/choices`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListGovernanceChoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListGovernanceChoicesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listGovernanceChoices>>
+  > = ({ signal }) =>
+    listGovernanceChoices(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listGovernanceChoices>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListGovernanceChoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listGovernanceChoices>>
+>;
+export type ListGovernanceChoicesQueryError = ErrorResponse | N401Response;
+
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGovernanceChoices>>,
+          TError,
+          Awaited<ReturnType<typeof listGovernanceChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGovernanceChoices>>,
+          TError,
+          Awaited<ReturnType<typeof listGovernanceChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Choose a project, an agent or a version by name
+ */
+
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListGovernanceChoicesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type listMandatesResponse200 = {
   data: MandateListResponse;
   status: 200;
@@ -46436,6 +46668,252 @@ export function useExportAuditTrail<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getExportAuditTrailQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listCredentialGrantToolkitsResponse200 = {
+  data: GovernanceChoicePage;
+  status: 200;
+};
+
+export type listCredentialGrantToolkitsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listCredentialGrantToolkitsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listCredentialGrantToolkitsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listCredentialGrantToolkitsResponseSuccess =
+  listCredentialGrantToolkitsResponse200 & {
+    headers: Headers;
+  };
+export type listCredentialGrantToolkitsResponseError = (
+  | listCredentialGrantToolkitsResponse400
+  | listCredentialGrantToolkitsResponse401
+  | listCredentialGrantToolkitsResponse403
+) & {
+  headers: Headers;
+};
+
+export type listCredentialGrantToolkitsResponse =
+  | listCredentialGrantToolkitsResponseSuccess
+  | listCredentialGrantToolkitsResponseError;
+
+export const getListCredentialGrantToolkitsUrl = (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/projects/${projectId}/credential_grants/toolkits?${stringifiedParams}`
+    : `/projects/${projectId}/credential_grants/toolkits`;
+};
+
+/**
+ * One bounded page of the toolkits of the project, for the grant form of the admin console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
+ * @summary Choose the toolkit of a grant by name
+ */
+export const listCredentialGrantToolkits = async (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listCredentialGrantToolkitsResponse> => {
+  return eliteaFetch<listCredentialGrantToolkitsResponse>(
+    getListCredentialGrantToolkitsUrl(projectId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListCredentialGrantToolkitsQueryKey = (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+) => {
+  return [
+    `/projects/${projectId}/credential_grants/toolkits`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListCredentialGrantToolkitsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListCredentialGrantToolkitsQueryKey(projectId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+  > = ({ signal }) =>
+    listCredentialGrantToolkits(projectId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListCredentialGrantToolkitsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+>;
+export type ListCredentialGrantToolkitsQueryError =
+  ErrorResponse | N401Response;
+
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params: undefined | ListCredentialGrantToolkitsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Choose the toolkit of a grant by name
+ */
+
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListCredentialGrantToolkitsQueryOptions(
+    projectId,
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

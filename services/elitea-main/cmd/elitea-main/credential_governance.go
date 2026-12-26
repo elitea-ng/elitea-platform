@@ -472,6 +472,11 @@ func agentIdentityAdmin(admission profile.Admission, revision profile.PolicyRevi
 			return agentIdentityComposition{}, fmt.Errorf("construct agent definition digests: %w", err)
 		}
 		admin.WithDefinitionDigests(definitions)
+		choices, err := repos.NewGovernanceChoices(pool)
+		if err != nil {
+			return agentIdentityComposition{}, fmt.Errorf("construct governance choices: %w", err)
+		}
+		admin.WithChoices(choices)
 	}
 	sessions := repos.NewAgentSessions(pool, audit)
 	providers, err := agentIdentityProviders(sources, sessions)
@@ -595,6 +600,11 @@ func credentialGrantGovernance(
 	if err != nil {
 		return nil, nil, err
 	}
+	choices, err := repos.NewGovernanceChoices(pool)
+	if err != nil {
+		return nil, nil, err
+	}
+	handler.WithToolkitChoices(choices)
 	return decider, handler, nil
 }
 

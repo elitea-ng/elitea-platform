@@ -485,6 +485,28 @@ impl TargetScope {
         !self.list.is_empty()
     }
 
+    /// Whether the list allows a target (the empty list allows every one).
+    pub(crate) fn allows_target(&self, target: &str) -> bool {
+        allows(&self.list, target)
+    }
+
+    /// The refusal of a call that reaches a work item (or a tree path) of a
+    /// project the list does not allow, or whose project could not be read.
+    /// It is the answer of a project that is not on the list, and it names
+    /// no project: the one the work item lies in is not the caller's to learn.
+    pub(crate) fn work_item_refusal(&self) -> Refusal {
+        let noun = self.family.noun();
+        Refusal {
+            code: TARGET_NOT_ALLOWED,
+            category: ErrorCategory::Forbidden,
+            message: format!(
+                "The {noun} of this work item is not on this toolkit's allowed list, so nothing was sent. The toolkit's default {noun} is {}. Allowed targets: {}. Use one of these, or ask the toolkit owner to add it.",
+                self.default_text(),
+                self.list_text()
+            ),
+        }
+    }
+
     /// Resolve the target of a call of `tool` with `arguments`: the argument,
     /// else the default, else [`TARGET_REQUIRED`]; refused with
     /// [`TARGET_NOT_ALLOWED`] when the list does not allow it. `Ok(None)` is a
@@ -751,6 +773,33 @@ impl TargetScope {
         }
     }
 }
+
+/// Why an index run of a toolkit must not start, when the target it would read
+/// is not on the toolkit's allowed list (ADR-0044 amendment 2, A2.2 rule 5).
+/// `None`: the run may start (the type has no targets, the toolkit has no
+/// list, or it names no target of its own, which the source refuses itself).
+/// A list the worker cannot read refuses the run: it must not widen to "any
+/// target". The reason names no target.
+#[must_use]
+pub fn index_target_refusal(
+    tool_type: &str,
+    settings: &Map<String, Value>,
+) -> Option<&'static str> {
+    let scope = match TargetScope::from_settings(tool_type, settings) {
+        Ok(Some(scope)) if scope.is_restricted() => scope,
+        Ok(_) => return None,
+        Err(ListError) => return Some(INDEX_LIST_UNREADABLE),
+    };
+    let target = default_target(tool_type, settings)?;
+    (!scope.allows_target(&target)).then_some(INDEX_TARGET_NOT_ALLOWED)
+}
+
+/// The reasons of [`index_target_refusal`], which an index run's failure
+/// message carries. The word `target_not_allowed` is the stable part.
+const INDEX_TARGET_NOT_ALLOWED: &str =
+    "target_not_allowed: the repository or project of this toolkit is not on its allowed list";
+const INDEX_LIST_UNREADABLE: &str =
+    "target_not_allowed: the allowed list of this toolkit cannot be read";
 
 /// The toolset of a toolkit with every tool behind its resolver. A type with
 /// no targets, and a toolkit with no list, are returned as they are: there is

@@ -85,6 +85,55 @@ func TestRegistryInitializerWritesTheAdmittedRunWithoutAPgvectorTarget(t *testin
 	}
 }
 
+// The run stores what it reads: the repository or project of the toolkit as
+// frozen for the run, and the branch (ADR-0044 amendment 2). A toolkit type
+// with no targets stores none.
+func TestRegistryInitializerStoresTheTargetAndBranchTheRunReads(t *testing.T) {
+	cases := []struct {
+		name       string
+		toolkit    string
+		parameters string
+		target     string
+		branch     string
+	}{
+		{"a repository and the toolkit's branch",
+			`{"type":"github","settings":{"repository":"https://github.com/acme/widgets.git","active_branch":"main"}}`,
+			`{"index_name":"docs"}`, "acme/widgets", "main"},
+		{"the branch of the run beats the toolkit's",
+			`{"type":"github","settings":{"repository":"acme/widgets","active_branch":"main"}}`,
+			`{"index_name":"docs","branch":"release"}`, "acme/widgets", "release"},
+		{"a project of Azure DevOps Boards",
+			`{"type":"ado_boards","settings":{"project":"Fabrikam Fiber"}}`,
+			`{"index_name":"docs"}`, "Fabrikam Fiber", ""},
+		{"a qTest project number",
+			`{"type":"qtest","settings":{"qtest_project_id":4711}}`,
+			`{"index_name":"docs"}`, "4711", ""},
+		{"a toolkit with no default stores none",
+			`{"type":"github","settings":{}}`, `{"index_name":"docs"}`, "", ""},
+		{"a type with no targets stores none",
+			`{"type":"jira","settings":{"project":"X","branch":"b"}}`,
+			`{"index_name":"docs","branch":"b"}`, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			writer := &registryWriterStub{}
+			initializer, err := NewRegistryIndexMetaInitializer(writer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request, outcome := registrySubmit()
+			request.Inputs.ToolkitConfiguration = json.RawMessage(c.toolkit)
+			request.Inputs.ToolParameters = json.RawMessage(c.parameters)
+			if err := initializer.MaterializeInitialIndexMeta(context.Background(), request, outcome); err != nil {
+				t.Fatal(err)
+			}
+			if got := writer.runs[0]; got.Target != c.target || got.TargetBranch != c.branch {
+				t.Fatalf("target=%q branch=%q, want %q and %q", got.Target, got.TargetBranch, c.target, c.branch)
+			}
+		})
+	}
+}
+
 func TestRegistryInitializerRefusesWhatTheStartPathNeverAdmits(t *testing.T) {
 	cases := map[string]func(*SubmitRequest, *AdmissionOutcome){
 		"tenant differs from the project": func(r *SubmitRequest, _ *AdmissionOutcome) { r.Identity.TenantID = "8" },

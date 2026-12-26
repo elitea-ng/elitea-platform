@@ -175,11 +175,13 @@ func (s *RunStarter) Start(
 	return created, nil
 }
 
-// IsPairRefusal is true for the two refusals of an agent and version that do
-// not go together. They answer 400 with the fault's code.
+// IsPairRefusal is true for the refusals of a start that is not coherent: an
+// agent and version that do not go together, and the combined path dimension
+// selected with one of its three groups. They answer 400 with the fault's code.
 func IsPairRefusal(fault *faults.Error) bool {
 	return fault.Code() == faults.EvaluationAgentNotInProject ||
-		fault.Code() == faults.EvaluationVersionNotOfAgent
+		fault.Code() == faults.EvaluationVersionNotOfAgent ||
+		fault.Code() == faults.EvaluationPathRowsMixed
 }
 
 // refuseForeignVersion refuses a start whose agent is not in the project, or

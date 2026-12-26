@@ -81,7 +81,6 @@ type grantToolView struct {
 // grantView is one grant as the routes show it.
 type grantView struct {
 	ID             string                         `json:"id"`
-	WebhookID      string                         `json:"webhook_id"`
 	VersionID      objectids.ApplicationVersionID `json:"version_id"`
 	OwnerID        objectids.UserID               `json:"owner_id"`
 	Tools          []grantToolView                `json:"tools"`
@@ -113,7 +112,7 @@ func grantViewOf(grant repos.WebhookGrant) grantView {
 		confirmations = map[string]any{}
 	}
 	return grantView{
-		ID: grant.ID.String(), WebhookID: grant.WebhookID.String(), VersionID: grant.VersionID, OwnerID: grant.OwnerID,
+		ID: grant.ID.String(), VersionID: grant.VersionID, OwnerID: grant.OwnerID,
 		Tools: tools, State: grant.State, LapseReason: grant.LapseReason, ExpiresAt: grant.ExpiresAt,
 		MaxRunsPerHour: grant.MaxRunsPerHour, MaxUsesPerDay: grant.MaxUsesPerDay, MaxSpendPerDay: grant.MaxSpendPerDay,
 		Confirmations: confirmations, CreatedAt: grant.CreatedAt, RenewedAt: grant.RenewedAt, EndedAt: grant.EndedAt,

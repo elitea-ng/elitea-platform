@@ -43,6 +43,16 @@ function stack(services) {
   return { root, state: env.E2E_NATIVE_STATE_DIR, run, env };
 }
 
+/** The output of `logs --timestamps` once it holds `pattern`: a service that has started may not have written yet. */
+async function logsWith(s, pattern) {
+  const end = Date.now() + 15_000;
+  for (;;) {
+    const { out } = await s.run("logs", "--timestamps");
+    if (pattern.test(out) || Date.now() > end) return out;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 const js = (code) => JSON.stringify(code);
 const httpServer = (port, delayMs = 0) =>
   `{ cmd: ${js(NODE)}, args: ["-e", ${js(`setTimeout(() => require("http").createServer((q, r) => r.end("ok")).listen(${port}, "127.0.0.1", () => console.log("listening on ${port}")), ${delayMs})`)}] }`;
@@ -59,10 +69,10 @@ test("dependencies start first, and a healthy condition waits for the health che
   const up = await s.run("up", "--wait");
   assert.equal(up.code, 0, up.err);
   assert.match(up.out, /starting a[\s\S]*a is healthy[\s\S]*starting b/);
-  await new Promise((r) => setTimeout(r, 300));
+  // `b` says so when it has reached `a`, so the state read after it is the settled one.
+  const logs = await logsWith(s, /b \| reached a$/m);
   const ps = JSON.parse((await s.run("ps", "--json")).out);
   assert.deepEqual(ps.map((r) => [r.service, r.state, r.health]), [["a", "running", "healthy"], ["b", "running", ""]]);
-  const logs = (await s.run("logs", "--timestamps")).out;
   assert.match(logs, /^\d{4}-\d\d-\d\dT\S+Z a \| listening on/m);
   assert.match(logs, /^\S+ b \| reached a$/m);
   assert.doesNotMatch((await s.run("logs", "b")).out, /^\d{4}-/m, "without --timestamps the stamp is dropped");
@@ -120,7 +130,7 @@ test("a crash after up is visible to ps and logs, and nothing restarts it", asyn
     { name: "flaky", cmd: "sh", args: ["-c", "echo up; sleep 0.4; echo dying >&2; exit 7"] },
   ]`);
   assert.equal((await s.run("up")).code, 0);
-  await new Promise((r) => setTimeout(r, 1200));
+  await logsWith(s, /flaky exited with 7$/m);
   const ps = await s.run("ps");
   assert.match(ps.out, /^flaky\s+exited\s+7/m);
   assert.equal((await s.run("ps", "--running", "flaky")).code, 1);
@@ -224,7 +234,7 @@ test("logs --tail 0 prints no history, as compose's does", async () => {
     { name: "talker", cmd: "sh", args: ["-c", "echo one; echo two; sleep 30"] },
   ]`);
   assert.equal((await s.run("up")).code, 0);
-  await new Promise((r) => setTimeout(r, 400));
+  await logsWith(s, /talker \| two$/m);
   assert.equal((await s.run("logs", "talker", "--tail", "0")).out, "");
   assert.match((await s.run("logs", "talker", "--tail", "1")).out, /talker \| two/);
   await s.run("down");

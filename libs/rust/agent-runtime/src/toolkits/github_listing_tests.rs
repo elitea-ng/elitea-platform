@@ -442,7 +442,7 @@ async fn a_tree_over_8_mib_lists_within_the_projection_limits() {
 async fn a_tree_github_truncated_falls_back_to_reading_folder_by_folder() {
     let (api, transport) = client(truncated());
     let listed = api
-        .list_repository_files(GitHubFileScope::BaseBranch, None)
+        .list_repository_files(GitHubFileScope::BaseBranch, None, None)
         .await
         .expect("the walk lists");
     assert_eq!(
@@ -587,7 +587,7 @@ async fn a_cut_ancestor_is_not_told_as_the_folder_being_too_large() {
 async fn an_answer_without_a_tree_or_with_a_huge_string_is_invalid_not_empty() {
     for reference in ["no-tree", "huge-path"] {
         let error = edge_client(reference)
-            .list_repository_files(GitHubFileScope::ActiveBranch, None)
+            .list_repository_files(GitHubFileScope::ActiveBranch, None, None)
             .await
             .expect_err("not a tree");
         assert!(
@@ -612,5 +612,67 @@ async fn a_submodule_is_told_as_a_submodule() {
         error.message.contains("`vendor` is a git submodule"),
         "{}",
         error.message
+    );
+}
+
+/// Another repository of the same token: its own default branch, never the
+/// configured one.
+fn other_repository() -> Route {
+    Box::new(|path, recursive| {
+        let other = "/api/v3/repos/EliteaAI/other";
+        if path == other {
+            return Some(br#"{"default_branch":"trunk"}"#.to_vec());
+        }
+        if path == format!("{other}/branches/trunk") {
+            return Some(branch(&sha('1')));
+        }
+        let tree_sha = path.strip_prefix(&format!("{other}/git/trees/"))?;
+        let blob = sha('b');
+        match (tree_sha, recursive) {
+            (root, true) if root == sha('1') => Some(tree(
+                &[
+                    entry("README.md", "blob", &blob, 0),
+                    entry("lib", "tree", &sha('2'), 0),
+                    entry("lib/mod.rs", "blob", &blob, 0),
+                ],
+                false,
+            )),
+            (root, false) if root == sha('1') => {
+                Some(tree(&[entry("lib", "tree", &sha('2'), 0)], false))
+            }
+            (lib, true) if lib == sha('2') => {
+                Some(tree(&[entry("mod.rs", "blob", &blob, 0)], false))
+            }
+            _ => None,
+        }
+    })
+}
+
+#[tokio::test]
+async fn a_calls_repo_name_lists_that_repository_at_its_default_branch() {
+    let (api, transport) = client(other_repository());
+    let named = json!({"repo_name": "EliteaAI/other"});
+    for tool in ["list_files_in_main_branch", "list_files_in_bot_branch"] {
+        let listed = run_tool(&api, tool, named.clone())
+            .await
+            .unwrap_or_else(|error| panic!("{tool}: {error}"));
+        assert_eq!(listed, json!(["README.md", "lib/mod.rs"]), "{tool}");
+    }
+    let folder = run_tool(
+        &api,
+        "get_files_from_directory",
+        json!({"directory_path": "lib", "repo_name": "EliteaAI/other"}),
+    )
+    .await
+    .expect("the folder lists");
+    assert_eq!(folder, json!(["lib/mod.rs"]));
+    let seen = transport.seen.lock().expect("seen");
+    assert!(
+        seen.iter().all(|path| path.contains("/EliteaAI/other")),
+        "{seen:?}"
+    );
+    assert!(
+        seen.iter().any(|path| path.ends_with("/branches/trunk")),
+        "{seen:?}"
     );
 }

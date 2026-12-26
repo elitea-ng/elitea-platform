@@ -1,4 +1,4 @@
--- 0279_inbound_webhook_grants.sql: "run without asking" for an inbound webhook,
+-- 0282_inbound_webhook_grants.sql: "run without asking" for an inbound webhook,
 -- and delivery keys that live as long as the secret (ADR-0069 decision 14;
 -- stories 10 and 11 of epic 4546, issues 4559 and 4560).
 --
@@ -69,10 +69,10 @@ BEGIN
      WHERE a.attrelid = to_regclass(quote_ident(current_schema()) || '.inbound_webhooks')
        AND a.attname = 'owner_id' AND a.attnum > 0 AND NOT a.attisdropped;
     IF v_version_type IS NULL OR v_version_type NOT IN ('smallint', 'integer', 'bigint', 'uuid') THEN
-        RAISE EXCEPTION '0279: inbound_webhooks.version_id has the type %, which is neither a number nor uuid', v_version_type;
+        RAISE EXCEPTION '0282: inbound_webhooks.version_id has the type %, which is neither a number nor uuid', v_version_type;
     END IF;
     IF v_user_type IS NULL OR v_user_type NOT IN ('smallint', 'integer', 'bigint', 'uuid') THEN
-        RAISE EXCEPTION '0279: inbound_webhooks.owner_id has the type %, which is neither a number nor uuid', v_user_type;
+        RAISE EXCEPTION '0282: inbound_webhooks.owner_id has the type %, which is neither a number nor uuid', v_user_type;
     END IF;
 
     EXECUTE format($sql$
@@ -147,7 +147,7 @@ BEGIN
      WHERE a.attrelid = to_regclass(quote_ident(current_schema()) || '.inbound_webhooks')
        AND a.attname = 'owner_id' AND a.attnum > 0 AND NOT a.attisdropped;
     IF v_user_type IS NULL OR v_user_type NOT IN ('smallint', 'integer', 'bigint', 'uuid') THEN
-        RAISE EXCEPTION '0279: inbound_webhooks.owner_id has the type %, which is neither a number nor uuid', v_user_type;
+        RAISE EXCEPTION '0282: inbound_webhooks.owner_id has the type %, which is neither a number nor uuid', v_user_type;
     END IF;
     EXECUTE format($sql$
         CREATE TABLE IF NOT EXISTS inbound_webhook_project_settings (

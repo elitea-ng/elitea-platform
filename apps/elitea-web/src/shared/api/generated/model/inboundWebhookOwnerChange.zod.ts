@@ -47,7 +47,6 @@ export const inboundWebhookOwnerChangeWaitedSecondsMin = 0;
 
 export const InboundWebhookOwnerChange = zod
   .object({
-    webhook_id: zod.uuid(),
     webhook_name: zod.string(),
     target_kind: zod.enum([
       "pipeline",

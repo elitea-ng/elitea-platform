@@ -13,7 +13,7 @@
 
 Setting **Webhook Grants** back to `forbidden` ends every grant.
 
-**Migrations.** Tenant migration 0279 and shared migration 0441 run with the other migrations. They add columns and empty tables, an index on the replay table, and an index on the run chains. They wait at most 5 seconds for a lock and are tried again if they do not get it.
+**Migrations.** Tenant migration 0282 and shared migration 0442 run with the other migrations. They add columns and empty tables, an index on the replay table, and an index on the run chains. They wait at most 5 seconds for a lock and are tried again if they do not get it.
 
 **What to do.** Nothing, unless you want webhook grants. Before you set **Webhook Grants** to `allowed`, tell owners and administrators:
 

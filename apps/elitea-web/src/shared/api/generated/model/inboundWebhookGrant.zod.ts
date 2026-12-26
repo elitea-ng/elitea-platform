@@ -46,7 +46,6 @@ import { InboundWebhookGrantTool } from "./inboundWebhookGrantTool.zod";
 export const InboundWebhookGrant = zod
   .object({
     id: zod.uuid(),
-    webhook_id: zod.uuid(),
     version_id: zod.uuid(),
     owner_id: zod.uuid(),
     tools: zod.array(InboundWebhookGrantTool),

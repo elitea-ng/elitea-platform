@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +24,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 )
 
 // RootBudgetStore reads stored RootBudgetEnvelopeV1 rows for commandbus dispatch.
@@ -86,11 +89,29 @@ WHERE root_execution_id = $1`, rootID).Scan(
 // OrchestratorCapabilitiesRepository serves Stage 1/2/3 capability discovery
 // and delegated launch admission for unpinned Orchestrator turns.
 type OrchestratorCapabilitiesRepository struct {
-	pool           *pgxpool.Pool
-	projects       projectStore
-	retiredLookup  func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error)
-	accessResolver func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
-	clock          func() time.Time
+	pool            *pgxpool.Pool
+	projects        projectStore
+	allowedPurposes []scope.Purpose
+	retiredLookup   func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error)
+	accessResolver  func(context.Context, string, objectids.UserID) (foldervisibility.Access, error)
+	clock           func() time.Time
+}
+
+// WithAllowedPurposes configures the operator policy ceiling recorded in
+// execution_delegated_launches.allowed_purposes (unset = empty, fail closed).
+func (r *OrchestratorCapabilitiesRepository) WithAllowedPurposes(enabled []scope.Purpose) *OrchestratorCapabilitiesRepository {
+	if r == nil {
+		return nil
+	}
+	copyPurposes := make([]scope.Purpose, 0, len(enabled))
+	for _, p := range enabled {
+		if p.Valid() && !slices.Contains(copyPurposes, p) {
+			copyPurposes = append(copyPurposes, p)
+		}
+	}
+	slices.Sort(copyPurposes)
+	r.allowedPurposes = copyPurposes
+	return r
 }
 
 var (
@@ -296,7 +317,12 @@ func (r *OrchestratorCapabilitiesRepository) DescribeCapability(
 }
 
 // AdmitDelegatedLaunch verifies RBAC, folder visibility, retired state,
-// composition acyclicity/depth, and toolkit/delegation bounds inside a read tx.
+// composition acyclicity/depth, delegation grants, and toolkit bounds inside
+// the admission transaction. When claim/lineage fields are supplied, it also
+// verifies a live unreleased claim + active workload session + RUNNING job,
+// derives depth and ancestors server-side from parent_launch_id, captures the
+// frozen definition atomically, and inserts an immutable
+// execution_delegated_launches receipt row.
 func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	ctx context.Context,
 	req agentexecutionapp.AdmitDelegatedLaunchRequest,
@@ -304,6 +330,37 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 	schema, err := tenantSchema(req.ProjectID.String())
 	if err != nil {
 		return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
+	}
+	hasReceiptRequest := req.ClaimID != "" || len(req.FenceToken) > 0 ||
+		req.ParentLaunchID != "" || req.CallID != "" || req.BatchEventID != "" ||
+		req.Ordinal != 0 || req.ArgumentsSHA256 != ""
+	var claim storage.ContentClaim
+	if hasReceiptRequest {
+		if !boundedLaunchText(req.ClaimID, 256) || len(req.FenceToken) != 32 ||
+			!boundedLaunchText(req.CallID, 1024) || !boundedLaunchText(req.BatchEventID, 1024) ||
+			req.Ordinal < 1 || req.Ordinal > maxDelegatedLaunchOrdinal ||
+			!scope.ValidDigest(req.ArgumentsSHA256) ||
+			(req.ParentLaunchID != "" && !scope.ValidDigest(req.ParentLaunchID)) {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Valid claim, fence token, and launch lineage are required for delegated launch admission.",
+			}, nil
+		}
+		if req.ParentGeneration == 0 {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Parent execution generation is required for delegated launch receipt admission.",
+			}, nil
+		}
+		claim = storage.ContentClaim{
+			ExecutionID:     strings.TrimSpace(req.ParentExecutionID),
+			Generation:      req.ParentGeneration,
+			ClaimID:         req.ClaimID,
+			FenceToken:      req.FenceToken,
+			PeerCertificate: req.PeerCertificate,
+		}
 	}
 	access, err := r.resolveAccessOrPropagate(ctx, schema, req.ActorUserID)
 	if err != nil {
@@ -315,13 +372,141 @@ func (r *OrchestratorCapabilitiesRepository) AdmitDelegatedLaunch(
 		req.ProjectID,
 		pgx.TxOptions{IsoLevel: pgx.ReadCommitted, AccessMode: pgx.ReadWrite},
 		func(tx sqlExecutor) error {
-			rootExecID, refusal, parentErr := verifyParentExecutionAndBudget(ctx, tx, req, r.nowUTC())
+			var (
+				claimInput    storage.HTTPActionInput
+				rootInputSHA  string
+				parentReceipt *delegatedLaunchReceipt
+			)
+			if hasReceiptRequest {
+				var claimErr error
+				claimInput, claimErr = readSavedChildClaim(ctx, tx, claim)
+				if claimErr != nil {
+					if errors.Is(claimErr, scope.ErrDenied) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Execution claim is expired, released, or unauthorized for delegated launch.",
+						}
+						return nil
+					}
+					return fmt.Errorf("verify execution claim for delegated launch: %w", claimErr)
+				}
+				if claimInput.ProjectID != req.ProjectID || claimInput.ActorID != req.ActorUserID {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Execution claim does not match the requested project or actor.",
+					}
+					return nil
+				}
+				var running bool
+				if err := tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running); err != nil {
+					return fmt.Errorf("check execution RUNNING state for delegated launch: %w", err)
+				}
+				if !running {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Parent execution must be RUNNING to admit a delegated launch.",
+					}
+					return nil
+				}
+				rootInputSHA = scope.Digest(claimInput.Payload)
+			}
+			rootExecID, maxDelegationDepth, refusal, parentErr := verifyParentExecutionAndBudget(ctx, tx, req, r.nowUTC(), !hasReceiptRequest)
 			if parentErr != nil {
 				return parentErr
 			}
 			if refusal != nil {
 				outcome = *refusal
 				return nil
+			}
+			derivedDepth := uint32(1)
+			derivedAncestors := []objectids.ApplicationID{}
+			if hasReceiptRequest && req.ParentLaunchID != "" {
+				// Walk the full parent_launch_id chain to root (bounded <= 6 hops,
+				// cycle-guarded, FOR SHARE) so revoking any ancestor blocks launch.
+				seenAnc := map[string]bool{}
+				curID := req.ParentLaunchID
+				var (
+					directParent delegatedLaunchReceipt
+					prevNode     *delegatedLaunchReceipt
+				)
+				for hop := 0; curID != ""; hop++ {
+					if hop >= maxDelegatedLaunchDepth || seenAnc[curID] {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Parent delegated launch chain is invalid or cyclic.",
+						}
+						return nil
+					}
+					seenAnc[curID] = true
+					node, err := readDelegatedLaunchReceiptTx(ctx, tx, claim.ExecutionID, claim.Generation, curID)
+					if err != nil {
+						if errors.Is(err, scope.ErrDenied) {
+							outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+								Admitted:       false,
+								RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+								RefusalMessage: "Parent delegated launch receipt is missing, revoked, or invalid.",
+							}
+							return nil
+						}
+						return fmt.Errorf("read parent delegated launch receipt: %w", err)
+					}
+					if node.State != "admitted" ||
+						node.ResourceProjectID != req.ProjectID ||
+						node.ProjectionProjectID != claimInput.ProjectionProjectID ||
+						node.ActorID != req.ActorUserID ||
+						node.RootInputSHA256 != rootInputSHA {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Parent delegated launch receipt is unauthorized or revoked.",
+						}
+						return nil
+					}
+					if prevNode == nil {
+						directParent = node
+					} else {
+						expectedPrevAnc := make([]objectids.ApplicationID, 0, len(node.AncestorIDs)+1)
+						expectedPrevAnc = append(expectedPrevAnc, node.AncestorIDs...)
+						expectedPrevAnc = append(expectedPrevAnc, node.ApplicationID)
+						if prevNode.Depth != node.Depth+1 || !slices.Equal(prevNode.AncestorIDs, expectedPrevAnc) {
+							outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+								Admitted:       false,
+								RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+								RefusalMessage: "Parent delegated launch receipt lineage is inconsistent.",
+							}
+							return nil
+						}
+					}
+					nodeCopy := node
+					prevNode = &nodeCopy
+					curID = node.ParentLaunchID
+				}
+				if prevNode == nil || prevNode.Depth != 1 || len(prevNode.AncestorIDs) != 0 {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Parent delegated launch chain does not terminate at a root receipt.",
+					}
+					return nil
+				}
+				effectiveMaxDepth := min(uint32(maxDelegationDepth), uint32(maxDelegatedLaunchDepth))
+				if directParent.Depth >= effectiveMaxDepth {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
+						RefusalMessage: applicationcomposition.RuntimeMessage,
+					}
+					return nil
+				}
+				parentReceipt = &directParent
+				derivedDepth = directParent.Depth + 1
+				derivedAncestors = make([]objectids.ApplicationID, 0, len(directParent.AncestorIDs)+1)
+				derivedAncestors = append(derivedAncestors, directParent.AncestorIDs...)
+				derivedAncestors = append(derivedAncestors, directParent.ApplicationID)
 			}
 			var (
 				appID     objectids.ApplicationID
@@ -365,7 +550,7 @@ WHERE a.id = $1
 			if kind != req.Kind {
 				return agentexecutionapp.ErrCapabilityNotFound
 			}
-			if slices.Contains(req.ActiveAncestorIDs, appID) {
+			if slices.Contains(req.ActiveAncestorIDs, appID) || slices.Contains(derivedAncestors, appID) {
 				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 					Admitted:       false,
 					RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
@@ -387,12 +572,9 @@ WHERE a.id = $1
 				return nil
 			}
 			// Composition cycle and depth check using dynamic MaxAgentTiers.
-			if err := applicationcomposition.Check(
-				ctx,
-				newCompositionSource(tx, schema),
-				applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID},
-				nil,
-			); err != nil {
+			compSource := newCompositionSource(tx, schema)
+			compIdentity := applicationcomposition.Identity{ApplicationID: appID, VersionID: versionID}
+			if err := applicationcomposition.Check(ctx, compSource, compIdentity, nil); err != nil {
 				var boundErr *applicationcomposition.Violation
 				if errors.As(err, &boundErr) {
 					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
@@ -403,6 +585,22 @@ WHERE a.id = $1
 					return nil
 				}
 				return err
+			}
+			if hasReceiptRequest {
+				tiers, err := applicationcomposition.SubtreeTiers(ctx, compSource, []applicationcomposition.Identity{compIdentity})
+				if err != nil {
+					return err
+				}
+				effectiveMaxDepth := min(uint32(maxDelegationDepth), uint32(maxDelegatedLaunchDepth))
+				if len(tiers) != 1 || tiers[0] == applicationcomposition.UnknownTiers ||
+					(derivedDepth-1)+uint32(tiers[0]) > effectiveMaxDepth {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
+						RefusalMessage: applicationcomposition.RuntimeMessage,
+					}
+					return nil
+				}
 			}
 			// Load frozen application version details via sqlcgen.
 			detailsQueries, ok := tx.(orchestratorVersionDetailsQuerier)
@@ -467,11 +665,221 @@ WHERE item.entity IN ('toolkit', 'mcp')
 			for k := range toolkitTypeSet {
 				requiredTypes = append(requiredTypes, k)
 			}
-			grantJSON, err := loadCalleeDelegationGrantsJSON(ctx, tx, schema, req.ProjectID, appID)
+			sort.Strings(requiredTypes)
+			grantJSON, grantDigest, grantRefusal, err := loadCalleeDelegationGrantsTx(ctx, tx, schema, req.ProjectID, appID, versionID, hasReceiptRequest)
 			if err != nil {
 				return err
 			}
+			if grantRefusal != nil {
+				outcome = *grantRefusal
+				return nil
+			}
+			if !hasReceiptRequest {
+				var newUsedSpawns int32
+				var newEpoch int64
+				err = tx.QueryRow(ctx, `
+UPDATE elitea_runtime.execution_root_budgets
+SET used_child_spawns = used_child_spawns + 1,
+    epoch = epoch + 1
+WHERE root_execution_id = $1
+  AND project_id = $2
+  AND used_child_spawns < max_child_spawns
+  AND hard_deadline > $3
+RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&newUsedSpawns, &newEpoch)
+				if errors.Is(err, pgx.ErrNoRows) {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalBudgetExceeded,
+						RefusalMessage: "The orchestrator execution deadline or spawn budget has expired.",
+					}
+					return nil
+				}
+				if err != nil {
+					return fmt.Errorf("reserve orchestrator child spawn: %w", err)
+				}
+				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+					Admitted:              true,
+					ApplicationID:         appID,
+					VersionID:             versionID,
+					Kind:                  kind,
+					Name:                  name,
+					FrozenApplicationJSON: []byte(detailsRow.ApplicationVersionDetailsJson),
+					GrantJSON:             grantJSON,
+					RequiredToolkitTypes:  requiredTypes,
+					RequiredDataClasses:   meta.DataClasses,
+				}
+				return nil
+			}
+
+			launchID := delegatedLaunchID(
+				claim.ExecutionID, claim.Generation, rootInputSHA,
+				req.ParentLaunchID, req.CallID, req.BatchEventID, req.Ordinal,
+			)
+			existing, found, existErr := lookupDelegatedLaunchReceiptTx(ctx, tx, claim.ExecutionID, claim.Generation, launchID)
+			if existErr != nil {
+				if errors.Is(existErr, scope.ErrDenied) {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Delegated launch slot conflicts with an invalid or corrupted launch receipt.",
+					}
+					return nil
+				}
+				return fmt.Errorf("lookup existing delegated launch receipt: %w", existErr)
+			}
+			if found {
+				if existing.State != "admitted" ||
+					existing.ResourceProjectID != req.ProjectID ||
+					existing.ProjectionProjectID != claimInput.ProjectionProjectID ||
+					existing.ActorID != req.ActorUserID ||
+					existing.RootInputSHA256 != rootInputSHA ||
+					existing.ParentLaunchID != req.ParentLaunchID ||
+					existing.ApplicationID != appID ||
+					existing.VersionID != versionID ||
+					existing.Kind != kind ||
+					existing.CallID != req.CallID ||
+					existing.BatchEventID != req.BatchEventID ||
+					existing.Ordinal != req.Ordinal ||
+					existing.ArgumentsSHA256 != req.ArgumentsSHA256 ||
+					existing.GrantDigest != grantDigest {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Delegated launch slot conflicts with an existing or revoked launch receipt.",
+					}
+					return nil
+				}
+				var storedDef []byte
+				if err := tx.QueryRow(ctx, `SELECT definition_bytes FROM elitea_runtime.execution_captured_definitions WHERE resource_project_id=$1 AND application_id=$2 AND version_id=$3 AND definition_sha256=$4 FOR SHARE`,
+					req.ProjectID, existing.ApplicationID, existing.VersionID, existing.DefinitionSHA256).Scan(&storedDef); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Captured definition for the delegated launch receipt is missing.",
+						}
+						return nil
+					}
+					return fmt.Errorf("read captured delegated launch definition: %w", err)
+				}
+				if scope.FrozenDefinitionDigest(req.ProjectID, existing.ApplicationID, existing.VersionID, storedDef) != existing.DefinitionSHA256 {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Captured definition digest does not match the delegated launch receipt.",
+					}
+					return nil
+				}
+				if _, err := readSavedChildClaim(ctx, tx, claim); err != nil {
+					if errors.Is(err, scope.ErrDenied) {
+						outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+							Admitted:       false,
+							RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+							RefusalMessage: "Execution claim is expired, released, or unauthorized for delegated launch.",
+						}
+						return nil
+					}
+					return fmt.Errorf("recheck execution claim on launch replay: %w", err)
+				}
+				// Derive replay metadata strictly from immutable storedDef (never live
+				// mutable version details) and re-intersect allowed purposes with
+				// current operator policy.
+				replayName := name
+				var storedMeta struct {
+					Name        string   `json:"name"`
+					DataClasses []string `json:"data_classes"`
+					Meta        struct {
+						DataClasses []string `json:"data_classes"`
+					} `json:"meta"`
+					Tools []struct {
+						Type string `json:"type"`
+					} `json:"tools"`
+				}
+				if err := json.Unmarshal(storedDef, &storedMeta); err != nil {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Captured definition for the delegated launch receipt is invalid.",
+					}
+					return nil
+				}
+				if storedMeta.Name != "" {
+					replayName = storedMeta.Name
+				}
+				replayTypeSet := map[string]struct{}{}
+				for _, tool := range storedMeta.Tools {
+					if tool.Type != "" && tool.Type != "application" {
+						replayTypeSet[guardrails.CanonicalKey(tool.Type)] = struct{}{}
+					}
+				}
+				replayTypes := make([]string, 0, len(replayTypeSet))
+				for k := range replayTypeSet {
+					replayTypes = append(replayTypes, k)
+				}
+				sort.Strings(replayTypes)
+				replayDataClasses := storedMeta.DataClasses
+				if len(replayDataClasses) == 0 {
+					replayDataClasses = storedMeta.Meta.DataClasses
+				}
+				replayPurposes := make([]string, 0, len(existing.AllowedPurposes))
+				for _, p := range existing.AllowedPurposes {
+					if slices.Contains(r.allowedPurposes, scope.Purpose(p)) {
+						replayPurposes = append(replayPurposes, p)
+					}
+				}
+				sort.Strings(replayPurposes)
+				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+					Admitted:              true,
+					ApplicationID:         existing.ApplicationID,
+					VersionID:             existing.VersionID,
+					Kind:                  existing.Kind,
+					Name:                  replayName,
+					FrozenApplicationJSON: storedDef,
+					GrantJSON:             grantJSON,
+					RequiredToolkitTypes:  replayTypes,
+					RequiredDataClasses:   replayDataClasses,
+					LaunchID:              existing.LaunchID,
+					LaunchDigestSHA256:    existing.DigestSHA256,
+					DefinitionSHA256:      existing.DefinitionSHA256,
+					AdmittedDepth:         existing.Depth,
+					AllowedPurposes:       replayPurposes,
+				}
+				return nil
+			}
+
+			// Compute allowed purposes strictly as operator policy ∩ parent receipt.
+			allowedPurposes := make([]string, 0, len(r.allowedPurposes))
+			for _, p := range r.allowedPurposes {
+				if parentReceipt == nil || launchAllowsPurpose(parentReceipt.AllowedPurposes, p) {
+					allowedPurposes = append(allowedPurposes, string(p))
+				}
+			}
+			sort.Strings(allowedPurposes)
+
+			sourceBytes := []byte(detailsRow.ApplicationVersionDetailsJson)
+			frozenBytes, freezeErr := storage.FreezeHTTPChildVersion(appID, versionID, sourceBytes)
+			if freezeErr != nil {
+				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+					Admitted:       false,
+					RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
+					RefusalMessage: applicationcomposition.RuntimeMessage,
+				}
+				return nil
+			}
+			defSHA256 := scope.FrozenDefinitionDigest(req.ProjectID, appID, versionID, frozenBytes)
+			if err := captureFrozenSavedChildVersionTx(ctx, tx, claimInput, claim, appID, versionID, defSHA256, frozenBytes, sourceBytes); err != nil {
+				if errors.Is(err, scope.ErrDenied) {
+					outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
+						Admitted:       false,
+						RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+						RefusalMessage: "Unable to atomically capture frozen delegated launch definition.",
+					}
+					return nil
+				}
+				return fmt.Errorf("capture frozen delegated launch definition: %w", err)
+			}
 			var newUsedSpawns int32
+			var budgetEpoch int64
 			err = tx.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_root_budgets
 SET used_child_spawns = used_child_spawns + 1,
@@ -480,17 +888,76 @@ WHERE root_execution_id = $1
   AND project_id = $2
   AND used_child_spawns < max_child_spawns
   AND hard_deadline > $3
-RETURNING used_child_spawns`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&newUsedSpawns)
+RETURNING used_child_spawns, epoch`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&newUsedSpawns, &budgetEpoch)
 			if errors.Is(err, pgx.ErrNoRows) {
-				outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
-					Admitted:       false,
-					RefusalCode:    agentexecutionapp.LaunchRefusalBudgetExceeded,
-					RefusalMessage: "The orchestrator execution deadline or spawn budget has expired.",
-				}
-				return nil
+				return errDelegatedLaunchBudgetExceeded
 			}
 			if err != nil {
 				return fmt.Errorf("reserve orchestrator child spawn: %w", err)
+			}
+			// Recheck claim/session/deadline after lock waits before committing receipt.
+			if _, err := readSavedChildClaim(ctx, tx, claim); err != nil {
+				if errors.Is(err, scope.ErrDenied) {
+					return errDelegatedLaunchClaimDenied
+				}
+				return fmt.Errorf("recheck execution claim before receipt insert: %w", err)
+			}
+			receipt := delegatedLaunchReceipt{
+				ExecutionID:         claim.ExecutionID,
+				Generation:          claim.Generation,
+				LaunchID:            launchID,
+				ParentLaunchID:      req.ParentLaunchID,
+				ResourceProjectID:   req.ProjectID,
+				ProjectionProjectID: claimInput.ProjectionProjectID,
+				ActorID:             req.ActorUserID,
+				RootInputSHA256:     rootInputSHA,
+				ApplicationID:       appID,
+				VersionID:           versionID,
+				Kind:                kind,
+				Depth:               derivedDepth,
+				AncestorIDs:         derivedAncestors,
+				DefinitionSHA256:    defSHA256,
+				GrantDigest:         grantDigest,
+				AllowedPurposes:     allowedPurposes,
+				BudgetEpoch:         budgetEpoch,
+				CallID:              req.CallID,
+				BatchEventID:        req.BatchEventID,
+				Ordinal:             req.Ordinal,
+				ArgumentsSHA256:     req.ArgumentsSHA256,
+				State:               "admitted",
+				AdmittedClaimID:     claimInput.ClaimID,
+				AdmittedLeaseEpoch:  int64(claimInput.LeaseEpoch),
+			}
+			receipt.DigestSHA256 = delegatedLaunchDigest(receipt)
+			var parentPtr *string
+			if receipt.ParentLaunchID != "" {
+				parentPtr = &receipt.ParentLaunchID
+			}
+			tag, err := tx.Exec(ctx, `
+INSERT INTO elitea_runtime.execution_delegated_launches (
+    execution_id, generation, launch_id, digest_sha256, parent_launch_id,
+    resource_project_id, projection_project_id, actor_id, root_input_sha256,
+    application_id, version_id, kind, depth, ancestor_ids, definition_sha256,
+    grant_digest, allowed_purposes, budget_epoch, call_id, batch_event_id,
+    ordinal, arguments_sha256, state, admitted_claim_id, admitted_lease_epoch
+) VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15,
+    $16, $17, $18, $19, $20,
+    $21, $22, 'admitted', $23, $24
+) ON CONFLICT DO NOTHING`,
+				receipt.ExecutionID, int64(receipt.Generation), receipt.LaunchID, receipt.DigestSHA256, parentPtr,
+				receipt.ResourceProjectID, receipt.ProjectionProjectID, receipt.ActorID, receipt.RootInputSHA256,
+				receipt.ApplicationID, receipt.VersionID, receipt.Kind, int16(receipt.Depth), receipt.AncestorIDs, receipt.DefinitionSHA256,
+				receipt.GrantDigest, receipt.AllowedPurposes, receipt.BudgetEpoch, receipt.CallID, receipt.BatchEventID,
+				int32(receipt.Ordinal), receipt.ArgumentsSHA256, receipt.AdmittedClaimID, receipt.AdmittedLeaseEpoch,
+			)
+			if err != nil {
+				return fmt.Errorf("insert delegated launch receipt: %w", err)
+			}
+			if tag.RowsAffected() != 1 {
+				return errDelegatedLaunchClaimDenied
 			}
 			outcome = agentexecutionapp.AdmitDelegatedLaunchOutcome{
 				Admitted:              true,
@@ -498,15 +965,34 @@ RETURNING used_child_spawns`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&newUs
 				VersionID:             versionID,
 				Kind:                  kind,
 				Name:                  name,
-				FrozenApplicationJSON: []byte(detailsRow.ApplicationVersionDetailsJson),
+				FrozenApplicationJSON: frozenBytes,
 				GrantJSON:             grantJSON,
 				RequiredToolkitTypes:  requiredTypes,
 				RequiredDataClasses:   meta.DataClasses,
+				LaunchID:              receipt.LaunchID,
+				LaunchDigestSHA256:    receipt.DigestSHA256,
+				DefinitionSHA256:      receipt.DefinitionSHA256,
+				AdmittedDepth:         receipt.Depth,
+				AllowedPurposes:       allowedPurposes,
 			}
 			return nil
 		},
 	)
 	if err != nil {
+		if errors.Is(err, errDelegatedLaunchBudgetExceeded) {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalBudgetExceeded,
+				RefusalMessage: "The orchestrator execution deadline or spawn budget has expired.",
+			}, nil
+		}
+		if errors.Is(err, errDelegatedLaunchClaimDenied) {
+			return agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Execution claim is expired, conflicted, or unauthorized for delegated launch.",
+			}, nil
+		}
 		if errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 			return agentexecutionapp.AdmitDelegatedLaunchOutcome{}, agentexecutionapp.ErrCapabilityNotFound
 		}
@@ -515,15 +1001,21 @@ RETURNING used_child_spawns`, rootExecID, req.ProjectID, r.nowUTC()).Scan(&newUs
 	return outcome, nil
 }
 
+var (
+	errDelegatedLaunchBudgetExceeded = errors.New("delegated launch budget exceeded")
+	errDelegatedLaunchClaimDenied    = errors.New("delegated launch claim denied")
+)
+
 func verifyParentExecutionAndBudget(
 	ctx context.Context,
 	tx sqlExecutor,
 	req agentexecutionapp.AdmitDelegatedLaunchRequest,
 	now time.Time,
-) (string, *agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
+	enforceClientDepth bool,
+) (string, int32, *agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
 	parentID := strings.TrimSpace(req.ParentExecutionID)
 	if parentID == "" {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
 			RefusalMessage: "Parent execution identity is required for delegated launch.",
@@ -548,19 +1040,19 @@ WHERE j.execution_id = $1
 ORDER BY j.generation DESC
 LIMIT 1`, parentID, int64(req.ParentGeneration)).Scan(&actorID, &projectID, &state, &desiredState, &rootExecID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
 			RefusalMessage: "Parent execution was not found for delegation.",
 		}, nil
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("verify parent execution: %w", err)
+		return "", 0, nil, fmt.Errorf("verify parent execution: %w", err)
 	}
 	if projectID != req.ProjectID || actorID != req.ActorUserID.String() ||
 		desiredState == "CANCELLED" ||
 		state == "SUCCEEDED" || state == "FAILED" || state == "CANCELLED" || state == "QUARANTINED" {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
 			RefusalMessage: "Parent execution is unauthorized or no longer active.",
@@ -580,95 +1072,179 @@ WHERE root_execution_id = $1
 FOR UPDATE`, rootExecID).Scan(&budgetProjectID, &maxChildSpawns, &usedChildSpawns, &maxDelegationDepth, &hardDeadline)
 	if budgetErr != nil {
 		if errors.Is(budgetErr, pgx.ErrNoRows) {
-			return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+			return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 				Admitted:       false,
 				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
 				RefusalMessage: "Parent execution does not have an active orchestrator root budget envelope.",
 			}, nil
 		}
-		return "", nil, fmt.Errorf("read execution root budget: %w", budgetErr)
+		return "", 0, nil, fmt.Errorf("read execution root budget: %w", budgetErr)
 	}
 	if budgetProjectID != req.ProjectID {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
 			RefusalMessage: "Execution root budget belongs to a different project.",
 		}, nil
 	}
-	if !now.Before(hardDeadline.UTC()) || maxChildSpawns <= 0 || usedChildSpawns >= maxChildSpawns {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+	if !now.Before(hardDeadline.UTC()) || maxChildSpawns <= 0 {
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalBudgetExceeded,
 			RefusalMessage: "The orchestrator execution deadline or spawn budget has expired.",
 		}, nil
 	}
-	effectiveCallerDepth := max(req.CurrentDepth, uint32(len(req.ActiveAncestorIDs)))
-	if maxDelegationDepth <= 0 || effectiveCallerDepth >= uint32(maxDelegationDepth) {
-		return "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+	if maxDelegationDepth <= 0 {
+		return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
 			Admitted:       false,
 			RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
 			RefusalMessage: applicationcomposition.RuntimeMessage,
 		}, nil
 	}
-	return rootExecID, nil, nil
+	if enforceClientDepth {
+		if usedChildSpawns >= maxChildSpawns {
+			return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalBudgetExceeded,
+				RefusalMessage: "The orchestrator execution deadline or spawn budget has expired.",
+			}, nil
+		}
+		effectiveCallerDepth := max(req.CurrentDepth, uint32(len(req.ActiveAncestorIDs)))
+		if effectiveCallerDepth >= uint32(maxDelegationDepth) {
+			return "", 0, &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalCompositionInvalid,
+				RefusalMessage: applicationcomposition.RuntimeMessage,
+			}, nil
+		}
+	}
+	return rootExecID, maxDelegationDepth, nil, nil
 }
 
-func loadCalleeDelegationGrantsJSON(
+func loadCalleeDelegationGrantsTx(
 	ctx context.Context,
 	tx sqlExecutor,
 	schema string,
 	projectID objectids.ProjectID,
 	calleeID objectids.ApplicationID,
-) ([]byte, error) {
+	calleeVersionID objectids.ApplicationVersionID,
+	enforce bool,
+) ([]byte, string, *agentexecutionapp.AdmitDelegatedLaunchOutcome, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 SELECT id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id,
-       grant_set, digest, state, governed
+       grant_set, digest, state, governed, proposed_by, approved_by, second_approver_required
 FROM %s.delegation_grants
 WHERE project_id = $1
   AND callee_entity_id = $2
   AND state IN ('approved', 'stale')
 ORDER BY seq DESC
-LIMIT 64`, schema), projectID, calleeID)
+LIMIT 65`, schema), projectID, calleeID)
 	if err != nil {
 		if undefinedTable(err) {
-			return nil, nil
+			if enforce {
+				return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+					Admitted:       false,
+					RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+					RefusalMessage: "Delegation grant store is unavailable for enforced launch admission.",
+				}, nil
+			}
+			return nil, "", nil, nil
 		}
-		return nil, fmt.Errorf("load delegation grants for capability %s: %w", calleeID, err)
+		return nil, "", nil, fmt.Errorf("load delegation grants for capability %s: %w", calleeID, err)
 	}
 	defer rows.Close()
 	type grantRecord struct {
-		ID              objectids.ObjectID             `json:"id"`
-		CallerEntityID  objectids.ApplicationID        `json:"caller_entity_id"`
-		CalleeEntityID  objectids.ApplicationID        `json:"callee_entity_id"`
-		EdgeKind        string                         `json:"edge_kind"`
-		CalleeVersionID objectids.ApplicationVersionID `json:"callee_version_id"`
-		GrantSet        json.RawMessage                `json:"grant_set"`
-		Digest          string                         `json:"digest"`
-		State           string                         `json:"state"`
-		Governed        bool                           `json:"governed"`
+		ID                     objectids.ObjectID             `json:"id"`
+		CallerEntityID         objectids.ApplicationID        `json:"caller_entity_id"`
+		CalleeEntityID         objectids.ApplicationID        `json:"callee_entity_id"`
+		EdgeKind               string                         `json:"edge_kind"`
+		CalleeVersionID        objectids.ApplicationVersionID `json:"callee_version_id"`
+		GrantSet               json.RawMessage                `json:"grant_set"`
+		Digest                 string                         `json:"digest"`
+		State                  string                         `json:"state"`
+		Governed               bool                           `json:"governed"`
+		ProposedBy             *objectids.UserID              `json:"-"`
+		ApprovedBy             *objectids.UserID              `json:"-"`
+		SecondApproverRequired bool                           `json:"-"`
 	}
-	var records []grantRecord
+	var (
+		approved           []grantRecord
+		rowCount           int
+		sawStale           bool
+		sawVersionMismatch bool
+	)
 	for rows.Next() {
+		rowCount++
+		if rowCount > 64 {
+			return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Too many delegation grants exist for the target capability to verify safely.",
+			}, nil
+		}
 		var rec grantRecord
 		if scanErr := rows.Scan(
 			&rec.ID, &rec.CallerEntityID, &rec.CalleeEntityID, &rec.EdgeKind, &rec.CalleeVersionID,
-			&rec.GrantSet, &rec.Digest, &rec.State, &rec.Governed,
+			&rec.GrantSet, &rec.Digest, &rec.State, &rec.Governed, &rec.ProposedBy, &rec.ApprovedBy, &rec.SecondApproverRequired,
 		); scanErr != nil {
-			return nil, scanErr
+			return nil, "", nil, scanErr
 		}
-		records = append(records, rec)
+		if rec.State == "stale" {
+			sawStale = true
+			continue
+		}
+		if rec.State != "approved" {
+			continue
+		}
+		if enforce && rec.CalleeVersionID != calleeVersionID {
+			sawVersionMismatch = true
+			continue
+		}
+		if (rec.Governed || rec.SecondApproverRequired) && (rec.ProposedBy == nil || rec.ApprovedBy == nil || *rec.ApprovedBy == *rec.ProposedBy) {
+			return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Delegation grant lacks valid distinct-approver authorization.",
+			}, nil
+		}
+		if enforce && !scope.ValidDigest(rec.Digest) {
+			return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Approved delegation grant has an invalid digest.",
+			}, nil
+		}
+		approved = append(approved, rec)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, "", nil, err
 	}
-	if len(records) == 0 {
-		return nil, nil
+	// Do not mask co-existing stale or version-mismatched grants when enforcing:
+	// an unpinned Orchestrator launch has no static caller edge to disambiguate
+	// which caller's grant row applies.
+	if enforce && (sawStale || sawVersionMismatch) {
+		return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+			Admitted:       false,
+			RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+			RefusalMessage: "Delegation grant is stale or does not approve the target version.",
+		}, nil
 	}
-	encoded, err := json.Marshal(records)
+	if len(approved) == 0 {
+		if sawStale || sawVersionMismatch {
+			return nil, "", &agentexecutionapp.AdmitDelegatedLaunchOutcome{
+				Admitted:       false,
+				RefusalCode:    agentexecutionapp.LaunchRefusalDelegationMissing,
+				RefusalMessage: "Delegation grant is stale or does not approve the target version.",
+			}, nil
+		}
+		return nil, "", nil, nil
+	}
+	encoded, err := json.Marshal(approved)
 	if err != nil {
-		return nil, err
+		return nil, "", nil, err
 	}
-	return encoded, nil
+	digest := scope.Digest(append([]byte("elitea.runtime.delegated-launch-grants.v1\x00"), encoded...))
+	return encoded, digest, nil, nil
 }
 
 func listVisibleApplicationCapabilities(

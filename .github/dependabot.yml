@@ -405,6 +405,12 @@ updates:
       # Lift when xberg accepts calamine 0.37, whose upstream already moved to
       # zip 9. In all three cargo entries, like zavora-* above.
       - dependency-name: "calamine"
+      # Dependabot reaches vendor/calamine/Cargo.toml through the path of
+      # doc-extract-sidecar and bumps its quick-xml in spite of exclude-paths
+      # (nightly PRs #4738, #4739). No directory of this entry names quick-xml
+      # itself; the crates that do are in /libs/rust, whose entry moves it. Lift
+      # when calamine is re-vendored.
+      - dependency-name: quick-xml
       # zip is pinned exactly (=9.10.1) in every manifest that names it, the
       # vendored copies in libs/rust/vendor included (scripts/ci/check-zip-pin.sh
       # holds them equal). Dependabot cannot edit a vendored manifest, so a zip

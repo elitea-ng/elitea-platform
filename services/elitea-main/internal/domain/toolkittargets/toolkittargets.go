@@ -353,3 +353,76 @@ func DefaultOutside(toolkitType string, settings map[string]any, list []string) 
 	target, ok := Default(toolkitType, settings)
 	return ok && !Allows(list, target)
 }
+
+// WithTarget returns a copy of the settings that name target as the toolkit's
+// own default, in the keys Default reads. It is how a run is held to the
+// target its index stored: the toolkit's own settings are not changed, only
+// the copy that is frozen for the run. The bool is false when the type has no
+// targets or the target is not in its form; the settings are then returned
+// unchanged.
+func WithTarget(toolkitType string, settings map[string]any, target string) (map[string]any, bool) {
+	out := make(map[string]any, len(settings)+2)
+	for key, value := range settings {
+		out[key] = value
+	}
+	switch toolkitType {
+	case "github":
+		if _, ok := GitHubRepository(target); !ok {
+			return settings, false
+		}
+		out["repository"] = target
+	case "bitbucket", "ado_repos":
+		first, second, found := strings.Cut(target, "/")
+		if !found || first == "" || second == "" || strings.Contains(second, "/") {
+			return settings, false
+		}
+		out["project"] = first
+		if toolkitType == "ado_repos" {
+			out["repository_id"] = second
+		} else {
+			out["repository"] = second
+		}
+	case "ado_boards", "ado_plans", "ado_wiki":
+		if target == "" || strings.Contains(target, "/") {
+			return settings, false
+		}
+		out["project"] = target
+	case "qtest":
+		number, err := strconv.ParseInt(target, 10, 64)
+		if err != nil || number <= 0 {
+			return settings, false
+		}
+		// The same JSON type the toolkit stored: the worker reads both.
+		if _, text := settings["qtest_project_id"].(string); text {
+			out["qtest_project_id"] = target
+		} else {
+			out["qtest_project_id"] = number
+		}
+	default:
+		return settings, false
+	}
+	return out, true
+}
+
+// branchSettings is the settings key of the branch a code family indexes when
+// the run names none.
+var branchSettings = map[string]string{
+	"github":    "active_branch",
+	"bitbucket": "branch",
+	"ado_repos": "active_branch",
+}
+
+// Branch is the branch an index run of a code family reads: the `branch`
+// argument of the run, else the branch of the toolkit's own settings. It is
+// empty for a family with no branch and when neither names one.
+func Branch(toolkitType string, settings, arguments map[string]any) string {
+	key, ok := branchSettings[toolkitType]
+	if !ok {
+		return ""
+	}
+	if text, isText := arguments["branch"].(string); isText && strings.TrimSpace(text) != "" {
+		return strings.TrimSpace(text)
+	}
+	text, _ := settings[key].(string)
+	return strings.TrimSpace(text)
+}
