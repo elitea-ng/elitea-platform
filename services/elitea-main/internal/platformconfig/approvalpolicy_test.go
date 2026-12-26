@@ -11,9 +11,6 @@ import (
 func TestApprovalPolicySettingsDefaults(t *testing.T) {
 	t.Parallel()
 	settings := ApprovalPolicySettingsFromValues(Values{})
-	if settings.Stored {
-		t.Fatal("an empty section is stored")
-	}
 	if got := settings.Policy.CategoriesFor(agentlifecycle.TierHigh); len(got) != 3 {
 		t.Fatalf("high = %v", got)
 	}
@@ -22,12 +19,15 @@ func TestApprovalPolicySettingsDefaults(t *testing.T) {
 	}
 }
 
-// A saved section is stored even when every value is the default: only
-// then does Main send WorkerCommandV1.approval_policy.
-func TestApprovalPolicySettingsStoredOnlyWhenSaved(t *testing.T) {
+// A section nobody saved and a section saved with only default values give
+// the same policy: the defaults apply without a save.
+func TestApprovalPolicySettingsSavedDefaultsEqualUnsaved(t *testing.T) {
 	t.Parallel()
 	saved := ApprovalPolicySettingsFromValues(Values{KeyApprovalRequireHITLTiers: []any{}})
-	if !saved.Stored || len(saved.Policy.CategoriesFor(agentlifecycle.TierCritical)) != 3 {
+	if !reflect.DeepEqual(saved, DefaultApprovalPolicySettings()) || !reflect.DeepEqual(ApprovalPolicySettingsFromValues(nil), DefaultApprovalPolicySettings()) {
+		t.Fatalf("saved = %+v", saved)
+	}
+	if len(saved.Policy.CategoriesFor(agentlifecycle.TierCritical)) != 3 || len(saved.Policy.CategoriesFor(agentlifecycle.TierLow)) != 0 {
 		t.Fatalf("saved = %+v", saved)
 	}
 }
