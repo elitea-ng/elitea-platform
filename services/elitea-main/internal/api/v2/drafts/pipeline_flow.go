@@ -7,6 +7,7 @@ package drafts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,72 +33,127 @@ const (
 // the caller may see.
 type pipelineResource struct{ name, kind, description string }
 
-// pipelineResources are the project resources of one click, by name. A caller
-// without the list permission has none: every name is then "not found", the
-// same answer as a name that does not exist.
+// pipelineResources are the project resources of one click. The bounded list
+// is what the model is shown; a name the draft uses that is not in it is looked
+// up exactly (see resolve). A caller without the list permission has none:
+// every name is then "not found", the same answer as a name that does not
+// exist. A read that fails is not "not found": it sets fault, and the click
+// ends as an error.
 type pipelineResources struct {
+	ctx       context.Context
+	h         *Handler
+	projectID string
+
 	toolkits map[string]pipelineResource
 	agents   map[string]pipelineResource
 	order    []pipelineResource
+	// counts is how many listed resources carry each name.
+	toolkitCounts map[string]int
+	agentCounts   map[string]int
+	// complete says the list holds every resource of its kind, so a name that
+	// is not in it does not exist.
+	toolkitsComplete, agentsComplete bool
+	mayToolkits, mayAgents           bool
+	cache                            map[string]int
+	fault                            *pipelineFailure
 }
 
-func (h *Handler) callerHolds(ctx context.Context, projectID, permission string) bool {
+func readFailure(what string, err error) *pipelineFailure {
+	return &pipelineFailure{status: http.StatusInternalServerError, message: what, cause: err}
+}
+
+// callerHolds reports whether the caller holds a permission in the project. A
+// caller the resolver knows to hold nothing holds nothing; a resolver that
+// fails is an error, not a "no".
+func (h *Handler) callerHolds(ctx context.Context, projectID, permission string) (bool, error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok || h.permissions == nil {
-		return false
+		return false, nil
 	}
 	resolution, err := h.permissions.ResolvePermissions(ctx, user, auth.PermissionModeDefault, projectID)
 	if err != nil {
-		return false
+		if errors.Is(err, auth.ErrPermissionDenied) {
+			return false, nil
+		}
+		return false, err
 	}
 	for _, held := range resolution.Permissions {
 		if held == permission {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }
 
-func (h *Handler) loadPipelineResources(r *http.Request, projectID string) *pipelineResources {
+// loadPipelineResources reads the bounded lists. It answers a failure when a
+// permission or a list cannot be read; no completion has been made then.
+func (h *Handler) loadPipelineResources(r *http.Request, projectID string) (*pipelineResources, *pipelineFailure) {
 	ctx := r.Context()
-	res := &pipelineResources{toolkits: map[string]pipelineResource{}, agents: map[string]pipelineResource{}}
-	if h.toolkits != nil && h.callerHolds(ctx, projectID, permissionToolkitsList) {
-		if rows, _, err := h.toolkits.ListToolkits(ctx, projectID, 1, resourceScanLimit); err == nil {
-			for _, row := range rows {
-				name := stringField(row, "toolkit_name")
-				if name == "" {
-					name = stringField(row, "name")
-				}
-				kind := "toolkit"
-				if stringField(row, "type") == mcpToolkitType {
-					kind = "mcp"
-				}
-				res.add(res.toolkits, pipelineResource{name: name, kind: kind, description: stringField(row, "description")})
+	res := &pipelineResources{ctx: ctx, h: h, projectID: projectID,
+		toolkits: map[string]pipelineResource{}, agents: map[string]pipelineResource{},
+		toolkitCounts: map[string]int{}, agentCounts: map[string]int{}, cache: map[string]int{}}
+	if h.toolkits != nil {
+		held, err := h.callerHolds(ctx, projectID, permissionToolkitsList)
+		if err != nil {
+			return nil, readFailure("the permissions of the caller could not be read", err)
+		}
+		res.mayToolkits = held
+	}
+	if h.apps != nil {
+		held, err := h.callerHolds(ctx, projectID, permissionAgentsList)
+		if err != nil {
+			return nil, readFailure("the permissions of the caller could not be read", err)
+		}
+		res.mayAgents = held
+	}
+	if res.mayToolkits {
+		rows, total, err := h.toolkits.ListToolkits(ctx, projectID, 1, resourceScanLimit)
+		if err != nil {
+			return nil, readFailure("the toolkits of the project could not be read", err)
+		}
+		res.toolkitsComplete = total <= len(rows)
+		for _, row := range rows {
+			kind := "toolkit"
+			if stringField(row, "type") == mcpToolkitType {
+				kind = "mcp"
 			}
+			res.add(res.toolkits, res.toolkitCounts, pipelineResource{name: toolkitRowName(row), kind: kind, description: stringField(row, "description")})
 		}
 	}
-	if h.apps != nil && h.callerHolds(ctx, projectID, permissionAgentsList) {
+	if res.mayAgents {
+		res.agentsComplete = true
 		for _, agentsType := range []string{"classic", "pipeline"} {
 			list, err := h.apps.List(ctx, applications.ListRequest{ProjectID: projectID, AgentsType: agentsType, PageSize: resourceScanLimit})
 			if err != nil {
-				continue
+				return nil, readFailure("the agents of the project could not be read", err)
+			}
+			if list.Total > len(list.Rows) {
+				res.agentsComplete = false
 			}
 			kind := "agent"
 			if agentsType == "pipeline" {
 				kind = "pipeline"
 			}
 			for _, app := range list.Rows {
-				res.add(res.agents, pipelineResource{name: app.Name, kind: kind, description: app.Description})
+				res.add(res.agents, res.agentCounts, pipelineResource{name: app.Name, kind: kind, description: app.Description})
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
-func (res *pipelineResources) add(into map[string]pipelineResource, item pipelineResource) {
+func toolkitRowName(row map[string]any) string {
+	if name := stringField(row, "toolkit_name"); name != "" {
+		return name
+	}
+	return stringField(row, "name")
+}
+
+func (res *pipelineResources) add(into map[string]pipelineResource, counts map[string]int, item pipelineResource) {
 	if item.name == "" {
 		return
 	}
+	counts[item.name]++
 	if _, dup := into[item.name]; dup {
 		return
 	}
@@ -119,10 +175,91 @@ func (res *pipelineResources) section() string {
 	return strings.Join(lines, "\n")
 }
 
+// maxLookupPages bounds the exact lookup of one name.
+const maxLookupPages = 200
+
+// resolve says how many resources of the kind ("toolkit" or "agent") carry the
+// name and the caller may see. A name inside a complete list is counted from
+// it. Otherwise the readers are asked for that one name, page by page, and the
+// answer is remembered for the click. A failed read sets res.fault and answers
+// 0; the callers must look at fault before they call 0 "not found".
+func (res *pipelineResources) resolve(kind, name string) int {
+	may, counts, complete := res.mayToolkits, res.toolkitCounts, res.toolkitsComplete
+	if kind == "agent" {
+		may, counts, complete = res.mayAgents, res.agentCounts, res.agentsComplete
+	}
+	if !may || res.fault != nil {
+		return 0
+	}
+	if complete {
+		return counts[name]
+	}
+	key := kind + "\x00" + name
+	if n, done := res.cache[key]; done {
+		return n
+	}
+	var n int
+	var err error
+	if kind == "agent" {
+		n, err = res.lookupAgents(name)
+	} else {
+		n, err = res.lookupToolkits(name)
+	}
+	if err != nil {
+		res.fault = readFailure("a resource of the project could not be looked up", err)
+		return 0
+	}
+	res.cache[key] = n
+	return n
+}
+
+func (res *pipelineResources) lookupToolkits(name string) (int, error) {
+	matches := 0
+	for page := 1; page <= maxLookupPages; page++ {
+		rows, total, err := res.h.toolkits.ListToolkits(res.ctx, res.projectID, page, resourceScanLimit)
+		if err != nil {
+			return 0, err
+		}
+		for _, row := range rows {
+			if toolkitRowName(row) == name {
+				matches++
+			}
+		}
+		if len(rows) < resourceScanLimit || page*resourceScanLimit >= total {
+			return matches, nil
+		}
+	}
+	return 0, errors.New("the toolkit lookup ran past its page bound")
+}
+
+func (res *pipelineResources) lookupAgents(name string) (int, error) {
+	matches := 0
+	for _, agentsType := range []string{"classic", "pipeline"} {
+		done := false
+		for page := 1; page <= maxLookupPages && !done; page++ {
+			list, err := res.h.apps.List(res.ctx, applications.ListRequest{ProjectID: res.projectID, AgentsType: agentsType, Search: name, Page: page, PageSize: resourceScanLimit})
+			if err != nil {
+				return 0, err
+			}
+			for _, app := range list.Rows {
+				if app.Name == name {
+					matches++
+				}
+			}
+			done = len(list.Rows) < resourceScanLimit || page*resourceScanLimit >= list.Total
+			if page == maxLookupPages && !done {
+				return 0, errors.New("the agent lookup ran past its page bound")
+			}
+		}
+	}
+	return matches, nil
+}
+
 // check reports a toolkit, an agent or a pipeline that a node names and that
-// the caller cannot see. The text does not say whether it exists.
-func (res *pipelineResources) check(doc *pipelinedraft.Doc, only map[string]struct{}) []PipelineDraftIssue {
-	var issues []PipelineDraftIssue
+// the caller cannot see (an issue, in words that do not say whether it exists)
+// and a name that two resources carry (a warning). It does not run when a read
+// failed: res.fault is then the answer.
+func (res *pipelineResources) check(doc *pipelinedraft.Doc, only map[string]struct{}) (issues, warnings []PipelineDraftIssue) {
 	for _, node := range doc.Nodes {
 		id, _ := node["id"].(string)
 		if only != nil {
@@ -131,22 +268,32 @@ func (res *pipelineResources) check(doc *pipelinedraft.Doc, only map[string]stru
 			}
 		}
 		nodeType, _ := node["type"].(string)
+		var kind, field, name, code, what string
 		switch nodeType {
 		case "toolkit", "mcp":
-			name, _ := node["toolkit_name"].(string)
-			if _, ok := res.toolkits[name]; !ok && name != "" {
-				issues = append(issues, PipelineDraftIssue{Code: "R_TOOLKIT_NOT_FOUND", NodeID: id, Field: "toolkit_name",
-					Message: fmt.Sprintf("the toolkit %q was not found in this project", name), Suggestion: "Use a toolkit from the project list, or leave the node out."})
-			}
+			kind, field, code, what = "toolkit", "toolkit_name", "R_TOOLKIT_NOT_FOUND", "toolkit"
+			name, _ = node["toolkit_name"].(string)
 		case "agent":
-			name, _ := node["tool"].(string)
-			if _, ok := res.agents[name]; !ok && name != "" {
-				issues = append(issues, PipelineDraftIssue{Code: "R_AGENT_NOT_FOUND", NodeID: id, Field: "tool",
-					Message: fmt.Sprintf("the agent or pipeline %q was not found in this project", name), Suggestion: "Use a name from the project list, or leave the node out."})
-			}
+			kind, field, code, what = "agent", "tool", "R_AGENT_NOT_FOUND", "agent or pipeline"
+			name, _ = node["tool"].(string)
+		default:
+			continue
+		}
+		if name == "" {
+			continue
+		}
+		switch matches := res.resolve(kind, name); {
+		case res.fault != nil:
+			return nil, nil
+		case matches == 0:
+			issues = append(issues, PipelineDraftIssue{Code: code, NodeID: id, Field: field,
+				Message: fmt.Sprintf("the %s %q was not found in this project", what, name), Suggestion: "Use a name from the project list, or leave the node out."})
+		case matches > 1:
+			warnings = append(warnings, PipelineDraftIssue{Code: "R_NAME_AMBIGUOUS", NodeID: id, Field: field,
+				Message: fmt.Sprintf("%d %ss of this project are called %q; the node may run either of them. Rename one so the name is unique.", matches, what, name)})
 		}
 	}
-	return issues
+	return issues, warnings
 }
 
 func (res *pipelineResources) childKind(alias string) string {
@@ -174,7 +321,7 @@ const repairIntro = "The answer you gave did not pass the checks. The problems a
 
 // completeWithRepair makes the first completion and, when its answer does not
 // pass, exactly one repair. A raw credential in an answer stops it at once.
-func (h *Handler) completeWithRepair(ctx context.Context, run *pipelineRun, system, user string, read interpreter) (*candidate, *pipelineFailure) {
+func (h *Handler) completeWithRepair(ctx context.Context, run *pipelineRun, res *pipelineResources, system, user string, read interpreter) (*candidate, *pipelineFailure) {
 	messages := []predict.Message{{Role: "system", Content: system}, {Role: "user", Content: user}}
 	var lastIssues []PipelineDraftIssue
 	var lastUnreadable string
@@ -187,6 +334,11 @@ func (h *Handler) completeWithRepair(ctx context.Context, run *pipelineRun, syst
 			return nil, credentialFailure("the model's answer held a credential, so it was dropped")
 		}
 		cand, issues, unreadable := read(content)
+		if res.fault != nil {
+			// A read of the project failed: that is an error of the server, not
+			// a finding about the draft, so there is no repair.
+			return nil, res.fault
+		}
 		if cand != nil {
 			cand.repaired = attempt == 1
 			return cand, nil
@@ -306,9 +458,13 @@ func (h *Handler) finishDoc(doc *pipelinedraft.Doc, trigger string, appID *pipel
 	}
 	report := pipelinedraft.Validate(options, rendered)
 	issues = append(issues, reportIssues(report)...)
-	issues = append(issues, res.check(doc, only)...)
+	missing, ambiguous := res.check(doc, only)
+	issues = append(issues, missing...)
 	if len(issues) > 0 {
 		return nil, issues
+	}
+	for _, item := range ambiguous {
+		report.Warnings = append(report.Warnings, pipelinedraft.Issue{Rule: item.Code, NodeID: item.NodeID, Field: item.Field, Message: item.Message})
 	}
 	return &candidate{doc: doc, yaml: rendered, report: report}, nil
 }

@@ -84,7 +84,7 @@ func (h *Handler) runBuild(ctx context.Context, run *pipelineRun, body generateP
 		return nil, credentialFailure("the request holds a credential; use a {{secret.NAME}} reference and remove the value")
 	}
 	trig := trigger(body.Trigger)
-	cand, failure := h.completeWithRepair(ctx, run, buildSystemPrompt(), h.buildUser(body.UserDescription, trig, res), h.buildInterpreter(trig, res))
+	cand, failure := h.completeWithRepair(ctx, run, res, buildSystemPrompt(), h.buildUser(body.UserDescription, trig, res), h.buildInterpreter(trig, res))
 	if failure != nil {
 		return nil, failure
 	}
@@ -153,7 +153,10 @@ func (h *Handler) prepareEdit(r *http.Request, projectID string, body editPipeli
 			message: "this pipeline is too large to send whole; select the nodes to change",
 			issues:  []PipelineDraftIssue{{Code: "R_SELECT_NODES", Field: "selected_node_ids", Message: "select at least one node of the pipeline"}}}
 	}
-	res := h.loadPipelineResources(r, projectID)
+	res, failure := h.loadPipelineResources(r, projectID)
+	if failure != nil {
+		return nil, failure
+	}
 	ref := pipelineAppRef{id: body.ApplicationID, name: version.Name}
 	plan := &editPlan{base: doc, baseYAML: version.Instructions, hash: hash, app: ref, scope: scope, trigger: trig, res: res}
 	plan.request = plan.userMessage(body.UserDescription)
@@ -234,7 +237,7 @@ func (h *Handler) editInterpreter(plan *editPlan) interpreter {
 			if len(own) > 0 {
 				return nil, own, ""
 			}
-			cand = h.candidateOf(doc, plan, inherited)
+			cand = h.candidateOf(doc, plan, inherited, only)
 			if cand == nil {
 				return nil, issues, ""
 			}
@@ -248,12 +251,14 @@ func issueKey(rule, node, field string) string { return rule + "\x00" + node + "
 
 // candidateOf builds the candidate of a document whose only problems were
 // inherited from the saved pipeline.
-func (h *Handler) candidateOf(doc *pipelinedraft.Doc, plan *editPlan, inherited []PipelineDraftIssue) *candidate {
+func (h *Handler) candidateOf(doc *pipelinedraft.Doc, plan *editPlan, inherited []PipelineDraftIssue, only map[string]struct{}) *candidate {
 	rendered, err := doc.RenderCanonicalYAML()
 	if err != nil {
 		return nil
 	}
 	report := pipelinedraft.Validate(pipelinedraft.Options{Name: plan.app.name, Trigger: plan.trigger}, rendered)
+	_, ambiguous := plan.res.check(doc, only)
+	inherited = append(inherited, ambiguous...)
 	for _, issue := range inherited {
 		report.Warnings = append(report.Warnings, pipelinedraft.Issue{Rule: issue.Code, NodeID: issue.NodeID, Field: issue.Field, Message: issue.Message, Suggestion: issue.Suggestion})
 	}
@@ -261,7 +266,7 @@ func (h *Handler) candidateOf(doc *pipelinedraft.Doc, plan *editPlan, inherited 
 }
 
 func (h *Handler) runEdit(ctx context.Context, run *pipelineRun, plan *editPlan) (*pipelineDraftBody, *pipelineFailure) {
-	cand, failure := h.completeWithRepair(ctx, run, editSystemPrompt(), plan.request, h.editInterpreter(plan))
+	cand, failure := h.completeWithRepair(ctx, run, plan.res, editSystemPrompt(), plan.request, h.editInterpreter(plan))
 	if failure != nil {
 		return nil, failure
 	}
@@ -300,8 +305,13 @@ func (h *Handler) GeneratePipelineDraft(w http.ResponseWriter, r *http.Request) 
 	projectID := pipelineProject(r)
 	ctx, cancel := context.WithTimeout(r.Context(), pipelineClickTimeout)
 	defer cancel()
+	res, failure := h.loadPipelineResources(r, projectID)
+	if failure != nil {
+		h.finish(w, r, "generate_pipeline_draft", nil, failure)
+		return
+	}
 	run := newPipelineRun(h, projectID, callerUserID(ctx), "build", nil)
-	draft, failure := h.runBuild(ctx, run, body, h.loadPipelineResources(r, projectID))
+	draft, failure := h.runBuild(ctx, run, body, res)
 	h.finish(w, r, "generate_pipeline_draft", draft, failure)
 }
 
@@ -357,7 +367,11 @@ func (h *Handler) GeneratePipelineDraftStream(w http.ResponseWriter, r *http.Req
 		return
 	}
 	projectID := pipelineProject(r)
-	res := h.loadPipelineResources(r, projectID)
+	res, failure := h.loadPipelineResources(r, projectID)
+	if failure != nil {
+		h.finish(w, r, "generate_pipeline_draft_stream", nil, failure)
+		return
+	}
 	h.streamPipeline(w, r, "generate_pipeline_draft_stream", "build", func(ctx context.Context, run *pipelineRun) (*pipelineDraftBody, *pipelineFailure) {
 		return h.runBuild(ctx, run, body, res)
 	})
