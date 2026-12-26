@@ -39,7 +39,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (20)">
+<Accordion title="Available tools (21)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -61,12 +61,22 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Remove index | `delete` |
 | Search index | `read` |
 | Search work items | `read` |
+| Search work items by text | `read` |
 | Stepback search index | `read` |
 | Stepback summary index | `read` |
 | Unlink work items from wiki page | `write` |
 | Update work item | `write` |
 
 </Accordion>
+
+
+## Search
+
+<Note>
+Free-text search is served by the Azure DevOps Search service, on its own address: for an organization on `dev.azure.com` the worker calls `almsearch.dev.azure.com`, not `dev.azure.com`. A deployment that limits outbound addresses must allow `almsearch.dev.azure.com` (Agent rules > Worker Egress, or the project's worker egress entries) before **Search work items by text** can work. Until it is allowed, the call fails with a sentence that names this address and says nothing was sent. An organization on Azure DevOps Server uses its own server's address, which the toolkit already reaches; the Search extension must be installed there. Organizations on the old `visualstudio.com` address are not supported by search. The token needs the **Work Items (read)** scope.
+</Note>
+
+**Search work items by text** finds work items by keywords, a phrase or a name, ranked by relevance, over the title, description, acceptance criteria, tags, history and comments. **Search work items** takes a WIQL query instead. The answer has one summary per work item (`id`, `title`, `type`, `state`, `url`) and never the body: read one with **Get work item**. Set `include_highlights` to see which field matched. A response that was cut carries `next_skip`: pass it back as `skip` to read on, up to 1000 results in all.
 
 ## Limit the toolkit to some projects
 
