@@ -266,25 +266,6 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	return router
 }
 
-// newHarnessWithoutRunner is the composition a deployment with
-// `runtime.enabled` off gets: every dependency except the execution use case,
-// which arrives as an untyped nil (see TestSettingsWorkWithoutTheExecutionRuntime).
-func newHarnessWithoutRunner(t *testing.T) *harness {
-	t.Helper()
-	h := newHarness(t)
-	h.handler = pipelinetriggers.NewPlatformHandler(
-		h.pool, nil, h.vault,
-		fixedPermissions{
-			userID:      ownerUserID,
-			projectID:   homeProject,
-			permissions: []string{pipelinetriggers.RunPermission},
-		},
-		h.recorder, nil, nil, nil,
-	)
-	h.router = mountRoutes(h.handler)
-	return h
-}
-
 func (h *harness) do(t *testing.T, method, target, body string, headers map[string]string) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *strings.Reader

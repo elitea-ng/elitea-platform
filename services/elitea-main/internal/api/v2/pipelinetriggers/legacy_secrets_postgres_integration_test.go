@@ -38,8 +38,7 @@ func TestRetiringTheLegacyTriggerSecretsLeavesTheSecretsOfWebhooksOpen(t *testin
 	if legacyName == "" {
 		t.Fatalf("the legacy trigger %s left no vault entry; entries = %v", tokenID, h.vault.entries)
 	}
-	var rowsBefore int
-	rowsBefore = h.count(t, `SELECT count(*) FROM `+homeSchema+`.pipeline_triggers WHERE token_id = $1`, tokenID)
+	rowsBefore := h.count(t, `SELECT count(*) FROM `+homeSchema+`.pipeline_triggers WHERE token_id = $1`, tokenID)
 
 	retired, err := h.handler.RetireLegacyTriggerSecrets(ctx)
 	if err != nil || retired.Deleted < 1 || retired.Failed != 0 {

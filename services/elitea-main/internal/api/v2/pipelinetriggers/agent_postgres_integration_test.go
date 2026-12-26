@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -44,38 +43,6 @@ RETURNING id`, schema), applicationID, owner, string(meta)).Scan(&versionID); er
 		t.Fatalf("seed agent version: %v", err)
 	}
 	return versionID
-}
-
-// mappingSettings reads the agent participant's mapping for the dispatched
-// conversation — the row ResolveCurrentApplicationTurn reads.
-func (h *harness) mappingSettings(t *testing.T, conversationUUID string, participantID objectids.ParticipantID) map[string]any {
-	t.Helper()
-	var raw string
-	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-SELECT mapping.entity_settings::text
-  FROM %[1]s.chat_participant_mapping AS mapping
-  JOIN %[1]s.chat_conversations AS conversation ON conversation.id = mapping.conversation_id
- WHERE conversation.id = $1::uuid AND mapping.participant_id = $2`, homeSchema),
-		conversationUUID, participantID).Scan(&raw); err != nil {
-		t.Fatalf("read the agent mapping: %v", err)
-	}
-	var settings map[string]any
-	if err := json.Unmarshal([]byte(raw), &settings); err != nil {
-		t.Fatal(err)
-	}
-	return settings
-}
-
-// recordingEvents keeps every emitted event type.
-type recordingEvents struct {
-	mu    sync.Mutex
-	types []string
-}
-
-func (e *recordingEvents) Emit(_ context.Context, _, eventType string, _ any) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.types = append(e.types, eventType)
 }
 
 // TestTheScheduleStaysPipelineOnly pins the boundary: the trigger opened to

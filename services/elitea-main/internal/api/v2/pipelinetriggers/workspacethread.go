@@ -283,15 +283,6 @@ func (r requestedTarget) scheduleKindError() error {
 	return nil
 }
 
-// triggerKindError: a trigger's `pipeline` or `agent` kind is the version's
-// own kind; a body that names the other one contradicts the version.
-func (r requestedTarget) triggerKindError(versionKind string) error {
-	if r.named && !r.thread && !r.recheck && r.kind != versionKind {
-		return invalidTarget("`target_kind` must be `" + versionKind + "` (this version's kind), `workspace_thread` or `external_condition_recheck`")
-	}
-	return nil
-}
-
 func canonicalUUID(value string) bool {
 	parsed, err := uuid.Parse(value)
 	return err == nil && parsed.String() == strings.ToLower(value)
