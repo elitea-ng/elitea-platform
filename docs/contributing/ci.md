@@ -383,10 +383,16 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   The gateway (`ci-gateway.yml`, Go 1.27 and golangci-lint 2.15) and the `conformance`-tagged vet in
   `ci-governed-conformance.yml` keep their own `go vet`.
 - **Go shards.** `scripts/go/test-shards.json` has a shard `infra-suites` for the slow packages. The fault
-  registry test no longer compiles a regexp per code over the whole tree (21 minutes to 4 seconds).
+  registry test no longer compiles a regexp per code over the whole tree (21 minutes to 4 seconds). One package
+  can be split by test name over several shards: a pattern `path#1/2` gives half of it to a shard, and `check`
+  fails unless every part of the package is claimed once. `internal/infra/db/repos` (610 to 825 s, which reached
+  go test's 1200 s limit on a hosted runner) is in `db-storage` (1/2) and `db-repos` (2/2). At run time the
+  top-level tests come from `go test -list`, name number i of the sorted list goes to part (i mod 2) + 1, and the
+  part runs with one anchored `-run` expression that the script checks by listing again. Both shards start the
+  storage emulators, because one repos test reads them. The coverage merge writes a block that both halves hold once.
 - **Go tests once.** `no-binaries` (no path filter) runs the elitea-main gates `./internal/api/` and
   `./tests/deployedge/...`, and `ci-contract` runs `./tests/contract/`, only when `ci-go` does not run: ci-go's
-  shards (api-core, infra-suites, db-storage) run the same packages with `-race`. ci.yml passes `no-binaries`
+  shards (api-core, infra-suites, db-storage, db-repos) run the same packages with `-race`. ci.yml passes `no-binaries`
   ci-go's filter as `go_runs`; `ci-contract` carries `"unless": "ci-go"` in `tier-paths.json`, so the changes
   output itself says it does not run and the gates read its skip as correct. `check-tiering.mjs` holds both.
 - **GUID switch rehearsal.** `ci-guid-switch-rehearsal.yml` (ADR-0068, story 27) is the upgrade job of the
