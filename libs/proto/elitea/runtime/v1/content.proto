@@ -357,7 +357,7 @@ message UseWebhookGrantRequestV1 {
   RuntimeContentScopeV1 scope = 1;
   // {"interrupt_id": string (the id of the call), "toolkit_name": string,
   //  "toolkit_type": string, "tool_name": string, "argument_digest": string
-  //  ("sha256:<hex>" of the canonical arguments), "target": string (what the
+  //  ("sha256:" and the hex digest of the canonical arguments), "target": string (what the
   //  call acts on, from the worker's resolved target; may be empty)}
   bytes request_json = 2;
   reserved 3 to 15;

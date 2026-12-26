@@ -1584,7 +1584,7 @@ type UseWebhookGrantRequestV1 struct {
 	Scope *RuntimeContentScopeV1 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// {"interrupt_id": string (the id of the call), "toolkit_name": string,
 	//  "toolkit_type": string, "tool_name": string, "argument_digest": string
-	//  ("sha256:<hex>" of the canonical arguments), "target": string (what the
+	//  ("sha256:" and the hex digest of the canonical arguments), "target": string (what the
 	//  call acts on, from the worker's resolved target; may be empty)}
 	RequestJson   []byte `protobuf:"bytes,2,opt,name=request_json,json=requestJson,proto3" json:"request_json,omitempty"`
 	unknownFields protoimpl.UnknownFields
