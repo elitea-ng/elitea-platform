@@ -15,7 +15,11 @@ elitea whoami [--json]
 elitea token [--min-valid <seconds>]
 elitea ask <agent-id> <question...> [--timeout <seconds>] [--json]
 elitea resume <conversation> <answer>
+elitea agents export|validate|diff|apply <dir>
 ```
+
+In a pipeline, set `ELITEA_URL` and `ELITEA_API_KEY` (a personal access token). There is
+no option for the key; it is never printed and no session file is written.
 
 The user documentation (admin registration of the `elitea-cli` client, exit codes,
 the helper configs for Claude Code and Codex) is the docs page
@@ -27,7 +31,7 @@ the helper configs for Claude Code and Codex) is the docs page
   resolver and the resumable event stream are `libs/ts/elitea-client-core`, the same
   core the Pi extension uses. `scripts/sync-core.mjs` copies it into `src/core`
   (ignored by git) before a typecheck, test or build. This package changes no core
-  file. It signs in as the native client `elitea-cli` (RFC 8252, PKCE S256, loopback
+  file for its own sake (the one shared change is that a redirect is never followed with a credential). It signs in as the native client `elitea-cli` (RFC 8252, PKCE S256, loopback
   redirect), the same flow as `pi-extension`.
 - No runtime dependency: `node:` modules and `fetch`. Node 22 or newer.
 - Node refuses to strip types in files under `node_modules`, so the package ships

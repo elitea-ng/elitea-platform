@@ -42,10 +42,14 @@
  */
 import * as zod from "zod";
 
+export const exportApplicationParamsIncludeNestedDefault = true;
 export const ExportApplicationParams = zod.object({
   fork: zod.boolean().optional(),
   as_file: zod.boolean().optional(),
   follow_version_ids: zod.array(zod.uuid()).optional(),
+  include_nested: zod
+    .boolean()
+    .default(exportApplicationParamsIncludeNestedDefault),
   format: zod.enum(["json", "md"]).optional(),
 });
 

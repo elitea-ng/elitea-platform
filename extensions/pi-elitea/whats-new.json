@@ -1,4 +1,5 @@
 [
+  { "date": "2026-12-25", "order": 0, "text": "A redirect from the deployment is no longer followed, so your sign-in is never sent to another address." },
   { "date": "2026-12-23", "order": 0, "text": "Projects and agents are now named by their GUID, as in the new Elitea release. If /elitea-project says that a saved or bound project is an old number, choose it again with /elitea-project switch <project-id> and /elitea-project bind." },
   { "date": "2026-12-23", "order": 1, "text": "Importing a skill whose name exists now asks: cancel, create a duplicate with the next free name, or replace the skill in place, keeping the old text as a version you can restore." },
   { "date": "2026-12-22", "order": 1, "text": "Hand files to agents and fetch what they write with elitea_artifact_put and elitea_artifact_get, fix a repository to one project with .elitea/project.json or --elitea-project, and sync your project's skills into Pi with /elitea-skill, where skills from other projects load only after the project trusts them." },

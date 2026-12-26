@@ -1136,7 +1136,9 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 757 -> 760 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw, withdraw all,
 // settings read and write, candidates, renew) and the waiting runs of the Inbound webhooks page, less the six operations
 // of the old per-version trigger.
-const GENERATED_OPERATION_COUNT = 760;
+// 760 -> 762 (issues 4563 and 4565, 2026-12-25): planAgentFile and applyAgentFile, the two routes of the agent file
+// (ADR-0070) that the command line calls. No screen calls them, so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 762;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

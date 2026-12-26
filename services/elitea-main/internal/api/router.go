@@ -2841,6 +2841,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// page's own credential check, from the one configurations handler.
 		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
+	// The plan and apply of an agent file limit meta.memory.write auto to the
+	// agent's tier as the version save does. A nil gate stays out of the
+	// interface: a typed nil would read as a gate.
+	if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
+		v2core.WithMemoryAutoGate(gate)(coreHandler)
+	}
 	// The import judges a toolkit's type as a save does (#4510): a handler
 	// without that rule would import what the toolkits API refuses.
 	if !coreHandler.ToolkitTypeCheckerWired() {
@@ -6849,6 +6855,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// which existing toolkits a file's toolkits could reuse.
 				r.With(projectPermission("models.applications.export_import.import")).
 					Post("/toolkit_import_check/prompt_lib/{projectID}", coreHandler.CheckToolkitImport)
+				// Agent files (ADR-0070): the plan reads a file and writes
+				// nothing; the apply writes it as a draft and needs the right
+				// to change a version as well as the right to import.
+				r.With(projectPermission("models.applications.export_import.import")).
+					Post("/agent_file_plan/prompt_lib/{projectID}", coreHandler.PlanAgentFile)
+				r.With(projectPermission("models.applications.export_import.import"), projectPermission("models.applications.version.update")).
+					Post("/agent_file_apply/prompt_lib/{projectID}", coreHandler.ApplyAgentFile)
 				// A set of agents imported as one saved team, in one transaction
 				// (issue 3010): it creates agents AND a team, so it takes both
 				// rights.

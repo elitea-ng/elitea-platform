@@ -519,7 +519,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			WHERE tv.application_id = a.id), '{}')`, s)
 	query := fmt.Sprintf(`
 		SELECT a.id, a.name, COALESCE(a.description, ''), COALESCE(a.icon, ''),
-			a.owner_id, a.created_at, a.updated_at,
+			a.owner_id, a.created_at, a.updated_at, `+applicationKeySQL("a")+`,
 			COALESCE(a.meta, '{}'::jsonb)::text,
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
@@ -567,7 +567,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		)
 		if err := rows.Scan(
 			&app.ID, &app.Name, &app.Description, &app.Icon,
-			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
+			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 			&metaStr, &versionMetaStr, &app.AgentType,
 			&personaRole, &avatarPackStr, &app.HasSwarm, &app.DefaultVersionID,
 			&authorID, &authorEmail, &authorName,
@@ -656,13 +656,20 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 }
 
 const applicationColumns = `id, name, COALESCE(description, ''), COALESCE(icon, ''),
-	owner_id, created_at, updated_at`
+	owner_id, created_at, updated_at, to_jsonb(applications) ->> 'key'`
+
+// applicationKeySQL reads the agent key (tenant 0283) through the row's JSON
+// form, so it also holds on a tenant fixture whose applications table has no
+// such column: the key is then absent.
+func applicationKeySQL(alias string) string {
+	return "to_jsonb(" + alias + ") ->> 'key'"
+}
 
 func scanApplication(row rowScanner, projectID string) (applications.Application, error) {
 	var app applications.Application
 	if err := row.Scan(
 		&app.ID, &app.Name, &app.Description, &app.Icon,
-		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
+		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 	); err != nil {
 		return applications.Application{}, err
 	}

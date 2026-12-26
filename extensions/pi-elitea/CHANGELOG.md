@@ -4,6 +4,10 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 2.0.3 - 2026-12-25
+
+- A request that is answered with a redirect now fails, and the credential is never sent on to the address of a redirect. Nothing else changes.
+
 ## 2.0.2 - 2026-12-25
 
 - A chat has one id, its GUID, and a question or a decision names the chat only once. Nothing changes in what you type. This version needs a server with the final contract 2.0.

@@ -1,0 +1,141 @@
+---
+title: "Agents and pipelines in Git"
+description: "Keep agents and pipelines as files in a Git repository, review a change in a pull request, and let CI write the files back as drafts. A GitHub Actions recipe with a dedicated user and a personal token."
+---
+
+A team can keep its agents and pipelines as files in Git. A change is reviewed in a pull request. When it is merged, CI writes it to Elitea as a **draft**. Releasing the draft stays a person's decision, through the usual approval.
+
+This page is the whole path: export what exists, check a pull request, apply on merge. It needs the [`elitea` command line](/integrations/apps/elitea-cli) 2.1 or newer and a deployment of the same release.
+
+## What CI can do, and what it cannot
+
+CI writes drafts and nothing else. Apply never publishes, never changes a published version, never changes a toolkit, a tag, the risk tier or the owner, and never writes a credential or deletes anything. A file that would do one of these is refused, and the refusal is exit code 7. Evaluation datasets and memory notes in the file of an agent that exists are left alone, and the plan warns that they were ignored. See [What apply never carries](/reference/agent-file-format#what-apply-never-carries).
+
+Apply also refuses a version that a webhook or a schedule runs, because a change to it reaches the next unattended run with no release. Only for an agent at the **low** risk tier, and only when you pass `--allow-live`, apply may change such a version. [The command line in CI](/integrations/apps/elitea-cli-in-ci#--allow-live) says when and why.
+
+## Start from what exists
+
+<Steps>
+<Step title="Export">
+Run this in the repository, in a project you can use. `--project` takes the project's GUID, shown on its page in the web app.
+
+```bash
+elitea agents export agents --project 254d24d7-d582-43db-8eba-218657890e39
+```
+
+It writes one file per agent or pipeline into `agents/`, named by its key: `billing-helper.agent.md`. Each file is that agent alone, without the files of the agents it attaches; those have their own files. An agent with uploaded avatar files is `billing-helper.agent.zip`. No file holds a secret or an id. Run it twice and the second run changes no file.
+</Step>
+<Step title="Commit">
+Add `agents/` to Git. From now on a change to an agent or pipeline is a change to a file.
+</Step>
+<Step title="Check a change">
+`elitea agents validate agents` sends each file to the server and prints every problem. `elitea agents diff agents` shows what apply would change, path by path, and what someone changed in the web app after the last apply. Neither writes anything. A problem is exit code 7 and names the file. Both take `--adopt`, `--force` and `--allow-live`, so the plan is the one that apply would run with those options.
+</Step>
+<Step title="Apply">
+`elitea agents apply agents --yes` writes the drafts. `--dry-run` shows the plan and writes nothing. In a terminal, apply asks first; outside one, `--yes` is needed.
+</Step>
+</Steps>
+
+## Which project
+
+`apply` (also with `--dry-run`) works only in a project that is named: `--project <GUID>` or the repository's `.elitea/project.json`. In a terminal, when none is named, it names the project it would use and asks. Outside a terminal it refuses (exit 2). With `ELITEA_API_KEY` set, all four commands need the project named. A saved choice, your personal project or the first usable project is never used to write drafts unasked.
+
+## How a file finds its agent
+
+A file finds its agent by `key`. A name is not unique and an id is new on every import, so apply uses the key. Export writes the key of every agent. An agent that has none gets one from its name, and the plan says "key derived".
+
+An agent that was made by an import, a clone, a fork or an install has no key. If a file names an agent that has the same name and no key, the plan lists the problem `adopt_needed`. Run `elitea agents apply agents --adopt` once: it binds the file to the one agent with that name and writes the key. It refuses when no agent or more than one agent has the name.
+
+## If someone changed the agent in the web app
+
+If the agent was saved in the web app after the last apply, the plan lists the problem `drift` with the paths that changed, and apply is refused (exit 7) with nothing written, so the web edit is not lost. `diff` shows it as "changed outside Git". Merge the change into the file, or pass `--force` to write the file over it. `apply` also sends the revision the plan named, so an edit that lands between the plan and the write is refused the same way.
+
+## Several files
+
+The plan checks every file and every reference first and prints all problems. Apply then writes one agent or pipeline at a time, in dependency order: an agent that another one attaches comes first. It stops at the first refusal and prints what it wrote. The order comes from `depends_on` in the plan, the agents and pipelines that a file attaches. The server does not write attachments yet (it warns), so today the order only decides which file is tried first. A circle is a problem (`dependency_cycle`) and nothing is written. There is no big transaction, so after you fix the cause, run the same command again: it goes on from there. A circle of agents that attach each other is a problem and nothing is written.
+
+## A recipe for GitHub Actions
+
+This recipe checks every pull request and applies drafts when a change is merged to `main`. It uses one dedicated user and one project.
+
+<Steps>
+<Step title="Make a dedicated user">
+Create a user that only this pipeline uses. Give it the **Editor** role in **one** project. Every user also has a personal project, and the user is a member of that too. Add no other membership.
+
+What a token can reach is what its user can reach: the memberships of the user. A leaked token can edit every draft in each project the user belongs to, so the fewer memberships the user has, the less a leak costs.
+</Step>
+<Step title="Make a token">
+Sign in as that user and [create a personal access token](/getting-started/create-personal-access-token) bound to that project, with a short expiry (for example 30 days) and no administration access. Store it as the encrypted secret `ELITEA_API_KEY` of the repository. Set the repository variables `ELITEA_URL` (the address of the deployment) and `ELITEA_PROJECT` (the project's GUID).
+</Step>
+<Step title="Add the workflow">
+Put this in `.github/workflows/agents.yml`.
+
+```yaml
+name: Agents
+
+on:
+  pull_request:
+    paths: ["agents/**"]
+  push:
+    branches: [main]
+    paths: ["agents/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # A pull request from a fork gets no secrets, so the check runs for branches of this repository only.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Check the files and show the change
+        env:
+          ELITEA_URL: ${{ vars.ELITEA_URL }}
+          ELITEA_API_KEY: ${{ secrets.ELITEA_API_KEY }}
+          ELITEA_PROJECT: ${{ vars.ELITEA_PROJECT }}
+        run: |
+          npx --yes @elitea-ng/cli@2.1.0 agents validate agents --project "$ELITEA_PROJECT"
+          npx --yes @elitea-ng/cli@2.1.0 agents diff agents --project "$ELITEA_PROJECT"
+
+  apply:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: elitea-agents
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Write the drafts
+        env:
+          ELITEA_URL: ${{ vars.ELITEA_URL }}
+          ELITEA_API_KEY: ${{ secrets.ELITEA_API_KEY }}
+          ELITEA_PROJECT: ${{ vars.ELITEA_PROJECT }}
+        run: npx --yes @elitea-ng/cli@2.1.0 agents apply agents --project "$ELITEA_PROJECT" --yes
+```
+
+The workflow pins the command line to one version, as it pins the actions. The project goes in through `env:` and is quoted in the shell, never written into the script text. With `ELITEA_API_KEY` set, every `elitea agents` command needs the project to be named, and an empty `--project` is refused (exit 2), so a variable that is not set stops the job instead of choosing a project.
+</Step>
+</Steps>
+
+<Warning>
+Do not share one token between pipelines. Each pipeline gets its own dedicated user and its own token, so a token can be revoked on its own and an audit record names the pipeline that wrote a draft. Rotate the token before it expires: create the new one, replace the secret, delete the old one.
+</Warning>
+
+## Release
+
+Apply leaves a draft. Open the agent in the web app and release it as usual. Above the low risk tier a release needs an approved change request, and the person who owns the token cannot approve their own request, so a draft that CI wrote still needs a second person.
+
+## Related
+
+- [The command line in CI](/integrations/apps/elitea-cli-in-ci)
+- [Agent and team file format](/reference/agent-file-format)
+- [Version agents and pipelines](/how-tos/agents-pipelines/entity-versioning)
+- [Publish agents and skills](/how-tos/agents-pipelines/publishing)

@@ -204,6 +204,8 @@ export class ApiClient {
           headers,
           ...(method === "POST" ? { body: JSON.stringify(options.body) } : {}),
           signal: withTimeout(options.signal, timeoutMs),
+          // The credential goes to this deployment only: a redirect (to another host or not) is an error, never followed with it.
+          redirect: "error",
         });
         // The timeout also bounds the body: a server that sends headers and
         // then stalls must fail (and retry, for GET) like one that never answers.
