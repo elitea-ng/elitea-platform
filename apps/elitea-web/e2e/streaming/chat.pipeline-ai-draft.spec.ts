@@ -4,11 +4,13 @@
  * editor, and find that nothing was saved.
  *
  * The mock model answers a draft whose prompt carries `[[mock:pipeline_draft]]`
- * with one fixed pipeline of a single code node (`PIPELINE_DRAFT_REPLY` in
- * `deploy/mock-llm/server.py`). The server turns it into YAML, validates it and
- * lists the code node in the reach list, which is why the review has exactly one
- * item to accept. A Go test runs that same answer through the real Build route,
- * so it cannot go stale against the validator.
+ * with one fixed pipeline of a single llm node that reads one project secret
+ * (`PIPELINE_DRAFT_REPLY` in `deploy/mock-llm/server.py`). The server turns it
+ * into YAML, validates it and lists the secret in the reach list, which is why
+ * the review has exactly one item to accept. The journey creates the secret
+ * first; a code node would need the code sandbox, which this stack has not.
+ * A Go test runs that same answer through the real Build route, so it cannot go
+ * stale against the validator.
  *
  * It lives with the `chat.*` journeys because only their stack runs the mock
  * model; the sharded browser journeys have none.
@@ -20,10 +22,15 @@
 import { expect, test, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
-import { clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../fixtures/api';
+import { API_BASE, clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../fixtures/api';
+import { DEFAULT_PROJECT_ID } from '../fixtures/project';
 
 const PROBE_NODE_ID = 'autotest_draft_probe';
 const MARKER = '[[mock:pipeline_draft]]';
+/** The secret the mock's fixed pipeline reads. */
+const SECRET_NAME = 'autotest_draft_secret';
+const SECRETS_URL = `${API_BASE}/secrets/secrets/default/${DEFAULT_PROJECT_ID}`;
+const SECRET_URL = `${API_BASE}/secrets/secret/default/${DEFAULT_PROJECT_ID}/${SECRET_NAME}`;
 
 /** The mock sets `mode` from the marker in the prompt and from nothing else, so this is the journal filtered by the marker: other specs' calls on the same mock do not count. */
 const isDraftCall = (entry: MockLlmJournalEntry): boolean => entry.mode === 'pipeline_draft';
@@ -33,6 +40,17 @@ function isStoringRequest(request: Request): boolean {
   const { pathname } = new URL(request.url());
   return request.method() !== 'GET' && /\/elitea_core\/(applications?|versions?)\//.test(pathname) && !pathname.includes('_pipeline_draft');
 }
+
+test.beforeEach(async ({ request }) => {
+  const created = await request.post(SECRETS_URL, { data: { name: SECRET_NAME, value: 'autotest value' } });
+  // 400: an earlier attempt that did not end left the secret behind.
+  expect([201, 400], `POST ${SECRETS_URL}: ${await created.text()}`).toContain(created.status());
+});
+
+test.afterEach(async ({ request }) => {
+  const deleted = await request.delete(SECRET_URL);
+  expect(deleted.ok(), `DELETE ${SECRET_URL} -> ${deleted.status()}`).toBe(true);
+});
 
 test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance, and nothing is saved', async ({ page }) => {
   await clearMockLlmJournal(page);
@@ -50,7 +68,7 @@ test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance,
   const dialog = page.getByTestId('pipeline-draft-dialog');
   await expect(dialog).toBeVisible();
   // The create page was loaded and the click waited for the page, so the editor's answer is settled: it either says that something is unsaved, or Generate is ready.
-  await dialog.getByLabel('Your request').fill(`${MARKER} a pipeline that runs one script`);
+  await dialog.getByLabel('Your request').fill(`${MARKER} a pipeline that reads one secret`);
   const unsaved = dialog.getByLabel('Replace my unsaved changes if I apply the draft');
   const generate = dialog.getByTestId('draft-generate');
   await expect(unsaved.or(generate.and(page.locator(':enabled')))).toBeVisible();
@@ -58,11 +76,11 @@ test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance,
   await expect(generate).toBeEnabled();
   await generate.click();
 
-  // The review: the code node is listed in full, none ticked, and Apply waits.
+  // The review: the secret is listed by its name, not ticked, and Apply waits.
   const apply = dialog.getByTestId('draft-apply');
   await expect(apply).toBeVisible({ timeout: 30_000 });
   await expect(apply).toBeDisabled();
-  await expect(dialog.getByTestId(`reach-item-node:${PROBE_NODE_ID}:added`)).toContainText('print(1)');
+  await expect(dialog.getByTestId(`reach-item-secret:${PROBE_NODE_ID}:${SECRET_NAME}`)).toContainText(SECRET_NAME);
   const acknowledgement = dialog.getByRole('checkbox');
   await expect(acknowledgement).toHaveCount(1);
   await expect(acknowledgement).not.toBeChecked();
