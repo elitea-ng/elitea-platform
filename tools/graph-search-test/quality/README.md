@@ -93,6 +93,8 @@ About one extraction answer in five came back from the model inside a copy of th
 
 The repair is a change made after seeing results, on the tuning split and before the freeze. The rule, exactly: an extraction answer is read from inside `properties` if and only if the text from its first `{` to its last `}` is a JSON object with no top-level `entities` key and with a `properties` object whose `entities` is an array; every other answer is passed on as the model wrote it (unit test `a_normal_answer_is_never_read_differently`). The report counts the answers read this way (`schema_echoes`).
 
+A second rule, for every chunk of every scope alike (made on the tuning split, before the freeze): an extraction answer that holds no records (a copy of the schema without content, or not JSON) is asked again once, at temperature 0.3 under its own cache step (`extract-fix`); the second answer is used if it holds records, else the first stays. An honest `"entities": []` is final. Both answers stay in the cache. The report counts `retried_answers` and `repaired_answers`; a real product would validate and retry in the same way.
+
 ## Design changes after the first review (before any final run)
 
 * **Recall at the level of the chunk.** A document in the prompt is not yet the

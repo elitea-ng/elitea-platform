@@ -14,8 +14,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 
+use elitea_graph_extract::ask::as_list;
 use elitea_graph_extract::ask::{Model, Unanswered};
 use elitea_graph_extract::chunk::{Passage, extract};
+use elitea_graph_extract::json::parse_model_json;
 use elitea_graph_extract::prompts::PROMPT_VERSION;
 use elitea_graph_extract::record::Extraction;
 use serde::Serialize;
@@ -40,6 +42,8 @@ struct Counters {
     not_strict_json: AtomicU64,
     empty_text: AtomicU64,
     schema_echoes: AtomicU64,
+    retried: AtomicU64,
+    repaired: AtomicU64,
 }
 
 impl Counters {
@@ -107,6 +111,11 @@ pub struct Report {
     /// inside a copy of the schema (`{"type": "object", "properties": {...}}`);
     /// they were read from inside it.
     pub schema_echoes: u64,
+    /// First answers that held no records (a copied schema without content,
+    /// or not JSON): each was asked again once.
+    pub retried_answers: u64,
+    /// Of those, the second answer held records and was used.
+    pub repaired_answers: u64,
     /// Tokens of the prompts.
     pub prompt_tokens: u64,
     /// Tokens written, reasoning included.
@@ -243,6 +252,61 @@ fn unwrap_schema_echo(text: &str) -> Option<String> {
     Some(inner.to_string())
 }
 
+/// The text of an answer that holds records: a JSON object with `entities`,
+/// `relations` or `claims` at its top level (an honest `"entities": []`
+/// counts), after an answer written inside a copy of the schema has been
+/// read from inside it. None for an answer that is not JSON, or JSON
+/// without any of the three (the schema copied with no content).
+fn usable(text: &str) -> Option<String> {
+    let text = unwrap_schema_echo(text).unwrap_or_else(|| text.to_owned());
+    let value = parse_model_json(&text)?;
+    as_list(value)
+        .iter()
+        .filter_map(Value::as_object)
+        .any(|object| {
+            ["entities", "relations", "claims"]
+                .iter()
+                .any(|key| object.contains_key(*key))
+        })
+        .then_some(text)
+}
+
+/// The first answer of a chunk, made usable. When it holds no records (a
+/// copied schema without content, or not JSON) the chunk is asked again
+/// once, at temperature 0.3 under its own cache step, and the second answer
+/// is used if it holds records. The same for every chunk of every scope; an
+/// honest empty answer is final. Both answers stay in the cache.
+async fn settle(
+    chat: &Chat,
+    prompt: &str,
+    params: &Params,
+    counters: &Counters,
+    first: Reply,
+) -> String {
+    if let Some(text) = usable(&first.text) {
+        if text != first.text {
+            counters.schema_echoes.fetch_add(1, Ordering::Relaxed);
+        }
+        return text;
+    }
+    counters.retried.fetch_add(1, Ordering::Relaxed);
+    let again = Params {
+        temperature: 0.3,
+        ..params.clone()
+    };
+    if let Ok(second) = chat.complete("extract-fix", prompt, &again).await {
+        counters.add(&second, 2);
+        if let Some(text) = usable(&second.text) {
+            counters.repaired.fetch_add(1, Ordering::Relaxed);
+            if text != second.text {
+                counters.schema_echoes.fetch_add(1, Ordering::Relaxed);
+            }
+            return text;
+        }
+    }
+    first.text
+}
+
 async fn read_chunk(
     chat: Chat,
     settings: Arc<Settings>,
@@ -290,6 +354,9 @@ async fn read_chunk(
                         "the model wrote no text (finish: {})",
                         reply.finish
                     )));
+                }
+                if n == 1 {
+                    return Ok(settle(&chat, &prompt, &params, &counters, reply).await);
                 }
                 match unwrap_schema_echo(&reply.text) {
                     Some(inner) => {
@@ -364,6 +431,8 @@ fn report(
         answers_repaired_or_unreadable: get(&counters.not_strict_json),
         empty_answers: get(&counters.empty_text),
         schema_echoes: get(&counters.schema_echoes),
+        retried_answers: get(&counters.retried),
+        repaired_answers: get(&counters.repaired),
         prompt_tokens: get(&counters.prompt_tokens),
         completion_tokens: get(&counters.completion_tokens),
         reasoning_tokens: get(&counters.reasoning_tokens),
@@ -448,5 +517,26 @@ mod tests {
         for text in normal {
             assert!(unwrap_schema_echo(text).is_none(), "{text}");
         }
+    }
+
+    #[test]
+    fn an_answer_is_usable_when_it_holds_records_even_an_empty_list() {
+        assert!(usable(r#"{"entities": [], "relations": [], "claims": []}"#).is_some());
+        assert!(usable(r#"{"entities": [{"name": "A"}]}"#).is_some());
+        assert!(usable(r#"{"relations": []}"#).is_some());
+        let echo =
+            r#"{"type": "object", "properties": {"entities": [{"name": "A"}], "relations": []}}"#;
+        assert!(
+            usable(echo)
+                .expect("read from inside")
+                .contains("\"entities\"")
+        );
+        // the schema copied with no content, and answers that are not JSON
+        assert!(
+            usable(r#"{"type": "object", "properties": {"entities": {"type": "array"}}}"#)
+                .is_none()
+        );
+        assert!(usable("I cannot do that.").is_none());
+        assert!(usable("{}").is_none());
     }
 }
