@@ -6,7 +6,10 @@ import type { VersionId } from '@elitea/client-core/ids';
 
 import {
   createInboundWebhook,
+  createInboundWebhookGrant,
   getGetPipelineInboundTriggerQueryKey,
+  getListInboundWebhookWaitingRunsQueryKey,
+  getListLegacyInboundTriggersQueryKey,
   getListProjectInboundWebhooksQueryKey,
   getListVersionInboundWebhooksQueryKey,
   moveInboundWebhookToVersion,
@@ -16,8 +19,12 @@ import {
   revokeInboundWebhook,
   revokePipelineInboundTrigger,
   rotateInboundWebhookSecret,
+  withdrawAllInboundWebhookGrants,
+  withdrawInboundWebhookGrant,
+  putInboundWebhookGrantSettings,
+  getGetInboundWebhookGrantSettingsQueryKey,
 } from '@/shared/api/generated/applications/applications';
-import type { CreateInboundWebhookRequest, InboundWebhook } from '@/shared/api/generated/model';
+import type { CreateInboundWebhookGrantRequest, CreateInboundWebhookRequest, InboundWebhook } from '@/shared/api/generated/model';
 
 import type { WebhookScope } from './useVersionWebhooks';
 
@@ -37,6 +44,14 @@ export interface WebhookActions {
   readonly move: (webhook: InboundWebhook, versionId: VersionId) => Promise<InboundWebhook | undefined>;
   readonly revoke: (webhook: InboundWebhook) => Promise<InboundWebhook | undefined>;
   readonly revokeLegacy: () => Promise<boolean>;
+  /** Lets the runs of the webhook use the named tools without asking. The answer is the webhook with its NEW secret: making a grant replaces the secret. */
+  readonly grant: (webhook: InboundWebhook, body: CreateInboundWebhookGrantRequest) => Promise<InboundWebhook | undefined>;
+  /** Ends the grant of the webhook; true when it went through. */
+  readonly withdrawGrant: (webhook: InboundWebhook) => Promise<boolean>;
+  /** Ends every grant of the project; the number ended, or undefined when refused. */
+  readonly withdrawAll: () => Promise<number | undefined>;
+  /** Turns "run without asking" on or off for the project. */
+  readonly setProjectSwitch: (enabled: boolean) => Promise<boolean>;
 }
 
 function bodyOf(answer: { readonly status: number; readonly data: unknown }): InboundWebhook | undefined {
@@ -60,10 +75,17 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
 
   const refresh = useCallback(async (): Promise<void> => {
     if (scope === undefined) return;
+    const version = scope.version;
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: getListVersionInboundWebhooksQueryKey(scope.project, scope.version) }),
       queryClient.invalidateQueries({ queryKey: getListProjectInboundWebhooksQueryKey(scope.project) }),
-      queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(scope.project, scope.version) }),
+      queryClient.invalidateQueries({ queryKey: getListLegacyInboundTriggersQueryKey(scope.project) }),
+      queryClient.invalidateQueries({ queryKey: getListInboundWebhookWaitingRunsQueryKey(scope.project) }),
+      ...(version === undefined
+        ? []
+        : [
+            queryClient.invalidateQueries({ queryKey: getListVersionInboundWebhooksQueryKey(scope.project, version) }),
+            queryClient.invalidateQueries({ queryKey: getGetPipelineInboundTriggerQueryKey(scope.project, version) }),
+          ]),
     ]);
   }, [queryClient, scope]);
 
@@ -110,6 +132,39 @@ export function useWebhookActions(scope: WebhookScope | undefined): WebhookActio
     regenerate: useCallback((hook, token) => webhookCall((project) => regenerateInboundWebhookSecret(project, hook.id, secretBody(token))), [webhookCall]),
     move: useCallback((hook, versionId) => webhookCall((project) => moveInboundWebhookToVersion(project, hook.id, { version_id: versionId })), [webhookCall]),
     revoke: useCallback((hook) => webhookCall((project) => revokeInboundWebhook(project, hook.id)), [webhookCall]),
+    grant: useCallback(
+      (hook, body) =>
+        run(async () => {
+          const answer = await createInboundWebhookGrant(scope?.project ?? '', hook.id, body);
+          return answer.status === 201 ? answer.data.webhook : undefined;
+        }),
+      [run, scope],
+    ),
+    withdrawGrant: useCallback(
+      async (hook) =>
+        (await run(async () => {
+          await withdrawInboundWebhookGrant(scope?.project ?? '', hook.id);
+          return true;
+        })) === true,
+      [run, scope],
+    ),
+    withdrawAll: useCallback(
+      () =>
+        run(async () => {
+          const answer = await withdrawAllInboundWebhookGrants(scope?.project ?? '');
+          return (answer.data as { readonly withdrawn?: number }).withdrawn ?? 0;
+        }),
+      [run, scope],
+    ),
+    setProjectSwitch: useCallback(
+      async (enabled) =>
+        (await run(async () => {
+          await putInboundWebhookGrantSettings(scope?.project ?? '', { project_enabled: enabled });
+          await queryClient.invalidateQueries({ queryKey: getGetInboundWebhookGrantSettingsQueryKey(scope?.project ?? '') });
+          return true;
+        })) === true,
+      [run, scope, queryClient],
+    ),
     revokeLegacy: useCallback(
       async () =>
         (await run(async () => {

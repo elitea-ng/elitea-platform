@@ -1,0 +1,11 @@
+# Inbound webhooks page, and what changes for old triggers (#4589 #4591, ADR-0069)
+
+**What changed.** **Settings > Inbound webhooks** lists the webhooks of a project, with a dialog for run without asking, the runs that wait, and the old triggers. The agent and pipeline editors use the same list. The server has three new read routes for it: the tools a grant could name, the runs that wait, and the old triggers of the project. They change no data and need no migration.
+
+Three changes can affect a running installation:
+
+1. **Old trigger addresses end at the switch.** The address of a trigger made before webhooks were their own resource stops starting runs when the switch to webhooks takes effect. Until then it keeps working and cannot be changed, only revoked. Before the switch, list the old triggers on the Inbound webhooks page (they show the time of the last call), make a webhook for each sender that still calls one, and give the sender the new address and secret. See the how-to *Move a sender to a webhook*.
+2. **Pipeline webhooks now have limits.** A webhook of a pipeline gets the same four limits as a webhook of an agent: 4 runs in flight, 30 runs in 10 minutes, 10 runs in flight for the whole project, and 10 runs that wait for an approval. A sender that called a pipeline webhook more often than that gets `429` with `Retry-After` of 60 seconds. Raise the limits of one webhook, up to the ceiling an administrator sets, if a sender needs more.
+3. **The seed can make existing webhooks ask.** When an administrator has widened the rule that asks for approval after the agent has read content from outside, the seed of the approval policy applies that rule to existing webhooks. A webhook with a grant that covers a tool the widened rule now stops loses that grant, its owner gets a notice, and its runs ask for approval again. Check the approvals section of the agent policies after the upgrade, and tell owners who use run without asking.
+
+**What to do.** Nothing is required for the screen. Do the three checks above before the switch. A person who manages the webhooks of a project needs the permission `models.applications.webhooks.manage` to see every webhook, the owner column and the switch of the project. A project role made with its own permission list needs it added by hand.

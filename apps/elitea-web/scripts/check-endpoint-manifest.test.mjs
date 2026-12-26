@@ -1507,8 +1507,12 @@ const GENERATED_OPERATION_COUNT = 754;
  *
  * 431 -> 439 (issues 4552, 4553 and 4556, 2026-12-24): the inbound webhook hooks of
  * entities/inbound-webhook. Generated.
+ *
+ * 439 -> 448 (issue 4589, 2026-12-26): the project list of webhooks, the grant (make, withdraw,
+ * withdraw all, settings read and write, candidates), the waiting runs and the old triggers
+ * of the Inbound webhooks page. Generated.
  */
-const MANIFEST_ENTRY_COUNT = 439;
+const MANIFEST_ENTRY_COUNT = 448;
 
 describe('GREEN — the real, checked-in manifest', () => {
   it('exits 0 against src/shared/api/endpoints.manifest.json, unmodified', () => {

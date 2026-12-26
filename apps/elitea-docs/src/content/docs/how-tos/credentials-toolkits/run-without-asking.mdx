@@ -1,0 +1,58 @@
+---
+title: "Run without asking"
+description: "Let the owner of an agent webhook name the tools that may run at an approval step when nobody is there, what it can and cannot cover, and what you accept."
+---
+
+A run that starts from a webhook has nobody in the chat. When it reaches a step that needs an approval, it stops and waits, and the page [Inbound webhooks](/how-tos/credentials-toolkits/inbound-webhooks-page) shows the run under **Action needed**. **Run without asking** lets the owner of an agent webhook decide in advance that named tools may run at such a step with nobody to approve.
+
+<Warning>
+**Private data can be posted to a place the outsider can read.** The content of what a tool sends to an allowed target is not bounded. A tool that is allowed to write or send can put anything the agent can read into that place, and someone outside may be able to read it there. Name only tools whose targets you accept this for.
+</Warning>
+
+This choice is for webhooks only. A pipeline webhook always asks. A schedule does not have this choice: a run that starts from a schedule asks at the same steps, whatever the owner decides.
+
+## Before an owner can make a grant
+
+Two switches must allow it:
+
+- A platform administrator sets **Webhook Grants** to `allowed` in the approvals section of the agent policies. It is `forbidden` on a new installation.
+- A project administrator turns it on for the project, on the Inbound webhooks page.
+
+The webhook itself must be active, belong to an agent, check a signature on each call, and run a released version. A version that is the draft cannot have a grant. If any of this is not so, the dialog says which and offers nothing to tick.
+
+## Make a grant
+
+<Steps>
+1. Open **Settings > Inbound webhooks**, or the **Webhooks** section of the agent. Open the **Actions** menu of the webhook and choose **Run without asking**. Only the owner is offered it.
+2. Read the list of tools. It holds the tools of the version that would stop a run: the approval policy names them, they ask after the agent has read content from outside, or an administrator marked them as sensitive. Each tool says why a run would stop there.
+3. Tick the tools to name. A tool that cannot be named has no box, and says why in words, for example: the approval policy requires a person at the tier of this agent, the tool asks only after the agent has read content from outside, or its toolkit has no list of allowed targets. When the list is empty, the dialog says why: at the tier of the agent the policy does not stop a run at a tool that writes or sends, or the agent is at the critical tier and everything sensitive asks.
+4. Look at the allowed targets of each tool. A tool with no list of allowed targets can reach every target its credential reaches. If you name such a tool, you confirm that in a second box. Under credential governance such a tool cannot be named.
+5. Set how many days the choice lasts and the limits for runs an hour and for uses of a tool a day. Each field shows the most the platform allows.
+6. Read the statement that making the grant replaces the secret of the webhook. The old secret stops working at once, with no overlap. The new secret is shown once, after you confirm.
+7. Tick the box with the warning: "Private data can be posted to a place the outsider can read." It is not ticked for you. The button **Allow without asking** stays off until it is ticked and at least one tool is named.
+8. Select **Allow without asking**, copy the new secret from the window that follows, and update the sender. The secret is not shown again.
+</Steps>
+
+Only a tool that writes or sends can be named. A delete, a payment and a code run always ask. An agent at the critical tier, an agent that calls another agent, and a version with two toolkits of one name cannot have a grant. At most 16 tools can be named in one grant.
+
+## What happens next
+
+The platform checks the grant again before every run. When what the owner accepted no longer holds, the grant ends, the owner gets a notice, and the next run asks again. A grant ends when:
+
+- an end date passes, or a switch goes off;
+- the owner changes or loses access;
+- the webhook moves to another version, or the tools of the version change;
+- the secret, or the way the webhook is signed, changes;
+- the webhook, the agent or its mandate stops.
+
+The row of the list says "Runs without asking until ..." with the end date and the number of tools, or "Asks again" with the reason in words. Each use of a named tool is a row in the approval ledger.
+
+## Withdraw
+
+The owner chooses **Withdraw run without asking** in the **Actions** menu. A project administrator can also withdraw one grant, or **Withdraw all** on the page. Each asks you to confirm first. Runs that started under the grant are stopped, and the webhook goes on asking at the steps it was allowed to run. The secret does not change when a grant is withdrawn.
+
+## What a grant does not do
+
+- It does not bound what the allowed tools send. See the warning above.
+- It does not cover a tool that is not named, and it does not cover a tool after the toolkit, its targets or its tools have changed.
+- It does not change who the run acts as. The run uses the access of the owner of the webhook.

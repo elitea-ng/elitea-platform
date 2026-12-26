@@ -2,6 +2,8 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { InboundWebhookConnectionsRefusal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
+import { grantCodeText, grantRefusalText } from './grantText';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -67,7 +69,14 @@ function codedText(code: string): string | undefined {
 export function webhookErrorText(error: unknown): string {
   const failure = webhookFailureOf(error);
   if (failure === undefined) return t('entities.inboundWebhook.error.generic', 'That change could not be saved. Try again.');
-  const coded = failure.code === undefined ? undefined : codedText(failure.code);
+  if (failure.code === 'webhook_grant_refused') {
+    const body = isRecord(failure.body) ? failure.body : {};
+    return grantRefusalText(
+      typeof body['reason'] === 'string' ? body['reason'] : undefined,
+      typeof body['tool'] === 'string' ? body['tool'] : undefined,
+    );
+  }
+  const coded = failure.code === undefined ? undefined : (grantCodeText(failure.code) ?? codedText(failure.code));
   if (coded !== undefined) return coded;
   if (failure.status === 403) {
     return t('entities.inboundWebhook.error.forbidden', 'You do not have the permission to do this in this project.');

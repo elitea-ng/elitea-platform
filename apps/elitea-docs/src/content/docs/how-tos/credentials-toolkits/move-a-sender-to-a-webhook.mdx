@@ -1,0 +1,23 @@
+---
+title: "Move a sender to a webhook"
+description: "Replace an old trigger with a webhook, without a gap in the calls of the sender."
+---
+
+A trigger made before webhooks were their own resource has one address and one secret for a version. It ends at the switch to webhooks: after the switch its address no longer starts a run. Move each sender to a webhook before then. The old trigger and the new webhook can work side by side until you revoke the old one.
+
+<Steps>
+1. Open **Settings > Inbound webhooks**. The old trigger is listed under the table, marked **Ends at the switch**, with the version it belongs to, how it proves itself and the time of its last call. The last call tells you whether a sender still uses it.
+2. Open the editor of that version. For a pipeline it is **Triggers & schedules**, for an agent it is **Webhooks**.
+3. Select **Create webhook**. Choose the same sender and the same way of proving a call as the old trigger. Use a signed mode if you plan to let an agent run without asking later.
+4. Copy the address and the secret from the window that opens. They are shown once.
+5. Change the sender to call the new address with the new secret. The old trigger still works, so the sender can be changed when you are ready, one sender at a time.
+6. Make a call from the sender and check that the webhook shows it as the last call.
+7. When the old trigger shows no new call, revoke it in the editor of its version. It asks you to confirm. A sender that still calls it is refused after that.
+</Steps>
+
+Two things are different with a webhook:
+
+- A pipeline webhook has limits. A call over a limit gets `429` with `Retry-After`, and the sender should try again later. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers#limits-on-the-runs-of-a-webhook).
+- A webhook has its own owner. A run uses the access of the owner, who must be able to run the version.
+
+An old trigger has no address and no secret on the Inbound webhooks page. If you lost them, make a webhook and give its address and secret to the sender.

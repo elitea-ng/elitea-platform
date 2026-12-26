@@ -1,0 +1,39 @@
+---
+title: "The Inbound webhooks page"
+description: "See every inbound webhook of a project in one list: what it runs, who owns it, whether it runs without asking, and which runs wait for you."
+---
+
+**Settings > Inbound webhooks** lists the inbound webhooks of the selected project in one place. It is the same list the agent and pipeline editors show for one version, with the whole project in it. A webhook is made in the editor of the version it runs. See [Webhooks and pipeline triggers](/how-tos/credentials-toolkits/webhooks-and-triggers) for how to make one.
+
+## What the list shows
+
+Each row shows the name, the agent or pipeline the webhook runs and its version, the sender and how the call proves itself, the state, whether the webhook runs without asking, the address with a copy button, and when it was last called. The secret is never in the list.
+
+The **Actions** menu of a row has the same actions as in the editor: pause and resume, rotate and regenerate the secret, move to another version, and revoke. A webhook of an agent has two more, **Run without asking** and **Withdraw run without asking**. They are described in [Run without asking](/how-tos/credentials-toolkits/run-without-asking).
+
+## Who sees what
+
+- A member sees the webhooks they own, and the ones that wait for them to accept.
+- A project administrator with the permission `models.applications.webhooks.manage` sees every webhook of the project. The list then has an **Owner** column with the name of each owner and an **Owner** filter. The server decides what each person gets. The page draws the column and the filter only for a person who has the permission.
+- Only the owner changes a webhook. An administrator who is not the owner sees the row, and the menu offers the actions the administrator may take.
+
+## Action needed
+
+A run that starts from a webhook can stop at a step that needs an approval. When that happens, the page shows a card named **Action needed** with the webhook, the time the run has waited, and a link to the chat of the run.
+
+Only the owner of the webhook can answer the run, because the run is a chat that belongs to the owner. The owner gets the link. An administrator who is not the owner sees the run on the card, with the words "Only the owner of the webhook can answer", and no link.
+
+## For a project administrator
+
+An administrator with the permission above also has:
+
+- **Allow run without asking in this project.** The switch of the project. Turning it off ends every grant of the project at once, so it asks you to confirm first. Turning it on only lets owners make a grant.
+- **Withdraw all.** Ends every grant of the project, whoever owns it. It asks you to confirm first. Each owner has to make a new choice.
+
+If the platform administrator keeps run without asking off for every project, the switch is off and says so.
+
+## Old triggers
+
+A trigger made before webhooks were their own resource is listed under the table, marked **Ends at the switch**, with the version it belongs to, how it proves itself and the time of its last call. The page shows no address and no secret for it, and offers no change. It keeps working until the switch to webhooks, and then it stops. To move its sender to a webhook, follow [Move a sender to a webhook](/how-tos/credentials-toolkits/move-a-sender-to-a-webhook).
+
+After the switch there are no old triggers, and the list is not drawn.
