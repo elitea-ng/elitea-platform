@@ -54,7 +54,7 @@ impl Progress {
     /// A new phase of `total` steps.
     pub fn phase(&self, name: &str, total: u64) {
         if let Ok(mut state) = self.state.lock() {
-            state.phase = name.to_owned();
+            name.clone_into(&mut state.phase);
             state.done = 0;
             state.total = total;
             state.failed = 0;
@@ -87,7 +87,7 @@ impl Progress {
     /// A line for the person who reads the file.
     pub fn note(&self, text: &str) {
         if let Ok(mut state) = self.state.lock() {
-            state.note = text.to_owned();
+            text.clone_into(&mut state.note);
             self.write(&mut state);
         }
     }

@@ -8,6 +8,7 @@
 //! the model: only chunks are, as in the design of the search.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use serde_json::Value;
 
@@ -29,7 +30,11 @@ pub struct Context {
 /// Passages from the top of `chunks` until the next would pass `budget`
 /// tokens. The first is always taken.
 #[must_use]
-pub fn context(chunks: &[ChunkHit], titles: &HashMap<String, String>, budget: usize) -> Context {
+pub fn context<S: std::hash::BuildHasher>(
+    chunks: &[ChunkHit],
+    titles: &HashMap<String, String, S>,
+    budget: usize,
+) -> Context {
     let mut text = String::new();
     let mut used = Vec::new();
     let mut total = 0;
@@ -81,11 +86,10 @@ pub fn split_prompt(question: &str, max_parts: usize) -> String {
 /// answer needs and one answer. It does not say which variant gave it.
 #[must_use]
 pub fn judge_prompt(question: &Question, answer: &str) -> String {
-    let facts: String = question
-        .facts()
-        .iter()
-        .map(|f| format!("- {f}\n"))
-        .collect();
+    let mut facts = String::new();
+    for fact in question.facts() {
+        let _ = writeln!(facts, "- {fact}");
+    }
     format!(
         "You grade one answer to a question. You are given the reference answer and the facts the answer needs. \
          Use only those; do not use what you know from elsewhere.\n\n\

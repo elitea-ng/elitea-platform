@@ -145,7 +145,7 @@ mod tests {
     fn a_markdown_document_gives_numbered_chunks() {
         let text = "# One\n\nFirst section text that is long enough to stand by itself as a chunk of the document.\n\n# Two\n\nSecond section text that is also long enough to stand by itself as a chunk here.\n";
         let chunks = chunk_docs(&[doc("a/b.md", ".md", text)]).expect("chunks");
-        assert!(!chunks.is_empty());
+        assert_ne!(chunks.len(), 0);
         assert!(chunks[0].id.starts_with("a/b.md#"));
         assert!(
             chunks

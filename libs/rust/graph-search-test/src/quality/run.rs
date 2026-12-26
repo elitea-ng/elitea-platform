@@ -41,6 +41,8 @@ use crate::search::{Config, Outcome, Question as SearchQuestion, Searcher, Varia
 use crate::store::Store;
 
 type Job<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
+/// A JSON answer (or why there is none) and what it cost.
+type Verdicts = (Result<Vec<Value>, String>, Usage);
 
 /// Calls, tokens and time of some model answers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
@@ -298,7 +300,7 @@ async fn split_all(deps: &Deps, questions: &[Question]) -> Res<Split> {
         max_tokens: settings.answer_max_tokens,
         temperature: 0.0,
     };
-    let jobs: Vec<Job<(Result<Vec<Value>, String>, Usage)>> = questions
+    let jobs: Vec<Job<Verdicts>> = questions
         .iter()
         .map(|q| {
             Box::pin(json_call(
@@ -363,7 +365,7 @@ async fn search_all(
         chunk_candidates: settings.chunk_candidates,
     };
     let reader = Reader::outsider();
-    let mut searched = Vec::new();
+    let mut found = Vec::new();
     let mut cursor = 0;
     for (q, parts) in questions.iter().zip(parts_of) {
         let question = SearchQuestion {
@@ -404,9 +406,9 @@ async fn search_all(
             });
             deps.progress.tick(true, 0, 0);
         }
-        searched.push(per_variant);
+        found.push(per_variant);
     }
-    Ok(searched)
+    Ok(found)
 }
 
 fn make_rows(
@@ -478,12 +480,8 @@ async fn answer_all(
     };
     let mut jobs: Vec<Job<Result<Reply, CallError>>> = Vec::new();
     for (qi, q) in questions.iter().enumerate() {
-        for vi in 0..Variant::ALL.len() {
-            let prompt = answer_prompt(
-                &q.question,
-                &searched[qi][vi].context.text,
-                settings.answer_words,
-            );
+        for found in &searched[qi] {
+            let prompt = answer_prompt(&q.question, &found.context.text, settings.answer_words);
             let (chat, params) = (deps.chat.clone(), params.clone());
             jobs.push(Box::pin(async move {
                 chat.complete("answer", &prompt, &params).await
@@ -527,7 +525,7 @@ async fn judge_all(
         temperature: 0.0,
     };
     let by_id: HashMap<&str, &Question> = questions.iter().map(|q| (q.id.as_str(), q)).collect();
-    let mut jobs: Vec<Job<(Result<Vec<Value>, String>, Usage)>> = Vec::new();
+    let mut jobs: Vec<Job<Verdicts>> = Vec::new();
     let mut judged: Vec<usize> = Vec::new();
     for &i in &order {
         let row = &rows[i];
@@ -556,15 +554,12 @@ async fn judge_all(
     for (&i, (result, usage)) in judged.iter().zip(verdicts) {
         let row = &mut rows[i];
         charge(row, &usage);
-        match result.ok().and_then(|values| read_verdict(&values)) {
-            Some((verdict, reason)) => {
-                row.verdict = verdict;
-                row.reason = reason;
-            }
-            None => {
-                "judge_failed".clone_into(&mut row.verdict);
-                summary.judge_failed += 1;
-            }
+        if let Some((verdict, reason)) = result.ok().and_then(|values| read_verdict(&values)) {
+            row.verdict = verdict;
+            row.reason = reason;
+        } else {
+            "judge_failed".clone_into(&mut row.verdict);
+            summary.judge_failed += 1;
         }
     }
     Ok(())

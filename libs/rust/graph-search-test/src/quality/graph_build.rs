@@ -12,7 +12,7 @@
 use std::collections::HashMap;
 
 use elitea_graph_extract::record::Extraction;
-use elitea_graph_extract::resolve::{Draft, Options, ResolvedEntity};
+use elitea_graph_extract::resolve::{Draft, Graph as Resolved, Options, ResolvedEntity};
 use serde::Serialize;
 
 use super::Res;
@@ -98,36 +98,17 @@ fn sentence(source: &str, kind: &str, target: &str, descriptions: &[String]) -> 
     text.chars().take(1500).collect()
 }
 
-/// Resolves the extractions of one namespace and loads its graph.
-///
-/// # Errors
-/// A message when the embedding or the write fails.
-pub async fn build(
-    chunks: &[ChunkRec],
-    extractions: &[Extraction],
-    embedder: &Embedder,
-    settings: &Settings,
-    store: &Store,
-    collection: &TestCollection,
-) -> Res<BuildStats> {
-    let space = chunks
-        .first()
-        .map_or("docs", |c| c.space.as_str())
-        .to_owned();
-    let generation = generation(chunks, extractions, settings);
-    let scope = scope(&space, &generation);
-    let draft = Draft::new(extractions);
-    let names = draft.texts();
-    let vectors = embedder.embed(Role::Document, &names).await?;
-    let resolved = draft
-        .finish(
-            &vectors,
-            Options {
-                threshold: settings.resolve_threshold,
-            },
-        )
-        .map_err(|e| format!("resolution: {e:?}"))?;
+/// The records of the layout, with their vectors.
+struct Records {
+    chunks: Vec<ChunkIn>,
+    entities: Vec<EntityIn>,
+    relations: Vec<RelationIn>,
+    dropped: usize,
+}
 
+/// Converts the resolved graph and embeds the texts of its chunks, entities
+/// and relations.
+async fn records(chunks: &[ChunkRec], resolved: &Resolved, embedder: &Embedder) -> Res<Records> {
     let by_id: HashMap<&str, &ResolvedEntity> = resolved
         .entities
         .iter()
@@ -201,20 +182,59 @@ pub async fn build(
             },
         )
         .collect();
+    Ok(Records {
+        chunks: chunk_records,
+        entities: entity_records,
+        relations: relation_records,
+        dropped,
+    })
+}
+
+/// Resolves the extractions of one namespace and loads its graph.
+///
+/// # Errors
+/// A message when the embedding or the write fails.
+pub async fn build(
+    chunks: &[ChunkRec],
+    extractions: &[Extraction],
+    embedder: &Embedder,
+    settings: &Settings,
+    store: &Store,
+    collection: &TestCollection,
+) -> Res<BuildStats> {
+    let space = chunks
+        .first()
+        .map_or("docs", |c| c.space.as_str())
+        .to_owned();
+    let generation = generation(chunks, extractions, settings);
+    let scope = scope(&space, &generation);
+    let draft = Draft::new(extractions);
+    let names = draft.texts();
+    let vectors = embedder.embed(Role::Document, &names).await?;
+    let resolved = draft
+        .finish(
+            &vectors,
+            Options {
+                threshold: settings.resolve_threshold,
+            },
+        )
+        .map_err(|e| format!("resolution: {e:?}"))?;
+
+    let records = records(chunks, &resolved, embedder).await?;
     let mut batches: Vec<Graph> = Vec::new();
-    for part in chunk_records.chunks(BATCH) {
+    for part in records.chunks.chunks(BATCH) {
         batches.push(Graph {
             chunks: part.to_vec(),
             ..Graph::default()
         });
     }
-    for part in entity_records.chunks(BATCH) {
+    for part in records.entities.chunks(BATCH) {
         batches.push(Graph {
             entities: part.to_vec(),
             ..Graph::default()
         });
     }
-    for part in relation_records.chunks(BATCH) {
+    for part in records.relations.chunks(BATCH) {
         batches.push(Graph {
             relations: part.to_vec(),
             ..Graph::default()
@@ -236,9 +256,9 @@ pub async fn build(
         chunks: chunks.len(),
         entities_by_name: names.len(),
         entities: resolved.entities.len(),
-        relations: relation_rows.len(),
+        relations: records.relations.len(),
         claims: resolved.claims.len(),
-        relations_dropped: dropped,
+        relations_dropped: records.dropped,
     })
 }
 

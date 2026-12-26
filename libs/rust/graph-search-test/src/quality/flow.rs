@@ -211,7 +211,7 @@ async fn load_spaces(
         builds.push(stats);
     }
     if let Err(error) = store
-        .wait_indexed(collection, Duration::from_secs(900))
+        .wait_indexed(collection, Duration::from_mins(15))
         .await
     {
         eprintln!("warning: {error}");
