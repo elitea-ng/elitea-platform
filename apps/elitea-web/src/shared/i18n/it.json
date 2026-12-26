@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "In questo progetto non ci sono ancora webhook da mostrare.",
   "entities.inboundWebhook.kind.recheck": "Richiede solo un controllo anticipato di un'attesa della CI. Non avvia alcuna esecuzione.",
   "entities.inboundWebhook.kind.thread": "Prosegue un thread di chat quando viene chiamato. Non esegue alcuna versione.",
-  "entities.inboundWebhook.table.startsNoRun": "Non avvia alcuna esecuzione"
+  "entities.inboundWebhook.table.startsNoRun": "Non avvia alcuna esecuzione",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "L’ultima esecuzione è stata interrotta: troppe esecuzioni di questo trigger sono già in attesa di un’approvazione (too_many_waiting)."
 }

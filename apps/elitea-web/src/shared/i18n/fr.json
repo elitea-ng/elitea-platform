@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "Il n’y a pas encore de webhook à afficher dans ce projet.",
   "entities.inboundWebhook.kind.recheck": "Demande seulement une vérification anticipée d’une attente de CI. Il ne démarre aucune exécution.",
   "entities.inboundWebhook.kind.thread": "Poursuit un fil de discussion lorsqu’il est appelé. Il n’exécute aucune version.",
-  "entities.inboundWebhook.table.startsNoRun": "Ne démarre aucune exécution"
+  "entities.inboundWebhook.table.startsNoRun": "Ne démarre aucune exécution",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La dernière exécution a été arrêtée : trop d’exécutions de ce déclencheur attendent déjà une approbation (too_many_waiting)."
 }

@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "このプロジェクトには、表示できる Webhook がまだありません。",
   "entities.inboundWebhook.kind.recheck": "CI の待機を早めて確認するよう求めるだけです。実行は開始しません。",
   "entities.inboundWebhook.kind.thread": "呼び出されると、チャットのスレッドを続けます。バージョンは実行しません。",
-  "entities.inboundWebhook.table.startsNoRun": "実行を開始しません"
+  "entities.inboundWebhook.table.startsNoRun": "実行を開始しません",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "このトリガーの実行がすでに多数、承認待ちのため、前回の実行は停止されました (too_many_waiting)。"
 }

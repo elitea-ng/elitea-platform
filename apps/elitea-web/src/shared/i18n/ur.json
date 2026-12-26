@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "اس پروجیکٹ میں دکھانے کے لیے ابھی کوئی webhook نہیں۔",
   "entities.inboundWebhook.kind.recheck": "صرف CI کے انتظار کی جلد جانچ کی درخواست کرتا ہے۔ یہ کوئی رن شروع نہیں کرتا۔",
   "entities.inboundWebhook.kind.thread": "بلانے پر چیٹ تھریڈ کو جاری رکھتا ہے۔ یہ کوئی ورژن نہیں چلاتا۔",
-  "entities.inboundWebhook.table.startsNoRun": "کوئی رن شروع نہیں کرتا"
+  "entities.inboundWebhook.table.startsNoRun": "کوئی رن شروع نہیں کرتا",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخری رن روک دیا گیا: اس ٹرگر کے بہت زیادہ رن پہلے ہی منظوری کے منتظر ہیں (too_many_waiting)۔"
 }

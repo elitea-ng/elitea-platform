@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "Er zijn nog geen webhooks om te tonen in dit project.",
   "entities.inboundWebhook.kind.recheck": "Vraagt alleen om een vroege controle van een wacht op CI. Hij start geen uitvoering.",
   "entities.inboundWebhook.kind.thread": "Zet een chatthread voort wanneer hij wordt aangeroepen. Hij voert geen versie uit.",
-  "entities.inboundWebhook.table.startsNoRun": "Start geen uitvoering"
+  "entities.inboundWebhook.table.startsNoRun": "Start geen uitvoering",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "De laatste run is gestopt: te veel runs van deze trigger wachten al op een goedkeuring (too_many_waiting)."
 }

@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "עדיין אין webhooks להצגה בפרויקט הזה.",
   "entities.inboundWebhook.kind.recheck": "מבקש רק בדיקה מוקדמת של המתנה ל-CI. הוא לא מתחיל שום הרצה.",
   "entities.inboundWebhook.kind.thread": "ממשיך שרשור שיחה כשקוראים לו. הוא לא מריץ שום גרסה.",
-  "entities.inboundWebhook.table.startsNoRun": "לא מתחיל הרצה"
+  "entities.inboundWebhook.table.startsNoRun": "לא מתחיל הרצה",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "ההרצה האחרונה נעצרה: יותר מדי הרצות של הטריגר הזה כבר ממתינות לאישור (too_many_waiting)."
 }

@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "لا توجد بعد webhooks لعرضها في هذا المشروع.",
   "entities.inboundWebhook.kind.recheck": "يطلب فقط فحصًا مبكرًا لانتظار CI. لا يبدأ أي تشغيل.",
   "entities.inboundWebhook.kind.thread": "يتابع سلسلة محادثة عند استدعائه. لا يشغّل أي إصدار.",
-  "entities.inboundWebhook.table.startsNoRun": "لا يبدأ أي تشغيل"
+  "entities.inboundWebhook.table.startsNoRun": "لا يبدأ أي تشغيل",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "أُوقف آخر تشغيل: عدد كبير جدًا من عمليات تشغيل هذا المُشغِّل ينتظر موافقة بالفعل (too_many_waiting)."
 }

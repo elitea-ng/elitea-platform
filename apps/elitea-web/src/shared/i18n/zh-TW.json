@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "此專案中還沒有可顯示的 Webhook。",
   "entities.inboundWebhook.kind.recheck": "只要求提前檢查對 CI 的等待。它不會開始任何執行。",
   "entities.inboundWebhook.kind.thread": "被呼叫時繼續一個聊天討論串。它不執行任何版本。",
-  "entities.inboundWebhook.table.startsNoRun": "不開始執行"
+  "entities.inboundWebhook.table.startsNoRun": "不開始執行",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次執行已停止：此觸發器已有太多執行在等待核准 (too_many_waiting)。"
 }

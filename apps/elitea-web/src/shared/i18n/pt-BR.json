@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "Ainda não há webhooks para mostrar neste projeto.",
   "entities.inboundWebhook.kind.recheck": "Apenas pede uma verificação antecipada de uma espera por CI. Ele não inicia nenhuma execução.",
   "entities.inboundWebhook.kind.thread": "Continua uma conversa do chat quando é chamado. Ele não executa nenhuma versão.",
-  "entities.inboundWebhook.table.startsNoRun": "Não inicia nenhuma execução"
+  "entities.inboundWebhook.table.startsNoRun": "Não inicia nenhuma execução",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "A última execução foi interrompida: muitas execuções deste gatilho já aguardam uma aprovação (too_many_waiting)."
 }

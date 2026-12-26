@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "هنوز webhookای برای نمایش در این پروژه نیست.",
   "entities.inboundWebhook.kind.recheck": "فقط درخواست بررسی زودهنگام انتظار برای CI را می‌دهد. هیچ اجرایی را شروع نمی‌کند.",
   "entities.inboundWebhook.kind.thread": "هنگام فراخوانی یک رشته گفتگو را ادامه می‌دهد. هیچ نسخه‌ای را اجرا نمی‌کند.",
-  "entities.inboundWebhook.table.startsNoRun": "هیچ اجرایی را شروع نمی‌کند"
+  "entities.inboundWebhook.table.startsNoRun": "هیچ اجرایی را شروع نمی‌کند",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "آخرین اجرا متوقف شد: تعداد زیادی از اجراهای این محرک از قبل منتظر تأیید هستند (too_many_waiting)."
 }

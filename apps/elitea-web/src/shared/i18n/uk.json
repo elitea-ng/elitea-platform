@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "У цьому проєкті поки немає вебхуків для показу.",
   "entities.inboundWebhook.kind.recheck": "Лише просить достроково перевірити очікування CI. Він не запускає жодного прогону.",
   "entities.inboundWebhook.kind.thread": "Під час виклику продовжує гілку чату. Він не запускає жодної версії.",
-  "entities.inboundWebhook.table.startsNoRun": "Не запускає прогін"
+  "entities.inboundWebhook.table.startsNoRun": "Не запускає прогін",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Останній запуск зупинено: забагато запусків цього тригера вже очікують схвалення (too_many_waiting)."
 }

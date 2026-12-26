@@ -11257,5 +11257,6 @@
   "entities.inboundWebhook.table.emptyProject": "In diesem Projekt gibt es noch keine Webhooks, die angezeigt werden könnten.",
   "entities.inboundWebhook.kind.recheck": "Fragt nur eine frühere Prüfung beim Warten auf CI an. Er startet keinen Lauf.",
   "entities.inboundWebhook.kind.thread": "Setzt beim Aufruf einen Chat-Thread fort. Er führt keine Version aus.",
-  "entities.inboundWebhook.table.startsNoRun": "Startet keinen Lauf"
+  "entities.inboundWebhook.table.startsNoRun": "Startet keinen Lauf",
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Der letzte Lauf wurde gestoppt: Zu viele Läufe dieses Triggers warten bereits auf eine Genehmigung (too_many_waiting)."
 }
