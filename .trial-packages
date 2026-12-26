@@ -1,0 +1,2 @@
+./internal/api/v2/drafts
+./internal/domain/pipelinedraft
