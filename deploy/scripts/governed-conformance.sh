@@ -16,6 +16,7 @@
 # services whose environment changed (the overlay reads two variables):
 #
 #   off        flag off, as installed       TestGovernedFlagOff     (GOV-001)
+#                                           TestGovernedWebhooks    (WH-01 to WH-11, #4590)
 #   on         flag on, governed worker     TestGovernedProfile     (GOV-002..010)
 #   oldworker  flag on, worker WITHOUT the  TestGovernedOldWorker   (GOV-007)
 #              governed context
@@ -383,7 +384,7 @@ phases() {
   mkdir -p "$EVIDENCE"
   local status=0
   set_phase off
-  run_phase off TestGovernedFlagOff || status=1
+  run_phase off "(TestGovernedFlagOff|TestGovernedWebhooks)" || status=1
 
   store_policy
   set_phase on

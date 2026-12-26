@@ -17,7 +17,7 @@ COPY go.mod ./
 COPY *.go ./
 RUN CGO_ENABLED=0 GOFLAGS=-trimpath GOWORK=off go build -ldflags="-s -w" -o /out/governed-mocks . \
  && /out/governed-mocks mint-tls -out /out/tls \
-      -hosts jira.governed.test,sharepoint.governed.test,graph.microsoft.com,login.microsoftonline.com,entra.governed.test,governed-mocks,localhost,127.0.0.1
+      -hosts jira.governed.test,github.governed.test,sharepoint.governed.test,graph.microsoft.com,login.microsoftonline.com,entra.governed.test,governed-mocks,localhost,127.0.0.1
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=builder /out/ /opt/governed-mocks/

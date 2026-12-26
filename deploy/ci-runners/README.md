@@ -176,7 +176,7 @@ the map for the names compose-shaped configs carry.
 | 127.0.0.25 | `azurite` |
 | 127.0.0.26 | `fake-gcs-server` |
 | 127.0.0.27 | `egress-proxy` |
-| 127.0.0.28 | `governed-mocks`, `entra.governed.test`, `jira.governed.test`, `sharepoint.governed.test` |
+| 127.0.0.28 | `governed-mocks`, `entra.governed.test`, `jira.governed.test`, `github.governed.test`, `sharepoint.governed.test` |
 | 127.0.0.29 | `governed-nats-tap` |
 
 **Why 127.0.0.1 is shared.** `elitea-main` and the OIDC mock are where the
