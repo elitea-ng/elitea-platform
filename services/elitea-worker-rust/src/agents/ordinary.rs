@@ -1557,7 +1557,9 @@ impl OrdinaryNativeAgentAssembler {
                 (toolkit.to_owned(), exposed.to_owned())
             })
             .collect();
-        let sensitive_tools = sensitive_tools.with_unattended_grant(profile.unattended_grant());
+        let sensitive_tools = sensitive_tools
+            .with_unattended_grant(profile.unattended_grant())
+            .with_call_targets(call_targets(tool_snapshot));
         // The grant of a webhook is checked with Main at every call
         // (ADR-0069 decision 14.2a). Without the check a webhook grant lifts
         // no pause, so nothing here can let a call through unchecked.

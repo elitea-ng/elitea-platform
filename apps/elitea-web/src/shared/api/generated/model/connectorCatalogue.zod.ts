@@ -56,6 +56,11 @@ export const ConnectorCatalogue = zod.object({
       "The deployment runs the governed credential profile, which forces approved_only.",
     ),
   require_architecture_attestation: zod.boolean(),
+  toolkit_target_scope: zod
+    .enum(["open", "required"])
+    .describe(
+      "Whether a toolkit that can write needs a list of allowed targets to be saved. The governed profile forces `required`.",
+    ),
   approved: zod.array(ConnectorCatalogueEntry),
 });
 

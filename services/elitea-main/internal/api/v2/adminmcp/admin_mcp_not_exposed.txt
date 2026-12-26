@@ -143,6 +143,7 @@ GET /api/v2/admin/security_signals/client_health | read_pending | Reads the clie
 GET /api/v2/admin/security_signals/references/{reference} | evidence_resolve | Resolves a blocked-notice evidence reference in any project, which returns the stored evidence; an evidence resolve is never a tool
 GET /api/v2/admin/security_signals/stream | read_excluded | New security signals as Server-Sent Events; the endpoint opens no stream, and a test derives that the stream is never listed
 GET /api/v2/admin/system_info/{mode} | no_contract_operation | The system information page is a platform-area read
+GET /api/v2/admin/toolkit_target_report | read_pending | The report of toolkits with no list of allowed targets and the calls recorded for them; a view for an agent is not built yet
 GET /api/v2/admin/toolkit_types/administration | no_contract_operation | The toolkit type catalogue is read by plan_toolkit_access's current-state step later
 GET /api/v2/admin/user_project_permissions/administration | role_matrix | Reads the permission matrix that personal projects grant; the matrix is edited in the console only, and role_definitions already shows what roles can do
 GET /api/v2/admin/users/administration/{projectID} | no_contract_operation | The members of one project, a personal data read

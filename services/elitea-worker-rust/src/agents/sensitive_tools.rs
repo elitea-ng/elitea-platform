@@ -128,6 +128,10 @@ pub(crate) struct SensitiveToolCatalog {
     /// set: a catalog without it keeps the pause, so a grant that nothing
     /// checks never lets a call through.
     live_checker: Option<Arc<dyn super::webhook_grant_gate::GrantUseChecker>>,
+    /// The target resolver of each toolkit that has targets, by toolkit name:
+    /// a card names where the call goes, also when the model sent no target
+    /// (ADR-0044 amendment 2). A record for a person, never a permission.
+    call_targets: Option<Arc<BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets>>>,
     /// Untrusted skill packages whose scripts require HITL confirmation with
     /// publisher, script path, SHA-256, and input artifact details.
     untrusted_skill_scripts: Option<super::skills_runtime::UntrustedSkillScriptCatalog>,
@@ -278,6 +282,36 @@ impl SensitiveToolCatalog {
                 !entry.conditional && !entry.grant_lifts_pause(self.live_checker.is_some())
             })
             .map(|(name, _)| name.as_ref())
+    }
+
+    /// Attach the target resolvers of the run's toolkits, so that a card
+    /// shows the target a call goes to.
+    #[must_use]
+    pub(crate) fn with_call_targets(
+        mut self,
+        targets: BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets>,
+    ) -> Self {
+        self.call_targets = (!targets.is_empty()).then(|| Arc::new(targets));
+        self
+    }
+
+    /// The target of one call as a card shows it, for example
+    /// `github: acme/widgets`: the target the guard of the same toolkit
+    /// resolves, the argument or else the default. `None` for a tool with no
+    /// target and for a toolkit of a family with no targets.
+    #[must_use]
+    pub(crate) fn resolved_target(
+        &self,
+        policy: &SensitiveToolPolicy,
+        arguments: &Value,
+    ) -> Option<String> {
+        let target = self
+            .call_targets
+            .as_ref()?
+            .get(policy.toolkit_name())?
+            .of(policy.action_name(), arguments)
+            .filter(|target| target.len() <= 256)?;
+        Some(format!("{}: {target}", policy.toolkit_type()))
     }
 
     /// Attach the check of a webhook grant with Main. Until it is attached a

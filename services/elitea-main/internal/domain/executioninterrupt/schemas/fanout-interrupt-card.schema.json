@@ -173,9 +173,15 @@
           "minLength": 9,
           "maxLength": 2048,
           "pattern": "^https://[^\\x00-\\x20\\x7f]+$"
+        },
+        "resolved_target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\u2028\u2029]+$"
         }
       },
-      "maxProperties": 15
+      "maxProperties": 16
     },
     "parent_agent_name": {
       "$ref": "elitea.pipeline.fanout-hierarchy.v1#/properties/parent_agent_name"

@@ -2852,6 +2852,10 @@ export const getListExecutionInterruptsResponseMock = (
           faker.helpers.fromRegExp("^https://"),
           undefined,
         ]),
+        resolved_target: faker.helpers.arrayElement([
+          faker.string.alpha({ length: { min: 1, max: 512 } }),
+          undefined,
+        ]),
       },
       parent_agent_name: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 1, max: 2048 } }),

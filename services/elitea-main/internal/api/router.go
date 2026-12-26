@@ -3346,6 +3346,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithSCIMClients(scimClientStore),
 					// The toolkit type policy the served catalogue also reads.
 					admin.WithToolkitTypePolicy(toolkitTypePolicyStore),
+					admin.WithToolkitTargetReport(connectorGate, toolkitTargetReportSource(cfg.Pool)),
 					admin.WithCloudExecutorEncryption(cfg.CloudExecutorStorageEncryption),
 					admin.WithAuditExportSinks(cfg.AuditExportSinks),
 				}, adminOptions...)...,
@@ -3959,6 +3960,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				requireToolkitCatalogue := central(admin.ToolkitTypeManagePermission)
 				r.With(requireToolkitCatalogue).
 					Get("/toolkit_types/administration", adminHandler.ToolkitTypeList)
+				// The report to read before `toolkit_target_scope` is turned on.
+				r.With(requireToolkitCatalogue).
+					Get("/toolkit_target_report", adminHandler.ToolkitTargetReport)
 				r.With(requireToolkitCatalogue).
 					Post("/toolkit_types/administration/bulk", adminHandler.ToolkitTypeBulk)
 				r.With(requireToolkitCatalogue).

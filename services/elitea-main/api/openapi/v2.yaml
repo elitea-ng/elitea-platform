@@ -9436,7 +9436,7 @@ components:
     ExecutionInterruptCardDisplay:
       type: object
       additionalProperties: false
-      maxProperties: 15
+      maxProperties: 16
       description: >-
         Only fields today's card shows. Headers, tokens, resource metadata and
         checkpoint ids are never in a card. argument_digest is the worker's
@@ -9468,6 +9468,14 @@ components:
         interaction_type: {type: string, minLength: 1, maxLength: 64}
         edit_state_key: {type: string, minLength: 1, maxLength: 128}
         server_url: {type: string, pattern: '^https://', minLength: 9, maxLength: 2048}
+        resolved_target:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: >-
+            Where the call goes, for example `github: acme/widgets`: the target
+            the call named, else the default target of the toolkit. Absent for
+            a tool with no target. The approval ledger records the same text.
 
     ExecutionInterruptError:
       type: object
@@ -17390,7 +17398,7 @@ components:
 
     ConnectorCatalogue:
       type: object
-      required: [mode, platform_mode, governed, require_architecture_attestation, approved]
+      required: [mode, platform_mode, governed, require_architecture_attestation, toolkit_target_scope, approved]
       properties:
         mode:
           type: string
@@ -17404,6 +17412,12 @@ components:
           type: boolean
           description: The deployment runs the governed credential profile, which forces approved_only.
         require_architecture_attestation: { type: boolean }
+        toolkit_target_scope:
+          type: string
+          enum: [open, required]
+          description: >-
+            Whether a toolkit that can write needs a list of allowed targets
+            to be saved. The governed profile forces `required`.
         approved:
           type: array
           items: { $ref: '#/components/schemas/ConnectorCatalogueEntry' }
@@ -30747,6 +30761,51 @@ components:
         token: { type: string }
         token_type_hint: { type: string, description: Ignored; the token's prefix decides. }
         client_id: { type: string }
+    ToolkitTargetReportRow:
+      type: object
+      additionalProperties: false
+      required: [project_id, toolkit_id, name, type, calls, targets, calls_without_recorded_target]
+      properties:
+        project_id: { type: string, format: uuid }
+        toolkit_id: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string }
+        calls: { type: integer, format: int64, minimum: 0 }
+        last_call: { type: string, format: date-time }
+        targets:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [value, source, last_seen]
+            properties:
+              value: { type: string }
+              branch: { type: string }
+              source: { type: string, description: 'Where the target was read, for example `index_registry`.' }
+              last_seen: { type: string, format: date-time }
+        calls_without_recorded_target: { type: integer, format: int64, minimum: 0 }
+
+    ToolkitTargetReport:
+      type: object
+      additionalProperties: false
+      required: [stored_scope, effective_scope, governed_profile, generated_at, since, window_days, toolkits, notes]
+      properties:
+        stored_scope: { type: string, enum: [open, required] }
+        effective_scope:
+          type: string
+          enum: [open, required]
+          description: The stored scope, forced to `required` by the governed profile.
+        governed_profile: { type: boolean }
+        generated_at: { type: string, format: date-time }
+        since: { type: string, format: date-time }
+        window_days: { type: integer }
+        toolkits:
+          type: array
+          items: { $ref: '#/components/schemas/ToolkitTargetReportRow' }
+        notes:
+          type: array
+          items: { type: string }
+
     NativeDevice:
       type: object
       description: >-
@@ -34779,6 +34838,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
+  /admin/toolkit_target_report:
+    get:
+      operationId: getToolkitTargetReport
+      summary: The toolkits the setting toolkit_target_scope would refuse
+      description: |
+        The report to read before the platform setting `toolkit_target_scope`
+        is turned on: the toolkits of a family that can write which have no
+        list of allowed targets, with the calls and the targets that the
+        records of the last 30 days hold, and the scope in force now. Needs
+        `toolkit_catalogue.type.manage`. Reads only.
+      tags: [admin]
+      responses:
+        '200':
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolkitTargetReport'
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503': { description: 'The report cannot be made now.' }
   /admin/native_devices/administration:
     get:
       operationId: listNativeDevicesAdministration

@@ -2058,7 +2058,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	//
 	// 443: shared/0443_version_revision_origin.sql, who wrote a draft revision and what
 	// the apply of an agent file recorded (ADR-0070, issue 4565).
-	require.EqualValues(t, 443, Head(shared))
+	//
+	// 444: shared/0444_approval_ledger_resolved_target.sql, the target a call goes
+	// to, on the ledger row (ADR-0044 amendment 2, issue 4592). No permission.
+	require.EqualValues(t, 444, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

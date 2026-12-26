@@ -2566,6 +2566,14 @@ impl AgentEventProjector {
         if let (Some(details), Some(obj)) = (skill_confirmation, pending.as_object_mut()) {
             obj.insert("skill_script_confirmation".to_owned(), details);
         }
+        // ADR-0044 amendment 2: where the call goes, also when the model
+        // sent no target. The ledger row records the same text.
+        if let (Some(target), Some(obj)) = (
+            self.sensitive_tools.resolved_target(policy, &request.args),
+            pending.as_object_mut(),
+        ) {
+            obj.insert("resolved_target".to_owned(), json!(target));
+        }
         let metadata = json!({
             "thread_id": self.context.thread_id,
             "chat_project_id": self.context.chat_project_id,

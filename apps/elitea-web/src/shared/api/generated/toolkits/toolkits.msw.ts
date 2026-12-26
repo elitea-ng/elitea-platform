@@ -246,6 +246,10 @@ export const getGetConnectorCatalogueResponseMock = (
   platform_mode: faker.helpers.arrayElement(["open", "approved_only"] as const),
   governed: faker.datatype.boolean(),
   require_architecture_attestation: faker.datatype.boolean(),
+  toolkit_target_scope: faker.helpers.arrayElement([
+    "open",
+    "required",
+  ] as const),
   approved: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,

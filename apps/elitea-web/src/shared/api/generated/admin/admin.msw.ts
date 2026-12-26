@@ -175,6 +175,7 @@ import type {
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
   SystemInfo,
+  ToolkitTargetReport,
   UserActivitySummary,
   UserInviteResult,
   UserListResponse,
@@ -183,6 +184,49 @@ import type {
   UserRolesUpdateResult,
   WorkerEgressHostsResponse,
 } from "../model";
+
+export const getGetToolkitTargetReportResponseMock = (
+  overrideResponse: Partial<Extract<ToolkitTargetReport, object>> = {},
+): ToolkitTargetReport => ({
+  stored_scope: faker.helpers.arrayElement(["open", "required"] as const),
+  effective_scope: faker.helpers.arrayElement(["open", "required"] as const),
+  governed_profile: faker.datatype.boolean(),
+  generated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  since: faker.date.past().toISOString().slice(0, 19) + "Z",
+  window_days: faker.number.int(),
+  toolkits: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    project_id: faker.string.uuid(),
+    toolkit_id: faker.string.uuid(),
+    name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    type: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    calls: faker.number.int({ min: 0 }),
+    last_call: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    targets: Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      value: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      branch: faker.helpers.arrayElement([
+        faker.string.alpha({ length: { min: 10, max: 20 } }),
+        undefined,
+      ]),
+      source: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      last_seen: faker.date.past().toISOString().slice(0, 19) + "Z",
+    })),
+    calls_without_recorded_target: faker.number.int({ min: 0 }),
+  })),
+  notes: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
+  ...overrideResponse,
+});
 
 export const getListNativeDevicesAdministrationResponseMock = (
   overrideResponse: Partial<Extract<NativeAdminDeviceList, object>> = {},
@@ -7791,6 +7835,32 @@ export const getGetSystemInfoResponseMock = (
   ...overrideResponse,
 });
 
+export const getGetToolkitTargetReportMockHandler = (
+  overrideResponse?:
+    | ToolkitTargetReport
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ToolkitTargetReport> | ToolkitTargetReport),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/toolkit_target_report",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetToolkitTargetReportResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListNativeDevicesAdministrationMockHandler = (
   overrideResponse?:
     | NativeAdminDeviceList
@@ -13112,6 +13182,7 @@ export const getGetSystemInfoMockHandler = (
   );
 };
 export const getAdminMock = () => [
+  getGetToolkitTargetReportMockHandler(),
   getListNativeDevicesAdministrationMockHandler(),
   getRevokeNativeDeviceAdministrationMockHandler(),
   getListNativeClientsMockHandler(),

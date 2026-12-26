@@ -17,7 +17,9 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkittargetreport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
@@ -133,6 +135,10 @@ type Handler struct {
 	// is. It never degrades to an in-memory decision: a control that accepts a
 	// decision and forgets it leaves the operator believing a type is off.
 	toolkitTypePolicy ToolkitTypePolicyStore
+	// The toolkit target report (toolkit_target_report.go). Both nil unless
+	// WithToolkitTargetReport is applied, and the route answers 503 while so.
+	targetReportGate   *connectorapproval.Gate
+	targetReportSource toolkittargetreport.Source
 	// The platform's own background jobs behind `Admin › Tasks`
 	// (background_jobs.go). Nil unless WithBackgroundJobs is applied, and the
 	// routes answer 503 while it is — never an empty list, which would read

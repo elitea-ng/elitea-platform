@@ -313,6 +313,7 @@ import type {
   SendBrandingTestEmail200,
   SendBrandingTestEmailBody,
   SystemInfo,
+  ToolkitTargetReport,
   UnpinAgentToolkitParams,
   UpdateUserProjectPermissionsParams,
   UploadBrandingAssetBody,
@@ -380,6 +381,206 @@ const withQueryKey = <T extends object, K>(
   }
   return result;
 };
+
+export type getToolkitTargetReportResponse200 = {
+  data: ToolkitTargetReport;
+  status: 200;
+};
+
+export type getToolkitTargetReportResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getToolkitTargetReportResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getToolkitTargetReportResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type getToolkitTargetReportResponseSuccess =
+  getToolkitTargetReportResponse200 & {
+    headers: Headers;
+  };
+export type getToolkitTargetReportResponseError = (
+  | getToolkitTargetReportResponse401
+  | getToolkitTargetReportResponse403
+  | getToolkitTargetReportResponse503
+) & {
+  headers: Headers;
+};
+
+export type getToolkitTargetReportResponse =
+  getToolkitTargetReportResponseSuccess | getToolkitTargetReportResponseError;
+
+export const getGetToolkitTargetReportUrl = () => {
+  return `/admin/toolkit_target_report`;
+};
+
+/**
+ * The report to read before the platform setting `toolkit_target_scope`
+ * is turned on: the toolkits of a family that can write which have no
+ * list of allowed targets, with the calls and the targets that the
+ * records of the last 30 days hold, and the scope in force now. Needs
+ * `toolkit_catalogue.type.manage`. Reads only.
+ * @summary The toolkits the setting toolkit_target_scope would refuse
+ */
+export const getToolkitTargetReport = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getToolkitTargetReportResponse> => {
+  return eliteaFetch<getToolkitTargetReportResponse>(
+    getGetToolkitTargetReportUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetToolkitTargetReportQueryKey = () => {
+  return [`/admin/toolkit_target_report`] as const;
+};
+
+export const getGetToolkitTargetReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getToolkitTargetReport>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetToolkitTargetReportQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getToolkitTargetReport>>
+  > = ({ signal }) => getToolkitTargetReport({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getToolkitTargetReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetToolkitTargetReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getToolkitTargetReport>>
+>;
+export type GetToolkitTargetReportQueryError =
+  N401Response | N403Response | void;
+
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToolkitTargetReport>>,
+          TError,
+          Awaited<ReturnType<typeof getToolkitTargetReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToolkitTargetReport>>,
+          TError,
+          Awaited<ReturnType<typeof getToolkitTargetReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The toolkits the setting toolkit_target_scope would refuse
+ */
+
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetToolkitTargetReportQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export type listNativeDevicesAdministrationResponse200 = {
   data: NativeAdminDeviceList;
