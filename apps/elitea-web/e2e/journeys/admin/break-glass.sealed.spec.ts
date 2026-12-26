@@ -258,4 +258,3 @@ test('End now in the console ends a sealed session: the person is signed out, an
 
   await context.close();
 });
-

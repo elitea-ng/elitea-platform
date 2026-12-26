@@ -15,6 +15,7 @@ import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { PageHeader } from '@/shared/ui/page-frame';
 
 const SEALED_SIGN_IN = '/auth/break-glass';
 
@@ -24,9 +25,7 @@ export function SealedSessionEnded(): ReactNode {
       component="main"
       data-testid="break-glass-signed-out"
       sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: 560, margin: 'auto', padding: 3 }}>
-      <Typography variant="headingLarge" component="h1" sx={{ margin: 0 }}>
-        {t('pages.admin.breakGlass.signedOut.title', 'The break-glass session ended')}
-      </Typography>
+      <PageHeader title={t('pages.admin.breakGlass.signedOut.title', 'The break-glass session ended')} />
       <Typography variant="bodyMedium">
         {t(
           'pages.admin.breakGlass.signedOut.body',

@@ -9908,6 +9908,10 @@
   "pages.admin.access.breakGlassCard.title": "Break-glass account",
   "pages.admin.breakGlass.account.title": "Reserved account and sealed credentials",
   "pages.admin.breakGlass.policy.title": "Policy",
+  "pages.admin.breakGlass.refusal.signedOut": "Your sign-in has ended, so this was not done. Sign in again to continue.",
+  "pages.admin.breakGlass.signedOut.body": "You are signed out, and the pages of the session are closed. To work in the console again, sign in again.",
+  "pages.admin.breakGlass.signedOut.link": "Break-glass sign-in",
+  "pages.admin.breakGlass.signedOut.title": "The break-glass session ended",
   "pages.admin.console.item.audit": "Audit",
   "pages.admin.console.item.credentials": "Agent credentials",
   "features.chatMessages.externalWait.aParticipant": "a participant",
@@ -11350,9 +11354,5 @@
   "widgets.pipelineAiDraft.selection.leftOut": "Not in the saved version, so they are not sent: {{nodes}}",
   "widgets.pipelineAiDraft.stale": "The saved pipeline is not the one this draft was made for: it was changed, or you opened another version. This draft cannot be applied. Go back to the prompt and generate it again.",
   "widgets.pipelineAiDraft.status.generating": "Drafting your pipeline. Please wait.",
-  "widgets.pipelineAiDraft.status.ready": "The draft is ready. Review it before you apply it.",
-  "pages.admin.breakGlass.refusal.signedOut": "Your sign-in has ended, so this was not done. Sign in again to continue.",
-  "pages.admin.breakGlass.signedOut.body": "You are signed out, and the pages of the session are closed. To work in the console again, sign in again.",
-  "pages.admin.breakGlass.signedOut.link": "Break-glass sign-in",
-  "pages.admin.breakGlass.signedOut.title": "The break-glass session ended"
+  "widgets.pipelineAiDraft.status.ready": "The draft is ready. Review it before you apply it."
 }
