@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { lineDiff, type DiffPart } from './lineDiff';
+import { lineDiff, lineDiffIsWholeBlock, type DiffPart } from './lineDiff';
 
 /** Every line of `before` survives as unchanged|removed, `after` as unchanged|added. */
 function expectLossless(before: string, after: string, parts: readonly DiffPart[]): void {
@@ -90,5 +90,11 @@ describe('lineDiff', () => {
     const parts = lineDiff(a, b);
     expect(performance.now() - started).toBeLessThan(3000);
     expectLossless(a, b, parts);
+  });
+
+  it('says when the answer is the whole-block replace and not a comparison', () => {
+    const huge = Array.from({ length: 2001 }, (_, i) => `line ${String(i)}`).join('\n');
+    expect(lineDiffIsWholeBlock(huge, `${huge}\nextra`)).toBe(true);
+    expect(lineDiffIsWholeBlock('a\nb', 'a\nc')).toBe(false);
   });
 });

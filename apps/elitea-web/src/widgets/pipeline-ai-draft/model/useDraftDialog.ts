@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { usePipelineDraftEditor } from '@/features/pipelines';
 
-import { needsSelection, sha256Hex, type PipelineDraftMode, type PipelineDraftResult } from './pipelineDraft';
+import { needsSelection, savedNodeIds, sha256Hex, type PipelineDraftMode, type PipelineDraftResult } from './pipelineDraft';
 import { useAcknowledgements, type Acknowledgements } from './useAcknowledgements';
 import { usePipelineDraftRequest, type PipelineDraftRun } from './usePipelineDraftRequest';
 
@@ -34,6 +34,23 @@ function useSavedRevision(saved: string | undefined): Revision {
   return revision.value === undefined ? { status: 'unavailable' } : { status: 'ready', value: revision.value };
 }
 
+/** What one run is tied to: the pipeline, the version, its revision and its text, as they were when Generate was clicked. */
+interface RunPin {
+  readonly applicationId?: string;
+  readonly versionId?: string;
+  readonly revision?: string;
+  readonly saved: string;
+}
+
+type EditInput = NonNullable<DraftDialogInput['edit']>;
+
+/** True when the live version is no longer the one the run was made for: another pipeline, another version, or a changed saved text. */
+function isStale(pin: RunPin | undefined, edit: EditInput | undefined, revision: Revision): boolean {
+  if (pin?.applicationId === undefined) return false;
+  if (edit === undefined || edit.applicationId !== pin.applicationId || edit.versionId !== pin.versionId || edit.savedInstructions !== pin.saved) return true;
+  return revision.status === 'ready' && revision.value !== pin.revision;
+}
+
 interface Readiness {
   readonly projectId: string | undefined;
   readonly description: string;
@@ -61,6 +78,14 @@ export interface DraftDialog {
   readonly applyFailed: boolean;
   readonly canGenerate: boolean;
   readonly selectionNeeded: boolean;
+  /** The nodes selected on the canvas that the saved version has: what is sent. */
+  readonly sentNodeIds: readonly string[];
+  /** The nodes selected on the canvas that the saved version lacks: left out, and said so. */
+  readonly leftOutNodeIds: readonly string[];
+  /** The saved text the run was made for: what the diff starts from. */
+  readonly pinnedSaved: string;
+  /** The saved version changed (or is another one) since the run: the draft cannot be applied. */
+  readonly stale: boolean;
   readonly revisionUnavailable: boolean;
   readonly generate: () => Promise<void>;
   readonly apply: (draft: PipelineDraftResult) => void;
@@ -77,6 +102,7 @@ export function useDraftDialog({ projectId, mode, edit, onClose, onApplied }: Dr
   const [description, setDescription] = useState('');
   const [unsavedAcknowledged, setUnsavedAcknowledged] = useState(false);
   const [applyFailed, setApplyFailed] = useState(false);
+  const [pin, setPin] = useState<RunPin | undefined>(undefined);
   const { reset: resetRequest, run } = request;
   const { reset: resetAcknowledgements } = acknowledgements;
 
@@ -86,6 +112,7 @@ export function useDraftDialog({ projectId, mode, edit, onClose, onApplied }: Dr
     setDescription('');
     setUnsavedAcknowledged(false);
     setApplyFailed(false);
+    setPin(undefined);
     onClose();
   }, [onClose, resetRequest, resetAcknowledgements]);
 
@@ -105,15 +132,29 @@ export function useDraftDialog({ projectId, mode, edit, onClose, onApplied }: Dr
   );
   const { apply: applyToEditor, selectedNodeIds } = editor;
 
+  // The canvas is the unsaved editor: only its nodes that the saved version has can be sent, and the rest are named as left out.
+  const savedIds = useMemo(() => savedNodeIds(mode === 'edit' ? (edit?.savedInstructions ?? '') : ''), [mode, edit?.savedInstructions]);
+  const sentNodeIds = useMemo(() => selectedNodeIds.filter((id) => savedIds.has(id)), [selectedNodeIds, savedIds]);
+  const leftOutNodeIds = useMemo(() => (mode === 'edit' ? selectedNodeIds.filter((id) => !savedIds.has(id)) : []), [mode, selectedNodeIds, savedIds]);
+
+  const draftRequest = useMemo(() => ({ mode, description, base, selectedNodeIds: sentNodeIds }), [mode, description, base, sentNodeIds]);
+  const runPin = useMemo<RunPin>(
+    () => (base === undefined || edit === undefined ? { saved: '' } : { ...base, revision: base.baseRevision, saved: edit.savedInstructions }),
+    [base, edit],
+  );
+
   const generate = useCallback(async () => {
     if (!canGenerate || projectId === undefined) return;
     resetAcknowledgements();
     setApplyFailed(false);
-    await run(projectId, { mode, description, base, selectedNodeIds });
-  }, [canGenerate, resetAcknowledgements, mode, base, run, projectId, description, selectedNodeIds]);
+    setPin(runPin);
+    await run(projectId, draftRequest);
+  }, [canGenerate, resetAcknowledgements, run, projectId, draftRequest, runPin]);
 
+  const stale = isStale(pin, edit, revision);
   const apply = useCallback(
     (draft: PipelineDraftResult) => {
+      if (stale) return;
       if (!applyToEditor(draft.instructions)) {
         setApplyFailed(true);
         return;
@@ -121,7 +162,7 @@ export function useDraftDialog({ projectId, mode, edit, onClose, onApplied }: Dr
       close();
       onApplied?.();
     },
-    [applyToEditor, close, onApplied],
+    [stale, applyToEditor, close, onApplied],
   );
 
   return {
@@ -134,6 +175,10 @@ export function useDraftDialog({ projectId, mode, edit, onClose, onApplied }: Dr
     setUnsavedAcknowledged,
     applyFailed,
     canGenerate,
+    sentNodeIds,
+    leftOutNodeIds,
+    pinnedSaved: pin?.saved ?? '',
+    stale,
     selectionNeeded: mode === 'edit' && needsSelection(edit?.savedInstructions ?? ''),
     revisionUnavailable: mode === 'edit' && revision.status === 'unavailable',
     generate,

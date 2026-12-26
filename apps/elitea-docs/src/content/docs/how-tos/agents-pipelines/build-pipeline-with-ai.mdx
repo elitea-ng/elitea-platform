@@ -19,7 +19,7 @@ Neither button appears if you may not make the change, or if the deployment has 
 On a new pipeline, select **Build with AI**. On a saved pipeline, select **Edit with AI**.
 </Step>
 <Step title="Describe it">
-For **Build with AI**, say what the pipeline does, step by step, and what it needs. For **Edit with AI**, say what should change in the saved pipeline. Press **Enter** to generate (Shift+Enter adds a line break).
+For **Build with AI**, say what the pipeline does, step by step, and what it needs. For **Edit with AI**, say what should change in the saved pipeline. Press **Enter** to generate (Shift+Enter adds a line break). An **Enter** that confirms a character you are composing, in Japanese, Chinese or Korean for example, does not generate.
 </Step>
 <Step title="Read the review">
 The dialog shows what the model saw, what the draft adds to the pipeline's reach, what changes by node, and the YAML change. See [What you review](#what-you-review).
@@ -40,9 +40,9 @@ Select **Apply to Editor**. The draft is now in the editor as an unsaved change.
 
 **What changes, by node.** The nodes added, changed (with the fields) and removed, the connections added and removed, the start node, and new and changed state variables, and attached tools or agents. This comes before the YAML change.
 
-**YAML changes.** The line-by-line difference from the saved pipeline. This is the text that will be in the editor.
+**YAML changes.** The line-by-line difference from the saved pipeline as it was when you pressed **Generate**. This is the text that will be in the editor. If the only difference is the last line break, the review says so. If the texts are too long to compare line by line (over 2,000 lines), it says so and shows all the old text as removed and all the new text as added.
 
-Anything the model wrote, such as the code in a node or a note, is shown as plain text with the label **Written by the model**. It is never a link and never formatted. A pipeline description written by another member can influence what the model proposes. If it leads the model to add something that acts, that item appears in the list for you to read, so read each one.
+Anything the model wrote, such as the code in a node or a note, is shown as plain text with the label **Written by the model**. It is never a link and never formatted. Characters you cannot see, such as zero-width characters, control characters and characters that change the direction of text, are written out as markers like `⟦U+200B⟧`, text from the model is always drawn left to right, and a draft that holds any of them carries a warning. Letters of right-to-left languages are shown as they are. A pipeline description written by another member can influence what the model proposes. If it leads the model to add something that acts, that item appears in the list for you to read, so read each one.
 
 ## What it does and does not do
 
@@ -64,13 +64,17 @@ A pipeline of up to about 48 KiB of YAML is sent whole. A larger one is sent as 
 
 With nothing selected, a large pipeline is refused with this explanation, and nothing is charged.
 
+What is sent depends on the size. The model sees the nodes you selected in full, and the nodes one step before and after them in full too, as long as all of that fits in about 48 KiB. If it does not fit, only the nodes you selected are sent in full. Every other node is sent as one line. **What the model saw** in the review lists the nodes that went in full. If the nodes you selected alone are too large, or you selected more than 128, the click is refused and nothing is charged: select fewer nodes.
+
+The canvas shows your unsaved editor, but the model works on the saved version. Only selected nodes that the saved version has are sent. A node you added and have not saved is left out, and the dialog names it.
+
 ## Changes you have not saved
 
-**Edit with AI** works on the **saved** version, not on the text in the editor. If the editor holds changes that are not saved, the dialog says so and asks you to confirm that applying the draft replaces them. **Generate** stays off until you do, so no model call is spent on a draft you would not apply. The same applies to **Build with AI** if the editor already has content.
+**Edit with AI** works on the **saved** version, not on the text in the editor. If the editor holds changes that are not saved, including a change to a comment or to the layout of the text and nothing else, the dialog says so and asks you to confirm that applying the draft replaces them. **Generate** stays off until you do, so no model call is spent on a draft you would not apply. The same applies to **Build with AI** if the editor already has content.
 
 In the YAML view, **Apply to Editor** is one step of the editor's history, so one undo takes the draft back. The flow view has no undo. **Discard** returns to the saved version in either view.
 
-If the saved pipeline changes after you opened the editor, for example someone saved a newer version, the draft is refused, because it was written for the old text. Reload the page to get the latest version, then try again. Unsaved changes in the editor are lost when you reload.
+Each click is tied to the pipeline, the version and the saved text it was made for. If the saved pipeline changes after you opened the editor, for example someone saved a newer version, the draft is refused, because it was written for the old text. If it changes while you review a draft, or you open another version or pipeline, **Apply to Editor** stays off and the dialog says why; a different pipeline or version also closes the dialog. Reload the page to get the latest version, then try again. Unsaved changes in the editor are lost when you reload.
 
 ## When a draft is refused
 
@@ -84,6 +88,8 @@ Each of these has its own message in the dialog, and your request is kept so you
 | The answer was cut off | The model stopped before it finished. Ask for a smaller change. |
 | The saved text cannot be changed by AI | The saved text uses anchors, merge keys, several documents or nodes written on one line. Edit it in the editor. |
 | Too large, or a node the model was not shown | Select the nodes to change. See [Large pipelines](#large-pipelines-select-the-nodes). |
+| The selected nodes are too much text, or more than 128 | Select fewer nodes (at most 128) and open **Edit with AI** again. Nothing was charged. |
+| The saved pipeline is not valid | The saved text cannot be read as a pipeline, so no model was called. Fix it in the editor and save it first. |
 | The project's AI budget is used up | Nothing was drafted. Ask an administrator about the budget. |
 | AI drafts are not available | The deployment has no model for drafts. |
 

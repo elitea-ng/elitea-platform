@@ -8,6 +8,7 @@ import type { DraftStreamFailure } from '@elitea/client-core/agent-builder';
 
 import { t } from '@/shared/i18n';
 
+import { markInvisible } from '../model/invisibleText';
 import { failureIssues, failureKind, type DraftFailureKind } from '../model/pipelineDraftFailure';
 
 /**
@@ -20,6 +21,16 @@ export interface DraftFailureNoticeProps {
 }
 
 const MESSAGE: Readonly<Record<DraftFailureKind, () => string>> = {
+  baseUnreadable: () =>
+    t(
+      'widgets.pipelineAiDraft.failure.baseUnreadable',
+      'The saved pipeline is not valid, so it cannot be edited with AI. No model was called and nothing was changed. Fix the pipeline in the editor and save it first.',
+    ),
+  selectFewer: () =>
+    t(
+      'widgets.pipelineAiDraft.failure.selectFewer',
+      'The selected nodes are too much text to send, or more than 128 are selected. Nothing was changed. Close this window, select fewer nodes (at most 128) on the canvas, then open Edit with AI again.',
+    ),
   moved: () =>
     t(
       'widgets.pipelineAiDraft.failure.moved',
@@ -69,7 +80,7 @@ const MESSAGE: Readonly<Record<DraftFailureKind, () => string>> = {
 };
 
 /** A conflict is a fact about the saved version, not a fault of the request. */
-const WARNING_KINDS: ReadonlySet<DraftFailureKind> = new Set(['unpatchable', 'moved', 'published', 'outOfScope', 'tooMany', 'request']);
+const WARNING_KINDS: ReadonlySet<DraftFailureKind> = new Set(['selectFewer', 'baseUnreadable', 'unpatchable', 'moved', 'published', 'outOfScope', 'tooMany', 'request']);
 
 export function DraftFailureNotice({ failure }: DraftFailureNoticeProps): ReactNode {
   const kind = failureKind(failure);
@@ -86,16 +97,16 @@ export function DraftFailureNotice({ failure }: DraftFailureNoticeProps): ReactN
         <Box sx={{ marginTop: 1 }}>
           <Typography variant="labelMedium">{t('widgets.pipelineAiDraft.failure.issuesTitle', 'Rules that failed')}</Typography>
           <Box component="ul" data-testid="draft-failure-issues" sx={{ margin: 0, paddingLeft: 2.5 }}>
-            {issues.map((issue) => (
+            {issues.map((issue, index) => (
               <Typography
-                key={`${issue.code}|${issue.node_id ?? ''}|${issue.field ?? ''}|${issue.message}`}
+                key={`${String(index)}|${issue.code}|${issue.node_id ?? ''}|${issue.field ?? ''}|${issue.message}`}
                 component="li"
                 variant="bodySmall"
                 sx={{ wordBreak: 'break-word' }}
               >
                 <strong>{issue.code}</strong>
-                {issue.node_id === undefined ? '' : ` · ${t('widgets.pipelineAiDraft.failure.issueNode', 'Node {{node}}', { node: issue.node_id })}`}
-                {` · ${issue.message}`}
+                {issue.node_id === undefined ? '' : ` · ${t('widgets.pipelineAiDraft.failure.issueNode', 'Node {{node}}', { node: markInvisible(issue.node_id) })}`}
+                {` · ${markInvisible(issue.message)}`}
               </Typography>
             ))}
           </Box>

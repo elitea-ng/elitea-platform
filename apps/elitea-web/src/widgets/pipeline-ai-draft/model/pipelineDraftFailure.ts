@@ -19,6 +19,10 @@ export type DraftFailureKind =
   | 'credentials'
   /** 422: a large pipeline and no node selected, or an operation on a node the model was not shown. */
   | 'outOfScope'
+  /** 422: the selected nodes are too much text to send, or more than 128 were selected: select fewer. */
+  | 'selectFewer'
+  /** 422: the saved pipeline is not valid, so no model was called. */
+  | 'baseUnreadable'
   /** 422: the saved text has a form the draft cannot change safely (anchors, merge keys, several documents, flow-style nodes). */
   | 'unpatchable'
   /** 500: the server could not load the pipeline rules. */
@@ -70,8 +74,17 @@ const BY_STATUS: Readonly<Record<number, DraftFailureKind>> = {
   503: 'unavailable',
 };
 
+/** Issue codes that say more than the refusal's own code does. */
+function kindOfIssues(base: DraftFailureKind | undefined, issues: readonly DraftFailureIssue[]): DraftFailureKind | undefined {
+  if (base === 'invalid' && issues.some((issue) => issue.code === 'R_BASE_UNREADABLE')) return 'baseUnreadable';
+  if (base === 'outOfScope' && issues.some((issue) => issue.code === 'R_SELECT_FEWER')) return 'selectFewer';
+  if (base === 'request' && issues.some((issue) => issue.field === 'selected_node_ids')) return 'selectFewer';
+  return undefined;
+}
+
 export function failureKind(failure: DraftStreamFailure): DraftFailureKind {
-  return BY_CODE[failure.code] ?? BY_STATUS[failure.status] ?? 'other';
+  const base = BY_CODE[failure.code];
+  return kindOfIssues(base, failure.issues ?? []) ?? base ?? BY_STATUS[failure.status] ?? 'other';
 }
 
 /** The rules a refusal broke, in the server's order; empty when it named none. */

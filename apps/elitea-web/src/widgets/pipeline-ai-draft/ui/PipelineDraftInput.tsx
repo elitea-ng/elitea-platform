@@ -11,6 +11,8 @@ import type { DraftStreamFailure } from '@elitea/client-core/agent-builder';
 import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
+import { markInvisible } from '../model/invisibleText';
+
 import type { PipelineDraftMode } from '../model/pipelineDraft';
 import { DraftFailureNotice } from './DraftFailureNotice';
 
@@ -30,7 +32,10 @@ export interface PipelineDraftInputProps {
   readonly onUnsavedAcknowledgedChange: (value: boolean) => void;
   /** Edit only: the pipeline is above the size that goes whole, so the nodes to change must be selected. */
   readonly selectionNeeded: boolean;
+  /** The selected nodes the saved version has: what is sent. */
   readonly selectedNodeIds: readonly string[];
+  /** Selected on the canvas but not in the saved version: left out. */
+  readonly leftOutNodeIds: readonly string[];
   /** Edit only: the browser cannot compute the revision of the saved version (it needs a secure page). */
   readonly revisionUnavailable: boolean;
   readonly failure?: DraftStreamFailure | undefined;
@@ -40,20 +45,36 @@ function focusField(element: HTMLTextAreaElement | HTMLInputElement | null): voi
   element?.focus();
 }
 
-function SelectionNote({ selectedNodeIds }: { readonly selectedNodeIds: readonly string[] }): ReactNode {
+function SelectionNote({ selectedNodeIds, leftOutNodeIds }: { readonly selectedNodeIds: readonly string[]; readonly leftOutNodeIds: readonly string[] }): ReactNode {
+  const leftOut =
+    leftOutNodeIds.length > 0 ? (
+      <Typography variant="bodySmall" data-testid="draft-selection-left-out">
+        {t('widgets.pipelineAiDraft.selection.leftOut', 'Not in the saved version, so they are not sent: {{nodes}}', { nodes: markInvisible(leftOutNodeIds.join(', ')) })}
+      </Typography>
+    ) : null;
   if (selectedNodeIds.length === 0) {
     return (
       <Alert severity="info" data-testid="draft-selection-needed">
-        {t(
-          'widgets.pipelineAiDraft.selection.needed',
-          'This pipeline is large, so the model needs to know which nodes to work on. Close this window, select the nodes on the canvas (click a node, or hold Shift and click several), then open Edit with AI again.',
-        )}
+        <Typography variant="bodyMedium">
+          {t(
+            'widgets.pipelineAiDraft.selection.needed',
+            'This pipeline is large, so the model needs to know which nodes to work on. Close this window, select the nodes on the canvas (click a node, or hold Shift and click several), then open Edit with AI again. Only nodes that are in the saved version count.',
+          )}
+        </Typography>
+        {leftOut}
       </Alert>
     );
   }
   return (
     <Alert severity="info" data-testid="draft-selection-used">
-      {t('widgets.pipelineAiDraft.selection.used', 'The model will see these nodes in full, and the nodes next to them: {{nodes}}', { nodes: selectedNodeIds.join(', ') })}
+      <Typography variant="bodyMedium">
+        {t(
+          'widgets.pipelineAiDraft.selection.used',
+          'The model will see these nodes in full: {{nodes}}. It also sees the nodes right before and after them in full, unless all of that is too much text to send; then only the nodes you selected go in full. Every other node is sent as one line.',
+          { nodes: markInvisible(selectedNodeIds.join(', ')) },
+        )}
+      </Typography>
+      {leftOut}
     </Alert>
   );
 }
@@ -80,6 +101,8 @@ function UnsavedNote(props: Pick<PipelineDraftInputProps, 'mode' | 'unsavedAckno
 export function PipelineDraftInput(props: PipelineDraftInputProps): ReactNode {
   const { mode, description, onDescriptionChange, onSubmit } = props;
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // Enter that confirms an IME composition (Japanese, Chinese, Korean) is not a submit.
+    if (event.nativeEvent.isComposing || event.key === 'Process') return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       onSubmit();
@@ -88,7 +111,7 @@ export function PipelineDraftInput(props: PipelineDraftInputProps): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: '16rem' }}>
       {props.hasUnsavedEdits && <UnsavedNote mode={mode} unsavedAcknowledged={props.unsavedAcknowledged} onUnsavedAcknowledgedChange={props.onUnsavedAcknowledgedChange} />}
-      {mode === 'edit' && props.selectionNeeded && <SelectionNote selectedNodeIds={props.selectedNodeIds} />}
+      {mode === 'edit' && props.selectionNeeded && <SelectionNote selectedNodeIds={props.selectedNodeIds} leftOutNodeIds={props.leftOutNodeIds} />}
       {mode === 'edit' && props.revisionUnavailable && (
         <Alert severity="error" data-testid="draft-secure-page">
           {t('widgets.pipelineAiDraft.needsSecurePage', 'Edit with AI needs a secure page (HTTPS) to check that the saved version has not changed.')}

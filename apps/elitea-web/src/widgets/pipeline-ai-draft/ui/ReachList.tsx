@@ -9,7 +9,9 @@ import { t } from '@/shared/i18n';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
 import type { PipelineReach } from '../model/pipelineDraft';
+import { markInvisible } from '../model/invisibleText';
 import { ModelText } from './ModelText';
+import { SafeText } from './SafeText';
 
 /**
  * What a draft adds to the pipeline's reach (A1.2 decision 6), every item in
@@ -54,6 +56,22 @@ function edgeText(item: PipelineReach): string | undefined {
   return `${item.edge.from} → ${item.edge.to}${label}`;
 }
 
+/** What distinguishes an item from the others of its node: the toolkit alias or secret name inside its id; empty for an item that is the node itself. */
+function itemDetail(item: PipelineReach): string {
+  let rest = item.id;
+  for (const prefix of [`${item.kind}:${item.node_id}:`, `node:${item.node_id}:`]) {
+    if (rest.startsWith(prefix)) rest = rest.slice(prefix.length);
+  }
+  if (rest === item.change) return '';
+  return rest.endsWith(`:${item.change}`) ? rest.slice(0, -item.change.length - 1) : rest;
+}
+
+/** The name of an item: its node, and the alias or secret name when it has one. Different items have different names. */
+function itemName(item: PipelineReach): string {
+  const detail = itemDetail(item);
+  return detail === '' ? item.node_id : `${item.node_id} · ${detail}`;
+}
+
 function ReachItem({ item, checked, onToggle }: { readonly item: PipelineReach; readonly checked: boolean; readonly onToggle: (id: string) => void }): ReactNode {
   const edge = edgeText(item);
   return (
@@ -65,7 +83,7 @@ function ReachItem({ item, checked, onToggle }: { readonly item: PipelineReach; 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
         <Typography variant="labelMedium">{KIND_LABEL[item.kind]()}</Typography>
         <Typography variant="bodyMedium" sx={{ fontFamily: (theme: Theme) => theme.typography.fontFamilyMono, wordBreak: 'break-all' }}>
-          {item.node_id}
+          <SafeText>{itemName(item)}</SafeText>
         </Typography>
         <Typography variant="bodySmall" color="text.secondary">
           {item.change === 'added' ? t('widgets.pipelineAiDraft.changeAdded', 'New') : t('widgets.pipelineAiDraft.changeChanged', 'Changed')}
@@ -74,7 +92,11 @@ function ReachItem({ item, checked, onToggle }: { readonly item: PipelineReach; 
       <Typography variant="bodySmall" color="text.secondary">
         {KIND_HELP[item.kind]()}
       </Typography>
-      {edge !== undefined && <Typography variant="bodySmall">{edge}</Typography>}
+      {edge !== undefined && (
+        <Typography variant="bodySmall">
+          <SafeText>{edge}</SafeText>
+        </Typography>
+      )}
       {item.detail !== undefined && item.detail !== '' && <ModelText data-testid={`reach-detail-${item.id}`}>{item.detail}</ModelText>}
       <FormControlLabel
         label={t('widgets.pipelineAiDraft.acknowledge', 'I have read this and accept it')}
@@ -82,7 +104,7 @@ function ReachItem({ item, checked, onToggle }: { readonly item: PipelineReach; 
           <BaseCheckbox
             checked={checked}
             onChange={() => onToggle(item.id)}
-            aria-label={t('widgets.pipelineAiDraft.acknowledgeAria', 'I have read {{node}} and accept it', { node: item.node_id })}
+            aria-label={t('widgets.pipelineAiDraft.acknowledgeAria', 'I have read the {{kind}} {{name}} and accept it', { kind: KIND_LABEL[item.kind](), name: markInvisible(itemName(item)) })}
           />
         }
       />

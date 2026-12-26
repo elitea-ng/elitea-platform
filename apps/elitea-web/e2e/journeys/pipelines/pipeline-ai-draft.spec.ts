@@ -14,12 +14,22 @@
  * wire (dialog, stream, validator, editor buffer), and a click that is applied
  * and not saved leaves no pipeline behind.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
-import { clearMockLlmJournal, clickCreateButton, readMockLlmJournal } from '../../fixtures/api';
+import { clearMockLlmJournal, clickCreateButton, readMockLlmJournal, type MockLlmJournalEntry } from '../../fixtures/api';
 
 const PROBE_NODE_ID = 'autotest_draft_probe';
+const MARKER = '[[mock:pipeline_draft]]';
+
+/** The mock sets `mode` from the marker in the prompt and from nothing else, so this is the journal filtered by the marker: other specs' calls on the same mock do not count. */
+const isDraftCall = (entry: MockLlmJournalEntry): boolean => entry.mode === 'pipeline_draft';
+
+/** A request that would store a pipeline or a version of one. The draft routes only read, so they are not among them. */
+function isStoringRequest(request: Request): boolean {
+  const { pathname } = new URL(request.url());
+  return request.method() !== 'GET' && /\/elitea_core\/(applications?|versions?)\//.test(pathname) && !pathname.includes('_pipeline_draft');
+}
 
 test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance, and nothing is saved', async ({ page }) => {
   await clearMockLlmJournal(page);
@@ -27,15 +37,23 @@ test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance,
   await page.waitForURL('**/pipelines**', { timeout: 15_000 });
   await clickCreateButton(page);
   await page.waitForURL('**/app/pipelines/create**', { timeout: 15_000 });
+  // From here on, a request that stores a pipeline or a version is a failure of this journey.
+  const storing: string[] = [];
+  page.on('request', (request) => {
+    if (isStoringRequest(request)) storing.push(`${request.method()} ${new URL(request.url()).pathname}`);
+  });
 
   await page.getByTestId('pipeline-build-with-ai-button').click();
   const dialog = page.getByTestId('pipeline-draft-dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Your request').fill('[[mock:pipeline_draft]] a pipeline that runs one script');
-  // A fresh create page has nothing unsaved to replace; if the editor says otherwise, own up to it.
+  // The create page was loaded and the click waited for the page, so the editor's answer is settled: it either says that something is unsaved, or Generate is ready.
+  await dialog.getByLabel('Your request').fill(`${MARKER} a pipeline that runs one script`);
   const unsaved = dialog.getByLabel('Replace my unsaved changes if I apply the draft');
-  if (await unsaved.isVisible()) await unsaved.check();
-  await dialog.getByTestId('draft-generate').click();
+  const generate = dialog.getByTestId('draft-generate');
+  await expect(unsaved.or(generate.and(page.locator(':enabled')))).toBeVisible();
+  if ((await unsaved.count()) > 0) await unsaved.check();
+  await expect(generate).toBeEnabled();
+  await generate.click();
 
   // The review: the code node is listed in full, none ticked, and Apply waits.
   const apply = dialog.getByTestId('draft-apply');
@@ -58,7 +76,10 @@ test('Build with AI drafts a pipeline, Apply to Editor waits for the acceptance,
   await expect(page).toHaveURL(/\/app\/pipelines\/create/);
 
   // At most two model calls for the click (the draft and one repair), and the mock served the draft mode.
-  const drafts = (await readMockLlmJournal(page)).filter((entry) => entry.mode === 'pipeline_draft');
+  const drafts = (await readMockLlmJournal(page)).filter(isDraftCall);
   expect(drafts.length).toBeGreaterThanOrEqual(1);
   expect(drafts.length).toBeLessThanOrEqual(2);
+
+  // Apply changed the editor and nothing else: no request stored a pipeline or a version.
+  expect(storing, 'Apply to Editor must not store anything').toEqual([]);
 });

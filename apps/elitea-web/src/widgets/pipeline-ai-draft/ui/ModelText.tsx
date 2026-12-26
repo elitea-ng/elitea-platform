@@ -6,10 +6,12 @@ import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 
+import { markInvisible } from '../model/invisibleText';
+
 /**
  * Text the model wrote, shown as plain text: it goes through React as a string,
  * never as markup, and nothing in it is turned into a link. It always carries
- * the label "Written by the model", so a person reads it as the model's words
+ * the label "Written by the model", with invisible and direction-changing characters written out and the direction fixed left-to-right, so a person reads it as the model's words
  * and not as the platform's.
  */
 export interface ModelTextProps {
@@ -33,10 +35,11 @@ export function ModelText({ children, 'data-testid': testId }: ModelTextProps): 
       </Typography>
       <Typography
         component="pre"
+        dir="ltr"
         variant="bodySmall"
-        sx={{ margin: 0, maxHeight: '16rem', overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: (theme: Theme) => theme.typography.fontFamilyMono }}
+        sx={{ margin: 0, maxHeight: '16rem', overflow: 'auto', unicodeBidi: 'isolate', whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontFamily: (theme: Theme) => theme.typography.fontFamilyMono }}
       >
-        {children}
+        {markInvisible(children)}
       </Typography>
     </Box>
   );

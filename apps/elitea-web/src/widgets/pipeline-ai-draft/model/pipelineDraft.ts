@@ -6,6 +6,8 @@
  * read must not vanish from the review, so a draft with a malformed part is
  * refused instead of shown with a gap.
  */
+import { load } from 'js-yaml';
+
 import { PipelineDraft as PipelineDraftSchema, type PipelineDraftOutput } from '@/shared/api/generated/model/pipelineDraft.zod';
 
 export type PipelineDraftResult = PipelineDraftOutput;
@@ -71,4 +73,15 @@ export const WHOLE_PIPELINE_BUDGET_BYTES = 48 * 1024;
 
 export function needsSelection(savedInstructions: string): boolean {
   return new TextEncoder().encode(savedInstructions).length > WHOLE_PIPELINE_BUDGET_BYTES;
+}
+
+/** The ids of the nodes in a saved pipeline's text; empty when the text cannot be read. */
+export function savedNodeIds(savedInstructions: string): ReadonlySet<string> {
+  try {
+    const nodes = (load(savedInstructions) as { readonly nodes?: unknown } | null)?.nodes;
+    if (!Array.isArray(nodes)) return new Set();
+    return new Set(nodes.flatMap((node: unknown) => (typeof (node as { id?: unknown } | null)?.id === 'string' ? [(node as { id: string }).id] : [])));
+  } catch {
+    return new Set();
+  }
 }

@@ -43,20 +43,24 @@ function useMayDraft(props: PipelineAiDraftButtonProps): boolean {
 }
 
 export function PipelineAiDraftButton(props: PipelineAiDraftButtonProps): ReactNode {
-  const [open, setOpen] = useState(false);
+  // The dialog is open for ONE pipeline and version: a different one closes it (and its request with it), and it stays closed if the first comes back.
+  const [openFor, setOpenFor] = useState<string | undefined>(undefined);
   const may = useMayDraft(props);
-  if (!may) return null;
   const edit =
     props.mode === 'edit' && props.applicationId !== undefined && props.version !== undefined
       ? { applicationId: props.applicationId, versionId: props.version.id, savedInstructions: props.version.instructions ?? '' }
       : undefined;
+  const target = edit === undefined ? 'build' : `${edit.applicationId}|${edit.versionId}`;
+  if (openFor !== undefined && openFor !== target) setOpenFor(undefined);
+  if (!may) return null;
+  const open = openFor === target;
   return (
     <>
-      <BaseBtn variant="secondary" size="small" startIcon={<AiSparkleIcon />} data-testid={`pipeline-${props.mode}-with-ai-button`} onClick={() => setOpen(true)} sx={buttonSx}>
+      <BaseBtn variant="secondary" size="small" startIcon={<AiSparkleIcon />} data-testid={`pipeline-${props.mode}-with-ai-button`} onClick={() => setOpenFor(target)} sx={buttonSx}>
         {props.mode === 'build' ? t('features.agents.generateAgentButton.label', 'Build with AI') : t('features.agents.aiEdit.button', 'Edit with AI')}
       </BaseBtn>
       {open && (
-        <PipelineDraftDialog open onClose={() => setOpen(false)} projectId={props.projectId} mode={props.mode} edit={edit} />
+        <PipelineDraftDialog open onClose={() => setOpenFor(undefined)} projectId={props.projectId} mode={props.mode} edit={edit} />
       )}
     </>
   );

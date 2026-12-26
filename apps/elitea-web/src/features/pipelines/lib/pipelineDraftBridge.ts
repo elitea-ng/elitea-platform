@@ -11,7 +11,6 @@
  * every load. In the YAML view the text arrives as one edit of the editor's own
  * history, so one undo step takes it back.
  */
-import { computeIsPipelineYamlCodeDirty } from './hooks/useIsPipelineYamlCodeDirty';
 import { usePipelineYamlStore } from '../model/pipelineYamlStore';
 import { useSelectedNodeIds } from '../model/flowNodeSelectorStore';
 
@@ -30,21 +29,19 @@ function applyPipelineDraftToEditor(instructions: string): boolean {
 export interface PipelineDraftEditor {
   /** Puts a draft's YAML into the editor's unsaved buffer; false, with the buffer untouched, when it cannot be read as a pipeline. */
   readonly apply: (instructions: string) => boolean;
-  /** The buffer differs from the last loaded or saved text: applying a draft would replace edits that are not saved. */
+  /** The buffer's text differs from the last loaded or saved text (comments and layout count): applying a draft would replace edits that are not saved. */
   readonly hasUnsavedEdits: boolean;
   /** The nodes selected on the canvas, to be sent as the scope of a pipeline too large to send whole. */
   readonly selectedNodeIds: readonly string[];
 }
-
-/** The dialog is only ever opened on a pipeline page, so the route gate of `useIsPipelineYamlCodeDirty` is stood in for by a pipeline path: the comparison itself (semantic, not textual) is the same. */
-const PIPELINE_PAGE = '/pipelines/create';
 
 export function usePipelineDraftEditor(): PipelineDraftEditor {
   const yamlCode = usePipelineYamlStore((state) => state.yamlCode);
   const initYamlCode = usePipelineYamlStore((state) => state.initYamlCode);
   return {
     apply: applyPipelineDraftToEditor,
-    hasUnsavedEdits: computeIsPipelineYamlCodeDirty(PIPELINE_PAGE, yamlCode, initYamlCode),
+    // The TEXT is compared, not its meaning: a comment or a formatting edit is still an edit that Apply would drop.
+    hasUnsavedEdits: yamlCode !== initYamlCode,
     selectedNodeIds: useSelectedNodeIds(),
   };
 }

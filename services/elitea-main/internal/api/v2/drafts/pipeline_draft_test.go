@@ -721,3 +721,27 @@ func TestTheStreamingEditTwinCompletesAndMakesAtMostTwoCompletions(t *testing.T)
 		t.Fatalf("events = %v completions = %d body=%s", events, len(completer.requests), recorder.Body.String())
 	}
 }
+
+func TestASelectionTooLargeToSendNamesItsOwnIssueAndTheUnreadableBaseNamesItsOwn(t *testing.T) {
+	huge := strings.Repeat("Explain the step in detail. ", 2400)
+	definition := `{"state":{"text":{"type":"str","value":"hello"}},"entry_point":"a","nodes":[` +
+		`{"id":"a","type":"llm","input":["text"],"input_mapping":{"task":{"type":"fstring","value":"` + huge + ` {text}"}},"output":["text"],"transition":"END"}]}`
+	big := canonical(t, definition)
+	unreadable := "nodes: [unclosed"
+	for name, tc := range map[string]struct{ instructions, selected, code string }{
+		"too large":  {big, `,"selected_node_ids":["a"]`, "R_SELECT_FEWER"},
+		"unreadable": {unreadable, "", "R_BASE_UNREADABLE"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &versionStore{version: applications.Version{Name: "flow", Status: "draft", AgentType: "pipeline", Instructions: tc.instructions}}
+			hash := pipelinedraft.InstructionsSHA256(tc.instructions)
+			body := `{"user_description":"change it","application_id":"` + pipelineApp + `","version_id":"` + pipelineVersion + `","base_revision":"` + hash + `"` + tc.selected + `}`
+			completer := &scripted{}
+			recorder := serveAs(t, editRoute, buildHandler(completer, allListPermissions, store, nil, nil), body)
+			got := decode[issuesBody](t, recorder)
+			if recorder.Code != http.StatusUnprocessableEntity || len(got.Issues) != 1 || got.Issues[0].Code != tc.code || len(completer.requests) != 0 {
+				t.Fatalf("status = %d completions = %d body=%.300s", recorder.Code, len(completer.requests), recorder.Body.String())
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
 
@@ -45,10 +46,15 @@ function Progress({ text }: { readonly text: string }): ReactNode {
   );
 }
 
-function ReviewStep({ dialog, draft, saved }: { readonly dialog: DraftDialog; readonly draft: PipelineDraftResult; readonly saved: string }): ReactNode {
+function ReviewStep({ dialog, draft }: { readonly dialog: DraftDialog; readonly draft: PipelineDraftResult }): ReactNode {
   return (
     <>
-      <PipelineDraftReview draft={draft} baseInstructions={saved} acknowledgements={dialog.acknowledgements} />
+      <PipelineDraftReview draft={draft} baseInstructions={dialog.pinnedSaved} acknowledgements={dialog.acknowledgements} />
+      {dialog.stale && (
+        <Alert severity="error" sx={{ marginTop: 1 }} data-testid="draft-stale">
+          {t('widgets.pipelineAiDraft.stale', 'The saved pipeline is not the one this draft was made for: it was changed, or you opened another version. This draft cannot be applied. Go back to the prompt and generate it again.')}
+        </Alert>
+      )}
       {dialog.applyFailed && (
         <Alert severity="error" sx={{ marginTop: 1 }} data-testid="draft-apply-failed">
           {t('widgets.pipelineAiDraft.applyFailed', 'The editor could not take this draft. Nothing was changed.')}
@@ -59,11 +65,12 @@ function ReviewStep({ dialog, draft, saved }: { readonly dialog: DraftDialog; re
 }
 
 function ReviewActions({ dialog, draft }: { readonly dialog: DraftDialog; readonly draft: PipelineDraftResult }): ReactNode {
-  const blocked = !dialog.acknowledgements.allOf(draft.reach.map((item) => item.id));
+  const unticked = !dialog.acknowledgements.allOf(draft.reach.map((item) => item.id));
+  const blocked = unticked || dialog.stale;
   return (
     <>
       <Typography variant="bodySmall" color="text.secondary" sx={{ flex: 1 }}>
-        {blocked
+        {unticked
           ? t('widgets.pipelineAiDraft.applyBlocked', 'Tick every item above to continue.')
           : t('widgets.pipelineAiDraft.applyNote', 'Apply to Editor changes the editor only. Nothing is saved until you save the pipeline.')}
       </Typography>
@@ -89,17 +96,24 @@ function InputStep({ dialog, mode }: { readonly dialog: DraftDialog; readonly mo
       unsavedAcknowledged={dialog.unsavedAcknowledged}
       onUnsavedAcknowledgedChange={dialog.setUnsavedAcknowledged}
       selectionNeeded={dialog.selectionNeeded}
-      selectedNodeIds={dialog.editor.selectedNodeIds}
+      selectedNodeIds={dialog.sentNodeIds}
+      leftOutNodeIds={dialog.leftOutNodeIds}
       revisionUnavailable={dialog.revisionUnavailable}
       failure={state.phase === 'failed' ? state.failure : undefined}
     />
   );
 }
 
+/** Progress and result for a screen reader: the live region is there from the start, so what is put into it is read out. */
+function statusText(phase: DraftDialog['request']['state']['phase']): string {
+  if (phase === 'streaming') return t('widgets.pipelineAiDraft.status.generating', 'Drafting your pipeline. Please wait.');
+  if (phase === 'review') return t('widgets.pipelineAiDraft.status.ready', 'The draft is ready. Review it before you apply it.');
+  return '';
+}
+
 export function PipelineDraftDialog({ open, onClose, mode, ...input }: PipelineDraftDialogProps): ReactNode {
   const dialog = useDraftDialog({ ...input, mode, onClose });
   const { state } = dialog.request;
-  const saved = mode === 'edit' ? (input.edit?.savedInstructions ?? '') : '';
   const title = mode === 'build' ? t('features.agents.generateAgentModal.title', 'Build with AI') : t('features.agents.aiEdit.button', 'Edit with AI');
 
   let content: ReactNode = <InputStep dialog={dialog} mode={mode} />;
@@ -116,8 +130,16 @@ export function PipelineDraftDialog({ open, onClose, mode, ...input }: PipelineD
       </BaseBtn>
     );
   } else if (state.phase === 'review') {
-    content = <ReviewStep dialog={dialog} draft={state.draft} saved={saved} />;
+    content = <ReviewStep dialog={dialog} draft={state.draft} />;
     actions = <ReviewActions dialog={dialog} draft={state.draft} />;
   }
+  content = (
+    <>
+      <Box component="output" data-testid="draft-status" sx={visuallyHidden}>
+        {statusText(state.phase)}
+      </Box>
+      {content}
+    </>
+  );
   return <BaseModal open={open} title={title} onClose={dialog.close} content={content} actions={{ node: actions }} data-testid="pipeline-draft-dialog" />;
 }

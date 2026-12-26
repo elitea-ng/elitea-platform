@@ -46,9 +46,13 @@ describe('usePipelineDraftEditor', () => {
     expect(renderHook(() => usePipelineDraftEditor()).result.current.hasUnsavedEdits).toBe(false);
   });
 
-  it('does not count a change of formatting as an unsaved edit', () => {
-    usePipelineYamlStore.setState({ yamlCode: `${SAVED}\n# a comment\n` });
-    expect(renderHook(() => usePipelineDraftEditor()).result.current.hasUnsavedEdits).toBe(false);
+  it.each([
+    ['a comment', `${SAVED}# a comment\n`],
+    ['the layout', SAVED.replace('state:\n  input: str', 'state:\n    input:   str')],
+    ['only the last newline', SAVED.replace(/\n$/, '')],
+  ])('counts %s as an unsaved edit, because Apply would drop it', (_name, edited) => {
+    usePipelineYamlStore.setState({ yamlCode: edited });
+    expect(renderHook(() => usePipelineDraftEditor()).result.current.hasUnsavedEdits).toBe(true);
   });
 });
 

@@ -28,9 +28,15 @@ const edit = (over: Partial<Extract<PipelineAiDraftButtonProps, { mode: 'edit' }
   ...over,
 });
 
-function renderButton(props: PipelineAiDraftButtonProps): void {
+function renderButton(props: PipelineAiDraftButtonProps): (next: PipelineAiDraftButtonProps) => void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  renderWithTheme((<QueryClientProvider client={queryClient}><PipelineAiDraftButton {...props} /></QueryClientProvider>) as ReactElement);
+  const tree = (p: PipelineAiDraftButtonProps): ReactElement => (
+    <QueryClientProvider client={queryClient}>
+      <PipelineAiDraftButton {...p} />
+    </QueryClientProvider>
+  );
+  const { rerender } = renderWithTheme(tree(props));
+  return (next) => rerender(tree(next));
 }
 
 const allow = (...names: string[]): void => {
@@ -99,5 +105,21 @@ describe('PipelineAiDraftButton, Edit with AI', () => {
     allow();
     renderButton(edit());
     expect(screen.queryByTestId('pipeline-edit-with-ai-button')).toBeNull();
+  });
+});
+
+describe('PipelineAiDraftButton, a change of pipeline or version', () => {
+  it.each([
+    ['another version', { version: { ...EDIT_VERSION, id: 'v2' } }],
+    ['another pipeline', { applicationId: 'a2' }],
+  ])('closes the dialog for %s, and it does not come back on its own', async (_name, change) => {
+    allow(PERMISSIONS.pipelines.create);
+    const rerender = renderButton(edit());
+    fireEvent.click(await screen.findByTestId('pipeline-edit-with-ai-button'));
+    expect(screen.getByTestId('pipeline-draft-dialog')).toBeInTheDocument();
+    rerender(edit(change));
+    await waitFor(() => expect(screen.queryByTestId('pipeline-draft-dialog')).toBeNull());
+    rerender(edit());
+    expect(screen.queryByTestId('pipeline-draft-dialog')).toBeNull();
   });
 });

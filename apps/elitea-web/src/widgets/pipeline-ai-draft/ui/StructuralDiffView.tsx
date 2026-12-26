@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { PipelineDraftDiff } from '../model/pipelineDraft';
+import { SafeText } from './SafeText';
 
 /**
  * The reading aid above the YAML diff: what changed, by node id. It is the
@@ -72,7 +73,7 @@ export function StructuralDiffView({ diff }: StructuralDiffViewProps): ReactNode
           </Typography>
           {row.items.map((item) => (
             <Typography key={item} component="dd" variant="bodySmall" sx={{ margin: 0, marginLeft: 2, wordBreak: 'break-word' }}>
-              {item}
+              <SafeText>{item}</SafeText>
             </Typography>
           ))}
         </Box>

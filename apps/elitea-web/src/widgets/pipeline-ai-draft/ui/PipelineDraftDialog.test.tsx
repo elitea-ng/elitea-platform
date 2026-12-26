@@ -14,7 +14,8 @@ import { server } from '@/test/setup';
 import { sha256Hex } from '../model/pipelineDraft';
 import { AGENT_REACH, CODE_REACH, DRAFT_YAML, SAVED_YAML, pipelineDraft } from '../test/pipelineDraftFixtures';
 import { completeFrame, errorFrame, sse, tokenFrame } from '../test/pipelineDraftStream';
-import { PipelineDraftDialog, type PipelineDraftDialogProps } from './PipelineDraftDialog';
+import { BUILD_ONCE, BUILD_STREAM, EDIT, EDIT_STREAM, ask, refusal, renderDialog } from '../test/dialogHarness';
+import { PipelineDraftDialog } from './PipelineDraftDialog';
 
 /**
  * Build with AI and Edit with AI of a pipeline (ADR-0037 amendment 1), through
@@ -22,32 +23,6 @@ import { PipelineDraftDialog, type PipelineDraftDialogProps } from './PipelineDr
  * acknowledgements, Apply to Editor as a change of the unsaved buffer only,
  * and one clear state for each refusal.
  */
-const BUILD_STREAM = '*/elitea_core/generate_pipeline_draft_stream/prompt_lib/:projectId';
-const BUILD_ONCE = '*/elitea_core/generate_pipeline_draft/prompt_lib/:projectId';
-const EDIT_STREAM = '*/elitea_core/edit_pipeline_draft_stream/prompt_lib/:projectId';
-const EDIT = { applicationId: 'a1', versionId: 'v1', savedInstructions: SAVED_YAML };
-
-const refusal = (status: number, code: string, extra: Record<string, unknown> = {}) => HttpResponse.json({ error: `refused ${code}`, code, ...extra }, { status });
-
-function renderDialog(props: Partial<PipelineDraftDialogProps> = {}): { onClose: ReturnType<typeof vi.fn>; onApplied: ReturnType<typeof vi.fn> } {
-  const onClose = vi.fn();
-  const onApplied = vi.fn();
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  renderWithTheme(
-    (
-      <QueryClientProvider client={queryClient}>
-        <PipelineDraftDialog open onClose={onClose} onApplied={onApplied} projectId="p1" mode="build" {...props} />
-      </QueryClientProvider>
-    ) as ReactElement,
-  );
-  return { onClose, onApplied };
-}
-
-function ask(text: string): void {
-  fireEvent.change(screen.getByLabelText('Your request'), { target: { value: text } });
-  fireEvent.click(screen.getByTestId('draft-generate'));
-}
-
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   usePipelineYamlStore.setState({ yamlCode: SAVED_YAML, initYamlCode: SAVED_YAML, yamlJsonObject: {}, resetFlag: false });
@@ -282,8 +257,9 @@ describe('PipelineDraftDialog, Edit with AI', () => {
         return sse([completeFrame(pipelineDraft())]);
       }),
     );
-    const big = `${SAVED_YAML}# ${'x'.repeat(50 * 1024)}\n`;
-    const SELECTED = ['n1', 'n2'];
+    const big = `state:\n  input: str\nentry_point: n1\nnodes:\n  - id: n1\n    type: llm\n    transition: n2\n  - id: n2\n    type: llm\n    transition: END\n# ${'x'.repeat(50 * 1024)}\n`;
+    // 'unsaved' is a node that is on the canvas but not in the saved version.
+    const SELECTED = ['n1', 'unsaved', 'n2'];
     function Canvas(): null {
       usePublishSelectedNodeIds(SELECTED);
       return null;
@@ -296,7 +272,11 @@ describe('PipelineDraftDialog, Edit with AI', () => {
         </QueryClientProvider>
       ) as ReactElement,
     );
-    expect(await screen.findByTestId('draft-selection-used')).toHaveTextContent('n1, n2');
+    const used = await screen.findByTestId('draft-selection-used');
+    expect(used).toHaveTextContent('n1, n2');
+    expect(used).not.toHaveTextContent('unsaved,');
+    expect(used).toHaveTextContent('right before and after them');
+    expect(screen.getByTestId('draft-selection-left-out')).toHaveTextContent('Not in the saved version, so they are not sent: unsaved');
     await waitFor(() => expect(screen.getByLabelText('Your request')).toBeEnabled());
     fireEvent.change(screen.getByLabelText('Your request'), { target: { value: 'Change those' } });
     await waitFor(() => expect(screen.getByTestId('draft-generate')).toBeEnabled());

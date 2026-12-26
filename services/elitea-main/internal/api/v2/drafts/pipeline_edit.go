@@ -195,7 +195,7 @@ func (h *Handler) prepareEdit(r *http.Request, projectID string, body editPipeli
 	case pipelinedraft.ScopeTooLarge:
 		return nil, &pipelineFailure{status: http.StatusUnprocessableEntity, code: PipelineOutOfScopeCode,
 			message: "the selected nodes are too large to send; select fewer nodes",
-			issues:  []PipelineDraftIssue{{Code: "R_SELECT_NODES", Field: "selected_node_ids", Message: "the text of the selected nodes is over what one request may carry"}}}
+			issues:  []PipelineDraftIssue{{Code: "R_SELECT_FEWER", Field: "selected_node_ids", Message: "the text of the selected nodes is over what one request may carry"}}}
 	}
 	res, failure := h.loadPipelineResources(r, projectID)
 	if failure != nil {
