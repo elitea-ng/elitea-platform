@@ -63,7 +63,7 @@ const COLUMNS: readonly GridTableColumn<Budget>[] = [
   },
 ];
 
-function Demo(props: Partial<DataTableProps<Budget>>) {
+function Demo({ selection, ...props }: Partial<DataTableProps<Budget>>) {
   const [sort, setSort] = useState<GridTableSort>({ field: 'name', direction: 'asc' });
   const [selected, setSelected] = useState<string[]>([]);
   return (
@@ -81,9 +81,9 @@ function Demo(props: Partial<DataTableProps<Budget>>) {
         )
       }
       selection={
-        props.selection === undefined
+        selection === undefined
           ? undefined
-          : { ...props.selection, selectedKeys: selected, onChange: setSelected }
+          : { ...selection, selectedKeys: selected, onChange: setSelected }
       }
       {...props}
     />
