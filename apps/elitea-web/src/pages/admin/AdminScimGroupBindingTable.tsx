@@ -20,7 +20,7 @@ import { t } from '@/shared/i18n';
 import { ShortIds } from '@/shared/ui/IdText';
 import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
 
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import type { AdminScimGroupBinding } from './api/adminScimGroupBindingsApi';
 
 /** The members cell. It names who the group granted and who it merely found. */
@@ -116,8 +116,18 @@ export function AdminScimGroupBindingTable({ bindings, onEdit, onRemove }: Admin
           <RowActions
             rowName={binding.display_name}
             actions={[
-              { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(binding) },
-              { kind: 'remove', disabled: viewOnly, onClick: () => onRemove(binding) },
+              {
+                kind: 'edit',
+                disabled: viewOnly,
+                disabledReason: viewOnlyReason(viewOnly),
+                onClick: () => onEdit(binding),
+              },
+              {
+                kind: 'remove',
+                disabled: viewOnly,
+                disabledReason: viewOnlyReason(viewOnly),
+                onClick: () => onRemove(binding),
+              },
             ]}
           />
         ),

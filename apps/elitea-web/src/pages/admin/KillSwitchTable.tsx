@@ -4,7 +4,6 @@
  */
 import type { ReactNode } from 'react';
 
-import PlayArrowOutlinedIcon from '@mui/icons-material/PlayArrowOutlined';
 import Typography from '@mui/material/Typography';
 
 import { BREAKER_SOURCE, breakerSummary, type ExecutionSuspensionRow } from '@/features/kill-switch';
@@ -118,7 +117,7 @@ function suspensionColumns(
     {
       field: 'actions',
       label: t('pages.admin.killSwitch.column.actions', 'Actions'),
-      width: '7rem',
+      width: '9rem',
       align: 'right',
       render: (row) =>
         row.active ? (
@@ -128,7 +127,7 @@ function suspensionColumns(
               {
                 kind: 'custom',
                 label: t('pages.admin.killSwitch.resume', 'Resume'),
-                icon: <PlayArrowOutlinedIcon fontSize="small" />,
+                showLabel: true,
                 disabled: !canResume,
                 onClick: () => onResume(row),
               },

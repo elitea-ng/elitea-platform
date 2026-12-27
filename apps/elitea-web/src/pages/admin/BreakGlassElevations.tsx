@@ -13,14 +13,13 @@ import { useState, type ReactNode } from 'react';
 import { Link as RouterLink } from '@tanstack/react-router';
 
 import Alert from '@mui/material/Alert';
-import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import type { Elevation } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, formatDateTime, type DataTableError, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
@@ -94,12 +93,30 @@ function elevationColumns(): GridTableColumn<Elevation>[] {
 
 const elevationKey = (row: Elevation): string => row.id;
 
-function ElevationTable({ rows, label }: { readonly rows: readonly Elevation[]; readonly label: string }) {
+function ElevationTable({
+  rows,
+  label,
+  isLoading,
+  isFetching,
+  error,
+  emptyMessage,
+}: {
+  readonly rows: readonly Elevation[];
+  readonly label: string;
+  readonly isLoading?: boolean;
+  readonly isFetching?: boolean;
+  readonly error?: DataTableError | undefined;
+  readonly emptyMessage?: string;
+}) {
   return (
     <DataTable
       label={label}
       columns={elevationColumns()}
       rows={rows}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      emptyMessage={emptyMessage}
       getRowKey={elevationKey}
       getRowTestId={() => 'break-glass-elevation'}
       getRowData={(row) => ({ 'data-elevation-id': row.id, 'data-state': row.state })}
@@ -152,20 +169,18 @@ export function BreakGlassElevationHistory(): ReactNode {
       <Typography variant="headingSmall" component="h2">
         {t('pages.admin.breakGlass.elevations.title', 'Elevations')}
       </Typography>
-      {history.isPending ? <LinearProgress /> : null}
-      {history.isError ? (
-        <Alert severity="error" data-testid="break-glass-elevations-error">
-          {elevationFailureReason(history.error)}
-        </Alert>
-      ) : null}
-      {history.data?.rows.length === 0 ? (
-        <Typography variant="bodySmall" data-testid="break-glass-elevations-empty">
-          {t('pages.admin.breakGlass.elevations.empty', 'Nobody has asked for an elevation yet.')}
-        </Typography>
-      ) : null}
-      {history.data === undefined || history.data.rows.length === 0 ? null : (
-        <ElevationTable rows={history.data.rows} label={t('pages.admin.breakGlass.elevations.title', 'Elevations')} />
-      )}
+      <ElevationTable
+        rows={history.data?.rows ?? []}
+        label={t('pages.admin.breakGlass.elevations.title', 'Elevations')}
+        isLoading={history.isPending}
+        isFetching={history.isFetching}
+        error={
+          history.isError
+            ? { message: elevationFailureReason(history.error), onRetry: () => void history.refetch() }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.breakGlass.elevations.empty', 'Nobody has asked for an elevation yet.')}
+      />
       {history.data === undefined ? null : (
         <AdminPager
           offset={offset}

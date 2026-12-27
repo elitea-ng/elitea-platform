@@ -124,18 +124,21 @@ function columns(actions: Actions): GridTableColumn<SecuritySignalRoute>[] {
       field: 'recipients',
       label: t('pages.admin.securityRoutes.column.recipients', 'To'),
       width: '1.4fr',
+      hideBelow: 900,
       render: recipientsText,
     },
     {
       field: 'channels',
       label: t('pages.admin.securityRoutes.column.channels', 'Channels'),
       width: '1.4fr',
+      hideBelow: 800,
       render: (r) => r.channels.map(channelLabel).join(', '),
     },
     {
       field: 'cap',
       label: t('pages.admin.securityRoutes.column.cap', 'Per hour'),
       width: '5rem',
+      hideBelow: 700,
       render: (r) => String(r.rate_cap_per_hour),
     },
     {
@@ -223,6 +226,7 @@ export function SecuritySignalRoutes({ writable }: { readonly writable: boolean 
         getRowKey={(route) => String(route.id)}
         getRowTestId={(route) => `security-route-row-${route.id}`}
         isLoading={list.isPending}
+        isFetching={list.isFetching}
         error={
           list.isError
             ? {

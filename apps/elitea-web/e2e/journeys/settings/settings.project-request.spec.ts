@@ -126,7 +126,7 @@ test('J-PR1: member requests a project, admin approves it from App Requests, mem
     // The button's accessible name is `{action}: {issue_type}` (AppRequestsTable.tsx),
     // not the project name — scoped to `row` (already filtered on the name)
     // so this still addresses exactly one button.
-    await row.getByRole('button', { name: 'Approve request: Project Request' }).click({ timeout: 5_000 });
+    await row.getByRole('button', { name: /^Approve request: Project Request/ }).click({ timeout: 5_000 });
     // Approving creates a project, so this decision asks first and names it.
     const confirmDialog = adminPage.getByRole('dialog', { name: 'Approve project request' });
     await expect(confirmDialog).toContainText(projectName);

@@ -12,7 +12,6 @@
  */
 import { useState, type ReactNode } from 'react';
 
-import StopCircleOutlinedIcon from '@mui/icons-material/StopCircleOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -49,7 +48,7 @@ function EndCell({ response, writable, onEnd, busy }: EndProps): ReactNode {
         {
           kind: 'custom',
           label: t('pages.admin.securityResponses.end', 'End now'),
-          icon: <StopCircleOutlinedIcon fontSize="small" />,
+          showLabel: true,
           danger: true,
           disabled: busy,
           onClick: () => onEnd(response.id),
@@ -102,6 +101,7 @@ function columns(end: Omit<EndProps, 'response'>): GridTableColumn<SecuritySigna
       field: 'cause',
       label: t('pages.admin.securityResponses.column.cause', 'Started by'),
       width: '1.6fr',
+      hideBelow: 1000,
       render: (r) =>
         r.cause === 'manual' ? t('pages.admin.securityResponses.cause.manual', 'An operator') : (r.rule_id ?? ''),
     },
@@ -109,6 +109,7 @@ function columns(end: Omit<EndProps, 'response'>): GridTableColumn<SecuritySigna
       field: 'limit',
       label: t('pages.admin.securityResponses.column.limit', 'Limit'),
       width: '7rem',
+      hideBelow: 900,
       render: (r) =>
         r.requests_per_min === null
           ? ''
@@ -118,12 +119,14 @@ function columns(end: Omit<EndProps, 'response'>): GridTableColumn<SecuritySigna
       field: 'started',
       label: t('pages.admin.securityResponses.column.started', 'Started'),
       width: '10rem',
+      hideBelow: 1100,
       render: (r) => <span data-testid="security-response-time">{signalTime(r.started_at)}</span>,
     },
     {
       field: 'ends',
       label: t('pages.admin.securityResponses.column.ends', 'Ends'),
       width: '10rem',
+      hideBelow: 1100,
       render: (r) => <span data-testid="security-response-time">{signalTime(r.ended_at ?? r.expires_at)}</span>,
     },
     {
@@ -135,7 +138,7 @@ function columns(end: Omit<EndProps, 'response'>): GridTableColumn<SecuritySigna
     {
       field: 'end',
       label: t('pages.admin.securityResponses.column.actions', 'Actions'),
-      width: '7rem',
+      width: '9rem',
       align: 'right',
       render: (r) => <EndCell response={r} {...end} />,
     },
@@ -180,6 +183,7 @@ export function AdminSecurityResponses(): ReactNode {
         getRowKey={(response) => response.id}
         getRowTestId={(response) => `security-response-row-${response.id}`}
         isLoading={list.isPending}
+        isFetching={list.isFetching}
         error={
           list.isError
             ? {

@@ -9,7 +9,6 @@
 import { useState, type ReactNode } from 'react';
 
 import Alert from '@mui/material/Alert';
-import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -132,10 +131,6 @@ export function AdminAgentRegistry(): ReactNode {
         )}
       </Typography>
 
-      {list.isFetching && <LinearProgress data-testid="agent-registry-loading" />}
-      {list.isError && (
-        <Alert severity="error">{t('pages.admin.agentRegistry.loadError', 'Could not read the agent registry.')}</Alert>
-      )}
       {exportError !== undefined && (
         <Alert severity="error" onClose={() => setExportError(undefined)}>
           {exportError}
@@ -149,6 +144,15 @@ export function AdminAgentRegistry(): ReactNode {
         getRowKey={(row) => `${row.project_id}:${row.application_id}`}
         getRowTestId={(row) => `agent-registry-row-${row.project_id}-${row.application_id}`}
         isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.agentRegistry.loadError', 'Could not read the agent registry.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
         emptyMessage={t('pages.admin.agentRegistry.empty', 'No agent matches these filters.')}
         data-testid="agent-registry-table"
         bar={{

@@ -239,6 +239,7 @@ export const AdminProjectsTable = memo(function AdminProjectsTable(props: AdminP
       rows={projects}
       getRowKey={projectId}
       isLoading={isLoading && projects.length === 0}
+      isFetching={isLoading && projects.length > 0}
       error={error}
       emptyMessage={t('pages.admin.projects.empty', 'No projects')}
       sort={sort}

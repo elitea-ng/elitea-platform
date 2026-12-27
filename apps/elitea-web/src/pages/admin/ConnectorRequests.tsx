@@ -21,7 +21,6 @@ import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -100,13 +99,6 @@ function ConnectorRequestsPage(): ReactNode {
 
       <InventoryAction />
 
-      {list.isFetching && <LinearProgress data-testid="connector-requests-loading" />}
-      {list.isError && (
-        <Alert severity="error">
-          {t('pages.admin.connectorRequests.loadError', 'Could not read the connector requests.')}
-        </Alert>
-      )}
-
       <AdminTable
         label={t('pages.admin.connectorRequests.tableLabel', 'Connector requests')}
         columns={requestColumns(viewOnly, (row, approve) => setPending({ row, approve }))}
@@ -114,6 +106,15 @@ function ConnectorRequestsPage(): ReactNode {
         getRowKey={(row) => String(row.id)}
         getRowTestId={(row) => `connector-request-row-${row.id}`}
         isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.connectorRequests.loadError', 'Could not read the connector requests.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
         emptyMessage={t('pages.admin.connectorRequests.empty', 'No connector request in this state.')}
         data-testid="connector-requests-table"
         bar={{

@@ -208,6 +208,7 @@ export const AdminBudgetsTable = memo(function AdminBudgetsTable({
       rows={rows}
       getRowKey={budgetKey}
       isLoading={isLoading && rows.length === 0}
+      isFetching={isLoading && rows.length > 0}
       error={error}
       emptyMessage={t('pages.admin.budgets.empty', 'No projects')}
       data-testid="admin-budgets-table"

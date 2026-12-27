@@ -238,6 +238,7 @@ export const AdminUsersTable = memo(function AdminUsersTable({
       rows={users}
       getRowKey={userId}
       isLoading={isLoading && users.length === 0}
+      isFetching={isLoading && users.length > 0}
       error={error}
       emptyMessage={t('pages.admin.users.empty', 'No users')}
       sort={sort}

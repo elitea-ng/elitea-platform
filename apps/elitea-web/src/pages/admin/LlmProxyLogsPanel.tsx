@@ -23,7 +23,6 @@ import { useDeferredValue } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import LinearProgress from '@mui/material/LinearProgress';
 import Paper from '@mui/material/Paper';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
@@ -159,87 +158,57 @@ function logColumns(): GridTableColumn<LlmRequestLogRow>[] {
   ];
 }
 
-function LogRows({ rows }: { readonly rows: readonly LlmRequestLogRow[] }): ReactNode {
+function LogRows({
+  rows,
+  isLoading,
+  isFetching,
+  failure,
+  onRetry,
+  failedOnly,
+}: {
+  readonly rows: readonly LlmRequestLogRow[];
+  readonly isLoading: boolean;
+  readonly isFetching: boolean;
+  /** Why the read failed; an error is never drawn as "no requests". */
+  readonly failure: string | undefined;
+  readonly onRetry: () => void;
+  readonly failedOnly: boolean;
+}): ReactNode {
   return (
     <DataTable
       label={t('pages.admin.llmLogs.tableLabel', 'Gateway request log')}
       columns={logColumns()}
       rows={rows}
       getRowKey={(row) => String(row.id)}
-      data-testid="llm-logs-table"
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={failure === undefined ? undefined : { message: failure, onRetry }}
+      emptyMessage={
+        failedOnly
+          ? t('pages.admin.llmLogs.noFailures', 'No failed requests in this window.')
+          : t('pages.admin.llmLogs.empty', 'No requests in this window.')
+      }
+      data-testid={rows.length === 0 && !isLoading && failure === undefined ? 'llm-logs-empty' : 'llm-logs-table'}
     />
   );
 }
 
 /**
- * The three ways the log read can be in trouble at once, each its own
- * statement.
- *
- * The transport failure and the server's own refusal are separate because they
- * call for different actions — a 403 on the route and "the log query timed out"
- * are not the same problem. The summary is separate again: the page is still
- * worth showing when only the window totals failed, and a zeroed summary
- * rendered without its reason reads as "no failures in this window".
+ * The summary's own failure. The listing's failures (the transport and the
+ * server's refusal) are the table's error, with "Try again". The summary is
+ * separate: the page is still worth showing when only the window totals
+ * failed, and a zeroed summary rendered without its reason reads as "no
+ * failures in this window".
  */
-function LogAlerts({
-  loadError,
-  page,
-}: {
-  readonly loadError: unknown;
-  readonly page: LlmLogPage | undefined;
-}): ReactNode {
+function LogAlerts({ page }: { readonly page: LlmLogPage | undefined }): ReactNode {
   return (
     <>
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="llm-logs-load-error">
-          {t('pages.admin.llmLogs.loadError', 'Failed to load the request log.')}
-        </Alert>
-      ) : null}
-      {page?.error !== undefined ? (
-        <Alert severity="warning" data-testid="llm-logs-error">
-          {page.error}
-        </Alert>
-      ) : null}
       {page?.summary_error !== undefined ? (
         <Alert severity="warning" data-testid="llm-logs-summary-error">
           {page.summary_error}
         </Alert>
       ) : null}
     </>
-  );
-}
-
-/**
- * The listing's three terminal states.
- *
- * The empty state is suppressed when the read FAILED — "no requests in this
- * window" is the reading that would tell an operator investigating an outage
- * that nothing was even being attempted. It also distinguishes the two empties:
- * with the failures filter on, "no failed requests" is good news, and the
- * general wording would bury it.
- */
-function LogResults({
-  isPending,
-  failed,
-  failedOnly,
-  rows,
-}: {
-  readonly isPending: boolean;
-  readonly failed: boolean;
-  readonly failedOnly: boolean;
-  readonly rows: readonly LlmRequestLogRow[];
-}): ReactNode {
-  if (isPending) {
-    return <LinearProgress aria-label={t('pages.admin.llmLogs.loading', 'Loading the request log')} />;
-  }
-  if (rows.length > 0) return <LogRows rows={rows} />;
-  if (failed) return null;
-  return (
-    <Typography variant="bodyMedium" color="text.secondary" data-testid="llm-logs-empty">
-      {failedOnly
-        ? t('pages.admin.llmLogs.noFailures', 'No failed requests in this window.')
-        : t('pages.admin.llmLogs.empty', 'No requests in this window.')}
-    </Typography>
   );
 }
 
@@ -338,15 +307,19 @@ export function LlmProxyLogsPanel(): ReactNode {
       {/* The transport failure and the server's own refusal are separate
           statements: a 403 on the route and "the log query timed out" call for
           different actions. */}
-      <LogAlerts loadError={query.error} page={page} />
+      <LogAlerts page={page} />
 
       {page !== undefined ? <LogSummaryRow summary={page.summary} /> : null}
 
-      <LogResults
-        isPending={query.isPending}
-        failed={query.error != null || page?.error !== undefined}
-        failedOnly={filters.failed}
+      <LogRows
         rows={rows}
+        isLoading={query.isPending}
+        isFetching={query.isFetching}
+        failure={
+          query.error != null ? t('pages.admin.llmLogs.loadError', 'Failed to load the request log.') : page?.error
+        }
+        onRetry={() => void query.refetch()}
+        failedOnly={filters.failed}
       />
 
       {page === undefined ? null : (

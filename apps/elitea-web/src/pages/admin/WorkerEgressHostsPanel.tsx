@@ -18,7 +18,7 @@ import Typography from '@mui/material/Typography';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { t } from '@/shared/i18n';
 import { ShortIds } from '@/shared/ui/IdText';
-import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, formatDateTime, type DataTableError, type GridTableColumn } from '@/shared/ui/grid-table';
 import { allowlistFromReached, useWorkerEgressHosts } from './api/adminWorkerEgressApi';
 import type { AgentId } from '@elitea/client-core/ids';
 
@@ -50,9 +50,6 @@ export function WorkerEgressHostsPanel() {
         )}
       </Typography>
       <Toolbar days={days} onDays={setDays} data={hosts.data} />
-      {hosts.isError && (
-        <Alert severity="error">{t('pages.admin.workerEgress.loadError', 'Could not read the reached hosts.')}</Alert>
-      )}
       {truncated && (
         <Alert severity="info">
           {t(
@@ -61,7 +58,19 @@ export function WorkerEgressHostsPanel() {
           )}
         </Alert>
       )}
-      <ReachedTable data={hosts.data} loading={hosts.isLoading} />
+      <ReachedTable
+        data={hosts.data}
+        loading={hosts.isLoading}
+        fetching={hosts.isFetching}
+        error={
+          hosts.isError
+            ? {
+                message: t('pages.admin.workerEgress.loadError', 'Could not read the reached hosts.'),
+                onRetry: () => void hosts.refetch(),
+              }
+            : undefined
+        }
+      />
       <RefusedTable data={hosts.data} />
     </Box>
   );
@@ -159,7 +168,17 @@ function hostColumns<Row extends Reached | Refused>(
   ];
 }
 
-function ReachedTable({ data, loading }: { readonly data: Hosts; readonly loading: boolean }) {
+function ReachedTable({
+  data,
+  loading,
+  fetching,
+  error,
+}: {
+  readonly data: Hosts;
+  readonly loading: boolean;
+  readonly fetching: boolean;
+  readonly error: DataTableError | undefined;
+}) {
   const columns = hostColumns<Reached>(t('pages.admin.workerEgress.column.host', 'Host'), [], {
     field: 'runs',
     label: t('pages.admin.workerEgress.column.runs', 'Runs'),
@@ -174,6 +193,8 @@ function ReachedTable({ data, loading }: { readonly data: Hosts; readonly loadin
       rows={data?.reached ?? []}
       getRowKey={(row) => `${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}`}
       isLoading={loading}
+      isFetching={fetching}
+      error={error}
       emptyMessage={t('pages.admin.workerEgress.emptyReached', 'No public host was reached in this window.')}
       data-testid="worker-egress-reached"
     />

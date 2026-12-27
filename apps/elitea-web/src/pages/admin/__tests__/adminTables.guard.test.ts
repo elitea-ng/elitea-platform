@@ -32,11 +32,25 @@ const PLAIN_TABLE_KEPT: Readonly<Record<string, string>> = {
     'The sortable header cell shared by the two audit trace tables, which keep a plain table (see AuditTraceTable). Each trace row opens to a nested table of its spans; `GridTable` has no detail rows. It takes its look from `plainTableSx`.',
   'AuditTraceTable.tsx':
     'Each trace row opens to a nested table of its spans; `GridTable` has no detail rows. It takes its look from `plainTableSx`.',
+  'SecuritySignalsChart.tsx':
+    'A visually hidden table that gives a chart its text alternative; it is never drawn, so it has no look to share.',
+  'ClientHealthSparkline.tsx':
+    'A visually hidden table that gives a sparkline its text alternative; it is never drawn, so it has no look to share.',
   'AuditSpanTable.tsx': 'The span rows of an audit trace, drawn in the detail row of the table above.',
 };
 
 /** Files that use the bare `GridTable` parts instead of `DataTable`; none today. */
 const RAW_GRID_KEPT: Readonly<Record<string, string>> = {};
+
+/**
+ * Files that draw a table and keep an alert of their own for a failed load, each
+ * with its reason. A table reports its own failed read (`error` with "Try again"),
+ * so the page never draws an alert above a table that says "nothing matches".
+ */
+const OWN_LOAD_ALERT_KEPT: Readonly<Record<string, string>> = {
+  'LlmProxyUsagePanel.tsx':
+    'A report of totals and three breakdowns, one read for all of them: the failure is the whole report, not one table.',
+};
 
 const TABLE_PARTS = 'Table|TableBody|TableCell|TableContainer|TableFooter|TableHead|TableRow|TableSortLabel';
 
@@ -51,12 +65,24 @@ function importsDataGrid(source: string): boolean {
 
 function importsPlainTable(source: string): boolean {
   const code = withoutComments(source);
-  const direct = new RegExp(`from\\s+['"]@mui/material/(?:${TABLE_PARTS})['"]`, 'u').test(code);
+  // `@mui/material/Table` and the deep form `@mui/material/Table/Table`.
+  const direct = new RegExp(`from\\s+['"]@mui/material/(?:${TABLE_PARTS})(?:/[^'"]*)?['"]`, 'u').test(code);
   const named = new RegExp(
     `import\\s*\\{[^}]*\\b(?:${TABLE_PARTS})\\b[^}]*\\}\\s*from\\s*['"]@mui/material['"]`,
     'u',
   ).test(code);
-  return direct || named;
+  return direct || named || drawsTableElement(code);
+}
+
+/** A table written as an element (`<table>`) or as `component="table"`, which skips the shared one. */
+function drawsTableElement(code: string): boolean {
+  return /<table[\s>]/u.test(code) || /component=["'{]+\s*["']?table["']?/u.test(code);
+}
+
+/** A load-error alert drawn by the page itself, in a file that draws a `DataTable` or an `AdminTable`. */
+function drawsOwnLoadAlert(source: string): boolean {
+  const code = withoutComments(source);
+  return /<(?:DataTable|AdminTable)\b/u.test(code) && /data-testid=["'][\w-]*load-error["']/u.test(code);
 }
 
 /** The bare parts of the grid table; a page draws its list with `DataTable`. */
@@ -102,6 +128,12 @@ describe('console tables', () => {
     expect(namesWhere(importsRawGridTable)).toEqual(Object.keys(RAW_GRID_KEPT).sort());
   });
 
+  it('lets a table report its own failed load, with no alert of the page above it', () => {
+    expect(namesWhere(drawsOwnLoadAlert)).toEqual(Object.keys(OWN_LOAD_ALERT_KEPT).sort());
+    expect(drawsOwnLoadAlert(`<DataTable /><Alert data-testid="x-load-error" />`)).toBe(true);
+    expect(drawsOwnLoadAlert(`<Alert data-testid="x-load-error" />`)).toBe(false);
+  });
+
   it('gives a reason for every kept file', () => {
     for (const reason of [
       ...Object.values(DATA_GRID_KEPT),
@@ -123,6 +155,11 @@ describe('console tables', () => {
     expect(importsRawGridTable(`import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';`)).toBe(
       false,
     );
+    expect(importsPlainTable(`import Table from '@mui/material/Table/Table';`)).toBe(true);
+    expect(importsPlainTable('const x = <table><tbody /></table>;')).toBe(true);
+    expect(importsPlainTable(`<Box component="table" />`)).toBe(true);
+    expect(importsPlainTable(`<Box component={'table'} />`)).toBe(true);
+    expect(importsPlainTable(`<Box component="tr" />`)).toBe(false);
     expect(importsPlainTable(`import { DataTable } from '@/shared/ui/grid-table';`)).toBe(false);
   });
 });

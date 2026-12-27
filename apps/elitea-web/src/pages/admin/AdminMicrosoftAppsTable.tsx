@@ -9,7 +9,6 @@
  */
 import { useMemo } from 'react';
 
-import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined';
 import Box from '@mui/material/Box';
 import Switch from '@mui/material/Switch';
 import Typography from '@mui/material/Typography';
@@ -189,7 +188,7 @@ export function AdminMicrosoftAppsTable({ apps, busyIds, onEdit, onTest, onToggl
                 {
                   kind: 'custom',
                   label: t('pages.admin.microsoftApps.test', 'Test'),
-                  icon: <ScienceOutlinedIcon fontSize="small" />,
+                  showLabel: true,
                   disabled: busy,
                   onClick: () => onTest(app),
                 },

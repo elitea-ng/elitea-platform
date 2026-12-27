@@ -198,7 +198,7 @@ describe('PlatformModelsPanel', () => {
     );
     renderAdminRoute(<PlatformModelsPanel />);
 
-    expect(await screen.findByTestId('platform-models-load-error')).toBeVisible();
+    expect(await screen.findByTestId('platform-models-table-error')).toBeVisible();
     expect(screen.queryByTestId('platform-models-empty')).toBeNull();
   });
 

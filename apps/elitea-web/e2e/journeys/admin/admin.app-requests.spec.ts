@@ -381,7 +381,7 @@ adminTest('J34b: a request filed through the PRODUCT endpoint reaches the queue'
 
   // Leave the queue as it was found: decided, so the Pending tab does not grow
   // by one row per run.
-  await row.getByRole('button', { name: 'Approve request: E2E Filed Probe' }).click();
+  await row.getByRole('button', { name: /^Approve request: E2E Filed Probe/ }).click();
   await expect(page.getByTestId('admin-app-requests-saved')).toBeVisible();
 });
 

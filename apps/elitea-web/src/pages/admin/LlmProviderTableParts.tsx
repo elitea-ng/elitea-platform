@@ -13,7 +13,6 @@ import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
 import DownloadOutlinedIcon from '@mui/icons-material/DownloadOutlined';
@@ -24,7 +23,7 @@ import { t } from '@/shared/i18n';
 import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import { providerTypeLabel } from './llmProviderForm';
 import { configFailureReason } from './api/adminConfigurationApi';
 import type { LlmProvider, LlmProviderCheckResult } from './api/adminLlmProvidersApi';
@@ -61,13 +60,11 @@ export interface ProviderRowActions {
  * `ModelCatalogueAlerts`, for the same reason.
  */
 export function ProviderAlerts({
-  loadError,
   saveError,
   deleteError,
   revalidateError,
   unsealed,
 }: {
-  readonly loadError: unknown;
   readonly saveError: string | undefined;
   readonly deleteError: unknown;
   readonly revalidateError: unknown;
@@ -75,13 +72,6 @@ export function ProviderAlerts({
 }): ReactNode {
   return (
     <>
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="llm-providers-load-error">
-          {configFailureReason(loadError) ??
-            t('pages.admin.llmProviders.loadError', 'Failed to load the platform providers.')}
-        </Alert>
-      ) : null}
-
       {saveError !== undefined ? (
         <Alert severity="error" data-testid="llm-providers-save-error">
           {saveError}
@@ -218,7 +208,7 @@ function providerColumns(
         <RowActions
           rowName={row.elitea_title}
           actions={[
-            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row) },
+            { kind: 'edit', disabled: viewOnly, disabledReason: viewOnlyReason(viewOnly), onClick: () => onEdit(row) },
             {
               kind: 'custom',
               label:
@@ -249,7 +239,12 @@ function providerColumns(
               onClick: () => onAdopt(row),
               'data-testid': `admin-provider-adopt-${String(row.id)}`,
             },
-            { kind: 'delete', disabled: viewOnly, onClick: () => onDelete(row) },
+            {
+              kind: 'delete',
+              disabled: viewOnly,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onDelete(row),
+            },
           ]}
         />
       ),
@@ -262,11 +257,19 @@ export function ProviderTable({
   onEdit,
   onDelete,
   rowActions,
+  state,
 }: {
   readonly items: readonly LlmProvider[];
   readonly onEdit: (row: LlmProvider) => void;
   readonly onDelete: (row: LlmProvider) => void;
   readonly rowActions: ProviderRowActions;
+  /** The read: loading, refreshing, or failed. A failed read is never drawn as "no providers". */
+  readonly state: {
+    readonly isLoading: boolean;
+    readonly isFetching: boolean;
+    readonly failure: string | undefined;
+    readonly onRetry: () => void;
+  };
 }): ReactNode {
   // View-only mode (R3.4b, issue 2613): every row action is disabled, not hidden.
   const viewOnly = useAdminWriteControl().disabled;
@@ -276,47 +279,18 @@ export function ProviderTable({
       columns={providerColumns(rowActions, viewOnly, onEdit, onDelete)}
       rows={items}
       getRowKey={(row) => String(row.id)}
-      data-testid="llm-providers-table"
-    />
-  );
-}
-
-/**
- * The listing's three terminal states: loading, empty, or a table.
- *
- * The empty state is suppressed when the read FAILED, because "no platform
- * providers yet" and "this could not be read" are different facts and the first
- * is the one an operator would act on — by publishing a duplicate of a
- * credential that already exists.
- */
-export function ProviderResults({
-  isPending,
-  failed,
-  items,
-  onEdit,
-  onDelete,
-  rowActions,
-}: {
-  readonly isPending: boolean;
-  readonly failed: boolean;
-  readonly items: readonly LlmProvider[];
-  readonly onEdit: (row: LlmProvider) => void;
-  readonly onDelete: (row: LlmProvider) => void;
-  readonly rowActions: ProviderRowActions;
-}): ReactNode {
-  if (isPending) {
-    return <LinearProgress aria-label={t('pages.admin.llmProviders.loading', 'Loading providers')} />;
-  }
-  if (items.length > 0) {
-    return <ProviderTable items={items} onEdit={onEdit} onDelete={onDelete} rowActions={rowActions} />;
-  }
-  if (failed) return null;
-  return (
-    <Typography variant="bodyMedium" color="text.secondary" data-testid="llm-providers-empty">
-      {t(
+      isLoading={state.isLoading}
+      isFetching={state.isFetching}
+      error={state.failure === undefined ? undefined : { message: state.failure, onRetry: state.onRetry }}
+      emptyMessage={t(
         'pages.admin.llmProviders.empty',
         'No platform providers yet. Until one is published, every project must configure its own provider credentials.',
       )}
-    </Typography>
+      data-testid={
+        items.length === 0 && !state.isLoading && state.failure === undefined
+          ? 'llm-providers-empty'
+          : 'llm-providers-table'
+      }
+    />
   );
 }

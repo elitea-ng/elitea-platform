@@ -108,24 +108,28 @@ function columns(named: boolean): GridTableColumn<SecuritySignalSummary>[] {
       field: 'confidence',
       label: t('pages.admin.securitySignals.column.confidence', 'Confidence'),
       width: '7rem',
+      hideBelow: 800,
       render: (s) => confidenceLabel(s.confidence),
     },
     {
       field: 'project',
       label: t('pages.admin.securitySignals.column.project', 'Project'),
       width: '7rem',
+      hideBelow: 900,
       render: (s) => <ProjectRef projectId={s.project_id} named={named} />,
     },
     {
       field: 'source',
       label: t('pages.admin.securitySignals.column.source', 'Source'),
       width: '1.5fr',
+      hideBelow: 1100,
       render: actorIn('source'),
     },
     {
       field: 'affected',
       label: t('pages.admin.securitySignals.column.affected', 'Affected'),
       width: '1.5fr',
+      hideBelow: 1000,
       render: actorIn('affected'),
     },
     {

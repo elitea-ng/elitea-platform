@@ -80,7 +80,7 @@ function DefaultProviderSelect({
 }
 
 export function WebProvidersPanel(): ReactNode {
-  const { data, isPending, error } = useAdminWebProviders();
+  const { data, isPending, isFetching, error, refetch } = useAdminWebProviders();
   const policy = useWebSearchPolicy();
   const keys = useWebProviderKeyActions();
 
@@ -110,7 +110,7 @@ export function WebProvidersPanel(): ReactNode {
         )}
       </Typography>
 
-      <WebProvidersAlerts loadError={error} removeError={keys.removeKeyError} policy={policy} />
+      <WebProvidersAlerts removeError={keys.removeKeyError} policy={policy} />
 
       <DataTable
         label={t('pages.admin.webProviders.tableLabel', 'Web search providers')}
@@ -119,6 +119,17 @@ export function WebProvidersPanel(): ReactNode {
         getRowKey={(provider) => provider.type}
         getRowTestId={(provider) => `web-provider-row-${provider.type}`}
         isLoading={isPending}
+        isFetching={isFetching}
+        error={
+          error == null
+            ? undefined
+            : {
+                message:
+                  configFailureReason(error) ??
+                  t('pages.admin.webProviders.loadError', 'Failed to load the web providers.'),
+                onRetry: () => void refetch(),
+              }
+        }
         data-testid="web-providers-table"
       />
 

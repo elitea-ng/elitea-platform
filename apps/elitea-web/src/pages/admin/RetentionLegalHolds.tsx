@@ -16,7 +16,6 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
@@ -26,7 +25,6 @@ import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { SHORT_ID_LENGTH, ShortIds } from '@/shared/ui/IdText';
 import { DataTable, RowActions, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
-import LockOpenOutlinedIcon from '@mui/icons-material/LockOpenOutlined';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -280,7 +278,7 @@ function holdColumns(viewOnly: boolean, onRelease: (hold: LegalHold) => void): G
     {
       field: 'actions',
       label: t('pages.admin.retention.holds.column.actions', 'Actions'),
-      width: '6rem',
+      width: '9rem',
       align: 'right',
       render: (hold) =>
         hold.active ? (
@@ -290,7 +288,7 @@ function holdColumns(viewOnly: boolean, onRelease: (hold: LegalHold) => void): G
               {
                 kind: 'custom',
                 label: t('pages.admin.retention.holds.release', 'Release'),
-                icon: <LockOpenOutlinedIcon fontSize="small" />,
+                showLabel: true,
                 disabled: viewOnly,
                 onClick: () => onRelease(hold),
               },
@@ -319,24 +317,27 @@ export function RetentionLegalHolds() {
           {t('pages.admin.retention.holds.create', 'Place a legal hold')}
         </Button>
       </Box>
-      {holds.isFetching ? <LinearProgress /> : null}
-      {holds.isError ? (
-        <Alert severity="warning" data-testid="admin-legal-holds-unavailable">
-          {retentionFailureReason(holds.error) ??
-            t('pages.admin.retention.holds.error.load', 'Failed to load legal holds.')}
-        </Alert>
-      ) : null}
-      {holds.data ? (
-        <DataTable
-          label={t('pages.admin.retention.tab.holds', 'Legal holds')}
-          columns={holdColumns(viewOnly, setReleasing)}
-          rows={holds.data}
-          getRowKey={(hold) => String(hold.id)}
-          getRowTestId={(hold) => `admin-legal-hold-${hold.id}`}
-          emptyMessage={t('pages.admin.retention.holds.empty', 'No legal holds.')}
-          data-testid="admin-legal-holds-table"
-        />
-      ) : null}
+      <DataTable
+        label={t('pages.admin.retention.tab.holds', 'Legal holds')}
+        columns={holdColumns(viewOnly, setReleasing)}
+        rows={holds.data ?? []}
+        isLoading={holds.isLoading}
+        isFetching={holds.isFetching}
+        error={
+          holds.isError
+            ? {
+                message:
+                  retentionFailureReason(holds.error) ??
+                  t('pages.admin.retention.holds.error.load', 'Failed to load legal holds.'),
+                onRetry: () => void holds.refetch(),
+              }
+            : undefined
+        }
+        getRowKey={(hold) => String(hold.id)}
+        getRowTestId={(hold) => `admin-legal-hold-${hold.id}`}
+        emptyMessage={t('pages.admin.retention.holds.empty', 'No legal holds.')}
+        data-testid="admin-legal-holds-table"
+      />
       <CreateHoldDialog open={creating} onClose={() => setCreating(false)} />
       <ReleaseHoldDialog hold={releasing} onClose={() => setReleasing(null)} />
     </Box>

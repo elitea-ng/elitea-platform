@@ -88,7 +88,12 @@ describe('LlmProxyLogsPanel', () => {
   });
 
   it('shows the client session of a call that has one', async () => {
-    useLogs(page([{ ...OK_ROW, client_session: 'pi-session-1' }, { ...REFUSED_ROW, client_session: '' }]));
+    useLogs(
+      page([
+        { ...OK_ROW, client_session: 'pi-session-1' },
+        { ...REFUSED_ROW, client_session: '' },
+      ]),
+    );
     renderAdminRoute(<LlmProxyLogsPanel />);
 
     await screen.findByTestId('llm-logs-table');
@@ -116,16 +121,14 @@ describe('LlmProxyLogsPanel', () => {
 
     // Stated once and plainly, so nobody goes looking for a request body that
     // the schema has no column for.
-    expect(await screen.findByTestId('llm-logs-no-payload')).toHaveTextContent(
-      'never recorded',
-    );
+    expect(await screen.findByTestId('llm-logs-no-payload')).toHaveTextContent('never recorded');
   });
 
   it('does not claim the window is empty when the read failed', async () => {
     useLogs(page([], { error: 'read the request log: query timeout' }));
     renderAdminRoute(<LlmProxyLogsPanel />);
 
-    expect(await screen.findByTestId('llm-logs-error')).toHaveTextContent('query timeout');
+    expect(await screen.findByTestId('llm-logs-table-error')).toHaveTextContent('query timeout');
     expect(screen.queryByTestId('llm-logs-empty')).toBeNull();
   });
 

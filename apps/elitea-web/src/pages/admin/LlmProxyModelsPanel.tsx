@@ -36,7 +36,7 @@ import { t } from '@/shared/i18n';
 import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
 
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import { type LlmModelRow, type UnpricedLlmModel } from './api/adminLlmProxyApi';
 import { USAGE_WINDOWS, type UsageWindow } from './api/usageWindow';
 import { monoFontFamily } from '@/shared/brand/typeScale';
@@ -214,7 +214,7 @@ function modelColumns(
         <RowActions
           rowName={`${row.provider} ${row.model_name}`}
           actions={[
-            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row) },
+            { kind: 'edit', disabled: viewOnly, disabledReason: viewOnlyReason(viewOnly), onClick: () => onEdit(row) },
             ...(row.price_overridden
               ? [
                   {

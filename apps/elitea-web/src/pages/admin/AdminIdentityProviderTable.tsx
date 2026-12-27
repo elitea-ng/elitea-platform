@@ -17,7 +17,7 @@ import { DataTable, RowActions, type GridTableColumn, type RowAction } from '@/s
 import { StatusChip } from '@/shared/ui/status-chip';
 
 import { useIdentityTrustLocked } from './AdminIdentityTrustNotice';
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import type { AdminIdentityProvider } from './api/adminIdentityProvidersApi';
 
 function protocolLabel(kind: AdminIdentityProvider['kind']): string {
@@ -119,7 +119,12 @@ export function ProviderTable({
         align: 'right',
         render: (provider) => {
           const actions: RowAction[] = [
-            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(provider) },
+            {
+              kind: 'edit',
+              disabled: viewOnly,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onEdit(provider),
+            },
             {
               kind: 'custom',
               label: t('pages.admin.identityProviders.rebind.action', 'Re-bind accounts'),
@@ -128,7 +133,12 @@ export function ProviderTable({
               'data-testid': `admin-identity-providers-rebind-${provider.key}`,
               onClick: () => onRebind(provider),
             },
-            { kind: 'remove', disabled: viewOnly || trustLocked, onClick: () => onRemove(provider) },
+            {
+              kind: 'remove',
+              disabled: viewOnly || trustLocked,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onRemove(provider),
+            },
           ];
           return <RowActions rowName={provider.display_name} actions={actions} />;
         },

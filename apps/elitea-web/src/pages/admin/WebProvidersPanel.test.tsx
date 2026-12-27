@@ -76,7 +76,11 @@ function useStack(overrides: Partial<Stack> = {}): Stack {
   };
   server.use(
     http.get('*/admin/web-providers', () =>
-      HttpResponse.json({ items: stack.providers, total: stack.providers.length, public_project_id: '00000001-0000-4000-8001-000000000000' }),
+      HttpResponse.json({
+        items: stack.providers,
+        total: stack.providers.length,
+        public_project_id: '00000001-0000-4000-8001-000000000000',
+      }),
     ),
     http.put('*/admin/web-providers/:type', async ({ request, params }) => {
       const body = (await request.json()) as Record<string, unknown>;
@@ -196,7 +200,10 @@ describe('WebProvidersPanel', () => {
   it('says why a test failed in the server’s own words and keeps the key status', async () => {
     useStack({
       providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: true, status_ok: true })],
-      testAnswer: { status: 400, body: { success: false, reason: 'auth_failed', message: 'The provider refused this key.' } },
+      testAnswer: {
+        status: 400,
+        body: { success: false, reason: 'auth_failed', message: 'The provider refused this key.' },
+      },
     });
     renderPanel();
 
@@ -218,13 +225,13 @@ describe('WebProvidersPanel', () => {
 
     await userEvent.click(await screen.findByRole('switch', { name: 'Enable Tavily' }));
 
-    await waitFor(() =>
-      expect(stack.policyWrites).toEqual([{ enabled_providers: [], default_search_provider: '' }]),
-    );
+    await waitFor(() => expect(stack.policyWrites).toEqual([{ enabled_providers: [], default_search_provider: '' }]));
   });
 
   it('reports a key stored outside the vault as a finding', async () => {
-    useStack({ providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: false, status_ok: true })] });
+    useStack({
+      providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: false, status_ok: true })],
+    });
     renderPanel();
 
     expect(await screen.findByTestId('web-provider-status-tavily')).toHaveTextContent('Key set, not sealed');
@@ -265,7 +272,9 @@ describe('WebProvidersPanel', () => {
   });
 
   it('says a sealed key that was not admitted is not admitted', async () => {
-    useStack({ providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: true, status_ok: false })] });
+    useStack({
+      providers: [provider('tavily', 'tavily', 'Tavily', { key_set: true, sealed: true, status_ok: false })],
+    });
     renderPanel();
 
     expect(await screen.findByTestId('web-provider-status-tavily')).toHaveTextContent('Key set, not admitted');
@@ -283,12 +292,10 @@ describe('WebProvidersPanel', () => {
 
   it('does not claim every provider has no key when the read failed', async () => {
     useStack();
-    server.use(
-      http.get('*/admin/web-providers', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })),
-    );
+    server.use(http.get('*/admin/web-providers', () => HttpResponse.json({ error: 'access_denied' }, { status: 403 })));
     renderPanel();
 
-    expect(await screen.findByTestId('web-providers-load-error')).toBeVisible();
+    expect(await screen.findByTestId('web-providers-table-error')).toBeVisible();
     expect(screen.queryByTestId('web-provider-row-tavily')).toBeNull();
   });
 });

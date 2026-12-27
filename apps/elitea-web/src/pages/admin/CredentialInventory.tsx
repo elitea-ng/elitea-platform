@@ -11,9 +11,7 @@
  */
 import { useState, type ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
-import LinearProgress from '@mui/material/LinearProgress';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -91,13 +89,6 @@ function CredentialInventoryPage(): ReactNode {
 
       <AdminViewOnlyNotice />
 
-      {list.isFetching && <LinearProgress data-testid="credential-inventory-loading" />}
-      {list.isError && (
-        <Alert severity="error">
-          {t('pages.admin.credentialInventory.loadError', 'Could not read the credential inventory.')}
-        </Alert>
-      )}
-
       <AdminTable
         label={t('pages.admin.credentialInventory.tableLabel', 'Credential inventory')}
         columns={inventoryColumns(viewOnly, setRevoking)}
@@ -105,6 +96,15 @@ function CredentialInventoryPage(): ReactNode {
         getRowKey={(row) => `${row.kind}:${row.credential_id}`}
         getRowTestId={(row) => `credential-inventory-row-${row.kind}-${row.credential_id}`}
         isLoading={list.isLoading}
+        isFetching={list.isFetching}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.credentialInventory.loadError', 'Could not read the credential inventory.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
         emptyMessage={t('pages.admin.credentialInventory.empty', 'No credential matches these filters.')}
         data-testid="credential-inventory-table"
         bar={{

@@ -26,7 +26,9 @@ function Banners({ state }: { readonly state: AdminConfigurationPageState }): Re
     <>
       {state.saveError === undefined ? null : (
         <Alert severity="error" onClose={state.onDismissError} data-testid="break-glass-policy-error">
-          {state.saveError === 'save' ? t('pages.admin.configuration.error.save', 'Failed to save this section.') : state.saveError}
+          {state.saveError === 'save'
+            ? t('pages.admin.configuration.error.save', 'Failed to save this section.')
+            : state.saveError}
         </Alert>
       )}
       {state.savedAt === undefined ? null : (
@@ -57,7 +59,10 @@ export function BreakGlassPolicy(): ReactNode {
       <Banners state={state} />
       {state.sectionReadOnly ? (
         <Alert severity="info" data-testid="break-glass-policy-view-only">
-          {t('pages.admin.configuration.sectionViewOnly', 'View only. Your roles can see this section but not change it.')}
+          {t(
+            'pages.admin.configuration.sectionViewOnly',
+            'View only. Your roles can see this section but not change it.',
+          )}
         </Alert>
       ) : null}
       {failure === undefined ? null : (

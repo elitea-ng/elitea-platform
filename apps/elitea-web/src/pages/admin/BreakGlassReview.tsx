@@ -42,7 +42,10 @@ import { useElevationReview, useRecordElevationReview } from './api/adminBreakGl
 function blockedReason(review: ElevationReview): string | undefined {
   if (review.can_review) return undefined;
   if (review.review !== null) {
-    return t('pages.admin.breakGlass.review.blocked.reviewed', 'This elevation is reviewed. The outcome cannot change.');
+    return t(
+      'pages.admin.breakGlass.review.blocked.reviewed',
+      'This elevation is reviewed. The outcome cannot change.',
+    );
   }
   if (review.elevation.state !== 'review_pending') {
     return t('pages.admin.breakGlass.review.blocked.notPending', 'This elevation does not wait for a review.');

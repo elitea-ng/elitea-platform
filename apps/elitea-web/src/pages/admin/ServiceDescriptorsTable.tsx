@@ -42,9 +42,6 @@
  */
 import { memo, useMemo } from 'react';
 
-import PauseCircleOutlineOutlinedIcon from '@mui/icons-material/PauseCircleOutlineOutlined';
-import PlayCircleOutlineOutlinedIcon from '@mui/icons-material/PlayCircleOutlineOutlined';
-
 import { t } from '@/shared/i18n';
 import { DataTable, RowActions, useTableSort, type GridTableColumn, type RowAction } from '@/shared/ui/grid-table';
 import { StatusChip, type StatusTone } from '@/shared/ui/status-chip';
@@ -231,7 +228,7 @@ export const AdminServiceDescriptorsTable = memo(function AdminServiceDescriptor
             {
               field: 'actions',
               label: t('pages.admin.serviceDescriptors.column.actions', 'Actions'),
-              width: '6rem',
+              width: '9rem',
               align: 'right' as const,
               render: (row: DescriptorGridRow) => {
                 const actions: RowAction[] = [];
@@ -239,7 +236,8 @@ export const AdminServiceDescriptorsTable = memo(function AdminServiceDescriptor
                   actions.push({
                     kind: 'custom',
                     label: t('pages.admin.serviceDescriptors.action.deactivate', 'Deactivate'),
-                    icon: <PauseCircleOutlineOutlinedIcon fontSize="small" />,
+                    showLabel: true,
+                    danger: true,
                     disabled: viewOnly,
                     onClick: () => onDeactivate(row),
                   });
@@ -251,7 +249,7 @@ export const AdminServiceDescriptorsTable = memo(function AdminServiceDescriptor
                   actions.push({
                     kind: 'custom',
                     label: t('pages.admin.serviceDescriptors.action.activate', 'Activate'),
-                    icon: <PlayCircleOutlineOutlinedIcon fontSize="small" />,
+                    showLabel: true,
                     disabled: viewOnly,
                     onClick: () => onActivate(row),
                   });

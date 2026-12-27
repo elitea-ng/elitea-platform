@@ -20,7 +20,6 @@ import { useMemo, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -33,7 +32,7 @@ import { PlatformDefaultModelCard, PlatformModelDeleteImpact } from './PlatformD
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import type { AdminReason } from './adminDangerousAction';
 import { ADMIN_ITEM } from './adminItemIds';
-import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWritable, useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import { configFailureReason } from './api/adminConfigurationApi';
 import {
   platformModelTypeLabel,
@@ -141,8 +140,13 @@ function modelColumns(
         <RowActions
           rowName={row.elitea_title}
           actions={[
-            { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row) },
-            { kind: 'delete', disabled: viewOnly, onClick: () => onDelete(row) },
+            { kind: 'edit', disabled: viewOnly, disabledReason: viewOnlyReason(viewOnly), onClick: () => onEdit(row) },
+            {
+              kind: 'delete',
+              disabled: viewOnly,
+              disabledReason: viewOnlyReason(viewOnly),
+              onClick: () => onDelete(row),
+            },
           ]}
         />
       ),
@@ -152,10 +156,19 @@ function modelColumns(
 
 function ModelRows({
   items,
+  isLoading,
+  isFetching,
+  failure,
+  onRetry,
   onEdit,
   onDelete,
 }: {
   readonly items: readonly PlatformModel[];
+  readonly isLoading: boolean;
+  readonly isFetching: boolean;
+  /** Why the read failed; an error is never drawn as "no models". */
+  readonly failure: string | undefined;
+  readonly onRetry: () => void;
   readonly onEdit: (row: PlatformModel) => void;
   readonly onDelete: (row: PlatformModel) => void;
 }): ReactNode {
@@ -166,49 +179,27 @@ function ModelRows({
       columns={modelColumns(viewOnly, onEdit, onDelete)}
       rows={items}
       getRowKey={(row) => String(row.id)}
-      data-testid="platform-models-table"
-    />
-  );
-}
-
-/** The listing's three terminal states. */
-function ModelResults({
-  isPending,
-  failed,
-  items,
-  onEdit,
-  onDelete,
-}: {
-  readonly isPending: boolean;
-  readonly failed: boolean;
-  readonly items: readonly PlatformModel[];
-  readonly onEdit: (row: PlatformModel) => void;
-  readonly onDelete: (row: PlatformModel) => void;
-}): ReactNode {
-  if (isPending) {
-    return <LinearProgress aria-label={t('pages.admin.platformModels.loading', 'Loading models')} />;
-  }
-  if (items.length > 0) return <ModelRows items={items} onEdit={onEdit} onDelete={onDelete} />;
-  if (failed) return null;
-  return (
-    <Typography variant="bodyMedium" color="text.secondary" data-testid="platform-models-empty">
-      {t(
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={failure === undefined ? undefined : { message: failure, onRetry }}
+      emptyMessage={t(
         'pages.admin.platformModels.empty',
         'No platform models yet. Until one is published, every project must configure its own models.',
       )}
-    </Typography>
+      data-testid={
+        items.length === 0 && !isLoading && failure === undefined ? 'platform-models-empty' : 'platform-models-table'
+      }
+    />
   );
 }
 
 /** The failures this panel can carry at once, each its own statement. */
 function ModelAlerts({
-  loadError,
   saveError,
   deleteError,
   credentialError,
   unresolved,
 }: {
-  readonly loadError: unknown;
   readonly saveError: string | undefined;
   readonly deleteError: unknown;
   readonly credentialError: string | undefined;
@@ -216,12 +207,6 @@ function ModelAlerts({
 }): ReactNode {
   return (
     <>
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="platform-models-load-error">
-          {configFailureReason(loadError) ??
-            t('pages.admin.platformModels.loadError', 'Failed to load the platform models.')}
-        </Alert>
-      ) : null}
       {saveError !== undefined ? (
         <Alert severity="error" data-testid="platform-models-save-error">
           {saveError}
@@ -293,13 +278,18 @@ function ConfirmModelDelete({
   );
 }
 
+function loadFailure(error: unknown): string | undefined {
+  if (error == null) return undefined;
+  return configFailureReason(error) ?? t('pages.admin.platformModels.loadError', 'Failed to load the platform models.');
+}
+
 export function PlatformModelsPanel(): ReactNode {
   const [editor, setEditor] = useState<{ readonly open: boolean; readonly row: PlatformModel | undefined }>({
     open: false,
     row: undefined,
   });
   const [pendingDelete, setPendingDelete] = useState<PlatformModel | undefined>(undefined);
-  const { data, isPending, error } = useAdminPlatformModels();
+  const { data, isPending, isFetching, error, refetch } = useAdminPlatformModels();
   const access = useAdminWritable(ADMIN_ITEM.providersModels);
   const createModel = access.guard(useCreatePlatformModel());
   const updateModel = access.guard(useUpdatePlatformModel());
@@ -338,7 +328,6 @@ export function PlatformModelsPanel(): ReactNode {
       </Typography>
 
       <ModelAlerts
-        loadError={error}
         saveError={saveError}
         deleteError={deleteModel.error}
         credentialError={data?.credential_error}
@@ -358,10 +347,12 @@ export function PlatformModelsPanel(): ReactNode {
         </Button>
       </Box>
 
-      <ModelResults
-        isPending={isPending}
-        failed={error != null}
+      <ModelRows
         items={items}
+        isLoading={isPending}
+        isFetching={isFetching}
+        failure={loadFailure(error)}
+        onRetry={() => void refetch()}
         onEdit={(row) => setEditor({ open: true, row })}
         onDelete={setPendingDelete}
       />

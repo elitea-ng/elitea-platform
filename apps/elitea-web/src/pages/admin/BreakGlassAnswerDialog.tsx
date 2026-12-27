@@ -45,13 +45,23 @@ function ApproveContent({ request, approvalLevel }: Pick<BreakGlassAnswerDialogP
         : t(
             'pages.admin.breakGlass.answer.approveLevel',
             '{{name}} gets the {{level}} level for {{minutes}} minutes, in the browser session that asked. The level is your own.',
-            { name: request.person.name, level: elevationLevelLabel(approvalLevel), minutes: request.duration_minutes ?? 0 },
+            {
+              name: request.person.name,
+              level: elevationLevelLabel(approvalLevel),
+              minutes: request.duration_minutes ?? 0,
+            },
           )}
     </Typography>
   );
 }
 
-function DenyContent({ reasonCode, onChange }: { readonly reasonCode: string; readonly onChange: (code: string) => void }) {
+function DenyContent({
+  reasonCode,
+  onChange,
+}: {
+  readonly reasonCode: string;
+  readonly onChange: (code: string) => void;
+}) {
   return (
     <TextField
       select

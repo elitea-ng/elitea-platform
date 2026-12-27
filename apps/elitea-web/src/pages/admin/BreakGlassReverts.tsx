@@ -13,16 +13,14 @@
  */
 import { useState, type ReactNode } from 'react';
 
-import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 
 import type { ElevationRevert } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, formatDateTime, type DataTableError, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import { formatTimestamp } from './auditFormat';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
@@ -116,13 +114,29 @@ function revertColumns(canMark: boolean): GridTableColumn<ElevationRevert>[] {
 const revertKey = (entry: ElevationRevert): string => entry.id;
 
 /** The entries as a table: the change, the holder, when the entry opened, and its handling. */
-export function BreakGlassRevertTable({ rows }: { readonly rows: readonly ElevationRevert[] }): ReactNode {
+export function BreakGlassRevertTable({
+  rows,
+  isLoading,
+  isFetching,
+  error,
+  emptyMessage,
+}: {
+  readonly rows: readonly ElevationRevert[];
+  readonly isLoading?: boolean;
+  readonly isFetching?: boolean;
+  readonly error?: DataTableError | undefined;
+  readonly emptyMessage?: string;
+}): ReactNode {
   const canMark = useConsoleActionAccess().mayUse(BREAK_GLASS_ACTION.manage);
   return (
     <DataTable
       label={t('pages.admin.breakGlass.reverts.label', 'Revert list')}
       columns={revertColumns(canMark)}
       rows={rows}
+      isLoading={isLoading}
+      isFetching={isFetching}
+      error={error}
+      emptyMessage={emptyMessage}
       getRowKey={revertKey}
       getRowTestId={() => 'break-glass-revert'}
       getRowData={(entry) => ({ 'data-revert-id': entry.id })}
@@ -159,20 +173,17 @@ export function BreakGlassRevertList(): ReactNode {
         }
         label={t('pages.admin.breakGlass.reverts.showHandled', 'Show handled entries too')}
       />
-      {reverts.isPending ? <LinearProgress /> : null}
-      {reverts.isError ? (
-        <Alert severity="error" data-testid="break-glass-reverts-error">
-          {elevationFailureReason(reverts.error)}
-        </Alert>
-      ) : null}
-      {reverts.data?.rows.length === 0 ? (
-        <Typography variant="bodySmall" data-testid="break-glass-reverts-empty">
-          {t('pages.admin.breakGlass.reverts.empty', 'Nothing to revert.')}
-        </Typography>
-      ) : null}
-      {reverts.data === undefined || reverts.data.rows.length === 0 ? null : (
-        <BreakGlassRevertTable rows={reverts.data.rows} />
-      )}
+      <BreakGlassRevertTable
+        rows={reverts.data?.rows ?? []}
+        isLoading={reverts.isPending}
+        isFetching={reverts.isFetching}
+        error={
+          reverts.isError
+            ? { message: elevationFailureReason(reverts.error), onRetry: () => void reverts.refetch() }
+            : undefined
+        }
+        emptyMessage={t('pages.admin.breakGlass.reverts.empty', 'Nothing to revert.')}
+      />
       {reverts.data === undefined ? null : (
         <AdminPager
           offset={offset}

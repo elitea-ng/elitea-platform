@@ -71,12 +71,14 @@ function columns(): GridTableColumn<SecuritySignalRule>[] {
       field: 'group',
       label: t('pages.admin.securityRules.column.group', 'Grouped by'),
       width: '1.2fr',
+      hideBelow: 900,
       render: (r) => groupKeyLabel(r.group_key),
     },
     {
       field: 'counts',
       label: t('pages.admin.securityRules.column.counts', 'Counts'),
       width: '1.5fr',
+      hideBelow: 1000,
       render: (r) => r.types.join(', '),
     },
     {
@@ -89,12 +91,14 @@ function columns(): GridTableColumn<SecuritySignalRule>[] {
       field: 'window',
       label: t('pages.admin.securityRules.column.window', 'Window'),
       width: '5rem',
+      hideBelow: 1100,
       render: (r) => windowText(r.effective.window_seconds),
     },
     {
       field: 'confidence',
       label: t('pages.admin.securityRules.column.confidence', 'Min. confidence'),
       width: '7rem',
+      hideBelow: 1000,
       render: (r) => confidenceLabel(r.effective.min_confidence),
     },
     {
@@ -113,6 +117,7 @@ function columns(): GridTableColumn<SecuritySignalRule>[] {
       field: 'fired',
       label: t('pages.admin.securityRules.column.lastFired', 'Last fired'),
       width: '10rem',
+      hideBelow: 1100,
       render: (r) => (
         <span data-testid="security-rule-fired">
           {r.last_fired_at === null

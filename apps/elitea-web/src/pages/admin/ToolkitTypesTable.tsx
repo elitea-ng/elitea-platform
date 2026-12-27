@@ -23,7 +23,6 @@
 import { memo, useMemo } from 'react';
 
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
-import GavelOutlinedIcon from '@mui/icons-material/GavelOutlined';
 import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
@@ -205,7 +204,7 @@ export const AdminToolkitTypesTable = memo(function AdminToolkitTypesTable({
                   {
                     kind: 'custom',
                     label: t('pages.admin.toolkitTypes.action.decide', 'Decide'),
-                    icon: <GavelOutlinedIcon fontSize="small" />,
+                    showLabel: true,
                     disabled: viewOnly,
                     onClick: () => onDecide(row),
                   },

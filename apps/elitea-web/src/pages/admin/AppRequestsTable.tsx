@@ -76,6 +76,15 @@ const STATUS_TONE: Record<AppRequestStatus, StatusTone> = {
   rejected: 'danger',
 };
 
+/** "Wikis, ada@example.com": two requests of one kind are told apart by who asked. */
+function requestName(request: {
+  readonly issue_type: string;
+  readonly user_email?: string | null | undefined;
+}): string {
+  const asked = request.user_email;
+  return asked === undefined || asked === null || asked === '' ? request.issue_type : `${request.issue_type}, ${asked}`;
+}
+
 function statusLabel(status: AppRequestStatus): string {
   switch (status) {
     case 'approved':
@@ -293,7 +302,7 @@ export const AppRequestsTable = memo(function AppRequestsTable({
               onClick: () => onOpenReject(request),
             });
           }
-          return <RowActions rowName={request.issue_type} actions={actions} />;
+          return <RowActions rowName={requestName(request)} actions={actions} />;
         },
       },
     ],
@@ -307,6 +316,7 @@ export const AppRequestsTable = memo(function AppRequestsTable({
       rows={requests}
       getRowKey={requestId}
       isLoading={isLoading && requests.length === 0}
+      isFetching={isLoading && requests.length > 0}
       error={error}
       emptyMessage={t('pages.admin.appRequests.emptyAccess', 'No access requests')}
       sort={sort}

@@ -38,6 +38,7 @@ import {
 } from '@/shared/ui/grid-table';
 
 import type { AdminSecret } from './api/adminSecretsApi';
+import { viewOnlyReason } from './adminWriteAccess';
 
 const { SecretValueCell } = secretsFeature;
 
@@ -167,8 +168,20 @@ export const AdminSecretsTable = memo(function AdminSecretsTable({
         align: 'right',
         render: (row) => {
           const actions: RowAction[] = [];
-          if (onEdit) actions.push({ kind: 'edit', disabled: editDisabled, onClick: () => onEdit(row.name) });
-          if (onDelete) actions.push({ kind: 'delete', disabled: deleteDisabled, onClick: () => onDelete(row.name) });
+          if (onEdit)
+            actions.push({
+              kind: 'edit',
+              disabled: editDisabled,
+              disabledReason: viewOnlyReason(editDisabled),
+              onClick: () => onEdit(row.name),
+            });
+          if (onDelete)
+            actions.push({
+              kind: 'delete',
+              disabled: deleteDisabled,
+              disabledReason: viewOnlyReason(deleteDisabled),
+              onClick: () => onDelete(row.name),
+            });
           return <RowActions rowName={row.name} actions={actions} />;
         },
       },
@@ -188,6 +201,7 @@ export const AdminSecretsTable = memo(function AdminSecretsTable({
       rows={rows}
       getRowKey={secretKey}
       isLoading={isLoading && rows.length === 0}
+      isFetching={isLoading && rows.length > 0}
       error={error}
       emptyMessage={t('pages.admin.secrets.empty', 'No secrets found')}
       data-testid="admin-secrets-table"

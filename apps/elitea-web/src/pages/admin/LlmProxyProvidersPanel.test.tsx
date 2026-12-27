@@ -151,7 +151,7 @@ describe('LlmProxyProvidersPanel', () => {
     );
     renderAdminRoute(<LlmProxyProvidersPanel />);
 
-    expect(await screen.findByTestId('llm-providers-load-error')).toBeVisible();
+    expect(await screen.findByTestId('llm-providers-table-error')).toBeVisible();
     // The empty state would send an operator to publish a duplicate of a
     // credential that already exists.
     expect(screen.queryByTestId('llm-providers-empty')).toBeNull();
@@ -398,7 +398,7 @@ describe('LlmProxyProvidersPanel — the live check and re-validate actions', ()
     // it is still here, and no top-level alert fired for what is a per-row
     // result.
     expect(screen.getByTestId('llm-providers-table')).toBeVisible();
-    expect(screen.queryByTestId('llm-providers-load-error')).toBeNull();
+    expect(screen.queryByTestId('llm-providers-table-error')).toBeNull();
   });
 
   it("patches the row's status_ok from Re-validate's response, without a second read", async () => {

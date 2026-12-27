@@ -10,7 +10,7 @@ import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-ta
 import { StatusChip } from '@/shared/ui/status-chip';
 
 import { ADMIN_ACTION } from './adminItemIds';
-import { useAdminActionControl } from './adminWriteAccess';
+import { useAdminActionControl, viewOnlyReason } from './adminWriteAccess';
 import type { AdminMcpServer } from './api/adminMcpServersApi';
 
 function serverColumns(
@@ -91,8 +91,8 @@ function serverColumns(
         <RowActions
           rowName={server.display_name}
           actions={[
-            { kind: 'edit', disabled, onClick: () => onEdit(server) },
-            { kind: 'remove', disabled, onClick: () => onRemove(server) },
+            { kind: 'edit', disabled, disabledReason: viewOnlyReason(disabled), onClick: () => onEdit(server) },
+            { kind: 'remove', disabled, disabledReason: viewOnlyReason(disabled), onClick: () => onRemove(server) },
           ]}
         />
       ),

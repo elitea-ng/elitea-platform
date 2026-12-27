@@ -21,7 +21,7 @@ import { StatusChip } from '@/shared/ui/status-chip';
 import { t } from '@/shared/i18n';
 
 import { AdminTable } from './AdminTable';
-import { useAdminWriteControl } from './adminWriteAccess';
+import { useAdminWriteControl, viewOnlyReason } from './adminWriteAccess';
 import { isEditableGovernanceRow, type GovernanceRow } from './api/adminGovernanceApi';
 
 export interface GovernanceTableProps {
@@ -207,8 +207,18 @@ export const GovernanceTable = memo(function GovernanceTable({
               data-testid="governance-row-actions"
               rowName={row.name}
               actions={[
-                { kind: 'edit', disabled: viewOnly, onClick: () => onEdit(row.source) },
-                { kind: 'delete', disabled: viewOnly, onClick: () => onDelete(row.source) },
+                {
+                  kind: 'edit',
+                  disabled: viewOnly,
+                  disabledReason: viewOnlyReason(viewOnly),
+                  onClick: () => onEdit(row.source),
+                },
+                {
+                  kind: 'delete',
+                  disabled: viewOnly,
+                  disabledReason: viewOnlyReason(viewOnly),
+                  onClick: () => onDelete(row.source),
+                },
               ]}
             />
           );
