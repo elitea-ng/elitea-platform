@@ -7,7 +7,7 @@
 # pipeline, or a maintenance pass over every project's schema. A query that
 # enumerates projects for a person names assistantproject, and needs no line here.
 adminaccess/store.go :: WITH assigned_roles AS ( SELECT assignment.project_id, project_role.id
-api/admin_mcp_writes.go :: SELECT binding.id, binding.display_name, COALESCE(binding.project_id, 
+api/admin_mcp_writes.go :: SELECT binding.id, binding.display_name, COALESCE(binding.project_id,
 api/admin_mcp_writes.go :: SELECT name FROM centry.project WHERE id = $1
 api/codingconsent/consent.go :: SELECT DISTINCT project.id, project.name, (project.name = $2 AND proje
 api/codingconsent/consent.go :: SELECT name FROM centry.project WHERE id = $1
@@ -21,7 +21,7 @@ api/v2/admin/user_project_permissions.go :: SELECT id FROM centry.project WHERE 
 api/v2/budgets/project_budgets.go :: , $1::smallint) AS warning_pct, COALESCE(accrued.accumulated_cost, 0):
 api/v2/budgets/project_budgets.go :: SELECT COUNT(*) FROM centry.project p
 api/v2/budgets/write_path.go :: SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)
-api/v2/eliteacore/handler.go :: SELECT name, name = $2 || owner_id::text FROM centry.project WHERE id 
+api/v2/eliteacore/handler.go :: SELECT name, name = $2 || owner_id::text FROM centry.project WHERE id
 api/v2/eliteacore/users_write.go :: SELECT name FROM centry.project WHERE id = $1
 api/v2/pipelinetriggers/webhook_store.go :: INSERT INTO centry.notifications (id, is_seen, project_id, user_id, me
 api/v2/projects/groups.go :: SELECT project.name, project.owner_id, COALESCE(project.plugins, '{}')
@@ -54,7 +54,7 @@ db/queries/index_schedules.sql :: ListCurrentIndexScheduleProjects :many
 db/queries/runtime_public_authorization.sql :: AuthorizeRuntimeValidationProject :one
 db/queries/runtime_public_authorization.sql :: ResolveRuntimeExecutionEventCapability :one
 db/queries/tenant_context.sql :: ResolveCurrentTenantContext :one
-freshdb/mode.go :: SELECT count(*), COALESCE(bool_and(id::text = '1' AND to_jsonb(p) ->> 
+freshdb/mode.go :: SELECT count(*), COALESCE(bool_and(id::text = '1' AND to_jsonb(p) ->>
 guids/guids.go :: , t.name, project.id FROM centry.project AS project CROSS JOIN unnest(
 guidswitch/approval_ledger_functions.go :: CREATE FUNCTION elitea_runtime.approval_ledger_project_deleted(p_proje
 guidswitch/plan.go :: SELECT id FROM centry.project
@@ -99,7 +99,7 @@ infra/storage/guidnames/pass.go :: SELECT p.project_id, p.guid FROM elitea_stora
 infra/storage/guidnames/status.go :: WITH known AS ( SELECT s.store, project.id, p.objects, p.bytes, p.copi
 infra/storage/guidnames/uploads.go :: SELECT id::bigint FROM centry.project ORDER BY id
 infra/storage/guidnames/uploads.go :: SELECT id::bigint, uuid FROM centry.project ORDER BY id
-infra/vectorguids/pass.go :: DELETE FROM elitea_runtime.vector_guid_projects AS s WHERE NOT EXISTS 
+infra/vectorguids/pass.go :: DELETE FROM elitea_runtime.vector_guid_projects AS s WHERE NOT EXISTS
 infra/vectorguids/pass.go :: SELECT id::bigint FROM centry.project WHERE id = ANY($1::bigint[])
 infra/vectorguids/pass.go :: SELECT p.id::bigint, p.uuid::text, COALESCE(s.guid = p.uuid AND s.last
 infra/vectorguids/resolve.go :: SELECT uuid FROM centry.project WHERE id = $1
@@ -107,7 +107,7 @@ infra/vectorguids/status.go :: SELECT project_id, last_error FROM elitea_runtime
 infra/vectorguids/status.go :: WITH known AS ( SELECT p.id, s.verified_started_at, s.unresolved_point
 marketplace/origin.go :: SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name LIK
 nativeauth/devices.go :: SELECT project.id, project.name FROM centry.project AS project WHERE p
-nativeauth/project.go :: SELECT DISTINCT role.name FROM public.auth_core__project_user_role AS 
+nativeauth/project.go :: SELECT DISTINCT role.name FROM public.auth_core__project_user_role AS
 nativeauth/validator.go :: SELECT s.id::text, s.client_id, s.platform, s.user_id, s.token_id, s.r
 objectkeys/postgres.go :: SELECT EXISTS (SELECT 1 FROM elitea_storage.project_keys WHERE project
 scimdirectory/groups.go :: SELECT owner_id FROM centry.project WHERE id = $1

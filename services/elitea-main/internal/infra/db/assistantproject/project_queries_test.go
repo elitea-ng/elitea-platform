@@ -31,7 +31,8 @@ func summary(text string) string {
 	if len(text) > 70 {
 		text = text[:70]
 	}
-	return text
+	// A cut that lands on a space leaves no trailing space: the list file is read trimmed.
+	return strings.TrimSpace(text)
 }
 
 // goQueries lists the statements of a Go file that name the project table, as
