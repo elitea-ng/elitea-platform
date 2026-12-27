@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "Une liste est obligatoire",
   "pages.admin.toolkitTargets.tableLabel": "Boîtes à outils sans liste de cibles autorisées",
   "pages.admin.toolkitTargets.title": "Cibles autorisées",
-  "pages.admin.toolkitTargets.scope.setting": "Défini sous « Règles des agents › Connector Catalogue › Toolkit Target Scope ».",
+  "pages.admin.toolkitTargets.scope.setting": "Défini sous « Règles des agents › Boîtes à outils et exécution › Connector catalogue › Toolkit targets ».",
   "pages.admin.toolkitTargets.show": "Afficher le rapport",
   "pages.admin.toolkitSettings.title": "Paramètres des boîtes à outils",
   "pages.admin.toolkitSettings.tab.settings": "Paramètres",

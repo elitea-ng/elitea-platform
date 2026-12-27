@@ -41,7 +41,7 @@
  * being navigated away from does not trigger TanStack's reload (which would
  * replace that navigation). See that module's header.
  */
-import { createRootRoute, createRoute, createRouter, type AnyRouter } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, Navigate, type AnyRouter } from '@tanstack/react-router';
 
 import { t } from '@/shared/i18n';
 import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
@@ -75,9 +75,13 @@ const AdminProjects = lazyRouteComponent(() => import('./Projects'), 'AdminProje
 const AdminSecrets = lazyRouteComponent(() => import('./Secrets'), 'AdminSecrets');
 const AdminConfiguration = lazyRouteComponent(() => import('./Configuration'), 'AdminConfiguration');
 const AdminFeaturesRedirect = lazyRouteComponent(() => import('./AdminFeaturesRedirect'), 'AdminFeaturesRedirect');
+/** The circuit breaker is an agent rule now: its old address opens it there. */
+function CircuitBreakerMoved() {
+  return <Navigate to={"/agent-policies" as never} hash="circuit_breaker" replace />;
+}
+
 const AdminAgentPolicies = lazyRouteComponent(() => import('./AgentPolicies'), 'AdminAgentPolicies');
 const AdminToolkitSettings = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminToolkitSettings');
-const AdminCircuitBreaker = lazyRouteComponent(() => import('./ConfigHomePages'), 'AdminCircuitBreaker');
 const AdminSchedulesTasks = lazyRouteComponent(
   () => import('./SchedulesTasks'),
   'AdminSchedulesTasks',
@@ -369,7 +373,7 @@ const adminRouteTree = rootRoute.addChildren([
   clientApplicationsRoute,
   llmProvidersRoute,
   pageRoute('/toolkits/settings', AdminToolkitSettings),
-  pageRoute('/models/circuit-breaker', AdminCircuitBreaker),
+  pageRoute('/models/circuit-breaker', CircuitBreakerMoved),
   pageRoute('/models/web-providers', lazyRouteComponent(() => import('./ModelsSpendPages'), 'AdminWebProviders')),
   llmModelsPricingRoute,
   llmToolPricesRoute,

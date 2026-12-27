@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "リストは必須",
   "pages.admin.toolkitTargets.tableLabel": "許可されたターゲットのリストがないツールキット",
   "pages.admin.toolkitTargets.title": "許可されたターゲット",
-  "pages.admin.toolkitTargets.scope.setting": "「エージェントのルール › Connector Catalogue › Toolkit Target Scope」で設定されます。",
+  "pages.admin.toolkitTargets.scope.setting": "「エージェントのルール › ツールキットと実行環境 › Connector catalogue › Toolkit targets」で設定されます。",
   "pages.admin.toolkitTargets.show": "レポートを表示",
   "pages.admin.toolkitSettings.title": "ツールキットの設定",
   "pages.admin.toolkitSettings.tab.settings": "設定",

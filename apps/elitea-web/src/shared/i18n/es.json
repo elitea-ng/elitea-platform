@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "La lista es obligatoria",
   "pages.admin.toolkitTargets.tableLabel": "Kits de herramientas sin lista de destinos permitidos",
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
-  "pages.admin.toolkitTargets.scope.setting": "Se define en «Reglas de agentes › Connector Catalogue › Toolkit Target Scope».",
+  "pages.admin.toolkitTargets.scope.setting": "Se define en «Reglas de agentes › Kits de herramientas y ejecución › Connector catalogue › Toolkit targets».",
   "pages.admin.toolkitTargets.show": "Mostrar informe",
   "pages.admin.toolkitSettings.title": "Ajustes de los kits de herramientas",
   "pages.admin.toolkitSettings.tab.settings": "Ajustes",

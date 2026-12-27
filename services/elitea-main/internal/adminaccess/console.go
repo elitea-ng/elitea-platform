@@ -161,12 +161,14 @@ var consoleItems = []ConsoleItem{
 	// The Agent rules page (#4201): the small agent sections of the
 	// Configuration list, each still opened by its own permission pair. The
 	// item maps the narrow agent governance pair only, as agent-registry does
-	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it), so no persona's
-	// reach moves with the placement (the circuit breaker's LLM policy pair
-	// opens no page here, as before). Features is not an item any more: its
-	// sections are Configuration sections.
+	// (no legacy runtime.plugins name: the ADR-0059 sunset removes it). The
+	// circuit breaker stops agents, so it is an agent rule (issue 4788), and the
+	// LLM policy pair that reads and saves it opens this page as well: whoever
+	// held the breaker on Providers and models still holds it, here. The page
+	// lists only the sections a caller may read. Features is not an item any
+	// more: its sections are Configuration sections.
 	consoleItem("agent-policies", AreaAgentsGovernance,
-		AgentsGovernanceView, AgentsGovernanceManage),
+		AgentsGovernanceView, AgentsGovernanceManage, LLMPolicyView, LLMPolicyManage),
 
 	// Security, the auditor's home (R3.12): the five items of decision 6.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of

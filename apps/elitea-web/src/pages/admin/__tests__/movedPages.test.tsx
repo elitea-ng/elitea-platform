@@ -135,7 +135,7 @@ describe('the old Configuration addresses open the new place of the setting (iss
     ['/configuration#guardrails', '/admin/app/agent-policies', ''],
     ['/configuration#mcp_servers', '/admin/app/toolkits/settings', ''],
     ['/configuration#web_search', '/admin/app/models/web-providers', ''],
-    ['/configuration#circuit_breaker', '/admin/app/models/circuit-breaker', ''],
+    ['/configuration#circuit_breaker', '/admin/app/agent-policies', ''],
     ['/configuration#security_signals', '/admin/app/security/signals/settings', ''],
     ['/configuration#email', '/admin/app/email', ''],
     ['/configuration#auth', '/admin/app/identity-providers', ''],

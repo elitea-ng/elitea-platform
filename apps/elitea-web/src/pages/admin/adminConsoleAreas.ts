@@ -165,13 +165,12 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       CloudOutlinedIcon,
       // The second tab is the web search provider keys (issue 4199).
       {
-        alsoOn: ['/models/web-providers', '/models/circuit-breaker'],
-        // The web search policy and the circuit breaker are settings of this page (issue 4788).
-        standsFor: ['home:providers-web', 'home:providers-breaker'],
+        alsoOn: ['/models/web-providers'],
+        // The web search policy is a setting of this page (issue 4788).
+        standsFor: ['home:providers-web'],
         tabItems: {
           '/models/providers': 'providers-models',
           '/models/web-providers': 'any:providers-models+home:providers-web',
-          '/models/circuit-breaker': 'home:providers-breaker',
         },
       },
     ),

@@ -120,7 +120,6 @@ function homePage(home: SectionHome): { readonly gate: string; readonly label: s
     case 'toolkits':
       return { gate: ADMIN_ITEM.toolkits, label: t('pages.admin.nav.toolkitTypes', 'Toolkits') };
     case 'providers-web':
-    case 'providers-breaker':
       return { gate: ADMIN_ITEM.providersModels, label: t('pages.admin.console.item.providers-models', 'Providers and models') };
     case 'access':
       return { gate: ADMIN_ITEM.access, label: t('pages.admin.nav.access', 'Access') };

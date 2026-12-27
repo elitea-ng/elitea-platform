@@ -43,6 +43,7 @@ const OTHER_GROUP = 'other';
 /** The heading of the sections that joined this page without a server group. */
 const GROUP_OF_MOVED: Readonly<Record<string, string>> = {
   guardrails: 'runtime',
+  circuit_breaker: 'limits',
   agent_publishing: 'content',
   skill_publishing: 'content',
 };

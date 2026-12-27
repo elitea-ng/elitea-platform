@@ -43,7 +43,6 @@ const PAGE_OF_HOME: Readonly<Record<SectionHome, string>> = {
   'agent-rules': 'agent-policies',
   toolkits: 'toolkits',
   'providers-web': 'providers-models',
-  'providers-breaker': 'providers-models',
   access: 'access',
   'security-signals': 'security-signals',
   'client-applications': 'client-applications',

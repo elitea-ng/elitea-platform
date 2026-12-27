@@ -44,7 +44,7 @@ export function ConfigSectionsOnPage({ home }: { readonly home: SectionHome }): 
         </Typography>
       ) : null}
       {sections.map((section) => (
-        <ConfigSectionEditor key={section.id} section={section} />
+        <ConfigSectionEditor key={section.id} section={section} showTitle={sections.length > 1} />
       ))}
     </Box>
   );

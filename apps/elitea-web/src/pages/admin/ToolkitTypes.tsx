@@ -52,6 +52,7 @@ import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
 import { ToolkitTypeProjectsDialog } from './ToolkitTypeProjectsDialog';
 import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
 import { AdminToolkitTypesTable } from './ToolkitTypesTable';
+import { ItemTabsSlot } from './itemTabsSlot';
 import {
   toolkitTypeFailureReason,
   toolkitTypeFailureStatus,
@@ -209,6 +210,8 @@ function ToolkitTypesPage() {
           'Decide which toolkit types this platform offers, and to which projects. To add a new type, catalogue an MCP server on the Configuration page or admit a provider on the Service Descriptors page.',
         )}
       </Typography>
+
+      <ItemTabsSlot />
 
       <AdminViewOnlyNotice />
 

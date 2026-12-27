@@ -112,7 +112,10 @@ export function ConfigurationSectionActions({ state }: { readonly state: Omit<Co
             display: 'flex',
             gap: 1,
             position: 'sticky',
-            bottom: 0,
+            // The pages pad their scroll area by 2: the bar sticks to the very edge, with nothing under it.
+            bottom: (theme) => theme.spacing(-2),
+            marginBottom: -2,
+            paddingBottom: 2,
             zIndex: 1,
             paddingY: 1,
             backgroundColor: 'role.surface',

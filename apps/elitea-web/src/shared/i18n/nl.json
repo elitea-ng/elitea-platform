@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "Een lijst is verplicht",
   "pages.admin.toolkitTargets.tableLabel": "Toolkits zonder lijst met toegestane doelen",
   "pages.admin.toolkitTargets.title": "Toegestane doelen",
-  "pages.admin.toolkitTargets.scope.setting": "Ingesteld onder ‘Agentregels › Connector Catalogue › Toolkit Target Scope’.",
+  "pages.admin.toolkitTargets.scope.setting": "Ingesteld onder ‘Agentregels › Toolkits en runtime › Connector catalogue › Toolkit targets’.",
   "pages.admin.toolkitTargets.show": "Rapport tonen",
   "pages.admin.toolkitSettings.title": "Toolkit-instellingen",
   "pages.admin.toolkitSettings.tab.settings": "Instellingen",

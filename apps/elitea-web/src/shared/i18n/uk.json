@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "Список обов’язковий",
   "pages.admin.toolkitTargets.tableLabel": "Набори інструментів без списку дозволених цілей",
   "pages.admin.toolkitTargets.title": "Дозволені цілі",
-  "pages.admin.toolkitTargets.scope.setting": "Задається в «Правила агентів › Connector Catalogue › Toolkit Target Scope».",
+  "pages.admin.toolkitTargets.scope.setting": "Задається в «Правила агентів › Набори інструментів і середовище виконання › Connector catalogue › Toolkit targets».",
   "pages.admin.toolkitTargets.show": "Показати звіт",
   "pages.admin.toolkitSettings.title": "Налаштування наборів інструментів",
   "pages.admin.toolkitSettings.tab.settings": "Налаштування",

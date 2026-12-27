@@ -20,12 +20,14 @@ type formFieldText struct {
 }
 
 type formSectionText struct {
+	title       string
 	description string
 	fields      map[string]formFieldText
 }
 
 var formTexts = map[string]formSectionText{
 	"agent_lifecycle": {
+		title:       "Agent lifecycle",
 		description: "What each risk tier needs before an agent release is published, and how often it is certified again. A tier can go above these minimums, never below.",
 		fields: map[string]formFieldText{
 			"low_approvals":                     {title: "Low: approvals", description: "People other than the author who must approve a release. 0 to 5.", group: "Low risk tier"},
@@ -50,6 +52,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"agent_monitoring": {
+		title:       "Agent monitoring",
 		description: "Scores agent answers from stored chats. It is off until you turn it on, and each project then agrees for itself.",
 		fields: map[string]formFieldText{
 			"chat_history_enabled":                 {title: "Score from chat history", description: "Turning it off stops all scoring and withdraws every project's consent. Turning it on does not bring the consent back.", group: "Switch"},
@@ -66,6 +69,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"agent_publishing": {
+		title:       "Agent publishing",
 		description: "Who may publish agents, and into which categories.",
 		fields: map[string]formFieldText{
 			"is_publish_blocked":            {title: "Block publishing", description: "Nobody can publish agents, except from the projects listed below."},
@@ -75,6 +79,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"agentic_administration": {
+		title:       "Agentic administration",
 		description: "Administering this deployment through an MCP client or the assistant. Everything is off until a global administrator turns it on.",
 		fields: map[string]formFieldText{
 			"enabled":                      {title: "Enable", description: "Off hides the administration endpoint and the assistant. Turning it on is recorded as a widening.", group: "Switches"},
@@ -95,11 +100,12 @@ var formTexts = map[string]formSectionText{
 		description: "Ceilings on the tools of every agent. They can only narrow what an agent may do.",
 		fields: map[string]formFieldText{
 			"max_tool_limit":             {title: "Calls of one tool", description: "The most calls of any one tool in a turn. 0 sets no limit beyond the run limits. Up to 10000."},
-			"unattended_tools_allowlist": {title: "Unattended write tools", description: "Tools that change something and may still run with nobody present, written as github/create_comment. Empty allows none."},
+			"unattended_tools_allowlist": {title: "Unattended write tools", description: "Tools that change something and may still run with nobody present. Empty allows none."},
 			"subagents_max_depth":        {title: "Sub-agent depth", description: "How deep sub-agents may nest. 1 means a sub-agent cannot start another. Up to 6."},
 		},
 	},
 	"ai_disclosure": {
+		title:       "AI disclosure",
 		description: "Outbound tools add a marker to the text they send outside the platform, such as a Jira comment or an e-mail. A project can change the text but not remove it.",
 		fields: map[string]formFieldText{
 			"marker_text":           {title: "Marker text", description: "Added at the end of what the tools send. Empty uses \"Generated with Elitea AI\"."},
@@ -113,6 +119,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"approval_policy": {
+		title:       "Approval policy",
 		description: "Which tool calls need a person's approval, by the agent's risk tier. The default asks for delete, send and payment at high and critical.",
 		fields: map[string]formFieldText{
 			"low_approval_categories":       {title: "Low: needs approval", description: "Tool categories that stop and ask a person first, for agents of this tier. Undeclared tools count as write.", group: "Categories by tier"},
@@ -207,6 +214,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"browser": {
+		title:       "Cloud browser",
 		description: "Limits for the cloud browser. A project turns it on in its own settings.",
 		fields: map[string]formFieldText{
 			"browser_egress":        {title: "Browser egress", description: "Allowlist lets the browser reach only the allowed hosts. Open lets it reach any public host."},
@@ -215,6 +223,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"catalogue": {
+		title:       "Connector catalogue",
 		description: "Which toolkits and MCP servers projects may use. Governed runs always use approved only.",
 		fields: map[string]formFieldText{
 			"mode":                             {title: "Mode", description: "Open offers every toolkit the policy allows. Approved only limits a connector to the projects an approved request names."},
@@ -223,6 +232,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"circuit_breaker": {
+		title:       "Circuit breaker",
 		description: "Stops an agent that misbehaves, by rule and risk tier. Every trip is audited and notifies the owners.",
 		fields: map[string]formFieldText{
 			"enabled":                               {title: "Turned on", description: "Every minute it checks each agent against the rules below. A tripped agent refuses new runs and its runs in flight are cancelled, until an administrator resumes it.", group: "Switch"},
@@ -255,6 +265,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"client_telemetry": {
+		title:       "Client telemetry",
 		description: "Whether the apps may report errors to this deployment. Reports never carry conversation text.",
 		fields: map[string]formFieldText{
 			"web_policy":     {title: "Web app", description: "Forbidden sends nothing and required cannot be turned off. The two defaults let people change it."},
@@ -289,6 +300,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"code_packages": {
+		title:       "Code packages",
 		description: "Which outside packages a Code node may use. A change reaches new runs within seconds.",
 		fields: map[string]formFieldText{
 			"mode":             {title: "Mode", description: "Open allows any public package, allowlist only the packages below, mirror only your own mirrors.", group: "Rules"},
@@ -315,6 +327,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"credential_review": {
+		title:       "Credential review",
 		description: "When a credential counts as stale, and what happens to it. Only personal tokens and use grants can be revoked.",
 		fields: map[string]formFieldText{
 			"stale_after_days":     {title: "Stale after (days)", description: "A credential not used for this long, or never used and this old, is stale. 1 to 3650."},
@@ -333,6 +346,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"default_secrets": {
+		title:       "Default secrets",
 		description: "Choose which secret names are treated as defaults.",
 		fields: map[string]formFieldText{
 			"default_secret_keys":       {title: "Default secret names", description: "Names that count as default secrets. The values stay in the project vault."},
@@ -352,6 +366,7 @@ var formTexts = map[string]formSectionText{
 		description: "The mail server that sends invitations and notices.",
 	},
 	"entitlement_export": {
+		title:       "Entitlement export",
 		description: "Which SCIM clients may read who holds which role, for access reviews.",
 		fields: map[string]formFieldText{
 			"scim_client_ids": {title: "Allowed SCIM clients", description: "Other clients keep their provisioning access but cannot read the export. Empty refuses every client."},
@@ -386,10 +401,11 @@ var formTexts = map[string]formSectionText{
 			"blocked_tools":                     {title: "Blocked tools", description: "Single tools that are blocked inside a toolkit that is otherwise allowed. Spelling and case do not matter."},
 			"sensitive_tools":                   {title: "Tools that need approval", description: "The agent asks the person before each call of these tools. Use * as the toolkit to cover every toolkit."},
 			"sensitive_action_company_name":     {title: "Organization name", description: "The name shown in the approval question. Empty shows \"Your organization\"."},
-			"sensitive_action_message_template": {title: "Approval message", description: "The question people see. It can use {company_name}, {action_name}, {tool_name} and {toolkit_name}."},
+			"sensitive_action_message_template": {title: "Approval message", description: "The question people see. Empty shows the default wording."},
 		},
 	},
 	"llm_proxy": {
+		title:       "LLM gateway",
 		description: "The model gateway: status, prices and the budget alert.",
 	},
 	"maintenance": {
@@ -402,6 +418,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"markdown_images": {
+		title:       "Markdown image hosts",
 		description: "Which hosts the web and desktop apps load images from when an answer shows one. The mobile app never loads a remote image.",
 		fields: map[string]formFieldText{
 			"mode":  {title: "Mode", description: "Allowlist loads images only from this deployment and the hosts below, open from any host. Other images show as links."},
@@ -409,6 +426,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"mcp_configuration": {
+		title:       "MCP settings",
 		description: "Turn MCP on or off for the whole platform.",
 		fields: map[string]formFieldText{
 			"mcp_enabled": {title: "Enable MCP", description: "Off hides every MCP entry point and refuses the MCP endpoints."},
@@ -416,6 +434,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"mcp_servers": {
+		title:       "MCP servers",
 		description: "The MCP servers every project can add from a ready-made list.",
 	},
 	"microsoft_apps": {
@@ -478,6 +497,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"platform_preamble": {
+		title:       "Platform preamble",
 		description: "Instructions placed before the system prompt of every agent. Authors cannot change or remove them.",
 		fields: map[string]formFieldText{
 			"text": {title: "Preamble", description: "Plain text, up to 8 KiB. Keep it short: every model call sends it."},
@@ -495,37 +515,39 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"remote_agents": {
+		title:       "Remote agents",
 		description: "How agents prove who they are when they call remote MCP servers, and whose proof this deployment accepts.",
 		fields: map[string]formFieldText{
 			"outbound_assertions": {title: "Send proof", description: "Off sends none, allowlist sends it to the origins below, on sends it to every remote server. Governed runs always send it."},
 			"assertion_audiences": {title: "Origins that get proof", description: "With allowlist: the https origins that receive it."},
-			"trusted_issuers":     {title: "Trusted issuers", description: "Deployments whose proof the MCP endpoint accepts. For another Elitea deployment use https://host/agent-issuer."},
+			"trusted_issuers":     {title: "Trusted issuers", description: "Deployments whose proof the MCP endpoint accepts."},
 		},
 	},
 	"resources": {
-		description: "The cards on the Help Center page.",
+		title:       "Help center",
+		description: "The cards on the Help center page.",
 		fields: map[string]formFieldText{
-			"resources_information_enabled":           {title: "Show card", description: "Shows or hides the Information card on the Help Center page.", group: "Information card"},
+			"resources_information_enabled":           {title: "Show card", description: "Shows or hides the Information card on the Help center page.", group: "Information card"},
 			"resources_information_title":             {title: "Title", description: "The title of the card.", group: "Information card"},
 			"resources_information_description":       {title: "Description", description: "One short line under the title.", group: "Information card"},
 			"resources_information_links":             {title: "Links", description: "The links shown on the card.", group: "Information card"},
-			"resources_documentation_enabled":         {title: "Show card", description: "Shows or hides the Documentation card on the Help Center page.", group: "Documentation card"},
+			"resources_documentation_enabled":         {title: "Show card", description: "Shows or hides the Documentation card on the Help center page.", group: "Documentation card"},
 			"resources_documentation_title":           {title: "Title", description: "The title of the card.", group: "Documentation card"},
 			"resources_documentation_description":     {title: "Description", description: "One short line under the title.", group: "Documentation card"},
 			"resources_documentation_links":           {title: "Links", description: "The links shown on the card.", group: "Documentation card"},
-			"resources_release_notes_enabled":         {title: "Show card", description: "Shows or hides the Release notes card on the Help Center page.", group: "Release notes card"},
+			"resources_release_notes_enabled":         {title: "Show card", description: "Shows or hides the Release notes card on the Help center page.", group: "Release notes card"},
 			"resources_release_notes_title":           {title: "Title", description: "The title of the card.", group: "Release notes card"},
 			"resources_release_notes_description":     {title: "Description", description: "One short line under the title.", group: "Release notes card"},
 			"resources_release_notes_links":           {title: "Links", description: "The links shown on the card.", group: "Release notes card"},
-			"resources_video_library_enabled":         {title: "Show card", description: "Shows or hides the Video library card on the Help Center page.", group: "Video library card"},
+			"resources_video_library_enabled":         {title: "Show card", description: "Shows or hides the Video library card on the Help center page.", group: "Video library card"},
 			"resources_video_library_title":           {title: "Title", description: "The title of the card.", group: "Video library card"},
 			"resources_video_library_description":     {title: "Description", description: "One short line under the title.", group: "Video library card"},
 			"resources_video_library_links":           {title: "Links", description: "The links shown on the card.", group: "Video library card"},
-			"resources_tutorials_enabled":             {title: "Show card", description: "Shows or hides the Tutorials card on the Help Center page.", group: "Tutorials card"},
+			"resources_tutorials_enabled":             {title: "Show card", description: "Shows or hides the Tutorials card on the Help center page.", group: "Tutorials card"},
 			"resources_tutorials_title":               {title: "Title", description: "The title of the card.", group: "Tutorials card"},
 			"resources_tutorials_description":         {title: "Description", description: "One short line under the title.", group: "Tutorials card"},
 			"resources_tutorials_links":               {title: "Links", description: "The links shown on the card.", group: "Tutorials card"},
-			"resources_interactive_tours_enabled":     {title: "Show card", description: "Shows or hides the Interactive tours card on the Help Center page.", group: "Interactive tours card"},
+			"resources_interactive_tours_enabled":     {title: "Show card", description: "Shows or hides the Interactive tours card on the Help center page.", group: "Interactive tours card"},
 			"resources_interactive_tours_title":       {title: "Title", description: "The title of the card.", group: "Interactive tours card"},
 			"resources_interactive_tours_description": {title: "Description", description: "One short line under the title.", group: "Interactive tours card"},
 			"resources_interactive_tours_links":       {title: "Links", description: "The links shown on the card.", group: "Interactive tours card"},
@@ -534,6 +556,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"run_caps": {
+		title:       "Run caps",
 		description: "Limits on one agent run, set for each risk tier. A run that reaches a limit stops and says which one.",
 		fields: map[string]formFieldText{
 			"max_wall_seconds":          {title: "Longest run (seconds)", description: "A run stops this long after it started. Time waiting for an approval counts. 0 is off. 60 to 604800.", group: "All tiers"},
@@ -556,6 +579,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"security_signals": {
+		title:       "Security signals",
 		description: "How security signals are rated and exported, and what they may carry. A saved value applies to new signals within 15 seconds.",
 		fields: map[string]formFieldText{
 			"enabled_categories":            {title: "Recorded categories", description: "The signal categories that are recorded. Platform cannot be removed.", group: "What is recorded"},
@@ -572,9 +596,11 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"service_descriptors": {
+		title:       "Service descriptors",
 		description: "The provider services registered for this deployment.",
 	},
 	"session_policy": {
+		title:       "Session policy",
 		description: "The longest a browser session may last. 0 sets no maximum. A maximum also ends sessions that already pass it.",
 		fields: map[string]formFieldText{
 			"max_idle_timeout_seconds":      {title: "Idle limit (seconds)", description: "Sign a browser out after this long without a request. 60 to 2592000."},
@@ -582,12 +608,14 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"share_links": {
+		title:       "Share links",
 		description: "How long a link that shares a conversation may live. It limits links created from now on.",
 		fields: map[string]formFieldText{
 			"share_link_max_lifetime": {title: "Longest lifetime", description: "Anyone with a link can read the conversation until it expires or is revoked. Never lets links stay readable until someone revokes them."},
 		},
 	},
 	"skill_publishing": {
+		title:       "Skill publishing",
 		description: "Who may publish skills, and into which categories.",
 		fields: map[string]formFieldText{
 			"is_skill_publish_blocked":            {title: "Block publishing", description: "Nobody can publish skills, except from the projects listed below. Admin publishing from the public project always works."},
@@ -598,6 +626,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"support_assistant": {
+		title:       "Support assistant",
 		description: "The in-app assistant that answers support questions for all users.",
 		fields: map[string]formFieldText{
 			"support_assistant_enabled": {title: "Enable assistant", description: "Shows the assistant to all users once an agent is chosen below.", group: "Switch"},
@@ -610,6 +639,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"voice_features": {
+		title:       "Voice features",
 		description: "Voice input and spoken answers for everyone.",
 		fields: map[string]formFieldText{
 			"vite_voice_features_enabled":              {title: "Enable voice", description: "Off hides every voice feature."},
@@ -617,9 +647,10 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"web_search": {
-		description: "Which web search providers agents may use, and how pages are fetched. A provider also needs a key, set under Web providers.",
+		title:       "Web search",
+		description: "Which web search providers agents may use, and how pages are fetched. A provider also needs a key, set on the Search and web providers tab of Providers and models.",
 		fields: map[string]formFieldText{
-			"enabled_providers":       {title: "Enabled providers", description: "Providers agents may call: tavily, firecrawl, brave, ddg_instant and shodan. None is enabled by default.", group: "Providers"},
+			"enabled_providers":       {title: "Enabled providers", description: "Providers agents may call. None is enabled by default.", group: "Providers"},
 			"default_search_provider": {title: "Default provider", description: "Used when neither the call nor the toolkit names one.", group: "Providers"},
 			"max_results_cap":         {title: "Search results", description: "The most results one web search returns.", group: "Providers"},
 			"host_max_results_cap":    {title: "Host results", description: "The most hosts one host search returns.", group: "Providers"},
@@ -630,6 +661,7 @@ var formTexts = map[string]formSectionText{
 		},
 	},
 	"worker_egress": {
+		title:       "Worker egress",
 		description: "Which public hosts agents, toolkits and MCP servers may reach. Runs under the governed profile always use the allowlist.",
 		fields: map[string]formFieldText{
 			"mode":           {title: "Mode", description: "Open lets runs reach any public host. Allowlist limits each run to the hosts below, its project's hosts and its own toolkits."},
@@ -649,6 +681,9 @@ func applyFormTexts(sections []map[string]any) []map[string]any {
 		if !ok {
 			continue
 		}
+		if text.title != "" {
+			section["title"] = text.title
+		}
 		section["description"] = text.description
 		fields, _ := section["fields"].([]map[string]any)
 		for _, field := range fields {
@@ -662,7 +697,80 @@ func applyFormTexts(sections []map[string]any) []map[string]any {
 			if ft.group != "" {
 				field["group"] = ft.group
 			}
+			if choice, named := formChoices[id+"."+key]; named {
+				field["enum_labels"] = choice.labels
+				if len(choice.locked) > 0 {
+					field["enum_locked"] = choice.locked
+				}
+			}
+		}
+		if id == "circuit_breaker" {
+			applyCircuitBreakerTable(section)
+		}
+	}
+	return orderConfiguration(sections)
+}
+
+// The sections of Configuration in the order people reach for them: what is
+// used often first. Only the relative order of these sections changes.
+var configurationOrder = []string{
+	"dedicated_banner", "maintenance", "resources", "support_assistant", "voice_features",
+	"analytics", "share_links", "markdown_images", "agentic_administration", "coding_clients",
+}
+
+func orderConfiguration(sections []map[string]any) []map[string]any {
+	var slots []int
+	byID := map[string]map[string]any{}
+	for index, section := range sections {
+		id, _ := section["id"].(string)
+		for _, wanted := range configurationOrder {
+			if id == wanted {
+				slots = append(slots, index)
+				byID[id] = section
+			}
+		}
+	}
+	next := 0
+	for _, id := range configurationOrder {
+		if section, ok := byID[id]; ok {
+			sections[slots[next]] = section
+			next++
 		}
 	}
 	return sections
+}
+
+// The circuit breaker's rules by risk tier are one grid, not twenty-four
+// fields: each field names its row and column, and the form draws the table.
+var circuitBreakerRows = []struct{ suffix, label string }{
+	{"error_rate_percent", "Error rate (%)"},
+	{"spend_per_hour_usd", "Spend per hour (USD)"},
+	{"tool_failure_streak", "Same tool failing in a row"},
+	{"runs_per_hour", "Runs per hour"},
+	{"guardrail_block_rate_percent", "Runs blocked by guardrails (%)"},
+	{"resume_requires", "Who can resume"},
+}
+
+var riskTiers = []struct{ key, label string }{{"low", "Low"}, {"medium", "Medium"}, {"high", "High"}, {"critical", "Critical"}}
+
+func applyCircuitBreakerTable(section map[string]any) {
+	fields, _ := section["fields"].([]map[string]any)
+	byKey := map[string]map[string]any{}
+	for _, field := range fields {
+		key, _ := field["key"].(string)
+		byKey[key] = field
+	}
+	for _, row := range circuitBreakerRows {
+		for _, tier := range riskTiers {
+			if field, ok := byKey[tier.key+"_"+row.suffix]; ok {
+				field["table"] = map[string]any{
+					"name":   "Limits by risk tier",
+					"row":    row.label,
+					"column": tier.label,
+					"note":   "0 turns a rule off.",
+				}
+				field["group"] = "Limits by risk tier"
+			}
+		}
+	}
 }

@@ -22,7 +22,7 @@
  * (`available: false`), the page renders and the server answers for itself:
  * a failed read is never an answer about access.
  */
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 
 import { Navigate, Outlet, useRouterState } from '@tanstack/react-router';
 
@@ -30,6 +30,7 @@ import Box from '@mui/material/Box';
 
 import { AdminItemAccessDenied } from './AdminItemAccessDenied';
 import { AdminItemTabs, itemTabStripFor } from './AdminItemTabs';
+import { ItemTabsSlotProvider } from './itemTabsSlot';
 import {
   adminConsoleNavItems,
   consoleRouteOpen,
@@ -62,14 +63,28 @@ function RoutedPage({
   readonly itemLevel: ConsoleItemLevel;
 }): ReactNode {
   const strip = itemTabStripFor(leaf);
-  if (strip === undefined || leaf === undefined) return <Outlet />;
+  const [claimed, setClaimed] = useState(false);
+  const slot = useMemo(
+    () =>
+      strip === undefined || leaf === undefined
+        ? null
+        : {
+            strip: <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} inPage />,
+            claim: setClaimed,
+          },
+    [strip, leaf, itemLevel],
+  );
+  if (strip === undefined || leaf === undefined || slot === null) return <Outlet />;
+  // A page that draws the strip under its own title claims it; any other keeps it above.
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} />
-      <Box sx={{ flex: 1, minHeight: 0 }}>
-        <Outlet />
+    <ItemTabsSlotProvider value={slot}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {claimed ? null : <AdminItemTabs strip={strip} current={leaf} itemLevel={itemLevel} />}
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <Outlet />
+        </Box>
       </Box>
-    </Box>
+    </ItemTabsSlotProvider>
   );
 }
 

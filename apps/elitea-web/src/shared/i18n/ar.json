@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "القائمة مطلوبة",
   "pages.admin.toolkitTargets.tableLabel": "مجموعات أدوات بلا قائمة بالأهداف المسموح بها",
   "pages.admin.toolkitTargets.title": "الأهداف المسموح بها",
-  "pages.admin.toolkitTargets.scope.setting": "يُضبط من «قواعد الوكلاء › Connector Catalogue › Toolkit Target Scope».",
+  "pages.admin.toolkitTargets.scope.setting": "يُضبط من «قواعد الوكلاء › مجموعات الأدوات وبيئة التشغيل › Connector catalogue › Toolkit targets».",
   "pages.admin.toolkitTargets.show": "عرض التقرير",
   "pages.admin.toolkitSettings.title": "إعدادات مجموعات الأدوات",
   "pages.admin.toolkitSettings.tab.settings": "الإعدادات",

@@ -11383,7 +11383,7 @@
   "pages.admin.toolkitTargets.scope.required": "清單為必要",
   "pages.admin.toolkitTargets.tableLabel": "沒有允許目標清單的工具組",
   "pages.admin.toolkitTargets.title": "允許目標",
-  "pages.admin.toolkitTargets.scope.setting": "在「代理規則 › Connector Catalogue › Toolkit Target Scope」中設定。",
+  "pages.admin.toolkitTargets.scope.setting": "在「代理規則 › 工具組與執行環境 › Connector catalogue › Toolkit targets」中設定。",
   "pages.admin.toolkitTargets.show": "顯示報告",
   "pages.admin.toolkitSettings.title": "工具組設定",
   "pages.admin.toolkitSettings.tab.settings": "設定",

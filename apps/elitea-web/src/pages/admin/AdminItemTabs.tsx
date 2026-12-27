@@ -86,12 +86,6 @@ const ITEM_TAB_STRIPS: readonly ItemTabStrip[] = [
         itemId: 'any:providers-models+home:providers-web',
         label: () => t('pages.admin.providersModels.tab.web', 'Search and web providers'),
       },
-      {
-        path: '/models/circuit-breaker',
-        key: 'breaker',
-        itemId: 'home:providers-breaker',
-        label: () => t('pages.admin.nav.circuitBreaker', 'Circuit breaker'),
-      },
     ],
   },
   {
@@ -170,6 +164,8 @@ export interface AdminItemTabsProps {
   readonly current: string;
   /** The document's answer per item: a tab whose item does not open is left out. */
   readonly itemLevel?: ConsoleItemLevel;
+  /** Drawn inside a page, under its title: the page's own padding is the strip's. */
+  readonly inPage?: boolean;
 }
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
@@ -179,13 +175,13 @@ function shownTabs(strip: ItemTabStrip, itemLevel: ConsoleItemLevel | undefined)
   return strip.tabs.filter((tab) => tab.itemId === undefined || itemLevel(tab.itemId) !== null);
 }
 
-export function AdminItemTabs({ strip, current, itemLevel }: AdminItemTabsProps): ReactNode {
+export function AdminItemTabs({ strip, current, itemLevel, inPage = false }: AdminItemTabsProps): ReactNode {
   return (
     <Tabs
       value={current}
       aria-label={strip.label()}
       data-testid={`admin-${strip.id}-tabs`}
-      sx={{ minHeight: '2.5rem', flexShrink: 0, paddingInline: '1.5rem' }}
+      sx={{ minHeight: '2.5rem', flexShrink: 0, paddingInline: inPage ? 0 : '1.5rem' }}
     >
       {shownTabs(strip, itemLevel).map((tab) => (
         <Tab

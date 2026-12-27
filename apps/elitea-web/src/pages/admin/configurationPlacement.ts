@@ -22,7 +22,6 @@ export const ALL_HOMES: readonly SectionHome[] = [
   'agent-rules',
   'toolkits',
   'providers-web',
-  'providers-breaker',
   'access',
   'security-signals',
   'client-applications',
@@ -51,7 +50,6 @@ export type SectionHome =
   | 'agent-rules'
   | 'toolkits'
   | 'providers-web'
-  | 'providers-breaker'
   | 'access'
   | 'security-signals'
   | 'client-applications'
@@ -92,9 +90,9 @@ const PLACES: Readonly<Record<string, Place>> = {
   // Toolkits, tab Settings.
   mcp_configuration: 'toolkits',
   mcp_servers: 'toolkits',
-  // Providers and models.
+  // Providers and models. The circuit breaker stops agents, so it is an agent rule.
   web_search: 'providers-web',
-  circuit_breaker: 'providers-breaker',
+  circuit_breaker: 'agent-rules',
   // Access, tab Settings.
   session_policy: 'access',
   entitlement_export: 'access',
@@ -177,8 +175,6 @@ export function sectionLocation(section: Pick<AdminConfigSection, 'id' | 'page'>
       return { to: '/toolkits/settings', hash: section.id };
     case 'providers-web':
       return { to: '/models/web-providers', hash: section.id };
-    case 'providers-breaker':
-      return { to: '/models/circuit-breaker', hash: section.id };
     case 'access':
       return { to: '/access', search: { tab: 'settings' }, hash: section.id };
     case 'security-signals':

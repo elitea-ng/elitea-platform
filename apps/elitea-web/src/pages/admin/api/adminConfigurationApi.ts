@@ -64,11 +64,17 @@ export interface AdminConfigField {
    * Fields that follow each other and share a group show it once.
    */
   readonly group?: string;
+  /** The grid this field is a cell of: its name, row, column and the note shown once above it. */
+  readonly table?: { readonly name: string; readonly row: string; readonly column: string; readonly note?: string };
   readonly format?: string;
   readonly enum?: readonly string[];
   readonly default?: unknown;
   /** The element type of an `array` field, when the schema declares one. */
-  readonly items?: { readonly type?: string; readonly format?: string };
+  readonly items?: { readonly type?: string; readonly format?: string; readonly enum?: readonly string[] };
+  /** The name each value of `enum`, or of the items' `enum`, shows in the form. */
+  readonly enum_labels?: Readonly<Record<string, string>>;
+  /** Values of a closed list that stay chosen, each with the reason. */
+  readonly enum_locked?: Readonly<Record<string, string>>;
   /**
    * The value shape of an `object` field — the two guardrail tool maps declare
    * `{type: 'array', items: {type: 'string'}}`.

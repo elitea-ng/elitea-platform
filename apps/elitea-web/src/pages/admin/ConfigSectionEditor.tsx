@@ -15,10 +15,12 @@ import { useConfigSectionState } from './useAdminConfigurationPage';
 export function ConfigSectionEditor({
   section,
   heading,
+  showTitle,
 }: {
   readonly section: AdminConfigSection;
   readonly heading?: 'h2' | 'h3';
+  readonly showTitle?: boolean;
 }): ReactNode {
   const state = useConfigSectionState(section, adminWritableWhen(section.id, true));
-  return <ConfigSectionView section={section} state={state} {...(heading === undefined ? {} : { heading })} />;
+  return <ConfigSectionView section={section} state={state} {...(heading === undefined ? {} : { heading })} {...(showTitle === undefined ? {} : { showTitle })} />;
 }

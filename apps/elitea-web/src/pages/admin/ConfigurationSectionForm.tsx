@@ -26,13 +26,14 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import FormControlLabel from '@mui/material/FormControlLabel';
-import MenuItem from '@mui/material/MenuItem';
 import Switch from '@mui/material/Switch';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { ChoiceListField, NumberField, SelectField } from './ConfigurationChoiceFields';
+import { ConfigurationTable } from './ConfigurationTable';
 import { ConfigurationHtmlField } from './ConfigurationHtmlField';
 import { ConfigurationLinksEditor, toConfigLinks } from './ConfigurationLinksEditor';
 import {
@@ -50,13 +51,7 @@ import { fieldLabel, isFieldVisible, listItemTypeFor, widgetFor, type ConfigWidg
 // Re-exported so the spec-reading helpers keep ONE import path for their
 // existing consumers (`useAdminConfigurationPage`, and the two page test
 // suites). Moving the file should not have moved the module's public surface.
-export {
-  isFieldVisible,
-  isToolMapField,
-  listItemTypeFor,
-  widgetFor,
-  type ConfigWidget,
-} from './configurationFields';
+export { isFieldVisible, isToolMapField, listItemTypeFor, widgetFor, type ConfigWidget } from './configurationFields';
 
 interface FieldProps {
   readonly field: AdminConfigField;
@@ -64,7 +59,6 @@ interface FieldProps {
   readonly disabled: boolean;
   readonly onChange: (key: string, next: unknown) => void;
 }
-
 
 /**
  * Title + description above a control that cannot carry its own label. The
@@ -235,7 +229,9 @@ function ListField({ field, value, disabled, onChange }: FieldProps) {
 
 /** A1 (ELITEA-0016): the project-picker widget for `*whitelist_project_ids` fields — see `ProjectListEditor.tsx`'s own module doc. */
 function ProjectListField({ field, value, disabled, onChange }: FieldProps) {
-  const ids = Array.isArray(value) ? value.flatMap((entry) => (typeof entry === 'string' ? (parseObjectId(entry) ?? []) : [])) : [];
+  const ids = Array.isArray(value)
+    ? value.flatMap((entry) => (typeof entry === 'string' ? (parseObjectId(entry) ?? []) : []))
+    : [];
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.375rem' }}>
       <FieldHeading field={field} />
@@ -249,47 +245,6 @@ function ProjectListField({ field, value, disabled, onChange }: FieldProps) {
         }}
       />
     </Box>
-  );
-}
-
-function SelectField({ field, value, disabled, onChange }: FieldProps) {
-  return (
-    <TextField
-      select
-      size="small"
-      label={fieldLabel(field)}
-      helperText={field.description}
-      value={typeof value === 'string' ? value : ''}
-      disabled={disabled}
-      onChange={(event) => {
-        onChange(field.key, event.target.value);
-      }}
-    >
-      {(field.enum ?? []).map((option) => (
-        <MenuItem key={option} value={option}>
-          {option}
-        </MenuItem>
-      ))}
-    </TextField>
-  );
-}
-
-function NumberField({ field, value, disabled, onChange }: FieldProps) {
-  return (
-    <TextField
-      size="small"
-      type="number"
-      label={fieldLabel(field)}
-      helperText={field.description}
-      value={typeof value === 'number' ? String(value) : ''}
-      disabled={disabled}
-      onChange={(event) => {
-        const text = event.target.value;
-        // An empty box is `null`, never `0`. `Number('')` is 0, and a budget or
-        // a project id silently becoming zero is a value a form must not invent.
-        onChange(field.key, text === '' ? null : Number(text));
-      }}
-    />
   );
 }
 
@@ -323,6 +278,7 @@ const WIDGET_RENDERERS: Record<ConfigWidget, (props: FieldProps) => ReactNode> =
   none: (props) => <UnsupportedField field={props.field} />,
   unavailable: (props) => <UnavailableField field={props.field} value={props.value} />,
   list: (props) => <ListField {...props} />,
+  choices: (props) => <ChoiceListField {...props} />,
   projectList: (props) => <ProjectListField {...props} />,
   toolMap: (props) => <ToolMapField {...props} />,
   select: (props) => <SelectField {...props} />,
@@ -353,6 +309,11 @@ export function fieldsWithGroupTitles(
   });
 }
 
+/** The key of the field that opens a table: the table is drawn there, once. */
+function firstOfTable(fields: readonly AdminConfigField[], name: string): string | undefined {
+  return fields.find((field) => field.table?.name === name)?.key;
+}
+
 export function ConfigurationSectionForm({
   fields,
   values,
@@ -367,16 +328,27 @@ export function ConfigurationSectionForm({
   const visible = fields.filter((field) => isFieldVisible(field, values));
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-      {fieldsWithGroupTitles(visible).map(({ field, title }) => (
-        <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-          {title === undefined ? null : (
-            <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
-              {title}
-            </Typography>
-          )}
-          <FieldRow field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
-        </Box>
-      ))}
+      {fieldsWithGroupTitles(visible).map(({ field, title }) =>
+        field.table !== undefined && field.key !== firstOfTable(visible, field.table.name) ? null : (
+          <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+            {title === undefined ? null : (
+              <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
+                {title}
+              </Typography>
+            )}
+            {field.table === undefined ? (
+              <FieldRow field={field} value={values[field.key]} disabled={disabled} onChange={onChange} />
+            ) : (
+              <ConfigurationTable
+                fields={visible.filter((entry) => entry.table?.name === field.table?.name)}
+                values={values}
+                disabled={disabled}
+                onChange={onChange}
+              />
+            )}
+          </Box>
+        ),
+      )}
     </Box>
   );
 }

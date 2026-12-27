@@ -95,22 +95,26 @@ export interface ConfigSectionViewProps {
   readonly state: FormState;
   /** `h2` under a page title, `h3` under a group heading. */
   readonly heading?: 'h2' | 'h3';
+  /** False on a page whose only section is its subject: the page's title is the section's. */
+  readonly showTitle?: boolean;
 }
 
-export function ConfigSectionView({ section, state, heading = 'h2' }: ConfigSectionViewProps): ReactNode {
+export function ConfigSectionView({ section, state, heading = 'h2', showTitle = true }: ConfigSectionViewProps): ReactNode {
   const titleId = `admin-section-title-${section.id}`;
   return (
     <Box
       component="section"
       id={`admin-section-${section.id}`}
-      aria-labelledby={titleId}
+      {...(showTitle ? { 'aria-labelledby': titleId } : { 'aria-label': section.title })}
       data-testid={`admin-section-${section.id}`}
       sx={{ display: 'flex', flexDirection: 'column', gap: 2, maxWidth: '45rem', minWidth: 0 }}
     >
       <UnsavedChangesGuard dirty={state.isDirty} />
-      <Typography id={titleId} variant={heading === 'h2' ? 'headingMedium' : 'headingSmall'} component={heading}>
-        {section.title}
-      </Typography>
+      {showTitle ? (
+        <Typography id={titleId} variant={heading === 'h2' ? 'headingMedium' : 'headingSmall'} component={heading}>
+          {section.title}
+        </Typography>
+      ) : null}
       <Messages state={state} />
       <SectionBody state={state} section={section} />
     </Box>

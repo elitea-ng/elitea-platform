@@ -38,6 +38,7 @@ import { LlmProxyUsagePanel } from './LlmProxyUsagePanel';
 import { WebProvidersPanel } from './WebProvidersPanel';
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
 import { useAdminItemAccess } from './adminWriteAccess';
+import { ItemTabsSlot } from './itemTabsSlot';
 
 interface ModelsSpendPageProps {
   readonly testId: string;
@@ -55,6 +56,7 @@ function ModelsSpendPage({ testId, title, itemId, children, after }: ModelsSpend
       <Typography variant="headingLarge" component="h1">
         {title}
       </Typography>
+      <ItemTabsSlot />
       {itemId === undefined ? children : <AdminWritableSection itemId={itemId}>{children}</AdminWritableSection>}
       {after}
     </DrawerPage>
