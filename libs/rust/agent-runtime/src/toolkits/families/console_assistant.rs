@@ -114,7 +114,7 @@ impl Tool for ListTool {
         CONSOLE_ASSISTANT_TOOLS[0]
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "Lists the console tools you may call this turn: each with its name, what it \
          does and the arguments it takes. Read this before you call one."
     }
@@ -159,7 +159,7 @@ impl Tool for CallTool {
         CONSOLE_ASSISTANT_TOOLS[1]
     }
 
-    fn description(&self) -> &str {
+    fn description(&self) -> &'static str {
         "Calls one console tool by name, with the arguments its listing names. A tool that \
          reads answers with what it read. A tool that plans a change answers with a plan the \
          administrator reads and applies in the console; it changes nothing by itself."

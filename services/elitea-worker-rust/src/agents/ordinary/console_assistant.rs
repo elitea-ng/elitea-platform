@@ -90,7 +90,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use adk_rust::tool::SimpleToolContext;
-    use adk_rust::{ReadonlyContext, Tool, ToolContext};
+    use adk_rust::{ReadonlyContext, ToolContext};
     use elitea_platform_rpc::testing::{FakeInternalTools, serve};
     use elitea_platform_rpc::{AdminGrant, Bearer, InternalRunToken};
     use serde_json::json;
