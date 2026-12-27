@@ -216,11 +216,11 @@ pub(crate) use parallel::{
     PreparedParallelBranch,
 };
 pub(crate) use parallel::{
-    FANOUT_PARKED_SCHEMA, FanoutChildOrigin, ParallelActivation, ParallelBranchExecution,
-    ParallelCheckpointAppender, ParallelCheckpointAuthority, ParallelChildCheckpoint,
-    ParallelChildCheckpointerFactory, ParallelChildOrigin, ParallelChildRequest, ParentHead,
-    ParentSaveProbe, PreparedChildCheckpoint, holds_parallel_occurrence,
-    is_parallel_resource_exhausted,
+    FANOUT_PARKED_SCHEMA, FanoutChildOrigin, OCCURRENCE_KEY, ParallelActivation,
+    ParallelBranchExecution, ParallelCheckpointAppender, ParallelCheckpointAuthority,
+    ParallelChildCheckpoint, ParallelChildCheckpointerFactory, ParallelChildOrigin,
+    ParallelChildRequest, ParentHead, ParentSaveProbe, PreparedChildCheckpoint,
+    holds_parallel_occurrence, is_parallel_resource_exhausted,
 };
 pub(crate) use printer::{PRINTER_PAUSE_METADATA_KEY, PrinterPauseMetadata};
 

@@ -413,7 +413,7 @@ func endedFailure(plan plans.Plan) error {
 	switch plan.OutcomeCode {
 	case string(faults.AdminMcpPlanOutcomeUnknown):
 		code = faults.AdminMcpPlanOutcomeUnknown
-	case plans.CodeStaleStandingSet, plans.CodeStaleGrant, plans.CodeStaleState, plans.CodePlanExpired:
+	case plans.CodeStaleStandingSet, plans.CodeStaleGrant, plans.CodeStaleState, plans.CodePlanExpired, plans.CodePersonSuspended:
 		code = faults.AdminMcpPlanStale
 	case plans.CodeWritesSwitchedOff, plans.CodeKillSwitch:
 		code = faults.AdminMcpWritesDisabled

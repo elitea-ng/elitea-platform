@@ -415,7 +415,14 @@ func (s *Service) Create(ctx context.Context, in NewPlan) (Plan, bool, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return Plan{}, false, err
 	}
-	plan.Diff, plan.Target = openDiff, in.Target
+	// The answer to the client carries the open form of the diff (names and
+	// addresses) only when the client may be shown personal data, by the decision
+	// the read tools use; otherwise it carries the recorded form. The page of the
+	// plan reads the open form from its payload.
+	plan.Target = in.Target
+	if adminaccess.DecidePersonalData(in.Person.Scopes, settings.PersonalDataExternal) == adminaccess.PersonalDataShown {
+		plan.Diff = openDiff
+	}
 	if plan.Slots, err = slotStates(ctx, s.cfg.Pool, plan); err != nil {
 		return Plan{}, false, err
 	}

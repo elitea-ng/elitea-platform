@@ -40,7 +40,6 @@
 # The text of a reason never names a person, a customer or a value.
 DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Removes one toolkit from an agent identity binding, which narrows or breaks what the agent identity may call; the first plan tools do not cover agent identity bindings, so a person does it in the console
 DELETE /api/v2/admin/audit_export/sinks/{sink_id} | write_console | Deletes a SIEM export sink and with it the delivery of the audit trail to that destination; the route is refused under elevation and no plan tool owns export sinks
-DELETE /api/v2/admin/branding/administration | plan_pending | Resets the brand pack's database layer to the file defaults, a dangerous change the plan_branding_and_email tool will plan with a reason; no write tool exists yet
 DELETE /api/v2/admin/gateway/default_model | write_console | Clears the default model of the gateway; the plan tool for a provider sets a default but never clears one, so a person does it in the console
 DELETE /api/v2/admin/gateway/governance/{id} | write_console | Deletes one gateway governance rule, and for a guardrail rule the action table says token: never, so no agent token may change it; the console is the only way
 DELETE /api/v2/admin/gateway/models/{id} | write_console | Removes one model from the gateway catalogue; the provider plan only adds models, so a person removes one in the console
@@ -181,7 +180,6 @@ POST /api/v2/admin/audit_export/sinks | export_destinations | Creates an export 
 POST /api/v2/admin/audit_export/sinks/{sink_id}/backfill | export_destinations | Re-sends the history of an export sink from a start date, which pushes stored audit rows to the destination again
 POST /api/v2/admin/audit_export/sinks/{sink_id}/dead_letters/redrive | export_destinations | Sends the undelivered events of an export sink again; it moves audit rows to an outside destination
 POST /api/v2/admin/audit_export/sinks/{sink_id}/test | export_destinations | Sends a test event to an export sink, a call to an outside system that planning never makes
-POST /api/v2/admin/auth_users/{mode} | console_only | One route for two actions: deleting users (dangerous, planned later by plan_user_lifecycle) and set_admin_role, which assigns administrator roles and is console_only, so the route is only ever reached through a step that refuses the second
 POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run | write_console | Runs the personal access token expiry notice job now, which e-mails token owners; no tool starts jobs
 POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run | write_console | Runs the security signal notification job now, which sends alerts to the configured routes; no tool starts jobs
 POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel | write_console | Stops one running background job; a platform operation with no plan tool
@@ -203,7 +201,6 @@ POST /api/v2/admin/credential_references/{id}:detach | write_console | Detaches 
 POST /api/v2/admin/credential_references/{id}:retire | write_console | Retires a credential reference for good; part of the credential lifecycle with no tool
 POST /api/v2/admin/credential_references/{id}:rotate | write_console | Rotates the secret of an active credential reference, which stages a new secret value; secrets are entered on the secret slot page only
 POST /api/v2/admin/delegation_review/scan | write_console | Scans the compositions again for delegations that need a grant; starts a scan job, which no tool does
-POST /api/v2/admin/email/test/administration | write_console | Sends a test e-mail through the configured SMTP host, a call to an outside system that planning never makes
 POST /api/v2/admin/evidence_references/administration/resolve | evidence_resolve | Follows an evidence reference of any signal, with a reason, and returns the stored evidence; an evidence resolve is never a tool
 POST /api/v2/admin/execution_suspensions | write_console | Suspends execution of an agent, a project, a toolkit type or the whole platform; the platform scope is dangerous, and the kill switch has no plan tool
 POST /api/v2/admin/execution_suspensions/{suspension_id}:resume | write_console | Resumes a suspension, which lets suspended runs start again; the kill switch has no plan tool
@@ -254,8 +251,6 @@ POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate | write_cons
 POST /api/v2/secrets/secret/administration/{name} | secrets | Creates one secret value in administration mode; a secret is never typed into a tool call
 PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} | write_console | Attaches a toolkit to an agent identity binding, which widens what the agent identity may call; bindings have no plan tool
 PUT /api/v2/admin/audit_export/sinks/{sink_id} | export_destinations | Changes an export sink, including where the audit trail is sent; refused under elevation and done in the console
-PUT /api/v2/admin/branding/administration | plan_pending | Writes the brand pack's database layer; the main step of plan_branding_and_email, not built yet
-PUT /api/v2/admin/email/administration | plan_pending | Writes the e-mail settings and the SMTP host, an outside endpoint, so it always needs confirmation; a step of plan_branding_and_email, not built yet
 PUT /api/v2/admin/gateway/governance/{id} | write_console | Changes one gateway governance rule; for a guardrail rule the entry is critical with token: never
 PUT /api/v2/admin/gateway/metered-prices | write_console | Sets the metered prices of models; the provider plan sets prices through the model price route, so this one stays in the console
 PUT /api/v2/admin/gateway/platform_models/{configID} | write_console | Changes a platform model entry; the provider plan only adds models, so a person changes one in the console
@@ -269,7 +264,6 @@ PUT /api/v2/admin/moderation_status/administration | write_console | Changes the
 PUT /api/v2/admin/native_clients/administration/{clientID} | write_console | Changes a registered native or MCP client (enable, disable, redirect addresses); the client list decides who may connect
 PUT /api/v2/admin/permissions/{scope}/{mode} | role_matrix | Replaces the permissions of a role: an edit of the role matrix, critical, console_only and refused under elevation
 PUT /api/v2/admin/platform_routines/administration/{id} | write_console | Switches a recurring routine on or off or changes its schedule; a platform operation with no plan tool
-PUT /api/v2/admin/plugin_config_values/administration/{plugin} | config_sections | Saves one Configuration section: plan_update_configuration_section will reach it for ordinary sections, and must refuse the agentic_administration and break_glass sections, which no tool changes
 PUT /api/v2/admin/project_cloud_executor/administration/{projectID} | write_console | Sets the cloud executor of one project, which decides where its runs execute; flagged for review and no tool owns it
 PUT /api/v2/admin/project_suspend/{mode}/{projectID} | write_console | Suspends or reactivates a whole project; no tool in the first set suspends a project
 PUT /api/v2/admin/retention/policies/{dataClass} | write_console | Sets the retention of a data class; shortening it is critical with token: never, so the route is not reachable by a token for that case
@@ -279,7 +273,6 @@ PUT /api/v2/admin/security_signal_routes/{route_id} | write_console | Replaces o
 PUT /api/v2/admin/security_signal_rules/{rule_id} | write_console | Tunes one security signal rule, which can weaken detection; refused under elevation
 PUT /api/v2/admin/security_signals/{signal_id}/review | write_console | Sets the triage state of one security signal; the review decision stays with a person and is flagged for the elevation review
 PUT /api/v2/admin/user_project_permissions/administration | role_matrix | Applies a permission matrix across every personal or team project: critical, console_only and refused under elevation
-PUT /api/v2/admin/user_suspend/{mode}/{userID} | plan_pending | Suspends (dangerous) or reactivates a person; the lifecycle step of plan_user_lifecycle, not built yet
 PUT /api/v2/admin/users/administration/{projectID} | write_console | Changes a project member's role in administration mode; the onboarding plan only adds members, so a person does it in the console
 PUT /api/v2/admin/users/{mode}/{projectID} | write_console | Changes a project member's role through the mode route; the onboarding plan only adds members, so a person does it in the console
 PUT /api/v2/admin/web-providers/{provider} | write_console | Sets a web search provider and its key; critical with token: never in the action table, so a client cannot apply it
