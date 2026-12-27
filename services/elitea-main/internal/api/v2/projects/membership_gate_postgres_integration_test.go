@@ -287,6 +287,7 @@ func newProjectListGatePool(t *testing.T) *pgxpool.Pool {
 	for _, projection := range []string{
 		schema.CentryProjectsBaselineSQLCProjection,
 		schema.AuthCoreBaselineSQLCProjection,
+		schema.AdminAssistantProjectFixtureSQL,
 	} {
 		if _, err := pool.Exec(ctx, projection); err != nil {
 			t.Fatalf("apply schema projection: %v", err)

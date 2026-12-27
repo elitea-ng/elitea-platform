@@ -22,7 +22,6 @@ application/personalproject/ensurer.go
 application/personalproject/ownership.go
 application/projectprovisioning/deprovision.go
 application/projectprovisioning/provisioner.go
-application/projectprovisioning/steps.go
 application/toolkitcleanup/journal.go
 application/toolkittargetreport/postgres.go
 db/queries/artifact_storage.sql
