@@ -12,7 +12,7 @@ export const FIXTURE_ORIGIN = 'https://ai.example.com';
  * The client contract the server speaks. The test in `src/api/serverDiscovery.test.ts` reads the
  * server's own discovery document (`contract/discovery.golden.json`) and fails when this differs.
  */
-export const SERVER_CONTRACT = '2.0';
+export const SERVER_CONTRACT = '2.1';
 
 /**
  * Discovery with a registered native client: `native_auth` endpoints are the

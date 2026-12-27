@@ -28,6 +28,12 @@ Until the app moved into this repository (2026-10) it pinned a verbatim copy of 
 an overlay for operations the pin lacked; the history below records which client contract version
 brought each operation the app uses.
 
+## Client contract 2.1
+
+| Area | What |
+|---|---|
+| Signal detail at a neutral address (epic 4671) | `getClientSecuritySignal` is `GET /security_signals/{signal_id}`: the same read, permission and answer as `getSecuritySignal` (`GET /admin/security_signals/{signal_id}`), at an address that names no console. The app reads the signal detail there and no longer declares `getSecuritySignal`. |
+
 ## Client contract 2.0 (ADR-0068)
 
 Every id of a project, chat, agent, toolkit, skill, agent team and of an agent or skill version is a

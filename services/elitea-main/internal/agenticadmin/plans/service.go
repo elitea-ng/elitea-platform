@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // Config wires a Service.
@@ -78,7 +79,7 @@ func NewService(cfg Config) (*Service, error) {
 		cfg.Settings = agenticadmin.Settings
 	}
 	if cfg.ConsoleURL == nil {
-		cfg.ConsoleURL = func(id string) string { return "/admin/app/plans/" + id }
+		cfg.ConsoleURL = func(id string) string { return consoleaddr.UIPath("/plans/" + id) }
 	}
 	if cfg.SlotURL == nil {
 		cfg.SlotURL = func(id string, step int) string { return cfg.ConsoleURL(id) + "/slots/" + strconv.Itoa(step) }

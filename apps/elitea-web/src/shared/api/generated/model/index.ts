@@ -722,6 +722,7 @@ export * from "./getAuditSpanHeatmapParams.zod";
 export * from "./getAuditTraceHeatmapParams.zod";
 export * from "./getBrandingBootstrapParams.zod";
 export * from "./getBrandingPackJSONParams.zod";
+export * from "./getClientSecuritySignalHeaders.zod";
 export * from "./getConversationHeaders.zod";
 export * from "./getConversationParams.zod";
 export * from "./getCredentialGovernancePreflightParams.zod";

@@ -32,10 +32,11 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // ConsolePath is the path of a plan's page in the admin console.
-func ConsolePath(planID string) string { return "/admin/app/plans/" + planID }
+func ConsolePath(planID string) string { return consoleaddr.UIPath("/plans/" + planID) }
 
 const (
 	maxBodyBytes = 16 << 10

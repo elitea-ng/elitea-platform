@@ -24,6 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/codingclients"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -3621,7 +3622,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		adminUICfg = &adminui.Config{
 			StaticDir:          dir,
 			ViteServerURL:      "/api/v2",
-			BasePath:           "/admin/app",
+			BasePath:           consoleaddr.UIBase,
 			SecretKey:          string(ssoSessionKeys.Key(keys.RawKey)),
 			PreviousSecretKeys: previousSecrets(ssoSessionKeys),
 			// The admin SPA needs the operator's REAL administration-mode

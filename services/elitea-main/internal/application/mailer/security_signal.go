@@ -22,13 +22,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // securitySignalTemplate is the template pair of the message.
 const securitySignalTemplate = "security_signal"
 
 // securitySignalsConsolePath is the console's security signal page.
-const securitySignalsConsolePath = "/admin/app/security/signals"
+const securitySignalsConsolePath = consoleaddr.UIBase + "/security/signals"
 
 // SecuritySignal is one floor-type signal for the security contact.
 type SecuritySignal struct {

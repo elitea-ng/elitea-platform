@@ -115,6 +115,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // auditedSurfaces are the path prefixes an audit row is written for. Every
@@ -128,7 +129,7 @@ var auditedSurfaces = []string{
 	// The whole admin panel: users, roles and permission grants, suspension,
 	// invitations, maintenance windows, identity providers, SCIM bindings,
 	// gateway providers/models/governance, budget alerts, plugin config.
-	"/api/v2/admin/",
+	consoleaddr.APIPrefix + "/",
 	// Personal access token lifecycle — credential issue and revoke.
 	"/api/v2/auth/",
 	// External identity provisioning: user and group lifecycle driven by an

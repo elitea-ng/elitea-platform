@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+// Applies the rename of epic 4671 to a tree: the text passes of
+// docs/console-rename-inventory.md, "apply.mjs". It decides the text; nobody
+// resolves a conflict by hand. Run it again on a moving main: every pass is
+// idempotent (a second run changes nothing).
+//
+//   node scripts/console-rename/apply.mjs [--root <dir>] [--dry-run]
+//        [--routes <walk file>] [--released-ref <git tag>]
+//
+// Passes (the numbers of the inventory):
+//   1. API paths: every old path of the table of api-paths.mjs, longest first,
+//      in text files, where it starts at a path boundary (after a quote, a
+//      space, `(`, `:` or `/api/v2`) and does not continue as a word.
+//   2. The console address /admin/app -> /console.
+//   3. The MCP address /mcp/admin -> /mcp/console.
+//   4. Docs: the section directory moves, and the targets of links into it
+//      are rewritten.
+// Words (5) go through a reviewed table of keys, not through this script.
+// Regeneration (6) is a list of commands, printed at the end; they need Go
+// and node_modules and are run by the person who runs this script.
+//
+// Never touched: released upgrade notes (the files of --released-ref, read with
+// git ls-tree; without it every file of docs/upgrading), the old v1 lock,
+// migrations, legacy/, frontends/, elitea-sdk/, node_modules, binary files.
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { plan } from './api-paths.mjs';
+
+export const DOCS_FROM = 'apps/elitea-docs/src/content/docs/admin';
+export const DOCS_TO = 'apps/elitea-docs/src/content/docs/console';
+export const DOCS_URL_FROM = '/admin/';
+export const DOCS_URL_TO = '/console/';
+
+const TEXT = /\.(go|ts|tsx|mjs|js|json|yaml|yml|md|mdx|txt|golden|toml|html|css|sql|rs|proto|sh|tmpl|snap)$/;
+const NEVER = [
+  /(^|\/)node_modules\//,
+  /^legacy\//,
+  /^frontends\//,
+  /^elitea-sdk\//,
+  /(^|\/)migrations\//,
+  /client-contract\/v1\.lock\.json$/,
+  /^docs\/console-rename/, // the inventory and the table name the old paths on purpose
+  /^scripts\/console-rename\//,
+  /^scripts\/ci\/console-rename/,
+  /\.(png|webp|jpg|jpeg|gif|ico|woff2?|zip|gz)$/,
+];
+
+// What starts a path in text. `/api/v2` counts as a start, so `/api/v2/admin/x`
+// matches the old path `/admin/x`.
+const START = '(?<=[\'"`(\\s:=,\\[}]|^|/api/v2)';
+const END = '(?![A-Za-z0-9_-])';
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// rules: [RegExp, replacement], longest old path first.
+export function buildRules(rows) {
+  const pairs = rows
+    .filter((r) => r.cls !== 'param-value' && r.old !== r.next && !r.old.endsWith('/'))
+    .map((r) => [r.old, r.next]);
+  for (const [a, b] of [
+    ['/mcp/admin', '/mcp/console'],
+    ['/admin/app', '/console'],
+  ]) pairs.push([a, b]);
+  pairs.sort((x, y) => y[0].length - x[0].length);
+  return pairs.map(([from, to]) => [new RegExp(START + escape(from) + END, 'gm'), to]);
+}
+
+export function applyText(text, rules) {
+  let out = text;
+  for (const [re, to] of rules) out = out.replace(re, to);
+  return out;
+}
+
+// Links into the moved docs section: markdown targets and `href`/`link` values.
+export function rewriteDocLinks(text) {
+  return text
+    .replaceAll(`](${DOCS_URL_FROM}`, `](${DOCS_URL_TO}`)
+    .replaceAll(`href="${DOCS_URL_FROM}`, `href="${DOCS_URL_TO}`)
+    .replaceAll(`link: ${DOCS_URL_FROM}`, `link: ${DOCS_URL_TO}`);
+}
+
+export function trackedFiles(root) {
+  return execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 1 << 28 })
+    .toString()
+    .split('\0')
+    .filter(Boolean);
+}
+
+// The upgrade notes of a release are history. With a ref, the files of that
+// ref; without one, every file now under docs/upgrading.
+export function releasedNotes(root, files, ref) {
+  if (!ref) return new Set(files.filter((f) => f.startsWith('docs/upgrading/')));
+  const listed = execFileSync('git', ['ls-tree', '-r', '--name-only', ref, 'docs/upgrading'], { cwd: root })
+    .toString()
+    .split('\n')
+    .filter(Boolean);
+  return new Set(listed);
+}
+
+export function run({ root, dryRun = false, routes = '', releasedRef = '', files = null, log = console.log }) {
+  root = resolve(root);
+  const { rows, failures } = plan({ root, routes });
+  if (failures.length) throw new Error('the table fails:\n' + failures.join('\n'));
+  const rules = buildRules(rows);
+  const all = files ?? trackedFiles(root);
+  const released = releasedNotes(root, all, releasedRef);
+  const changed = [];
+  for (const file of all) {
+    if (!TEXT.test(file) || NEVER.some((re) => re.test(file)) || released.has(file)) continue;
+    const path = join(root, file);
+    if (!existsSync(path) || !statSync(path).isFile()) continue;
+    const before = readFileSync(path, 'utf8');
+    let after = applyText(before, rules);
+    if (file.startsWith('apps/elitea-docs/') || file.startsWith('docs/') || file.endsWith('.mdx')) after = rewriteDocLinks(after);
+    if (after !== before) {
+      changed.push(file);
+      if (!dryRun) writeFileSync(path, after);
+    }
+  }
+  // Pass 4: the section directory.
+  const moved = [];
+  for (const file of all) {
+    if (!file.startsWith(DOCS_FROM + '/')) continue;
+    const target = DOCS_TO + file.slice(DOCS_FROM.length);
+    moved.push([file, target]);
+    if (dryRun) continue;
+    mkdirSync(dirname(join(root, target)), { recursive: true });
+    renameSync(join(root, file), join(root, target));
+  }
+  log(`${changed.length} file(s) rewritten, ${moved.length} file(s) moved${dryRun ? ' (dry run)' : ''}`);
+  return { changed, moved };
+}
+
+export const REGENERATE = [
+  'node scripts/guid-switch/contract-2.mjs --check',
+  'node scripts/guid-switch/server-types.mjs <tmp>/server-v2.yaml; (cd services/elitea-main && ~/go/bin/oapi-codegen --config api/openapi/oapi-codegen.yaml <tmp>/server-v2.yaml)',
+  'UPDATE_GOLDEN=1 go test ./internal/agenticadmin/reads -run TestGeneratedSchemasAreCurrent; UPDATE_GOLDEN=1 go test ./internal/api/v2/adminmcp -run Golden',
+  'UPDATE_GOLDEN=1 go test ./internal/api -run TestSealedSurfaceMatchesTheDrivenSurface',
+  'go test ./internal/api/clientcontract -run TestClientContract -update   # v2 lock only',
+  '(cd apps/elitea-web && node scripts/check-generated-client.mjs --write && node scripts/build-route-wiring-map.mjs && node scripts/check-spec-examples.mjs)',
+];
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const opt = (name, fallback = '') => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+  try {
+    run({ root: opt('--root', process.cwd()), dryRun: args.includes('--dry-run'), routes: opt('--routes'), releasedRef: opt('--released-ref') });
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
+  console.log('Now regenerate, from the batch rules item 5:\n  ' + REGENERATE.join('\n  '));
+}

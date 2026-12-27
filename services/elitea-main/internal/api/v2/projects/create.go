@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -106,7 +107,7 @@ type createProjectResponse struct {
 
 // CreateProject serves `POST /api/v2/projects/project/{mode}`.
 func (h *Handler) CreateProject(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "mode") != administrationMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != administrationMode {
 		apierr.WriteStatus(w, http.StatusNotFound, "not found")
 		return
 	}
@@ -229,7 +230,7 @@ type deleteProjectResponse struct {
 //   - 409: the project has active runs; nothing changed.
 //   - 500: the delete did not happen; the project is unchanged.
 func (h *Handler) DeleteProject(w http.ResponseWriter, r *http.Request) {
-	if chi.URLParam(r, "mode") != administrationMode {
+	if consolemode.OfURL(chi.URLParam(r, "mode")) != administrationMode {
 		apierr.WriteStatus(w, http.StatusNotFound, "not found")
 		return
 	}

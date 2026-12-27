@@ -12,6 +12,7 @@ export * from "./auth/auth";
 export * from "./branding/branding";
 export * from "./budgets/budgets";
 export * from "./chat/chat";
+export * from "./client/client";
 export * from "./configurations/configurations";
 export * from "./dbactions/dbactions";
 export * from "./deepwiki/deepwiki";

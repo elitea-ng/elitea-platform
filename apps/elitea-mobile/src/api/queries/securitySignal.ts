@@ -7,15 +7,15 @@ import type { SignalLink } from '@/linking/securitySignalLink';
 import { type ObjectId, projectOrPlatformIdSchema, shortId } from '@/api/ids';
 
 /**
- * One security signal, read-only (ADR-0058 E5.16, client contract 1.87:
- * `getSecuritySignal`, `getProjectSecuritySignal`). The screen behind a
+ * One security signal, read-only (ADR-0058 E5.16, client contract 1.87;
+ * since 2.1 `getClientSecuritySignal`, `getProjectSecuritySignal`). The screen behind a
  * security notification's deep link shows what the signal is about and
  * nothing else: no content exists (signals are content-free), and editing,
  * triage, rules and sinks stay in the web admin console. This module has
  * reads only.
  */
 
-export const SECURITY_SIGNAL_CONTRACT = { major: 1, minor: 87 } as const;
+export const SECURITY_SIGNAL_CONTRACT = { major: 2, minor: 1 } as const;
 
 /** Every string of the signal screen (the app has no translation library: source strings). */
 export const SECURITY_SIGNAL_COPY = {
@@ -128,7 +128,7 @@ export function signalLabels(signal: Pick<SecuritySignalView, 'actorRole' | 'ori
   return out;
 }
 
-const CENTRAL = '/admin/security_signals/{signal_id}' as const;
+const CENTRAL = '/security_signals/{signal_id}' as const;
 const PROJECT = '/elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}' as const;
 
 async function request(link: SignalLink, client: ApiClient, signal?: AbortSignal) {
