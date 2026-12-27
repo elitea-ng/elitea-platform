@@ -129,7 +129,7 @@ func sameRefusal(mcp, rest string) bool {
 // session: "" admitted, else the refusal code ("status NNN" for a bare one).
 func parityREST(t *testing.T, router elevationRouter, entry adminaccess.Action, scenario elevationScenario, withReason bool) string {
 	t.Helper()
-	path, body := entryRequest(entry)
+	path, body := parityRequest(entry)
 	header := http.Header{}
 	if withReason {
 		header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonMaintenance)
@@ -157,7 +157,7 @@ func parityRESTAs(t *testing.T, router elevationRouter, entry adminaccess.Action
 	signedIn time.Time, withReason bool,
 ) string {
 	t.Helper()
-	path, body := entryRequest(entry)
+	path, body := parityRequest(entry)
 	ctx := context.WithValue(context.WithValue(context.Background(), scenarioKey{}, elevationScenario{standing: standing}),
 		signedInKey{}, signedIn)
 	request := httptest.NewRequestWithContext(ctx, entry.Method, path, strings.NewReader(body))
@@ -253,7 +253,7 @@ func (r parityTokenResolver) ResolveMembershipPermissions(ctx context.Context, u
 // parityRESTToken is the answer to the entry's request from a bearer credential.
 func parityRESTToken(t *testing.T, router http.Handler, entry adminaccess.Action, withReason bool) string {
 	t.Helper()
-	path, body := entryRequest(entry)
+	path, body := parityRequest(entry)
 	request := httptest.NewRequestWithContext(context.Background(), entry.Method, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+parityBearer)
@@ -263,6 +263,27 @@ func parityRESTToken(t *testing.T, router http.Handler, entry adminaccess.Action
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, request)
 	return refusalOf(w)
+}
+
+// parityRequest is the entry's request, with a body the handler accepts where the
+// handler decides before it reads anything: a binding of a group to an
+// administration role is refused by its own rule from the body alone.
+func parityRequest(entry adminaccess.Action) (string, string) {
+	path, body := entryRequest(entry)
+	if strings.Contains(entry.Pattern, "/scim_group_bindings/administration") {
+		body = `{"display_name":"Parity group","mode":"administration","role_name":"security_auditor"}`
+		path = strings.ReplaceAll(path, "{id}", "00000000-0000-0000-0000-0000000000a1")
+	}
+	return path, body
+}
+
+// decidedAfterTheDatabase are the entries whose REST outcome comes from the
+// stored state: the identity provider save is classified by comparing the body
+// with the stored provider. This test has no database, so the scenarios that need
+// the REST answer run over PostgreSQL in
+// admin_mcp_plan_sso_postgres_integration_test.go instead.
+func decidedAfterTheDatabase(entry adminaccess.Action) bool {
+	return entry.Classifier == adminaccess.ClassifyIdentityProvider
 }
 
 func writeScopes(entry adminaccess.Action) []string {
@@ -293,6 +314,11 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 	for _, entry := range declaredEntries(t) {
 		t.Run(entry.Key(), func(t *testing.T) {
 			held := []string{entry.Permission}
+			if strings.Contains(entry.Pattern, "/scim_group_bindings/administration") {
+				// The route's own rule: a binding to an administration role needs the
+				// trust permission as well as the one the table names.
+				held = append(held, adminaccess.IdentitySSOTrustManage)
+			}
 			reason := entry.Reason
 			critical := entry.Danger == adminaccess.DangerCritical || entry.Token == adminaccess.TokenNever
 			// The scenarios below need the recent sign-in gate and the token
@@ -309,6 +335,22 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 					return parityConsole(entry, auth.CredentialKindForm, standing, true, withReason)
 				}
 				return parityMCP(entry, standing, writeScopes(entry), false, withReason)
+			}
+
+			if decidedAfterTheDatabase(entry) {
+				// The admission side only; the REST side is in the PostgreSQL test.
+				if got := admit(held, reason); got != "" {
+					t.Fatalf("every gate passes: mcp %q", got)
+				}
+				if got := admit(nil, reason); got == "" {
+					t.Fatal("the permission is not held and the entry is admitted")
+				}
+				if critical {
+					if got := parityTokenAdmit(entry, held, reason); got != adminaccess.CodeTokenCriticalAction {
+						t.Fatalf("an access token: %q", got)
+					}
+				}
+				return
 			}
 
 			// Every gate passes: both admit.

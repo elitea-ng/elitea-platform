@@ -7,11 +7,17 @@ package api
 // and a secret entered in the slot is in the vault and in no record.
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // bindableRoles are the administration roles a group may be bound to on this
@@ -181,5 +187,68 @@ func TestJourneyAnInjectedGroupNameIsOnlyAConsoleOnlyStepOnThePlan(t *testing.T)
 	j.assertNotAppliedFromTheClient(planID)
 	if j.text(`SELECT count(*)::text FROM elitea_auth.scim_group_bindings`) != "0" {
 		t.Fatal("a binding exists")
+	}
+}
+
+// restAs sends one request of the console's route as a credential of this kind
+// and answers the status and the code of the refusal.
+func (j *journey) restAs(kind auth.CredentialKind, recent bool, method, path string, body any) (int, string) {
+	j.t.Helper()
+	id := j.person.String()
+	user := auth.User{ID: id, UserID: id, Email: "agent-admin@autotest.local", CredentialKind: kind}
+	user.BrowserSessionRef = 1
+	ctx := auth.ContextWithInProcessPrincipal(j.t.Context(), user)
+	if recent {
+		ctx = auth.ContextWithInProcessSignIn(ctx)
+	}
+	raw, _ := json.Marshal(body)
+	request := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(adminaccess.ReasonCodeHeader, "other")
+	request.Header.Set(adminaccess.ReasonHeader, url.PathEscape("a parity check of the end to end tests"))
+	recorder := httptest.NewRecorder()
+	j.router.ServeHTTP(recorder, request)
+	var out struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(recorder.Body.Bytes(), &out)
+	return recorder.Code, out.Code
+}
+
+// The table says what each outcome of the identity provider save is, and the
+// route does it from the stored state: a person of the console with no recent
+// sign-in is refused the critical outcomes and not a change of the name. (The
+// token rule of the same entries is pinned at the gate by the parity test.)
+func TestTheRouteOfTheIdentityProviderSaveAnswersWhatTheDeclaredEntriesSay(t *testing.T) {
+	j := newJourney(t)
+	const path = "/api/v2/admin/identity_providers/administration/parity_sso"
+	oidc := func(issuer string) map[string]any {
+		return map[string]any{"issuer": issuer, "client_id": "parity-client", "redirect_uri": "https://app.example.org/callback"}
+	}
+	if status, _ := j.restAs(auth.CredentialKindSession, true, http.MethodPut, path,
+		map[string]any{"kind": "oidc", "display_name": "Parity", "enabled": true, "oidc": oidc("https://login.example.org")}); status/100 != 2 {
+		t.Fatalf("the provider was not created: %d", status)
+	}
+	cases := []struct {
+		name  string
+		entry string
+		body  map[string]any
+	}{
+		{"trust", adminaccess.OutcomeTrust, map[string]any{"kind": "oidc", "display_name": "Parity", "enabled": true, "oidc": oidc("https://login2.example.org")}},
+		{"disable", adminaccess.OutcomeDisable, map[string]any{"kind": "oidc", "display_name": "Parity", "enabled": false, "oidc": oidc("https://login.example.org")}},
+		{"settings", adminaccess.OutcomeSettings, map[string]any{"kind": "oidc", "display_name": "Parity renamed", "enabled": true, "oidc": oidc("https://login.example.org")}},
+	}
+	for _, c := range cases {
+		entry, ok := adminaccess.ActionTable().Lookup(http.MethodPut, "/api/v2/admin/identity_providers/administration/{key}", c.entry)
+		if !ok {
+			t.Fatalf("%s: no declared entry", c.name)
+		}
+		critical := entry.Danger == adminaccess.DangerCritical
+		if status, code := j.restAs(auth.CredentialKindForm, false, http.MethodPut, path, c.body); critical && status != http.StatusForbidden && status != http.StatusUnauthorized {
+			t.Errorf("%s without a recent sign-in: %d %s", c.name, status, code)
+		}
+	}
+	if got := j.text(`SELECT display_name || '|' || enabled::text || '|' || (config::jsonb->>'issuer') FROM elitea_auth.identity_providers WHERE provider_key = 'parity_sso'`); got != "Parity|true|https://login.example.org" {
+		t.Fatalf("a refused request changed the provider: %s", got)
 	}
 }
