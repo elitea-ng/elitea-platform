@@ -11,7 +11,7 @@ Everything is **off on a new install and on an upgrade**. Nothing in this sectio
 
 ## Where it is and who can change it
 
-**Configuration › Agentic Administration.** Only a **global administrator** (the `admin.auth.users.super_admin` permission) can see or change it. Other administrators, including holders of `runtime.plugins` and `platform.config.manage`, do not see the section. The permission is held by a person's role only: it can never be a personal access token scope, and no administration tool of an MCP client can read or change these settings.
+**Configuration › Agentic administration.** Only a **global administrator** (the `admin.auth.users.super_admin` permission) can see or change it. Other administrators, including holders of `runtime.plugins` and `platform.config.manage`, do not see the section. The permission is held by a person's role only: it can never be a personal access token scope, and no administration tool of an MCP client can read or change these settings.
 
 Saving the section is refused under a [break-glass](/admin/break-glass) elevation, and refused to every personal access token.
 

@@ -128,7 +128,7 @@ Each occurrence starts a turn on the thread as a message that you post there sta
 A posted message and an occurrence never both start a turn: the check that the thread is idle and the start happen in one transaction.
 
 <Note>
-No person is there when an occurrence starts. So the grant cannot name sensitive tools, hook asks or remote confirmations: the save refuses them with `422 unattended_grant_refused`. A step that needs an approval takes the schedule's or the trigger's **On approval required** action. The action is fixed when the turn starts, in the same transaction: a later change to the setting, or an occurrence that the thread refuses, does not change the action of a turn that runs. When an administrator turns **Unattended Grants** off, an occurrence runs with no grant and is not refused.
+No person is there when an occurrence starts. So the grant cannot name sensitive tools, hook asks or remote confirmations: the save refuses them with `422 unattended_grant_refused`. A step that needs an approval takes the schedule's or the trigger's **On approval required** action. The action is fixed when the turn starts, in the same transaction: a later change to the setting, or an occurrence that the thread refuses, does not change the action of a turn that runs. When an administrator turns **Allow unattended grants** off, an occurrence runs with no grant and is not refused.
 </Note>
 
 ### Wake an agent when CI finishes
@@ -167,7 +167,7 @@ You do not need this recipe for an agent that waits for CI. An agent with the Gi
 
 This is optional, and it works only where GitHub can reach Elitea. A run that waits for CI continues when Elitea's own check of GitHub finds CI done, which can be up to five minutes after CI ends. A webhook can make that check happen at once. It never continues a run. It only moves the next check of the waiting runs of that repository and commit to now, at most once per 30 seconds for each commit, and the check reads GitHub with the toolkit's own credential and decides. A webhook that claims `success` while GitHub says pending changes nothing. If it is off, or GitHub cannot reach Elitea, the runs continue at the next scheduled check.
 
-1. An administrator turns on **Waits for CI: Webhook Re-check** in **Agents › Agent rules › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
+1. An administrator turns on **Recheck on webhook** in **Agents › Agent rules › Approvals**. It is off by default; while it is off, the events are accepted and ignored.
 2. Create a webhook of the re-check kind on an agent or pipeline version of the project (the version only anchors the webhook; it does not run). It is GitHub-signed only: a custom sender, a bearer secret and GitLab are refused with `400`, and so are `allow_variable_overrides: true` and `on_approval_required`, because a re-check reads no variables and starts no run. It has no run limits to set, and a grant of run without asking is never made for it.
 
    ```http
@@ -295,7 +295,7 @@ Each step is in the audit log: asked, accepted, declined, cancelled, and the new
 
 ### Run without asking
 
-The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. The owner makes it in a dialog; the steps are in [Run without asking](/how-tos/credentials-toolkits/run-without-asking). Private data can be posted to a place the outsider can read. The content of what a tool sends to an allowed target is not bounded. A schedule does not have this choice. It is off until two switches allow it: the platform setting **Webhook Grants** in the approvals section of the agent policies is `allowed` (it is `allowed` on a new installation), and the project turns webhook grants on for itself. The project switch is off on a new installation, so no grant is made until a project turns it on. An administrator can set the platform setting to `forbidden` to refuse every grant.
+The owner of a webhook can let named tools run without asking, so that a run that nobody watches is not stopped at a step that needs an approval. This is a **grant**. The owner makes it in a dialog; the steps are in [Run without asking](/how-tos/credentials-toolkits/run-without-asking). Private data can be posted to a place the outsider can read. The content of what a tool sends to an allowed target is not bounded. A schedule does not have this choice. It is off until two switches allow it: the platform setting **Webhook grants** in the approvals section of the agent policies is `allowed` (it is `allowed` on a new installation), and the project turns webhook grants on for itself. The project switch is off on a new installation, so no grant is made until a project turns it on. An administrator can set the platform setting to `forbidden` to refuse every grant.
 
 A grant names at most 16 tools. It has an end date (30 days by default, 90 at most), and it has limits: runs started per hour, uses of the named tools per day, and spend per day. An owner can lower a limit and cannot raise it above the platform maximum. Each use of a named tool is a row in the approval ledger with the reason `webhook_grant`, the id of the webhook and the owner.
 

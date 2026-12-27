@@ -3,7 +3,7 @@ title: "Cloud Browser"
 description: "Let an agent open, read and act on web pages in a cloud browser: what the toolkit does, the browser engine, when it asks a person, egress, time limits and unattended runs."
 ---
 
-The **Cloud Browser** toolkit (`browser`) gives an agent that runs on the platform a real browser. The agent opens pages, reads them, clicks, types and fills in forms. The tools are the same as the desktop app's browser pane, with the same names and arguments. Each run gets its own browser session. The session is never shared and never used again.
+The **Cloud browser** toolkit (`browser`) gives an agent that runs on the platform a real browser. The agent opens pages, reads them, clicks, types and fills in forms. The tools are the same as the desktop app's browser pane, with the same names and arguments. Each run gets its own browser session. The session is never shared and never used again.
 
 An operator must first install the browser on the cluster. See [Cloud browser on Kubernetes](/deployment/cloud-browser-kubernetes). Without it, every browser tool answers `browser_unavailable`.
 
@@ -11,7 +11,7 @@ An operator must first install the browser on the cluster. See [Cloud browser on
 
 1. In the project's settings, open **Cloud browser** and set **Enabled**.
 2. Optional: add **Allowed domains**, the hosts the browser may reach when the platform limits browser egress. You can add at most 128.
-3. Add the **Cloud Browser** toolkit to an agent, or hand a thread off to the cloud. A handed-off thread gets the browser tools automatically when its project has the browser enabled.
+3. Add the **Cloud browser** toolkit to an agent, or hand a thread off to the cloud. A handed-off thread gets the browser tools automatically when its project has the browser enabled.
 
 ## The engine
 
@@ -139,7 +139,7 @@ Treat the view like the conversation itself: whoever may read the conversation s
 
 ## Egress
 
-The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Admin › Agents › Agent rules › Cloud Browser**:
+The browser reaches the internet only through the platform's egress proxy, with a token signed for the run. An administrator sets the policy in **Admin › Agents › Agent rules › Toolkits and runtime › Cloud browser**:
 
 | `browser_egress` | The browser may reach |
 |---|---|

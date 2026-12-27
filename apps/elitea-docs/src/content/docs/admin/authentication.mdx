@@ -214,12 +214,12 @@ A browser session that never expires, or that stays valid while nobody uses it, 
 
 ### What is enforced
 
-Every browser session has an absolute expiry and an idle timeout. Under **Access › Settings › Session Policy**, a platform administrator (permission `identity.sso.settings.manage`) sets two maximums:
+Every browser session has an absolute expiry and an idle timeout. Under **Access › Settings › Session policy**, a platform administrator (permission `identity.sso.settings.manage`) sets two maximums:
 
 | Setting | Effect | Range |
 | --- | --- | --- |
-| **Maximum Idle Timeout (seconds)** | A session with no request for this long is ended. A session that had no idle limit gets this limit. | 0 (no maximum), or 60 to 2592000 (30 days) |
-| **Maximum Session Lifetime (seconds)** | A session is ended this long after sign-in, whatever its activity. | 0 (no maximum), or 60 to 31536000 (365 days) |
+| **Idle limit (seconds)** | A session with no request for this long is ended. A session that had no idle limit gets this limit. | 0 (no maximum), or 60 to 2592000 (30 days) |
+| **Session limit (seconds)** | A session is ended this long after sign-in, whatever its activity. | 0 (no maximum), or 60 to 31536000 (365 days) |
 
 Both are 0 by default, so an upgrade keeps the session lifetimes of earlier releases.
 
