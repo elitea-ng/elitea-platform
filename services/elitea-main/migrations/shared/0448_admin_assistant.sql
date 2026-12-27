@@ -4,7 +4,10 @@
 -- TWO TABLES.
 --
 --   elitea_auth.admin_assistant_project   the ONE hidden project the assistant's
---     threads and traces live in (singleton row). A project named here has no
+--     threads and traces live in (singleton row, written in the transaction that
+--     inserts the project row, so a project is never an ordinary one, not even
+--     for a moment; ready_at is set when provisioning ended, and a row without
+--     it is a half-made project that the next start removes). A project named here has no
 --     member but its own system identity, is opened by nobody (the
 --     administrator branch of the project gate does not admit it either), and
 --     is left out of every listing, count, export and per-project figure that
@@ -72,6 +75,7 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_assistant_project (
     singleton    boolean     PRIMARY KEY DEFAULT true,
     project_guid %1$s        NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
+    ready_at     timestamptz,
     CONSTRAINT admin_assistant_project_singleton CHECK (singleton),
     CONSTRAINT admin_assistant_project_project_guid_key UNIQUE (project_guid),
     CONSTRAINT admin_assistant_project_project_guid_fkey FOREIGN KEY (project_guid)
@@ -109,32 +113,33 @@ CREATE INDEX IF NOT EXISTS admin_assistant_grants_expiry_idx
     ON elitea_auth.admin_assistant_grants (expires_at);
 
 -- The revocation trigger. TG_ARGV: [0] the reason, [1] what the row names
--- (person, session or all), [2] the column that holds it.
+-- (person, session or all), [2] the column that holds it. An UPDATE revokes
+-- for the value before AND after, so the person a row is taken from loses the
+-- grant too.
 CREATE OR REPLACE FUNCTION elitea_auth.admin_assistant_revoke() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
-    named text;
+    named text[] := ARRAY[]::text[];
 BEGIN
     IF TG_ARGV[1] = 'all' THEN
         UPDATE elitea_auth.admin_assistant_grants
            SET revoked_at = now(), revoked_reason = TG_ARGV[0]
          WHERE revoked_at IS NULL;
     ELSE
-        IF TG_OP = 'DELETE' THEN
-            named := to_jsonb(OLD) ->> TG_ARGV[2];
-        ELSE
-            named := to_jsonb(NEW) ->> TG_ARGV[2];
+        IF TG_OP IN ('DELETE', 'UPDATE') THEN
+            named := named || (to_jsonb(OLD) ->> TG_ARGV[2]);
         END IF;
-        IF named IS NOT NULL THEN
-            IF TG_ARGV[1] = 'session' THEN
-                UPDATE elitea_auth.admin_assistant_grants
-                   SET revoked_at = now(), revoked_reason = TG_ARGV[0]
-                 WHERE revoked_at IS NULL AND browser_session_ref::text = named;
-            ELSE
-                UPDATE elitea_auth.admin_assistant_grants
-                   SET revoked_at = now(), revoked_reason = TG_ARGV[0]
-                 WHERE revoked_at IS NULL AND person_id::text = named;
-            END IF;
+        IF TG_OP IN ('INSERT', 'UPDATE') THEN
+            named := named || (to_jsonb(NEW) ->> TG_ARGV[2]);
+        END IF;
+        IF TG_ARGV[1] = 'session' THEN
+            UPDATE elitea_auth.admin_assistant_grants
+               SET revoked_at = now(), revoked_reason = TG_ARGV[0]
+             WHERE revoked_at IS NULL AND browser_session_ref::text = ANY (named);
+        ELSE
+            UPDATE elitea_auth.admin_assistant_grants
+               SET revoked_at = now(), revoked_reason = TG_ARGV[0]
+             WHERE revoked_at IS NULL AND person_id::text = ANY (named);
         END IF;
     END IF;
     IF TG_OP = 'DELETE' THEN

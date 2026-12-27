@@ -74,6 +74,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -203,6 +204,15 @@ RETURNING id`,
 		state.request.Name, state.request.OwnerID, plugins,
 	).Scan(&state.projectID); err != nil {
 		return fmt.Errorf("insert project: %w", err)
+	}
+	if state.request.Hidden {
+		// In the transaction of the project row: no other session ever sees
+		// this project without its marker.
+		if _, err := transaction.Exec(ctx,
+			`INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`,
+			state.projectID); err != nil {
+			return fmt.Errorf("mark the hidden project: %w", err)
+		}
 	}
 
 	// A project id whose delete has not finished cleaning up is not ours to
@@ -1242,7 +1252,7 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.P
 // programmatic caller; it used to grant nobody anything, and the invariant this
 // step now holds is that a provisioned project always has an administrator.
 func createProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.request.NoMembers {
+	if state.request.Hidden {
 		return nil
 	}
 	if len(state.request.AdminEmails) == 0 {
@@ -1352,7 +1362,7 @@ SELECT EXISTS (
 }
 
 func removeProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID.IsZero() || state.request.NoMembers {
+	if state.projectID.IsZero() || state.request.Hidden {
 		return nil
 	}
 	if len(state.request.AdminEmails) == 0 || len(state.request.AdminRoles) == 0 {

@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -498,6 +499,12 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	// the accounts either).
 	if _, err := approvals.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
 		slog.ErrorContext(ctx, "could not erase the deleted users' plan approvals", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// And the grants of their assistant turns (no foreign key either).
+	if _, err := assistantgrant.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' assistant grants", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}

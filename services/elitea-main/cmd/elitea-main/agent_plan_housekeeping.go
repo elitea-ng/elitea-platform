@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 )
@@ -50,29 +51,40 @@ func startAgentPlanHousekeeping(
 		Logger: logger,
 	}
 	go loop.Run(ctx, func(ctx context.Context) (string, error) {
-		closed, rows, err := plans.Housekeep(ctx, pool)
-		if closed > 0 || rows > 0 {
-			logger.Info("agent plan housekeeping pass", "closed", closed, "audit_rows", rows)
-		}
-		if err == nil {
-			// The approvals of critical plans that nobody used, and the used ones
-			// past their retention.
-			var removed int64
-			if removed, err = approvals.Housekeep(ctx, pool); removed > 0 {
-				logger.Info("agent plan approvals removed", "approvals", removed)
-			}
-		}
-		if missingRelation(err) {
-			// A database the shared migrations have not reached yet holds no plan.
-			return routines.OutcomeOK, nil
-		}
-		if err != nil {
-			logger.Error("agent plan housekeeping pass failed", "err", err)
-			return routines.OutcomeError, err
-		}
-		return routines.OutcomeOK, nil
+		return agentPlanHousekeepingPass(ctx, pool, logger)
 	})
 	return vault, nil
+}
+
+// agentPlanHousekeepingPass is one pass of the routine: the plans that ran out of
+// time, the approvals of critical plans nobody used or whose retention ended,
+// and the assistant grants that ended more than a day ago.
+func agentPlanHousekeepingPass(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) (string, error) {
+	closed, rows, err := plans.Housekeep(ctx, pool)
+	if closed > 0 || rows > 0 {
+		logger.Info("agent plan housekeeping pass", "closed", closed, "audit_rows", rows)
+	}
+	if err == nil {
+		var removed int64
+		if removed, err = approvals.Housekeep(ctx, pool); removed > 0 {
+			logger.Info("agent plan approvals removed", "approvals", removed)
+		}
+	}
+	if err == nil {
+		var removed int64
+		if removed, err = assistantgrant.Housekeep(ctx, pool); removed > 0 {
+			logger.Info("admin assistant grants removed", "grants", removed)
+		}
+	}
+	if missingRelation(err) {
+		// A database the shared migrations have not reached yet holds no plan.
+		return routines.OutcomeOK, nil
+	}
+	if err != nil {
+		logger.Error("agent plan housekeeping pass failed", "err", err)
+		return routines.OutcomeError, err
+	}
+	return routines.OutcomeOK, nil
 }
 
 func missingRelation(err error) bool {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,16 +24,25 @@ func (p hiddenProjectProvisioner) ProvisionHidden(
 	ctx context.Context, name string, owner objectids.UserID,
 ) (objectids.ProjectID, error) {
 	result, err := p.provisioner.Provision(ctx, projectprovisioning.Request{
-		Name:      name,
-		OwnerID:   owner,
-		Plugins:   []string{"elitea_core"},
-		NoMembers: true,
-		Limits:    projectprovisioning.DefaultLimits(),
+		Name:    name,
+		OwnerID: owner,
+		Plugins: []string{"elitea_core"},
+		Hidden:  true,
+		Limits:  projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		return objectids.ProjectID{}, err
 	}
 	return result.ProjectID, nil
+}
+
+// Remove deletes a half-made hidden project through the pipeline's own removal.
+func (p hiddenProjectProvisioner) Remove(ctx context.Context, project objectids.ProjectID) error {
+	_, err := p.provisioner.Deprovision(ctx, project)
+	if errors.Is(err, projectprovisioning.ErrProjectNotFound) {
+		return nil
+	}
+	return err
 }
 
 // ensureAdminAssistantProject provisions the hidden project once per

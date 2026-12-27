@@ -274,15 +274,13 @@ func TestTheHiddenProjectHasNoMemberAndIsOpenedByNobody(t *testing.T) {
 	ctx := t.Context()
 	hidden := w.newProject()
 	dbtest.On(w.pool).CreateProject(t, hidden, assistantproject.Name)
-	got, err := assistantproject.Record(ctx, w.pool, hidden)
+	_, err := w.pool.Exec(ctx, `INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`, hidden)
 	require.NoError(t, err)
-	require.Equal(t, hidden, got)
 	// A second project cannot take the place of the first.
 	other := w.newProject()
 	dbtest.On(w.pool).CreateProject(t, other, "another")
-	winner, err := assistantproject.Record(ctx, w.pool, other)
-	require.NoError(t, err)
-	require.Equal(t, hidden, winner, "the project is written once")
+	_, err = w.pool.Exec(ctx, `INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`, other)
+	require.Error(t, err, "the project is written once")
 
 	super := w.person(adminaccess.RoleSuperAdmin)
 	member := w.person(adminaccess.RoleAdmin)
@@ -302,4 +300,21 @@ func TestTheHiddenProjectHasNoMemberAndIsOpenedByNobody(t *testing.T) {
 	isHidden, err := assistantproject.IsHidden(ctx, w.pool, hidden)
 	require.NoError(t, err)
 	require.True(t, isHidden)
+}
+
+// A role row that moves from one person to another ends the grants of both:
+// the person it is taken from keeps nothing.
+func TestMovingARoleRowRevokesThePreviousPersonToo(t *testing.T) {
+	w := newWorld(t)
+	from := w.person(adminaccess.RoleAdmin)
+	to := w.person("")
+	fromCredential, fromGrant := w.grant(from, w.session(from))
+	toCredential, toGrant := w.grant(to, w.session(to))
+	_, err := w.pool.Exec(t.Context(),
+		`UPDATE public.auth_core__user_role SET user_id = $2 WHERE user_id = $1`, from, to)
+	require.NoError(t, err)
+	require.False(t, w.live(fromCredential), "the person the row was taken from kept the grant")
+	require.False(t, w.live(toCredential))
+	require.Equal(t, string(assistantgrant.RoleChange), w.reason(fromGrant.TurnID))
+	require.Equal(t, string(assistantgrant.RoleChange), w.reason(toGrant.TurnID))
 }

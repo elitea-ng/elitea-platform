@@ -38,7 +38,10 @@ func TestTheHiddenProjectIsRefusedToTheStandingSuperAdmin(t *testing.T) {
 			t.Fatalf("seed %q: %v", statement, err)
 		}
 	}
-	if _, err := assistantproject.Record(t.Context(), pool, hidden); err != nil {
+	// The marker of a project whose provisioning did not end (no ready_at): it
+	// is already hidden and already refused.
+	if _, err := pool.Exec(t.Context(),
+		`INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`, hidden); err != nil {
 		t.Fatalf("name the hidden project: %v", err)
 	}
 	var id objectids.UserID

@@ -23,6 +23,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -58,10 +59,23 @@ type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// ID returns the hidden project, and false when none has been provisioned.
+// ID returns the hidden project the assistant may use, and false when none is
+// READY: a project whose provisioning did not end is not one the start route
+// may run a turn in. Hidden and NotHidden do not ask: a half-made project is
+// already hidden and already refused to everyone.
 func ID(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {
+	return read(ctx, q, ` WHERE ready_at IS NOT NULL`)
+}
+
+// Pending returns the half-made project of an interrupted start, and false when
+// there is none.
+func Pending(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {
+	return read(ctx, q, ` WHERE ready_at IS NULL`)
+}
+
+func read(ctx context.Context, q Querier, where string) (objectids.ProjectID, bool, error) {
 	var id objectids.ProjectID
-	err := q.QueryRow(ctx, `SELECT project_guid FROM `+Table).Scan(&id)
+	err := q.QueryRow(ctx, `SELECT project_guid FROM `+Table+where).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return objectids.ProjectID{}, false, nil
 	}
@@ -71,7 +85,7 @@ func ID(ctx context.Context, q Querier) (objectids.ProjectID, bool, error) {
 	return id, true, nil
 }
 
-// IsHidden reports whether the project is the hidden one.
+// IsHidden reports whether the project is the hidden one, ready or not.
 func IsHidden(ctx context.Context, q Querier, project objectids.ProjectID) (bool, error) {
 	var hidden bool
 	if err := q.QueryRow(ctx, `SELECT `+Hidden("$1::uuid"), project).Scan(&hidden); err != nil {
@@ -80,19 +94,20 @@ func IsHidden(ctx context.Context, q Querier, project objectids.ProjectID) (bool
 	return hidden, nil
 }
 
-// Record names the project. It is written once: a second call with the same
-// project is a no-op and with another project is refused, so two replicas that
-// both provisioned a project cannot leave the deployment with two.
-func Record(ctx context.Context, q interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}, project objectids.ProjectID) (objectids.ProjectID, error) {
-	var winner objectids.ProjectID
-	err := q.QueryRow(ctx, `
-INSERT INTO `+Table+` (singleton, project_guid) VALUES (true, $1)
-ON CONFLICT (singleton) DO UPDATE SET singleton = true
-RETURNING project_guid`, project).Scan(&winner)
+// MarkReady records that provisioning of the project ended. The marker row was
+// written with the project row; this only dates the end.
+func MarkReady(ctx context.Context, q Execer, project objectids.ProjectID) error {
+	tag, err := q.Exec(ctx, `UPDATE `+Table+` SET ready_at = now() WHERE project_guid = $1 AND ready_at IS NULL`, project)
 	if err != nil {
-		return objectids.ProjectID{}, fmt.Errorf("assistantproject: record the hidden project: %w", err)
+		return fmt.Errorf("assistantproject: mark the hidden project ready: %w", err)
 	}
-	return winner, nil
+	if tag.RowsAffected() != 1 {
+		return fmt.Errorf("assistantproject: the project %s is not the half-made hidden project", project)
+	}
+	return nil
+}
+
+// Execer is what MarkReady needs.
+type Execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }

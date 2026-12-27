@@ -13,16 +13,20 @@ import (
 // ensureLockKey keys the advisory lock the bootstrap serialises on ("ADMASST").
 const ensureLockKey int64 = 0x0ADA5517
 
-// Provisioner makes the project. The platform's project-create pipeline
-// satisfies it through an adapter that asks for NO members.
+// Provisioner makes and removes the project. The platform's project pipeline
+// satisfies it through an adapter. ProvisionHidden writes the marker row in the
+// transaction that inserts the project (Request.Hidden), so a project it
+// started is hidden even when it stops half way; Remove is the pipeline's own
+// removal of such a project.
 type Provisioner interface {
 	ProvisionHidden(ctx context.Context, name string, owner objectids.UserID) (objectids.ProjectID, error)
+	Remove(ctx context.Context, project objectids.ProjectID) error
 }
 
 // ErrNoProvisioner is returned when no pipeline is configured.
 var ErrNoProvisioner = errors.New("assistantproject: no project provisioner configured")
 
-// Ensure returns the hidden project, creating it the first time. N replicas
+// Ensure returns the READY hidden project, creating it the first time. N replicas
 // that call it together create ONE project: the bootstrap holds an advisory
 // transaction lock and re-reads the singleton inside it. It never cancels
 // with its caller: provisioning is many statements over several connections
@@ -47,6 +51,16 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, provisioner Provisioner) (o
 	if id, ok, err := ID(ctx, tx); err != nil || ok {
 		return id, err
 	}
+	// A project of an interrupted start: hidden already, never ready. It is
+	// removed by the pipeline's own removal and made again, so the deployment
+	// never holds two.
+	if half, ok, err := Pending(ctx, tx); err != nil {
+		return objectids.ProjectID{}, err
+	} else if ok {
+		if err := provisioner.Remove(ctx, half); err != nil {
+			return objectids.ProjectID{}, fmt.Errorf("assistantproject: remove the half-made project: %w", err)
+		}
+	}
 	owner, err := systemUser(ctx, pool)
 	if err != nil {
 		return objectids.ProjectID{}, err
@@ -55,14 +69,10 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, provisioner Provisioner) (o
 	if err != nil {
 		return objectids.ProjectID{}, fmt.Errorf("assistantproject: provision: %w", err)
 	}
-	// The pool, not tx: the row must be visible to the provisioner's own
-	// connections only after the lock is released, and the lock is released by
-	// the end of tx, which holds nothing but the lock.
-	id, err := Record(ctx, pool, created)
-	if err != nil {
+	if err := MarkReady(ctx, pool, created); err != nil {
 		return objectids.ProjectID{}, err
 	}
-	return id, nil
+	return created, nil
 }
 
 // systemUser resolves the platform system identity that owns the project,
