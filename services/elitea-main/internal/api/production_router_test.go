@@ -567,7 +567,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 		want   int
 	}{
 		{method: http.MethodPost, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", want: http.StatusMethodNotAllowed},
-		{method: http.MethodGet, path: "/api/v2/social/authors/administration/00000000-0000-0000-0000-000000000007", want: http.StatusNotFound},
+		{method: http.MethodGet, path: "/api/v2/social/authors/console/00000000-0000-0000-0000-000000000007", want: http.StatusNotFound},
 		{method: http.MethodGet, path: "/api/v2/social/authors/00000000-0000-0000-0000-000000000007/extra", want: http.StatusNotFound},
 	} {
 		recorder := httptest.NewRecorder()

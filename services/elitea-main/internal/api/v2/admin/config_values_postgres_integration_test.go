@@ -546,7 +546,7 @@ func TestUnavailableSectionsRefuseWithAReason(t *testing.T) {
 		// to the Features page instead and is covered by the Features suite.
 		"mcp_servers", "llm_proxy", "auth",
 	} {
-		target := "/admin/plugin_config_values/administration/" + section
+		target := "/admin/plugin_config_values/console/" + section
 		read := configDo(t, router, http.MethodGet, target, nil)
 		if read.Code != http.StatusNotImplemented {
 			t.Errorf("GET %s status = %d, want 501 (body %s)", section, read.Code, read.Body.String())
@@ -613,7 +613,7 @@ func TestSectionPermissionFailsClosedWithoutAResolver(t *testing.T) {
 
 	for _, section := range []string{"service_descriptors", "governance"} {
 		recorder := configDo(t, router, http.MethodGet,
-			"/admin/plugin_config_values/administration/"+section, nil)
+			"/admin/plugin_config_values/console/"+section, nil)
 		if recorder.Code != http.StatusForbidden {
 			t.Errorf("GET %s status = %d, want 403 with no resolver wired (body %s)",
 				section, recorder.Code, recorder.Body.String())

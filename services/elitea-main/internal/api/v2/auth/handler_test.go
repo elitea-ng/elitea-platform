@@ -123,7 +123,7 @@ func TestAdministrationPermissionListResolvesTheCallersAdministrationMode(t *tes
 		return identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.users.view"}}, nil
 	})
 	h := v2auth.NewHandler(nil, v2auth.WithPermissionResolver(resolver))
-	req := httptest.NewRequest(http.MethodGet, "/permissions/administration", nil)
+	req := httptest.NewRequest(http.MethodGet, "/permissions/console", nil)
 	req = req.WithContext(identity.ContextWithUser(req.Context(), identity.User{ID: "00000000-0000-0000-0000-000000000042"}))
 	rec := httptest.NewRecorder()
 	h.Routes().ServeHTTP(rec, req)
@@ -158,7 +158,7 @@ func TestAdministrationPermissionListIsEmptyOnRefusalOrNoResolver(t *testing.T) 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			h := v2auth.NewHandler(nil, v2auth.WithPermissionResolver(test.resolver))
-			req := httptest.NewRequest(http.MethodGet, "/permissions/administration", nil)
+			req := httptest.NewRequest(http.MethodGet, "/permissions/console", nil)
 			req = req.WithContext(identity.ContextWithUser(req.Context(), identity.User{ID: "00000000-0000-0000-0000-000000000042"}))
 			rec := httptest.NewRecorder()
 			h.Routes().ServeHTTP(rec, req)
@@ -180,7 +180,7 @@ func TestAdministrationPermissionListIsEmptyOnRefusalOrNoResolver(t *testing.T) 
 func TestAdministrationPermissionListRefusesAnAnonymousCaller(t *testing.T) {
 	h := v2auth.NewHandler(nil)
 	rec := httptest.NewRecorder()
-	h.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/permissions/administration", nil))
+	h.Routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/permissions/console", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}

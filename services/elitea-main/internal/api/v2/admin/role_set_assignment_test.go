@@ -328,7 +328,7 @@ type listedAdminUser struct {
 
 func listedUser(t *testing.T, router chi.Router, id objectids.UserID) listedAdminUser {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/u/admin/auth_users/administration?limit=100&offset=0", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/u/admin/auth_users/console?limit=100&offset=0", nil)
 	expectStatus(t, recorder, http.StatusOK)
 	var listing struct {
 		Rows []listedAdminUser `json:"rows"`

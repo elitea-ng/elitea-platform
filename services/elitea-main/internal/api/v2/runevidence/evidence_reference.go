@@ -59,7 +59,7 @@ import (
 // The route patterns of the resolve routes, relative to their groups.
 const (
 	ProjectReferencePath = "/evidence_references/prompt_lib/{projectID}/resolve"
-	CentralReferencePath = "/evidence_references/administration/resolve"
+	CentralReferencePath = "/evidence_references/console/resolve"
 )
 
 // The reason codes a reader states (v2.yaml AccessReasonCode, but for

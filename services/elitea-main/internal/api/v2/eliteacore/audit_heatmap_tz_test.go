@@ -64,7 +64,7 @@ func TestHeatmapSlotsFollowTheViewersDays(t *testing.T) {
 	const window = "date_from=2026-10-20T12:00:00Z&date_to=2026-11-20T12:00:00Z"
 	router := heatmapRouter()
 	for _, path := range []string{"audit_heatmap", "audit_trace_heatmap"} {
-		zoned := heatmapSlots(t, router, "/elitea_core/"+path+"/administration?"+window+"&tz=America/New_York")
+		zoned := heatmapSlots(t, router, "/elitea_core/"+path+"/console?"+window+"&tz=America/New_York")
 		if len(zoned) != 32 {
 			t.Fatalf("%s: %d local days, want 32", path, len(zoned))
 		}
@@ -77,7 +77,7 @@ func TestHeatmapSlotsFollowTheViewersDays(t *testing.T) {
 				t.Fatalf("%s: slot %d does not follow the day before (across the DST change)", path, i)
 			}
 		}
-		utc := heatmapSlots(t, router, "/elitea_core/"+path+"/administration?"+window)
+		utc := heatmapSlots(t, router, "/elitea_core/"+path+"/console?"+window)
 		for i, slot := range utc {
 			if slot%dayBucketSeconds != 0 {
 				t.Fatalf("%s: without tz slot %d is %d, off the UTC day grid", path, i, slot)
@@ -92,7 +92,7 @@ func TestHeatmapRefusesAnUnknownZone(t *testing.T) {
 	for _, tz := range []string{"Mars/Olympus", "Local", "..%2Fetc%2Fpasswd", "America/New_York%27%3B", "+05:00"} {
 		for _, path := range []string{"audit_heatmap", "audit_trace_heatmap"} {
 			recorder := httptest.NewRecorder()
-			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/"+path+"/administration?"+window+"&tz="+tz, nil))
+			router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/"+path+"/console?"+window+"&tz="+tz, nil))
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("%s tz=%s: status %d, want 400", path, tz, recorder.Code)
 			}

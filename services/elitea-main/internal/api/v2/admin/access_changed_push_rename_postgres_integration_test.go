@@ -34,9 +34,9 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationSuper)
 
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/r/admin/roles/console/console",
 		map[string]any{"name": "auditors"}), http.StatusCreated)
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/console/console",
 		map[string]any{"name": "auditors", "new_name": "reviewers"}), http.StatusOK)
 	renamed := eventsOfKind(accessEvents(t, env.pool), "role_renamed")
 	if len(renamed) != 1 {
@@ -51,7 +51,7 @@ func TestARoleRenameAppendsOneRoleRenamedEvent(t *testing.T) {
 	}
 
 	// A rename to the same name changes nothing and appends nothing.
-	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/administration/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPut, "/r/admin/roles/console/console",
 		map[string]any{"name": "reviewers", "new_name": "reviewers"}), http.StatusOK)
 	if got := eventsOfKind(accessEvents(t, env.pool), "role_renamed"); len(got) != 1 {
 		t.Fatalf("role_renamed events = %+v after a same-name rename, want still one", got)

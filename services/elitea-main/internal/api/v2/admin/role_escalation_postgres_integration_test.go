@@ -125,8 +125,8 @@ func (e escalationEnvironment) asSession(email string, sessionRef int64) chi.Rou
 				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), *principal)))
 			})
 		})
-		r.Put("/p/admin/user_project_permissions/administration", handler.UserProjectPermissionsSave)
-		r.Post("/b/admin/invites_bulk/administration", handler.BulkInviteMembers)
+		r.Put("/p/admin/user_project_permissions/console", handler.UserProjectPermissionsSave)
+		r.Post("/b/admin/invites_bulk/console", handler.BulkInviteMembers)
 		r.Put("/r2/admin/roles/{scope}/{mode}", handler.AdminRoleRename)
 	})
 	return router
@@ -156,7 +156,7 @@ func expectStatus(t *testing.T, recorder *httptest.ResponseRecorder, status int)
 	}
 }
 
-const centralMatrix = "/m/admin/permissions/administration/administration"
+const centralMatrix = "/m/admin/permissions/console/console"
 
 // matrixAt reads a matrix through a mounted prefix.
 func matrixAt(t *testing.T, router chi.Router, path string) permissionMatrixBody {
@@ -252,7 +252,7 @@ func TestASuperAdminKeepsFullPowerOverTheMatrix(t *testing.T) {
 func TestAMatrixEditCannotWidenTheCallersOwnProjectRole(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationAdmin)
-	const template = "/m/admin/permissions/administration/default"
+	const template = "/m/admin/permissions/console/default"
 
 	// The admin is a viewer of the public project, which inherits the
 	// template: granting `viewer` more would widen the admin there.
@@ -275,7 +275,7 @@ func TestAMatrixEditCannotWidenTheCallersOwnProjectRole(t *testing.T) {
 
 func TestRoleCreateIgnoresAPermissionListInTheBody(t *testing.T) {
 	env := newEscalationEnvironment(t)
-	recorder := adminDo(t, env.as(escalationMatrix), http.MethodPost, "/r/admin/roles/administration/administration",
+	recorder := adminDo(t, env.as(escalationMatrix), http.MethodPost, "/r/admin/roles/console/console",
 		map[string]any{"name": "fresh_role", "permissions": []string{adminaccess.SuperAdminPermission, "admin.auth.users"}})
 	expectStatus(t, recorder, http.StatusCreated)
 	if grants := grantsSQL(t, env.pool, "administration", "fresh_role"); len(grants) != 0 {
@@ -291,12 +291,12 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 	plain := env.ids[escalationPlainTarget]
 
 	// Assigning `admin` needs every permission of `admin`.
-	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/console",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "admin"}), adminaccess.CodePermissionNotHeld)
 	// Assigning itself a wider custom role, too. Since ADR-0059 R0.8a the
 	// not-yourself rule decides first, so the code is the more specific one
 	// (role_self_assignment_test.go covers the rule itself).
-	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/console",
 		map[string]any{"user_id": env.ids[escalationModes], "mode": "administration", "role": "matrix_editor"}),
 		adminaccess.CodeSelfAssignment)
 	if names := adminRoleNamesSQL(t, env.pool, plain); len(names) != 0 {
@@ -304,14 +304,14 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 	}
 	// Removing an admin needs every permission of `admin` as well.
 	expectRefusal(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:admin", env.ids[escalationTarget]), nil),
+		fmt.Sprintf("/o/admin/modes/console?id=%s:administration:admin", env.ids[escalationTarget]), nil),
 		adminaccess.CodePermissionNotHeld)
 	// super_admin keeps its own guard and code.
-	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectRefusal(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/console",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "super_admin"}),
 		adminaccess.CodeSuperAdminRequired)
 	// A role within its own set is assignable.
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/console",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "empty_role"}), http.StatusOK)
 
 	// A developer-mode row the legacy runtime left behind grants nothing a
@@ -328,7 +328,7 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 		}
 	}
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%s:developer:legacy_dev", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/admin/modes/console?id=%s:developer:legacy_dev", plain), nil), http.StatusOK)
 }
 
 /* ── assignment: the Users page ───────────────────────────────────────── */
@@ -337,24 +337,24 @@ func TestSetAdminRoleAppliesTheSubsetRule(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	plain := env.ids[escalationPlainTarget]
 
-	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/administration",
+	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "admin"}),
 		adminaccess.CodePermissionNotHeld)
 	// Demoting an admin takes `admin` away, so it needs all of `admin` too.
-	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/administration",
+	expectRefusal(t, adminDo(t, env.as(escalationUsersAdmin), http.MethodPost, "/u/admin/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": env.ids[escalationTarget], "role_name": nil}),
 		adminaccess.CodePermissionNotHeld)
 	if names := adminRoleNamesSQL(t, env.pool, env.ids[escalationTarget]); fmt.Sprint(names) != "[admin]" {
 		t.Fatalf("roles after the refused demotion = %v, want [admin]", names)
 	}
 	// The admin assigns what it holds.
-	expectStatus(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "editor"}), http.StatusOK)
 	// And super_admin stays guarded by its own rule.
-	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/administration",
+	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPost, "/u/admin/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "super_admin"}),
 		adminaccess.CodeSuperAdminRequired)
-	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/administration",
+	expectStatus(t, adminDo(t, env.as(escalationSuper), http.MethodPost, "/u/admin/auth_users/console",
 		map[string]any{"action": "set_admin_role", "user_id": plain, "role_name": "super_admin"}), http.StatusOK)
 }
 
@@ -370,7 +370,7 @@ SELECT $2::uuid, $1, id FROM public.auth_core__project_role WHERE project_id = $
 		t.Fatal(err)
 	}
 	router := env.as(escalationAdmin)
-	const path = "/p/admin/user_project_permissions/administration"
+	const path = "/p/admin/user_project_permissions/console"
 
 	expectRefusal(t, adminDo(t, router, http.MethodPut, path,
 		map[string]any{"viewer": []string{"models.gamma.delete", "models.beta.edit"}}), adminaccess.CodeSelfEscalation)
@@ -390,7 +390,7 @@ SELECT $2::uuid, $1, id FROM public.auth_core__project_role WHERE project_id = $
 func TestABulkInviteCannotGiveTheCallerAProjectRole(t *testing.T) {
 	env := newEscalationEnvironment(t)
 	router := env.as(escalationAdmin)
-	const path = "/b/admin/invites_bulk/administration"
+	const path = "/b/admin/invites_bulk/console"
 
 	// The admin holds nothing in project 2, so its own account in the batch
 	// refuses the whole batch.

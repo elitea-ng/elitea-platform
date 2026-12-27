@@ -26,7 +26,7 @@ func asToken(router http.Handler, caller adminaccess.TokenCaller) http.Handler {
 // refused it with the token code; the admin still renames.
 func TestNoTokenChangesIdentityProviderTrust(t *testing.T) {
 	env := newSplitEnvironment(t)
-	const target = "/identity_providers/administration/corporate"
+	const target = "/identity_providers/console/corporate"
 	issuer := func() string { return env.providers.rows["corporate"].OIDC.Issuer }
 
 	admin := asToken(env.as(append([]string{adminaccess.IdentitySSOTrustManage}, plainAdministrator...)),

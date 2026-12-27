@@ -57,7 +57,7 @@ import (
 )
 
 // AdminReidentifyPath is the route, relative to /api/v2/console.
-const AdminReidentifyPath = "/security_signals/administration/reidentify"
+const AdminReidentifyPath = "/security_signals/console/reidentify"
 
 // PermissionReidentify gates the route (shared 0327 declares it; no
 // migration grants it to a built-in role).

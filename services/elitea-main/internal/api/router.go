@@ -3721,15 +3721,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// would have to guess what it meant. Both declare
 				// `["modes.users"]` in their check_api decorators.
 				//
-				// `/modes/administration` writes auth_core__user_role, the same
+				// `/modes/console` writes auth_core__user_role, the same
 				// table `/auth_users` set_admin_role writes, so it carries the
 				// same super_admin escalation guard — otherwise it would be a
 				// second, unguarded route to the platform's highest role.
 				requireModeUsers := central(adminaccess.ModesUsers)
-				r.With(requireModeUsers).Get("/modes/administration", adminHandler.Modes)
-				r.With(requireModeUsers).Post("/modes/administration", adminHandler.ModesAssign)
-				r.With(requireModeUsers).Delete("/modes/administration", adminHandler.ModesRemove)
-				r.With(requireModeUsers).Post("/user_invite/administration", adminHandler.UserInvite)
+				r.With(requireModeUsers).Get("/modes/console", adminHandler.Modes)
+				r.With(requireModeUsers).Post("/modes/console", adminHandler.ModesAssign)
+				r.With(requireModeUsers).Delete("/modes/console", adminHandler.ModesRemove)
+				r.With(requireModeUsers).Post("/user_invite/console", adminHandler.UserInvite)
 				// The CROSS-PROJECT bulk membership invite (issue 247,
 				// internal/api/v2/admin/invites_bulk.go). The legacy runtime served this as
 				// two console pages — legacy/plugins/admin/api/v2/
@@ -3748,7 +3748,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(apimw.RequireCentralPermissions(
 					permissionResolver, platformauth.PermissionModeAdministration,
 					admin.BulkInviteUsersPermission, admin.BulkInviteProjectsPermission,
-				)).Post("/invites_bulk/administration", adminHandler.BulkInviteMembers)
+				)).Post("/invites_bulk/console", adminHandler.BulkInviteMembers)
 				// The personal/team project permission editor (#255) — the
 				// matrix every ORDINARY project gets, as opposed to the named
 				// scopes `/permissions/{scope}/{mode}` edits. Gated on the
@@ -3757,9 +3757,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// project at once, and the operator doing that is a member of
 				// none of them.
 				r.With(central(admin.UserProjectPermissionsViewPermission)).
-					Get("/user_project_permissions/administration", adminHandler.UserProjectPermissions)
+					Get("/user_project_permissions/console", adminHandler.UserProjectPermissions)
 				r.With(central(admin.UserProjectPermissionsEditPermission)).
-					Put("/user_project_permissions/administration", adminHandler.UserProjectPermissionsSave)
+					Put("/user_project_permissions/console", adminHandler.UserProjectPermissionsSave)
 				// The dedicated SCIM client credentials (shared migration 0135).
 				// Gated on `admin.auth.users`, the permission the SCIM tree
 				// itself required before 0134, or the identity names of ADR-0059
@@ -3771,15 +3771,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// gate would be an escalation. A secret is returned once, by the
 				// create and the rotate.
 				r.With(requireSCIMClientsView).
-					Get("/scim_clients/administration", adminHandler.SCIMClientList)
+					Get("/scim_clients/console", adminHandler.SCIMClientList)
 				r.With(requireSCIMClientsEdit).
-					Post("/scim_clients/administration", adminHandler.SCIMClientCreate)
+					Post("/scim_clients/console", adminHandler.SCIMClientCreate)
 				r.With(requireSCIMClientsEdit).
-					Post("/scim_clients/administration/{id}/rotate", adminHandler.SCIMClientRotate)
+					Post("/scim_clients/console/{id}/rotate", adminHandler.SCIMClientRotate)
 				r.With(requireSCIMClientsEdit).
-					Post("/scim_clients/administration/{id}/revoke", adminHandler.SCIMClientRevoke)
+					Post("/scim_clients/console/{id}/revoke", adminHandler.SCIMClientRevoke)
 				r.With(requireSCIMClientsEdit).
-					Delete("/scim_clients/administration/{id}", adminHandler.SCIMClientDelete)
+					Delete("/scim_clients/console/{id}", adminHandler.SCIMClientDelete)
 				// The SCIM group bindings (shared migration 0098): which
 				// identity provider group grants which role on which project.
 				//
@@ -3798,7 +3798,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// 404s rather than being answered under a scope that does not
 				// apply.
 				r.With(requireSCIMBindingsView).
-					Get("/scim_group_bindings/administration", adminHandler.SCIMGroupBindingList)
+					Get("/scim_group_bindings/console", adminHandler.SCIMGroupBindingList)
 				// The roles a project REALLY has, for the binding editor's role
 				// control. `/console/roles/{mode}/{projectID}` answers a hardcoded
 				// admin/editor/viewer for a project with no role rows, which
@@ -3807,7 +3807,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// A static segment ahead of `{id}`: chi matches the literal
 				// first, so this cannot shadow the binding routes below.
 				r.With(requireSCIMBindingsView).
-					Get("/scim_group_bindings/administration/project_roles/{projectID}",
+					Get("/scim_group_bindings/console/project_roles/{projectID}",
 						adminHandler.SCIMGroupBindingProjectRoles)
 				// The administration roles a binding may give, and whether the
 				// caller may write such a binding (ADR-0059 R4.4b, issue
@@ -3815,11 +3815,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireSCIMBindingsView).
 					Get(admin.SCIMGroupBindingAdministrationRolesPath, adminHandler.SCIMGroupBindingAdministrationRoles)
 				r.With(requireSCIMBindingsEdit).
-					Post("/scim_group_bindings/administration", adminHandler.SCIMGroupBindingCreate)
+					Post("/scim_group_bindings/console", adminHandler.SCIMGroupBindingCreate)
 				r.With(requireSCIMBindingsEdit).
-					Put("/scim_group_bindings/administration/{id}", adminHandler.SCIMGroupBindingSave)
+					Put("/scim_group_bindings/console/{id}", adminHandler.SCIMGroupBindingSave)
 				r.With(requireSCIMBindingsEdit).
-					Delete("/scim_group_bindings/administration/{id}", adminHandler.SCIMGroupBindingDelete)
+					Delete("/scim_group_bindings/console/{id}", adminHandler.SCIMGroupBindingDelete)
 				// The admin Roles page. Before it, only the GET existed —
 				// ungated, ignoring {scope}, and listing only already-granted
 				// permissions. See internal/api/v2/admin/roles.go.
@@ -3880,9 +3880,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// deliberately no `{mode}` fallback: another mode 404s rather
 				// than being answered with something plausible.
 				r.With(requireConfiguration).
-					Get("/plugin_config_values/administration/{plugin}", adminHandler.AdministrationPluginConfigValues)
+					Get("/plugin_config_values/console/{plugin}", adminHandler.AdministrationPluginConfigValues)
 				r.With(requireConfiguration).
-					Put("/plugin_config_values/administration/{plugin}", adminHandler.AdministrationPluginConfigValuesSave)
+					Put("/plugin_config_values/console/{plugin}", adminHandler.AdministrationPluginConfigValuesSave)
 				// The PRE-BUILT MCP server catalogue — the real surface behind
 				// the Configuration page's "MCP Servers" section, which stays
 				// unavailable because its rows are plaintext and a catalogue
@@ -3898,11 +3898,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// another mode 404s rather than being answered with the same
 				// rows under a scope that does not apply to them.
 				r.With(requireMCPCatalogue).
-					Get("/mcp_prebuilt_servers/administration", adminHandler.PrebuiltMCPList)
+					Get("/mcp_prebuilt_servers/console", adminHandler.PrebuiltMCPList)
 				r.With(requireMCPCatalogue).
-					Put("/mcp_prebuilt_servers/administration/{key}", adminHandler.PrebuiltMCPSave)
+					Put("/mcp_prebuilt_servers/console/{key}", adminHandler.PrebuiltMCPSave)
 				r.With(requireMCPCatalogue).
-					Delete("/mcp_prebuilt_servers/administration/{key}", adminHandler.PrebuiltMCPDelete)
+					Delete("/mcp_prebuilt_servers/console/{key}", adminHandler.PrebuiltMCPDelete)
 				// The TYPED identity provider definitions — the real surface
 				// behind the Configuration page's "Authentication" section,
 				// which stays unavailable because its rows are plaintext and a
@@ -3927,31 +3927,31 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if nativeHandler != nil {
 					requireNativeClients := central(adminaccess.ConfigurationNativeClients)
 					r.With(requireNativeClients).
-						Get("/native_clients/administration", nativeHandler.AdminList)
+						Get("/native_clients/console", nativeHandler.AdminList)
 					r.With(requireNativeClients).
-						Put("/native_clients/administration/{clientID}", nativeHandler.AdminSave)
+						Put("/native_clients/console/{clientID}", nativeHandler.AdminSave)
 					r.With(requireNativeClients).
-						Delete("/native_clients/administration/{clientID}", nativeHandler.AdminDelete)
+						Delete("/native_clients/console/{clientID}", nativeHandler.AdminDelete)
 					// Every user's devices (ADR-0025 WP3), gated like user
 					// suspension and SCIM clients: whoever may suspend an
 					// account may cut off its devices.
 					r.With(requireAdminUsers).
-						Get("/native_devices/administration", nativeHandler.AdminListDevices)
+						Get("/native_devices/console", nativeHandler.AdminListDevices)
 					r.With(requireAdminUsers).
-						Delete("/native_devices/administration/{deviceID}", nativeHandler.AdminRevokeDevice)
+						Delete("/native_devices/console/{deviceID}", nativeHandler.AdminRevokeDevice)
 				}
 				r.With(requireIdentityProvidersView).
-					Get("/identity_providers/administration", adminHandler.IdentityProviderList)
+					Get("/identity_providers/console", adminHandler.IdentityProviderList)
 				r.With(requireIdentityProvidersEdit).
-					Put("/identity_providers/administration/{key}", adminHandler.IdentityProviderSave)
+					Put("/identity_providers/console/{key}", adminHandler.IdentityProviderSave)
 				r.With(requireIdentityProvidersEdit).
-					Delete("/identity_providers/administration/{key}", adminHandler.IdentityProviderDelete)
+					Delete("/identity_providers/console/{key}", adminHandler.IdentityProviderDelete)
 				// Moves the accounts linked under an old issuer onto the
 				// provider's current one (issue 2558). The handler also
 				// requires a trust name, as it does for a trust-field save and
 				// for the delete above.
 				r.With(requireIdentityProvidersEdit).
-					Post("/identity_providers/administration/{key}/rebind", adminHandler.IdentityProviderRebind)
+					Post("/identity_providers/console/{key}/rebind", adminHandler.IdentityProviderRebind)
 				// The Microsoft Default app registry (ADR-0057 decisions 5 and
 				// 11; epic 2254 story S1b). Its own permission, granted to
 				// super_admin and admin by shared migration 0255: an app's
@@ -4000,32 +4000,32 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// this surface returns rather than hides.
 				requireToolkitCatalogue := central(admin.ToolkitTypeManagePermission)
 				r.With(requireToolkitCatalogue).
-					Get("/toolkit_types/administration", adminHandler.ToolkitTypeList)
+					Get("/toolkit_types/console", adminHandler.ToolkitTypeList)
 				// The report to read before `toolkit_target_scope` is turned on.
 				// It is read with the permission of the agent rules page that
 				// holds the setting: its view or its manage permission.
 				r.With(central(adminaccess.AgentsGovernanceView, adminaccess.AgentsGovernanceManage)).
 					Get("/toolkit_target_report", adminHandler.ToolkitTargetReport)
 				r.With(requireToolkitCatalogue).
-					Post("/toolkit_types/administration/bulk", adminHandler.ToolkitTypeBulk)
+					Post("/toolkit_types/console/bulk", adminHandler.ToolkitTypeBulk)
 				r.With(requireToolkitCatalogue).
-					Put("/toolkit_types/administration/{type}", adminHandler.ToolkitTypeSave)
+					Put("/toolkit_types/console/{type}", adminHandler.ToolkitTypeSave)
 				r.With(requireToolkitCatalogue).
-					Put("/toolkit_types/administration/{type}/projects/{projectID}",
+					Put("/toolkit_types/console/{type}/projects/{projectID}",
 						adminHandler.ToolkitTypeGrantSave)
 				r.With(requireToolkitCatalogue).
-					Delete("/toolkit_types/administration/{type}/projects/{projectID}",
+					Delete("/toolkit_types/console/{type}/projects/{projectID}",
 						adminHandler.ToolkitTypeGrantDelete)
 				// The brand pack's database layer (ADR-0024 decision 5). Its own
 				// permission, granted by shared migration 0109: a rebrand
 				// changes what every user sees, and `runtime.plugins` is
 				// already the widest configuration grant on this page.
 				requireBranding := central(adminaccess.ConfigurationBranding)
-				r.With(requireBranding).Get("/branding/administration", adminHandler.BrandingRead)
-				r.With(requireBranding).Put("/branding/administration", adminHandler.BrandingSave)
-				r.With(requireBranding).Delete("/branding/administration", adminHandler.BrandingReset)
+				r.With(requireBranding).Get("/branding/console", adminHandler.BrandingRead)
+				r.With(requireBranding).Put("/branding/console", adminHandler.BrandingSave)
+				r.With(requireBranding).Delete("/branding/console", adminHandler.BrandingReset)
 				r.With(requireBranding).Post("/branding/assets/{kind}", adminHandler.BrandingAssetUpload)
-				r.With(requireBranding).Post("/branding/test_email/administration", adminHandler.BrandingTestEmail)
+				r.With(requireBranding).Post("/branding/test_email/console", adminHandler.BrandingTestEmail)
 				// OUTBOUND E-MAIL — the real surface behind the Configuration
 				// page's "E-mail" section, which stays unavailable because its
 				// rows are plaintext and the SMTP password is a credential
@@ -4047,15 +4047,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// not in behaviour, and an operator who may configure the relay
 				// must be able to verify it without also holding the grant that
 				// lets them re-brand the product.
-				r.With(requireEmail).Get("/email/administration", adminHandler.EmailSettingsRead)
-				r.With(requireEmail).Put("/email/administration", adminHandler.EmailSettingsSave)
-				r.With(requireEmail).Post("/email/test/administration", adminHandler.EmailTestSend)
+				r.With(requireEmail).Get("/email/console", adminHandler.EmailSettingsRead)
+				r.With(requireEmail).Put("/email/console", adminHandler.EmailSettingsSave)
+				r.With(requireEmail).Post("/email/test/console", adminHandler.EmailTestSend)
 				// The branding package (ADR-0024 decision 9): export, import
 				// with a dry run, and the kept versions for rollback.
-				r.With(requireBranding).Get("/branding/package/administration", adminHandler.BrandingPackageExport)
-				r.With(requireBranding).Post("/branding/package/administration", adminHandler.BrandingPackageImport)
-				r.With(requireBranding).Get("/branding/package/administration/versions", adminHandler.BrandingPackageVersions)
-				r.With(requireBranding).Post("/branding/package/administration/versions/{digest}/restore", adminHandler.BrandingPackageRestore)
+				r.With(requireBranding).Get("/branding/package/console", adminHandler.BrandingPackageExport)
+				r.With(requireBranding).Post("/branding/package/console", adminHandler.BrandingPackageImport)
+				r.With(requireBranding).Get("/branding/package/console/versions", adminHandler.BrandingPackageVersions)
+				r.With(requireBranding).Post("/branding/package/console/versions/{digest}/restore", adminHandler.BrandingPackageRestore)
 				r.With(requireConfiguration).Get("/plugin_config_suggestions/{mode}/{key}", adminHandler.PluginConfigSuggestions)
 				// `/moderation_statuses/…` is NOT registered here. #209 gated the
 				// stub that used to sit on this line; this unit replaced the stub
@@ -4080,9 +4080,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// A STATIC `administration` segment, not `{mode}`: a mode
 				// variable would name a resolution this router does not
 				// perform — the same argument the moderation routes below make.
-				r.With(requireOperationsView).Get("/background_jobs/administration", adminHandler.BackgroundJobs)
+				r.With(requireOperationsView).Get("/background_jobs/console", adminHandler.BackgroundJobs)
 				r.With(requireOperationsManage).Post(
-					"/background_jobs/administration/{kind}/{jobID}:cancel",
+					"/background_jobs/console/{kind}/{jobID}:cancel",
 					adminHandler.CancelBackgroundJob,
 				)
 				// Run the personal-access-token expiry notice pass now
@@ -4095,7 +4095,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// `{kind}/{jobID}:cancel` route above: that pattern is two
 				// segments, this is one.
 				r.With(requireOperationsManage).Post(
-					"/background_jobs/administration/pat_expiry_notices:run",
+					"/background_jobs/console/pat_expiry_notices:run",
 					adminHandler.RunPATExpiryNotices,
 				)
 				// Run the security signal notification pass now (ADR-0058
@@ -4110,9 +4110,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// (#1369). Gated on the permission pair the screen has always
 				// declared; static `administration` segment as above.
 				r.With(central(adminaccess.ConfigurationSchedulingSchedulesView)).
-					Get("/platform_routines/administration", adminHandler.PlatformRoutines)
+					Get("/platform_routines/console", adminHandler.PlatformRoutines)
 				r.With(central(adminaccess.ConfigurationSchedulingSchedulesEdit)).
-					Put("/platform_routines/administration/{id}", adminHandler.UpdatePlatformRoutine)
+					Put("/platform_routines/console/{id}", adminHandler.UpdatePlatformRoutine)
 
 				// Data retention and legal holds (ADR-0042 decision 4, issue
 				// 1495). Shared 0195 grants both permissions to super_admin
@@ -4570,7 +4570,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// R0.6a); a holder of the legacy names sees no change
 				// (testdata/central_project_admin_legacy.golden).
 				r.With(central(adminaccess.ProjectsMembersManage, adminaccess.ConfigurationUsersUsersView)).
-					Get("/users/administration/{projectID}", coreHandler.Users)
+					Get("/users/console/{projectID}", coreHandler.Users)
 				r.With(apimw.RequireResolvedPermissions(
 					permissionResolver, platformauth.PermissionModeDefault,
 					"configuration.users.users.create",
@@ -4616,11 +4616,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// into a project the caller is not a member of marks its audit
 				// record central_override.
 				r.With(central(adminaccess.ProjectsMembersManage, adminaccess.ConfigurationUsersUsersCreate)).
-					Post("/users/administration/{projectID}", coreHandler.AdministrationUsersCreate)
+					Post("/users/console/{projectID}", coreHandler.AdministrationUsersCreate)
 				r.With(central(adminaccess.ProjectsMembersManage, adminaccess.ConfigurationUsersUsersEdit)).
-					Put("/users/administration/{projectID}", coreHandler.AdministrationUsersUpdate)
+					Put("/users/console/{projectID}", coreHandler.AdministrationUsersUpdate)
 				r.With(central(adminaccess.ProjectsMembersManage, adminaccess.ConfigurationUsersUsersDelete)).
-					Delete("/users/administration/{projectID}", coreHandler.AdministrationUsersDelete)
+					Delete("/users/console/{projectID}", coreHandler.AdministrationUsersDelete)
 				// The project ROLE listing, gated the same way and for the same
 				// reason as the member listing above: `coreHandler.Roles` reads
 				// auth_core__project_role for the named project, legacy
@@ -4639,7 +4639,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(projectPermission("configuration.roles.roles.view")).
 					Get("/roles/{mode}/{projectID}", coreHandler.Roles)
 				r.With(central(adminaccess.ConfigurationRolesRolesView)).
-					Get("/roles/administration/{projectID}", coreHandler.Roles)
+					Get("/roles/console/{projectID}", coreHandler.Roles)
 
 				// Role DEFINITIONS — create, rename, delete (gap G9).
 				//
@@ -4703,11 +4703,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// `requireModeration` is #209's `central("admin.moderation")` —
 				// the same middleware that gated the stub this route replaces.
 				r.With(requireModeration).
-					Get("/moderation_statuses/administration", moderationHandler.AdministrationRequests)
+					Get("/moderation_statuses/console", moderationHandler.AdministrationRequests)
 				r.With(apimw.RequireCentralPermissions(
 					permissionResolver, platformauth.PermissionModeAdministration,
 					adminaccess.AdminModerationEdit,
-				)).Put("/moderation_status/administration", moderationHandler.AdministrationRequestUpdate)
+				)).Put("/moderation_status/console", moderationHandler.AdministrationRequestUpdate)
 				r.With(apimw.RequireResolvedPermissions(
 					permissionResolver, platformauth.PermissionModeDefault,
 					"admin.moderation.view",
@@ -6997,7 +6997,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// runs before the refusal: which subsystems a deployment runs
 				// is itself information about it.
 				r.With(central(v2core.ServiceDescriptorListPermission)).
-					Get("/admin/administration", coreHandler.ServiceDescriptors)
+					Get("/admin/console", coreHandler.ServiceDescriptors)
 				// The admin dashboard's published-agents adoption listing
 				// (#255), registered next to the other `/…/administration`
 				// admin routes. `administration` is the only mode the legacy
@@ -7010,7 +7010,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// package and was mounted on NO route — see the note where it
 				// used to be, in handler.go.
 				r.With(central(v2core.PublishedAgentsListPermission)).
-					Get("/admin_published_agents/administration", coreHandler.AdminPublishedAgents)
+					Get("/admin_published_agents/console", coreHandler.AdminPublishedAgents)
 				requireDescriptorRegister := central(v2core.ServiceDescriptorRegisterPermission)
 				r.With(requireDescriptorRegister).
 					Post("/register_descriptor/{projectID}", coreHandler.RegisterDescriptor)
@@ -7085,9 +7085,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireProjectBudgetRead).
 					Get("/project_budget/prompt_lib/{projectID}/budget", budgetsHandler.GetProjectBudget)
 				r.With(requireBudgetsView).
-					Get("/project_budget/administration/{projectID}/budget", budgetsHandler.GetProjectBudgetAdmin)
+					Get("/project_budget/console/{projectID}/budget", budgetsHandler.GetProjectBudgetAdmin)
 				r.With(requireBudgetsEdit).
-					Put("/project_budget/administration/{projectID}/budget", budgetsHandler.PutProjectBudget)
+					Put("/project_budget/console/{projectID}/budget", budgetsHandler.PutProjectBudget)
 				// Clearing a budget is the same authority as setting one, so it
 				// takes the SAME permission rather than a new string. A separate
 				// `…delete` permission would need its own grant migration to
@@ -7095,21 +7095,21 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// (#386), while the operator who may set a ceiling to any value
 				// can already remove it in every way that matters.
 				r.With(requireBudgetsEdit).
-					Delete("/project_budget/administration/{projectID}/budget", budgetsHandler.DeleteProjectBudget)
+					Delete("/project_budget/console/{projectID}/budget", budgetsHandler.DeleteProjectBudget)
 				r.With(requireBudgetsView).
-					Get("/project_budgets/administration", budgetsHandler.ListProjectBudgets)
+					Get("/project_budgets/console", budgetsHandler.ListProjectBudgets)
 				r.With(requireProjectBudgetRead).
 					Get("/user_budget/prompt_lib/{projectID}/user_budget/{userID}", budgetsHandler.GetUserBudget)
 				r.With(requireBudgetsView).
-					Get("/user_budget/administration/{projectID}/user_budget/{userID}", budgetsHandler.GetUserBudgetAdmin)
+					Get("/user_budget/console/{projectID}/user_budget/{userID}", budgetsHandler.GetUserBudgetAdmin)
 				r.With(requireBudgetsEdit).
-					Put("/user_budget/administration/{projectID}/user_budget/{userID}", budgetsHandler.PutUserBudget)
+					Put("/user_budget/console/{projectID}/user_budget/{userID}", budgetsHandler.PutUserBudget)
 				r.With(requireBudgetsEdit).
-					Delete("/user_budget/administration/{projectID}/user_budget/{userID}", budgetsHandler.DeleteUserBudget)
+					Delete("/user_budget/console/{projectID}/user_budget/{userID}", budgetsHandler.DeleteUserBudget)
 				r.With(requireProjectBudgetRead).
 					Get("/user_budgets/prompt_lib/{projectID}", budgetsHandler.ListUserBudgets)
 				r.With(requireBudgetsView).
-					Get("/user_budgets/administration/{projectID}", budgetsHandler.ListUserBudgetsAdmin)
+					Get("/user_budgets/console/{projectID}", budgetsHandler.ListUserBudgetsAdmin)
 				r.With(requireProjectBudgetRead).
 					Get("/usage/prompt_lib/{projectID}/usage", budgetsHandler.GetUsage)
 
@@ -7136,11 +7136,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The audit_events hash chain's verification (ADR-0042, issue
 				// 1499; shared 0206). A read of the same table, so the same
 				// gate; no new permission, no grant migration.
-				r.With(requireAuditTrail).Get("/audit_chain_verify/administration", coreHandler.AuditChainVerify)
+				r.With(requireAuditTrail).Get("/audit_chain_verify/console", coreHandler.AuditChainVerify)
 				// The export of the filtered rows (ADR-0058 E5.17, issue 2419):
 				// the same table and filters, so the same gate. It writes its own
 				// audit row before the body and answers 503 when it cannot.
-				r.With(requireAuditTrail).Get("/audit_export/administration", coreHandler.AuditExport)
+				r.With(requireAuditTrail).Get("/audit_export/console", coreHandler.AuditExport)
 
 				// Per-user event counts for ONE project — the admin Projects
 				// page's activity drawer (unit A14). Same table and therefore
@@ -7153,7 +7153,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// User activity drawer's summary strip (ADR-0058 E10.4b).
 				// Counts only, behind the drawer's own gate.
 				r.With(requireAuditTrail).
-					Get("/user_activity_summary/administration", coreHandler.UserActivitySummary)
+					Get("/user_activity_summary/console", coreHandler.UserActivitySummary)
 			})
 
 			// === Social plugin ===

@@ -114,7 +114,7 @@ var validSecretName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
 /* ── wire shapes (the legacy ones, exactly) ───────────────────────────────── */
 
-// adminSecretListItem is one row of `GET …/secrets/administration`.
+// adminSecretListItem is one row of `GET …/secrets/console`.
 // The value is always the literal mask — the listing never carries plaintext,
 // and the page fetches a single value on demand through AdminGet.
 type adminSecretListItem struct {

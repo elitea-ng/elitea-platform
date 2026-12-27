@@ -33,8 +33,8 @@ import (
 
 const (
 	configSchemasPath     = "/api/v2/console/plugin_config_schemas/console"
-	configValuesPath      = "/api/v2/console/plugin_config_values/administration/"
-	configSuggestionsPath = "/api/v2/console/plugin_config_suggestions/administration/"
+	configValuesPath      = "/api/v2/console/plugin_config_values/console/"
+	configSuggestionsPath = "/api/v2/console/plugin_config_suggestions/console/"
 	configTestToken       = "config-sections-token"
 )
 

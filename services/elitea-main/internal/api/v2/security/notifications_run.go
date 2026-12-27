@@ -27,7 +27,7 @@ import (
 // RunNotificationsPath is the run-now route, relative to /api/v2/console. One
 // static segment, so it cannot collide with the two-segment
 // `{kind}/{jobID}:cancel` route beside it.
-const RunNotificationsPath = "/background_jobs/administration/security_signal_notifications:run"
+const RunNotificationsPath = "/background_jobs/console/security_signal_notifications:run"
 
 // NotificationRunner is one pass of the delivery engine.
 // *notify.Dispatcher implements it.

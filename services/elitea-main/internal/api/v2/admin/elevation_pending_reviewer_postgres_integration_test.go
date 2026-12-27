@@ -120,7 +120,7 @@ func TestAPendingReviewerKeepsTheReviewThroughARoleRemoval(t *testing.T) {
 func TestSuspendingOrDeletingAPendingReviewerNeedsTheSuperAdmin(t *testing.T) {
 	env, id := pendingReviewEnvironment(t)
 	target := env.ids[escalationPlainTarget]
-	suspend := fmt.Sprintf("/u/admin/user_suspend/administration/%s", target)
+	suspend := fmt.Sprintf("/u/admin/user_suspend/console/%s", target)
 
 	expectRefusal(t, adminDo(t, env.as(escalationAdmin), http.MethodPut, suspend, map[string]any{"suspended": true}),
 		adminaccess.CodeElevationPendingReviewer)

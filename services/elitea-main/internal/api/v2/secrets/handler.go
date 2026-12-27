@@ -254,11 +254,11 @@ func (h *Handler) Routes() chi.Router {
 
 	// The global vault (admin.go): one per platform, so its routes name no
 	// project. It has no hidden section and no create of many secrets at once.
-	r.With(h.adminGate(permSecretView)).Get("/secrets/administration", h.AdminList)
-	r.With(h.adminGate(permSecretView)).Get("/secret/administration/{name}", h.AdminGet)
-	r.With(h.adminGate(permSecretCreate)).Post("/secret/administration/{name}", h.AdminCreate)
-	r.With(h.adminGate(permSecretEdit)).Put("/secret/administration/{name}", h.AdminUpdate)
-	r.With(h.adminGate(permSecretDelete)).Delete("/secret/administration/{name}", h.AdminDelete)
+	r.With(h.adminGate(permSecretView)).Get("/secrets/console", h.AdminList)
+	r.With(h.adminGate(permSecretView)).Get("/secret/console/{name}", h.AdminGet)
+	r.With(h.adminGate(permSecretCreate)).Post("/secret/console/{name}", h.AdminCreate)
+	r.With(h.adminGate(permSecretEdit)).Put("/secret/console/{name}", h.AdminUpdate)
+	r.With(h.adminGate(permSecretDelete)).Delete("/secret/console/{name}", h.AdminDelete)
 
 	// The mode-LESS form of the show route, which the legacy runtime also
 	// serves (with_modes registers `<project_id>/<secret>` alongside

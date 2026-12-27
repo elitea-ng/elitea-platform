@@ -184,7 +184,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200,
 		}
 	}
 	for _, path := range []string{"audit", "audit_traces", "audit_export", "audit_heatmap", "audit_trace_heatmap"} {
-		response := auditGet(t, router, "/elitea_core/"+path+"/administration?via=robot&date_from=2020-01-01&date_to=2030-01-01")
+		response := auditGet(t, router, "/elitea_core/"+path+"/console?via=robot&date_from=2020-01-01&date_to=2030-01-01")
 		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "audit.via_unknown") {
 			t.Errorf("%s with an unknown via = %d %s", path, response.Code, response.Body.String())
 		}

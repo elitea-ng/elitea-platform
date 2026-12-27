@@ -145,7 +145,7 @@ func TestAnEmptyRegistryReportsUnavailableRatherThanEmpty(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for _, source := range []string{"toolkit_names", "toolkit_tools?toolkit=github"} {
 				recorder, body := suggestionsGet(t, handler,
-					"/admin/plugin_config_suggestions/administration/"+source)
+					"/admin/plugin_config_suggestions/console/"+source)
 				if recorder.Code != http.StatusNotImplemented {
 					t.Fatalf("%s: status=%d body=%s", source, recorder.Code, recorder.Body.String())
 				}

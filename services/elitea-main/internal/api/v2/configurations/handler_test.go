@@ -1111,7 +1111,7 @@ func TestSetDefaultModelRefusesOnTheModeTwin(t *testing.T) {
 
 	req := httptest.NewRequest(
 		http.MethodPost,
-		"/api/v2/models/administration/proj-1",
+		"/api/v2/models/console/proj-1",
 		bytes.NewReader([]byte(`{"model":"gpt-4"}`)),
 	)
 	req.Header.Set("Content-Type", "application/json")

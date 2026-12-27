@@ -33,7 +33,7 @@ import (
 var declaredWithoutDecision = map[string]string{
 	"GET /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project's own moderation " +
 		"requests, gated on admin.moderation.view in the DEFAULT mode against {projectID}; the central " +
-		"queue is GET /moderation_statuses/administration",
+		"queue is GET /moderation_statuses/console",
 	"POST /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member files a " +
 		"moderation request; admin.moderation.create in the DEFAULT mode against {projectID}",
 	"DELETE /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member withdraws " +
@@ -43,7 +43,7 @@ var declaredWithoutDecision = map[string]string{
 	"GET /api/v2/console/plugin_config_values/prompt_lib/resources": "the Help Center's one public " +
 		"Configuration section; open to every signed-in user (router.go, /admin block)",
 	"POST /api/v2/console/moderation_status/project_request": "self-service project request (#871): " +
-		"any signed-in user may ask; the approval is the gated PUT /moderation_status/administration",
+		"any signed-in user may ask; the approval is the gated PUT /moderation_status/console",
 	"GET /api/v2/console/moderation_status/project_requests/mine": "the caller's own project " +
 		"requests (#871); no permission decision",
 	"GET /api/v2/console/capabilities/items/{item_id}": "a console item and the roles that grant it, by role " +

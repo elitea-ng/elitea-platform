@@ -153,7 +153,7 @@ func (h *Handler) Routes(requireAdminStatus func(http.Handler) http.Handler) chi
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireAdminStatus)
-		r.Get("/status/administration", h.StatusAdmin)
+		r.Get("/status/console", h.StatusAdmin)
 	})
 
 	return r

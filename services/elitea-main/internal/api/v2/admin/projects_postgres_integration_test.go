@@ -618,7 +618,7 @@ func TestProjectSuspendAnswers404ForAnUnknownProject(t *testing.T) {
 	router := adminProjectsRouter(admin.NewHandler(pool))
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/project_suspend/administration/"+projectOf(987654).String(), map[string]any{"suspended": true})
+		"/admin/project_suspend/console/"+projectOf(987654).String(), map[string]any{"suspended": true})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("PUT for an unknown project status = %d, want 404 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -637,7 +637,7 @@ func TestProjectSuspendRejectsABadProjectID(t *testing.T) {
 	for _, id := range []string{"0", "-1", "abc", "9102", "00000000-0000-0000-0000-000000000000",
 		"00000000-0000-0000-0000-00000000910A"} {
 		recorder := adminDo(t, router, http.MethodPut,
-			"/admin/project_suspend/administration/"+id, map[string]any{"suspended": false})
+			"/admin/project_suspend/console/"+id, map[string]any{"suspended": false})
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("PUT with project id %q status = %d, want 404", id, recorder.Code)
 		}

@@ -131,7 +131,7 @@ func do(t *testing.T, router chi.Router, method, path string, body any) *httptes
 	return recorder
 }
 
-const adminBase = "/secrets/secret/administration/"
+const adminBase = "/secrets/secret/console/"
 
 // readAdminSecret re-reads one global secret through the PRODUCT's GET. The
 // body is the legacy `{"secret": <value|null>}`.

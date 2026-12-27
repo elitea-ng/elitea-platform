@@ -253,7 +253,7 @@ func TestProjectBudgetWriteSetsTheColumnsTheGatewayReads(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 
@@ -283,11 +283,11 @@ func TestProjectBudgetDisablingLeavesTheCeilingButStopsEnforcing(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": true})
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": false})
 	requireStatus(t, recorder, http.StatusOK)
 
@@ -318,12 +318,12 @@ func TestProjectBudgetRoundTripsEnabledWithNoCeiling(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": nil, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 
 	read := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, read, http.StatusOK)
 	body := decodeMap(t, read)
 	wantNull(t, body, "monthly_limit")
@@ -336,7 +336,7 @@ func TestProjectBudgetSpendComesFromTheWriteBackAccumulator(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 200, "enabled": true})
 
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
@@ -367,7 +367,7 @@ func TestProjectBudgetReportsWhenNoAccumulatorExists(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 
 	body := decodeMap(t, recorder)
@@ -393,7 +393,7 @@ func TestProjectBudgetWriteRejectionsPersistNothing(t *testing.T) {
 		"threshold too high": map[string]any{"monthly_limit": 10, "soft_alert_pct": 101},
 	} {
 		recorder := budgetsDo(t, router, http.MethodPut,
-			fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, body)
+			fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, body)
 		if recorder.Code != http.StatusBadRequest {
 			t.Fatalf("%s: status = %d, want 400 (body %s)", name, recorder.Code, recorder.Body.String())
 		}
@@ -418,7 +418,7 @@ func TestProjectBudgetWriteStoresTheExactDecimal(t *testing.T) {
 	// through float64 comes back as 0.10000000000000001 or is silently rounded;
 	// the money path is built so it cannot.
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": json.Number("0.10"), "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 	wantNumber(t, decodeMap(t, recorder), "monthly_limit", "0.10")
@@ -428,26 +428,26 @@ func TestProjectBudgetSoftAlertThresholdRoundTripsAndDefaults(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	read := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	if got := decodeMap(t, read)["warning_pct"]; fmt.Sprint(got) != "80" {
 		t.Fatalf("default warning_pct = %v, want 80", got)
 	}
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 50, "soft_alert_pct": 90})
 	read = budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	if got := decodeMap(t, read)["warning_pct"]; fmt.Sprint(got) != "90" {
 		t.Fatalf("warning_pct = %v, want the written 90", got)
 	}
 
 	// Omitting it must not silently reset it to the default.
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 60})
 	read = budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	if got := decodeMap(t, read)["warning_pct"]; fmt.Sprint(got) != "90" {
 		t.Fatalf("warning_pct = %v after an omitted threshold, want the stored 90", got)
 	}
@@ -474,7 +474,7 @@ func TestProjectBudgetWriteStoresTheFailModeTheGatewayResolves(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "budget_period": "monthly", "nats_fail_mode": "fail_closed"})
 	requireStatus(t, recorder, http.StatusOK)
 
@@ -498,7 +498,7 @@ func TestProjectBudgetWriteStoresTheFailModeTheGatewayResolves(t *testing.T) {
 // mode alone; explicit null must clear it back to the platform baseline.
 func TestProjectBudgetFailModeDistinguishesAbsentFromNull(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID)
+	url := fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID)
 
 	budgetsDo(t, router, http.MethodPut, url, budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "nats_fail_mode": "fail_open"})
@@ -526,7 +526,7 @@ func TestProjectBudgetReportsThePolicyDefaultsWithNoRow(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 	wantString(t, body, "budget_period", "monthly")
@@ -535,7 +535,7 @@ func TestProjectBudgetReportsThePolicyDefaultsWithNoRow(t *testing.T) {
 
 func TestProjectBudgetPolicyRejectionsPersistNothing(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID)
+	url := fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID)
 
 	for _, body := range []map[string]any{
 		{"monthly_limit": 10, "budget_period": "weekly"},
@@ -560,7 +560,7 @@ func TestProjectBudgetPolicyRejectionsPersistNothing(t *testing.T) {
 // 200 over a payload it discarded. gateway.user_budget has neither column.
 func TestMemberBudgetWriteRefusesTheProjectPolicyFields(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
+	url := fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
 
 	for _, body := range []map[string]any{
 		{"monthly_limit": 10, "budget_period": "monthly"},
@@ -575,7 +575,7 @@ func TestMemberBudgetWriteRefusesTheProjectPolicyFields(t *testing.T) {
 
 func TestClearingAProjectBudgetRemovesTheAuthoredRow(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID)
+	url := fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID)
 
 	budgetsDo(t, router, http.MethodPut, url, budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "soft_alert_pct": 55, "nats_fail_mode": "fail_closed"})
@@ -616,7 +616,7 @@ func TestClearingAProjectBudgetRemovesTheAuthoredRow(t *testing.T) {
 // true.
 func TestClearingAProjectBudgetKeepsTheSpend(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID)
+	url := fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID)
 
 	budgetsDo(t, router, http.MethodPut, url, budgetAdminUser, map[string]any{"monthly_limit": 100})
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
@@ -639,7 +639,7 @@ func TestClearingAnUnconfiguredProjectBudgetSucceeds(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	wantNull(t, decodeMap(t, recorder), "monthly_limit")
 }
@@ -648,7 +648,7 @@ func TestClearingAnUnconfiguredProjectBudgetSucceeds(t *testing.T) {
 // possible. `enabled: false` stores the different fact "deliberately exempt".
 func TestClearingAMemberBudgetRemovesTheCap(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
+	url := fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
 
 	budgetsDo(t, router, http.MethodPut, url, budgetAdminUser, map[string]any{"monthly_limit": 25})
 
@@ -675,12 +675,12 @@ func TestListProjectBudgetsCarriesLimitsSpendAndOwnerIdentity(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 400, "enabled": true})
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
 		periodStart(), periodEnd(), "100.00")
 
-	recorder := budgetsDo(t, router, http.MethodGet, "/project_budgets/administration", budgetAdminUser, nil)
+	recorder := budgetsDo(t, router, http.MethodGet, "/project_budgets/console", budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	listing := decodeMap(t, recorder)
 
@@ -720,7 +720,7 @@ func TestListProjectBudgetsFiltersAndPaginatesTheFilteredSet(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		"/project_budgets/administration?project_type=team", budgetAdminUser, nil)
+		"/project_budgets/console?project_type=team", budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	listing := decodeMap(t, recorder)
 	if fmt.Sprint(listing["total"]) != "1" {
@@ -736,7 +736,7 @@ func TestListProjectBudgetsFiltersAndPaginatesTheFilteredSet(t *testing.T) {
 	// The owner's email finds their personal project, whose name contains no
 	// part of it.
 	recorder = budgetsDo(t, router, http.MethodGet,
-		"/project_budgets/administration?search=bo@example.com", budgetAdminUser, nil)
+		"/project_budgets/console?search=bo@example.com", budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	rows, _ := decodeMap(t, recorder)["rows"].([]any)
 	if len(rows) != 1 {
@@ -755,7 +755,7 @@ func TestUserBudgetReportsThatItIsEnforced(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 25, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 	wantBool(t, decodeMap(t, recorder), "enforced", true)
@@ -765,13 +765,13 @@ func TestUserBudgetRoundTripsThroughStorage(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 25, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 
 	// Through the product's own read...
 	read := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, nil)
 	requireStatus(t, read, http.StatusOK)
 	body := decodeMap(t, read)
@@ -792,7 +792,7 @@ func TestUserBudgetRoundTripsThroughStorage(t *testing.T) {
 	// A second write REPLACES rather than duplicating: the unique constraint is
 	// what the upsert depends on.
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 30, "enabled": true})
 	var rows int
 	if err := pool.QueryRow(context.Background(),
@@ -831,7 +831,7 @@ func TestMemberMayReadOnlyTheirOwnBudgetInProjectScope(t *testing.T) {
 	// is a SEPARATE handler, so a caller cannot reach it by asking for a
 	// different mode on the project-scoped one.
 	admin := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
 		budgetMemberUser, nil)
 	requireStatus(t, admin, http.StatusOK)
 }
@@ -844,7 +844,7 @@ func TestListUserBudgetsIsProjectAdminOnlyAndListsRealMembers(t *testing.T) {
 	requireStatus(t, refused, http.StatusForbidden)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 15, "enabled": true})
 	plantAccumulator(t, pool, "user", fmt.Sprintf("%s:%s", budgetProjectID, budgetMemberUser),
 		budgetProjectID, periodStart(), periodEnd(), "3.00")
@@ -895,7 +895,7 @@ func TestProjectBudgetReadRedactsForAMemberWhoIsNotAnAdmin(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": true})
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
 		periodStart(), periodEnd(), "40.00")
@@ -913,7 +913,7 @@ func TestProjectBudgetReadRedactsForAMemberWhoIsNotAnAdmin(t *testing.T) {
 	// The administration route is a different handler and does not redact: a
 	// platform administrator is entitled to the figures.
 	admin := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetMemberUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetMemberUser, nil)
 	requireStatus(t, admin, http.StatusOK)
 	wantNumber(t, decodeMap(t, admin), "spend", "40.00000000")
 }
@@ -932,7 +932,7 @@ VALUES ($1, 100.00, true, true, 80)`, budgetProjectID); err != nil {
 	}
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	body := decodeMap(t, recorder)
 
@@ -947,7 +947,7 @@ VALUES ($1, 100.00, true, true, 80)`, budgetProjectID); err != nil {
 	wantString(t, body, "limit_source", "unlimited")
 
 	// Same answer from the listing, which derives it independently.
-	listing := budgetsDo(t, router, http.MethodGet, "/project_budgets/administration", budgetAdminUser, nil)
+	listing := budgetsDo(t, router, http.MethodGet, "/project_budgets/console", budgetAdminUser, nil)
 	requireStatus(t, listing, http.StatusOK)
 	rows, _ := decodeMap(t, listing)["rows"].([]any)
 	for _, raw := range rows {
@@ -965,7 +965,7 @@ func TestListProjectBudgetsClampsThePageSize(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodGet,
-		"/project_budgets/administration?limit=100000000", budgetAdminUser, nil)
+		"/project_budgets/console?limit=100000000", budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	rows, _ := decodeMap(t, recorder)["rows"].([]any)
 	if len(rows) != 2 {
@@ -977,7 +977,7 @@ func TestUsageRedactsAmountsForAMemberWhoIsNotAnAdmin(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": true})
 	plantAccumulator(t, pool, "project", fmt.Sprint(budgetProjectID), budgetProjectID,
 		periodStart(), periodEnd(), "40.00")
@@ -1029,7 +1029,7 @@ func TestUsageUserScopeReportsTheMembersOwnBudget(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 12, "enabled": true})
 
 	recorder := budgetsDo(t, router, http.MethodGet,
@@ -1056,7 +1056,7 @@ func TestUsageUserScopeReportsTheMembersOwnBudget(t *testing.T) {
 func setProjectBudgetFor(t *testing.T, router chi.Router, limitUSD any, softAlertPct int) {
 	t.Helper()
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": limitUSD, "soft_alert_pct": softAlertPct})
 	requireStatus(t, recorder, http.StatusOK)
 }
@@ -1064,7 +1064,7 @@ func setProjectBudgetFor(t *testing.T, router chi.Router, limitUSD any, softAler
 func readProjectBudget(t *testing.T, router chi.Router) map[string]any {
 	t.Helper()
 	recorder := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 	return decodeMap(t, recorder)
 }
@@ -1129,7 +1129,7 @@ func TestProjectBudgetThatIsDisabledNeverWarns(t *testing.T) {
 	wantBool(t, readProjectBudget(t, router), "warning_active", true)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/project_budget/administration/%s/budget", budgetProjectID), budgetAdminUser,
+		fmt.Sprintf("/project_budget/console/%s/budget", budgetProjectID), budgetAdminUser,
 		map[string]any{"monthly_limit": 100, "enabled": false})
 	requireStatus(t, recorder, http.StatusOK)
 
@@ -1164,7 +1164,7 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/console/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 10, "soft_alert_pct": 50})
 	requireStatus(t, recorder, http.StatusOK)
 	plantAccumulator(t, pool, "user",
@@ -1172,7 +1172,7 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 		periodStart(), periodEnd(), "7.00")
 
 	recorder = budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budgets/administration/%s", budgetProjectID), budgetAdminUser, nil)
+		fmt.Sprintf("/user_budgets/console/%s", budgetProjectID), budgetAdminUser, nil)
 	requireStatus(t, recorder, http.StatusOK)
 
 	var listing struct {

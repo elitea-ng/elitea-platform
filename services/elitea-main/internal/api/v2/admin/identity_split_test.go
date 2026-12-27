@@ -241,21 +241,21 @@ func identityRoutes(handler *admin.Handler, resolver auth.PermissionResolver, us
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: userID, UserID: userID, CredentialKind: auth.CredentialKindSession})))
 		})
 	})
-	r.With(providersView).Get("/identity_providers/administration", handler.IdentityProviderList)
-	r.With(providersEdit).Put("/identity_providers/administration/{key}", handler.IdentityProviderSave)
-	r.With(providersEdit).Delete("/identity_providers/administration/{key}", handler.IdentityProviderDelete)
-	r.With(providersEdit).Post("/identity_providers/administration/{key}/rebind", handler.IdentityProviderRebind)
-	r.With(clientsView).Get("/scim_clients/administration", handler.SCIMClientList)
-	r.With(clientsEdit).Post("/scim_clients/administration", handler.SCIMClientCreate)
-	r.With(clientsEdit).Post("/scim_clients/administration/{id}/rotate", handler.SCIMClientRotate)
-	r.With(clientsEdit).Post("/scim_clients/administration/{id}/revoke", handler.SCIMClientRevoke)
-	r.With(clientsEdit).Delete("/scim_clients/administration/{id}", handler.SCIMClientDelete)
-	r.With(bindingsView).Get("/scim_group_bindings/administration", handler.SCIMGroupBindingList)
-	r.With(bindingsView).Get("/scim_group_bindings/administration/project_roles/{projectID}",
+	r.With(providersView).Get("/identity_providers/console", handler.IdentityProviderList)
+	r.With(providersEdit).Put("/identity_providers/console/{key}", handler.IdentityProviderSave)
+	r.With(providersEdit).Delete("/identity_providers/console/{key}", handler.IdentityProviderDelete)
+	r.With(providersEdit).Post("/identity_providers/console/{key}/rebind", handler.IdentityProviderRebind)
+	r.With(clientsView).Get("/scim_clients/console", handler.SCIMClientList)
+	r.With(clientsEdit).Post("/scim_clients/console", handler.SCIMClientCreate)
+	r.With(clientsEdit).Post("/scim_clients/console/{id}/rotate", handler.SCIMClientRotate)
+	r.With(clientsEdit).Post("/scim_clients/console/{id}/revoke", handler.SCIMClientRevoke)
+	r.With(clientsEdit).Delete("/scim_clients/console/{id}", handler.SCIMClientDelete)
+	r.With(bindingsView).Get("/scim_group_bindings/console", handler.SCIMGroupBindingList)
+	r.With(bindingsView).Get("/scim_group_bindings/console/project_roles/{projectID}",
 		handler.SCIMGroupBindingProjectRoles)
-	r.With(bindingsEdit).Post("/scim_group_bindings/administration", handler.SCIMGroupBindingCreate)
-	r.With(bindingsEdit).Put("/scim_group_bindings/administration/{id}", handler.SCIMGroupBindingSave)
-	r.With(bindingsEdit).Delete("/scim_group_bindings/administration/{id}", handler.SCIMGroupBindingDelete)
+	r.With(bindingsEdit).Post("/scim_group_bindings/console", handler.SCIMGroupBindingCreate)
+	r.With(bindingsEdit).Put("/scim_group_bindings/console/{id}", handler.SCIMGroupBindingSave)
+	r.With(bindingsEdit).Delete("/scim_group_bindings/console/{id}", handler.SCIMGroupBindingDelete)
 	return r
 }
 
@@ -341,7 +341,7 @@ func TestTheSettingsHalfRenamesAndCannotChangeTrust(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newSplitEnvironment(t)
 			router := env.as(holder)
-			const providers = "/identity_providers/administration/"
+			const providers = "/identity_providers/console/"
 
 			renamed := splitDo(router, http.MethodPut, providers+"corporate",
 				oidcBody("Sign in with Corporate", "https://idp.example.com"))
@@ -375,7 +375,7 @@ func TestTheSettingsHalfRenamesAndCannotChangeTrust(t *testing.T) {
 				t.Error("a refused trust change reached the store")
 			}
 
-			created := splitDo(router, http.MethodPost, "/scim_clients/administration",
+			created := splitDo(router, http.MethodPost, "/scim_clients/console",
 				`{"name":"entra","auth_method":"bearer"}`)
 			if got := refusal(t, created); got != admin.CodeSCIMClientSuperAdminRequired {
 				t.Errorf("SCIM client create = %d %q, want 403 %s", created.Code, got, admin.CodeSCIMClientSuperAdminRequired)
@@ -393,17 +393,17 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 	env := newSplitEnvironment(t)
 	router := env.as(settingsOnly)
 	for _, call := range []struct{ method, target, body, code string }{
-		{http.MethodDelete, "/identity_providers/administration/corporate", "", admin.CodeIdentityTrustSuperAdminRequired},
-		{http.MethodPut, "/identity_providers/administration/corporate",
+		{http.MethodDelete, "/identity_providers/console/corporate", "", admin.CodeIdentityTrustSuperAdminRequired},
+		{http.MethodPut, "/identity_providers/console/corporate",
 			`{"kind":"oidc","display_name":"Corporate SSO","enabled":false,"oidc":{"issuer":"https://idp.example.com",` +
 				`"client_id":"elitea","redirect_uri":"https://elitea.example.com/auth/oidc/callback"}}`,
 			admin.CodeIdentityTrustSuperAdminRequired},
-		{http.MethodPut, "/identity_providers/administration/new-provider",
+		{http.MethodPut, "/identity_providers/console/new-provider",
 			oidcBody("New", "https://idp.example.com"), admin.CodeIdentityTrustSuperAdminRequired},
-		{http.MethodPost, "/identity_providers/administration/corporate/rebind",
+		{http.MethodPost, "/identity_providers/console/corporate/rebind",
 			`{"from_issuer":"https://old.example.com"}`, admin.CodeIdentityRebindSuperAdminRequired},
-		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
-		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/rotate", "", admin.CodeSCIMClientSuperAdminRequired},
+		{http.MethodDelete, "/scim_clients/console/00000000-0000-0000-0000-000000000001", "", admin.CodeSCIMClientSuperAdminRequired},
 	} {
 		recorder := splitDo(router, call.method, call.target, call.body)
 		if got := refusal(t, recorder); got != call.code {
@@ -418,10 +418,10 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 	}
 	// A key that names no provider is 404 before the trust gate, so a typo
 	// leaves no refusal about a provider that never existed.
-	if missing := splitDo(router, http.MethodDelete, "/identity_providers/administration/typo", ""); missing.Code != http.StatusNotFound {
+	if missing := splitDo(router, http.MethodDelete, "/identity_providers/console/typo", ""); missing.Code != http.StatusNotFound {
 		t.Errorf("delete of a missing key = %d %s, want 404", missing.Code, missing.Body)
 	}
-	if revoked := splitDo(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""); revoked.Code != http.StatusOK {
+	if revoked := splitDo(router, http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/revoke", ""); revoked.Code != http.StatusOK {
 		t.Errorf("SCIM client revoke = %d %s, want 200", revoked.Code, revoked.Body)
 	}
 }
@@ -431,22 +431,22 @@ func TestTheSettingsHalfCannotDeleteRebindRotateOrToggle(t *testing.T) {
 func TestTheTrustHalfOpensTrustActions(t *testing.T) {
 	env := newSplitEnvironment(t)
 	router := env.as(globalAdministrator)
-	if recorder := splitDo(router, http.MethodPut, "/identity_providers/administration/corporate",
+	if recorder := splitDo(router, http.MethodPut, "/identity_providers/console/corporate",
 		oidcBody("Corporate SSO", "https://idp2.example.com")); recorder.Code != http.StatusOK {
 		t.Errorf("issuer change = %d %s, want 200", recorder.Code, recorder.Body)
 	}
-	if recorder := splitDo(router, http.MethodPost, "/scim_clients/administration",
+	if recorder := splitDo(router, http.MethodPost, "/scim_clients/console",
 		`{"name":"entra","auth_method":"bearer"}`); recorder.Code != http.StatusCreated {
 		t.Errorf("SCIM client create = %d %s, want 201", recorder.Code, recorder.Body)
 	}
-	if recorder := splitDo(router, http.MethodDelete, "/identity_providers/administration/corporate", ""); recorder.Code != http.StatusOK {
+	if recorder := splitDo(router, http.MethodDelete, "/identity_providers/console/corporate", ""); recorder.Code != http.StatusOK {
 		t.Errorf("delete = %d %s, want 200", recorder.Code, recorder.Body)
 	}
 
 	// The trust name without super_admin, the shape an elevation would carry.
 	trustOnly := newSplitEnvironment(t)
 	if recorder := splitDo(trustOnly.as([]string{adminaccess.IdentitySSOTrustManage}), http.MethodPut,
-		"/identity_providers/administration/corporate",
+		"/identity_providers/console/corporate",
 		oidcBody("Corporate SSO", "https://idp2.example.com")); recorder.Code != http.StatusOK {
 		t.Errorf("issuer change by identity.sso.trust.manage = %d %s, want 200", recorder.Code, recorder.Body)
 	}
@@ -461,23 +461,23 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 	// both carrying the marker. The mint's own answer carries the secret
 	// once, by design.
 	global := env.as(globalAdministrator)
-	sealed := splitDo(global, http.MethodPut, "/identity_providers/administration/corporate",
+	sealed := splitDo(global, http.MethodPut, "/identity_providers/console/corporate",
 		`{"kind":"oidc","display_name":"Corporate SSO","secret":"`+splitMarker+`","oidc":{"issuer":"https://idp.example.com",`+
 			`"client_id":"elitea","redirect_uri":"https://elitea.example.com/auth/oidc/callback"}}`)
 	if sealed.Code != http.StatusOK || strings.Contains(sealed.Body.String(), splitMarker) {
 		t.Fatalf("seal = %d %s, want 200 without the secret", sealed.Code, sealed.Body)
 	}
-	if minted := splitDo(global, http.MethodPost, "/scim_clients/administration",
+	if minted := splitDo(global, http.MethodPost, "/scim_clients/console",
 		`{"name":"entra","auth_method":"bearer"}`); minted.Code != http.StatusCreated {
 		t.Fatalf("mint = %d %s", minted.Code, minted.Body)
 	}
 
 	router := env.as(viewOnly)
 	for _, target := range []string{
-		"/identity_providers/administration",
-		"/scim_clients/administration",
-		"/scim_group_bindings/administration",
-		"/scim_group_bindings/administration/project_roles/" + projectOf(1).String(),
+		"/identity_providers/console",
+		"/scim_clients/console",
+		"/scim_group_bindings/console",
+		"/scim_group_bindings/console/project_roles/" + projectOf(1).String(),
 	} {
 		recorder := splitDo(router, http.MethodGet, target, "")
 		if recorder.Code != http.StatusOK {
@@ -487,21 +487,21 @@ func TestTheViewHalfReadsAndWritesNothing(t *testing.T) {
 			t.Errorf("GET %s answers the secret: %s", target, recorder.Body)
 		}
 	}
-	if !strings.Contains(splitDo(router, http.MethodGet, "/scim_clients/administration", "").Body.String(), `"entra"`) {
+	if !strings.Contains(splitDo(router, http.MethodGet, "/scim_clients/console", "").Body.String(), `"entra"`) {
 		t.Error("the SCIM client listing does not show the minted client")
 	}
 
 	for _, call := range []struct{ method, target, body string }{
-		{http.MethodPut, "/identity_providers/administration/corporate", oidcBody("Renamed", "https://idp.example.com")},
-		{http.MethodDelete, "/identity_providers/administration/corporate", ""},
-		{http.MethodPost, "/identity_providers/administration/corporate/rebind", `{"from_issuer":"https://old.example.com"}`},
-		{http.MethodPost, "/scim_clients/administration", `{"name":"entra","auth_method":"bearer"}`},
-		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", ""},
-		{http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", ""},
-		{http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", ""},
-		{http.MethodPost, "/scim_group_bindings/administration", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
-		{http.MethodPut, "/scim_group_bindings/administration/1", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
-		{http.MethodDelete, "/scim_group_bindings/administration/1", ""},
+		{http.MethodPut, "/identity_providers/console/corporate", oidcBody("Renamed", "https://idp.example.com")},
+		{http.MethodDelete, "/identity_providers/console/corporate", ""},
+		{http.MethodPost, "/identity_providers/console/corporate/rebind", `{"from_issuer":"https://old.example.com"}`},
+		{http.MethodPost, "/scim_clients/console", `{"name":"entra","auth_method":"bearer"}`},
+		{http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/rotate", ""},
+		{http.MethodPost, "/scim_clients/console/00000000-0000-0000-0000-000000000001/revoke", ""},
+		{http.MethodDelete, "/scim_clients/console/00000000-0000-0000-0000-000000000001", ""},
+		{http.MethodPost, "/scim_group_bindings/console", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
+		{http.MethodPut, "/scim_group_bindings/console/1", `{"display_name":"Team","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`},
+		{http.MethodDelete, "/scim_group_bindings/console/1", ""},
 	} {
 		recorder := splitDo(router, call.method, call.target, call.body)
 		if got := refusal(t, recorder); got != "gate" {
@@ -554,7 +554,7 @@ func TestTheSettingsHalfCannotBindARoleItDoesNotHold(t *testing.T) {
 		admin.WithSCIMGroupBindings(scimdirectory.NewStore(pool)))
 	router := identityRoutes(handler, resolver, id)
 
-	recorder := splitDo(router, http.MethodPost, "/scim_group_bindings/administration",
+	recorder := splitDo(router, http.MethodPost, "/scim_group_bindings/console",
 		fmt.Sprintf(`{"display_name":"Team viewer","project_id":"%s","role_name":"viewer"}`, publicProjectID))
 	expectRefusal(t, recorder, adminaccess.CodePermissionNotHeld)
 	var bindings int

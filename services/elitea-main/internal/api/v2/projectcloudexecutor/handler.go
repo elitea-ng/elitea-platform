@@ -36,7 +36,7 @@ import (
 // /api/v2/console groups.
 const (
 	ProjectPath = "/project_cloud_executor/prompt_lib/{projectID}"
-	AdminPath   = "/project_cloud_executor/administration/{projectID}"
+	AdminPath   = "/project_cloud_executor/console/{projectID}"
 )
 
 // Switch is *handoffapp.ProjectSwitchService.

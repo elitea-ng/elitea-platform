@@ -31,14 +31,14 @@ import (
 func saveSection(t *testing.T, router chi.Router, section string, values map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	return configDo(t, router, http.MethodPut,
-		"/admin/plugin_config_values/administration/"+section,
+		"/admin/plugin_config_values/console/"+section,
 		map[string]any{"values": values})
 }
 
 func readSection(t *testing.T, router chi.Router, section string) configValuesBody {
 	t.Helper()
 	recorder := configDo(t, router, http.MethodGet,
-		"/admin/plugin_config_values/administration/"+section, nil)
+		"/admin/plugin_config_values/console/"+section, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET %s = %d (body %s)", section, recorder.Code, recorder.Body.String())
 	}

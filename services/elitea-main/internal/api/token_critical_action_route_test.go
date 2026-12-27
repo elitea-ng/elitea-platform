@@ -327,7 +327,7 @@ func TestAnMCPSessionIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
 	reached := false
 	handler := gate.middleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	for _, route := range []struct{ method, path string }{
-		{http.MethodPut, "/api/v2/console/roles/console/administration"},
+		{http.MethodPut, "/api/v2/console/roles/console/console"},
 		{http.MethodGet, "/api/v2/console/auth_users/console"},
 		{http.MethodGet, "/api/v2/projects/project/default"},
 	} {
