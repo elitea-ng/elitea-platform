@@ -39,7 +39,7 @@ describe('Admin › Model limits and rules › view only', () => {
     expect(await findViewOnlyNotice()).toHaveAttribute('data-item-id', 'llm-governance');
     await waitFor(() => expect(screen.getByTestId('governance-create')).toBeDisabled());
     expect(screen.getByTestId('governance-guardrail-preset')).toBeDisabled();
-    for (const button of screen.getAllByRole('button', { name: /Edit entry|Delete entry/ })) {
+    for (const button of screen.getAllByRole('button', { name: /^(Edit|Delete):/ })) {
       expect(button).toBeDisabled();
     }
     expect(enabledWriteControls()).toEqual([]);
