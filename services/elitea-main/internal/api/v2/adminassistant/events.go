@@ -2,6 +2,7 @@ package adminassistant
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -34,6 +35,20 @@ var _ executionapi.EventAuthorizer = TurnEvents{}
 // again at every poll of the stream, so a switch turned off or a session that
 // ended closes the stream at the next one.
 func (a TurnEvents) AuthorizeExecutionEvents(ctx context.Context, projectID, executionID string) error {
+	err := a.authorize(ctx, projectID, executionID)
+	if errors.Is(err, executionapi.ErrExecutionEventsForbidden) {
+		// A person's own turn is read again at every poll; a refusal is a
+		// signal only when a person is named.
+		if principal, ok := auth.RuntimePrincipalFromContext(ctx); ok {
+			if person, named := principal.OwningUserID(); named {
+				emitRefusal(ctx, person, "events_refused")
+			}
+		}
+	}
+	return err
+}
+
+func (a TurnEvents) authorize(ctx context.Context, projectID, executionID string) error {
 	principal, ok := auth.RuntimePrincipalFromContext(ctx)
 	if !ok || a.Pool == nil || a.Settings == nil || executionID == "" || len(executionID) > 256 {
 		return executionapi.ErrExecutionEventsForbidden

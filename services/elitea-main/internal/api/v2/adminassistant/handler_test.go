@@ -10,6 +10,8 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -86,5 +88,23 @@ func TestTheEventsOfATurnAreForABrowserSessionOnly(t *testing.T) {
 	}
 	if err := authorizer.AuthorizeExecutionEvents(context.Background(), "p", "e"); err != executionapi.ErrExecutionEventsForbidden {
 		t.Errorf("nobody: %v", err)
+	}
+}
+
+// A refused opening raises the refusal signal of the administration agents, with
+// the person and a reason of a closed set.
+func TestARefusedOpeningRaisesASecuritySignal(t *testing.T) {
+	recorder := &accesssignaltest.Recorder{}
+	router := chi.NewRouter()
+	New(Config{Settings: func(context.Context) agenticadmin.State { return agenticadmin.State{} }}).Register(router)
+	request := httptest.NewRequest(http.MethodPost, PanelPath, nil).WithContext(
+		auth.ContextWithAuthenticatedUser(context.Background(), person(auth.CredentialKindSession, 7), auth.AuthenticationSourceSession))
+	accesssignaltest.Wrap(router, recorder, "").ServeHTTP(httptest.NewRecorder(), request)
+	got := recorder.Refusals()
+	if len(got) != 1 || got[0].Kind != accesssignal.KindAgentAdminRefused || got[0].Reason != "console_assistant_switched_off" {
+		t.Fatalf("signals: %+v", got)
+	}
+	if got[0].UserGUID.String() != personID {
+		t.Fatalf("the signal names %s", got[0].UserGUID)
 	}
 }

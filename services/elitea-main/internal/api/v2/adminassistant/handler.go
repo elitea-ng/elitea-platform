@@ -24,6 +24,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
@@ -211,6 +212,8 @@ func (h *Handler) Close(w http.ResponseWriter, r *http.Request) {
 
 // refuse records the audit row of a refused opening.
 func (h *Handler) refuse(r *http.Request, principal auth.User, reason string) {
+	person, _ := principal.OwningUserID()
+	emitRefusal(r.Context(), person, reason)
 	if h.cfg.Audit == nil {
 		return
 	}
@@ -224,6 +227,14 @@ func (h *Handler) refuse(r *http.Request, principal auth.User, reason string) {
 		event.UserGUID = &person
 	}
 	h.cfg.Audit.Record(r.Context(), event)
+}
+
+// emitRefusal raises the security signal of a refused opening, start or read:
+// the person and a reason of a closed set, never a value the caller typed.
+func emitRefusal(ctx context.Context, person objectids.UserID, reason string) {
+	accesssignal.Emit(ctx, accesssignal.Refusal{
+		Kind: accesssignal.KindAgentAdminRefused, UserGUID: person, Reason: "console_assistant_" + reason,
+	})
 }
 
 func writeFault(w http.ResponseWriter, status int, code faults.Code) {
