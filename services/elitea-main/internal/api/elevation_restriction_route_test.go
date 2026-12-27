@@ -136,8 +136,24 @@ type signedInKey struct{}
 // ordinary one.
 type elevationSessionStore struct{}
 
-func (elevationSessionStore) Validate(context.Context, string) (browsersession.Session, error) {
-	return browsersession.Session{}, browsersession.ErrNotFound
+// elevationTestSessionCookie is the value of an ordinary server-side session
+// cookie (an OIDC sign-in) that the store accepts; any other value is unknown.
+const elevationTestSessionCookie = browsersession.CookieValuePrefix + "elevation-test-ordinary"
+
+func (elevationSessionStore) Validate(ctx context.Context, value string) (browsersession.Session, error) {
+	if value != elevationTestSessionCookie {
+		return browsersession.Session{}, browsersession.ErrNotFound
+	}
+	// A proven sign-in a minute ago unless the request names another time
+	// (signedInKey), as the Form session does.
+	signedIn := time.Now().Add(-time.Minute)
+	if at, ok := ctx.Value(signedInKey{}).(time.Time); ok {
+		signedIn = at
+	}
+	return browsersession.Session{
+		ID: "ordinary", UserID: elevationTestUserID, Email: "elevated@test.local", Provider: browsersession.ProviderOIDC,
+		Ref: elevationTestSessionRef, AuthenticatedAt: signedIn, AuthenticationProven: true,
+	}, nil
 }
 
 func (elevationSessionStore) ValidateSealed(context.Context, string) (browsersession.Session, error) {
