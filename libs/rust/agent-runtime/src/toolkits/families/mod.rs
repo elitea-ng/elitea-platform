@@ -39,6 +39,7 @@ pub(crate) mod imagegen;
 #[cfg(feature = "toolkit-office")]
 pub(crate) mod office_common;
 pub mod office_host;
+pub mod console_assistant;
 pub mod provider;
 // Public only to the worker's composition suites (`test-support`).
 #[cfg(any(test, feature = "test-support"))]

@@ -548,6 +548,21 @@ impl OrdinaryRuntimeBindings {
     }
 
     #[cfg(test)]
+    pub(crate) fn toolsets_for_test(&self) -> &[Arc<dyn Toolset>] {
+        &self.toolsets
+    }
+
+    #[cfg(test)]
+    pub(crate) fn internal_tools_are_empty_for_test(&self) -> bool {
+        self.internal_tools.is_empty() && self.subagent_host.is_none()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sensitive_tools_are_empty_for_test(&self) -> bool {
+        self.sensitive_tools.is_empty() && self.delegated_authorization.is_empty()
+    }
+
+    #[cfg(test)]
     pub(crate) fn tool_call_confirmation_for_test(
         &self,
     ) -> Option<&Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
