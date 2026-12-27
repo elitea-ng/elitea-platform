@@ -49,8 +49,11 @@ import (
 // The route patterns, relative to their /api/v2/admin and
 // /api/v2/elitea_core groups.
 const (
-	AdminListPath     = "/security_signals"
-	AdminDetailPath   = "/security_signals/{signal_id}"
+	AdminListPath   = "/security_signals"
+	AdminDetailPath = "/security_signals/{signal_id}"
+	// ClientDetailPath is the same read at the address native apps use: it
+	// names neither the console nor an administration mode.
+	ClientDetailPath  = "/security_signals/{signal_id}"
 	ProjectListPath   = "/security_signals/prompt_lib/{projectID}"
 	ProjectDetailPath = "/security_signals/prompt_lib/{projectID}/{signal_id}"
 )

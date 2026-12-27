@@ -49,7 +49,7 @@ export const RULES_PATH = path.join(HERE, 'contract-2.rules.json');
 // The second set: users, roles, messages, participants, configurations, releases, listings,
 // notifications, folders and the long tail (epic #4672).
 export const SECOND_RULES_PATH = path.join(HERE, 'contract-2.second.rules.json');
-export const CONTRACT_VERSION = '2.0';
+export const CONTRACT_VERSION = '2.1';
 
 // Keywords of a number or of a digit string: wrong for a uuid string.
 const NUMERIC_KEYWORDS = ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'pattern', 'minLength', 'maxLength'];

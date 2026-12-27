@@ -43,6 +43,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // NoticeKind is one kind of access notice. The table's CHECK constraint holds
@@ -84,7 +86,7 @@ const NoticeChannelEmail = "email"
 // notice (story R3.10 mounts it). The notice makes it absolute against the
 // deployment's public origin, never against a request's Host.
 func ElevationApprovalPath(id uuid.UUID) string {
-	return "/admin/app/break-glass/requests/" + id.String()
+	return consoleaddr.UIPath("/break-glass/requests/" + id.String())
 }
 
 // ErrNoticeInvalid wraps every refusal of WriteElevationNotices's input.

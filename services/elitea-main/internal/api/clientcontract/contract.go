@@ -43,6 +43,21 @@ const Tag = "client"
 // the document speaks, "MAJOR.MINOR".
 const VersionExtension = "x-elitea-client-contract"
 
+// RetiredExtension is the `info` extension that retires client operations in
+// the open: "METHOD /path" -> {since: "MAJOR.MINOR", reason: text}. Within a
+// major, an operation of the lock may leave the subset only when it is named
+// here, so a removal is a reviewed line of the spec and of the lock (it is
+// recorded in `retired_operations`), never a silent edit. A retired operation
+// must no longer be tagged `client`. A retirement is history: once in a lock,
+// it stays.
+const RetiredExtension = "x-elitea-client-retired"
+
+// Retirement says when and why an operation left the client subset.
+type Retirement struct {
+	Since  string `json:"since"`
+	Reason string `json:"reason"`
+}
+
 // Surface is the normalized client subset of one OpenAPI document. It is also
 // the lock file's format.
 type Surface struct {
@@ -55,6 +70,9 @@ type Surface struct {
 	// `data.type`, from the document's x-elitea-client-frames. A frame is
 	// read by the client, so it is compared like a response.
 	Frames map[string]*Shape `json:"frames,omitempty"`
+	// Retired are the operations that left the subset in this major, keyed
+	// "METHOD /path" (RetiredExtension).
+	Retired map[string]*Retirement `json:"retired_operations,omitempty"`
 }
 
 // FramesExtension is the document-root extension mapping a frame type to the
@@ -144,6 +162,11 @@ func Normalize(doc *openapi3.T) (*Surface, error) {
 		return nil, err
 	}
 	surface.Frames = frames
+	retired, err := normalizeRetired(doc)
+	if err != nil {
+		return nil, err
+	}
+	surface.Retired = retired
 	for path, item := range doc.Paths.Map() {
 		for method, op := range item.Operations() {
 			if op == nil || !hasTag(op.Tags, Tag) {
@@ -156,7 +179,42 @@ func Normalize(doc *openapi3.T) (*Surface, error) {
 			surface.Operations[key] = normalizeOperation(item, op)
 		}
 	}
+	for key := range surface.Retired {
+		if _, still := surface.Operations[key]; still {
+			return nil, fmt.Errorf("clientcontract: %s is retired in info.%s and still tagged `%s`", key, RetiredExtension, Tag)
+		}
+	}
 	return surface, nil
+}
+
+// normalizeRetired reads x-elitea-client-retired. An entry without a version
+// or a reason is an error: a retirement states when and why.
+func normalizeRetired(doc *openapi3.T) (map[string]*Retirement, error) {
+	if doc.Info == nil {
+		return nil, nil
+	}
+	raw, ok := doc.Info.Extensions[RetiredExtension]
+	if !ok {
+		return nil, nil
+	}
+	entries, ok := raw.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("clientcontract: info.%s must be a mapping, got %T", RetiredExtension, raw)
+	}
+	out := map[string]*Retirement{}
+	for key, value := range entries {
+		fields, ok := value.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("clientcontract: info.%s[%q] must be a mapping with `since` and `reason`", RetiredExtension, key)
+		}
+		since, _ := fields["since"].(string)
+		reason, _ := fields["reason"].(string)
+		if _, err := Major(since); err != nil || strings.TrimSpace(reason) == "" {
+			return nil, fmt.Errorf("clientcontract: info.%s[%q] needs `since` as MAJOR.MINOR and a `reason`", RetiredExtension, key)
+		}
+		out[key] = &Retirement{Since: since, Reason: reason}
+	}
+	return out, nil
 }
 
 // normalizeFrames reads x-elitea-client-frames: frame type -> a

@@ -47,6 +47,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -1100,7 +1101,7 @@ func (h *Handler) checkSuspension(r *http.Request, tx pgx.Tx, userID objectids.U
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
 func isAdministrationMode(r *http.Request) bool {
-	return chi.URLParam(r, "mode") == auth.PermissionModeAdministration
+	return consolemode.OfURL(chi.URLParam(r, "mode")) == auth.PermissionModeAdministration
 }
 
 // userAdministrationRoles returns every administration role the user holds,

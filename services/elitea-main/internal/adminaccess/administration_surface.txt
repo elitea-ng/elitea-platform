@@ -147,6 +147,7 @@ GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{user
 GET /api/v2/elitea_core/user_budgets/administration/{projectID}
 GET /api/v2/secrets/secret/administration/{name}
 GET /api/v2/secrets/secrets/administration
+GET /api/v2/security_signals/{signal_id}
 GET /api/v2/tracing/status/administration
 POST /api/v2/admin/access/legacy_permissions/{role}/replace
 POST /api/v2/admin/agent_identities

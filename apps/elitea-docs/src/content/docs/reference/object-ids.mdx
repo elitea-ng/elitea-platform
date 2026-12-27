@@ -77,7 +77,8 @@ One route keeps a typed `400` with the code `invalid_project_id` for a malformed
 
 Client contract 2.0 is a new major version. It changes the type of an id, which is a breaking change for every client.
 
-- The OpenAPI file (`services/elitea-main/api/openapi/v2.yaml`) states `x-elitea-client-contract: "2.0"`. The discovery document at `/.well-known/elitea-client` serves the same value as `client_contract`.
+- The OpenAPI file (`services/elitea-main/api/openapi/v2.yaml`) states `x-elitea-client-contract` (2.1 today; 2.0 began the major). The discovery document at `/.well-known/elitea-client` serves the same value as `client_contract`.
+- Contract 2.1 adds `GET /api/v2/security_signals/{signal_id}`: the same read, permission and answer as `GET /api/v2/admin/security_signals/{signal_id}`, at an address that names no console. Native apps use it.
 - The lock file `client-contract/v2.lock.json` starts the promise of 2.0. The lock of 1.0 stays as the record of the old one.
 - Native clients send their version in the header `X-Client-Version`. The minimum version of every native client is **2.0.0**, whatever the deployment saved. An older app gets `426 Upgrade Required` on its first request, and its sign-in is refused the same way.
 - The generated web and mobile clients and the Go server types come from the same file.

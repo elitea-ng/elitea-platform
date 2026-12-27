@@ -12,7 +12,8 @@ import (
 // The rules, side by side (ADR-0025 decision 6; API_CONTRACT.md "Client
 // contract" repeats them for humans):
 //
-//	operation   removed, or no longer tagged `client`                 breaking
+//	operation   removed, or no longer tagged `client`, unless it is
+//	            named in info.x-elitea-client-retired                 breaking
 //	parameter   removed; optional -> required; a new required one     breaking
 //	request     body made required; a property removed; a property
 //	            made required; a new required property                breaking
@@ -35,12 +36,21 @@ func Compare(locked, current *Surface) []string {
 		was := locked.Operations[key]
 		now, ok := current.Operations[key]
 		if !ok {
-			out = append(out, fmt.Sprintf("%s (%s): the operation is gone or no longer tagged `client`", key, was.OperationID))
+			if current.Retired[key] != nil {
+				continue // retired in the open: a reviewed line of the spec and the lock
+			}
+			out = append(out, fmt.Sprintf("%s (%s): the operation is gone or no longer tagged `client`; "+
+				"to retire it on purpose, name it in info.%s with the version and the reason", key, was.OperationID, RetiredExtension))
 			continue
 		}
 		c := &comparer{op: key}
 		c.operation(was, now)
 		out = append(out, c.problems...)
+	}
+	for _, key := range sortedKeys(locked.Retired) {
+		if current.Retired[key] == nil {
+			out = append(out, fmt.Sprintf("%s: the retirement was taken out of info.%s; a retirement is history and stays", key, RetiredExtension))
+		}
 	}
 	for _, frameType := range sortedKeys(locked.Frames) {
 		now, ok := current.Frames[frameType]

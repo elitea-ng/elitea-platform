@@ -461,6 +461,10 @@ Contract 2.0 is a new major version. It changes the type of an id, which is a br
 - **Native clients.** The minimum version of every native client is 2.0.0 (`clientversion.ContractMinimum`), whatever the deployment saved. An older app gets the existing `426 Upgrade Required` answer on its first request, and its sign-in is refused the same way.
 - **How the file is made.** `node scripts/guid-switch/contract-2.mjs` writes `v2.yaml` from the rules in `scripts/guid-switch/contract-2.rules.json`; it stops at an id that no rule settles. When `main` changes `v2.yaml`, merge it and run the script again. The web and mobile clients and the Go types are generated from the result as before.
 
+### Contract 2.1: the signal detail at a neutral address
+
+Contract 2.1 adds `getClientSecuritySignal`, `GET /security_signals/{signal_id}`: the same handler, permission (`security.signals.view` in the administration mode) and answer as `getSecuritySignal` (`GET /admin/security_signals/{signal_id}`), at an address that names neither the console nor a mode, so the console can be renamed without moving it again. The mobile app reads the signal detail there. The old operation stays tagged `client` until the change that renames the console retires it (see `x-elitea-client-retired`).
+
 ### The additive-only rule
 
 Within one major version, the `client` subset may only grow. `internal/api/clientcontract` enforces this in `go test` (`task test` and the ci-go Test job). It compares the spec with the committed lock of its major, `api/openapi/client-contract/v<major>.lock.json`.
@@ -492,6 +496,8 @@ go test ./internal/api/clientcontract -run TestClientContract -update
 ```
 
 The lock diff is how a reviewer sees the new promise. `-update` refuses to record a breaking change, also when the lock was deleted first (it then compares with the base branch's copy). `TestClientContractLocksKeepTheBaseBranchPromise` compares every lock with the base branch's (`CLIENT_CONTRACT_BASE_REF`, default `origin/main`), so a hand-edited lock cannot carry a breaking change either; CI fetches the base and fails if it is missing.
+
+**Retiring one operation on purpose.** An operation that leaves the subset inside a major (an address that moves, a route that goes away) is named in `info.x-elitea-client-retired` of `v2.yaml`: `"METHOD /path": { since: "2.N", reason: "..." }`. It must no longer be tagged `client`. The gate then accepts its absence, `-update` records it in the lock as `retired_operations`, and the minor of the contract goes up in the spec, the lock and `discovery.ClientContract`. An operation that is missing without an entry still fails, and a retirement that is in a lock stays. An installed app compares only the major of `client_contract` at connect, so it keeps working; what it loses is the page that called the retired operation, and the upgrade note says which.
 
 **A breaking change** is a new major version:
 1. Bump `info.x-elitea-client-contract` to `N+1.0`, and bump `discovery.ClientContract` to match. `TestClientContractVersionAgrees` ties them together.
