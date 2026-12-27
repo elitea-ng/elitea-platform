@@ -1,5 +1,5 @@
 ---
-date: 2026-12-25
+date: 2026-12-27
 ---
 ## The pin in the chat list follows compact density
 
