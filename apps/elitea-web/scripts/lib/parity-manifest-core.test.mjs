@@ -197,6 +197,18 @@ describe('validateManifest', () => {
 });
 
 describe('checkImmutability', () => {
+  it('accepts a moved address without a waiver, and nothing else beside it', () => {
+    const old = { id: 'API-080', acceptance: ['THEN it targets GET /admin/users/{id} with the same body as the baseline'] };
+    const now = (text) => [{ id: 'API-080', acceptance: [text] }];
+    expect(checkImmutability([old], now('THEN it targets GET /console/users/{id} with the same body as the baseline'))).toEqual([]);
+    for (const text of [
+      'THEN it targets GET /console/users/{id} with a body',
+      'THEN it targets POST /console/users/{id} with the same body as the baseline',
+      'THEN it targets GET /console/roles/{id} with the same body as the baseline',
+    ])
+      expect(checkImmutability([old], now(text)), text).toHaveLength(1);
+  });
+
   it('passes unchanged and added items', () => {
     expect(checkImmutability([item()], [item(), item({ id: 'ROUTE-002' })])).toEqual([]);
   });

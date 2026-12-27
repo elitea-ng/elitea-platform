@@ -224,8 +224,22 @@ export function validateManifest(root, items) {
 }
 
 /**
+ * Addresses that moved for the whole product. The promise of an item stays the same, so its text needs no waiver
+ * when the moved address is the ONLY difference. The base may hold the old or the new text.
+ * Issue 4671: the administration API moved from /admin/ to /console/.
+ */
+const ADDRESS_MOVES = [{ from: /\b((?:GET|POST|PUT|PATCH|DELETE)(?: request to)?) \/admin\//g, to: '$1 /console/' }];
+
+function withMovedAddresses(acceptance) {
+  return acceptance.map((line) =>
+    typeof line === 'string' ? ADDRESS_MOVES.reduce((text, { from, to }) => text.replace(from, to), line) : line,
+  );
+}
+
+/**
  * The append-only rules against the base manifest's items: no id removed,
- * and acceptance unchanged unless the current item carries a waiver.
+ * and acceptance unchanged unless the current item carries a waiver or only
+ * a moved address differs (ADDRESS_MOVES).
  */
 export function checkImmutability(baseItems, items) {
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -236,7 +250,9 @@ export function checkImmutability(baseItems, items) {
       problems.push(`${old.id}: id present in the base manifest but deleted — ids are immutable`);
       continue;
     }
-    const same = JSON.stringify(old.acceptance ?? []) === JSON.stringify(current.acceptance ?? []);
+    const now = JSON.stringify(current.acceptance ?? []);
+    const same =
+      JSON.stringify(old.acceptance ?? []) === now || JSON.stringify(withMovedAddresses(old.acceptance ?? [])) === now;
     if (!same && (current.waiver ?? null) === null) {
       problems.push(`${old.id}: acceptance text changed relative to the base manifest without a waiver`);
     }
