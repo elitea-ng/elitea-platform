@@ -34,6 +34,7 @@ const CODES: Readonly<Record<string, Exclude<AssistantRefusal['kind'], 'sign_in'
   'admin_assistant.switched_off': 'switched_off',
   'admin_assistant.not_ready': 'not_ready',
   'admin_assistant.panel_closed': 'panel_closed',
+  'admin_assistant.turn_pending': 'turn_pending',
   'admin.permission_not_held': 'not_allowed',
   'admin_mcp.plan_browser_only': 'not_allowed',
 };

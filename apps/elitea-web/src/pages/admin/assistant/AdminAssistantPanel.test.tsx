@@ -294,7 +294,7 @@ describe('a turn', () => {
 
   it('says one turn at a time when the server has not started the last turn yet', async () => {
     serve();
-    server.use(http.post('*/console/assistant/panels/:id/turns', () => HttpResponse.json({ error: 'still starting' }, { status: 409 })));
+    server.use(http.post('*/console/assistant/panels/:id/turns', () => HttpResponse.json({ error: 'still starting', code: 'admin_assistant.turn_pending' }, { status: 409 })));
     const user = userEvent.setup();
     mount();
     await user.type(await screen.findByTestId('assistant-input'), 'hello');
