@@ -76,7 +76,7 @@ type journey struct {
 	defaults *memoryDefaults
 }
 
-func newJourney(t *testing.T) *journey {
+func newJourney(t *testing.T, extra ...func(*RouterConfig)) *journey {
 	t.Helper()
 	t.Setenv("ELITEA_AI_PROJECT_ID", objectids.ProjectIDFromTestNumber(2).String())
 	ring, err := vaultkey.New("v1", map[string][]byte{"v1": []byte(base64.URLEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))})
@@ -103,16 +103,34 @@ func newJourney(t *testing.T) *journey {
 			t.Fatal(err)
 		}
 		cfg.PlatformModelDefaults = service
+		for _, option := range extra {
+			option(cfg)
+		}
 	})
 	f.enableWrites()
 	f.grant(f.person, "journey-manager", permissionsOfDecls()...)
+	f.allowPersonalDataForExternalClients(true)
+	token, _ := f.session(adminMCPSession{resource: adminMCPResource, person: f.person, scopes: append(journeyScopes(), adminaccess.AgentScopePersonalData)})
+	return &journey{adminMCPFixture: f, token: token, defaults: defaults}
+}
+
+// journeyScopes are the read and write scopes of every area a plan tool reaches,
+// without the personal data scope.
+func journeyScopes() []string {
 	var scopes []string
 	for _, permission := range permissionsOfDecls() {
 		row, _ := adminaccess.Lookup(permission)
 		scopes = append(scopes, adminaccess.AgentScopeName(row.Area, adminaccess.ScopeRead), adminaccess.AgentScopeName(row.Area, adminaccess.ScopeWrite))
 	}
-	token, _ := f.session(adminMCPSession{resource: adminMCPResource, person: f.person, scopes: scopes})
-	return &journey{adminMCPFixture: f, token: token, defaults: defaults}
+	return scopes
+}
+
+// tokenWithoutPersonalData is a second client of the person that holds every
+// scope of the journey but the personal data scope.
+func (j *journey) tokenWithoutPersonalData() string {
+	j.t.Helper()
+	token, _ := j.session(adminMCPSession{resource: adminMCPResource, person: j.person, scopes: journeyScopes()})
+	return token
 }
 
 // plan calls a plan tool as the client and answers the plan id.
@@ -133,6 +151,12 @@ func (j *journey) plan(tool, arguments string) (string, map[string]any) {
 // server-side session of the person, the sign-in recent or not.
 func (j *journey) console(method, path string, body any, recent bool) (int, map[string]any) {
 	j.t.Helper()
+	return j.consoleReason(method, path, body, recent, true)
+}
+
+// consoleReason is console, with the reason of the request sent or left out.
+func (j *journey) consoleReason(method, path string, body any, recent, withReason bool) (int, map[string]any) {
+	j.t.Helper()
 	user, err := steprunner.Person{
 		UserID: j.person, Email: "agent-admin@autotest.local", Kind: auth.CredentialKindSession, BrowserSessionRef: 1,
 	}.User()
@@ -150,8 +174,10 @@ func (j *journey) console(method, path string, body any, recent bool) (int, map[
 	request := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set(adminaccess.ReasonCodeHeader, "other")
-	request.Header.Set(adminaccess.ReasonHeader, url.PathEscape("a journey of the end to end tests"))
+	if withReason {
+		request.Header.Set(adminaccess.ReasonCodeHeader, "other")
+		request.Header.Set(adminaccess.ReasonHeader, url.PathEscape("a journey of the end to end tests"))
+	}
 	recorder := httptest.NewRecorder()
 	j.router.ServeHTTP(recorder, request)
 	var out map[string]any
@@ -182,13 +208,19 @@ func (j *journey) pageOf(planID string) (string, string) {
 	return digest, target
 }
 
+// needsThePerson is the answer of apply_plan to a plan the person has not
+// confirmed: the plan stays unapplied and says what the page is for.
+func needsThePerson(body string) bool {
+	return strings.Contains(body, "Open the page of this plan") || strings.Contains(body, "confirmation_required")
+}
+
 // confirmAndApply is the client's apply of an access plan: refused until the
 // person confirms on the page, then applied.
 func (j *journey) confirmAndApply(planID string) map[string]any {
 	j.t.Helper()
 	response := j.do(adminMCPRequest{token: j.token, headers: map[string]string{"MCP-Protocol-Version": "2025-11-25"},
 		body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"apply_plan","arguments":{"plan_id":"` + planID + `"}}}`})
-	if !strings.Contains(response.Body.String(), "Open the page of this plan") {
+	if !needsThePerson(response.Body.String()) {
 		j.t.Fatalf("a plan that grants access was applied without the person: http %d %s", response.Code, response.Body.String())
 	}
 	digest, target := j.pageOf(planID)
