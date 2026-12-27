@@ -42,7 +42,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin_assistant.person_unavailable` | The person this assistant turn acts for is suspended or was removed, so the call was refused. | Ask a user administrator to restore the account. | both | no | elitea-main |
 | `admin_assistant.session_ended` | The browser sign-in this assistant turn was started from has ended, so the call was refused. | Sign in again and open the assistant. | both | no | elitea-main |
 | `admin_assistant.switched_off` | The admin assistant is switched off on this deployment, so the call was refused. | Ask a global administrator to switch it on in Configuration. | both | no | elitea-main |
-| `admin_assistant.tool_not_offered` | This administration tool is not offered to the assistant, so nothing was run. | Make the change in the console, or ask the assistant to plan it. | both | no | elitea-main |
+| `admin_assistant.tool_not_offered` | This administration tool is not offered to the assistant, so nothing was run. | Make the change in the console. The assistant only reads. | both | no | elitea-main |
 | `admin_assistant.wrong_person` | The grant of this assistant turn belongs to another person, so the call was refused. | Ask the assistant again from your own session. | both | no | elitea-main |
 
 ### admin_mcp

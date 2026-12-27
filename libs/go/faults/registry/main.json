@@ -1508,7 +1508,7 @@
     {
       "code": "admin_assistant.tool_not_offered",
       "sentence": "This administration tool is not offered to the assistant, so nothing was run.",
-      "action": "Make the change in the console, or ask the assistant to plan it.",
+      "action": "Make the change in the console. The assistant only reads.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"

@@ -119,7 +119,7 @@ type InternalToolServiceClient interface {
 	// the provider's invocation (#3992).
 	InvokeProviderTool(ctx context.Context, in *ProviderToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ProviderToolInvokeFrameV1], error)
 	// ListAdminTools lists the administration tools of one turn of the admin
-	// assistant (ADR-0064 section 4): the reads and the plan tools, as MCP
+	// assistant (ADR-0064 section 4): the read tools, as MCP
 	// `tools/list` answers them. The turn's execution grant credential travels
 	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
 	// run; the run token itself carries no claim for it. Main decides again on
@@ -376,7 +376,7 @@ type InternalToolServiceServer interface {
 	// the provider's invocation (#3992).
 	InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error
 	// ListAdminTools lists the administration tools of one turn of the admin
-	// assistant (ADR-0064 section 4): the reads and the plan tools, as MCP
+	// assistant (ADR-0064 section 4): the read tools, as MCP
 	// `tools/list` answers them. The turn's execution grant credential travels
 	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
 	// run; the run token itself carries no claim for it. Main decides again on

@@ -53,11 +53,10 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeProviderTool | wr
 # in process, through its own step runner, for the person of the run, read only.
 # The grant credential of the turn is accepted by these two methods and by no
 # other method, service, listener or HTTP route (internal/transport/assistantguard);
-# Main decides again at every call from the database. They list and run reads and
-# plan tools: a tool that changes the platform, apply_plan included, is refused
-# whatever the person holds, so neither method can change provider, policy,
-# identity or role data. A plan tool writes a plan row, which changes nothing
-# until the person applies it in the console.
+# Main decides again at every call from the database. They list and run reads
+# only: a tool that changes the platform, apply_plan and the plan tools included,
+# is refused whatever the person holds, so neither method can change provider,
+# policy, identity or role data.
 grpc | platform | /elitea.runtime.v1.InternalToolService/ListAdminTools | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/CallAdminTool | write | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 # The sub-application host's and the scheduler's security signal reports
