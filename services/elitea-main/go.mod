@@ -13,18 +13,19 @@ require (
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.4
 	github.com/HugoSmits86/nativewebp v1.3.0
-	github.com/aws/aws-sdk-go-v2 v1.51.1
-	github.com/aws/aws-sdk-go-v2/config v1.34.2
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
-	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.9
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.2
-	github.com/aws/smithy-go v1.32.0
+	github.com/aws/aws-sdk-go-v2 v1.51.2
+	github.com/aws/aws-sdk-go-v2/config v1.34.3
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
+	github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager v0.6.10
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
+	github.com/aws/smithy-go v1.32.1
 	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/elitea-ng/elitea-platform/libs/go/egresslib v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/objcrypt v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/routines v0.0.0-00010101000000-000000000000
@@ -42,7 +43,7 @@ require (
 	github.com/klippa-app/go-pdfium v1.22.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/oapi-codegen/runtime v1.10.0
-	github.com/prometheus/common v0.74.0
+	github.com/prometheus/common v0.75.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/russellhaering/gosaml2 v0.12.0
 	github.com/russellhaering/goxmldsig v1.6.1
@@ -86,19 +87,19 @@ require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/apache/arrow-go/v18 v18.7.0 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.1 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.20 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.1 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.2 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.2 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.17 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.20 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.20 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.20 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.32 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.21 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.20 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.3 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.3 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.3 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.3 // indirect
 	github.com/beevik/etree v1.8.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
@@ -137,6 +138,7 @@ require (
 	github.com/prometheus/otlptranslator v1.0.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
+	github.com/tink-crypto/tink-go/v2 v2.9.0 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/detectors/gcp v1.47.0 // indirect
@@ -174,5 +176,7 @@ replace github.com/elitea-ng/elitea-platform/libs/go/vaultkey => ../../libs/go/v
 replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome
 
 replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema
+
+replace github.com/elitea-ng/elitea-platform/libs/go/objcrypt => ../../libs/go/objcrypt
 
 replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

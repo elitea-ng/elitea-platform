@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -24,7 +25,9 @@ import (
 // invented, so the rule uses what every released chart already sets: in the
 // release namespace, with app.kubernetes.io/instance=<release>, every
 // Deployment, every CronJob and every running Job, except the upgrade jobs
-// themselves (the label LabelExempt). A StatefulSet or a DaemonSet is never
+// themselves (the label LabelExempt). A Deployment counts when the label is on
+// the Deployment OR on its pod template: the sandbox supervisor of 7.11, 8.1 and
+// 9.0.0 carries it on its pods only (issue 4766). A StatefulSet or a DaemonSet is never
 // touched: NATS and Qdrant are StatefulSets of subcharts, so the stores are
 // exempt by kind and no list of names is needed.
 //
@@ -46,6 +49,8 @@ const (
 	LabelInstance = "app.kubernetes.io/instance"
 	// LabelName is the name label of a workload: elitea-main, elitea-scheduler.
 	LabelName = "app.kubernetes.io/name"
+	// LabelChart is the label Helm sets on the objects of a chart: <name>-<version>.
+	LabelChart = "helm.sh/chart"
 	// LabelExempt marks the workloads of the upgrade itself.
 	LabelExempt = "elitea.ai/upgrade-exempt"
 	// ExemptValue is the value of LabelExempt.
@@ -188,6 +193,30 @@ func (k *kubePlatform) name() string { return "kubernetes" }
 
 /* ── the REST client ───────────────────────────────────────────────────── */
 
+// ownCharts are the names of the charts that this platform has released, read
+// from deploy/helm at v7.0.0, v7.11.0, v8.1.0 and v9.0.0 and from the history of
+// the chart directory: the platform chart, the sandbox runtime chart, the
+// subcharts it depends on, and the charts that older releases shipped apart. A
+// Deployment of one of them that the new chart no longer renders is still ours:
+// it is stopped, and the log says so.
+var ownCharts = map[string]bool{
+	"elitea": true, "elitea-sandbox-runtime": true,
+	"nats": true, "qdrant": true, "keda": true, "prometheus-adapter": true,
+	"elitea-main": true, "elitea-web": true, "elitea-scheduler": true, "elitea-llm-gateway": true,
+	"otel-collector": true, "nats-bootstrap": true,
+	"elitea-deepwiki": true, "elitea-inventory": true, "elitea-worker-python": true, "elitea-pgbouncer": true,
+}
+
+var chartVersion = regexp.MustCompile(`^(.+?)-v?\d+\.\d+`)
+
+// chartOf is the chart name in a helm.sh/chart label ("rustfs-0.8.0" is "rustfs").
+func chartOf(label string) string {
+	if m := chartVersion.FindStringSubmatch(label); m != nil {
+		return m[1]
+	}
+	return label
+}
+
 type kubeError struct {
 	Method, Path string
 	Status       int
@@ -294,6 +323,9 @@ type deployment struct {
 	Metadata objMeta `json:"metadata"`
 	Spec     struct {
 		Replicas *int `json:"replicas"`
+		Template struct {
+			Metadata objMeta `json:"metadata"`
+		} `json:"template"`
 	} `json:"spec"`
 	Status struct {
 		ReadyReplicas      int   `json:"readyReplicas"`
@@ -331,6 +363,31 @@ type scaledObject struct {
 }
 
 func labelExempt(m objMeta) bool { return m.Labels[LabelExempt] == ExemptValue }
+
+// deployments lists the Deployments of the release: the ones with the instance
+// label on themselves or on their pod template. The API cannot select on the
+// template, so every Deployment of the namespace is read and the label is
+// checked here. The exempt rules are not applied: skip does that.
+func (k *kubePlatform) deployments(ctx context.Context) ([]deployment, error) {
+	var all list[deployment]
+	if err := k.do(ctx, http.MethodGet, k.deploymentsPath(), nil, "", nil, &all); err != nil {
+		return nil, fmt.Errorf("list the Deployments: %w", err)
+	}
+	var out []deployment
+	for _, d := range all.Items {
+		if d.Metadata.Labels[LabelInstance] == k.release || d.Spec.Template.Metadata.Labels[LabelInstance] == k.release {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// skipDeployment is skip for a Deployment: the exempt label on its pod template
+// counts as much as one on the object, because that is where a chart that
+// labels pods only puts it.
+func (k *kubePlatform) skipDeployment(ctx context.Context, d deployment) bool {
+	return labelExempt(d.Spec.Template.Metadata) || k.skip(ctx, d.Metadata)
+}
 
 // skip says that the fence leaves this object alone: it carries the exempt
 // label, it is named in EnvExempt, or it is the Job that owns the job's own pod.
@@ -515,13 +572,30 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 		return Refusef("the service account of the upgrade may not do this in namespace %s: %s", k.cfg.Namespace, strings.Join(denied, "; "))
 	}
 	dry := url.Values{"dryRun": {"All"}}
-	var deps list[deployment]
-	if err := k.do(ctx, http.MethodGet, k.deploymentsPath(), k.selector(), "", nil, &deps); err != nil {
-		return fmt.Errorf("list the Deployments: %w", err)
+	deps, err := k.deployments(ctx)
+	if err != nil {
+		return err
 	}
 	probed := false
-	for _, d := range deps.Items {
-		if k.skip(ctx, d.Metadata) {
+	var foreign []string
+	for _, d := range deps {
+		if k.skipDeployment(ctx, d) {
+			continue
+		}
+		if _, known := k.cfg.OpenReplicas[d.Metadata.Name]; !known {
+			label := d.Metadata.Labels[LabelChart]
+			if label == "" {
+				label = d.Spec.Template.Metadata.Labels[LabelChart]
+			}
+			asked := d.Spec.Replicas == nil || *d.Spec.Replicas > 0
+			if label != "" && !ownCharts[chartOf(label)] && asked {
+				foreign = append(foreign, d.Metadata.Name+" (chart "+label+")")
+			} else if len(k.cfg.OpenReplicas) > 0 {
+				env.Log.WarnContext(ctx, "the upgrade will stop a Deployment that this chart does not render: if it is not part of the platform, name it in upgrade.exempt (ELITEA_UPGRADE_EXEMPT)",
+					"deployment", d.Metadata.Name, "chart", label, "release", k.release)
+			}
+		}
+		if probed {
 			continue
 		}
 		n := 1
@@ -533,7 +607,11 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 			return Refusef("a dry-run scale of Deployment %s failed: %v", d.Metadata.Name, err)
 		}
 		probed = true
-		break
+	}
+	if len(foreign) > 0 {
+		return Refusef("the upgrade would stop %s: it carries the label %s=%s of this release, belongs to a chart that is not one of ours, and "+
+			"asks for replicas. If it must keep running, name it in upgrade.exempt (%s). If it writes to the platform's stores, scale it to 0 first",
+			strings.Join(foreign, ", "), LabelInstance, k.release, EnvExempt)
 	}
 	if !probed {
 		env.Log.WarnContext(ctx, "no Deployment of the release was found: the fence has nothing to stop", "release", k.release, "namespace", k.cfg.Namespace)
@@ -553,6 +631,21 @@ func (k *kubePlatform) probe(ctx context.Context, env Env) error {
 			}
 			break
 		}
+	}
+	// The last check, and the one that matters most: a pod that counts as a
+	// writer and that no stop reaches would hold the proof open for the whole
+	// wait, and the job would return to the old version by itself. Refuse now,
+	// before anything stops.
+	strays, err := k.strays(ctx)
+	if err != nil {
+		return err
+	}
+	if len(strays) > 0 {
+		return Refusef("%s: the upgrade would stop nothing of it and could never prove that the writers are gone. "+
+			"If it is part of the platform, give its Deployment the label %s=%s on the Deployment and on its pods (or "+
+			"app.kubernetes.io/instance=%s on its pod template); if it is not, name its Deployment in upgrade.exempt (%s) "+
+			"or put %s=%s on its pods",
+			describe(strays, 5), LabelInstance, k.release, k.release, EnvExempt, LabelExempt, ExemptValue)
 	}
 	return nil
 }
@@ -579,12 +672,12 @@ func (k *kubePlatform) list(ctx context.Context) ([]Item, error) {
 		return nil, err
 	}
 	var items []Item
-	var deps list[deployment]
-	if err := k.do(ctx, http.MethodGet, k.deploymentsPath(), k.selector(), "", nil, &deps); err != nil {
-		return nil, fmt.Errorf("list the Deployments: %w", err)
+	deps, err := k.deployments(ctx)
+	if err != nil {
+		return nil, err
 	}
-	for _, d := range deps.Items {
-		if k.skip(ctx, d.Metadata) {
+	for _, d := range deps {
+		if k.skipDeployment(ctx, d) {
 			continue
 		}
 		n := 1
@@ -724,40 +817,24 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 		return nil, err
 	}
 	var out []Alive
-	var pods list[pod]
-	if err := k.do(ctx, http.MethodGet, k.podsPath(), k.selector(), "", nil, &pods); err != nil {
-		return nil, fmt.Errorf("list the pods: %w", err)
+	writers, err := k.writerPods(ctx)
+	if err != nil {
+		return nil, err
 	}
-	for _, p := range pods.Items {
-		if labelExempt(p.Metadata) || p.Metadata.Name == k.cfg.Self {
-			continue
-		}
-		if p.Status.Phase == "Succeeded" || p.Status.Phase == "Failed" {
-			continue
-		}
-		owner, ownerName := "", ""
-		if len(p.Metadata.OwnerReferences) > 0 {
-			owner, ownerName = p.Metadata.OwnerReferences[0].Kind, p.Metadata.OwnerReferences[0].Name
-		}
-		if owner == "StatefulSet" || owner == "DaemonSet" {
-			continue
-		}
-		// A pod of a Deployment that stays running (the operator of KEDA).
-		if k.exemptNames[trimHash(ownerName)] || (owner == "Job" && ownerName == k.ownJob(ctx)) {
-			continue
-		}
+	for _, p := range writers {
+		_, ownerName := ownerOf(p)
 		what := "pod/" + p.Metadata.Name
 		if p.Metadata.DeletionTimestamp != nil {
 			what += " (terminating)"
 		}
 		out = append(out, Alive{What: what, Wave: k.last.wave(p.Metadata.Labels[LabelName], ownerName, trimHash(ownerName))})
 	}
-	var deps list[deployment]
-	if err := k.do(ctx, http.MethodGet, k.deploymentsPath(), k.selector(), "", nil, &deps); err != nil {
-		return nil, fmt.Errorf("list the Deployments: %w", err)
+	deps, err := k.deployments(ctx)
+	if err != nil {
+		return nil, err
 	}
-	for _, d := range deps.Items {
-		if k.skip(ctx, d.Metadata) {
+	for _, d := range deps {
+		if k.skipDeployment(ctx, d) {
 			continue
 		}
 		if d.Spec.Replicas == nil || *d.Spec.Replicas > 0 {
@@ -796,6 +873,97 @@ func (k *kubePlatform) alive(ctx context.Context) ([]Alive, error) {
 				out = append(out, Alive{What: "scaledobject/" + so.Metadata.Name + " (not paused)", Wave: WaveOne})
 			}
 		}
+	}
+	return out, nil
+}
+
+func ownerOf(p pod) (kind, name string) {
+	if len(p.Metadata.OwnerReferences) > 0 {
+		return p.Metadata.OwnerReferences[0].Kind, p.Metadata.OwnerReferences[0].Name
+	}
+	return "", ""
+}
+
+// writerPods are the pods of the release that count as writers: not the upgrade's
+// own, not finished, not of a StatefulSet or a DaemonSet, not of a workload that
+// stays running.
+func (k *kubePlatform) writerPods(ctx context.Context) ([]pod, error) {
+	var pods list[pod]
+	if err := k.do(ctx, http.MethodGet, k.podsPath(), k.selector(), "", nil, &pods); err != nil {
+		return nil, fmt.Errorf("list the pods: %w", err)
+	}
+	var out []pod
+	for _, p := range pods.Items {
+		if labelExempt(p.Metadata) || p.Metadata.Name == k.cfg.Self {
+			continue
+		}
+		if p.Status.Phase == "Succeeded" || p.Status.Phase == "Failed" {
+			continue
+		}
+		owner, ownerName := ownerOf(p)
+		if owner == "StatefulSet" || owner == "DaemonSet" {
+			continue
+		}
+		// A pod of a Deployment that stays running (the operator of KEDA).
+		if k.exemptNames[trimHash(ownerName)] || (owner == "Job" && ownerName == k.ownJob(ctx)) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// strays are the writer pods that belong to nothing the fence stops: not to a
+// Deployment, a CronJob or a Job that list would answer.
+func (k *kubePlatform) strays(ctx context.Context) ([]Alive, error) {
+	writers, err := k.writerPods(ctx)
+	if err != nil || len(writers) == 0 {
+		return nil, err
+	}
+	deps, err := k.deployments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stopped := map[string]bool{}
+	for _, d := range deps {
+		if !k.skipDeployment(ctx, d) {
+			stopped[d.Metadata.Name] = true
+		}
+	}
+	var crons list[cronJob]
+	if err := k.do(ctx, http.MethodGet, k.cronJobsPath(), k.selector(), "", nil, &crons); err != nil {
+		return nil, fmt.Errorf("list the CronJobs: %w", err)
+	}
+	cronNames := map[string]bool{}
+	for _, c := range crons.Items {
+		if !k.skip(ctx, c.Metadata) {
+			cronNames[c.Metadata.Name] = true
+		}
+	}
+	var jobs list[job]
+	if err := k.do(ctx, http.MethodGet, k.jobsPath(), k.selector(), "", nil, &jobs); err != nil {
+		return nil, fmt.Errorf("list the Jobs: %w", err)
+	}
+	jobNames := map[string]bool{}
+	for _, j := range jobs.Items {
+		if !k.skip(ctx, j.Metadata) {
+			jobNames[j.Metadata.Name] = true
+		}
+	}
+	var out []Alive
+	for _, p := range writers {
+		kind, name := ownerOf(p)
+		switch {
+		case kind == "ReplicaSet" && stopped[trimHash(name)]:
+			continue
+		case kind == "Job" && (jobNames[name] || cronNames[trimHash(name)]):
+			continue
+		}
+		what := "pod/" + p.Metadata.Name + " belongs to no workload that the upgrade stops"
+		if kind != "" {
+			what += " (" + kind + " " + name + ")"
+		}
+		out = append(out, Alive{What: what})
 	}
 	return out, nil
 }

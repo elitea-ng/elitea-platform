@@ -276,9 +276,9 @@ test('an attachment rides a real turn: the composer sends it, the platform store
     expect(createdResponse.status(), 'the send must create a real conversation').toBe(201);
     projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
     expect(projectId, 'the conversation must belong to a project').not.toBe('');
-    const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
+    const conversation = (await createdResponse.json()) as { id?: string };
     conversationId = String(conversation.id ?? '');
-    const conversationUuid = String(conversation.uuid ?? '');
+    const conversationUuid = String(conversation.id ?? '');
     expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
     expect(
       conversationUuid,

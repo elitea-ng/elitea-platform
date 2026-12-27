@@ -113,16 +113,12 @@ func TestEscalationAppliesToRunsAdmittedWhileActive(t *testing.T) {
 		at:          map[string]time.Time{"run-before": before, "run-during": during, "run-after": after},
 	}, principalOf(user))
 	escalated := []string{"write", "delete", "external_send", "payment", "code_execution"}
-	for run, want := range map[string][]string{"run-before": nil, "run-during": escalated, "run-after": nil} {
+	// A run no escalation covers gets the default policy of its tier; the
+	// agent is low, whose default asks for nothing.
+	for run, want := range map[string][]string{"run-before": {}, "run-during": escalated, "run-after": {}} {
 		policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand(run))
 		if err != nil {
 			t.Fatal(err)
-		}
-		if want == nil {
-			if policy != nil {
-				t.Errorf("%s: policy %v, want none (the old policy of an unsaved section)", run, policy)
-			}
-			continue
 		}
 		if policy.GetRiskTier() != string(agentlifecycle.TierLow) || !slices.Equal(policy.GetApprovalCategories(), want) {
 			t.Errorf("%s: policy %v, want %v", run, policy, want)
@@ -141,7 +137,7 @@ func TestEscalationAppliesToRunsAdmittedWhileActive(t *testing.T) {
 	}
 	other.WithEscalations(admittedAt{escalations: response.NewEscalations(f.pool),
 		at: map[string]time.Time{"run-during": during}}, principalOf(objectids.UserIDFromTestNumber(987651)))
-	if p, err := other.WorkerApprovalPolicy(context.Background(), agentCommand("run-during")); err != nil || p != nil {
+	if p, err := other.WorkerApprovalPolicy(context.Background(), agentCommand("run-during")); err != nil || len(p.GetApprovalCategories()) != 0 {
 		t.Fatalf("another person: %v, %v", p, err)
 	}
 }

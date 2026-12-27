@@ -72,8 +72,8 @@ export function teamTalkHarness(emit: (event: AgentEvent) => void, turnId: () =>
 
 const TRUSTED_AT = '2026-11-20T09:00:00Z';
 
-/** Settings › Trusted folders: elitea-platform trusted, docs paused by the policy; `revoked` lists each Revoke. */
-export function harnessTrustIpc(): TrustIpc & { revoked: string[] } {
+/** Settings › Trusted folders: elitea-platform trusted, docs paused by the policy (`empty`: none); `revoked` lists each Revoke. */
+export function harnessTrustIpc(empty = false): TrustIpc & { revoked: string[] } {
   const base: Omit<TrustStatus, 'workspace_id' | 'state'> = {
     suspended_by: null,
     tampered_file: null,
@@ -89,10 +89,12 @@ export function harnessTrustIpc(): TrustIpc & { revoked: string[] } {
     last_host_command_at: TRUSTED_AT,
     confirmation_version: 1,
   };
-  let entries: TrustEntry[] = [
-    { ...base, workspace_id: 'w1', state: 'trusted', name: 'elitea-platform', path: '/Users/me/code/elitea-platform' },
-    { ...base, workspace_id: 'w2', state: 'suspended', suspended_by: 'policy', name: 'docs', path: '/Users/me/notes/docs' },
-  ];
+  let entries: TrustEntry[] = empty
+    ? []
+    : [
+        { ...base, workspace_id: 'w1', state: 'trusted', name: 'elitea-platform', path: '/Users/me/code/elitea-platform' },
+        { ...base, workspace_id: 'w2', state: 'suspended', suspended_by: 'policy', name: 'docs', path: '/Users/me/notes/docs' },
+      ];
   const revoked: string[] = [];
   const statusOf = (id: string): TrustStatus => entries.find((entry) => entry.workspace_id === id) ?? { ...base, workspace_id: id, state: 'untrusted', granted_at: null, last_host_command_at: null };
   return {

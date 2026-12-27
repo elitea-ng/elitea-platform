@@ -107,4 +107,35 @@ describe('refusals and turns', () => {
     assert.equal('soul' in (readDraft(complete) ?? {}), false);
     for (const bad of [null, 'be nice', ['x'], 3]) assert.equal('soul' in (readDraft({ ...complete, soul: bad }) ?? {}), false);
   });
+
+  it('reads the issues and the current revision of a refusal, and drops an issue without a code', () => {
+    const failure = refusalFailure(409, {
+      error: 'moved',
+      code: 'pipeline_draft_base_moved',
+      current_revision: 'ab12',
+      issues: [{ code: 'R_X', message: 'bad', node_id: 'n1' }, { message: 'no code' }, 'junk'],
+    });
+    assert.deepEqual(failure.issues, [{ code: 'R_X', message: 'bad', node_id: 'n1' }]);
+    assert.equal(failure.currentRevision, 'ab12');
+    assert.equal('issues' in refusalFailure(409, { error: 'x', issues: [] }), false);
+  });
+
+  it('folds another draft type with its own reader, and the error frame keeps its issues', () => {
+    const readCount = (data: unknown): { readonly n: number } | undefined => (typeof data === 'object' && data !== null && 'n' in data ? { n: Number((data as { n: unknown }).n) } : undefined);
+    let state: DraftState<{ readonly n: number }> = { phase: 'idle' };
+    const feed = (wire: string): void => {
+      const reader = draftStreamReader<{ readonly n: number }>((action) => {
+        state = draftReducer(state, action);
+      }, readCount);
+      reader.feed(new EventStreamParser().push(new TextEncoder().encode(wire)));
+    };
+    state = draftReducer(state, { type: 'start' });
+    feed('event: draft.complete\ndata: {"n": 4}\n\n');
+    assert.deepEqual(state, { phase: 'review', draft: { n: 4 }, text: '' });
+
+    state = draftReducer({ phase: 'idle' }, { type: 'start' });
+    feed('event: draft.error\ndata: {"code":"pipeline_draft_invalid","status":422,"message":"no","issues":[{"code":"R_NODE_TYPE","message":"m"}]}\n\n');
+    assert.equal(state.phase, 'failed');
+    assert.deepEqual(state.phase === 'failed' ? state.failure.issues : undefined, [{ code: 'R_NODE_TYPE', message: 'm' }]);
+  });
 });

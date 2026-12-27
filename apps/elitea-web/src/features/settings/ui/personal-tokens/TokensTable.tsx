@@ -256,7 +256,7 @@ export const TokensTable = memo(function TokensTable({
       <GridTableBody>
         {sortedTokens.map((row) => (
           <GridTableRow
-            key={row.uuid}
+            key={row.id}
             row={row}
             columns={visibleColumns}
             gridTemplateColumns={gridTemplateColumns}

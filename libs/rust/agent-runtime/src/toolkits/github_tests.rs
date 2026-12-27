@@ -545,7 +545,7 @@ async fn listing_files_on_a_branch_a_tag_and_a_sha_resolves_the_tree() {
         let client = GitHubClient::test_with_transport(config, transport.clone()).expect("client");
         let api: Arc<dyn GitHubApi> = Arc::new(client);
         let listed = api
-            .list_repository_files(GitHubFileScope::ActiveBranch, None)
+            .list_repository_files(GitHubFileScope::ActiveBranch, None, None)
             .await
             .unwrap_or_else(|error| panic!("{reference}: {error}"));
         assert_eq!(listed, json!(["README.md", "src/lib.rs"]), "{reference}");
@@ -1637,6 +1637,14 @@ async fn native_repository_navigation_uses_the_admitted_base_and_active_scopes()
             "get_files_from_directory",
             json!({"directory_path": "/src/nested/"}),
         ),
+        (
+            "list_files_in_main_branch",
+            json!({"repo_name": "EliteaAI/other"}),
+        ),
+        (
+            "get_files_from_directory",
+            json!({"directory_path": "src", "repo_name": "EliteaAI/other"}),
+        ),
     ] {
         let tool = tools
             .iter()
@@ -1656,11 +1664,22 @@ async fn native_repository_navigation_uses_the_admitted_base_and_active_scopes()
             .expect("file list call fixture lock")
             .as_slice(),
         &[
-            (GitHubFileScope::BaseBranch, None),
-            (GitHubFileScope::ActiveBranch, None),
+            (GitHubFileScope::BaseBranch, None, None),
+            (GitHubFileScope::ActiveBranch, None, None),
             (
                 GitHubFileScope::ActiveBranch,
-                Some("/src/nested/".to_owned())
+                Some("/src/nested/".to_owned()),
+                None
+            ),
+            (
+                GitHubFileScope::BaseBranch,
+                None,
+                Some("EliteaAI/other".to_owned())
+            ),
+            (
+                GitHubFileScope::ActiveBranch,
+                Some("src".to_owned()),
+                Some("EliteaAI/other".to_owned())
             )
         ]
     );
@@ -1689,7 +1708,7 @@ async fn native_issue_reads_preserve_the_current_sdk_schemas_and_bounds() {
         ("get_issues", json!({})),
         (
             "get_issue",
-            json!({"issue_number": 42, "repo_name": "EliteaAI/other"}),
+            json!({"issue_number": 42, "comments_offset": 60, "repo_name": "EliteaAI/other"}),
         ),
         (
             "search_issues",
@@ -1714,7 +1733,7 @@ async fn native_issue_reads_preserve_the_current_sdk_schemas_and_bounds() {
             .as_slice(),
         &[
             "list".to_owned(),
-            "get:42:EliteaAI/other".to_owned(),
+            "get:42:60:EliteaAI/other".to_owned(),
             "search:is:open label:rust:EliteaAI/other:17".to_owned(),
         ]
     );
@@ -2592,7 +2611,7 @@ struct FixtureGitHubApi {
 }
 
 type FileCall = (String, Option<String>, Option<String>);
-type FileListCall = (GitHubFileScope, Option<String>);
+type FileListCall = (GitHubFileScope, Option<String>, Option<String>);
 
 #[async_trait]
 impl GitHubApi for FixtureGitHubApi {
@@ -2643,11 +2662,16 @@ impl GitHubApi for FixtureGitHubApi {
         &self,
         scope: GitHubFileScope,
         directory_path: Option<&str>,
+        repository: Option<&str>,
     ) -> Result<Value, GitHubListingError> {
         self.file_list_calls
             .lock()
             .expect("file list call fixture lock")
-            .push((scope, directory_path.map(ToOwned::to_owned)));
+            .push((
+                scope,
+                directory_path.map(ToOwned::to_owned),
+                repository.map(ToOwned::to_owned),
+            ));
         Ok(json!(["src/lib.rs", "src/nested/mod.rs"]))
     }
 
@@ -2662,13 +2686,14 @@ impl GitHubApi for FixtureGitHubApi {
     async fn get_issue(
         &self,
         issue_number: u64,
+        comments_offset: usize,
         repository: Option<&str>,
     ) -> Result<Value, GitHubClientError> {
         self.issue_calls
             .lock()
             .expect("issue calls fixture lock")
             .push(format!(
-                "get:{issue_number}:{}",
+                "get:{issue_number}:{comments_offset}:{}",
                 repository.unwrap_or("default")
             ));
         Ok(json!({"number": issue_number}))

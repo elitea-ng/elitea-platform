@@ -63,7 +63,6 @@ const (
 // exportMessage is one message as an exported document carries it.
 type exportMessage struct {
 	ID          string         `json:"id"`
-	UUID        string         `json:"uid,omitempty"`
 	Role        string         `json:"role"`
 	Author      string         `json:"author,omitempty"`
 	Content     string         `json:"content"`
@@ -88,7 +87,6 @@ type exportMessage struct {
 // describing different conversations.
 type exportDocument struct {
 	ID           string          `json:"id"`
-	UUID         string          `json:"uuid,omitempty"`
 	ProjectID    string          `json:"project_id"`
 	Name         string          `json:"name"`
 	Description  string          `json:"description,omitempty"`
@@ -304,9 +302,7 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 	// "mine".
 	messageUUIDs := make([]string, 0, len(messages))
 	for _, message := range messages {
-		if message.UUID != "" {
-			messageUUIDs = append(messageUUIDs, message.UUID)
-		}
+		messageUUIDs = append(messageUUIDs, message.ID)
 	}
 	user, _ := auth.UserFromContext(r.Context())
 	feedbackByMessage, err := h.repo.ListMessageFeedbackBatch(r.Context(), projectID, messageUUIDs, user.ID)
@@ -318,7 +314,6 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 	for _, message := range messages {
 		row := exportMessage{
 			ID:          message.ID,
-			UUID:        message.UUID,
 			Role:        message.Role,
 			Content:     message.Content,
 			ContentType: message.ContentType,
@@ -328,7 +323,7 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 		if message.AuthorParticipantID != nil {
 			row.Author = names[*message.AuthorParticipantID]
 		}
-		if summary, ok := feedbackByMessage[message.UUID]; ok {
+		if summary, ok := feedbackByMessage[message.ID]; ok {
 			row.Feedback = &summary
 		}
 		rows = append(rows, row)
@@ -336,7 +331,6 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 
 	return exportDocument{
 		ID:           conv.ID,
-		UUID:         conv.UUID,
 		ProjectID:    conv.ProjectID,
 		Name:         conv.Name,
 		Description:  conv.Description,

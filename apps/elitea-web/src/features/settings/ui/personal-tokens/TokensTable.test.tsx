@@ -66,8 +66,8 @@ describe('a value the server no longer sends', () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'stale', admin_access: 'inherit', inherit_ends_on: '2027-01-31' },
-          { ...token, uuid: 'u-2', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view'] },
+          { ...token, id: 'u-1', name: 'stale', admin_access: 'inherit', inherit_ends_on: '2027-01-31' },
+          { ...token, id: 'u-2', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view'] },
         ]),
       ),
     );
@@ -93,10 +93,10 @@ describe('sorting', () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'zeta', expires: null },
-          { ...token, uuid: 'u-2', name: 'dated', expires: '2099-01-01T00:00:00Z' },
-          { ...token, uuid: 'u-3', name: 'alpha', expires: null },
-          { ...token, uuid: 'u-4', name: 'Mid', expires: null },
+          { ...token, id: 'u-1', name: 'zeta', expires: null },
+          { ...token, id: 'u-2', name: 'dated', expires: '2099-01-01T00:00:00Z' },
+          { ...token, id: 'u-3', name: 'alpha', expires: null },
+          { ...token, id: 'u-4', name: 'Mid', expires: null },
         ]),
       ),
     );
@@ -119,9 +119,9 @@ describe('the legacy format badge (issue 2961)', () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'old', token: '…', format: 'legacy' },
-          { ...token, uuid: 'u-2', name: 'new', token: 'elitea_pat_7_…', format: 'v2' },
-          { ...token, uuid: 'u-3', name: 'older-server', token: '...abc1234' },
+          { ...token, id: 'u-1', name: 'old', token: '…', format: 'legacy' },
+          { ...token, id: 'u-2', name: 'new', token: 'elitea_pat_7_…', format: 'v2' },
+          { ...token, id: 'u-3', name: 'older-server', token: '...abc1234' },
         ]),
       ),
     );

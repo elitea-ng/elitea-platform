@@ -120,7 +120,6 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		"id: 4\nevent: notifications_ready\ndata: {\"cursor\":4}",
 		"id: 5\nevent: notifications_notify\ndata: ",
 		`"id":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
-		`"uuid":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
 		`"project_id":"00000000-0000-0000-0000-000000000008"`,
 		`"user_id":"00000000-0000-0000-0000-000000000042"`,
 		`"meta":{"message":"Scheduled indexing completed"}`,
@@ -131,6 +130,9 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		if !strings.Contains(body, want) {
 			t.Fatalf("SSE body %q does not contain %q", body, want)
 		}
+	}
+	if strings.Contains(body, `"uuid"`) {
+		t.Fatalf("SSE body %q names the notification twice", body)
 	}
 }
 

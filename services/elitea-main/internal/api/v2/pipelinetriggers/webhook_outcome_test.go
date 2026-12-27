@@ -46,14 +46,15 @@ func TestTruncateTextKeepsWholeCharacters(t *testing.T) {
 	}
 }
 
-// A webhook of a kind this release does not run is not served; the other two
-// kinds are.
+// A webhook runs the four kinds the table allows; a kind this release does not
+// know is not served.
 func TestWebhookKindServed(t *testing.T) {
 	for kind, want := range map[string]bool{
 		TargetKindPipeline:                 true,
 		TargetKindAgent:                    true,
-		TargetKindWorkspaceThread:          false,
-		TargetKindExternalConditionRecheck: false,
+		TargetKindWorkspaceThread:          true,
+		TargetKindExternalConditionRecheck: true,
+		"laptop":                           false,
 		"":                                 false,
 	} {
 		if got := webhookKindServed(kind); got != want {

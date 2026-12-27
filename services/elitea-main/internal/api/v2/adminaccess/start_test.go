@@ -207,6 +207,11 @@ func TestOnlyABrowserSessionStartsOrEnds(t *testing.T) {
 		"sealed":         {ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 9},
 	} {
 		for _, path := range []string{startPath(id), endPath(id)} {
+			if name == "sealed" && path == endPath(id) {
+				// A sealed session ends its own elevation:
+				// TestASealedSessionEndsItsOwnElevationOnly.
+				continue
+			}
 			rec := callAs(t, h, user, http.MethodPost, path)
 			if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationCredentialRefused {
 				t.Errorf("%s %s: %d %s, want 403 %s", name, path, rec.Code, rec.Body, console.CodeElevationCredentialRefused)
@@ -289,5 +294,118 @@ func TestTheEndShowsTheReasonByTheHistoryRule(t *testing.T) {
 		if got := body.Reason != nil; got != c.want {
 			t.Errorf("%s: reason shown %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// sealedHolder is the sealed session of the person requester, bound to the
+// session reference sessionRefOf(requester), as apimw.Auth puts it on the
+// context.
+func sealedHolder() auth.User {
+	user := browser(requester)
+	user.CredentialKind = auth.CredentialKindSealed
+	user.BrowserSessionProvider = browsersession.ProviderSealed
+	return user
+}
+
+func sealedElevation(id uuid.UUID) registry.ElevationRecord {
+	active := approvedRequest(id)
+	active.Path = registry.ElevationPathSealed
+	active.StartedAt, active.ExpiresAt = requestClock.Add(-time.Minute), requestClock.Add(time.Hour)
+	return active
+}
+
+// A sealed session ends the elevation it runs on: the ledger is asked as the
+// session's own (SealedSessionRef), no role gate stands in the way, and the
+// answer clears the sealed cookie, so the person is signed out. A refusal of
+// the ledger (another elevation) clears nothing.
+func TestASealedSessionEndsItsOwnElevationOnly(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	store := &fakeStarts{record: sealedElevation(id)}
+	rec := callAs(t, startRouter(store, true, requestClock), sealedHolder(), http.MethodPost, endPath(id))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the sealed session ending its elevation: %d %s", rec.Code, rec.Body)
+	}
+	if len(store.ends) != 1 || store.ends[0].SealedSessionRef != sessionRefOf(requester) ||
+		store.ends[0].ActorUserID != requester || store.ends[0].ID != id {
+		t.Fatalf("the ledger was asked %+v", store.ends)
+	}
+	cleared := false
+	for _, cookie := range rec.Result().Cookies() {
+		if cookie.Name == browsersession.SealedCookieName && cookie.Value == "" && cookie.MaxAge < 0 {
+			cleared = true
+		}
+	}
+	if !cleared {
+		t.Errorf("the sealed cookie was not cleared: %v", rec.Result().Cookies())
+	}
+
+	// The ledger refuses an elevation of another session: 403, and the
+	// session keeps its cookie (it was not ended).
+	store = &fakeStarts{err: registry.ErrElevationEndForbidden}
+	rec = callAs(t, startRouter(store, true, requestClock), sealedHolder(), http.MethodPost, endPath(uuid.New()))
+	if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationEndForbidden {
+		t.Fatalf("another elevation: %d %s, want 403 %s", rec.Code, rec.Body, console.CodeElevationEndForbidden)
+	}
+	if len(store.ends) != 1 || store.ends[0].SealedSessionRef == 0 {
+		t.Fatalf("the refused end did not reach the ledger as a sealed session's: %+v", store.ends)
+	}
+	if cookies := rec.Result().Cookies(); len(cookies) != 0 {
+		t.Errorf("a refused end wrote cookies %v", cookies)
+	}
+
+	// An ordinary session's end never carries the sealed binding.
+	store = &fakeStarts{record: sealedElevation(id)}
+	callAs(t, startRouter(store, true, requestClock), browser(requester), http.MethodPost, endPath(id))
+	if len(store.ends) != 1 || store.ends[0].SealedSessionRef != 0 {
+		t.Fatalf("an ordinary session's end: %+v", store.ends)
+	}
+}
+
+// Every other elevation route still refuses a sealed session before any
+// permission is read or the ledger is touched.
+func TestASealedSessionStillCallsNoOtherElevationRoute(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	store := &fakeStarts{record: sealedElevation(id)}
+	h := startRouter(store, true, requestClock)
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, startPath(id)},
+		{http.MethodPost, "/access/elevations"},
+		{http.MethodGet, "/access/elevations"},
+		{http.MethodGet, "/access/elevations/mine"},
+		{http.MethodGet, "/access/elevations/pending"},
+		{http.MethodPost, "/access/elevations/" + id.String() + "/approve"},
+		{http.MethodPost, "/access/elevations/" + id.String() + "/deny"},
+	} {
+		rec := callAs(t, h, sealedHolder(), route.method, route.path)
+		if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationCredentialRefused {
+			t.Errorf("%s %s: %d %s, want 403 %s", route.method, route.path, rec.Code, rec.Body, console.CodeElevationCredentialRefused)
+		}
+	}
+	if len(store.starts)+len(store.ends) != 0 {
+		t.Fatal("a refused sealed request reached the ledger")
+	}
+}
+
+// The cross-site write check applies to the sealed end: a cookie-
+// authenticated write from another site is refused before the ledger.
+func TestTheSealedEndIsRefusedFromAnotherSite(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	store := &fakeStarts{record: sealedElevation(id)}
+	h := startRouter(store, true, requestClock)
+	for site, want := range map[string]int{"cross-site": http.StatusForbidden, "same-site": http.StatusForbidden, "same-origin": http.StatusOK} {
+		req := httptest.NewRequest(http.MethodPost, endPath(id), nil)
+		req.Header.Set("Sec-Fetch-Site", site)
+		req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), sealedHolder(), auth.AuthenticationSourceSession))
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("Sec-Fetch-Site %s: %d %s, want %d", site, rec.Code, rec.Body, want)
+		}
+	}
+	if len(store.ends) != 1 {
+		t.Fatalf("the ledger was asked %d times, want only the same-origin end", len(store.ends))
 	}
 }

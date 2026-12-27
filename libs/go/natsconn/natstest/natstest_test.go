@@ -83,7 +83,7 @@ func TestBootstrapOwnsAndReconcilesTheAssets(t *testing.T) {
 
 	// Drift: shorten the delta stream's retention, as the gateway's own
 	// CreateOrUpdate used to on every boot. A re-run must restore it.
-	cli := cliAs(t, s, natsconn.IdentityBootstrapGateway)
+	cli := patientCLI(t, s, natsconn.IdentityBootstrapGateway)
 	if out, err := cli("stream", "edit", "GATEWAY_BUDGET_DELTAS", "--max-msgs", "500000", "--force").CombinedOutput(); err != nil {
 		t.Fatalf("drift the stream: %v\n%s", err, out)
 	}
@@ -221,13 +221,25 @@ func TestNobodyMayDeleteOrPurge(t *testing.T) {
 
 func cliAs(t *testing.T, s *natstest.Server, identity string) func(args ...string) *exec.Cmd {
 	t.Helper()
+	return cliWithTimeout(s, identity, "1s")
+}
+
+// patientCLI is cliAs for the calls that must succeed. The server writes to
+// disk before it answers, and on a loaded runner that can take seconds; the
+// limit of cliAs is for the calls the server refuses, which get no answer.
+func patientCLI(t *testing.T, s *natstest.Server, identity string) func(args ...string) *exec.Cmd {
+	t.Helper()
+	return cliWithTimeout(s, identity, "30s")
+}
+
+func cliWithTimeout(s *natstest.Server, identity, timeout string) func(args ...string) *exec.Cmd {
 	m := s.Material(identity)
 	return func(args ...string) *exec.Cmd {
 		full := append([]string{
 			"--server", s.URL(),
 			"--tlsca", m.CAFile, "--tlscert", m.CertFile, "--tlskey", m.KeyFile,
 			"--inbox-prefix", natsconn.InboxPrefix(identity),
-			"--timeout", "1s",
+			"--timeout", timeout,
 		}, args...)
 		cmd := exec.Command(natstest.CLI(), full...)
 		cmd.Env = append(cmd.Environ(), "HOME="+s.Dir())
@@ -276,7 +288,7 @@ func TestRoutesAcceptOnlyRouteCertificates(t *testing.T) {
 func TestBootstrapCreatesTheCommandBus(t *testing.T) {
 	s := natstest.Start(t)
 	s.Bootstrap(t, nil)
-	cli := cliAs(t, s, natsconn.IdentityBootstrapRuntime)
+	cli := patientCLI(t, s, natsconn.IdentityBootstrapRuntime)
 	for stream, want := range map[string]struct {
 		route, durable string
 		maxAge         int64
@@ -328,10 +340,10 @@ func TestBootstrapCreatesTheCommandBus(t *testing.T) {
 	}
 	// The dead-letter bucket is WORKER's, created by WORKER's bootstrap; the
 	// command streams' account holds no bucket.
-	if out, err := cli("stream", "info", "KV_ELITEA_RT_V1_DEADLETTER", "--json").CombinedOutput(); err == nil {
+	if out, err := cliAs(t, s, natsconn.IdentityBootstrapRuntime)("stream", "info", "KV_ELITEA_RT_V1_DEADLETTER", "--json").CombinedOutput(); err == nil {
 		t.Errorf("RUNTIME holds the dead-letter bucket; it belongs to WORKER:\n%s", out)
 	}
-	if out, err := cliAs(t, s, natsconn.IdentityBootstrapWorker)("stream", "info", "KV_ELITEA_RT_V1_DEADLETTER", "--json").CombinedOutput(); err != nil {
+	if out, err := patientCLI(t, s, natsconn.IdentityBootstrapWorker)("stream", "info", "KV_ELITEA_RT_V1_DEADLETTER", "--json").CombinedOutput(); err != nil {
 		t.Fatalf("dead-letter bucket: %v\n%s", err, out)
 	} else if !strings.Contains(string(out), `"max_age": 604800000000000`) {
 		t.Errorf("the dead-letter bucket's TTL is not 7 days:\n%s", out)
@@ -348,14 +360,15 @@ func TestCommandBusIdentitiesDoTheirOwnHalfOnly(t *testing.T) {
 	s.Bootstrap(t, nil)
 	main := cliAs(t, s, natsconn.IdentityMainRuntime)
 	worker := cliAs(t, s, natsconn.IdentityWorker)
+	mainWaits, workerWaits := patientCLI(t, s, natsconn.IdentityMainRuntime), patientCLI(t, s, natsconn.IdentityWorker)
 	// The worker reaches RUNTIME's durables from WORKER through the imported
 	// API prefix; its own JetStream (the dead-letter bucket) is the default.
 	workerRT := func(args ...string) *exec.Cmd {
-		return worker(append([]string{"--js-api-prefix", natsconn.WorkerRuntimeJSAPIPrefix}, args...)...)
+		return workerWaits(append([]string{"--js-api-prefix", natsconn.WorkerRuntimeJSAPIPrefix}, args...)...)
 	}
 	subject := "elitea.rt.v1.agent.d.ff7cc06fb9d124826b7f491676dc63e28a1572194bbe1dda72437bfe84b42164"
 
-	if out, err := main("pub", "--jetstream", subject, "body").CombinedOutput(); err != nil {
+	if out, err := mainWaits("pub", "--jetstream", subject, "body").CombinedOutput(); err != nil {
 		t.Fatalf("the producer could not publish a command: %v\n%s", err, out)
 	}
 	if out, err := worker("pub", "--jetstream", subject, "forged").CombinedOutput(); err == nil {
@@ -369,7 +382,7 @@ func TestCommandBusIdentitiesDoTheirOwnHalfOnly(t *testing.T) {
 	if out, err := workerRT("consumer", "next", "ELITEA_RT_V1_AGENT", "elitea-agent-worker-v1", "--count", "1", "--ack").CombinedOutput(); err != nil || !strings.Contains(string(out), "body") {
 		t.Errorf("the worker could not pull and ack the command: %v\n%s", err, out)
 	}
-	if out, err := worker("kv", "put", "ELITEA_RT_V1_DEADLETTER", "agent.ff7cc06fb9d124826b7f491676dc63e28a1572194bbe1dda72437bfe84b42164", "{}").CombinedOutput(); err != nil {
+	if out, err := workerWaits("kv", "put", "ELITEA_RT_V1_DEADLETTER", "agent.ff7cc06fb9d124826b7f491676dc63e28a1572194bbe1dda72437bfe84b42164", "{}").CombinedOutput(); err != nil {
 		t.Errorf("the worker could not record a dead letter: %v\n%s", err, out)
 	}
 	for _, args := range [][]string{
@@ -389,11 +402,11 @@ func TestCommandBusIdentitiesDoTheirOwnHalfOnly(t *testing.T) {
 
 	// The execution-replay wake-up is the producer's own: elitea-main's
 	// replicas publish and subscribe it, inside RUNTIME.
-	if out, err := main("pub", "elitea.rt.v1.replay.wake", "x").CombinedOutput(); err != nil {
+	if out, err := mainWaits("pub", "elitea.rt.v1.replay.wake", "x").CombinedOutput(); err != nil {
 		t.Errorf("the producer could not publish the replay wake-up: %v\n%s", err, out)
 	}
 	// So is the governed-credential invalidation fan-out (#1121).
-	if out, err := main("pub", "elitea.rt.v1.security.invalidation", "x").CombinedOutput(); err != nil {
+	if out, err := mainWaits("pub", "elitea.rt.v1.security.invalidation", "x").CombinedOutput(); err != nil {
 		t.Errorf("the producer could not publish the security invalidation: %v\n%s", err, out)
 	}
 	for _, v := range s.Violations(natsconn.IdentityMainRuntime) {
@@ -426,7 +439,7 @@ func TestCommandBusIdentitiesDoTheirOwnHalfOnly(t *testing.T) {
 	s.RequireViolation(t, natsconn.IdentityMain, "Publish", subject)
 
 	// The ack really removed it: WorkQueue.
-	raw, err := cliAs(t, s, natsconn.IdentityBootstrapRuntime)("stream", "info", "ELITEA_RT_V1_AGENT", "--json").Output()
+	raw, err := patientCLI(t, s, natsconn.IdentityBootstrapRuntime)("stream", "info", "ELITEA_RT_V1_AGENT", "--json").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -444,7 +457,7 @@ func TestCommandBusIdentitiesDoTheirOwnHalfOnly(t *testing.T) {
 func TestKEDAReadsTheCommandBusLagInTheRuntimeAccount(t *testing.T) {
 	s := natstest.Start(t)
 	s.Bootstrap(t, nil)
-	main := cliAs(t, s, natsconn.IdentityMainRuntime)
+	main := patientCLI(t, s, natsconn.IdentityMainRuntime)
 	subject := "elitea.rt.v1.agent.d.ff7cc06fb9d124826b7f491676dc63e28a1572194bbe1dda72437bfe84b42164"
 	if out, err := main("pub", "--jetstream", subject, "body").CombinedOutput(); err != nil {
 		t.Fatalf("publish a command: %v\n%s", err, out)

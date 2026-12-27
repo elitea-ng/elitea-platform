@@ -298,9 +298,10 @@ describe('buildStartBody', () => {
     expect(modelSettings?.['steps_limit']).toBeUndefined();
   });
 
-  it('sends project_id and participant_id as GUID text', () => {
+  it('sends participant_id, and no id that the path has', () => {
     const body = buildStartBody({ ...commonBody, isApplicationTurn: false, participantId: '00000007-0000-4000-8001-000000000000' });
-    expect(body?.['project_id']).toBe('00000001-0000-4000-8001-000000000000');
+    expect(body).not.toHaveProperty('project_id');
+    expect(body).not.toHaveProperty('conversation_uuid');
     expect(body?.['participant_id']).toBe('00000007-0000-4000-8001-000000000000');
   });
 
@@ -376,12 +377,10 @@ describe('buildRegenerateBody', () => {
       participantId: undefined,
     });
 
+    for (const key of ['project_id', 'message_id', 'stream_id']) expect(body).not.toHaveProperty(key);
     expect(body).toMatchObject({
-      project_id: '00000001-0000-4000-8001-000000000000',
       conversation_uuid: commonRegeneration.conversationUuid,
       question_id: commonRegeneration.questionId,
-      message_id: commonRegeneration.responseMessageId,
-      stream_id: commonRegeneration.responseMessageId,
       updated_items: [],
       payload: {
         user_input: 'try again',
@@ -412,7 +411,7 @@ describe('buildRegenerateBody', () => {
    * questions would answer one and store the other. */
   it('carries an edited question and runs from its text', () => {
     const updatedItems = [
-      { uuid: '00000000-0000-4000-8000-00000000000a', content: 'the rewritten question', item_type: 'text_message' },
+      { id: '00000000-0000-4000-8000-00000000000a', content: 'the rewritten question', item_type: 'text_message' },
     ];
     const body = buildRegenerateBody({
       ...commonRegeneration,

@@ -1,6 +1,6 @@
 import { createApiClient } from '@/api/client';
 import type { BaseFetch } from '@/api/middleware';
-import { PROJECT_LIST_SEGMENT, fetchProjects, groupProjects, resolveProjectSelection, selectableProjects, type Project } from '@/api/queries/projects';
+import { fetchProjects, groupProjects, resolveProjectSelection, selectableProjects, type Project } from '@/api/queries/projects';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { gid } from '@/test/ids';
 
@@ -90,6 +90,6 @@ describe('fetchProjects', () => {
       { id: gid(2), name: 'Alpha', suspended: false },
       { id: gid(4), name: 'Beta', suspended: true },
     ]);
-    expect(urls).toEqual([`${ORIGIN}/api/v2/projects/project/default/${PROJECT_LIST_SEGMENT}`]);
+    expect(urls).toEqual([`${ORIGIN}/api/v2/projects/project/default`]);
   });
 });

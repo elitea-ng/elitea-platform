@@ -257,7 +257,7 @@ func (s *store) projects(ctx context.Context, query string, args ...any) ([]proj
 
 // purge deletes every copy of a project and then its state.
 func (s *store) purge(ctx context.Context, p project) error {
-	old, err := storage.NewProjectRef(fmt.Sprint(p.id))
+	old, err := storage.NewPreSwitchProjectRef(fmt.Sprint(p.id))
 	if err != nil {
 		return err
 	}
@@ -404,7 +404,7 @@ func (s *store) compare(ctx context.Context, p project, t *tally, r *run) error 
 	if err := s.settleOldMarks(ctx, p, t); err != nil {
 		return err
 	}
-	old, err := storage.NewProjectRef(fmt.Sprint(p.id))
+	old, err := storage.NewPreSwitchProjectRef(fmt.Sprint(p.id))
 	if err != nil {
 		return err
 	}

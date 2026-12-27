@@ -793,13 +793,13 @@ async function ensureToken(
   const { body } = await api(request, baseUrl, "GET", "/auth/token/");
   const rows: readonly any[] = Array.isArray(body) ? body : [];
   const existing = rows.find((row) => row.name === name);
-  if (existing) return String(existing.uuid);
+  if (existing) return String(existing.id);
   const created = requireOk(
     `create token ${name}`,
     await api(request, baseUrl, "POST", "/auth/token/", { name, expires: null }),
     [200, 201],
   );
-  return String(created.uuid);
+  return String(created.id);
 }
 
 /**

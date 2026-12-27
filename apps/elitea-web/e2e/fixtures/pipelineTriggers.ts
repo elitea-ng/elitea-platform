@@ -16,9 +16,8 @@
  * persona's session cookie. {@link webhookSender} therefore mints an
  * ANONYMOUS context, and every probe below goes through it.
  *
- * The old `/pipeline_triggers/...` create route now answers 409
- * `webhook_legacy_create_refused`. Only the read and the revoke of an old
- * trigger remain, and nothing here creates one.
+ * The old `/pipeline_triggers/...` routes are gone; an old trigger's address
+ * only answers the one refusal. A webhook is made on the webhook routes.
  *
  * ## AUTHENTICATION MODES
  *

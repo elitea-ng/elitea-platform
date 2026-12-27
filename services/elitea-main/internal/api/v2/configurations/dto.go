@@ -12,9 +12,7 @@ import (
 // route can accidentally claim row/DTO parity before the remaining registry,
 // secret, event, pin, options, and error behavior has moved.
 type CurrentConfigurationDTO struct {
-	ID objectids.ConfigurationID `json:"id"`
-	// UUID is the same GUID as ID. The contract still names both.
-	UUID        objectids.ConfigurationID `json:"uuid"`
+	ID          objectids.ConfigurationID `json:"id"`
 	ProjectID   objectids.ProjectID       `json:"project_id"`
 	EliteaTitle string                    `json:"elitea_title"`
 	Label       *string                   `json:"label"`
@@ -51,7 +49,6 @@ type CurrentConfigurationListDTO struct {
 func newCurrentConfigurationDTO(configuration configurationapp.CurrentConfiguration) CurrentConfigurationDTO {
 	return CurrentConfigurationDTO{
 		ID:          configuration.ID,
-		UUID:        configuration.ID,
 		ProjectID:   configuration.ProjectID,
 		EliteaTitle: configuration.EliteaTitle,
 		Label:       configuration.Label,

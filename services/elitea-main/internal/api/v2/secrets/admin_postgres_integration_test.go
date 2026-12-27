@@ -13,8 +13,7 @@ package secrets
 //     nothing.
 //  2. Every write is followed by an assertion that the PROJECT vaults did not
 //     move. That is the specific hazard the pre-A14 501 was guarding against:
-//     admin_ui sends the placeholder project id `0`, and a handler that keyed on
-//     it would read and write `project-0` while looking perfectly healthy.
+//     a handler that keyed on a project would read and write a project vault while looking perfectly healthy.
 //  3. The negative authorisation case mounts the REAL route middleware and
 //     proves a caller without the permission is REFUSED and that nothing moved
 //     — not merely that a control would be hidden.
@@ -132,7 +131,7 @@ func do(t *testing.T, router chi.Router, method, path string, body any) *httptes
 	return recorder
 }
 
-const adminBase = "/secrets/secret/administration/0/"
+const adminBase = "/secrets/secret/administration/"
 
 // readAdminSecret re-reads one global secret through the PRODUCT's GET. The
 // body is the legacy `{"secret": <value|null>}`.
@@ -158,7 +157,7 @@ func readAdminSecret(t *testing.T, router chi.Router, name string) (string, bool
 // asserts every row is masked — the listing must never carry plaintext.
 func listAdminSecretNames(t *testing.T, router chi.Router) []string {
 	t.Helper()
-	recorder := do(t, router, http.MethodGet, "/secrets/secrets/administration/0", nil)
+	recorder := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET listing status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -390,7 +389,7 @@ func TestAdminSecretWritesTheAdminRowAndNeverAProjectVault(t *testing.T) {
 		t.Fatalf("three writes left the `admin` vault row byte-identical — nothing was written anywhere")
 	}
 	if got := vaultRowDigest(t, pool, "project-0"); got != zeroBefore {
-		t.Fatalf("an administration-mode write changed `project-0`; the placeholder project id is being used as a key")
+		t.Fatalf("an administration-mode write changed `project-0`; the global vault is keyed on a project")
 	}
 	if got := vaultRowDigest(t, pool, "project-1"); got != oneBefore {
 		t.Fatalf("an administration-mode write changed `project-1`")
@@ -464,7 +463,7 @@ func TestAdminSecretReadsAreGated(t *testing.T) {
 	// `editor` role holds exactly that set.
 	router := secretsRouter(t, pool, grantingResolver(permSecretCreate, permSecretEdit, permSecretDelete))
 
-	for _, path := range []string{"/secrets/secrets/administration/0", adminBase + residentName} {
+	for _, path := range []string{"/secrets/secrets/administration", adminBase + residentName} {
 		if code := do(t, router, http.MethodGet, path, nil).Code; code != http.StatusForbidden {
 			t.Fatalf("GET %s without the view permission status = %d, want 403", path, code)
 		}
@@ -478,7 +477,7 @@ func TestAdminSecretsFailClosedWithoutAResolver(t *testing.T) {
 	prepareVaults(t, pool)
 	router := secretsRouter(t, pool, nil)
 
-	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration/0", nil).Code; code != http.StatusForbidden {
+	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil).Code; code != http.StatusForbidden {
 		t.Fatalf("listing without a resolver status = %d, want 403", code)
 	}
 	if code := do(t, router, http.MethodPost, adminBase+probeName, map[string]string{"secret": probeValue}).Code; code != http.StatusForbidden {
@@ -553,7 +552,7 @@ func TestAdminSecretWriteRefusesAnUnreadableVaultInsteadOfReplacingIt(t *testing
 	}
 	// The same must hold for the reads: they report the failure rather than
 	// answering "there is nothing here", which would invite exactly that write.
-	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration/0", nil).Code; code != http.StatusInternalServerError {
+	if code := do(t, router, http.MethodGet, "/secrets/secrets/administration", nil).Code; code != http.StatusInternalServerError {
 		t.Fatalf("listing an unreadable vault status = %d, want 500", code)
 	}
 }
@@ -623,25 +622,5 @@ func TestAdminVaultFirstWriteStoresCentrysKeyFormat(t *testing.T) {
 	}
 	if value, found := readAdminSecret(t, router, probeName); !found || value != probeValue {
 		t.Fatalf("the first write is not readable back: (%q, %v)", value, found)
-	}
-}
-
-/* ── the routes the legacy API defines but this one does not serve ──────── */
-
-func TestAdminHideIsRefusedInAdministrationMode(t *testing.T) {
-	pool := newSecretsPool(t)
-	prepareVaults(t, pool)
-	router := secretsRouter(t, pool, allSecretPermissions())
-
-	recorder := do(t, router, http.MethodPost, "/secrets/hide/administration/0/"+residentName, nil)
-	if recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("hide in administration mode status = %d, want 401", recorder.Code)
-	}
-	if !strings.Contains(recorder.Body.String(), "no hidden secrets in administration mode") {
-		t.Fatalf("body = %q", recorder.Body.String())
-	}
-	// …and it did not hide anything.
-	if value, found := readAdminSecret(t, router, residentName); !found || value != residentValue {
-		t.Fatalf("the refused hide moved the secret: (%q, %v)", value, found)
 	}
 }

@@ -614,7 +614,7 @@ async fn selection_omits_unserved_sdk_tools_and_policy_still_applies() {
     )
     .expect("policy-filtered toolset");
     let served = tools(&blocked).await;
-    assert_eq!(served.len(), 11);
+    assert_eq!(served.len(), 12);
     assert!(served.iter().all(|tool| tool.name() != "delete_work_item"));
     assert!(!tool(&served, "create_work_item").is_read_only());
 
@@ -732,10 +732,10 @@ async fn the_host_tools_are_served_only_with_a_host_and_classified() {
         Arc::new(boards(transport.clone())),
     )
     .expect("toolset");
-    assert_eq!(tools(&none).await.len(), 12);
+    assert_eq!(tools(&none).await.len(), 13);
     let platform = FakePlatform::new();
     let served = host_toolset(&transport, &platform).await;
-    assert_eq!(served.len(), 14);
+    assert_eq!(served.len(), 15);
     let attach = tool(&served, "attach_file_to_work_item");
     assert!(!attach.is_read_only() && !attach.is_concurrency_safe());
     assert!(attach.description().contains("50 MiB"));

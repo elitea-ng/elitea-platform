@@ -132,12 +132,12 @@ type BackfillResult struct {
 const backfillSinkSQL = `
 SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), enabled, type, coalesce(target, '')
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1 AND type <> 'internal'
+ WHERE id = $1 AND type <> 'internal'
    FOR UPDATE`
 
 // backfillSinkNameSQL names the sink, for its lock ($1 sink id).
 const backfillSinkNameSQL = `
-SELECT name FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal'`
+SELECT name FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND type <> 'internal'`
 
 // backfillPositionsSQL counts the sink's positions ($1 sink id).
 const backfillPositionsSQL = `
@@ -229,7 +229,7 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 	// to its record: a batch in flight settles before the positions move,
 	// so its stamped delivery_seq values are counted and never reused.
 	var name string
-	if err := s.DB.QueryRow(ctx, backfillSinkNameSQL, sinkID).Scan(&name); err != nil {
+	if err := s.DB.QueryRow(ctx, backfillSinkNameSQL, sinkRowID(sinkID)).Scan(&name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return BackfillResult{}, &BackfillError{Code: BackfillSinkNotFound, Message: "export sink not found"}
 		}
@@ -244,7 +244,7 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 	var out BackfillResult
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var st SinkState
-		err := tx.QueryRow(ctx, backfillSinkSQL, sinkID).Scan(&st.ID, &st.Name, &st.Origin, &st.Project, &st.Enabled, &st.Type, &st.Target)
+		err := tx.QueryRow(ctx, backfillSinkSQL, sinkRowID(sinkID)).Scan(&st.ID, &st.Name, &st.Origin, &st.Project, &st.Enabled, &st.Type, &st.Target)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &BackfillError{Code: BackfillSinkNotFound, Message: "export sink not found"}
 		}

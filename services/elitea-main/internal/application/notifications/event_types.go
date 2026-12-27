@@ -39,7 +39,21 @@ const (
 	// that an inbound webhook stopped because its owner has no access any
 	// more (ADR-0069 decision 7, issue 4553). Meta: webhook_id, webhook_name,
 	// application_id, version_id, reason.
-	EventTypeInboundWebhookSuspended      EventType = "inbound_webhook_suspended"
+	EventTypeInboundWebhookSuspended EventType = "inbound_webhook_suspended"
+	// EventTypeInboundWebhookGrantEnded tells the owner of an inbound webhook
+	// that the grant that let its runs use named tools without asking has
+	// ended (ADR-0069 decision 14, issue 4560). The webhook goes on; its runs
+	// ask again. Meta: message, webhook_id, webhook_name, reason, ended_by.
+	EventTypeInboundWebhookGrantEnded EventType = "inbound_webhook_grant_ended"
+	// EventTypeInboundWebhookGrantLimit tells the owner that a limit of the
+	// grant (runs per hour, uses per day, spend per day) stopped it for the
+	// period (ADR-0069 decision 14, issue 4588), once per period. The webhook
+	// asks until the period ends. Meta: message, webhook_id, webhook_name, limit.
+	EventTypeInboundWebhookGrantLimit EventType = "inbound_webhook_grant_limit"
+	// EventTypeInboundWebhookGrantUses tells the owner, once for each finished
+	// day, how many times the grant let a tool run without asking. Meta:
+	// message, webhook_id, webhook_name, day, uses.
+	EventTypeInboundWebhookGrantUses      EventType = "inbound_webhook_grant_uses"
 	EventTypeMarketplaceUpdateAvailable   EventType = "marketplace_update_available"
 	EventTypeMarketplaceUpgradeApplied    EventType = "marketplace_upgrade_applied"
 	EventTypeMarketplaceUpgradeNeedsHuman EventType = "marketplace_upgrade_needs_approval"
@@ -90,7 +104,8 @@ var writtenTypes = []EventType{
 	EventTypeChatUserMentioned,
 	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
 	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
-	EventTypeInboundWebhookSuspended,
+	EventTypeInboundWebhookSuspended, EventTypeInboundWebhookGrantEnded,
+	EventTypeInboundWebhookGrantLimit, EventTypeInboundWebhookGrantUses,
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinedraft"
 	"net/http"
 	"strings"
 	"time"
@@ -959,8 +960,7 @@ func internalApplicationNotFound() (internalApplicationExecution, error) {
 }
 
 func instructionsSHA256(instructions string) string {
-	digest := sha256.Sum256([]byte(instructions))
-	return fmt.Sprintf("%x", digest[:])
+	return pipelinedraft.InstructionsSHA256(instructions)
 }
 
 func internalBackupName(versionID objectids.ApplicationVersionID, now time.Time) string {

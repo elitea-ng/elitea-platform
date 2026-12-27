@@ -205,15 +205,11 @@ describe('continueAgentExecution — generated static continuation contract', ()
   const conversationUuid = '09a6af75-9249-4ee6-90a4-bd4015b3dfd9';
   const messageId = 'fd3852cd-2c52-46e7-b213-88de54fae6ed';
   const rootBody = {
-    project_id: '00000007-0000-4000-8001-000000000000',
-    conversation_uuid: conversationUuid,
     message_id: messageId,
     static_pause_id: `pipeline-static:sha256:${'a'.repeat(64)}`,
     user_input: 'Continue the original occurrence',
   };
   const toolsBody = {
-    project_id: '00000007-0000-4000-8001-000000000000',
-    conversation_uuid: conversationUuid,
     message_id: messageId,
     static_decisions: [{
       pause_id: rootBody.static_pause_id,
@@ -256,8 +252,8 @@ describe('continueAgentExecution — generated static continuation contract', ()
   it.each([
     ['extra root field', { ...rootBody, checkpoint_id: 'browser-supplied' }],
     ['extra leaf field', { ...toolsBody, static_decisions: [{ ...toolsBody.static_decisions[0], checkpoint_id: 'browser-supplied' }] }],
-    ['different project', { ...rootBody, project_id: '00000008-0000-4000-8001-000000000000' }],
-    ['different conversation', { ...rootBody, conversation_uuid: '543d761e-edb4-451a-9671-50c272b3c295' }],
+    ['a repeated project id', { ...rootBody, project_id: '00000008-0000-4000-8001-000000000000' }],
+    ['a repeated conversation id', { ...rootBody, conversation_uuid: '543d761e-edb4-451a-9671-50c272b3c295' }],
   ] as const)('refuses %s before a request', async (_name, body) => {
     let calls = 0;
     server.use(http.post(route, () => { calls++; return HttpResponse.json(receipt); }));

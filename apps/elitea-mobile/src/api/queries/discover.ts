@@ -317,7 +317,7 @@ export function useCachedPublicAgent(projectId: ObjectId | null, agentId: Object
 
 type CreateConversationBody = components['schemas']['ConversationCreateRequest'];
 
-const Created = z.looseObject({ id: objectIdSchema, uuid: z.string().min(1).max(100) });
+const Created = z.looseObject({ id: objectIdSchema });
 
 /**
  * Why a start failed. The two steps fail for different reasons, so they are
@@ -380,7 +380,7 @@ export async function startConversationWithPublicAgent(
   projectId: ObjectId,
   agent: Pick<PublicAgent, 'id' | 'publicProjectId' | 'name' | 'versionId'>,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: ObjectId; uuid: string }> {
+): Promise<{ id: ObjectId }> {
   const body: CreateConversationBody = { name: clipToLimit(agent.name, NAME_MAX_LENGTH), is_private: true, participants: [] };
   const create = await client.POST('/elitea_core/conversations/prompt_lib/{project_id}', {
     params: { path: { project_id: projectId } },
@@ -392,7 +392,7 @@ export async function startConversationWithPublicAgent(
   try {
     const rows = await addParticipants(
       projectId,
-      created.data.uuid,
+      created.data.id,
       [
         {
           entity_name: 'application',
@@ -406,7 +406,7 @@ export async function startConversationWithPublicAgent(
   } catch (e) {
     const removed = await client
       .DELETE('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {
-        params: { path: { project_id: projectId, conversation_id: created.data.uuid } },
+        params: { path: { project_id: projectId, conversation_id: created.data.id } },
       })
       .then(
         ({ response }) => response.ok,
@@ -418,5 +418,5 @@ export async function startConversationWithPublicAgent(
     // addParticipants' own error: the agent's version is gone (400/404/422) or not shared with the caller (403).
     throw new StartPublicChatError(addFailureOf(status), status, leftover);
   }
-  return { id: created.data.id, uuid: created.data.uuid };
+  return { id: created.data.id };
 }

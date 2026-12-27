@@ -467,7 +467,15 @@ func TestAConsoleOnlyEntryIsNeverOpenToAnMCPSession(t *testing.T) {
 				ElevationActive:  func(context.Context) (bool, error) { return false, nil },
 				ApprovalConsumed: true, Plan: plan,
 			}
-			if refusal := adminaccess.Admit(context.Background(), req); refusal == nil {
+			refusal := adminaccess.Admit(context.Background(), req)
+			// A plan may hold an entry of the identity setup; no client applies it.
+			if plan && adminaccess.ConsoleOnlyPlannable(entry) {
+				if refusal != nil {
+					t.Errorf("%s: a plan of the identity setup was refused: %s", entry.Key(), refusal.Code)
+				}
+				continue
+			}
+			if refusal == nil {
 				t.Errorf("%s (plan=%v): Admit admitted a console-only entry for an mcp session", entry.Key(), plan)
 			}
 		}

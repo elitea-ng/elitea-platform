@@ -28,7 +28,7 @@ import (
 func (s *suite) chatEnrichment(t *testing.T) {
 	ctx := testContext(t, 3*time.Minute)
 	s.requireSession(t)
-	if s.conversationUUID == "" {
+	if s.conversationID == "" {
 		t.Fatal("the chat scenario created no conversation")
 	}
 	api := s.main.api
@@ -58,7 +58,7 @@ func (s *suite) chatEnrichment(t *testing.T) {
 
 	// Participants: add (single object), retry answers the same row, read
 	// back on the conversation, remove.
-	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", s.projectID, s.conversationUUID)
+	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", s.projectID, s.conversationID)
 	add := map[string]any{"entity_name": "llm", "entity_meta": map[string]any{"model_name": s.cfg.Model}}
 	first := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, add, nil)))
 	retry := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, add, nil)))
@@ -66,14 +66,14 @@ func (s *suite) chatEnrichment(t *testing.T) {
 		t.Fatalf("add then retry answered %v then %v, want the same single row", first, retry)
 	}
 	participantID, _ := first[0]["id"].(string)
-	conversation := mustJSON(t, need(t)(api.Get(ctx, client.ConversationItemPath(s.projectID, s.conversationUUID))), http.StatusOK)
+	conversation := mustJSON(t, need(t)(api.Get(ctx, client.ConversationItemPath(s.projectID, s.conversationID))), http.StatusOK)
 	if !hasParticipant(conversation, participantID) {
 		t.Fatalf("participant %q is not on the conversation: %v", participantID, conversation["participants"])
 	}
 
 	// Candidates: the caller is a member and already a participant.
 	candidates := mustJSON(t, need(t)(api.Get(ctx, fmt.Sprintf(
-		"/api/v2/elitea_core/participant_candidates/prompt_lib/%s/%s?limit=100", s.projectID, s.conversationUUID))), http.StatusOK)
+		"/api/v2/elitea_core/participant_candidates/prompt_lib/%s/%s?limit=100", s.projectID, s.conversationID))), http.StatusOK)
 	rows, _ := candidates["rows"].([]any)
 	if _, ok := candidates["has_more"].(bool); !ok || len(rows) == 0 {
 		t.Fatalf("participant candidates = %v", candidates)
@@ -103,11 +103,11 @@ func (s *suite) chatEnrichment(t *testing.T) {
 	// SVG is never served as itself.
 	text := []byte("native conformance attachment " + newUUID())
 	name := "conformance-" + newUUID()[:8] + ".txt"
-	filepath := uploadAttachment(ctx, t, api, s.projectID, s.conversationUUID, name, text)
-	if !strings.HasPrefix(filepath, "/") || !strings.HasSuffix(filepath, "/"+s.conversationUUID+"/"+name) {
+	filepath := uploadAttachment(ctx, t, api, s.projectID, s.conversationID, name, text)
+	if !strings.HasPrefix(filepath, "/") || !strings.HasSuffix(filepath, "/"+s.conversationID+"/"+name) {
 		t.Fatalf("upload answered filepath %q", filepath)
 	}
-	download := need(t)(api.Get(ctx, attachmentPath(s.projectID, s.conversationUUID, name)))
+	download := need(t)(api.Get(ctx, attachmentPath(s.projectID, s.conversationID, name)))
 	if download.Status != http.StatusOK || !bytes.Equal(download.Body, text) {
 		t.Fatalf("download: %s", download)
 	}
@@ -117,22 +117,22 @@ func (s *suite) chatEnrichment(t *testing.T) {
 		t.Errorf("download headers = %v", download.Header)
 	}
 	svg := "conformance-" + newUUID()[:8] + ".svg"
-	uploadAttachment(ctx, t, api, s.projectID, s.conversationUUID, svg,
+	uploadAttachment(ctx, t, api, s.projectID, s.conversationID, svg,
 		[]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
-	served := need(t)(api.Get(ctx, attachmentPath(s.projectID, s.conversationUUID, svg)))
+	served := need(t)(api.Get(ctx, attachmentPath(s.projectID, s.conversationID, svg)))
 	if served.Status != http.StatusOK || served.Header.Get("Content-Type") != "application/octet-stream" {
 		t.Errorf("an SVG attachment was served as %q (%d), want application/octet-stream", served.Header.Get("Content-Type"), served.Status)
 	}
 	// A traversal name never reaches a file: 400 from elitea-main, or a
 	// refusal from the edge in front of it — never the bytes.
 	traversal := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s/..%%2F%s",
-		s.projectID, s.conversationUUID, name)))
+		s.projectID, s.conversationID, name)))
 	if traversal.Status == http.StatusOK || bytes.Equal(traversal.Body, text) {
 		t.Errorf("a traversal name was served: %s", traversal)
 	}
 
 	// Remove the participant added above.
-	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%s/%s/%s", s.projectID, s.conversationUUID, participantID)
+	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%s/%s/%s", s.projectID, s.conversationID, participantID)
 	if response := need(t)(api.Do(ctx, http.MethodDelete, remove, nil, nil)); response.Status != http.StatusNoContent {
 		t.Fatalf("remove participant: %s", response)
 	}
@@ -162,13 +162,13 @@ func hasParticipant(conversation map[string]any, id string) bool {
 	return false
 }
 
-func attachmentPath(projectID objectids.ProjectID, conversationUUID, name string) string {
-	return fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s/%s", projectID, conversationUUID, url.PathEscape(name))
+func attachmentPath(projectID objectids.ProjectID, conversationID, name string) string {
+	return fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s/%s", projectID, conversationID, url.PathEscape(name))
 }
 
 // uploadAttachment sends one single-shot multipart upload and answers the
 // stored filepath.
-func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, projectID objectids.ProjectID, conversationUUID, name string, content []byte) string {
+func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, projectID objectids.ProjectID, conversationID, name string, content []byte) string {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -186,7 +186,7 @@ func uploadAttachment(ctx context.Context, t *testing.T, api *client.Client, pro
 		t.Fatal(err)
 	}
 	request, err := api.NewRequest(ctx, http.MethodPost,
-		fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s", projectID, conversationUUID), body.Bytes())
+		fmt.Sprintf("/api/v2/elitea_core/attachments/prompt_lib/%s/%s", projectID, conversationID), body.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}

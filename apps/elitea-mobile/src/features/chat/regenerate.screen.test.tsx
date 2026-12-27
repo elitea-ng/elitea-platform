@@ -28,7 +28,7 @@ const P = CAPTURE.projectId;
 const before = conversationDetail13;
 const after = {
   ...conversationDetail13,
-  message_groups: conversationDetail13.message_groups.map((g) => (g.uuid === CAPTURE.answerUuid ? answerGroupAfterRegenerate : g)),
+  message_groups: conversationDetail13.message_groups.map((g) => (g.id === CAPTURE.answerUuid ? answerGroupAfterRegenerate : g)),
 };
 
 function installServer(detailAfter: unknown, statusAfter = 200, regenerateAnswer: { status: number; body: unknown } = { status: 200, body: regenerateStarted }): FakeServer {
@@ -71,7 +71,7 @@ async function regenerate(server: FakeServer) {
   await fireEvent.press(screen.getByRole('button', { name: 'Regenerate answer' }));
   await waitFor(() => expect(mockStream.connections).toHaveLength(1));
   const post = server.requests.find((r) => r.method === 'POST')!;
-  expect(JSON.parse(post.body!)).toMatchObject({ question_id: CAPTURE.questionUuid, message_id: CAPTURE.answerUuid, regeneration_id: REGENERATION_ID });
+  expect(JSON.parse(post.body!)).toMatchObject({ question_id: CAPTURE.questionUuid, regeneration_id: REGENERATION_ID });
   mockStream.connections[0].push(loadFixtureText('regenerate-answer'));
 }
 

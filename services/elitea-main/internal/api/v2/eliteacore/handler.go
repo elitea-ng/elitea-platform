@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/webhook"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
@@ -208,14 +209,25 @@ type Handler struct {
 	// transaction that attaches or detaches it (ADR-0044 amendment 1). Nil
 	// leaves attachments as they were.
 	delegation DelegationGrantHook
+	// The setup step of a team import (team_setup.go). Each is optional.
+	importDelegations       ImportDelegations
+	importTierSetter        ImportTierSetter
+	importToolkitDefs       toolkits.ToolkitSettingsDefinitionSource
+	importSettingsValidator toolkits.ToolkitSettingsValidator
 	// runCaps refuses an imported agent's meta.run_caps above the platform's
 	// cap for a new agent's tier (import_validation.go, ADR-0041 decision 3).
 	// Nil checks the caps' shape only.
 	runCaps *workerruncaps.Checker
+	// memoryAuto limits meta.memory.write auto to the agent's tier on the
+	// plan and apply routes of an agent file. Nil checks nothing more.
+	memoryAuto MemoryAutoGate
 
 	// importModels is the model catalogue an import pins each agent's model
 	// against (issue 3143, import_model.go); nil stores the file's settings.
 	importModels ImportModelCatalog
+	// webhookGrants says which webhooks of a version hold an active grant
+	// (agentfile_bindings.go); nil reads the grants table when it exists.
+	webhookGrants WebhookGrantReader
 }
 
 // EventEmitter is the seam to internal/events.Publisher, declared locally so
@@ -1241,7 +1253,7 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": id, "uuid": id, "is_seen": isSeen,
+					"id": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
@@ -4023,11 +4035,11 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			settingsImportUUID, _ := settings["import_uuid"].(string)
 			if settingsImportUUID != "" {
 				if resolvedAppID, found := agentImportUUIDToAppID[settingsImportUUID]; found {
-					// #3464: the settings are written as the id pair ALONE,
-					// the shape insertApplicationToolReference writes and the
-					// run's freeze admits (agentexecution,
-					// freezeCurrentStoredApplicationReference: exactly the
-					// two keys). Kept beside the import keys, the attached
+					// #3464: the settings are written as the id pair and the
+					// project of the child (#4690) ALONE, the shape
+					// insertApplicationToolReference writes and the run's
+					// freeze admits (agentexecution,
+					// freezeCurrentStoredApplicationReference). Kept beside the import keys, the attached
 					// pipeline listed under Tools and refused to run. A
 					// version key that names no imported version takes the
 					// child's first imported version.
@@ -4048,7 +4060,12 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 						failedToolkitImportUUIDs[tk.importUUID] = true
 						continue
 					}
-					settings = map[string]any{"application_id": resolvedAppID, "application_version_id": versionID}
+					settings = map[string]any{
+						"application_id":         resolvedAppID,
+						"application_version_id": versionID,
+						// The child was imported into this project (#4690).
+						"application_project_id": toolkitOwnerID.ID(),
+					}
 				} else {
 					errorToolkits = append(errorToolkits, map[string]any{
 						"index": tk.entityIdx,
@@ -4278,7 +4295,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		resultAgents: resultAgents, errorAgents: errorAgents,
 		resultToolkits: resultToolkits, errorToolkits: errorToolkits,
 		resultSkills: resultSkills, errorSkills: errorSkills,
-		agents: importedByUUID,
+		agents:   importedByUUID,
+		toolkits: newToolkitIDs(importUUIDToToolID, reusedToolIDs),
 	}
 }
 
@@ -5116,9 +5134,10 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	var ownerID objectids.ProjectID
 	var sharedID *objectids.ApplicationID
 	var sharedOwnerID *objectids.ProjectID
+	var storedKey *string
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT name, COALESCE(description, ''), owner_id, shared_id, shared_owner_id
-		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entity).Scan(&name, &desc, &ownerID, &sharedID, &sharedOwnerID)
+		SELECT name, COALESCE(description, ''), owner_id, shared_id, shared_owner_id, to_jsonb(applications) ->> 'key'
+		FROM %s.applications WHERE id = $1 AND COALESCE(meta ->> 'system', '') = ''`, s), entity).Scan(&name, &desc, &ownerID, &sharedID, &sharedOwnerID, &storedKey)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "application not found"})
 		return
@@ -5198,6 +5217,17 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		"type":        appType,
 		"import_uuid": entity.String(),
 		"versions":    versions,
+	}
+	// ADR-0070: the stable key of the agent. An agent that has none is
+	// written with the key its name gives, marked as derived, so the file can
+	// be applied to bind it. A fork carries no key: it is a copy.
+	if !isFork {
+		if storedKey != nil && *storedKey != "" {
+			appExport["key"] = *storedKey
+		} else {
+			appExport["key"] = derivedAgentKey(name)
+			appExport["key_derived"] = true
+		}
 	}
 	applications := []map[string]any{appExport}
 
@@ -5287,6 +5317,16 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		if files, _, err := markdownFilesFor(result); err == nil && nestedExportTooLarge(result, files) {
 			httperr.Write(w, r, slog.Default(), http.StatusUnprocessableEntity, faults.New(faults.AgentExportTooLarge, errExportClosureTooLarge))
 			return
+		}
+		if strings.EqualFold(r.URL.Query().Get("include_nested"), "false") {
+			// The file of this agent alone; the others stay in the index so
+			// that `nested_agents` still names them.
+			rooted := make(map[string]any, len(result)+1)
+			for key, value := range result {
+				rooted[key] = value
+			}
+			rooted[markdownRootOnlyKey] = true
+			result = rooted
 		}
 		writeMarkdownExport(w, entityID, result)
 		return

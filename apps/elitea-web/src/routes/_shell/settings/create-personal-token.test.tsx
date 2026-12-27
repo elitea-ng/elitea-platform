@@ -92,7 +92,7 @@ function mockCreateOk(): { bodies: Record<string, unknown>[] } {
     http.post(TOKEN_PATH, async ({ request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
       return HttpResponse.json({
-        uuid: 'tok-uuid',
+        id: 'tok-uuid',
         name: 'my-token',
         token: 'secret-value',
         expires: null,

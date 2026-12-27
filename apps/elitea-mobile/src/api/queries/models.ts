@@ -100,7 +100,6 @@ type WireCreateConversationRequest = components['schemas']['ConversationCreateRe
 
 const Created = z.looseObject({
   id: objectIdSchema,
-  uuid: z.string().nullish(),
 });
 
 export class StartModelConversationError extends Error {
@@ -115,7 +114,7 @@ export async function startConversationWithModel(
   projectId: ObjectId,
   model: ChatModel,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: ObjectId; uuid: string | null }> {
+): Promise<{ id: ObjectId }> {
   const body: CreateConversationRequest = {
     name: clipToLimit(model.displayName, NAME_MAX_LENGTH),
     is_private: true,
@@ -142,5 +141,5 @@ export async function startConversationWithModel(
   );
   const parsed = Created.safeParse(created);
   if (!parsed.success) throw new StartModelConversationError();
-  return { id: parsed.data.id, uuid: parsed.data.uuid ?? null };
+  return { id: parsed.data.id };
 }

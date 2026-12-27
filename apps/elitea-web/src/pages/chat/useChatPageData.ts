@@ -49,8 +49,8 @@ export interface UseChatPageDataResult {
   readonly isLoadingConversation: boolean;
   /** Set for a desktop Local work thread (read-only here); its folder's name when recorded. */
   readonly localWork: { readonly folderName: string | undefined } | undefined;
-  /** Where the thread runs (`workspace_executor`), the conversation's UUID and owner, and whether the newest answer ran on a desktop. */
-  readonly handoff: { readonly executor: WorkspaceExecutorName; readonly uuid: string | undefined; readonly authorId: string | undefined; readonly lastAnswerOnDesktop: boolean };
+  /** Where the thread runs (`workspace_executor`), the conversation's id and owner, and whether the newest answer ran on a desktop. */
+  readonly handoff: { readonly executor: WorkspaceExecutorName; readonly conversationId: string | undefined; readonly authorId: string | undefined; readonly lastAnswerOnDesktop: boolean };
   /** The source of a fork, when the reader can still see it (the "Forked from" link). */
   readonly forkedFrom: ForkedFromLinkData | undefined;
 }
@@ -72,12 +72,11 @@ function currentAuthorOf(data: unknown): SocialAuthorProfile | undefined {
  * Adapts Main's current flat message rows to the message-group shape used by
  * the ported chat renderer.
  *
- * Main returns `uid`, `role` and `metadata`. The baseline converter expects
- * `uuid`, reply linkage and `meta`. Keeping this adapter at the API composition
+ * Main returns `role` and `metadata`. The baseline converter expects reply
+ * linkage and `meta`. Keeping this adapter at the API composition
  * boundary avoids teaching every message component both wire formats.
  */
 type CurrentMessageRow = Partial<MessageGroupWire> & {
-  readonly uid?: unknown;
   readonly role?: unknown;
   readonly metadata?: unknown;
 };
@@ -89,13 +88,11 @@ function nonEmptyString(value: unknown): string | undefined {
 function adaptCurrentMessageRow(value: unknown, index: number, previousUserId: string | undefined): MessageGroupWire {
   const row = value as CurrentMessageRow;
   const id = row.id ?? String(index);
-  const uuid = nonEmptyString(row.uuid) ?? nonEmptyString(row.uid) ?? String(id);
   const role = nonEmptyString(row.role);
   const needsReplyLink = role === 'assistant' && previousUserId !== undefined && row.reply_to_id === undefined;
   return {
     ...row,
     id,
-    uuid,
     content: typeof row.content === 'string' ? row.content : '',
     created_at: typeof row.created_at === 'string' ? row.created_at : new Date(0).toISOString(),
     ...(role !== undefined ? { role } : {}),
@@ -153,7 +150,6 @@ function useActiveConversation(projectId: string | undefined, conversationId: st
      */
     return {
       id: detailsQuery.data.id,
-      ...(detailsQuery.data.uuid !== undefined ? { uuid: detailsQuery.data.uuid } : {}),
       name: detailsQuery.data.name,
       participants: detailsQuery.data.participants ? [...detailsQuery.data.participants] : [],
       message_groups: rows,
@@ -167,7 +163,7 @@ function useActiveConversation(projectId: string | undefined, conversationId: st
     const authorId = (details as { readonly author_id?: unknown } | undefined)?.author_id;
     return {
       executor: workspaceExecutorOf(details),
-      uuid: details?.uuid,
+      conversationId: details?.id,
       authorId: typeof authorId === 'string' || typeof authorId === 'number' ? String(authorId) : undefined,
       lastAnswerOnDesktop: conversationId && messageListQuery.data !== undefined ? lastAnswerRanOnDesktop(unwrapList<unknown>(messageListQuery.data, 'conversation.messageList')) : false,
     };

@@ -31,7 +31,7 @@ import type { PlusChatButtonInvite } from '@/widgets/chat';
 import { hasId, idOrNone, sameId, type ChatId, type ProjectId, type UserId } from '@elitea/client-core/ids';
 
 type PickedUser = Readonly<Record<string, unknown>>;
-type CreatedConversation = { readonly id?: string; readonly uuid?: string };
+type CreatedConversation = { readonly id?: string };
 
 /** One participant row, the id ALONE: the server resolves the display name, a name sent from here would show on everyone's screen. */
 function toUserParticipant(id: string): { entity_name: string; entity_meta: Record<string, unknown>; entity_settings: Record<string, unknown> } {

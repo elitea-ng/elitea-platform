@@ -8,7 +8,7 @@ import type { ChatMessage } from '@/features/chat/messageModel';
  *   policy; on by default, an enterprise admin can turn it off). With it off
  *   the sheet says why instead of offering them.
  * - Like / Dislike (with an optional comment) need client contract 1.3 and a
- *   persisted answer (its group uuid).
+ *   persisted answer (its message id).
  * - Read aloud is on-device text to speech: no data leaves the device.
  * - Regenerate is offered on the newest answer only, when the screen can
  *   regenerate it.
@@ -83,7 +83,7 @@ export interface ActionPlan {
 
 export const SHARE_OUT_OFF = 'Your workspace does not allow copying or sharing from the app.';
 
-export function planActions(message: Pick<ChatMessage, 'role' | 'text' | 'uuid' | 'isStreaming'>, context: ActionContext): ActionPlan {
+export function planActions(message: Pick<ChatMessage, 'role' | 'text' | 'id' | 'isStreaming'>, context: ActionContext): ActionPlan {
   const hasText = message.text.trim() !== '';
   const blocks = message.role === 'assistant' && hasText ? codeBlocks(message.text) : [];
   const actions: MessageActionKey[] = [];
@@ -94,10 +94,10 @@ export function planActions(message: Pick<ChatMessage, 'role' | 'text' | 'uuid' 
     actions.push('share');
   }
   if (hasText && context.canSpeak) actions.push('read_aloud');
-  const rateable = message.role === 'assistant' && message.uuid !== null && !message.isStreaming && context.contract13 && context.online;
+  const rateable = message.role === 'assistant' && message.id !== null && !message.isStreaming && context.contract13 && context.online;
   if (rateable) actions.push('like', 'dislike');
   if (message.role === 'assistant' && context.canRegenerate) actions.push('regenerate');
-  if (context.canFork === true && message.uuid !== null && !message.isStreaming) actions.push('fork');
+  if (context.canFork === true && message.id !== null && !message.isStreaming) actions.push('fork');
   return {
     actions,
     codeBlocks: context.shareOut ? blocks : [],

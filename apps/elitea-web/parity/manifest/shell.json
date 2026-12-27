@@ -1667,7 +1667,7 @@
       "domain": "shell",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /projects/project/default/{PUBLIC_PROJECT_ID}?check_public_role=true (projectList)",
+      "title": "Endpoint GET /projects/project/default?check_public_role=true&public_project_id={PUBLIC_PROJECT_ID} (projectList)",
       "source": [
         "apps/elitea-ui/src/api/project.js:15-23"
       ],

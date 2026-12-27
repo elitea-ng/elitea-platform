@@ -225,6 +225,21 @@ fn build_final_llm_event(
 pub trait ToolCallConfirmation: Send + Sync {
     /// `true` when this call (name and arguments) must be confirmed.
     async fn requires_confirmation(&self, tool_name: &str, args: &serde_json::Value) -> bool;
+
+    /// Elitea patch (webhook grants, ADR-0069 decision 14.2a): the same check
+    /// with the id of the call. A check that must answer for ONE call (it asks
+    /// the platform, and the answer is written down once per call) overrides
+    /// this; every other check keeps the default, which is the check above.
+    /// The loop asks this one, at both the pre-dispatch pass and the live
+    /// dispatch, so a check can answer both asks of one call alike.
+    async fn requires_confirmation_for_call(
+        &self,
+        _call_id: &str,
+        tool_name: &str,
+        args: &serde_json::Value,
+    ) -> bool {
+        self.requires_confirmation(tool_name, args).await
+    }
 }
 
 /// Elitea patch (steering): the user messages queued against a running
@@ -2031,7 +2046,11 @@ impl ToolExecutor<'_> {
             || self.ctx.requires_tool_confirmation(&name);
         let by_arguments = !by_policy
             && match self.tool_call_confirmation.as_ref() {
-                Some(check) => check.requires_confirmation(&name, &args).await,
+                Some(check) => {
+                    check
+                        .requires_confirmation_for_call(&function_call_id, &name, &args)
+                        .await
+                }
                 None => false,
             };
         if by_policy || by_arguments {
@@ -3419,7 +3438,13 @@ impl Agent for LlmAgent {
                                     && !tool_confirmation_policy.requires_confirmation(&call.name)
                                     && !ctx.requires_tool_confirmation(&call.name) =>
                             {
-                                check.requires_confirmation(&call.name, &call.args).await
+                                check
+                                    .requires_confirmation_for_call(
+                                        &call.function_call_id,
+                                        &call.name,
+                                        &call.args,
+                                    )
+                                    .await
                             }
                             _ => false,
                         };

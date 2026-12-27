@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -35,6 +36,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	schedulingapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/scheduling"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -89,6 +91,18 @@ type secretChange struct {
 	Supplied string
 	// Resume moves a suspended webhook to active with the new secret.
 	Resume bool
+	// NewOwner, when valid, makes a change of owner of this replacement
+	// (webhook_owner.go): the owner changes, the approval setting goes back to
+	// notify_and_wait, the webhook becomes active and any request ends, all in
+	// the one write that replaces the secret. The overlap is zero.
+	NewOwner objectids.UserID
+	// RequirePending says the change is an acceptance: the webhook must wait
+	// for NewOwner to accept.
+	RequirePending bool
+	// InSameWrite, when set, runs inside the transaction that replaces the
+	// secret, after the row is updated. When it fails the transaction is rolled
+	// back and the old secret is put back in the vault, so nothing changed.
+	InSameWrite func(ctx context.Context, tx pgx.Tx, updated webhookRow) error
 }
 
 // platformMakesSecret reports whether the platform can make the secret of the
@@ -219,6 +233,8 @@ func (h *Handler) replaceSecret(
 		return
 	}
 	h.deleteWebhookSecrets(r.Context(), stale)
+	// A new secret is not the secret the owner accepted a grant for.
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseSecretChanged)
 	action := webhookActionRotate
 	switch {
 	case change.Resume:
@@ -290,13 +306,35 @@ UPDATE %s.inbound_webhooks
        previous_secret_name = $3::varchar,
        previous_secret_hash = CASE WHEN $3::varchar IS NULL THEN NULL ELSE $4::bytea END,
        previous_valid_until = CASE WHEN $3::varchar IS NULL THEN NULL ELSE now() + make_interval(secs => $5::double precision) END,
-       state = CASE WHEN $6 THEN 'active' ELSE state END,
-       suspended_at = CASE WHEN $6 THEN NULL ELSE suspended_at END,
-       suspended_reason = CASE WHEN $6 THEN NULL ELSE suspended_reason END
+       state = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN 'active' ELSE state END,
+       suspended_at = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN NULL ELSE suspended_at END,
+       suspended_reason = CASE WHEN $6 OR $7::uuid IS NOT NULL THEN NULL ELSE suspended_reason END,
+       owner_id = COALESCE($7::uuid, owner_id),
+       on_approval_required = CASE WHEN $7::uuid IS NULL THEN on_approval_required ELSE 'notify_and_wait' END,
+       pending_owner_id = CASE WHEN $7::uuid IS NULL THEN pending_owner_id ELSE NULL END,
+       owner_change_requested_by = CASE WHEN $7::uuid IS NULL THEN owner_change_requested_by ELSE NULL END,
+       owner_change_requested_at = CASE WHEN $7::uuid IS NULL THEN owner_change_requested_at ELSE NULL END,
+       owner_change_previous_state = CASE WHEN $7::uuid IS NULL THEN owner_change_previous_state ELSE NULL END
  WHERE id = $1::uuid
 RETURNING %s`, schema, webhookColumns),
-			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume))
-		return readErr
+			id.String(), hash, previousName, before.SecretHash, change.Overlap.Seconds(), change.Resume,
+			newOwnerOrNil(change.NewOwner)))
+		if readErr != nil {
+			return readErr
+		}
+		// The keys kept for the life of the old secret are forgotten when that
+		// secret stops: at the end of its overlap, or now when it is cut.
+		var overlapEnd *time.Time
+		if change.Overlap > 0 {
+			overlapEnd = updated.PreviousValidUntil
+		}
+		if err := endDeliveryKeys(ctx, tx, schema, id.String(), overlapEnd); err != nil {
+			return err
+		}
+		if change.InSameWrite != nil {
+			return change.InSameWrite(ctx, tx, updated)
+		}
+		return nil
 	})
 	if err != nil {
 		h.putSecretBack(ctx, before, oldSecret, wrotePrevious)
@@ -308,6 +346,9 @@ RETURNING %s`, schema, webhookColumns),
 // checkReplaceable refuses a replacement the state or a running rotation does
 // not allow.
 func checkReplaceable(hook webhookRow, change secretChange) error {
+	if change.NewOwner.Valid() {
+		return checkOwnerChange(hook, change)
+	}
 	switch hook.State {
 	case webhookStateActive, webhookStatePaused:
 		if change.Resume {
@@ -324,6 +365,23 @@ func checkReplaceable(hook webhookRow, change secretChange) error {
 		return errRotationInProgress
 	}
 	return nil
+}
+
+// checkOwnerChange refuses a change of owner the state does not allow: an
+// acceptance needs the webhook to wait for exactly this member, and an
+// administrator's own take needs a webhook that is not revoked and not waiting.
+func checkOwnerChange(hook webhookRow, change secretChange) error {
+	if change.RequirePending {
+		if hook.State != webhookStatePendingAcceptance || hook.PendingOwnerID == nil || *hook.PendingOwnerID != change.NewOwner {
+			return errWebhookState{state: hook.State}
+		}
+		return nil
+	}
+	switch hook.State {
+	case webhookStateActive, webhookStatePaused, webhookStateSuspended:
+		return nil
+	}
+	return errWebhookState{state: hook.State}
 }
 
 // nextSecret is the new secret and its digest: the one the sender made, or one
@@ -546,7 +604,35 @@ func (job *WebhookSecretSweepJob) Execute(
 	if _, err := job.handler.SweepWebhookOverlaps(ctx); err != nil {
 		return "", err
 	}
+	// The grants: what has reached its end, and everything when the platform
+	// switch is off. A failure here must not hide the overlaps that ended.
+	if _, err := job.handler.SweepWebhookGrants(ctx); err != nil {
+		return "", err
+	}
+	// The delivery keys whose retention has ended.
+	if _, err := job.handler.SweepDeliveryKeys(ctx); err != nil {
+		return "", err
+	}
+	// The count of uses of each finished day, once for each day.
+	if _, err := job.handler.SendWebhookGrantUseCounts(ctx); err != nil {
+		return "", err
+	}
+	// The vault entries of the legacy triggers, whose address has ended. The
+	// pass goes on after a failure and reports how many there were.
+	if retired, err := job.handler.RetireLegacyTriggerSecrets(ctx); err != nil {
+		slog.WarnContext(ctx, "the retirement of the legacy trigger secrets did not finish",
+			"deleted", retired.Deleted, "failed", retired.Failed, "error", err)
+		return "", err
+	}
 	return schedulingapp.OutcomeLocalCompleted, nil
 }
 
 var _ schedulingapp.Handler = (*WebhookSecretSweepJob)(nil)
+
+// newOwnerOrNil writes "no change of owner" as NULL, never as the nil id.
+func newOwnerOrNil(id objectids.UserID) *objectids.UserID {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}

@@ -27,7 +27,6 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }));
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
 let queries: QueryClient | null = null;
@@ -45,7 +44,6 @@ beforeEach(() => {
     status: 200,
     body: {
       id: gid(3),
-      uuid: UUID,
       project_id: String(P),
       name: 'Q3 planning',
       created_at: '2026-10-05T07:00:00Z',

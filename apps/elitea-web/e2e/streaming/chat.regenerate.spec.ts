@@ -16,14 +16,14 @@
  *   POST /api/v2/elitea_core/regenerate/prompt_lib/{project}/{responseMessageUuid}
  *        ?execution_contract=agent.regenerate.v1
  *
- * answers 200 with `response_message_id` equal to the assistant row's OWN uuid.
+ * answers 200 with `response_message_id` equal to the assistant row's OWN id.
  * Server-side, `ResetCurrentAgentResponse`
  * (`services/elitea-main/internal/db/queries/agent_chat.sql`) DELETEs that
  * group's `chat_message_items` and trace steps, strips its interrupt/skill
  * metadata, stamps a fresh `meta.execution_generation`, and flips
  * `is_streaming` back to TRUE — all on the row that already exists. No group is
  * inserted and none is removed, so the transcript stays at two rows and both
- * keep their `id`, `uid` and `created_at`.
+ * keep their `id` and `created_at`.
  *
  * That last part is why row identity ALONE cannot carry this test: a
  * regeneration that never reached the model would also leave two rows with the
@@ -65,7 +65,7 @@
  *     that resets the answer, and runs the turn from the new text. The answer
  *     is still REWRITTEN IN PLACE, which is what this file is for — so the
  *     edited regeneration is asserted below on the same terms as the plain one:
- *     accepted, same answer uid, question now reading the edited text, and no
+ *     accepted, same answer id, question now reading the edited text, and no
  *     extra row on either side. `buildRegenerateBody` no longer withholds the
  *     field, so the browser reaches the same contract this assertion posts.
  *
@@ -203,7 +203,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   const createdResponse = await created;
   expect(createdResponse.status(), 'the send must create a real conversation').toBe(201);
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
-  const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
+  const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = conversation.id ?? '';
   expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
 
@@ -320,7 +320,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   expect(
     REGENERATE_RE.exec(regenerateUrl.pathname)?.[2],
     'the regeneration must address the answer that already exists',
-  ).toBe(answerBefore?.uid);
+  ).toBe(answerBefore?.id);
 
   const regenerateBody = (await regenerateResponse.json()) as { events_url?: string; response_message_id?: string };
   expect(regenerateBody.events_url, 'the regeneration must hand back a stream to read').toMatch(
@@ -329,7 +329,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   expect(
     regenerateBody.response_message_id,
     'the server must confirm it is rewriting the same answer, not creating one',
-  ).toBe(answerBefore?.uid);
+  ).toBe(answerBefore?.id);
 
   // The id the BROWSER minted for this click. It becomes the row's
   // `meta.execution_generation` server-side (`CurrentRegenerateTurn.ExecutionGeneration`
@@ -338,12 +338,13 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   const sentBody = JSON.parse(regenerateResponse.request().postData() ?? '{}') as {
     regeneration_id?: string;
     updated_items?: unknown[];
-    message_id?: string;
   };
   expect(sentBody.regeneration_id, 'the client must mint an id for this regeneration').toMatch(
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   );
-  expect(sentBody.message_id, 'the body must name the answer the URL names').toBe(answerBefore?.uid);
+  // The path alone names the project and the answer.
+  expect(Object.keys(sentBody)).not.toContain('message_id');
+  expect(Object.keys(sentBody)).not.toContain('project_id');
 
   // ── The replacement, in the store ───────────────────────────────────────
   // Polled on the generation stamp rather than on the text: mid-run the row is
@@ -354,7 +355,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
     .poll(
       async () => {
         const rows = await readStoredTranscript(page, projectId, conversationId);
-        const answer = rows.find((row) => row.uid === answerBefore?.uid);
+        const answer = rows.find((row) => row.id === answerBefore?.id);
         if (answer === undefined || answer.content.trim() === '') return '';
         return String(answer.metadata['execution_generation'] ?? '');
       },
@@ -371,10 +372,10 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
 
   // REPLACEMENT, not append — the whole point of the file.
   expect(
-    after.map((row) => `${row.role}:${row.uid}`),
+    after.map((row) => `${row.role}:${row.id}`),
     'regenerating must rewrite the existing answer: the transcript must still be one question and one answer, ' +
     'with the same identities',
-  ).toEqual([`user:${questionBefore?.uid ?? ''}`, `assistant:${answerBefore?.uid ?? ''}`]);
+  ).toEqual([`user:${questionBefore?.id ?? ''}`, `assistant:${answerBefore?.id ?? ''}`]);
 
   // The question is untouched. A PLAIN regeneration (no `updated_items`) re-runs
   // the question as stored, so one that rewrote it would be rewriting history.
@@ -433,17 +434,17 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   let editedResponseBody = '';
   for (let attempt = 0; attempt < 30; attempt += 1) {
     const response = await page.request.post(
-      `${BASE_URL}/api/v2/elitea_core/regenerate/prompt_lib/${projectId}/${answerBefore?.uid ?? ''}` +
+      `${BASE_URL}/api/v2/elitea_core/regenerate/prompt_lib/${projectId}/${answerBefore?.id ?? ''}` +
       '?execution_contract=agent.regenerate.v1',
       {
         headers: { 'Content-Type': 'application/json' },
         data: {
           ...sentBody,
           regeneration_id: editedRegenerationId,
-          // No `uuid`: the route then rewrites the question's OWN current text
+          // No item `id`: the route then rewrites the question's OWN current text
           // item, which is the branch a message with no stored item id takes.
-          // The browser sends the item's uuid (`questionItem.uuid` in
-          // `UserMessage.tsx`, NOT the message uid — a message uid here names
+          // The browser sends the item's id (`questionItem.id` in
+          // `UserMessage.tsx`, NOT the message id — a message id here names
           // no item and is refused 400, which is the contract working), and
           // that path is driven end to end by `chat.edit-user-message.spec.ts`
           // (ELITEA-0545). This file's subject is the ROW IDENTITY either way.
@@ -464,7 +465,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   expect(
     editedBody.response_message_id,
     'an edited regeneration must rewrite the answer it names, not create a second one',
-  ).toBe(answerBefore?.uid);
+  ).toBe(answerBefore?.id);
 
   // The rewrite is part of the admission transaction, so the stored question
   // carries the new text as soon as the request has been answered — polled
@@ -479,9 +480,9 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
   // …on the SAME rows: one question, one answer, both keeping their identities.
   const afterEdit = await readStoredTranscript(page, projectId, conversationId);
   expect(
-    afterEdit.map((row) => `${row.role}:${row.uid}`),
+    afterEdit.map((row) => `${row.role}:${row.id}`),
     'an edited regeneration must rewrite the question and the answer in place, adding no row',
-  ).toEqual([`user:${questionBefore?.uid ?? ''}`, `assistant:${answerBefore?.uid ?? ''}`]);
+  ).toEqual([`user:${questionBefore?.id ?? ''}`, `assistant:${answerBefore?.id ?? ''}`]);
 
   // And it really ran: the answer row settles carrying THIS regeneration's
   // stamp. Without this the test would leave a turn in flight under the reload
@@ -490,7 +491,7 @@ test('regenerating rewrites the SAME answer row rather than appending a second o
     .poll(
       async () => {
         const rows = await readStoredTranscript(page, projectId, conversationId);
-        const answer = rows.find((row) => row.uid === answerBefore?.uid);
+        const answer = rows.find((row) => row.id === answerBefore?.id);
         if (answer === undefined || answer.content.trim() === '') return '';
         return String(answer.metadata['execution_generation'] ?? '');
       },

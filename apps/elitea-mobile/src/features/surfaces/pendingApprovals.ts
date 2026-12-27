@@ -19,8 +19,8 @@ import type { ObjectId } from '@/api/ids';
 export const PENDING_SCAN_LIMIT = 200;
 
 export async function readPendingApprovals(db: Db, projectId: ObjectId): Promise<PendingConversation[]> {
-  const rows = await db.all<{ id: ObjectId; uuid: string | null; name: string; row_json: string }>(
-    `SELECT c.id AS id, c.uuid AS uuid, c.name AS name, m.row_json AS row_json
+  const rows = await db.all<{ id: ObjectId; name: string; row_json: string }>(
+    `SELECT c.id AS id, c.name AS name, m.row_json AS row_json
        FROM conversations c
        JOIN messages m ON m.project_id = c.project_id AND m.conversation_id = c.id
       WHERE c.project_id = ?
@@ -43,7 +43,7 @@ export async function readPendingApprovals(db: Db, projectId: ObjectId): Promise
     if (group === null || group.role === 'user') continue;
     const pause = pauseFromGroup(group);
     if (pause === null || pause.kind === 'output_limit') continue;
-    pending.push({ ref: row.uuid ?? String(row.id), name: row.name });
+    pending.push({ ref: row.id, name: row.name });
   }
   return pending;
 }

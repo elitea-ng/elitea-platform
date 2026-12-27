@@ -28,7 +28,7 @@ jest.mock('react-native-safe-area-context', () => require('react-native-safe-are
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
 const P = gid(90504);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(9);
 
 function install(): FakeServer {
   const server = fakeServer();
@@ -39,7 +39,7 @@ function install(): FakeServer {
   });
   server.on('GET', `/configurations/models/${P}`, { status: 200, body: { total: 0, items: [] } });
   server.on('GET', `/elitea_core/application/prompt_lib/${P}/${gid(5)}`, { status: 200, body: applicationDetail(gid(5), gid(6)) });
-  server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: gid(9), uuid: UUID } });
+  server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: UUID } });
   return server;
 }
 

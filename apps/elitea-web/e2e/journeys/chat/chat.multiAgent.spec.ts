@@ -88,8 +88,7 @@ async function cleanup(page: Page, fixture: Fixture | undefined): Promise<void> 
 function transcript(conversationId: string, [mira, doctor, scribe]: Fixture['agents']) {
   const created = (n: number) => new Date(Date.now() - 60 * 60_000 + n * 1000).toISOString();
   const row = (n: number, fields: Record<string, unknown>) => ({
-    id: testGuid(9100 + n),
-    uid: `00000000-0000-4000-8000-0000000091${String(n).padStart(2, '0')}`,
+    id: `00000000-0000-4000-8000-0000000091${String(n).padStart(2, '0')}`,
     conversation_id: conversationId,
     created_at: created(n),
     ...fields,

@@ -346,15 +346,6 @@ func IsAdministrationGated(h http.Handler) bool {
 // on every route, marked or not.
 func MarkAdministrationRoute(next http.Handler) http.Handler { return administrationGate{next} }
 
-// ModeGatedEndpoint is an endpoint whose {mode} path segment selects its gate
-// at request time, so no route-level middleware shows it (the secrets routes
-// serve the project vault and the global vault on one route). The router asks
-// it, with the {mode} of the request, whether an administration-mode route
-// gate decides that request.
-type ModeGatedEndpoint interface {
-	AdministrationGated(mode string) bool
-}
-
 // IsAdministrationGate reports whether mw is an administration-mode route gate
 // of this package: RequireCentralPermissions, RequireResolvedPermissions,
 // RequireResolvedPermissionsForProject or RequireResolvedMembershipPermissions

@@ -33,22 +33,9 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
   return envelope.data;
 }
 
-/**
- * One row of `getConfigurationsByType`'s response. `uuid`/`uid` are BOTH
- * kept: the baseline sharepoint hook (`useResolvedSharepointConfig.hooks.js:25`)
- * reads `resolvedCred.uuid`, but `features/credentials/api/configurations.ts`'s
- * own `ConfigurationWire` — read directly off the SAME real wire responses
- * per its own doc comment ("Response shapes are NOT documented by any
- * spec... read directly off... its consumers") — types the row identifier
- * as `uid`, not `uuid`. Genuinely ambiguous without a live response to
- * check (no OpenAPI schema exists for this resource either way, per that
- * same file); this reads whichever is present rather than silently trusting
- * one source over the other.
- */
+/** One row of `getConfigurationsByType`'s response. */
 export interface ConfigurationWire {
   readonly id?: string;
-  readonly uid?: string;
-  readonly uuid?: string;
   readonly type: string;
   readonly data?: Readonly<Record<string, unknown>>;
   readonly elitea_title?: string;

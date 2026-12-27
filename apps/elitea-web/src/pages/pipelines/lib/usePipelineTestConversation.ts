@@ -80,12 +80,12 @@ function selectedGroups(
   if (!run) return [];
   return groups.filter(
     (group) =>
-      group.uuid === run.response_message_id || group.uuid === run.question_id,
+      group.id === run.response_message_id || group.id === run.question_id,
   );
 }
 function assertTestOwnership(detail: ConversationWire, identity: PipelineTestChatIdentity, restoring: boolean) {
  const context=EditorTestContext.parse(detail.meta?.['editor_test']);
- if (detail.source!=='editor_test' || detail.meta?.['is_hidden']!==true || detail.is_private!==true || !detail.uuid) throw new Error('Unsupported editor Test context');
+ if (detail.source!=='editor_test' || detail.meta?.['is_hidden']!==true || detail.is_private!==true || !detail.id) throw new Error('Unsupported editor Test context');
  if (context.actor_id!==identity.userId || context.project_id!==identity.projectId || context.application_id!==identity.applicationId) throw new Error('Foreign Test context');
  if (!restoring && context.application_version_id!==identity.versionId) throw new Error('Unexpected Test version');
  return context;
@@ -118,7 +118,6 @@ function stateFromDetail(detail:ConversationWire,identity:PipelineTestChatIdenti
     selectedRun,
     conversation: {
       id: detail.id,
-      uuid: detail.uuid!,
       name: detail.name,
       participants,
       message_groups: selectedGroups(groups, selectedRun),

@@ -379,10 +379,8 @@ func forkedFrom(meta map[string]any) map[string]any {
 		return nil
 	}
 	out := map[string]any{"conversation_id": conversationID}
-	out["conversation_uuid"] = conversationID.String()
 	if messageID, ok := guidFrom[objectids.MessageID](value["message_id"]); ok {
 		out["message_id"] = messageID
-		out["message_uuid"] = messageID.String()
 	}
 	forkMarkerOptions(value, out)
 	return out
@@ -396,11 +394,6 @@ func guidFrom[T ~[16]byte](value any) (T, bool) {
 		return zero, false
 	}
 	return objectids.Param[T](text)
-}
-
-func validUUID(text string) bool {
-	_, err := uuid.Parse(text)
-	return err == nil
 }
 
 // PreserveForkedFrom keeps the stored `meta.forked_from` through a meta

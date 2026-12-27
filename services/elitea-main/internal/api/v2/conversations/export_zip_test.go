@@ -42,11 +42,11 @@ func newZipFixture(t *testing.T, items ...map[string]any) *zipFixture {
 	objects := &readableObjectStore{fakeAttachmentObjectStore: newFakeAttachmentObjectStore()}
 	repo := &mockRepo{
 		getFn: func(_ context.Context, projectID, id string) (conversations.Conversation, error) {
-			return conversations.Conversation{ID: "7", UUID: downloadConversation, ProjectID: projectID, Name: "Quarterly review"}, nil
+			return conversations.Conversation{ID: downloadConversation, ProjectID: projectID, Name: "Quarterly review"}, nil
 		},
 		listMessagesFn: func(_ context.Context, _, _ string, _ conversations.MessagesQuery) (conversations.MessagesListResponse, error) {
 			return conversations.MessagesListResponse{Items: []conversations.Message{{
-				ID: "1", UUID: "m-1", Role: "user", Content: "see the file", CreatedAt: time.Unix(1700000000, 0).UTC(), MessageItems: items,
+				ID: "m-1", Role: "user", Content: "see the file", CreatedAt: time.Unix(1700000000, 0).UTC(), MessageItems: items,
 			}}}, nil
 		},
 	}

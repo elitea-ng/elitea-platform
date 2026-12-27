@@ -14,6 +14,9 @@
 # ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true is set on elitea-main (do that
 # only when no gateway older than #2974 runs).
 #
+# The upgrade job (standalone-full only) needs the same file: add
+# docker-compose.vault-keyring-upgrade.yml after this one.
+#
 # elitea-main refuses a key-ring file that group or others can write or that
 # is executable, and a file whose symlinks leave its directory. 0444 lets the
 # container's non-root user read a file the host user owns; the directory is

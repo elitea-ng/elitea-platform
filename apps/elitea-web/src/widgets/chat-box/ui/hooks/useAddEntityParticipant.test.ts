@@ -125,7 +125,7 @@ function selectionRuntime(overrides: Partial<ParticipantSelectionRuntime> = {}):
     addParticipant: (input) => { order.push('add'); added.push(input); return Promise.resolve([participantRow('101')]); },
     deleteParticipant: (input) => { detached.push(input); return Promise.resolve(); },
     fetchDetails: () => { order.push('fetch'); return Promise.resolve(AGENT_DETAIL_ROW); },
-    createConversation: () => { order.push('create'); return Promise.resolve({ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77' }); },
+    createConversation: () => { order.push('create'); return Promise.resolve({ id: '00000077-0000-4000-8001-000000000000' }); },
     onConversationCreated: (conversation) => { order.push('announce'); announced.push(conversation); },
     ...overrides,
   };
@@ -183,7 +183,7 @@ describe('applyParticipantSelection', () => {
 
     expect(order).toEqual(['fetch', 'create', 'add', 'announce']);
     expect(added[0]?.conversationId).toBe('00000077-0000-4000-8001-000000000000');
-    expect(announced).toEqual([{ id: '00000077-0000-4000-8001-000000000000', uuid: 'u-77', activeParticipantId: '101' }]);
+    expect(announced).toEqual([{ id: '00000077-0000-4000-8001-000000000000', activeParticipantId: '101' }]);
     expect(activated).toEqual([participantRow('101')]);
   });
 

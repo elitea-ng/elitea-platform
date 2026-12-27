@@ -1,0 +1,30 @@
+Here is the graph for the passage:
+
+```json
+{
+  "entities": [
+    {"name": "Payments team", "type": "Team", "description": "Owns the migration."},
+    {"name": "Maria Lopez", "type": "people", "description": "Leads the Payments team."},
+    {"name": "Checkout Service", "type": "service", "description": "Takes card payments."},
+    {"name": "Billing Monolith", "type": "system", "description": "The legacy billing application."},
+    {"name": "Ledger API", "type": "api", "description": "The new ledger interface."},
+    {"name": "checkout service", "type": "Service", "description": "Takes card payments at checkout, for every order."},
+    {"name": "   ", "type": "service", "description": "A blank name is skipped."}
+  ],
+  "relations": [
+    {"source": "Maria Lopez", "target": "Payments team", "type": "leads", "description": "Maria Lopez leads the Payments team.", "weight": 9},
+    {"source": "Checkout Service", "target": "Ledger API", "type": "Depends On", "description": "The Checkout Service depends on the Ledger API for every charge.", "weight": 10},
+    {"source": "Checkout Service", "target": "Billing Monolith", "type": "migrates-from", "description": "The Checkout Service moves off the Billing Monolith.", "weight": 8},
+    {"source": "Ledger API", "target": "Refund Handler", "type": "handles", "description": "The Ledger API handles refunds."},
+    {"source": "checkout service", "target": "ledger api", "type": "depends_on", "description": "Repeat.", "weight": 4},
+    {"source": "Ledger API", "target": "Ledger API", "type": "uses", "description": "A relation of an entity with itself is dropped.", "weight": 5}
+  ],
+  "claims": [
+    {"text": "The Billing Monolith is switched off once the Ledger API handles all refunds.", "subject": "Billing Monolith"},
+    {"text": "The migration finishes in the third quarter of 2026.", "subject": null},
+    {"text": "the migration finishes in the THIRD quarter of 2026", "subject": null}
+  ]
+}
+```
+
+I hope this helps.

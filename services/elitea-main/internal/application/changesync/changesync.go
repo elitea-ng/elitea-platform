@@ -378,8 +378,7 @@ const (
 )
 
 // Tombstone is one removal on the wire. Chat, Message or Object (a notification)
-// holds the GUID of what was removed, which the wire writes as both `id` and
-// `uuid` (clients that read `uuid` keep working).
+// holds the GUID of what was removed, which the wire writes as `id`.
 type Tombstone struct {
 	Chat      objectids.ConversationID `json:"-"`
 	Message   objectids.MessageID      `json:"-"`
@@ -388,7 +387,7 @@ type Tombstone struct {
 	DeletedAt string                   `json:"deleted_at"`
 }
 
-// MarshalJSON writes the GUID of the removed object as `id` and `uuid`.
+// MarshalJSON writes the GUID of the removed object as `id`.
 func (t Tombstone) MarshalJSON() ([]byte, error) {
 	var id *string
 	for _, named := range []objectids.ObjectID{objectids.ObjectID(t.Chat), objectids.ObjectID(t.Message), t.Object} {
@@ -399,10 +398,9 @@ func (t Tombstone) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		ID        *string `json:"id"`
-		UUID      *string `json:"uuid"`
 		Reason    string  `json:"reason"`
 		DeletedAt string  `json:"deleted_at"`
-	}{ID: id, UUID: id, Reason: t.Reason, DeletedAt: t.DeletedAt})
+	}{ID: id, Reason: t.Reason, DeletedAt: t.DeletedAt})
 }
 
 // FormatTime is the wire spelling of a tombstone instant.

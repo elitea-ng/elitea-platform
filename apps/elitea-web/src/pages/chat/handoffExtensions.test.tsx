@@ -24,7 +24,7 @@ const INDICATOR = <span data-testid="indicator">context</span>;
 function input(overrides: Partial<HandoffExtensionsInput> = {}): HandoffExtensionsInput {
   return {
     localWork: undefined,
-    handoff: { executor: 'local', uuid: UUID, authorId: '3', lastAnswerOnDesktop: false },
+    handoff: { executor: 'local', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: false },
     projectId: '00000042-0000-4000-8001-000000000000',
     conversationId: '00000077-0000-4000-8001-000000000000',
     userId: '3',
@@ -67,7 +67,7 @@ describe('handoffExtensions', () => {
   });
 
   it('keeps the composer for a thread in the cloud and shows the Cloud executor notice above it', async () => {
-    const extensions = handoffExtensions(input({ localWork: { folderName: 'api' }, handoff: { executor: 'cloud', uuid: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
+    const extensions = handoffExtensions(input({ localWork: { folderName: 'api' }, handoff: { executor: 'cloud', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
     // No read-only notice: the composer stays.
     expect(extensions.readOnlyNotice).toBeUndefined();
     show(extensions.contextIndicator);
@@ -78,27 +78,27 @@ describe('handoffExtensions', () => {
   });
 
   it('replaces the composer with the notice while the thread returns to the desktop', async () => {
-    const extensions = handoffExtensions(input({ handoff: { executor: 'returning', uuid: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
+    const extensions = handoffExtensions(input({ handoff: { executor: 'returning', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
     expect(extensions.readOnlyNotice).toBeDefined();
     show(extensions.readOnlyNotice);
     expect(await screen.findByTestId('cloud-executor-badge')).toHaveTextContent('Returning to desktop');
   });
 
   it('only offers Take back to the conversation\'s owner', async () => {
-    const stranger = handoffExtensions(input({ userId: '99', handoff: { executor: 'cloud', uuid: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
+    const stranger = handoffExtensions(input({ userId: '99', handoff: { executor: 'cloud', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: false } }));
     show(stranger.contextIndicator);
     await screen.findByTestId('cloud-executor-badge');
     expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull();
   });
 
   it('falls back to the Local work notice while the conversation\'s UUID is not known', () => {
-    const extensions = handoffExtensions(input({ localWork: { folderName: undefined }, handoff: { executor: 'cloud', uuid: undefined, authorId: '3', lastAnswerOnDesktop: false } }));
+    const extensions = handoffExtensions(input({ localWork: { folderName: undefined }, handoff: { executor: 'cloud', conversationId: undefined, authorId: '3', lastAnswerOnDesktop: false } }));
     expect(extensions.readOnlyNotice).toBeDefined();
   });
 
   it('drops regenerate when the newest answer ran on a desktop, whatever the state', () => {
-    expect(handoffExtensions(input({ handoff: { executor: 'local', uuid: UUID, authorId: '3', lastAnswerOnDesktop: true } }))).toMatchObject({ noRegenerate: true });
-    expect(handoffExtensions(input({ handoff: { executor: 'cloud', uuid: UUID, authorId: '3', lastAnswerOnDesktop: true } }))).toMatchObject({ noRegenerate: true });
+    expect(handoffExtensions(input({ handoff: { executor: 'local', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: true } }))).toMatchObject({ noRegenerate: true });
+    expect(handoffExtensions(input({ handoff: { executor: 'cloud', conversationId: UUID, authorId: '3', lastAnswerOnDesktop: true } }))).toMatchObject({ noRegenerate: true });
     expect(handoffExtensions(input())).not.toHaveProperty('noRegenerate');
   });
 

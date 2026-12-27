@@ -33,7 +33,7 @@ jest.mock('@/api/sse/transport', () => ({
 // so on a 1.1/1.2 server the link would open a Settings screen without usage.
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
 function installServer() {
@@ -43,7 +43,6 @@ function installServer() {
     status: 200,
     body: {
       id: gid(3),
-      uuid: UUID,
       project_id: String(P),
       name: 'budget',
       created_at: '2026-10-05T07:00:00Z',

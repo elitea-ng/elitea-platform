@@ -12,7 +12,6 @@ import { gid, AGENT, OTHER_AGENT, PROJECT, THIRD_AGENT, TOOLKIT, VERSION } from 
 export const CAPTURE = {
   "projectId": PROJECT,
   "conversationId": "9bb96505-d0fb-4473-be67-4884de5047d3",
-  "conversationUuid": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "agentParticipantId": gid(3),
   "questionUuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "answerUuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
@@ -73,11 +72,11 @@ export const questionGroup = {
   "author_participant_id": gid(1),
   "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
   "created_at": "2026-10-06 20:58:51.243422",
-  "id": gid(5),
+  "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "is_streaming": false,
   "message_items": [
     {
-      "id": gid(5),
+      "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "item_details": {
         "content": "Show me code:\n```python\nprint('hi')\n```\nthanks"
       },
@@ -86,14 +85,13 @@ export const questionGroup = {
     }
   ],
   "meta": {},
-  "sent_to_id": gid(3),
-  "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
+  "sent_to_id": gid(3)
 };
 export const answerGroupBefore = {
   "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": gid(6),
+  "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
   "is_streaming": false,
   "message_items": [
     {
@@ -114,17 +112,16 @@ export const answerGroupBefore = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": gid(5),
+  "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
-  "updated_at": "2026-10-06 20:58:53.608451",
-  "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+  "updated_at": "2026-10-06 20:58:53.608451"
 };
-/** After regenerateChatMessage: same uuid, a new task_id and item, `meta.execution_generation` = the regeneration_id. */
+/** After regenerateChatMessage: same id, a new task_id and item, `meta.execution_generation` = the regeneration_id. */
 export const answerGroupAfterRegenerate = {
   "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": gid(6),
+  "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
   "is_streaming": false,
   "message_items": [
     {
@@ -145,10 +142,9 @@ export const answerGroupAfterRegenerate = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": gid(5),
+  "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "task_id": "dda3ca511b5c6509eec676daf7fd529d",
-  "updated_at": "2026-10-06 21:00:26.740144",
-  "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+  "updated_at": "2026-10-06 21:00:26.740144"
 };
 export const REGENERATION_ID = "f59416e1-c2ef-436a-8108-674c616d3dcf";
 
@@ -258,7 +254,7 @@ export const conversationDetail13 = {
       "author_participant_id": gid(3),
       "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
       "created_at": "2026-10-06 20:58:52.243555",
-      "id": gid(6),
+      "id": "0661c34b-1930-5cfe-9dca-c204d0ed0047",
       "is_streaming": false,
       "message_items": [
         {
@@ -279,16 +275,15 @@ export const conversationDetail13 = {
         "references": [],
         "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
       },
-      "reply_to_id": gid(5),
+      "reply_to_id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
-      "updated_at": "2026-10-06 20:58:53.608451",
-      "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
+      "updated_at": "2026-10-06 20:58:53.608451"
     },
     {
       "author_participant_id": gid(1),
       "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
       "created_at": "2026-10-06 20:58:51.243422",
-      "id": gid(5),
+      "id": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
       "is_streaming": false,
       "message_items": [
         {
@@ -301,8 +296,7 @@ export const conversationDetail13 = {
         }
       ],
       "meta": {},
-      "sent_to_id": gid(3),
-      "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
+      "sent_to_id": gid(3)
     }
   ],
   "meta": {
@@ -381,6 +375,5 @@ export const conversationDetail13 = {
   ],
   "project_id": PROJECT,
   "source": "elitea",
-  "updated_at": "2026-10-06T20:58:51.239141Z",
-  "uuid": "9bb96505-d0fb-4473-be67-4884de5047d3"
+  "updated_at": "2026-10-06T20:58:51.239141Z"
 };

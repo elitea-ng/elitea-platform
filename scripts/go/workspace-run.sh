@@ -68,7 +68,9 @@
 #   ELITEA_GO_PACKAGES_FILE       `test` and `coverage` only: run ONLY the
 #                                 packages this file names. One line per
 #                                 package: <module dir><TAB><import path>, the
-#                                 module dir relative to the repository root.
+#                                 module dir relative to the repository root,
+#                                 and for a split package a third field
+#                                 <TAB><index>/<count> (see "SPLIT PACKAGES").
 #                                 scripts/ci/go-test-shards.mjs writes it for
 #                                 one CI shard. See "SHARDS" below.
 #   GOLANGCI_LINT                 golangci-lint binary to use (default: golangci-lint)
@@ -88,6 +90,29 @@
 # workspace modules, and it must name at least one package. Each failure is a
 # FAILURE, not an empty run that passes. scripts/ci/go-test-shards.mjs proves
 # that each workspace package is in exactly one shard.
+#
+# SPLIT PACKAGES
+#
+# One package can be too long for one shard (internal/infra/db/repos took 610
+# to 825 s, and hit go test's own limit on a hosted runner). The shard file may
+# then give its parts to different shards, and the file of a shard names the
+# part in a third field: `<module dir><TAB><import path><TAB>1/2`.
+# `node scripts/ci/go-test-shards.mjs test-filter` turns the part into one
+# anchored `-run` expression, from the tests that the compiled test binary
+# lists. That script holds the proof that the parts of a package are
+# complete and disjoint. Here, a part is its own `go test` run:
+#
+#   * `-run` is the same for every package of one `go test` command, so the
+#     whole packages of the module run in one command and each part in another.
+#   * `-coverprofile` names one file per command. The command of a part writes
+#     its own file, and the files are joined into coverage.out before the
+#     generated code is stripped. A shard holds at most one part of a package,
+#     so the join of one shard has no block twice. (The join across shards,
+#     where the parts of a package meet, is merge-coverage in the same script.)
+#   * every command appends to the one skip ledger, which sums the TOTAL lines.
+#     A test runs in exactly one part, so a skip is recorded once.
+#   * a part that cannot be computed (no list, an expression that does not
+#     select its tests) FAILS the module. It is never an empty run.
 #
 # `set -e` is deliberately absent: this script must survive a module failure to
 # run the next module. Every status is therefore checked by hand.
@@ -281,11 +306,18 @@ if [ -n "$packages_file" ]; then
         echo "workspace-run: ELITEA_GO_PACKAGES_FILE (${packages_file}) is missing or empty; refusing to report success" >&2
         exit 1
     fi
-    while IFS="$(printf '\t')" read -r selected_module selected_package || [ -n "${selected_module:-}" ]; do
+    while IFS="$(printf '\t')" read -r selected_module selected_package selected_part || [ -n "${selected_module:-}" ]; do
         if [ -z "$selected_module" ] || [ -z "$selected_package" ]; then
-            echo "workspace-run: ${packages_file} holds a line that is not <module dir><TAB><import path>" >&2
+            echo "workspace-run: ${packages_file} holds a line that is not <module dir><TAB><import path>[<TAB><index>/<count>]" >&2
             exit 1
         fi
+        case "${selected_part:-}" in
+        "" | [1-9]/[1-9]) ;;
+        *)
+            echo "workspace-run: ${packages_file} holds the part '${selected_part}' of ${selected_package}, which is not <index>/<count>" >&2
+            exit 1
+            ;;
+        esac
         selected_known=0
         selected_dir="$repo_root/$selected_module"
         [ "$selected_module" = "." ] && selected_dir="$repo_root"
@@ -426,12 +458,72 @@ relative_to_root() {
 # the `go test` status even though python3 is the last command in it. Without
 # pipefail a failed test run would read as a pass, which is #409 again.
 #
-# `targets` is `./...`, or the packages of this module that the shard file
-# names (see "SHARDS").
+# `targets` is `./...`, or the whole packages of this module that the shard file
+# names (see "SHARDS"). `part_targets` and `part_specs` are the split packages
+# of this module, one `<index>/<count>` per package (see "SPLIT PACKAGES");
+# both are empty without ELITEA_GO_PACKAGES_FILE.
 targets=()
+part_targets=()
+part_specs=()
+
+# `test` always races; `coverage` races with --race (see the head of this file).
+go_race_flags=()
+if [ "$mode" = "test" ]; then
+    go_race_flags=(-race)
+elif [ "${#race_flags[@]}" -gt 0 ]; then
+    go_race_flags=(-race)
+fi
+
+# Print the `-run` expression of part $1 (`<index>/<count>`) of package $2, or
+# fail. It runs in the module directory.
+part_expression() {
+    node "$repo_root/scripts/ci/go-test-shards.mjs" test-filter "${go_race_flags[@]+"${go_race_flags[@]/-race/--race}"}" "$2" "$1"
+}
+
+# Run `go test` once for the whole packages and once for each part, and report
+# the first non-zero status. Every command runs even after a failure, as every
+# module does. $1 is a file the coverage profile goes to, or "" for none; the
+# profile of the whole packages is $1, and of part N it is $1.partN.
+run_go_test() {
+    local profile="$1"
+    local status=0 command_status index expression
+    if [ "${#targets[@]}" -gt 0 ]; then
+        if [ -n "$profile" ]; then
+            go test -json "${go_race_flags[@]+"${go_race_flags[@]}"}" -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" -coverprofile="$profile" "${targets[@]}" |
+                python3 "$skip_filter"
+        else
+            go test -json "${go_race_flags[@]+"${go_race_flags[@]}"}" -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" "${targets[@]}" |
+                python3 "$skip_filter"
+        fi
+        command_status=$?
+        [ "$status" -eq 0 ] && status=$command_status
+    fi
+    index=0
+    while [ "$index" -lt "${#part_targets[@]}" ]; do
+        expression="$(part_expression "${part_specs[$index]}" "${part_targets[$index]}")"
+        command_status=$?
+        if [ "$command_status" -ne 0 ] || [ -z "$expression" ]; then
+            echo "workspace-run: cannot work out part ${part_specs[$index]} of ${part_targets[$index]}; its tests did not run" >&2
+            [ "$status" -eq 0 ] && status=1
+            index=$((index + 1))
+            continue
+        fi
+        if [ -n "$profile" ]; then
+            go test -json "${go_race_flags[@]+"${go_race_flags[@]}"}" -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" -run "$expression" -coverprofile="${profile}.part${index}" "${part_targets[$index]}" |
+                python3 "$skip_filter"
+        else
+            go test -json "${go_race_flags[@]+"${go_race_flags[@]}"}" -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" -run "$expression" "${part_targets[$index]}" |
+                python3 "$skip_filter"
+        fi
+        command_status=$?
+        [ "$status" -eq 0 ] && status=$command_status
+        index=$((index + 1))
+    done
+    return "$status"
+}
+
 run_test() {
-    go test -json -race -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" "${targets[@]}" |
-        python3 "$skip_filter"
+    run_go_test ""
 }
 
 run_vet() {
@@ -460,10 +552,23 @@ run_lint() {
 # It is still written on its own line, immediately after the command, so no
 # later reader has to know that rule.
 run_coverage() {
-    go test -json "${race_flags[@]+"${race_flags[@]}"}" -count=1 -timeout "$ELITEA_GO_TEST_TIMEOUT" -coverprofile=coverage.out "${targets[@]}" |
-        python3 "$skip_filter"
+    rm -f coverage.out coverage.out.part*
+    run_go_test coverage.out
     local test_status=$?
     local strip_status=0
+    # The profiles of the parts join the profile of the whole packages: one
+    # `mode:` line, then every block line. A part's profile is written even
+    # when its tests fail, as coverage.out is.
+    local part_profile
+    for part_profile in coverage.out.part*; do
+        [ -f "$part_profile" ] || continue
+        if [ -f coverage.out ]; then
+            tail -n +2 "$part_profile" >>coverage.out || strip_status=$?
+            rm -f "$part_profile"
+        else
+            mv "$part_profile" coverage.out || strip_status=$?
+        fi
+    done
     if [ -f coverage.out ]; then
         "$repo_root/scripts/coverage/strip-generated.sh" coverage.out || strip_status=$?
     fi
@@ -478,20 +583,27 @@ failed=()
 for module_dir in "${modules[@]}"; do
     module_name="$(relative_to_root "$module_dir")"
     targets=(./...)
+    part_targets=()
+    part_specs=()
     if [ -n "$packages_file" ]; then
         targets=()
-        while IFS="$(printf '\t')" read -r selected_module selected_package || [ -n "${selected_module:-}" ]; do
+        while IFS="$(printf '\t')" read -r selected_module selected_package selected_part || [ -n "${selected_module:-}" ]; do
             if [ "$selected_module" = "$module_name" ]; then
-                targets+=("$selected_package")
+                if [ -n "${selected_part:-}" ]; then
+                    part_targets+=("$selected_package")
+                    part_specs+=("$selected_part")
+                else
+                    targets+=("$selected_package")
+                fi
             fi
         done <"$packages_file"
-        if [ "${#targets[@]}" -eq 0 ]; then
+        if [ "${#targets[@]}" -eq 0 ] && [ "${#part_targets[@]}" -eq 0 ]; then
             # Another shard runs this module. The status -1 marks it for
             # the summary; it is not a pass and not a failure.
             statuses+=(-1)
             continue
         fi
-        echo "==> workspace-run ${mode}: ${module_name} (${#targets[@]} package(s) of this shard)"
+        echo "==> workspace-run ${mode}: ${module_name} (${#targets[@]} package(s) and ${#part_targets[@]} package part(s) of this shard)"
     else
         echo "==> workspace-run ${mode}: ${module_name}"
     fi

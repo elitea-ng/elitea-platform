@@ -48,7 +48,7 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 	visible, args := access.Predicate(s, "c", 1, chatauthority.FolderListing)
 	q := fmt.Sprintf(`
 		SELECT id::text, name, owner_id, position, %s, created_at, COALESCE(updated_at, created_at)
-		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, folderMeta, s, s, visible, listOrder)
+		FROM %s.chat_conversation_folders f WHERE f.owner_id = $1::text::uuid OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, folderMeta, s, s, visible, listOrder)
 
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {

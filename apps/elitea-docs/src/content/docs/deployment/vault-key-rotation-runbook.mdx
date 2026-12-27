@@ -15,6 +15,7 @@ This runbook moves everything the vault master key protects onto a new key while
 | Microsoft apps | The client secret of each Microsoft app. | Re-seals each row. |
 | Microsoft sign-in states and handoffs | In-flight Microsoft sign-ins. | Re-seals each live row (they last minutes). |
 | Entra delegations and sign-in assertions | Governed agent identity assertions. | Re-seals each live row. |
+| Object project keys (`elitea_storage.project_keys`) | One key per project for the encryption of private files. No release encrypts files yet, so the table is empty. | Re-seals each row whose root is the key ring, and records the new key id. |
 | Governed MCP authorization references | Not stored; one hour. | Not moved. An old one opens while its key id is in the ring, then expires. |
 | MCP response cursors | Not stored; 24 hours. | Not moved. An old one opens while its key id is in the ring, then expires. |
 

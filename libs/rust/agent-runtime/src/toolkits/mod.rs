@@ -60,15 +60,20 @@ pub(crate) mod mcp_tool_cache;
 pub(crate) mod policy;
 pub mod snapshot;
 pub(crate) mod target_scope;
+pub use target_scope::index_target_refusal;
 pub mod tool_binding;
 pub mod workspace_pull_request;
 
+#[cfg(test)]
+mod ado_boards_scope_tests;
 #[cfg(test)]
 mod ado_boards_tests;
 #[cfg(test)]
 mod ado_plans_tests;
 #[cfg(test)]
 mod ado_repos_tests;
+#[cfg(test)]
+mod ado_search_tests;
 #[cfg(test)]
 mod ado_targets_tests;
 #[cfg(test)]
@@ -118,6 +123,8 @@ mod gcp_tests;
 #[cfg(test)]
 mod github_checks_tests;
 #[cfg(test)]
+mod github_issue_comments_tests;
+#[cfg(test)]
 mod github_listing_tests;
 #[cfg(test)]
 mod github_tests;
@@ -131,6 +138,8 @@ mod gitlab_org_tests;
 mod gitlab_tests;
 #[cfg(test)]
 mod google_places_tests;
+#[cfg(test)]
+mod governed_github_wait_tests;
 #[cfg(test)]
 mod governed_synthetic_tests;
 #[cfg(test)]
@@ -337,6 +346,7 @@ pub use snapshot::{
     AdmittedToolSnapshot, FrozenToolKind, FrozenToolSnapshot, FrozenToolSnapshotError,
     FrozenToolSnapshotErrorCode,
 };
+pub use target_scope::CallTargets;
 pub use tool_binding::{
     FrozenToolset, MAX_PROVIDER_TOOL_NAME_LENGTH, ToolBindingError, ToolBindingPlan,
     bind_frozen_toolsets, bind_toolsets, freeze_toolsets,

@@ -139,10 +139,10 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if bucketName == "" {
 		bucketName = storage.DefaultAttachmentBucket
 	}
-	// A conversation with no uuid has no attachment space: the gate below
+	// A conversation whose id is not a GUID has no attachment space: the gate below
 	// fails closed instead of matching a key that starts with "/".
-	prefix := doc.UUID + "/"
-	prefixValid := uuidKeyPrefix.MatchString(doc.UUID)
+	prefix := doc.ID + "/"
+	prefixValid := uuidKeyPrefix.MatchString(doc.ID)
 
 	var files []exportFile
 	seen := map[string]int{} // key -> index in files

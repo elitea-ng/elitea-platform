@@ -21,6 +21,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -108,6 +109,8 @@ func forkOptions(body map[string]any, request *ForkRequest) error {
 	}
 	if value, present := body["fork_id"]; present && value != nil {
 		text, _ := value.(string)
+		// An idempotency key the client makes up, not the id of an object: any
+		// spelling of a UUID is read, and kept in its canonical form.
 		parsed, err := uuid.Parse(text)
 		if err != nil {
 			return apierr.BadRequest("fork_id must be a UUID")
@@ -285,8 +288,10 @@ func forkMarkerOptions(value map[string]any, out map[string]any) {
 		mode = ForkModeRewind
 	}
 	out["mode"] = mode
-	if text, ok := value["cut_message_uuid"].(string); ok && validUUID(text) {
-		out["cut_message_uuid"] = text
+	if text, ok := value["cut_message_uuid"].(string); ok {
+		if _, valid := objectids.Param[objectids.MessageID](text); valid {
+			out["cut_message_uuid"] = text
+		}
 	}
 }
 

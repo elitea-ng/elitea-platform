@@ -22,11 +22,11 @@ import type { ObjectId } from '@/api/ids';
 
 export interface LiveCounts {
   running: number;
-  /** Conversation uuids whose live turn paused for the user (not the output-limit offer). */
+  /** Ids of the conversations whose live turn paused for the user (not the output-limit offer). */
   paused: string[];
 }
 
-/** What the live turns of `projectId` add to the counts. Keys are `<projectId>:<conversation uuid>`. */
+/** What the live turns of `projectId` add to the counts. Keys are `<projectId>:<conversation id>`. */
 export function liveCounts(turns: readonly [string, Pick<LiveTurn, 'turn' | 'queued' | 'settled'>][], projectId: ObjectId): LiveCounts {
   let running = 0;
   const paused: string[] = [];
@@ -40,12 +40,12 @@ export function liveCounts(turns: readonly [string, Pick<LiveTurn, 'turn' | 'que
   return { running, paused };
 }
 
-/** The stored pending conversations plus those paused live (deduplicated by uuid). */
+/** The stored pending conversations plus those paused live (deduplicated by id). */
 export function mergePending(stored: readonly PendingConversation[], pausedLive: readonly string[]): PendingConversation[] {
   const out = [...stored];
   const known = new Set(stored.map((p) => p.ref.toLowerCase()));
-  for (const uuid of pausedLive) {
-    if (!known.has(uuid.toLowerCase())) out.unshift({ ref: uuid, name: '' });
+  for (const id of pausedLive) {
+    if (!known.has(id.toLowerCase())) out.unshift({ ref: id, name: '' });
   }
   return out;
 }

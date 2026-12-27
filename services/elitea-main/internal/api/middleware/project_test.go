@@ -359,7 +359,7 @@ func TestResolveProjectID_AdmittedSystemNameShortCircuits(t *testing.T) {
 		Resolver:   resolver,
 		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{pid(5): true}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
+	id, _, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestResolveProjectID_RefusedSystemNameFallsBack(t *testing.T) {
 		Resolver:   resolver,
 		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
+	id, _, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -393,7 +393,7 @@ func TestResolveProjectID_RefusedSystemNameFallsBack(t *testing.T) {
 }
 
 func TestResolveProjectID_NilResolverNonSystem(t *testing.T) {
-	id, err := resolveProjectID(context.Background(), ProjectConfig{}, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), Name: "Bob"})
+	id, _, err := resolveProjectID(context.Background(), ProjectConfig{}, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), Name: "Bob"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

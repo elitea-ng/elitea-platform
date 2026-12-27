@@ -298,6 +298,7 @@ func (h *Handler) Catalogue(w http.ResponseWriter, r *http.Request) {
 		"platform_mode":                    string(settings.Mode),
 		"governed":                         h.gate.Governed(),
 		"require_architecture_attestation": settings.RequireArchitectureAttestation,
+		"toolkit_target_scope":             string(connectorapproval.EffectiveTargetScope(settings, h.gate.Governed())),
 		"approved":                         approved,
 	})
 }

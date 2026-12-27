@@ -236,9 +236,9 @@ func TestPositionOrdersChatsByGUID(t *testing.T) {
 	}
 }
 
-// A removed chat, message or notification is written as its GUID in `id` and `uuid`.
+// A removed chat, message or notification is written as its GUID in `id`.
 func TestTombstoneJSON(t *testing.T) {
-	want := `{"id":"00000000-0000-0000-0000-000000000007","uuid":"00000000-0000-0000-0000-000000000007","reason":"deleted","deleted_at":"x"}`
+	want := `{"id":"00000000-0000-0000-0000-000000000007","reason":"deleted","deleted_at":"x"}`
 	for name, tombstone := range map[string]Tombstone{
 		"chat":         {Chat: objectids.ConversationIDFromTestNumber(7)},
 		"message":      {Message: objectids.MessageIDFromTestNumber(7)},

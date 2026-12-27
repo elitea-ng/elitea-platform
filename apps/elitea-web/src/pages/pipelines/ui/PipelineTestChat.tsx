@@ -121,7 +121,7 @@ export function PipelineTestChat({ restore, settings, disableChat, slotRef, iden
   );
   const testConversation = usePipelineTestConversation(chatIdentity, restore);
 
-  const restoredRun = useMemo(()=>restoredTestRun(testConversation.selectedRun,testConversation.conversation?.uuid,identity.projectId), [testConversation.selectedRun,testConversation.conversation?.uuid,identity.projectId]);
+  const restoredRun = useMemo(()=>restoredTestRun(testConversation.selectedRun,testConversation.conversation?.id,identity.projectId), [testConversation.selectedRun,testConversation.conversation?.id,identity.projectId]);
   const testDisplay=testChatDisplay(testConversation);
   const releaseTestConversation=testConversation.release;
   const chatBoxRef = useRef<ChatBoxHandle | null>(null);

@@ -26,10 +26,10 @@ type Participant = components['schemas']['ConversationParticipant'];
 export type ChatRole = 'user' | 'assistant';
 
 export interface ChatMessage {
-  /** Stable key: the group uuid, else `g<id>`. */
+  /** Stable key: the group's id for a stored message. */
   key: string;
-  groupId: ObjectId | null;
-  uuid: string | null;
+  /** The stored message's id; null for a message that is not stored yet. */
+  id: ObjectId | null;
   role: ChatRole;
   /** The author's participant row id (who answered), when known. */
   authorParticipantId: ObjectId | null;
@@ -324,17 +324,15 @@ export function toChatMessages(
   for (const raw of groups) {
     const group = asRecord(raw);
     if (!group) continue;
-    const groupId = asId(group.id);
-    const uuid = asString(group.uuid);
-    if (groupId === null && !uuid) continue;
+    const id = asId(group.id);
+    if (id === null) continue;
     const author = participants.get(asId(group.author_participant_id) ?? '');
     const { text, unsupported, attachments } = groupText(group);
     const role = roleOf(author);
     const who = role === 'user' ? authorship(author, people, self) : { mine: false, named: true };
     messages.push({
-      key: uuid ?? `g${groupId}`,
-      groupId,
-      uuid,
+      key: id,
+      id,
       role,
       authorParticipantId: asId(group.author_participant_id),
       mine: who.mine,
@@ -490,8 +488,8 @@ export function deletedToolkitsNotice(detail: Pick<ConversationDetail, 'particip
  * conversation's GUID, so it opens the right chat whatever project the web app
  * has selected (issue 4458).
  */
-export function conversationWebUrl(origin: string, projectId: ObjectId | null, detail: Pick<ConversationDetail, 'id' | 'uuid'> | undefined): string | null {
-  const conversation = detail?.uuid || detail?.id;
+export function conversationWebUrl(origin: string, projectId: ObjectId | null, detail: Pick<ConversationDetail, 'id'> | undefined): string | null {
+  const conversation = detail?.id;
   if (!conversation) return null;
   const project = projectId === null ? '' : `/${projectId}`;
   return `${origin}/app${project}/chat/${encodeURIComponent(String(conversation))}`;
@@ -565,7 +563,7 @@ export function chatTarget(detail: Pick<ConversationDetail, 'participants'> | un
 }
 
 /**
- * Did a regeneration replace this answer? The persisted group (same uuid)
+ * Did a regeneration replace this answer? The persisted group (same id)
  * must carry the regeneration's id as `meta.execution_generation`; the first
  * answer carries its question's id, and a server that only acknowledged the
  * call (an older stub answered `{ok: true}` and ran nothing) leaves it so.
@@ -577,7 +575,7 @@ export function answerRegenerated(
 ): boolean {
   for (const raw of Array.isArray(detail?.message_groups) ? detail.message_groups : []) {
     const group = asRecord(raw);
-    if (group?.uuid !== answerUuid) continue;
+    if (group?.id !== answerUuid) continue;
     const meta = asRecord(group.meta) ?? asRecord(group.metadata);
     return asString(meta?.execution_generation)?.toLowerCase() === regenerationId.toLowerCase();
   }

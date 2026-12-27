@@ -10,4 +10,4 @@ What changed:
 
 Who is affected: operators running the shared migrations (one new table pair, no change to existing tables); API clients that read `valid` of the version validator and treated it as true for every pipeline.
 
-What to do: run the shared migrations as usual (head 0417). Set `ELITEA_ALLOW_PROJECT_OWN_LLMS=false` only if projects must not hold their own models. Clients that gate on the validator should read `definition_errors` for the reason.
+What to do: run the shared migrations as usual (0417 is the migration of this change). Set `ELITEA_ALLOW_PROJECT_OWN_LLMS=false` only if projects must not hold their own models. Clients that gate on the validator should read `definition_errors` for the reason.

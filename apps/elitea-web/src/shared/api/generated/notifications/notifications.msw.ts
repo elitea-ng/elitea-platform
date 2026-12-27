@@ -64,7 +64,6 @@ export const getListNotificationsResponseMock = (
       (_, i) => i + 1,
     ).map(() => ({
       id: faker.string.uuid(),
-      uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
       is_seen: faker.datatype.boolean(),
       project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
       scope: faker.helpers.arrayElement([
@@ -119,10 +118,6 @@ export const getListNotificationsResponseMock = (
       (_, i) => i + 1,
     ).map(() => ({
       id: faker.string.uuid(),
-      uuid: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        null,
-      ]),
       reason: faker.helpers.arrayElement(["deleted", "access_lost"] as const),
       deleted_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     })),
@@ -154,7 +149,6 @@ export const getMarkNotificationSeenResponseMock = (
   overrideResponse: Partial<Extract<Notification, object>> = {},
 ): Notification => ({
   id: faker.string.uuid(),
-  uuid: faker.string.alpha({ length: { min: 10, max: 20 } }),
   is_seen: faker.datatype.boolean(),
   project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   scope: faker.helpers.arrayElement([

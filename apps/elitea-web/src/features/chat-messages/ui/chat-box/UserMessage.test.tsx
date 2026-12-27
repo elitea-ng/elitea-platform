@@ -3,7 +3,7 @@
  *
  * `GET /elitea_core/messages/prompt_lib/{project}/{conversation}` — what a
  * conversation reload and a shared-link open both read — answers rows carrying
- * no author identity of ANY kind (measured: `{id, uid, conversation_id, role,
+ * no author identity of ANY kind (measured: `{id, conversation_id, role,
  * content, content_type, metadata, created_at}`). `entities/message`'s
  * normaliser therefore yields `name: ''` and omits `userId` for every one of
  * them, and this component is what decides the caption.
@@ -272,7 +272,7 @@ describe('UserMessage edit-and-resubmit (elitea_issues #5140, #5221, #5138, #513
     item_type: 'attachment_message',
     item_details: { name: 'photo.png', content: { type: 'image_url', image_url: { url: 'https://example.test/photo.png' } } },
   };
-  const questionItem = { uuid: 'q-uuid-1', item_type: 'text_message', item_details: { content: 'What is the capital of France?' } };
+  const questionItem = { id: 'q-uuid-1', item_type: 'text_message', item_details: { content: 'What is the capital of France?' } };
 
   /* elitea_issues: #5140, #5221 — entering edit mode on a message that has an attachment
    * keeps the attachment visible (not lost), and its remove control is wired to a real
@@ -418,14 +418,14 @@ describe('UserMessage edit-and-resubmit (elitea_issues #5140, #5221, #5138, #513
     expect(onSubmit).toHaveBeenCalledTimes(1);
     const [, updatedItems] = onSubmit.mock.calls[0] as [
       string,
-      ReadonlyArray<{ content: string; item_type: string; uuid?: string }>,
+      ReadonlyArray<{ content: string; item_type: string; id?: string }>,
     ];
     expect(updatedItems, 'the caller must be given something to send').toHaveLength(1);
     expect(updatedItems[0]?.content).toBe('What is the capital of Spain?');
     expect(updatedItems[0]?.item_type).toBe('text_message');
-    // No `uuid` is invented for an item that does not exist: the field names
+    // No `id` is invented for an item that does not exist: the field names
     // WHICH stored row to rewrite.
-    expect(updatedItems[0]?.uuid).toBeUndefined();
+    expect(updatedItems[0]?.id).toBeUndefined();
   });
 });
 
@@ -441,7 +441,7 @@ describe('UserMessage on a turn the platform started', () => {
   it('shows only "Continued automatically (n)", from the stored rows as the converter reads them', () => {
     const at = '2026-12-10T10:00:00Z';
     const [question] = convertMessagesToChatHistory([
-      { id: '00000010-0000-4000-8001-000000000000', uuid: 'q-3472', role: 'user', content: prompt, created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 1 } } },
+      { id: 'q-3472', role: 'user', content: prompt, created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 1 } } },
     ] as unknown as MessageGroupWire[]);
     const actions = { onCopy: vi.fn(), onDelete: vi.fn(), onFork: vi.fn(), onSubmit: vi.fn() };
     render(

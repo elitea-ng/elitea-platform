@@ -14,8 +14,7 @@ export const SAMPLE_AGENT = 'Research';
 const minutesAgo = (m: number) => Date.now() - m * 60_000;
 
 const message = (over: Partial<ChatMessage> & Pick<ChatMessage, 'key' | 'role' | 'text'>): ChatMessage => ({
-  groupId: null,
-  uuid: null,
+  id: null,
   authorParticipantId: over.role === 'assistant' ? sampleId(1) : null,
   mine: over.role === 'user',
   author: over.role === 'assistant' ? SAMPLE_AGENT : null,
@@ -61,8 +60,7 @@ export const SAMPLE_MESSAGES: ChatMessage[] = [
   message({
     key: 'm2',
     role: 'assistant',
-    uuid: '00000000-0000-4000-8000-000000000002',
-    groupId: sampleId(2),
+    id: sampleId(2),
     text:
       'Here is the **launch plan** in short:\n\n1. Beta in week 1\n2. Store review in week 2\n3. Public release in week 3\n\n' +
       'The risky part is the review buffer. A quick check of the dates:\n\n```python\nweeks = ["beta", "review", "release"]\nprint(len(weeks))\n```',
@@ -87,8 +85,7 @@ export const SAMPLE_MESSAGES: ChatMessage[] = [
   message({
     key: 'm4',
     role: 'assistant',
-    uuid: '00000000-0000-4000-8000-000000000004',
-    groupId: sampleId(4),
+    id: sampleId(4),
     createdAt: minutesAgo(2),
     text: 'Done. I added the plan to **release-notes.pdf** and linked the two GitHub issues I found.',
   }),

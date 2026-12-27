@@ -170,11 +170,20 @@ impl GitHubClient {
     /// A read-only GraphQL query, through the client's READ path (its retries
     /// are safe, nothing is changed): a failure is mapped as a read, so an
     /// outage is "could not be reached", never "may have been applied".
-    async fn graphql_read(&self, document: &str, variables: Value) -> Result<Value, Fail> {
+    ///
+    /// Under a GitHub App the call is authorized with a token narrowed to
+    /// `repository` (`owner/name`): the board's or the issue's, never just the
+    /// toolkit's own (#4098).
+    async fn graphql_read(
+        &self,
+        repository: &str,
+        document: &str,
+        variables: Value,
+    ) -> Result<Value, Fail> {
         let payload = json!({"query": document, "variables": variables});
         let body = self
             .rest
-            .post_graphql_json(&payload, MAX_GRAPHQL_BYTES)
+            .post_graphql_json_in(repository, &payload, MAX_GRAPHQL_BYTES)
             .await?;
         if let Some(errors) = body
             .get("errors")
@@ -187,12 +196,18 @@ impl GitHubClient {
     }
 
     /// One GraphQL mutation. `data` of the answer, or the failure: an HTTP
-    /// status by the write rules, a GraphQL `errors` list by its `type`.
-    async fn graphql(&self, document: &str, variables: Value) -> Result<Value, Fail> {
+    /// status by the write rules, a GraphQL `errors` list by its `type`. The
+    /// token is the one of `repository`, as for [`Self::graphql_read`].
+    async fn graphql(
+        &self,
+        repository: &str,
+        document: &str,
+        variables: Value,
+    ) -> Result<Value, Fail> {
         let payload = json!({"query": document, "variables": variables});
         let reply = self
             .rest
-            .post_graphql_effect(&payload, MAX_GRAPHQL_BYTES)
+            .post_graphql_effect_in(repository, &payload, MAX_GRAPHQL_BYTES)
             .await?;
         if let Some(failure) = reply.failure() {
             return Err(Fail::Client(failure, reply.reason()));
@@ -388,9 +403,14 @@ fn users_of(list: &[&Value]) -> Vec<(String, String, String)> {
         .collect()
 }
 
-async fn get_board(client: &GitHubClient, owner: &str, name: &str, title: &str) -> Step<Board> {
+async fn get_board(client: &GitHubClient, board_repo: &str, title: &str) -> Step<Board> {
+    let (owner, name) = parse_repo(board_repo)?;
     let data = client
-        .graphql_read(BOARD_QUERY, json!({"owner": owner, "name": name}))
+        .graphql_read(
+            board_repo,
+            BOARD_QUERY,
+            json!({"owner": owner, "name": name}),
+        )
         .await
         .map_err(lookup_failure)?;
     let repository = data
@@ -435,11 +455,15 @@ async fn get_board(client: &GitHubClient, owner: &str, name: &str, title: &str) 
 /// is not the board's.
 async fn get_issue_repo(
     client: &GitHubClient,
-    owner: &str,
-    name: &str,
+    repository: &str,
 ) -> Step<(String, Vec<(String, String)>, Vec<(String, String, String)>)> {
+    let (owner, name) = parse_repo(repository)?;
     let data = client
-        .graphql_read(REPO_QUERY, json!({"owner": owner, "name": name}))
+        .graphql_read(
+            repository,
+            REPO_QUERY,
+            json!({"owner": owner, "name": name}),
+        )
         .await
         .map_err(lookup_failure)?;
     let repository = data
@@ -695,11 +719,20 @@ struct FieldReport {
     not_attempted: Vec<String>,
 }
 
+/// The board item a field write changes, and where each kind of write
+/// is authorized: the project's own fields with a token for the board's
+/// repository, the issue's labels and assignees with one for the issue's.
+struct ItemTarget<'a> {
+    board_repo: &'a str,
+    issue_repo: &'a str,
+    project_id: &'a str,
+    item_id: &'a str,
+    issue_node_id: &'a str,
+}
+
 async fn apply_fields(
     client: &GitHubClient,
-    project_id: &str,
-    item_id: &str,
-    issue_node_id: &str,
+    target: &ItemTarget<'_>,
     current_labels: &[String],
     current_assignees: &[String],
     updates: &[FieldUpdate],
@@ -714,16 +747,7 @@ async fn apply_fields(
             report.not_attempted.push(update.title().to_owned());
             continue;
         }
-        let outcome = apply_field(
-            client,
-            project_id,
-            item_id,
-            issue_node_id,
-            current_labels,
-            current_assignees,
-            update,
-        )
-        .await;
+        let outcome = apply_field(client, target, current_labels, current_assignees, update).await;
         match outcome {
             Ok(()) => report.updated.push(update.title().to_owned()),
             Err(fail) => {
@@ -737,9 +761,7 @@ async fn apply_fields(
 
 async fn apply_field(
     client: &GitHubClient,
-    project_id: &str,
-    item_id: &str,
-    issue_node_id: &str,
+    target: &ItemTarget<'_>,
     current_labels: &[String],
     current_assignees: &[String],
     update: &FieldUpdate,
@@ -748,8 +770,9 @@ async fn apply_field(
         FieldUpdate::Clear { field_id, .. } => {
             client
                 .graphql(
+                    target.board_repo,
                     CLEAR_FIELD,
-                    json!({"projectId": project_id, "itemId": item_id, "fieldId": field_id}),
+                    json!({"projectId": target.project_id, "itemId": target.item_id, "fieldId": field_id}),
                 )
                 .await?;
         }
@@ -760,8 +783,9 @@ async fn apply_field(
         } => {
             client
                 .graphql(
+                    target.board_repo,
                     SET_FIELD,
-                    json!({"projectId": project_id, "itemId": item_id, "fieldId": field_id,
+                    json!({"projectId": target.project_id, "itemId": target.item_id, "fieldId": field_id,
                            "value": {"singleSelectOptionId": option_id}}),
                 )
                 .await?;
@@ -771,8 +795,9 @@ async fn apply_field(
         } => {
             client
                 .graphql(
+                    target.board_repo,
                     SET_FIELD,
-                    json!({"projectId": project_id, "itemId": item_id, "fieldId": field_id,
+                    json!({"projectId": target.project_id, "itemId": target.item_id, "fieldId": field_id,
                            "value": {"date": value}}),
                 )
                 .await?;
@@ -785,7 +810,11 @@ async fn apply_field(
             };
             if !ids.is_empty() {
                 client
-                    .graphql(document, json!({"id": issue_node_id, "ids": ids}))
+                    .graphql(
+                        target.issue_repo,
+                        document,
+                        json!({"id": target.issue_node_id, "ids": ids}),
+                    )
                     .await?;
             }
         }
@@ -797,7 +826,11 @@ async fn apply_field(
             };
             if !ids.is_empty() {
                 client
-                    .graphql(document, json!({"id": issue_node_id, "ids": ids}))
+                    .graphql(
+                        target.issue_repo,
+                        document,
+                        json!({"id": target.issue_node_id, "ids": ids}),
+                    )
                     .await?;
             }
         }
@@ -885,13 +918,9 @@ async fn create_flow(
     issue_repo: Option<&str>,
     fields: &Map<String, Value>,
 ) -> Step<Value> {
-    let (owner, name) = parse_repo(board_repo)?;
-    let board = get_board(client, &owner, &name, project_title).await?;
+    let board = get_board(client, board_repo, project_title).await?;
     let (repository_id, labels, users) = match issue_repo {
-        Some(repo) => {
-            let (issue_owner, issue_name) = parse_repo(repo)?;
-            get_issue_repo(client, &issue_owner, &issue_name).await?
-        }
+        Some(repo) => get_issue_repo(client, repo).await?,
         None => (
             board.repository_id.clone(),
             board.labels.clone(),
@@ -903,6 +932,7 @@ async fn create_flow(
     // Step 1: a draft item on the board.
     let draft = client
         .graphql(
+            board_repo,
             CREATE_DRAFT,
             json!({"projectId": board.project_id, "title": title, "body": body}),
         )
@@ -927,6 +957,7 @@ async fn create_flow(
     // Step 2: the draft becomes an issue. A failure here leaves the draft.
     let converted = client
         .graphql(
+            issue_repo.unwrap_or(board_repo),
             CONVERT_DRAFT,
             json!({"itemId": draft_id, "repositoryId": repository_id}),
         )
@@ -961,16 +992,14 @@ async fn create_flow(
     };
 
     // Step 3: the field values, on the issue that now exists.
-    let report = apply_fields(
-        client,
-        &board.project_id,
+    let target = ItemTarget {
+        board_repo,
+        issue_repo: issue_repo.unwrap_or(board_repo),
+        project_id: &board.project_id,
         item_id,
         issue_node_id,
-        &[],
-        &[],
-        &updates,
-    )
-    .await;
+    };
+    let report = apply_fields(client, &target, &[], &[], &updates).await;
     let mut message = format!("The issue with number '{number}' has been created.\n");
     message.push_str(&fields_message(&missing, &report));
     Ok(Value::String(message))
@@ -1013,13 +1042,9 @@ async fn update_flow(
     issue_repo: Option<&str>,
     fields: &Map<String, Value>,
 ) -> Step<Value> {
-    let (owner, name) = parse_repo(board_repo)?;
-    let board = get_board(client, &owner, &name, project_title).await?;
+    let board = get_board(client, board_repo, project_title).await?;
     let (_, labels, users) = match issue_repo {
-        Some(repo) => {
-            let (issue_owner, issue_name) = parse_repo(repo)?;
-            get_issue_repo(client, &issue_owner, &issue_name).await?
-        }
+        Some(repo) => get_issue_repo(client, repo).await?,
         None => (
             board.repository_id.clone(),
             board.labels.clone(),
@@ -1046,6 +1071,7 @@ async fn update_flow(
     // The title and body first; the fields only when this succeeded.
     client
         .graphql(
+            issue_repo.unwrap_or(board_repo),
             UPDATE_ISSUE,
             json!({"issueId": located.issue_node_id, "title": title, "body": body}),
         )
@@ -1067,11 +1093,16 @@ async fn update_flow(
             not_attempted: Vec::new(),
         }
     } else {
+        let target = ItemTarget {
+            board_repo,
+            issue_repo: issue_repo.unwrap_or(board_repo),
+            project_id: &board.project_id,
+            item_id: &located.item_id,
+            issue_node_id: &located.issue_node_id,
+        };
         apply_fields(
             client,
-            &board.project_id,
-            &located.item_id,
-            &located.issue_node_id,
+            &target,
             &located.label_ids,
             &located.assignee_ids,
             &updates,
@@ -1106,6 +1137,7 @@ async fn locate_issue(
     let (owner, name) = parse_repo(repository)?;
     let data = client
         .graphql_read(
+            repository,
             ISSUE_QUERY,
             json!({"owner": owner, "name": name, "number": number}),
         )

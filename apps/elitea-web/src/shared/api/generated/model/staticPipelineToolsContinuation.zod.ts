@@ -49,8 +49,6 @@ export const staticPipelineToolsContinuationStaticDecisionsMax = 16;
 
 export const StaticPipelineToolsContinuation = zod
   .object({
-    project_id: zod.uuid(),
-    conversation_uuid: zod.uuid(),
     message_id: zod.uuid(),
     thread_id: zod
       .string()

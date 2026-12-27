@@ -51,16 +51,11 @@ export const ChatRegenerateRequest = zod
       llm_settings: zod.record(zod.string(), zod.unknown()).optional(),
       mcp_tokens: zod.record(zod.string(), zod.unknown()).optional(),
     }),
-    project_id: zod.uuid(),
     participant_id: zod.uuid().optional(),
     conversation_uuid: zod.uuid(),
     question_id: zod
       .uuid()
       .describe("The question being re-answered (lowercase canonical UUID)."),
-    message_id: zod
-      .uuid()
-      .describe("The answer being regenerated; equals the path's message id."),
-    stream_id: zod.uuid().describe("Equals `message_id`."),
     regeneration_id: zod
       .uuid()
       .describe(
@@ -69,7 +64,12 @@ export const ChatRegenerateRequest = zod
     updated_items: zod
       .array(
         zod.object({
-          uuid: zod.string().optional(),
+          id: zod
+            .uuid()
+            .optional()
+            .describe(
+              "The id of the question's stored text item, when the client has it.",
+            ),
           content: zod.string(),
           item_type: zod.string().describe("Must be `text_message`."),
         }),
@@ -81,7 +81,7 @@ export const ChatRegenerateRequest = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). `message_id` and `stream_id` must both equal the path's message id.\n",
+    "NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). The path names the project and the answer.\n",
   );
 
 export type ChatRegenerateRequest = zod.input<typeof ChatRegenerateRequest>;

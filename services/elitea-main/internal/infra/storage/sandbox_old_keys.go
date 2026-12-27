@@ -40,7 +40,7 @@ func SweepOldSandboxKeys(ctx context.Context, store sandboxOldKeyStore) (int64, 
 		}
 		for _, project := range projects {
 			segment := strings.TrimSuffix(strings.TrimPrefix(project, tenant), "/")
-			if !projectNumberPattern.MatchString(segment) {
+			if !isPreSwitchProjectNumber(segment) {
 				continue
 			}
 			n, err := sandboxDeleteUnder(ctx, store, bucket, project)

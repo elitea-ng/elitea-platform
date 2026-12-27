@@ -272,7 +272,7 @@ export function useToolkitRunDispatch(params: UseToolkitRunDispatchParams): UseT
 
       const toolkitParticipant = findToolkitParticipant(currentConversation);
       const payload = buildMessagePayload({
-        conversation_uuid: currentConversation?.uuid,
+        conversation_uuid: currentConversation?.id,
         interaction_uuid: crypto.randomUUID(),
         projectId,
         selectedModel,

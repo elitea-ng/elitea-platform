@@ -305,15 +305,28 @@ func (r *RunCapsRepository) GrantRunCapOverride(
 	var grant workerruncaps.OverrideGrant
 	err = pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var cap, sourceExecution, conversationUUID string
+		// A message or a conversation id that is no GUID names no stopped response.
+		messageID, ok := objectids.Param[objectids.MessageID](request.MessageID)
+		if !ok {
+			return workerruncaps.ErrOverrideNotCapped
+		}
+		conversationID, given, ok := objectids.OptionalParam[objectids.ConversationID](request.ConversationUUID)
+		if !ok {
+			return workerruncaps.ErrOverrideNotCapped
+		}
+		var onlyConversation *objectids.ConversationID
+		if given {
+			onlyConversation = &conversationID
+		}
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT coalesce(message_group.meta->>'cap', ''), coalesce(message_group.task_id, ''), conversation.id::text
 FROM %s AS message_group
 JOIN %s AS conversation ON conversation.id = message_group.conversation_id
-WHERE message_group.id::text = $1
-  AND ($2 = '' OR conversation.id::text = $2)
+WHERE message_group.id = $1
+  AND ($2::uuid IS NULL OR conversation.id = $2)
   AND message_group.meta->>'error_code' = $3`,
 			schema+".chat_message_group", schema+".chat_conversations"),
-			request.MessageID, request.ConversationUUID, runcaps.Code).Scan(&cap, &sourceExecution, &conversationUUID)
+			messageID, onlyConversation, runcaps.Code).Scan(&cap, &sourceExecution, &conversationUUID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return workerruncaps.ErrOverrideNotCapped
 		}

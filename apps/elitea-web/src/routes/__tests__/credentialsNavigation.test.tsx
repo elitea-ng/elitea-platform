@@ -122,7 +122,7 @@ function installHandlers(): SaveSpies {
     http.get('*/configurations/available/', () => HttpResponse.json([TYPE_DESCRIPTOR])),
     http.get(`*/configurations/configurations/${PROJECT_ID}`, () =>
       HttpResponse.json({
-        items: [{ uid: CREDENTIAL_UID, type: 'openai', elitea_title: 'A cred', label: 'A cred' }],
+        items: [{ id: CREDENTIAL_UID, type: 'openai', elitea_title: 'A cred', label: 'A cred' }],
         total: 1,
         limit: 20,
         offset: 0,
@@ -133,15 +133,15 @@ function installHandlers(): SaveSpies {
       // `id` (not just `uid`) is what `performSave` reads to build the
       // `?reveal=` search param `leave` navigates with — see
       // `useCredentialFormController.ts`'s `onSaved` doc comment.
-      return HttpResponse.json({ id: 'cfg-new-1', uid: 'cred-new' });
+      return HttpResponse.json({ id: 'cfg-new-1' });
     }),
     http.post(`*/configurations/check_connections/${PROJECT_ID}`, () => HttpResponse.json([])),
     http.get(`*/configurations/configuration/${PROJECT_ID}/${CREDENTIAL_UID}`, () =>
-      HttpResponse.json({ uid: CREDENTIAL_UID, type: 'openai', elitea_title: 'A cred', label: 'A cred', data: {} }),
+      HttpResponse.json({ id: CREDENTIAL_UID, type: 'openai', elitea_title: 'A cred', label: 'A cred', data: {} }),
     ),
     http.put(`*/configurations/configuration/${PROJECT_ID}/${CREDENTIAL_UID}`, () => {
       updated = true;
-      return HttpResponse.json({ id: CREDENTIAL_UID, uid: CREDENTIAL_UID });
+      return HttpResponse.json({ id: CREDENTIAL_UID });
     }),
     // Shell chrome, not the screens under test: neither endpoint is in the
     // generated MSW registry, and `onUnhandledRequest: 'error'` would log a

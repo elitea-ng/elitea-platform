@@ -209,22 +209,8 @@ func (s *Store) revokeDevice(ctx context.Context, deviceID string, owner *object
 }
 
 func validUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-	for index, r := range value {
-		switch index {
-		case 8, 13, 18, 23:
-			if r != '-' {
-				return false
-			}
-		default:
-			if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
-				return false
-			}
-		}
-	}
-	return true
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // VisibleProjectNames answers the names of the projects among ids that viewer

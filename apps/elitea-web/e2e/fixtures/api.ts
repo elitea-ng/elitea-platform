@@ -159,12 +159,9 @@ export const PRIVATE_MODEL_NAME = 'E2E-PRIVATE-MODEL';
 /**
  * The route the project switcher itself calls.
  *
- * The trailing `1` is part of the reference URL, not a project id the caller
- * chooses: `internal/api/v2/projects/handler.go` mounts this exact path and
- * uses the segment for the `check_public_role` filter alone. The handler
- * answers the CALLER's projects, whatever stands there.
+ * It names no project: the handler answers the CALLER's projects.
  */
-const PROJECT_LIST_PATH = '/projects/project/default/00000001-0000-4000-8001-000000000000';
+const PROJECT_LIST_PATH = '/projects/project/default';
 
 /** Resolved ids, memoised per worker process. Only successes are cached. */
 const resolvedProjectIds = new Map<string, string>();
@@ -1989,10 +1986,8 @@ export async function settleStoredTurn(
 
 /** One persisted `chat_message_group`, as the transcript route serves it. */
 export interface StoredTranscriptRow {
-  /** `chat_message_group.id` — the numeric key. */
+  /** The id of the message group. A regeneration REUSES it (see `chat.regenerate.spec.ts`). */
   readonly id: string;
-  /** `chat_message_group.uuid` — the identity a regeneration REUSES (see `chat.regenerate.spec.ts`). */
-  readonly uid: string;
   /** `user` for a question, `assistant` for every other author (the route maps `entity_name` this way). */
   readonly role: string;
   /** `string_agg` of the group's `text_message` items, in `order_index` order. */
@@ -2004,7 +1999,7 @@ export interface StoredTranscriptRow {
    *
    * Carried because one of its keys is the only witness a regeneration leaves:
    * `execution_generation` is rewritten to the run's own id by
-   * `ResetCurrentAgentResponse`, while the row keeps its `id`, `uid` and
+   * `ResetCurrentAgentResponse`, while the row keeps its `id` and
    * `created_at`. Row identity alone cannot tell "re-ran in place" from "left
    * untouched"; this can.
    */
@@ -2049,7 +2044,6 @@ export async function readStoredTranscript(
   const body = (await response.json()) as {
     items?: readonly {
       id?: string;
-      uid?: string;
       role?: string;
       content?: string;
       metadata?: Record<string, unknown>;
@@ -2057,7 +2051,6 @@ export async function readStoredTranscript(
   };
   return (body.items ?? []).map((item) => ({
     id: String(item.id ?? ''),
-    uid: String(item.uid ?? ''),
     role: item.role ?? '',
     content: item.content ?? '',
     isError: item.metadata?.['is_error'] === true,
@@ -2146,7 +2139,6 @@ export interface StoredMessageItem {
 /** One `chat_message_group` with its items, as the details route embeds it. */
 export interface StoredMessageGroup {
   readonly id: string;
-  readonly uuid: string;
   /** `string_agg` of the group's `text_message` items ALONE — attachments are not spliced in. */
   readonly content: string;
   readonly items: readonly StoredMessageItem[];
@@ -2220,7 +2212,6 @@ export async function readStoredMessageGroups(
   const body = (await response.json()) as {
     message_groups?: readonly {
       id?: unknown;
-      uuid?: unknown;
       content?: unknown;
       author_participant_id?: unknown;
       sent_to_id?: unknown;
@@ -2236,7 +2227,6 @@ export async function readStoredMessageGroups(
     value === undefined || value === null ? '' : String(value);
   return (body.message_groups ?? []).map((group) => ({
     id: String(group.id ?? ''),
-    uuid: String(group.uuid ?? ''),
     content: typeof group.content === 'string' ? group.content : '',
     authorParticipantId: optionalId(group.author_participant_id),
     sentToId: optionalId(group.sent_to_id),

@@ -35,10 +35,9 @@ import { gid } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
-const UUID = '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c';
+const UUID = gid(42);
 const detail = {
   id: gid(42),
-  uuid: UUID,
   project_id: gid(7),
   name: 'Quarterly plan',
   created_at: '2026-10-01T09:00:00Z',
@@ -88,7 +87,7 @@ describe('toMessageGroup', () => {
     const group = toMessageGroup(
       messageRow(4, { message_items: [{ id: gid(9), item_type: 'attachment_message', order_index: 0, item_details: {} }] }) as never,
     );
-    expect(group).toMatchObject({ id: gid(4), uuid: expect.any(String), author_participant_id: gid(2), is_streaming: false });
+    expect(group).toMatchObject({ id: gid(4), author_participant_id: gid(2), is_streaming: false });
     expect(group?.message_items.map((i: { item_type: string }) => i.item_type)).toEqual(['text_message', 'attachment_message']);
     expect(toMessageGroup({ ...messageRow(1), id: 'x' } as never)).toBeNull();
   });
@@ -137,7 +136,7 @@ describe('offline fallback in the queries', () => {
     for (const ref of [gid(42), UUID]) {
       const offline = await fetchConversation(gid(7), ref, server.client);
       expect(isOfflineCopy(offline)).toBe(true);
-      expect(offline.uuid).toBe(UUID);
+      expect(offline.id).toBe(UUID);
       expect(offline.message_groups?.map((g) => g.id)).toEqual([gid(2), gid(1)]); // newest first, like the network read
       const messages = toChatMessages(offline);
       expect(messages.map((m) => [m.role, m.text])).toEqual([

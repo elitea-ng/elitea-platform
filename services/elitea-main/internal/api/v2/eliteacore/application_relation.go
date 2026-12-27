@@ -51,8 +51,10 @@ func listApplicationToolReferences(ctx context.Context, q relationQuerier, schem
 
 // insertApplicationToolReference writes one sub-agent reference: the tool row
 // and its mapping to the parent version. The settings shape is the freeze's
-// contract (freezeCurrentStoredApplicationReference admits exactly
-// {application_id, application_version_id}, as GUID strings).
+// contract (freezeCurrentStoredApplicationReference admits {application_id,
+// application_version_id} and the optional application_project_id, as GUID
+// strings). ownerProjectID is the project of the tenant schema the child is
+// read from, so it is also the project that owns the linked agent (#4690).
 func insertApplicationToolReference(
 	ctx context.Context, q relationQuerier, schema string,
 	parentVersionID objectids.ApplicationVersionID, name string,
@@ -62,6 +64,7 @@ func insertApplicationToolReference(
 	settingsJSON, err := json.Marshal(map[string]any{
 		"application_id":         childAppID,
 		"application_version_id": childVersionID,
+		"application_project_id": ownerProjectID,
 	})
 	if err != nil {
 		return fmt.Errorf("encode sub-agent settings: %w", err)

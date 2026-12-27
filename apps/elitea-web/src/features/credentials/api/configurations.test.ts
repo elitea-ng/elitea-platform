@@ -219,7 +219,7 @@ describe('API-149 createConfiguration', () => {
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedMethod = request.method;
         capturedBody = await request.json();
-        return HttpResponse.json({ uid: 'new-1', type: 'openai' });
+        return HttpResponse.json({ id: 'new-1', type: 'openai' });
       }),
     );
     const result = await createConfiguration('00000007-0000-4000-8001-000000000000', {
@@ -229,7 +229,7 @@ describe('API-149 createConfiguration', () => {
     });
     expect(capturedMethod).toBe('POST');
     expect(capturedBody).toEqual({ elitea_title: 'my-cred', type: 'openai', data: { api_key: 'x' } });
-    expect(result).toEqual({ uid: 'new-1', type: 'openai' });
+    expect(result).toEqual({ id: 'new-1', type: 'openai' });
   });
 });
 
@@ -237,9 +237,9 @@ describe('API-150 getConfigurationDetail', () => {
   it('GETs /configuration/{projectId}/{configId}', async () => {
     setup();
     server.use(
-      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })),
+      http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai' })),
     );
-    await expect(getConfigurationDetail('00000007-0000-4000-8001-000000000000', 'abc')).resolves.toEqual({ uid: 'abc', type: 'openai' });
+    await expect(getConfigurationDetail('00000007-0000-4000-8001-000000000000', 'abc')).resolves.toEqual({ id: 'abc', type: 'openai' });
   });
 });
 
@@ -248,11 +248,11 @@ describe('API-151 getSharedConfigurations', () => {
     setup();
     server.use(
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
-        HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0, shared: { items: [{ uid: 's1' }], total: 1, limit: 20, offset: 0 } }),
+        HttpResponse.json({ items: [], total: 0, limit: 20, offset: 0, shared: { items: [{ id: 's1' }], total: 1, limit: 20, offset: 0 } }),
       ),
     );
     await expect(getSharedConfigurations({ projectId: '00000007-0000-4000-8001-000000000000' })).resolves.toEqual({
-      items: [{ uid: 's1' }],
+      items: [{ id: 's1' }],
       total: 1,
       limit: 20,
       offset: 0,
@@ -280,7 +280,7 @@ describe('API-152 updateConfiguration', () => {
       http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         method = request.method;
         body = await request.json();
-        return HttpResponse.json({ uid: 'abc' });
+        return HttpResponse.json({ id: 'abc' });
       }),
     );
     await updateConfiguration('00000007-0000-4000-8001-000000000000', 'abc', { elitea_title: 't', data: {} });
@@ -395,14 +395,14 @@ describe('revalidateConfiguration', () => {
       http.post(`${BASE}/configurations/revalidate/00000007-0000-4000-8001-000000000000/abc`, async ({ request }) => {
         method = request.method;
         bodyText = await request.text();
-        return HttpResponse.json({ uid: 'abc', type: 'openai', elitea_title: 'my-cred' });
+        return HttpResponse.json({ id: 'abc', type: 'openai', elitea_title: 'my-cred' });
       }),
     );
     const result = await revalidateConfiguration('00000007-0000-4000-8001-000000000000', 'abc');
     expect(method).toBe('POST');
     expect(bodyText).toBe('');
     // Envelope-unwrap proof, same as the other two describe blocks above.
-    expect(result).toEqual({ uid: 'abc', type: 'openai', elitea_title: 'my-cred' });
+    expect(result).toEqual({ id: 'abc', type: 'openai', elitea_title: 'my-cred' });
   });
 });
 

@@ -98,7 +98,7 @@ class Client:
         return response.status, response.read().decode(errors="replace"), None
 
 
-def create_conversation(client: Client, project: str) -> tuple[str, str]:
+def create_conversation(client: Client, project: str) -> str:
     status, body, _ = client.request(
         "POST", f"/api/v2/elitea_core/conversations/prompt_lib/{project}",
         {"name": "standalone chat smoke"})
@@ -107,11 +107,10 @@ def create_conversation(client: Client, project: str) -> tuple[str, str]:
     if status not in (200, 201):
         raise Fail(f"create conversation → HTTP {status}: {body[:200]}")
     conversation = json.loads(body)
-    # A conversation has one id, a GUID; `uuid` repeats it for older clients.
-    conversation_id, uuid = conversation.get("id"), conversation.get("uuid")
-    if not conversation_id or conversation_id != uuid:
+    conversation_id = conversation.get("id")
+    if not conversation_id:
         raise Fail(f"create conversation returned no id: {body[:200]}")
-    return str(conversation_id), str(uuid)
+    return str(conversation_id)
 
 
 def add_participants(client: Client, project: str, conversation: str, user_id: str, model: str) -> None:
@@ -144,8 +143,7 @@ def start_turn(client: Client, project: str, conversation: str, prompt: str, mod
         # parses both before querying (currentPGUUID) and answers a flat
         # "invalid current agent start" — indistinguishable from "no such
         # conversation" — when either is absent or malformed.
-        {"project_id": project, "conversation_uuid": conversation,
-         "question_id": question_id, "interaction_uuid": interaction_id,
+        {"question_id": question_id, "interaction_uuid": interaction_id,
          "payload": {"user_input": prompt},
          "llm_settings": {"model_name": model, "temperature": 0.1, "max_tokens": 256, "stream": True}})
     if status == 404:
@@ -266,8 +264,8 @@ def main() -> int:
     client = Client(args.base_url, args.token, args.ca)
 
     try:
-        conversation_id, conversation = create_conversation(client, args.project)
-        add_participants(client, args.project, conversation_id, args.user_id, args.model)
+        conversation = create_conversation(client, args.project)
+        add_participants(client, args.project, conversation, args.user_id, args.model)
         events_url = start_turn(client, args.project, conversation, prompt, args.model,
                                 str(uuid_module.uuid4()), str(uuid_module.uuid4()))
         print(f"  · turn admitted, events_url={events_url}")
@@ -300,7 +298,7 @@ def main() -> int:
                   f"echo assertion DID NOT RUN; kept in its place: non-empty streamed "
                   f"content ({len(content)} chars) and the persistence assertion below")
             echo_note = "streamed non-empty content (echo assertion substituted)"
-        assert_persisted(client, args.project, conversation_id, prompt)
+        assert_persisted(client, args.project, conversation, prompt)
     except Blocked as blocked:
         print(f"  ! BLOCKED: {blocked}")
         return 3

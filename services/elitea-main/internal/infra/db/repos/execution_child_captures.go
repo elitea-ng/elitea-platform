@@ -33,63 +33,70 @@ func (repo *ExecutionChildScopesRepository) CaptureFrozenSavedChildVersion(ctx c
 		if err != nil {
 			return err
 		}
-		if scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
-			return scope.ErrDenied
-		}
-		var running bool
-		if err := tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running); err != nil {
-			return classifyScopeQueryErr(err)
-		}
-		if !running {
-			return scope.ErrDenied
-		}
-		// Serialize same-(execution_id, generation) captures without upgrading
-		// the FOR SHARE lock acquired by readSavedChildClaim to FOR UPDATE.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.saved_child_capture:' || $1 || ':' || ($2::bigint)::text, 0))`, claim.ExecutionID, claim.Generation); err != nil {
-			return scope.ErrUnavailable
-		}
-		var existing, sourceWire, existingSource []byte
-		err = tx.QueryRow(ctx, `SELECT d.definition_bytes,r.canonical_wire,s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 FOR SHARE OF c,d,r,s`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&existing, &sourceWire, &existingSource)
-		if err == nil {
-			if !bytes.Equal(existing, raw) || !bytes.Equal(existingSource, sourceDefinition) {
-				return scope.ErrDenied
-			}
-			var wire scope.SourceWire
-			if json.Unmarshal(sourceWire, &wire) != nil {
-				return scope.ErrDenied
-			}
-			_, err = scope.DecodeSourceWire(sourceWire, existingSource, wire.Reference(), original.ProjectID, original.ActorID)
-			return err
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return scope.ErrUnavailable
-		}
-		var count, used int64
-		if err := tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(d.byte_length+s.byte_length),0) FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2`, claim.ExecutionID, claim.Generation).Scan(&count, &used); err != nil {
-			return scope.ErrUnavailable
-		}
-		if count >= 128 || used+int64(len(raw)+len(sourceDefinition)) > scope.MaxCatalogBytes {
-			return scope.ErrDenied
-		}
-		sourceRef, err := captureMainSourceReference(ctx, tx, original.ProjectID, original.ActorID, application, version, sourceDefinition)
-		if err != nil {
-			return err
-		}
-		if err = captureMainDefinition(ctx, tx, original.ProjectID, application, version, expected, raw); err != nil {
-			return err
-		}
-		// Time passed during the waits. A lock does not stop the lease, the session
-		// or the deadline from expiring, so the claim is checked again.
-		if _, err = readSavedChildClaim(ctx, tx, claim); err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(execution_id,generation,application_id,version_id,definition_sha256) DO NOTHING`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID, sourceRef.SourceID, sourceRef.DigestSHA256)
-		if err != nil || tag.RowsAffected() != 1 {
-			return scope.ErrUnavailable
-		}
-		return nil
+		return captureFrozenSavedChildVersionTx(ctx, tx, original, claim, application, version, expected, raw, sourceDefinition)
 	})
 	return normalizeScopeTxErr(err)
+}
+
+func captureFrozenSavedChildVersionTx(ctx context.Context, tx sqlExecutor, original storage.HTTPActionInput, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, expected string, raw, sourceDefinition json.RawMessage) error {
+	if tx == nil || !application.Valid() || !version.Valid() || !scope.ValidDigest(expected) || len(raw) == 0 || len(raw) > scope.MaxDefinitionBytes || !json.Valid(raw) || len(sourceDefinition) == 0 || len(sourceDefinition) > scope.MaxDefinitionBytes || !json.Valid(sourceDefinition) {
+		return scope.ErrDenied
+	}
+	if scope.FrozenDefinitionDigest(original.ProjectID, application, version, raw) != expected {
+		return scope.ErrDenied
+	}
+	var running bool
+	if err := tx.QueryRow(ctx, `SELECT state='RUNNING' FROM elitea_runtime.execution_jobs WHERE execution_id=$1 AND generation=$2`, claim.ExecutionID, claim.Generation).Scan(&running); err != nil {
+		return classifyScopeQueryErr(err)
+	}
+	if !running {
+		return scope.ErrDenied
+	}
+	// Serialize same-(execution_id, generation) captures without upgrading
+	// the FOR SHARE lock acquired by readSavedChildClaim to FOR UPDATE.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('elitea.saved_child_capture:' || $1 || ':' || ($2::bigint)::text, 0))`, claim.ExecutionID, claim.Generation); err != nil {
+		return scope.ErrUnavailable
+	}
+	var existing, sourceWire, existingSource []byte
+	err := tx.QueryRow(ctx, `SELECT d.definition_bytes,r.canonical_wire,s.definition_bytes FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2 AND c.application_id=$3 AND c.version_id=$4 AND c.definition_sha256=$5 AND c.root_input_sha256=$6 AND c.resource_project_id=$7 AND c.actor_id=$8 FOR SHARE OF c,d,r,s`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID).Scan(&existing, &sourceWire, &existingSource)
+	if err == nil {
+		if !bytes.Equal(existing, raw) || !bytes.Equal(existingSource, sourceDefinition) {
+			return scope.ErrDenied
+		}
+		var wire scope.SourceWire
+		if json.Unmarshal(sourceWire, &wire) != nil {
+			return scope.ErrDenied
+		}
+		_, err = scope.DecodeSourceWire(sourceWire, existingSource, wire.Reference(), original.ProjectID, original.ActorID)
+		return err
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return scope.ErrUnavailable
+	}
+	var count, used int64
+	if err := tx.QueryRow(ctx, `SELECT count(*),COALESCE(sum(d.byte_length+s.byte_length),0) FROM elitea_runtime.execution_saved_child_captures c JOIN elitea_runtime.execution_captured_definitions d USING(resource_project_id,application_id,version_id,definition_sha256) JOIN elitea_runtime.execution_definition_source_refs r ON r.source_id=c.source_id AND r.digest_sha256=c.source_digest_sha256 JOIN elitea_runtime.execution_captured_definitions s ON s.resource_project_id=r.resource_project_id AND s.application_id=r.application_id AND s.version_id=r.version_id AND s.definition_sha256=r.definition_sha256 WHERE c.execution_id=$1 AND c.generation=$2`, claim.ExecutionID, claim.Generation).Scan(&count, &used); err != nil {
+		return scope.ErrUnavailable
+	}
+	if count >= 128 || used+int64(len(raw)+len(sourceDefinition)) > scope.MaxCatalogBytes {
+		return scope.ErrDenied
+	}
+	sourceRef, err := captureMainSourceReference(ctx, tx, original.ProjectID, original.ActorID, application, version, sourceDefinition)
+	if err != nil {
+		return err
+	}
+	if err = captureMainDefinition(ctx, tx, original.ProjectID, application, version, expected, raw); err != nil {
+		return err
+	}
+	// Time passed during the waits. A lock does not stop the lease, the session
+	// or the deadline from expiring, so the claim is checked again.
+	if _, err = readSavedChildClaim(ctx, tx, claim); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO elitea_runtime.execution_saved_child_captures(execution_id,generation,application_id,version_id,definition_sha256,root_input_sha256,resource_project_id,actor_id,source_id,source_digest_sha256) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(execution_id,generation,application_id,version_id,definition_sha256) DO NOTHING`, claim.ExecutionID, claim.Generation, application, version, expected, scope.Digest(original.Payload), original.ProjectID, original.ActorID, sourceRef.SourceID, sourceRef.DigestSHA256)
+	if err != nil || tag.RowsAffected() != 1 {
+		return scope.ErrUnavailable
+	}
+	return nil
 }
 func (repo *ExecutionChildScopesRepository) ReadFrozenSavedChildVersion(ctx context.Context, claim storage.ContentClaim, application objectids.ApplicationID, version objectids.ApplicationVersionID, expected string) (json.RawMessage, error) {
 	if repo == nil || !application.Valid() || !version.Valid() || !scope.ValidDigest(expected) {

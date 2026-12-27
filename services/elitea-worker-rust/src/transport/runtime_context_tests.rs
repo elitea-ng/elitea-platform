@@ -10,7 +10,7 @@ use super::runtime_context::{
     AgentMemoryForgetRequest, AgentMemoryRecallRequest, AgentMemoryRememberRequest,
     ArtifactDeleteRequest, ArtifactListRequest, ArtifactReadRequest, ArtifactWriteRequest,
     ProposeAgentProfile, ProposeAgentRequest, ProposeAgentSeed, RuntimeContextClient,
-    RuntimeContextConfig, RuntimeContextError,
+    RuntimeContextConfig, RuntimeContextError, WebhookGrantUseRequest,
 };
 use crate::agents::runtime::{NativeAgentAssemblyError, NativeAgentAssemblyErrorCode};
 use crate::protocol::control::test_runtime_context_authority;
@@ -1542,4 +1542,97 @@ async fn register_saved_child_scope_validates_bounds_and_scope_ref_fail_closed()
             .unwrap_err(),
         HttpActionRpcError::PolicyDenied
     );
+}
+
+fn webhook_grant_request() -> WebhookGrantUseRequest {
+    WebhookGrantUseRequest {
+        interrupt_id: "webhook_grant_call-1".to_owned(),
+        toolkit_name: "github".to_owned(),
+        toolkit_type: "github".to_owned(),
+        tool_name: "create_issue".to_owned(),
+        argument_digest: format!("sha256:{}", "a".repeat(64)),
+        target: "acme/service".to_owned(),
+    }
+}
+
+/// ADR-0069 decision 14.2a: one claim-bound call for one granted call, the
+/// call in the request and the answer read strictly.
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_grant_check_is_one_claim_bound_call_and_reads_the_answer() {
+    for (allowed, reason) in [(true, ""), (false, "limit_reached")] {
+        let raw = serde_json::json!({
+            "schema_version": "elitea.runtime.webhook-grant-use.v1",
+            "allowed": allowed,
+            "reason": reason,
+        })
+        .to_string();
+        let (client, captured) = fake_client(ok(&raw), Duration::from_secs(1), 32 * 1_024);
+        let answer = client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await
+            .expect("an answer");
+        assert_eq!((answer.allowed, answer.reason.as_str()), (allowed, reason));
+        let calls = captured.lock().expect("captured call");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].route, "webhook-grants/use");
+        let sent: serde_json::Value = serde_json::from_slice(&calls[0].body).expect("a JSON body");
+        assert_eq!(sent["tool_name"], "create_issue");
+        assert_eq!(sent["target"], "acme/service");
+        assert_eq!(sent["interrupt_id"], "webhook_grant_call-1");
+    }
+}
+
+/// An answer that does not read, a refusal and a timeout are errors, and an
+/// error is never a yes: the caller asks a person.
+#[tokio::test(flavor = "current_thread")]
+async fn a_webhook_grant_check_that_fails_is_an_error_never_a_yes() {
+    let wrong_schema = serde_json::json!({
+        "schema_version": "elitea.runtime.other.v1", "allowed": true,
+    })
+    .to_string();
+    let extra_field = serde_json::json!({
+        "schema_version": "elitea.runtime.webhook-grant-use.v1", "allowed": true, "grant": "x",
+    })
+    .to_string();
+    for raw in [
+        "not json",
+        wrong_schema.as_str(),
+        extra_field.as_str(),
+        "{}",
+    ] {
+        let (client, _) = fake_client(ok(raw), Duration::from_secs(1), 32 * 1_024);
+        let result = client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await;
+        assert!(
+            matches!(result, Err(RuntimeContextError::InvalidResponse(_))),
+            "{raw}"
+        );
+    }
+    let (client, _) = fake_client(
+        Err(Status::unimplemented("UseWebhookGrant")),
+        Duration::from_secs(1),
+        32 * 1_024,
+    );
+    assert!(
+        client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await
+            .is_err()
+    );
+    let client = RuntimeContextClient::with_rpc(
+        Routes(FakeRpc {
+            captured: Arc::new(Mutex::new(Vec::new())),
+            reply: Mutex::new(None),
+            hangs: true,
+        }),
+        config(Duration::from_millis(20), 32 * 1_024),
+    )
+    .expect("runtime-context client");
+    assert!(matches!(
+        client
+            .use_webhook_grant(&test_runtime_context_authority(), &webhook_grant_request())
+            .await,
+        Err(RuntimeContextError::Timeout(_))
+    ));
 }

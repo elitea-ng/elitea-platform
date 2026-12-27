@@ -8,7 +8,6 @@ package pipelinetriggers_test
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"testing"
 	"time"
 )
@@ -128,26 +127,6 @@ func TestScheduleReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 		if view["last_result"] != "dispatched" {
 			t.Fatalf("%s: last_result = %v — the fire result is unchanged", tc.name, view["last_result"])
 		}
-	}
-}
-
-func TestTriggerReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
-	h := newHarness(t)
-	versionID, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "On push", ownerUserID)
-	fired := h.do(t, http.MethodPost, inboundTarget(homeProject, tokenID), `{"input":"go"}`,
-		map[string]string{"Authorization": "Bearer " + secret})
-	if fired.Code != http.StatusAccepted {
-		t.Fatalf("inbound call: status = %d, body = %s", fired.Code, fired.Body.String())
-	}
-	request, _ := h.start.last()
-	seedRunAnswer(t, h, request.ConversationUUID, "execution-1", false,
-		`{"is_error": true, "error": "The run stopped", "error_code": "approval_required_unattended"}`)
-
-	view := decode(t, h.do(t, http.MethodGet,
-		fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, versionID), "", nil))
-	want := [3]any{"failed", "approval_required_unattended", request.ConversationUUID}
-	if got := lastRunFields(view); got != want {
-		t.Fatalf("trigger last run = %v, want %v", got, want)
 	}
 }
 

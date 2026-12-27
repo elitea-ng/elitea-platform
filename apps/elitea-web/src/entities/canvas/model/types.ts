@@ -60,7 +60,7 @@ export interface CanvasEditorPresence {
 }
 
 export interface Canvas {
-  readonly uuid: string;
+  readonly id: string;
   readonly name?: string;
   /** e.g. `"code"`. */
   readonly canvasType?: string;

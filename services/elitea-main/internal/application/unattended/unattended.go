@@ -26,6 +26,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -117,6 +119,12 @@ const ContinuePrompt = "Continue from where you stopped."
 // answered.
 const ReasonUnattendedGrant = "unattended_grant"
 
+// ReasonWebhookGrant is the ledger reason of an approval that the grant of an
+// inbound webhook answered (ADR-0069 decision 14). It is a second reason, not
+// a second mechanism: the worker, the chain and the ledger row are the ones of
+// ReasonUnattendedGrant, and Main writes the reason from the chain's grant.
+const ReasonWebhookGrant = "webhook_grant"
+
 // Refusal reasons of 422 unattended_grant_refused.
 const (
 	RefusedDisabled         = "disabled"
@@ -128,6 +136,26 @@ const (
 	RefusedCategoryWithheld = "category_withheld"
 	RefusedTierRequiresHITL = "tier_requires_hitl"
 	RefusedChainNotFound    = "chain_not_found"
+	// The refusals of a webhook grant at the start (ADR-0069 decision 14).
+	// They never reach a sender: a run whose grant is refused starts with no
+	// grant, and asks.
+	RefusedWebhookCategory   = "webhook_category"
+	RefusedWebhookTier       = "webhook_tier"
+	RefusedWebhookVersion    = "webhook_version"
+	RefusedConditional       = "conditional_candidate"
+	RefusedWebhookSwitchOff  = "webhook_grants_off"
+	RefusedWebhookNotAnAgent = "webhook_not_an_agent"
+	// RefusedWebhookGrantGone: the grant ended between the check of the
+	// delivery and the write of the chain (a withdrawal, a switch, a lapse).
+	RefusedWebhookGrantGone = "webhook_grant_gone"
+	// RefusedWebhookNested: the run holds a nested agent, or two toolkits with
+	// the same name. The worker matches a granted tool by name, so a grant could
+	// reach a tool of another toolkit.
+	RefusedWebhookNested = "webhook_nested_agent"
+	// RefusedWebhookGuardrail: the administrators marked the tool as sensitive,
+	// or the marks could not be read. A grant lifts only the approval of the
+	// approval policy, never a guardrail.
+	RefusedWebhookGuardrail = "guardrail_sensitive"
 )
 
 // Run brief states (run_chains.brief_state, ADR-0045 decision 11).
@@ -251,6 +279,12 @@ type Grant struct {
 	// Start is how Main starts a cloud continuation; nil for a desktop
 	// chain.
 	Start *CloudStart `json:"start,omitempty"`
+	// WebhookID and WebhookGrantID are set only on the chain of a run that an
+	// inbound webhook started under the grant of its owner (ADR-0069 decision
+	// 14): the webhook, and the row of its grant. The ledger row of each use
+	// names both, and a withdrawal finds the chains it must stop by them.
+	WebhookID      string `json:"webhook_id,omitempty"`
+	WebhookGrantID string `json:"webhook_grant_id,omitempty"`
 }
 
 // HasTool reports whether the grant names the pair, exactly.
@@ -569,4 +603,47 @@ type ChainContinue struct {
 	// continuations or meet the max_continuations check. Spend and the
 	// deadline still apply.
 	Uncounted bool
+}
+
+// WebhookGrant is the grant of an inbound webhook that Main hands to the start
+// of one run (ADR-0069 decision 14). Main builds it from the stored grant row
+// at every delivery, after it checked that the grant still holds. It is a
+// field of the start request that no request body can set, and the start
+// admits it only for the webhook origin, an agent target and the version the
+// grant was made for. It rides the same chain and the same grant of the worker
+// as the grant a person gives; it adds the two ids that the ledger row names.
+type WebhookGrant struct {
+	// WebhookID is the id of the webhook, in canonical form.
+	WebhookID string
+	// GrantID is the id of the row of inbound_webhook_grants.
+	GrantID string
+	// VersionID is the version the grant was made for. The run must execute it.
+	VersionID objectids.ApplicationVersionID
+	// Tools are the named tools, at most MaxWebhookGrantTools.
+	Tools []Tool
+	// ToolkitIDs is the id of the toolkit of each tool, in the order of Tools.
+	// The run matches a tool by the name of its toolkit; the start also
+	// requires that toolkit to have this id.
+	ToolkitIDs []string
+	// MaxSpendUSD is the spend the grant may still allow this run; 0 adds no
+	// limit of its own.
+	MaxSpendUSD float64
+}
+
+// MaxWebhookGrantTools is the most tools the grant of a webhook names.
+const MaxWebhookGrantTools = platformconfig.MaxWebhookGrantTools
+
+// ValidShape reports whether the grant is well formed: ids, and from one to
+// MaxWebhookGrantTools distinct named tools.
+func (w WebhookGrant) ValidShape() bool {
+	if _, err := uuid.Parse(w.WebhookID); err != nil {
+		return false
+	}
+	if _, err := uuid.Parse(w.GrantID); err != nil || !w.VersionID.Valid() {
+		return false
+	}
+	if len(w.Tools) == 0 || len(w.Tools) > MaxWebhookGrantTools || len(w.ToolkitIDs) != len(w.Tools) || w.MaxSpendUSD < 0 {
+		return false
+	}
+	return ValidateShape(Request{GrantID: w.GrantID, SensitiveTools: w.Tools}) == nil
 }

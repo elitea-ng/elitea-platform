@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
-import { ArrayFieldInput } from './ArrayFieldInput';
+import { ArrayFieldInput, listEntries } from './ArrayFieldInput';
 
 const buildEditFieldPath = (key: string): string => `settings.${key}`;
 
@@ -157,5 +157,50 @@ describe('ArrayFieldInput', () => {
       />,
     );
     expect(getByRole('textbox')).toHaveValue('a, b');
+  });
+  describe('allowed targets', () => {
+    const renderTargets = (editField = vi.fn(), errorText: string | undefined = undefined) =>
+      renderWithTheme(
+        <ArrayFieldInput
+          propertyKey="allowed_targets"
+          settings={{ allowed_targets: ['acme/widgets', 'My Project'] }}
+          required={false}
+          label="Allowed Targets"
+          toastError={errorText !== undefined}
+          errorText={errorText}
+          disableConfigFields={false}
+          disabled={false}
+          editField={editField}
+          buildEditFieldPath={buildEditFieldPath}
+        />,
+      );
+
+    it('says that an empty list allows any target the credential reaches', () => {
+      const { getByText } = renderTargets();
+      expect(getByText(/Leave empty for any target the credential reaches/)).toBeInTheDocument();
+    });
+
+    it("shows the server's refusal in place of the hint", () => {
+      const refusal = 'The platform requires a list of allowed targets for this toolkit type.';
+      const { getByText, queryByText } = renderTargets(vi.fn(), refusal);
+      expect(getByText(refusal)).toBeInTheDocument();
+      expect(queryByText(/Leave empty for any target/)).toBeNull();
+    });
+
+    it('keeps a space inside one entry and saves the list on blur', async () => {
+      const editField = vi.fn();
+      const { getByRole } = renderTargets(editField);
+      const input = getByRole('textbox');
+      await userEvent.clear(input);
+      await userEvent.type(input, 'acme/widgets, My Project');
+      await userEvent.tab();
+      expect(editField).toHaveBeenLastCalledWith('settings.allowed_targets', ['acme/widgets', 'My Project']);
+    });
+  });
+
+  it('splits scopes on spaces and the allowed targets only on commas and line breaks', () => {
+    expect(listEntries('scopes', 'read write,admin')).toEqual(['read', 'write', 'admin']);
+    expect(listEntries('allowed_targets', 'My Project, acme/*\nother')).toEqual(['My Project', 'acme/*', 'other']);
+    expect(listEntries('allowed_targets', '')).toEqual([]);
   });
 });

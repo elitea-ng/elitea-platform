@@ -77,7 +77,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_PUBLIC_PROJECT_ID', PUBLIC_PROJECT_ID);
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () =>
+    http.get(`${BASE}/projects/project/default`, () =>
       HttpResponse.json(PROJECTS),
     ),
   );

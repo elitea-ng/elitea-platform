@@ -75,10 +75,6 @@ var projectRouteAllowlist = map[string]string{
 	"GET /api/v2/elitea_core/agent_categories/prompt_lib/{projectID}": "global taxonomy: built-in categories plus a globally authored row; the per-project lookup it once made can never match",
 	"GET /api/v2/elitea_core/default_icons/prompt_lib/{projectID}":    "the platform's built-in icon catalogue read from the server's own directory; no project data",
 
-	// The segment is not a tenant scope here.
-	"GET /api/v2/projects/project/{mode}/{projectID}":       "the segment is the public-project id used as a filter; the query lists the CALLER's own projects, keyed on the authenticated user",
-	"POST /api/v2/secrets/secret/{mode}/{projectID}/{name}": "the project (default) mode has no POST and answers 405; the administration-mode form is gated centrally and writes the global vault",
-
 	// Sub-resources a browser requests with no credential.
 	"GET /icons/{projectID}/{filename}":   "project icon image fetched by a browser <img>, which carries no credential; public by design (S20b). Display artwork only",
 	"GET /avatars/{projectID}/{filename}": "avatar image fetched by a browser <img>, which carries no credential; public by design, same as /icons",
@@ -90,10 +86,6 @@ var projectRouteAllowlist = map[string]string{
 	// built from the path and the configuration alone, never from the project,
 	// so a project that does not exist answers exactly like one that does.
 	"GET /.well-known/oauth-protected-resource/app/{projectID}/mcp": "RFC 9728 metadata of the project MCP server; public by design, no project data and no project lookup",
-
-	// Inbound pipeline triggers, authenticated by the secret in the request.
-	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}":            "inbound trigger mounted above the session auth group; its credential is the per-pipeline secret, checked by the handler against the named project",
-	"POST /api/v2/pipeline_trigger/{projectID}/{tokenID}/{provider}": "inbound provider trigger, same credential as above",
 }
 
 const (

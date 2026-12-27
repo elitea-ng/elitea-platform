@@ -99,14 +99,8 @@ const REFUSAL_REASONS: readonly string[] = ['auth_failed'];
 interface SeededToolkit {
   readonly toolkitId: string;
   /**
-   * Every id the picker could address this credential by.
-   *
-   * `useCredentialRows` keys a row as `uid ?? id`, and the batch check echoes
-   * back whatever it was sent. This build's configuration routes publish
-   * `uuid` and no `uid`, so the numeric id is what travels today — but a row
-   * matched on one spelling alone would go silently unfound the day the other
-   * one starts being served, and an unfound row reads exactly like a check
-   * that never ran.
+   * The id the picker addresses this credential by. The batch check echoes
+   * back what it was sent.
    */
   readonly credentialIds: readonly string[];
   readonly credentialTitle: string;
@@ -151,8 +145,8 @@ async function seedToolkitWithCredential(
     credential.status(),
     `seeding the credential answered ${credential.status()}: ${(await credential.text()).slice(0, 300)}`,
   ).toBe(201);
-  const created = (await credential.json()) as { id?: string; uuid?: string };
-  const credentialIds = [created.id, created.uuid]
+  const created = (await credential.json()) as { id?: string };
+  const credentialIds = [created.id]
     .map((value) => String(value ?? ''))
     .filter((value) => value !== '');
   expect(credentialIds.length, 'the seeded credential must carry an id').toBeGreaterThan(0);

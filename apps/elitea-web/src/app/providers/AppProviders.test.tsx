@@ -47,6 +47,8 @@ function ThrowingChild(): never {
   throw new Error('boom from AppProviders integration test');
 }
 
+const ENGLISH: unknown = structuredClone(i18n.getResourceBundle('en', 'translation'));
+
 describe('AppProviders', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -54,7 +56,9 @@ describe('AppProviders', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    // Without the key a test added, and with every text the app has.
     i18n.removeResourceBundle('en', 'translation');
+    i18n.addResourceBundle('en', 'translation', structuredClone(ENGLISH));
     // The channel-C global is document-scoped state; leaving it set would
     // silently re-theme every later test in this file.
     delete (window as unknown as Record<string, unknown>)[BRAND_PACK_GLOBAL];

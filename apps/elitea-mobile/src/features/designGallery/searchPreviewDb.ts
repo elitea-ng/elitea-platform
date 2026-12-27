@@ -38,7 +38,7 @@ async function open(now: number) {
           tx,
           SAMPLE_PROJECT_ID,
           sampleId(chat.id),
-          { id: String(chat.id * 100 + i + 1), uid: `preview-${chat.id}-${i}`, conversation_id: sampleId(chat.id), role: 'assistant', content, created_at: row.updated_at },
+          { id: sampleId(chat.id * 100 + i + 1), conversation_id: sampleId(chat.id), role: 'assistant', content, created_at: row.updated_at },
           1,
         );
       }

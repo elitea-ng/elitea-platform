@@ -219,7 +219,7 @@ test('MS-2: Login saves the credential, signs in through the popup, shows the ac
   await page.getByTestId('microsoft-login-button').click();
   const createdResponse = await created;
   expect(createdResponse.ok(), await createdResponse.text()).toBe(true);
-  const credential = (await createdResponse.json()) as { id: string; uuid?: string };
+  const credential = (await createdResponse.json()) as { id: string };
   createdCredentialIds.push(String(credential.id));
   await popupOpened;
 
@@ -234,7 +234,7 @@ test('MS-2: Login saves the credential, signs in through the popup, shows the ac
 
   // Start was asked for the credential the form had just saved, and the popup went to Entra.
   expect(trace.starts).toHaveLength(1);
-  expect(trace.starts[0]?.credentialId).toBe(credential.uuid);
+  expect(trace.starts[0]?.credentialId).toBe(credential.id);
   expect(trace.entraVisits).toHaveLength(1);
   expect(trace.entraVisits[0]?.startsWith(`${AUTHORITY}/oauth2/v2.0/authorize?`)).toBe(true);
 
@@ -265,7 +265,7 @@ test('MS-2: Login saves the credential, signs in through the popup, shows the ac
   await expect(page.getByTestId('credential-test-result')).toHaveText('Connection successful', { timeout: 30_000 });
   // The second sign-in updated the credential the first one created; it did not create another.
   expect(trace.starts).toHaveLength(2);
-  expect(trace.starts[1]?.credentialId).toBe(credential.uuid);
+  expect(trace.starts[1]?.credentialId).toBe(credential.id);
 
   // ── Sign out ─────────────────────────────────────────────────────────────
   await page.getByTestId('microsoft-login-sign-out').click();

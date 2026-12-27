@@ -255,17 +255,21 @@ func TestForkFromAMessageCopiesTheHistoryUpToAndIncludingIt(t *testing.T) {
 	if row["name"] != "delete-me (fork)" || row["source"] != "agent" || row["is_pinned"] != false || row["is_archived"] != false {
 		t.Fatalf("row = %v", row)
 	}
-	if uuid, _ := row["uuid"].(string); uuid == "" || uuid == f.sourceUUID {
-		t.Fatalf("row uuid = %v", row["uuid"])
+	if _, twin := row["uuid"]; twin || row["id"] == f.sourceUUID {
+		t.Fatalf("row = %v, want its own id and no second one", row)
 	}
 	ff, _ := row["forked_from"].(map[string]any)
 	var answerID objectids.MessageID
 	if err := f.pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, f.groups[1]).Scan(&answerID); err != nil {
 		t.Fatal(err)
 	}
-	if ff["conversation_id"] != f.sourceID || ff["conversation_uuid"] != f.sourceUUID ||
-		ff["message_id"] != answerID.String() || ff["message_uuid"] != f.groups[1] {
+	if ff["conversation_id"] != f.sourceID || ff["message_id"] != answerID.String() {
 		t.Fatalf("forked_from = %v", ff)
+	}
+	for _, twin := range []string{"conversation_uuid", "message_uuid"} {
+		if _, ok := ff[twin]; ok {
+			t.Fatalf("forked_from = %v, want no %s", ff, twin)
+		}
 	}
 
 	// Ordering, created_at and the reply link are kept; the copies are new rows.
@@ -351,7 +355,7 @@ func TestForkWithoutAMessageCopiesTheWholeConversation(t *testing.T) {
 		t.Fatalf("whole fork transcript %q", got)
 	}
 	ff, _ := row["forked_from"].(map[string]any)
-	if _, present := ff["message_id"]; present || ff["conversation_uuid"] != f.sourceUUID {
+	if _, present := ff["message_id"]; present || ff["conversation_id"] != f.sourceUUID {
 		t.Fatalf("forked_from = %v", ff)
 	}
 	// The stale pause key of q2 is not copied; its other content is.
@@ -472,7 +476,7 @@ func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 	found := false
 	rows, _ := listing["rows"].([]any)
 	for _, raw := range rows {
-		if listed := raw.(map[string]any); listed["uuid"] == row["uuid"] {
+		if listed := raw.(map[string]any); listed["id"] == row["id"] {
 			found = listed["forked_from"] != nil
 		}
 	}
@@ -484,7 +488,7 @@ func TestForkOfALocalWorkThreadStaysALocalWorkThread(t *testing.T) {
 func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 	f := newForkFixture(t)
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", "")
-	forkUUID := row["uuid"].(string)
+	forkUUID := row["id"].(string)
 	forkID := rowID(t, row)
 
 	// The copy names the fork's own object, in the name and in the content.
@@ -518,7 +522,7 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 	}
 	_, detail, _ := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
-	if _, named := ff["name"]; named || ff["conversation_uuid"] != f.sourceUUID {
+	if _, named := ff["name"]; named || ff["conversation_id"] != f.sourceUUID {
 		t.Fatalf("forked_from after the source delete = %v", ff)
 	}
 }
@@ -526,11 +530,11 @@ func TestForkKeepsAttachmentsReadableWhenTheSourceIsDeleted(t *testing.T) {
 func TestForkedFromCarriesTheSourceNameOnlyForAReaderWhoSeesTheSource(t *testing.T) {
 	f := newForkFixture(t)
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[0]+`"}`)
-	forkUUID := row["uuid"].(string)
+	forkUUID := row["id"].(string)
 
 	_, detail, raw := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID, "")
 	ff, _ := detail["forked_from"].(map[string]any)
-	if ff["name"] != "delete-me" || ff["message_uuid"] != f.groups[0] {
+	if ff["name"] != "delete-me" || ff["message_id"] != f.groups[0] {
 		t.Fatalf("forked_from = %v (%s)", ff, raw)
 	}
 
@@ -565,7 +569,7 @@ func TestADeleteKeepsAnObjectAnotherConversationStillNames(t *testing.T) {
 	ctx := context.Background()
 	seedAttachmentItem(t, f.repo, f.groups[3], forkBucket, "legacy/shared.pdf")
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", "")
-	forkUUID := row["uuid"].(string)
+	forkUUID := row["id"].(string)
 
 	// A message delete in the source: the fork still names the object.
 	result, err := f.repo.DeleteMessage(ctx, "00000000-0000-0000-0000-000000000001", f.groups[3], conversationAuthorID)
@@ -613,7 +617,7 @@ func TestForkAnswersTheCopiedMessagesAndAForkOfTheForkTakesThem(t *testing.T) {
 	f := newForkFixture(t)
 	ctx := context.Background()
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", `{"message_id": "`+f.groups[1]+`"}`)
-	forkUUID := row["uuid"].(string)
+	forkUUID := row["id"].(string)
 	mapped := forkedMessages(t, row)
 	if len(mapped) != 2 || mapped[f.groups[0]] == "" || mapped[f.groups[1]] == "" {
 		t.Fatalf("forked_messages = %v, want q1 and a1", mapped)
@@ -666,7 +670,7 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 		t.Fatal(err)
 	}
 	row := f.fork(t, "00000000-0000-0000-0000-000000000007", "")
-	forkUUID := row["uuid"].(string)
+	forkUUID := row["id"].(string)
 	mapped := forkedMessages(t, row)
 
 	code, detail, raw := f.do(t, http.MethodGet, "00000000-0000-0000-0000-000000000007", "/conversation/00000000-0000-0000-0000-000000000001/"+forkUUID+"?messages_limit=10", "")
@@ -676,7 +680,7 @@ func TestForkOfASharedChatKeepsTheOtherMembersQuestionsWithoutGrantingThemTheFor
 	roles := map[string]any{}
 	for _, value := range detail["message_groups"].([]any) {
 		group := value.(map[string]any)
-		roles[group["uuid"].(string)] = group["role"]
+		roles[group["id"].(string)] = group["role"]
 	}
 	for i, want := range []string{"user", "assistant", "user", "assistant"} {
 		if got := roles[mapped[f.groups[i]]]; got != want {

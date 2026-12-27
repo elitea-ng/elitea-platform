@@ -19,7 +19,7 @@ const participants: MessageParticipantWire[] = [
 ];
 
 function group(fields: Partial<MessageGroupWire>): MessageGroupWire {
-  return { id: '00000010-0000-4000-8001-000000000000', uuid: 'g-10', content: 'hi', created_at: '2026-11-06T00:00:00Z', reply_to_id: '00000009-0000-4000-8001-000000000000', ...fields };
+  return { id: 'g-10', content: 'hi', created_at: '2026-11-06T00:00:00Z', reply_to_id: '00000009-0000-4000-8001-000000000000', ...fields };
 }
 
 describe('answerAuthor', () => {

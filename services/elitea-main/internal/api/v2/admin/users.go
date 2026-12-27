@@ -43,9 +43,11 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -482,6 +484,20 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	// whether or not the signal erasure below is wired.
 	if _, err := securitysignal.ClearSettingsAuthors(ctx, tx, deadLetterIDs); err != nil {
 		slog.ErrorContext(ctx, "could not clear the deleted users as security signal settings authors", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// The deleted people's requests to sign in again go in this transaction
+	// (the table has no foreign key to the accounts).
+	if _, err := freshauth.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' fresh sign-in flows", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// So are their approvals of critical plans (the table has no foreign key to
+	// the accounts either).
+	if _, err := approvals.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' plan approvals", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}

@@ -114,7 +114,7 @@ beforeEach(() => {
   };
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () =>
+    http.get(`${BASE}/projects/project/default`, () =>
       HttpResponse.json([
         { id: PUBLIC_PROJECT_ID, name: 'Public', suspended: false },
         { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false },
@@ -512,8 +512,8 @@ describe('WorkspaceSessionPage', () => {
       http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: [
-            { id: 'm2', uid: 'u2', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'assistant', content: 'The **answer** from the web' },
-            { id: 'm1', uid: 'u1', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'user', content: 'A question asked on the web' },
+            { id: 'm2', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'assistant', content: 'The **answer** from the web' },
+            { id: 'm1', conversation_id: '00000077-0000-4000-8001-000000000000', role: 'user', content: 'A question asked on the web' },
           ],
           total: 2,
           page: 1,
@@ -553,7 +553,6 @@ describe('WorkspaceSessionPage', () => {
           return HttpResponse.json(
             {
               id: FORK_UUID,
-              uuid: FORK_UUID,
               name: 'Fix the build (fork)',
               source: 'local_work',
               created_at: '2026-10-20T00:00:00',
@@ -860,8 +859,8 @@ describe('WorkspaceSessionPage', () => {
   });
 
   describe('a pipeline runs in the cloud (#1239 A3)', () => {
-    const UUID = 'c0ffee00-0000-4000-8000-000000000077';
-    /** The cloud side of "Run in cloud": the conversation's uuid, its participants, and the execution start. */
+    const UUID = '00000077-0000-4000-8001-000000000000';
+    /** The cloud side of "Run in cloud": the conversation, its participants, and the execution start. */
     function serveCloudRun(): { body: unknown }[] {
       const executions: { body: unknown }[] = [];
       server.use(
@@ -871,7 +870,7 @@ describe('WorkspaceSessionPage', () => {
             { id: '00000031-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: '00000042-0000-4000-8001-000000000000' }, entity_settings: { agent_type: 'pipeline', version_id: '00000009-0000-4000-8001-000000000000' } },
           ]),
         ),
-        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'release', participants: [] })),
+        http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: UUID, name: 'release', participants: [] })),
         http.post(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
           executions.push({ body: await request.json() });
           return HttpResponse.json({ execution_id: 'e1', events_url: '/api/v2/executions/00000042-0000-4000-8001-000000000000/e1/events' });
@@ -897,7 +896,7 @@ describe('WorkspaceSessionPage', () => {
       await user.click(within(offer).getByRole('button', { name: 'Run in cloud' }));
       expect(await screen.findByText('chat page')).toBeInTheDocument();
       expect(executions).toHaveLength(1);
-      expect(executions[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'release' } });
+      expect(executions[0]?.body).toMatchObject({ participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'release' } });
       expect(ipc.calls.started).toHaveLength(1);
     });
 

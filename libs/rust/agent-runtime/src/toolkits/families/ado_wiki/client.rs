@@ -25,6 +25,12 @@ const PROJECTS_API: &str = "7.0";
 const UNRESOLVED_VERSION: &str = "either is invalid or does not exist";
 const MISSING_WIKI: &str = "Wiki identifier must be provided either as a parameter or configured as default in toolkit settings. Please either pass 'wiki_identified' parameter or configure 'default_wiki_identifier' in the toolkit.";
 
+/// The refusal of a call that names no wiki and whose toolkit has no default:
+/// an error with the SDK's sentence, not an `Ok` text that reads as success.
+fn missing_wiki(action: &str) -> AdoClientError {
+    AdoClientError::refused(format!("{action}: {MISSING_WIKI}"))
+}
+
 /// How `get_wiki_page` addresses the page.
 pub(crate) enum PageAddress<'a> {
     Id(u64),
@@ -123,9 +129,7 @@ impl AdoWikiClient {
         wiki_identified: Option<&str>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Error during the attempt to extract wiki: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki("Error during the attempt to extract wiki"));
         };
         let segments = ["wiki", "wikis", wiki];
         let value = self
@@ -145,9 +149,9 @@ impl AdoWikiClient {
         address: PageAddress<'_>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Error during the attempt to extract wiki page: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki(
+                "Error during the attempt to extract wiki page",
+            ));
         };
         let response = self.page(wiki, &address, Some(true), None).await?;
         let content = response.page.get("content").cloned().unwrap_or(Value::Null);
@@ -194,9 +198,7 @@ impl AdoWikiClient {
         request: GetWikiPage<'_>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(request.wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Unexpected error during wiki page retrieval: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki("Unexpected error during wiki page retrieval"));
         };
         let Some(address) = request.address else {
             return Ok(Value::String(
@@ -237,9 +239,7 @@ impl AdoWikiClient {
         address: PageAddress<'_>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Unable to delete wiki page: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki("Unable to delete wiki page"));
         };
         let id;
         let mut segments = vec!["wiki", "wikis", wiki, "pages"];
@@ -273,9 +273,7 @@ impl AdoWikiClient {
         request: RenameWikiPage<'_>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(request.wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Unable to rename wiki page: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki("Unable to rename wiki page"));
         };
         let segments = ["wiki", "wikis", wiki, "pagemoves"];
         let comment = format!(
@@ -321,9 +319,7 @@ impl AdoWikiClient {
         request: ModifyWikiPage<'_>,
     ) -> Result<Value, AdoClientError> {
         let Some(wiki) = self.resolve(request.wiki_identified) else {
-            return Ok(Value::String(format!(
-                "Unable to modify wiki page: {MISSING_WIKI}"
-            )));
+            return Err(missing_wiki("Unable to modify wiki page"));
         };
         let wikis_segments = ["wiki", "wikis"];
         let wikis = self
@@ -349,7 +345,7 @@ impl AdoWikiClient {
                 })
                 .and_then(|project| project.get("id").and_then(Value::as_str))
             else {
-                return Ok(Value::String("Project ID has not been found.".to_owned()));
+                return Err(AdoClientError::refused("Project ID has not been found."));
             };
             self.ado
                 .json(

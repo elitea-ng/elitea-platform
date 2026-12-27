@@ -61,7 +61,7 @@ Against a local stack or the LAN model rig, with a personal access token:
 curl -sS -X POST \
   -H "Authorization: Bearer $PAT" -H 'Content-Type: application/json' \
   "$ORIGIN/api/v2/elitea_core/messages/prompt_lib/$PID/$CONV_UUID?execution_contract=agent.execute.application.v1" \
-  -d '{"payload":{"user_input":"hi"},"project_id":'$PID',"participant_id":'$PARTICIPANT',"conversation_uuid":"'$CONV_UUID'","question_id":"'$(uuidgen | tr A-Z a-z)'"}'
+  -d '{"payload":{"user_input":"hi"},"participant_id":'$PARTICIPANT',"question_id":"'$(uuidgen | tr A-Z a-z)'"}'
 
 # 2. record the stream from the start (the server never closes it: stop with
 #    Ctrl-C after the terminal frame)

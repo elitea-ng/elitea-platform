@@ -56,7 +56,6 @@ export type EvalTargetOperator = (typeof EVAL_TARGET_OPERATORS)[number];
 /** One stored library row, as the API returns it. */
 export interface EvalDimension {
   readonly id: string;
-  readonly uuid?: string;
   readonly name: string;
   readonly description: string;
   readonly tier: EvalTier;

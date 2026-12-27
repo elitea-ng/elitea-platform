@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 )
@@ -52,6 +53,14 @@ func startAgentPlanHousekeeping(
 		closed, rows, err := plans.Housekeep(ctx, pool)
 		if closed > 0 || rows > 0 {
 			logger.Info("agent plan housekeeping pass", "closed", closed, "audit_rows", rows)
+		}
+		if err == nil {
+			// The approvals of critical plans that nobody used, and the used ones
+			// past their retention.
+			var removed int64
+			if removed, err = approvals.Housekeep(ctx, pool); removed > 0 {
+				logger.Info("agent plan approvals removed", "approvals", removed)
+			}
 		}
 		if missingRelation(err) {
 			// A database the shared migrations have not reached yet holds no plan.

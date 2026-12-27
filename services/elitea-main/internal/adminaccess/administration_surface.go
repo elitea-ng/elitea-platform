@@ -81,3 +81,16 @@ func OnAdministrationSurface(method, pattern string, param func(string) string) 
 	}
 	return true
 }
+
+// SealedSessionEndRoute reports whether a request of method, routed to
+// pattern, is the one route OFF the administration surface that a sealed
+// session may call: POST /api/v2/admin/access/elevations/{elevationID}/end,
+// "End now" of the break-glass banner. The sealed cookie is read there so
+// the session can end the elevation it runs on; the handler refuses every
+// other elevation (ElevationEndRequest.SealedSessionRef), and the route is
+// not added to administration_surface.txt, so no other elevation route
+// (start, request, approve, deny, review, acknowledge, the reads) reads the
+// sealed cookie.
+func SealedSessionEndRoute(method, pattern string) bool {
+	return pattern != "" && strings.EqualFold(method, "POST") && RoutePattern(pattern) == ElevationEndPattern
+}

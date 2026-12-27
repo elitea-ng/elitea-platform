@@ -90,19 +90,13 @@ interface HitlContinueBodyParams {
 
 /**
  * The identity fields the route checks first, or `undefined` when this pause
- * cannot address the route at all.
- *
- * `project_id` is a NUMBER and must equal the path project; the socket payload
- * sends a string, so it is rebuilt rather than reused. `conversation_uuid`
- * must equal the path conversation, and `message_id` must not be empty.
+ * cannot address the route at all: the path needs the project and the
+ * conversation, and `message_id` must not be empty.
  */
 function hitlContinueIdentity(params: HitlContinueBodyParams): Record<string, unknown> | undefined {
-  const projectId = idOrNone(params.projectId);
-  if (projectId === undefined) return undefined;
+  if (idOrNone(params.projectId) === undefined) return undefined;
   if (!params.conversationUuid || !params.messageId) return undefined;
   return {
-    project_id: projectId,
-    conversation_uuid: params.conversationUuid,
     message_id: params.messageId,
     ...(params.threadId ? { thread_id: params.threadId } : {}),
     hitl_resume: true,

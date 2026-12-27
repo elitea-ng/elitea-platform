@@ -241,7 +241,7 @@ func TestConversationExport_CarriesMessageFeedback(t *testing.T) {
 
 	var document struct {
 		Messages []struct {
-			UUID     string `json:"uid"`
+			ID       string `json:"id"`
 			Content  string `json:"content"`
 			Feedback *struct {
 				Likes    int `json:"likes"`
@@ -255,11 +255,11 @@ func TestConversationExport_CarriesMessageFeedback(t *testing.T) {
 
 	var found bool
 	for _, message := range document.Messages {
-		if message.UUID != ratedMessage {
+		if message.ID != ratedMessage {
 			// The unrated message must carry NO feedback field at all —
 			// "absence means unrated", not a zeroed-out object.
 			if message.Feedback != nil {
-				t.Errorf("unrated message %q carries a feedback field: %+v", message.UUID, message.Feedback)
+				t.Errorf("unrated message %q carries a feedback field: %+v", message.ID, message.Feedback)
 			}
 			continue
 		}

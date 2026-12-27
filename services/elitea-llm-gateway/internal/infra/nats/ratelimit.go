@@ -73,7 +73,7 @@ func WindowStart(t time.Time) int64 {
 func (c *Client) IncrRateLimit(ctx context.Context, subject string, delta int64) (int64, error) {
 	var total int64
 	_, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		msg := &nats.Msg{
 			Subject: subject,
@@ -101,7 +101,7 @@ func (c *Client) IncrRateLimit(ctx context.Context, subject string, delta int64)
 func (c *Client) ReadRateLimit(ctx context.Context, subject string) (int64, error) {
 	var total int64
 	_, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		if c.ratelimit == nil {
 			return 0, fmt.Errorf("nats: rate-limit stream not bound")

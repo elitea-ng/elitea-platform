@@ -11,7 +11,7 @@ import {
   deriveChatBoxInputState,
   flattenChatBoxProps,
   optField,
-  pickIdAndUuid,
+  pickId,
   resolveConversationStarters,
   toParticipant,
   toParticipants,
@@ -97,14 +97,13 @@ describe('buildUserParticipant', () => {
   });
 });
 
-describe('pickIdAndUuid', () => {
-  it('picks both when present', () => {
-    expect(pickIdAndUuid({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' })).toEqual({ id: '00000042-0000-4000-8001-000000000000', uuid: 'abc' });
+describe('pickId', () => {
+  it('picks the id when present', () => {
+    expect(pickId({ id: '00000042-0000-4000-8001-000000000000' })).toEqual({ id: '00000042-0000-4000-8001-000000000000' });
   });
 
   it('omits undefined fields', () => {
-    const result = pickIdAndUuid({ id: '00000001-0000-4000-8001-000000000000' });
-    expect('uuid' in result).toBe(false);
+    expect('id' in pickId({})).toBe(false);
   });
 });
 
@@ -367,8 +366,8 @@ describe('deriveChatBoxInputState', () => {
 
 describe('flattenChatBoxProps', () => {
   it('extracts nested fields', () => {
-    const r = flattenChatBoxProps({ user: { id: 'u', name: 'N', avatar: 'a' } });
-    expect(r.userId).toBe('u');
+    const r = flattenChatBoxProps({ user: { id: '00000001-0000-4000-8001-000000000000', name: 'N', avatar: 'a' } });
+    expect(r.userId).toBe('00000001-0000-4000-8001-000000000000');
     expect(r.userName).toBe('N');
   });
 
@@ -380,7 +379,7 @@ describe('flattenChatBoxProps', () => {
 
 describe('deriveChatBoxIds', () => {
   it('extracts from activeConversation', () => {
-    const r = deriveChatBoxIds({ id: '00000001-0000-4000-8001-000000000000', uuid: 'u', isSending: true }, '00000042-0000-4000-8001-000000000000');
+    const r = deriveChatBoxIds({ id: '00000001-0000-4000-8001-000000000000', isSending: true }, '00000042-0000-4000-8001-000000000000');
     expect(r.conversationId).toBe('00000001-0000-4000-8001-000000000000');
     expect(r.projectIdString).toBe('00000042-0000-4000-8001-000000000000');
     expect(r.isConversationSending).toBe(true);

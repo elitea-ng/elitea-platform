@@ -245,6 +245,27 @@ func (s ledgerStable) SaveOnce(ctx context.Context, key, value string) (string, 
 	return string(saved), err
 }
 
+var _ upgrade.EarlyChecker = (*converter)(nil)
+
+// CheckBeforeWindow is what the conversion refuses from the environment alone, so
+// that it is read before the window opens (issue 4693): the setting of the public
+// project (Prepare and Convert resolve it again) and the database roles that must
+// have no right on the mapping table (Migrate and Convert read them again).
+// Everything that needs the migrated copy or a row stays in Prepare.
+func (c *converter) CheckBeforeWindow(context.Context, upgrade.Env) error {
+	var problems []error
+	if _, err := publicProjectFor(0, c.lookup); err != nil {
+		problems = append(problems, err)
+	}
+	if _, _, _, err := c.roles(); err != nil {
+		problems = append(problems, err)
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return upgrade.Refuse(errors.Join(problems...))
+}
+
 // Prepare puts back the GUIDs of earlier attempts, then asks every question that
 // can stop the run, before anything is converted (B6.2 and B6.3). The runs that
 // are open are ended by the first steps of Convert, in the same transaction
@@ -297,6 +318,17 @@ func (c *converter) preflight(ctx context.Context, pool *pgxpool.Pool, env upgra
 	var refusals []error
 	for _, p := range report.Problems {
 		refusals = append(refusals, fmt.Errorf("%s: %s", p.Column, p.Problem))
+	}
+	canon, err := tenantRows()
+	if err != nil {
+		return err
+	}
+	ledgerProblems, err := guidswitch.CheckTenantLedgers(ctx, pool, canon)
+	if err != nil {
+		return fmt.Errorf("check the tenant migrations: %w", err)
+	}
+	for _, p := range ledgerProblems {
+		refusals = append(refusals, errors.New(p))
 	}
 	checked, err := guids.Check(ctx, pool)
 	if err != nil {
@@ -418,7 +450,12 @@ func (c *converter) Convert(ctx context.Context, env upgrade.Env, place upgrade.
 	if runID == "" {
 		runID = "install"
 	}
+	tenantRow, err := tenantRows()
+	if err != nil {
+		return err
+	}
 	options := guidswitch.Options{
+		TenantRow:          tenantRow,
 		Confirm:            true,
 		Parallel:           parallel,
 		LockWait:           lockWait,

@@ -60,7 +60,6 @@ interface FolderConversationRefWire {
   readonly created_at?: string;
   readonly isPlayback?: boolean;
   readonly source?: string;
-  readonly uuid?: string;
   /** Client contract 1.12: `{state, since}`, `last_activity_at` and the caller's `unread`. */
   readonly activity?: unknown;
   readonly last_activity_at?: string;
@@ -69,10 +68,9 @@ interface FolderConversationRefWire {
 }
 
 /** The activity fields of a row (client contract 1.12); a server before 1.12 sends none. */
-function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'uuid' | 'activity' | 'lastActivityAt' | 'unread' | 'hasAttachments'> {
+function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'activity' | 'lastActivityAt' | 'unread' | 'hasAttachments'> {
   const activity = parseActivityWire(wire.activity);
   return {
-    ...(typeof wire.uuid === 'string' && wire.uuid !== '' ? { uuid: wire.uuid } : {}),
     ...(activity !== undefined ? { activity } : {}),
     ...(typeof wire.last_activity_at === 'string' && wire.last_activity_at !== '' ? { lastActivityAt: wire.last_activity_at } : {}),
     ...(typeof wire.unread === 'boolean' ? { unread: wire.unread } : {}),

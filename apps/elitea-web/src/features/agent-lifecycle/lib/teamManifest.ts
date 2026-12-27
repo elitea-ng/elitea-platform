@@ -10,15 +10,18 @@
  *     members:                    # 1-16, roster order, paths beside team.yaml
  *       - agents/coordinator.agent.md
  *     lead: agents/coordinator.agent.md   # optional, one of the members
+ *     setup: ...                  # optional suggestions for the setup step (teamSetupManifest.ts)
  */
 import { load as loadYaml } from 'js-yaml';
 import type JSZip from 'jszip';
 
+import type { TeamImportDeclared } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
 import { TEAM_FILE_SCHEMA, checkFileSchema } from './fileSchema';
 import { ImportDocumentError } from './importError';
 import { asRecord } from './importMarkdown';
+import { parseSetupBlock, type TeamSetupRefs } from './teamSetupManifest';
 
 /**
  * The team a team zip describes (issue 3010): its `team.yaml`, with each
@@ -34,6 +37,8 @@ export interface ImportTeam {
   readonly members: readonly string[];
   /** For the preview: the lead's agent name. */
   readonly leadName?: string | undefined;
+  /** What the author suggests for the setup step; suggestions only, never applied by the import. */
+  readonly setup?: TeamImportDeclared | undefined;
 }
 
 /** A team has at most this many agents (agentteams.MaxMembers on the server). */
@@ -64,6 +69,7 @@ interface TeamManifest {
   readonly floorPolicy: string | undefined;
   readonly lead: string | undefined;
   readonly members: readonly string[];
+  readonly setup: TeamSetupRefs | undefined;
 }
 
 function optionalString(value: unknown): string | undefined {
@@ -123,5 +129,12 @@ export function parseTeamManifest(text: string, file: string): TeamManifest {
       }),
     );
   }
-  return { name, description: optionalString(front['description']) ?? '', floorPolicy: optionalString(front['floor_policy']), lead, members };
+  return {
+    name,
+    description: optionalString(front['description']) ?? '',
+    floorPolicy: optionalString(front['floor_policy']),
+    lead,
+    members,
+    setup: parseSetupBlock(front['setup'], file, (path) => resolveZipPath(file, path)),
+  };
 }

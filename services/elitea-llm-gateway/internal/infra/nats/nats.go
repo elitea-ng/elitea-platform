@@ -185,6 +185,9 @@ type Client struct {
 	ratelimit counterReader
 	cooldown  kvCreator
 	breaker   *gobreaker.CircuitBreaker[uint64]
+	// opTimeout replaces OpTimeout when it is set. Only tests set it: a test
+	// of permissions on a real server must not measure the runner's disk.
+	opTimeout time.Duration
 
 	// onStateChange, if set, is invoked on every breaker transition — the
 	// recovery-reconciliation goroutine (§8.5) subscribes here.
@@ -255,6 +258,14 @@ func Connect(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// opLimit is the bound of one counter, KV or publish operation.
+func (c *Client) opLimit() time.Duration {
+	if c.opTimeout > 0 {
+		return c.opTimeout
+	}
+	return OpTimeout
 }
 
 // newBreaker builds the KV/counter circuit breaker (design §8.5). It trips after
@@ -453,7 +464,7 @@ func BudgetSubject(scope, scopeID string, periodStartUnix int64) string {
 func (c *Client) IncrBudget(ctx context.Context, subject string, deltaNano int64) (int64, error) {
 	var total int64
 	_, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		msg := &nats.Msg{
 			Subject: subject,
@@ -498,7 +509,7 @@ func (c *Client) IncrBudgetIdempotent(ctx context.Context, subject, eventID stri
 	// closure variable so the breaker still counts failures on this path.
 	var out result
 	_, berr := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		msg := &nats.Msg{
 			Subject: subject,
@@ -539,7 +550,7 @@ func (c *Client) IncrBudgetIdempotent(ctx context.Context, subject, eventID stri
 func (c *Client) ReadBudget(ctx context.Context, subject string) (int64, error) {
 	var total int64
 	_, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		raw, err := c.budget.GetLastMsgForSubject(octx, subject)
 		if err != nil {
@@ -597,7 +608,7 @@ func counterValue(raw *jetstream.RawStreamMsg) (int64, error) {
 // TTL expires the key so the next crossing after the window re-fires (§8.3).
 func (c *Client) TryAlertCooldown(ctx context.Context, key string) (bool, error) {
 	v, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		if _, err := c.cooldown.Create(octx, key, []byte("1")); err != nil {
 			if errors.Is(err, jetstream.ErrKeyExists) {
@@ -618,7 +629,7 @@ func (c *Client) TryAlertCooldown(ctx context.Context, key string) (bool, error)
 // window (design §8.6). It is breaker-guarded and OpTimeout-bounded.
 func (c *Client) PublishDelta(ctx context.Context, eventID string, payload []byte) error {
 	_, err := c.breaker.Execute(func() (uint64, error) {
-		octx, cancel := context.WithTimeout(ctx, OpTimeout)
+		octx, cancel := context.WithTimeout(ctx, c.opLimit())
 		defer cancel()
 		msg := &nats.Msg{
 			Subject: DeltaSubject,
@@ -672,7 +683,7 @@ func (c *Client) PublishSoftAlertEvent(ctx context.Context, projectID string, ev
 	// buffered, so publishing first and then bailing out on an expired ctx would
 	// still enqueue the event for the next flush while telling the caller the
 	// publish failed. Check first so the returned error is truthful.
-	timeout := OpTimeout
+	timeout := c.opLimit()
 	if dl, ok := ctx.Deadline(); ok {
 		if until := time.Until(dl); until < timeout {
 			timeout = until
@@ -705,7 +716,7 @@ const OpsEventSubject = EventSubjectRoot + ".ops.budget"
 // subject. Bounded exactly like PublishSoftAlertEvent. Satisfies
 // llmproxy.OpsEventPublisher.
 func (c *Client) PublishOpsEvent(ctx context.Context, event []byte) error {
-	timeout := OpTimeout
+	timeout := c.opLimit()
 	if dl, ok := ctx.Deadline(); ok {
 		if until := time.Until(dl); until < timeout {
 			timeout = until

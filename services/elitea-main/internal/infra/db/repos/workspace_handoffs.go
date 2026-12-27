@@ -914,11 +914,9 @@ func (r *WorkspaceHandoffsRepository) NotifyReclaimRequest(ctx context.Context, 
 	hour := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
 	id := uuid.NewSHA1(reclaimNotificationNamespace, []byte(fmt.Sprintf("%s:%s:%d:%s",
 		handoff.ProjectID, handoff.ConversationUUID, handoff.Epoch, hour))).String()
-	// conversation_id carries the conversation UUID (the web toast matches
-	// it); conversation_uuid repeats it under its own name.
 	meta, _ := json.Marshal(map[string]any{
 		"project_id": handoff.ProjectID, "conversation_id": handoff.ConversationUUID,
-		"conversation_uuid": handoff.ConversationUUID, "epoch": handoff.Epoch,
+		"epoch": handoff.Epoch,
 	})
 	if _, err := r.pool.Exec(ctx, `
 INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
@@ -1061,7 +1059,7 @@ func (r *WorkspaceHandoffsRepository) NotifyIdleExpiring(
 		handoff.ProjectID, handoff.ConversationUUID, handoff.Epoch, handoff.StateChangedAt.UnixMicro()))).String()
 	meta, _ := json.Marshal(map[string]any{
 		"project_id": handoff.ProjectID, "conversation_id": handoff.ConversationUUID,
-		"conversation_uuid": handoff.ConversationUUID, "epoch": handoff.Epoch,
+		"epoch":        handoff.Epoch,
 		"delete_after": deleteAt.UTC().Format(time.RFC3339),
 		// The notification list renders meta.message as is.
 		"message": "The cloud copy of a Local work thread is erased on " + deleteAt.UTC().Format("2 January 2006") +

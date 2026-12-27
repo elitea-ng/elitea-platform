@@ -81,21 +81,6 @@ func TestEveryWebhookRouteNamesTheActionAndTheWebhookInItsAuditRow(t *testing.T)
 	}
 }
 
-func TestTheAuditRowsOfTheOldTriggerRoutesKeepTheirEntries(t *testing.T) {
-	h := newHarness(t)
-	version := seedPipeline(t, h.pool, homeSchema, "Reports", ownerUserID)
-	target := fmt.Sprintf("/api/v2/pipeline_triggers/prompt_lib/%s/%s", homeProject, version)
-	for _, method := range []string{http.MethodPost, http.MethodDelete} {
-		got := h.annotated(t, method, target, "")
-		if got.Action != "" {
-			t.Errorf("%s: the old route sets the action %q; the middleware's route label is its entry", method, got.Action)
-		}
-		if _, err := uuid.Parse(got.EntityName); err == nil {
-			t.Errorf("%s: entity name = %q, an old route must not carry a webhook id", method, got.EntityName)
-		}
-	}
-}
-
 // Both lists stop at 500 rows and say so.
 func TestTheWebhookListsSayWhenTheyStoppedAt500(t *testing.T) {
 	h := newWebhookHarness(t)

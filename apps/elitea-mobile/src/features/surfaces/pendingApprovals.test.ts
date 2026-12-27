@@ -7,7 +7,7 @@ import { gid } from '@/test/ids';
 
 /**
  * Transcript rows in the server's delta shape (src/sync/__fixtures__/wp6.ts):
- * group id as a string, `uid`, `role`, `metadata`. A paused answer records
+ * group id as a string, `role`, `metadata`. A paused answer records
  * its pause in the metadata (`hitl_interrupts` / `authorization_requests` /
  * `output_limit_reached`, the keys `pauseFromGroup` rebuilds a pause from).
  */
@@ -32,21 +32,19 @@ async function store() {
   return db;
 }
 
-async function conversation(db: Db, id: number, updatedMs: number, uuid: string | null, rows: Record<string, unknown>[]) {
-  await db.run('INSERT INTO conversations (project_id, id, uuid, name, updated_ms, row_json) VALUES (?, ?, ?, ?, ?, ?)', [
+async function conversation(db: Db, id: number, updatedMs: number, rows: Record<string, unknown>[]) {
+  await db.run('INSERT INTO conversations (project_id, id, name, updated_ms, row_json) VALUES (?, ?, ?, ?, ?)', [
     P,
     gid(id),
-    uuid,
     `Conversation ${id}`,
     updatedMs,
     JSON.stringify(conversationRow(id)),
   ]);
   for (const row of rows) {
-    await db.run('INSERT INTO messages (project_id, conversation_id, id, uid, row_json) VALUES (?, ?, ?, ?, ?)', [
+    await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, ?, ?)', [
       P,
       gid(id),
       row.id as string,
-      row.uid as string,
       JSON.stringify(row),
     ]);
   }
@@ -54,29 +52,29 @@ async function conversation(db: Db, id: number, updatedMs: number, uuid: string 
 
 it('counts the conversations whose newest answer waits for a decision, newest first', async () => {
   const db = await store();
-  await conversation(db, 1, 100, 'aaaaaaaa-0000-4000-8000-000000000001', [messageRow(11), messageRow(12, { metadata: approval })]);
+  await conversation(db, 1, 100, [messageRow(11), messageRow(12, { metadata: approval })]);
   // An answered pause: a newer answer follows it.
-  await conversation(db, 2, 200, null, [messageRow(21), messageRow(22, { metadata: approval }), messageRow(23), messageRow(24)]);
+  await conversation(db, 2, 200, [messageRow(21), messageRow(22, { metadata: approval }), messageRow(23), messageRow(24)]);
   // A toolkit sign-in (authorization request) waits too.
-  await conversation(db, 3, 300, null, [
+  await conversation(db, 3, 300, [
     messageRow(31),
     messageRow(32, { metadata: { authorization_requests: [{ interrupt_id: 'auth-1', tool_call_id: 'c', guardrail_type: 'mcp_auth', server_url: 'https://mcp.example.test' }] } }),
   ]);
   // The output-limit offer is not a decision.
-  await conversation(db, 4, 400, null, [messageRow(41), messageRow(42, { metadata: { output_limit_reached: true, thread_id: 't' } })]);
+  await conversation(db, 4, 400, [messageRow(41), messageRow(42, { metadata: { output_limit_reached: true, thread_id: 't' } })]);
   // Still streaming: not a pause yet.
-  await conversation(db, 5, 500, null, [messageRow(51), messageRow(52, { metadata: approval, is_streaming: true })]);
+  await conversation(db, 5, 500, [messageRow(51), messageRow(52, { metadata: approval, is_streaming: true })]);
 
   expect(await readPendingApprovals(db, P)).toEqual([
     { ref: gid(3), name: 'Conversation 3' },
-    { ref: 'aaaaaaaa-0000-4000-8000-000000000001', name: 'Conversation 1' },
+    { ref: gid(1), name: 'Conversation 1' },
   ]);
   expect(await readPendingApprovals(db, gid(8))).toEqual([]);
 });
 
 it('skips a row it cannot read', async () => {
   const db = await store();
-  await conversation(db, 1, 100, null, [messageRow(11)]);
+  await conversation(db, 1, 100, [messageRow(11)]);
   await db.run("UPDATE messages SET row_json = 'not json' WHERE id = ?", [gid(11)]);
   expect(await readPendingApprovals(db, P)).toEqual([]);
 });

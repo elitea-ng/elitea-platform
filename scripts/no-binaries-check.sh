@@ -53,35 +53,42 @@ MIN_SCANNED="${MIN_SCANNED:-100}"
 
 echo "== no-binaries-check: scanning tracked files (max ${MAX_BYTES} bytes) =="
 
-tree_listing="$(git ls-tree -r HEAD)"
+# `git ls-tree -r -l HEAD` prints "<mode> <type> <object> <size>\t<path>". The size
+# comes with the listing, so no process is started per file: with 29,000 files
+# that took over seven minutes on a busy runner.
+tree_listing="$(git ls-tree -r -l HEAD)"
+
+# BINARY: reuse git's own text/binary heuristic. `git grep -I` skips a binary
+# blob, so a tracked file that "any byte" does not match is binary or empty. One
+# search names every text file; `comm` leaves the others.
+text_files="$(git grep -I -l -e '' HEAD | sed 's/^HEAD://' | LC_ALL=C sort)"
+non_text="$(LC_ALL=C comm -13 <(printf '%s\n' "$text_files") \
+  <(printf '%s\n' "$tree_listing" | cut -f2- | LC_ALL=C sort))"
+
+# Newlines around the list, so that a whole path is matched and not a part of it.
+non_text=$'\n'"$non_text"$'\n'
 
 # Iterate real blobs only (skip submodules mode 160000 and symlinks 120000).
-# `git ls-tree -r HEAD` prints "<mode> <type> <object>\t<path>"; default IFS
-# splits the leading space-separated fields and leaves the (tab-separated) path
-# as the remainder, preserving any internal spaces.
-while read -r mode _ _ path; do
+# Default IFS splits the leading fields and leaves the (tab-separated) path as the
+# remainder, preserving any internal spaces.
+while read -r mode _ _ size path; do
   [[ "$mode" == "100644" || "$mode" == "100755" ]] || continue
   [[ -f "$path" ]] || continue
   is_allowlisted "$path" && continue
   scanned=$((scanned+1))
 
-  # BINARY: reuse git's own text/binary heuristic. `git grep -I` prints nothing
-  # for binary blobs; if a search for "any byte" finds no text line, it's binary.
-  if ! git grep -I -q -e '' -- "$path" 2>/dev/null; then
-    # Empty files are classified non-text by git grep but are harmless (.gitkeep).
-    if [[ -s "$path" ]]; then
-      printf 'FAIL: %s is a BINARY blob (%s bytes) — build artifacts and binaries must not be committed.\n' \
-        "$path" "$(wc -c < "$path")"
-      fail=$((fail+1))
-      continue
-    fi
+  # Empty files are no text to git grep but are harmless (.gitkeep).
+  if (( size > 0 )) && [[ "$non_text" == *$'\n'"$path"$'\n'* ]]; then
+    printf 'FAIL: %s is a BINARY blob (%s bytes) — build artifacts and binaries must not be committed.\n' \
+      "$path" "$size"
+    fail=$((fail+1))
+    continue
   fi
 
   # OVERSIZE: even text files over the ceiling are a smell.
-  sz=$(wc -c < "$path")
-  if (( sz > MAX_BYTES )); then
+  if (( size > MAX_BYTES )); then
     printf 'FAIL: %s is %s bytes, over the %s-byte ceiling — check it is not a generated/vendored blob.\n' \
-      "$path" "$sz" "$MAX_BYTES"
+      "$path" "$size" "$MAX_BYTES"
     fail=$((fail+1))
   fi
 done <<<"$tree_listing"

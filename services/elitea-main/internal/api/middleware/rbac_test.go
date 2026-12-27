@@ -559,7 +559,7 @@ func TestRequireResolvedMembershipPermissions(t *testing.T) {
 				}
 			}))
 
-			request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/project/default/1", nil)
+			request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/project/default", nil)
 			if test.user != nil {
 				request = request.WithContext(auth.ContextWithUser(request.Context(), *test.user))
 			}

@@ -481,21 +481,25 @@ func lockCurrentAgentMessageGroup(
 	binding currentAgentTraceBinding,
 ) (objectids.MessageID, error) {
 	var messageGroupID objectids.MessageID
+	// An id that is no canonical GUID becomes the nil GUID, which no row has: the
+	// read finds nothing and the group is unavailable, as it was for any text.
+	messageID, _ := objectids.Param[objectids.MessageID](binding.messageID)
+	streamID, _ := objectids.Param[objectids.ConversationID](binding.streamID)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT message_group.id
 FROM %s AS message_group
 JOIN %s AS conversation
   ON conversation.id = message_group.conversation_id
-WHERE message_group.id::text = $1
-  AND conversation.id::text = $2
+WHERE message_group.id = $1
+  AND conversation.id = $2
   AND message_group.task_id = $3
   AND message_group.meta->>'execution_generation' = $4
 FOR UPDATE OF message_group`,
 		schema+".chat_message_group",
 		schema+".chat_conversations",
 	),
-		binding.messageID,
-		binding.streamID,
+		messageID,
+		streamID,
 		executionID,
 		binding.executionGeneration,
 	).Scan(&messageGroupID)

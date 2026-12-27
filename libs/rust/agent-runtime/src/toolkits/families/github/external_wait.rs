@@ -36,6 +36,10 @@ use crate::host::{
 
 use super::client::validate_repository;
 
+/// The reason of a governed wait that names another repository than its
+/// toolkit's (the platform answers the same word).
+pub const REPOSITORY_NOT_ALLOWED: &str = "repository_not_allowed";
+
 /// The tool's name.
 pub const WAIT_FOR_CI: &str = "wait_for_ci";
 
@@ -128,6 +132,9 @@ pub(super) struct WaitForCiTool {
     toolkit_id: ToolkitId,
     description: Box<str>,
     authority: ExternalWaitAuthority,
+    /// Set for a governed run (ADR-0045 Amendment 1, A1.6): the toolkit's
+    /// saved `owner/name`, the only repository the tool may wait on.
+    saved_repository: Option<String>,
 }
 
 impl WaitForCiTool {
@@ -145,7 +152,15 @@ impl WaitForCiTool {
                 description()
             )),
             authority,
+            saved_repository: None,
         }
+    }
+
+    /// The tool of a governed run: a call that names another repository than
+    /// the toolkit's saved one is refused here, before the platform is asked.
+    pub(super) fn only_on_the_saved_repository(mut self, repository: &str) -> Self {
+        self.saved_repository = Some(repository.to_owned());
+        self
     }
 
     /// The tool's refusal when the response already holds a wait.
@@ -310,6 +325,14 @@ impl Tool for WaitForCiTool {
             serde_json::to_vec(&Value::Object(spec.clone())).map_err(|_| invalid_arguments())?;
         if spec_json.len() > MAX_SPEC_BYTES {
             return Err(invalid_arguments());
+        }
+        if let Some(saved) = &self.saved_repository
+            && spec
+                .get("repository")
+                .and_then(Value::as_str)
+                .is_some_and(|named| !named.trim().eq_ignore_ascii_case(saved))
+        {
+            return Ok(json!({"status": "refused", "reason": REPOSITORY_NOT_ALLOWED}));
         }
         let tool_call_id = context.function_call_id().to_owned();
         let state = &self.authority.state;

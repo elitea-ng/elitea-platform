@@ -75,7 +75,6 @@ describe('usePipelineChatConversation', () => {
         restoredConversationID: '00000042-0000-4000-8001-000000000000',
         restoredConversationData: {
           id: '00000042-0000-4000-8001-000000000000',
-          uuid: 'uuid-42',
           chat_history: [{ id: 'm1', role: 'user' }],
           participants: [{ id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} }],
         },
@@ -114,7 +113,6 @@ describe('usePipelineChatConversation', () => {
   it('keeps the restored conversation id/uuid intact across a later render/effect flush (no mount-clobber)', async () => {
     const restoredConversationData: ChatConversation = {
       id: '00000042-0000-4000-8001-000000000000',
-      uuid: 'uuid-42',
       chat_history: [{ id: 'm1', role: 'user' }],
       participants: [{ id: '9', entityName: 'application', entityMeta: {}, entitySettings: {} }],
     };
@@ -126,7 +124,7 @@ describe('usePipelineChatConversation', () => {
 
     rerender(baseParams({ restoredConversationID: '00000042-0000-4000-8001-000000000000', restoredConversationData }));
     await waitFor(() => expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000'));
-    expect(result.current.activeConversation?.uuid).toBe('uuid-42');
+    expect(result.current.activeConversation?.id).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   it('surfaces onError when the restored conversation has no application participant', async () => {
@@ -134,7 +132,7 @@ describe('usePipelineChatConversation', () => {
     renderConversation(
       baseParams({
         restoredConversationID: '00000042-0000-4000-8001-000000000000',
-        restoredConversationData: { id: '00000042-0000-4000-8001-000000000000', uuid: 'uuid-42', chat_history: [], participants: [] },
+        restoredConversationData: { id: '00000042-0000-4000-8001-000000000000', chat_history: [], participants: [] },
         onError,
       }),
     );

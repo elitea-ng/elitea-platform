@@ -19,11 +19,13 @@ import { ShortIds } from '@/shared/ui/IdText';
 import { choiceLimitNote } from './AgentGovernanceParts';
 import { MANDATE_KINDS, identityName, mandateKindLabel } from './agentGovernanceCopy';
 import { futureInstant, objectIdText, scopeList, scopesFit } from './agentGovernanceModel';
+import { GovernanceChoicePicker } from './GovernanceChoicePicker';
 import { useAgentIdentities, type MandateCreate } from './api/adminAgentGovernanceApi';
+import type { GovernanceChoice } from './api/governanceChoicesApi';
 import type { ProjectId } from '@elitea/client-core/ids';
 
 interface MandateForm {
-  readonly project: string;
+  readonly project: GovernanceChoice | null;
   readonly identity: string;
   readonly kind: string;
   readonly user: string;
@@ -48,7 +50,7 @@ function subjectField(form: MandateForm): { subject_user_id?: string } | null {
 }
 
 function mandateBody(form: MandateForm): MandateCreate | undefined {
-  const project = objectIdText(form.project);
+  const project = form.project === null ? undefined : objectIdText(form.project.id);
   const operations = scopeList(form.operations);
   const resources = scopeList(form.resources);
   const expires = futureInstant(form.expires);
@@ -76,11 +78,11 @@ interface PartProps {
 
 /** The project and its agent identities: a mandate names one that is not revoked. */
 function IdentityFields({ form, onChange }: PartProps): ReactNode {
-  const projectId = objectIdText(form.project);
+  const projectId = form.project === null ? undefined : objectIdText(form.project.id);
   const identities = useAgentIdentities({ projectId, state: '' }, projectId !== undefined);
   const choices = (identities.data ?? []).filter((row) => row.state !== 'revoked');
   const helper = (): string | undefined => {
-    if (projectId === undefined) return t('pages.admin.agentMandates.field.identityProject', 'Enter the project first.');
+    if (projectId === undefined) return t('pages.admin.agentGovernance.picker.chooseProject', 'Choose the project first.');
     if (identities.error !== null) return t('pages.admin.agentMandates.field.identityError', 'The agent identities could not be loaded.');
     if (identities.data !== undefined && choices.length === 0) {
       return t('pages.admin.credentialGrants.field.identityEmpty', 'This project has no agent identity to choose.');
@@ -89,15 +91,12 @@ function IdentityFields({ form, onChange }: PartProps): ReactNode {
   };
   return (
     <>
-      <TextField
-        required
-        size="small"
-        fullWidth
+      <GovernanceChoicePicker
+        source={{ kind: 'project' }}
         value={form.project}
-        error={form.project.trim() !== '' && projectId === undefined}
-        label={t('pages.admin.agentGovernance.filter.project', 'Project id')}
-        onChange={(event) => onChange({ project: event.target.value, identity: '' })}
-        slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'agent-mandate-project' } }}
+        testId="agent-mandate-project"
+        label={t('pages.admin.agentGovernance.filter.projectName', 'Project')}
+        onChange={(project) => onChange({ project, identity: '' })}
       />
       <TextField
         select
@@ -233,7 +232,8 @@ export interface AgentMandateDialogProps {
 
 export function AgentMandateDialog({ projectId, busy, error, onClose, onCreate }: AgentMandateDialogProps): ReactNode {
   const [form, setForm] = useState<MandateForm>({
-    project: projectId === undefined ? '' : String(projectId),
+    // The project the list is narrowed to, shown by its id until a search names it.
+    project: projectId === undefined ? null : { id: String(projectId), name: '' },
     identity: '',
     kind: MANDATE_KINDS[0],
     user: '',

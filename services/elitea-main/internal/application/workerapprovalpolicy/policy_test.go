@@ -71,24 +71,73 @@ func agentCommand() *runtimev1.WorkerCommandV1 {
 	}
 }
 
+// saved is a section an administrator saved with its default values.
 func saved() platformconfig.ApprovalPolicySettings {
-	settings := platformconfig.DefaultApprovalPolicySettings()
-	settings.Stored = true
-	return settings
+	return platformconfig.ApprovalPolicySettingsFromValues(platformconfig.Values{platformconfig.KeyApprovalRequireHITLTiers: []any{}})
 }
 
-// The rollout gate: an unsaved section answers nil and reads no registry.
-func TestResolverIsAbsentUntilSaved(t *testing.T) {
+// No saved section means the ADR defaults, not "no policy": a high tier
+// agent gets the three categories, a low or medium one none, and the root
+// tier is read from the registry.
+func TestResolverDefaultsWithoutASavedSection(t *testing.T) {
 	t.Parallel()
-	tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: "high"}}
-	resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()},
-		inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tiers)
-	if err != nil {
-		t.Fatal(err)
+	for name, test := range map[string]struct {
+		tier string
+		want []string
+	}{
+		"high":     {"high", []string{"delete", "external_send", "payment"}},
+		"critical": {"critical", []string{"delete", "external_send", "payment"}},
+		"medium":   {"medium", []string{}},
+		"low":      {"low", []string{}},
+		"no row":   {"", []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: test.tier}}
+			resolver, err := NewResolver(settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()},
+				inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}, tiers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
+			if err != nil || policy == nil || !slices.Equal(policy.GetApprovalCategories(), test.want) {
+				t.Fatalf("policy = %v, err = %v, want %v", policy, err, test.want)
+			}
+			if tiers.reads.Load() != 1 {
+				t.Fatalf("registry reads = %d", tiers.reads.Load())
+			}
+		})
 	}
-	policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
-	if err != nil || policy != nil || tiers.reads.Load() != 0 {
-		t.Fatalf("policy = %v, err = %v, reads = %d", policy, err, tiers.reads.Load())
+}
+
+// A saved section wins over the defaults, and a saved empty list stays empty:
+// an administrator who chose to ask for nothing keeps that.
+func TestResolverSavedSectionWinsAndEmptyStaysEmpty(t *testing.T) {
+	t.Parallel()
+	input := inputStub{"request": agentInput(t, `{"id":"00000000-0000-0000-0000-000000000005"}`)}
+	for name, test := range map[string]struct {
+		values platformconfig.Values
+		tier   string
+		want   []string
+	}{
+		"saved matrix wins":  {platformconfig.Values{"high_approval_categories": []any{"payment"}, "low_approval_categories": []any{"code_execution"}}, "high", []string{"payment"}},
+		"saved low is used":  {platformconfig.Values{"low_approval_categories": []any{"code_execution"}}, "low", []string{"code_execution"}},
+		"saved empty matrix": {platformconfig.Values{"high_approval_categories": []any{}}, "high", []string{}},
+		"other tier default": {platformconfig.Values{"low_approval_categories": []any{}}, "high", []string{"delete", "external_send", "payment"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tiers := &tierStub{tiers: map[[2]int64]string{{17, 5}: test.tier}}
+			settings := platformconfig.ApprovalPolicySettingsFromValues(test.values)
+			resolver, err := NewResolver(settingsStub{settings: settings}, input, tiers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
+			if err != nil || policy == nil || policy.GetRiskTier() != test.tier || !slices.Equal(policy.GetApprovalCategories(), test.want) {
+				t.Fatalf("policy = %v, err = %v, want %v", policy, err, test.want)
+			}
+		})
 	}
 }
 
@@ -129,9 +178,11 @@ func TestResolverFailsClosed(t *testing.T) {
 		settings settingsStub
 		tiers    *tierStub
 	}{
-		"settings down": {settingsStub{err: errors.New("down")}, &tierStub{}},
-		"registry down": {settingsStub{settings: saved()}, &tierStub{err: errors.New("down")}},
-		"unknown tier":  {settingsStub{settings: saved()}, &tierStub{tiers: map[[2]int64]string{{17, 5}: "extreme"}}},
+		"settings down":             {settingsStub{err: errors.New("down")}, &tierStub{}},
+		"settings down, none saved": {settingsStub{settings: platformconfig.DefaultApprovalPolicySettings(), err: errors.New("down")}, &tierStub{}},
+		"registry down, none saved": {settingsStub{settings: platformconfig.DefaultApprovalPolicySettings()}, &tierStub{err: errors.New("down")}},
+		"registry down":             {settingsStub{settings: saved()}, &tierStub{err: errors.New("down")}},
+		"unknown tier":              {settingsStub{settings: saved()}, &tierStub{tiers: map[[2]int64]string{{17, 5}: "extreme"}}},
 	} {
 		resolver, err := NewResolver(test.settings, input, test.tiers)
 		if err != nil {
@@ -154,8 +205,8 @@ func TestPolicyUsesTheAdministratorMatrix(t *testing.T) {
 	if !slices.Equal(policy.GetApprovalCategories(), []string{"code_execution"}) {
 		t.Fatalf("policy = %v", policy)
 	}
-	if Policy(platformconfig.DefaultApprovalPolicySettings(), agentlifecycle.TierHigh) != nil {
-		t.Fatal("an unsaved section has a policy")
+	if got := Policy(platformconfig.DefaultApprovalPolicySettings(), agentlifecycle.TierHigh).GetApprovalCategories(); !slices.Equal(got, []string{"delete", "external_send", "payment"}) {
+		t.Fatalf("an unsaved section answers %v, want the defaults", got)
 	}
 }
 
@@ -395,7 +446,7 @@ func (s *escalationStub) ApprovalEscalated(_ context.Context, userID objectids.U
 
 // E5.14b (#2676): a run of a person with an active require_approval
 // response gets the tier's categories and every sensitive category, also
-// with no saved section; the escalation is decided by the run's admission,
+// with no saved section (the union with the default); the escalation is decided by the run's admission,
 // so a run in flight keeps its policy; without a response the policy is
 // unchanged byte for byte.
 func TestResolverAppliesApprovalEscalations(t *testing.T) {
@@ -422,8 +473,8 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 		"admitted before the start":          {saved(), objectids.UserIDFromTestNumber(42), "before", []string{"delete", "external_send", "payment"}},
 		"admitted after the end":             {saved(), objectids.UserIDFromTestNumber(42), "after", []string{"delete", "external_send", "payment"}},
 		"another person":                     {saved(), objectids.UserIDFromTestNumber(7), "during", []string{"delete", "external_send", "payment"}},
-		"unsaved, admitted after the end":    {platformconfig.DefaultApprovalPolicySettings(), objectids.UserIDFromTestNumber(42), "after", nil},
-		"no person (autonomous mandate)":     {platformconfig.DefaultApprovalPolicySettings(), objectids.UserID{}, "during", nil},
+		"unsaved, admitted after the end":    {platformconfig.DefaultApprovalPolicySettings(), objectids.UserIDFromTestNumber(42), "after", []string{"delete", "external_send", "payment"}},
+		"no person (autonomous mandate)":     {platformconfig.DefaultApprovalPolicySettings(), objectids.UserID{}, "during", []string{"delete", "external_send", "payment"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -436,12 +487,6 @@ func TestResolverAppliesApprovalEscalations(t *testing.T) {
 			policy, err := resolver.WorkerApprovalPolicy(context.Background(), command(test.root))
 			if err != nil {
 				t.Fatal(err)
-			}
-			if test.want == nil {
-				if policy != nil {
-					t.Fatalf("policy = %v, want none", policy)
-				}
-				return
 			}
 			if policy.GetRiskTier() != "high" || !slices.Equal(policy.GetApprovalCategories(), test.want) {
 				t.Fatalf("policy = %v, want %v", policy, test.want)
@@ -482,7 +527,7 @@ func TestEscalationReaderLeavesUnescalatedPolicyUnchanged(t *testing.T) {
 		wantBytes, _ := proto.Marshal(a)
 		gotBytes, _ := proto.Marshal(b)
 		if !slices.Equal(wantBytes, gotBytes) || (a == nil) != (b == nil) {
-			t.Fatalf("stored=%v: policy %v, want %v", settings.Stored, b, a)
+			t.Fatalf("policy %v, want %v", b, a)
 		}
 	}
 }
@@ -536,7 +581,7 @@ func TestNoEscalationReadsNoPrincipal(t *testing.T) {
 	calls := &atomic.Int64{}
 	resolver.WithEscalations(&escalationStub{user: objectids.UserIDFromTestNumber(42), from: 10, to: 20}, principalStub{userID: objectids.UserIDFromTestNumber(42), err: errors.New("bad context"), calls: calls})
 	policy, err := resolver.WorkerApprovalPolicy(context.Background(), agentCommand())
-	if err != nil || policy != nil || calls.Load() != 0 {
-		t.Fatalf("policy %v, err %v, principal reads %d; want none, nil, 0", policy, err, calls.Load())
+	if err != nil || policy == nil || calls.Load() != 0 {
+		t.Fatalf("policy %v, err %v, principal reads %d; want a default policy, nil, 0", policy, err, calls.Load())
 	}
 }

@@ -221,14 +221,12 @@ type currentApplicationStartBody struct {
 		// is never accepted from the client; the server reads it by id.
 		Skills json.RawMessage `json:"skills"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID     `json:"project_id"`
-	ParticipantID    objectids.ParticipantID `json:"participant_id"`
-	ConversationUUID string                  `json:"conversation_uuid"`
-	QuestionID       string                  `json:"question_id"`
-	InteractionUUID  string                  `json:"interaction_uuid"`
-	AttachmentsInfo  json.RawMessage         `json:"attachments_info"`
-	LLMSettings      json.RawMessage         `json:"llm_settings"`
-	MCPTokens        json.RawMessage         `json:"mcp_tokens"`
+	ParticipantID   objectids.ParticipantID `json:"participant_id"`
+	QuestionID      string                  `json:"question_id"`
+	InteractionUUID string                  `json:"interaction_uuid"`
+	AttachmentsInfo json.RawMessage         `json:"attachments_info"`
+	LLMSettings     json.RawMessage         `json:"llm_settings"`
+	MCPTokens       json.RawMessage         `json:"mcp_tokens"`
 	// The people this message TAGS (#977). Two spellings, and both are read:
 	// the platform's own wire is snake_case, but the composer builds its
 	// payload with `userIds` (`buildDefaultMessagePayload`,
@@ -278,12 +276,9 @@ type currentRegenerationBody struct {
 		MCPTokens       json.RawMessage `json:"mcp_tokens"`
 		UserIDs         json.RawMessage `json:"user_ids"`
 	} `json:"payload"`
-	ProjectID        objectids.ProjectID     `json:"project_id"`
 	ParticipantID    objectids.ParticipantID `json:"participant_id"`
 	ConversationUUID string                  `json:"conversation_uuid"`
 	QuestionID       string                  `json:"question_id"`
-	MessageID        string                  `json:"message_id"`
-	StreamID         string                  `json:"stream_id"`
 	RegenerationID   string                  `json:"regeneration_id"`
 	UpdatedItems     json.RawMessage         `json:"updated_items"`
 }
@@ -291,8 +286,6 @@ type currentRegenerationBody struct {
 type currentContinuationBody struct {
 	StaticDecisions        []agentexecutionapp.CurrentStaticLeafDecision `json:"static_decisions"`
 	StaticPauseID          string                                        `json:"static_pause_id"`
-	ProjectID              objectids.ProjectID                           `json:"project_id"`
-	ConversationUUID       string                                        `json:"conversation_uuid"`
 	MessageID              string                                        `json:"message_id"`
 	ThreadID               string                                        `json:"thread_id"`
 	HITLResume             bool                                          `json:"hitl_resume"`
@@ -350,10 +343,9 @@ func (handler *currentApplicationStartHandler) Start(writer http.ResponseWriter,
 		writeInvalidExecutionRequestFault(writer, request, err)
 		return
 	}
-	if body.ProjectID != projectID || body.ConversationUUID != conversationID ||
-		body.Payload.UserInput == "" || !emptyJSONArray(body.AttachmentsInfo) ||
+	if body.Payload.UserInput == "" || !emptyJSONArray(body.AttachmentsInfo) ||
 		(!absentJSON(body.MCPTokens) && !currentJSONObject(body.MCPTokens)) {
-		writeUnsupportedBecause(writer, []string{"the message is empty or does not match the conversation it was sent to"})
+		writeUnsupportedBecause(writer, []string{"the message is empty, or `attachments_info` or `mcp_tokens` has an unsupported value"})
 		return
 	}
 	// `user_ids` is no longer a parity gate: it is the mention list, and it is
@@ -600,9 +592,7 @@ func (handler *currentApplicationStartHandler) Regenerate(writer http.ResponseWr
 		writeUnsupported(writer)
 		return
 	}
-	if body.ProjectID != projectID ||
-		body.MessageID != responseMessageID || body.StreamID != responseMessageID ||
-		body.Payload.UserInput == "" ||
+	if body.Payload.UserInput == "" ||
 		!emptyJSONArray(body.Payload.AttachmentsInfo) ||
 		(!absentJSON(body.Payload.MCPTokens) && !currentJSONObject(body.Payload.MCPTokens)) || !absentJSON(body.Payload.UserIDs) ||
 		(!absentJSON(body.Payload.LLMSettings) && !currentJSONObject(body.Payload.LLMSettings)) {
@@ -696,7 +686,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 		writeRequestFault(writer, request, http.StatusBadRequest, faults.ApiInvalidRequest, err)
 		return
 	}
-	if body.ProjectID != projectID || body.ConversationUUID != conversationID || body.MessageID == "" {
+	if body.MessageID == "" {
 		writeUnsupported(writer)
 		return
 	}
@@ -799,7 +789,7 @@ func (handler *currentApplicationStartHandler) Continue(writer http.ResponseWrit
 	}
 	slog.InfoContext(request.Context(), "Accepted agent execution continuation request",
 		slog.String("project_id", projectID.String()),
-		slog.String("conversation_uuid", body.ConversationUUID),
+		slog.String("conversation_uuid", conversationID),
 		slog.String("continuation_kind", string(continuation.Kind)),
 		slog.String("execution_id", outcome.ExecutionID),
 		slog.String("command_id", outcome.CommandID),
@@ -1128,9 +1118,9 @@ const maxMentionedUsers = 64
 
 // regenerationUpdatedItem is one entry of `updated_items`, in the shape the
 // browser sends (`UserMessage`'s `handleSubmit`: the edited text, the item's
-// own uuid when the message carries a stored one, and the item type).
+// own id when the message carries a stored one, and the item type).
 type regenerationUpdatedItem struct {
-	UUID     string `json:"uuid"`
+	ID       string `json:"id"`
 	Content  string `json:"content"`
 	ItemType string `json:"item_type"`
 }
@@ -1166,7 +1156,7 @@ func parseRegenerationEdit(raw json.RawMessage) (agentexecutionapp.CurrentRegene
 	if item.ItemType != currentTextMessageItemType || strings.TrimSpace(item.Content) == "" {
 		return agentexecutionapp.CurrentRegenerationEdit{}, false
 	}
-	edit := agentexecutionapp.CurrentRegenerationEdit{Text: item.Content, ItemUUID: item.UUID}
+	edit := agentexecutionapp.CurrentRegenerationEdit{Text: item.Content, ItemUUID: item.ID}
 	if err := edit.Validate(); err != nil {
 		return agentexecutionapp.CurrentRegenerationEdit{}, false
 	}

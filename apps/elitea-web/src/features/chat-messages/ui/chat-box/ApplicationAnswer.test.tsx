@@ -23,7 +23,7 @@ describe('ApplicationAnswer', () => {
       toolkit_id: '00000012-0000-4000-8001-000000000000',
     };
     const answer = normaliseAssistantMessage({
-      id: 'response-row', uuid: 'answer-configured', content: '',
+      id: 'answer-configured', content: '',
       created_at: '2026-09-06T00:00:00Z',
       meta: { authorization_requests: [{
         interrupt_id: 'auth-configured', tool_call_id: 'call-1', guardrail_type: 'mcp_auth',
@@ -64,8 +64,7 @@ describe('ApplicationAnswer', () => {
   it('reloads exact parallel Skip controls without inventing OAuth discovery data', () => {
     const onContinue = vi.fn();
     const answer = normaliseAssistantMessage({
-      id: 'response-row',
-      uuid: 'answer-pending',
+      id: 'answer-pending',
       content: 'Both children need authorization.',
       created_at: '2026-09-06T00:00:00Z',
       meta: {
@@ -122,7 +121,7 @@ describe('ApplicationAnswer', () => {
   it('restores a typed continuation failure with inspectable and copyable partial output', async () => {
     const user = userEvent.setup();
     const answer = normaliseAssistantMessage({
-      id: 'partial-row', uuid: 'partial-answer', content: 'An unfinished answer.',
+      id: 'partial-answer', content: 'An unfinished answer.',
       created_at: '2026-09-23T00:00:00Z',
       meta: { is_error: true, error: 'Automatic continuation could not finish.',
         error_code: 'OUTPUT_CONTINUATION_EXHAUSTED' },
@@ -143,7 +142,7 @@ describe('ApplicationAnswer', () => {
     const user = userEvent.setup();
     const text = 'This run stopped at a point where it cannot be safely continued. Nothing was repeated. Start it again, and share the support reference with your administrator if it happens again.';
     const answer = normaliseAssistantMessage({
-      id: 'frontier-row', uuid: 'frontier-answer', content: '',
+      id: 'frontier-answer', content: '',
       created_at: '2026-10-29T00:00:00Z',
       meta: { is_error: true, error: text, error_code: 'RECOVERY_FRONTIER_UNSUPPORTED' },
     }, [], undefined) as unknown as ChatMessage;
@@ -554,8 +553,7 @@ describe('ApplicationAnswer regenerate with a canvas (#1098)', () => {
     item_type: 'canvas_message',
     order_index: 0,
     item_details: {
-      id: '00009102-0000-4000-8001-000000000000',
-      uuid: '60000000-0000-4000-8000-000000001098',
+      id: '60000000-0000-4000-8000-000000001098',
       item_type: 'canvas_message',
       name: 'Edited canvas',
       canvas_type: 'document',

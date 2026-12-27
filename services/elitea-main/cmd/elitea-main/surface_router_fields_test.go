@@ -51,6 +51,9 @@ const (
 // reviewer can check against router.go.
 var surfaceRouterUnsetFields = map[string]string{
 	"PlanSlots": "seals the secrets that wait for a plan; the slot routes are mounted without it and answer 503",
+	"FreshSignIn": "the fresh sign-in the approval page of a critical plan starts (ADR-0064, issue 3836); the approval routes " +
+		"are mounted without it and answer 503",
+	"FreshSessions": "the browser sessions a request presents, for the approval page; read with FreshSignIn",
 	"SealedSignIn": "the sealed break-glass sign-in page (ADR-0059 R2.7b): a public page under /auth, outside " +
 		"the authentication middleware, that makes no administration decision",
 	"MCPInternalOBO": reasonMCP,

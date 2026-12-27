@@ -50,13 +50,13 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/permissions/prompt_lib/{projectID}", h.PermissionList)
 	r.Get("/permissions/administration", h.AdministrationPermissionList)
 	r.Get("/token/", h.TokenList)
-	// Static, so it wins over the {tokenUUID} pattern below; a UUID is never
+	// Static, so it wins over the {tokenID} pattern below; a UUID is never
 	// the word "admin_scopes".
 	r.Get("/token/admin_scopes", h.TokenAdminScopeOffer)
-	r.Get("/token/{tokenUUID}", h.TokenGet)
+	r.Get("/token/{tokenID}", h.TokenGet)
 	r.Post("/token/", h.TokenCreate)
-	r.Put("/token/{tokenUUID}/admin_scopes", h.TokenSetAdminScopes)
-	r.Delete("/token/{tokenUUID}", h.TokenDelete)
+	r.Put("/token/{tokenID}/admin_scopes", h.TokenSetAdminScopes)
+	r.Delete("/token/{tokenID}", h.TokenDelete)
 	return r
 }
 

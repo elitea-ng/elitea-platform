@@ -408,7 +408,7 @@ func (service *CurrentApplicationToolSnapshotService) finishFreezeCurrentApplica
 					request.ActorUserID,
 				)
 			} else {
-				frozen, ok = freezeCurrentStoredApplicationReference(tool)
+				frozen, ok = freezeCurrentStoredApplicationReference(tool, request.ProjectID)
 			}
 			if !ok {
 				return nil, unsupportedStart("an application tool reference could not be frozen")
@@ -604,7 +604,18 @@ func (service *CurrentApplicationToolSnapshotService) freezeIndexCatalogs(
 // application shape used by saved agents and pipelines. Application references
 // contain identity only; they must never pass through the generic configuration
 // resolver or carry provider credentials in their settings.
-func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]any, bool) {
+//
+// The settings hold the agent and version ids and, on a link written since
+// #4690, a third optional key, application_project_id: the project that owns
+// the linked agent. A missing key means the project of the parent, so a link
+// written before it exists reads the same. The key is validated here and is
+// left out of the frozen copy when it names the project the run is in, which
+// is what a missing key means: a worker that was built before the key existed
+// refuses a reference with a third settings key, and the frozen copy of every
+// same-project link (all that any write path produces) stays byte for byte
+// what it was, so no digest of a frozen version changes. A key that names
+// another project stays, because the run must not read it as the parent's.
+func freezeCurrentStoredApplicationReference(tool map[string]any, project objectids.ProjectID) (map[string]any, bool) {
 	toolID, validToolID := jsonAnyID[objectids.ToolkitID](tool["id"])
 	name, validName := boundedCurrentAgentReferenceString(tool["name"], false)
 	_, validDescription := optionalBoundedCurrentAgentReferenceString(tool["description"])
@@ -618,15 +629,29 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 	isPinned, validPinned := tool["is_pinned"].(bool)
 	if !validToolID || !validName || !validDescription || !validAuthorID ||
 		!validToolkitName || toolkitName != name || !validAgentType || !validCreatedAt ||
-		!validSettings || len(settings) != 2 || !validMeta || !validVariables || len(variables) != 0 ||
+		!validSettings || !validMeta || !validVariables || len(variables) != 0 ||
 		!validPinned || isPinned || tool["author"] != nil || tool["online"] != nil ||
 		tool["icon_meta"] != nil || tool["indexes_count"] != nil {
 		return nil, false
 	}
 	applicationID, validApplicationID := jsonAnyID[objectids.ApplicationID](settings["application_id"])
 	versionID, validVersionID := jsonAnyID[objectids.ApplicationVersionID](settings["application_version_id"])
-	if !validApplicationID || !validVersionID {
+	linkedProject, hasLinkedProject := settings[storedApplicationProjectKey]
+	if !validApplicationID || !validVersionID || len(settings) != 2+boolInt(hasLinkedProject) {
 		return nil, false
+	}
+	frozenSettings := map[string]any{
+		"application_id":         applicationID.String(),
+		"application_version_id": versionID.String(),
+	}
+	if hasLinkedProject {
+		linkedProjectID, validLinkedProject := jsonAnyID[objectids.ProjectID](linkedProject)
+		if !validLinkedProject {
+			return nil, false
+		}
+		if linkedProjectID != project {
+			frozenSettings[storedApplicationProjectKey] = linkedProjectID.String()
+		}
 	}
 	nestedSkills, validNestedSkills := freezeCurrentNestedSkillRegistry(
 		tool[currentNestedSkillRegistryField],
@@ -637,10 +662,7 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 
 	tool["id"] = toolID.String()
 	tool["author_id"] = authorID.String()
-	tool["settings"] = map[string]any{
-		"application_id":         applicationID.String(),
-		"application_version_id": versionID.String(),
-	}
+	tool["settings"] = frozenSettings
 	tool["meta"] = meta
 	tool["variables"] = variables
 	tool["agent_type"] = agentType
@@ -651,6 +673,17 @@ func freezeCurrentStoredApplicationReference(tool map[string]any) (map[string]an
 		tool[currentNestedSkillRegistryField] = nestedSkills
 	}
 	return tool, true
+}
+
+// storedApplicationProjectKey is the optional third settings key of a saved
+// child link: the project that owns the linked agent.
+const storedApplicationProjectKey = "application_project_id"
+
+func boolInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
 }
 
 // freezeCurrentAdhocApplicationReference admits only the current same-project

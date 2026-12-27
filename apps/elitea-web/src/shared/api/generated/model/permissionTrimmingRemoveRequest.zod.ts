@@ -49,9 +49,7 @@ export const PermissionTrimmingRemoveRequest = zod.object({
   project_id: zod
     .uuid()
     .optional()
-    .describe(
-      "Required on the admin route, except with a platform egress key (then absent); the path names it on the project route.",
-    ),
+    .describe("Required, except with a platform egress key (then absent)."),
   application_id: zod.uuid().optional(),
   kind: PermissionTrimmingItemKind,
   key: zod.string().min(1).max(permissionTrimmingRemoveRequestKeyMax),

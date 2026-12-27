@@ -44,7 +44,7 @@ describe('the offline store with GUID ids', () => {
     const sent = ['ffffffff-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', '88888888-0000-4000-8000-000000000003'];
     await db.transaction(async (tx) => {
       for (const id of sent) {
-        await upsertMessageRow(tx, PROJECT, CHAT, { id, uid: id, content: id, created_at: '2026-10-07T09:00:00Z' } as unknown as ConversationMessage, 1);
+        await upsertMessageRow(tx, PROJECT, CHAT, { id, content: id, created_at: '2026-10-07T09:00:00Z' } as unknown as ConversationMessage, 1);
       }
       // A row named by an old number is not stored.
       await upsertMessageRow(tx, PROJECT, CHAT, { id: '7', content: 'old' } as unknown as ConversationMessage, 1);

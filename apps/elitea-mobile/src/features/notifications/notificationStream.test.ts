@@ -15,7 +15,7 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 
 const ORIGIN = 'https://ai.example.com';
 const frame = (project: number) =>
-  JSON.stringify({ id: gid(4), uuid: 'n-4', is_seen: false, project_id: gid(project), user_id: gid(2), meta: {}, created_at: 'x', updated_at: null, event_type: 'agent_finished' });
+  JSON.stringify({ id: gid(4), is_seen: false, project_id: gid(project), user_id: gid(2), meta: {}, created_at: 'x', updated_at: null, event_type: 'agent_finished' });
 
 beforeEach(() => {
   __resetSessionForTests();
@@ -43,7 +43,7 @@ describe('notifications stream', () => {
 
   it('accepts a platform notification on any project bell (client contract 1.75, issue 2485)', () => {
     const platform = (extra: Record<string, unknown>) =>
-      JSON.stringify({ id: gid(5), uuid: 'n-5', is_seen: false, project_id: null, user_id: gid(2), meta: {}, created_at: 'x', updated_at: null, event_type: 'personal_access_token_expiring', ...extra });
+      JSON.stringify({ id: gid(5), is_seen: false, project_id: null, user_id: gid(2), meta: {}, created_at: 'x', updated_at: null, event_type: 'personal_access_token_expiring', ...extra });
     expect(isNotificationForProject({ id: '5', event: 'notifications_notify', data: platform({ scope: 'platform' }) }, gid(7))).toBe(true);
     // A server before 1.75 sends no scope: a null project_id still reads as platform.
     expect(isNotificationForProject({ id: '5', event: 'notifications_notify', data: platform({}) }, gid(7))).toBe(true);

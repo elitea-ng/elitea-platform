@@ -1,0 +1,114 @@
+name: Graph search latency (manual)
+
+# ADR-0055 Amendment 2, Q0.4: the latency of the graph search test tool
+# (libs/rust/graph-search-test) on a synthetic graph, with several clients.
+#
+# By hand only, and NOT part of any pull request or nightly run: it loads a
+# million relations (about 1.6 million points) into a Qdrant that this job
+# starts, measures four search variants and uploads the numbers as JSON.
+# ci-vector.yml runs the same tool's tests, on a small graph, on every change.
+#
+# The collection is a test collection of this job's own Qdrant (the name must
+# start with graphtest_, or the tool refuses it), and it is dropped at the end.
+
+on:
+  workflow_dispatch:
+    inputs:
+      relations:
+        description: Relations in the synthetic graph (1000000 for the pass mark of the ADR)
+        default: "1000000"
+      clients:
+        description: Concurrent clients
+        default: "8"
+      queries:
+        description: Questions per client (each runs all four variants)
+        default: "50"
+      readable_percent:
+        description: Share of the restricted documents the reader may read, in percent
+        default: "50"
+
+concurrency:
+  group: graph-search-latency-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  latency:
+    name: Graph search latency on Qdrant
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        working-directory: libs/rust
+    # eng-runner has no container engine; there the image is empty and
+    # .github/actions/native-services runs Qdrant as a process (see
+    # ci-vector.yml, which this block copies, and scripts/ci/check-runner-routing.mjs).
+    services:
+      qdrant:
+        # Keep in step with ci-vector.yml.
+        image: ${{ !(vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'mirror.gcr.io/qdrant/qdrant:v1.19.2' || '' }}
+        ports:
+          - 6334:6334
+        options: >-
+          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6333'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      QDRANT_URL: http://127.0.0.1:6334
+      COLLECTION: graphtest_latency
+      RELATIONS: ${{ inputs.relations }}
+      CLIENTS: ${{ inputs.clients }}
+      QUERIES: ${{ inputs.queries }}
+      READABLE_PERCENT: ${{ inputs.readable_percent }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          rust: "true"
+      - name: Start the services as processes (eng-runner)
+        uses: ./.github/actions/native-services
+        with:
+          qdrant: "true"
+
+      - name: Assert the pinned toolchain
+        working-directory: .
+        run: |
+          bash "${GITHUB_WORKSPACE}/scripts/ci/assert-rust-toolchain.sh"
+
+      - name: Create the collection and load the synthetic graph
+        run: |
+          cargo run --locked --release -p elitea-graph-search-test -- load \
+            --qdrant-url "${QDRANT_URL}" --collection "${COLLECTION}" \
+            --relations "${RELATIONS}" --concurrency 4
+
+      - name: Measure
+        run: |
+          cargo run --locked --release -p elitea-graph-search-test -- measure \
+            --qdrant-url "${QDRANT_URL}" --collection "${COLLECTION}" \
+            --relations "${RELATIONS}" --clients "${CLIENTS}" --queries "${QUERIES}" \
+            --readable-percent "${READABLE_PERCENT}" --out "${RUNNER_TEMP}/graph-search-latency.json"
+          cat "${RUNNER_TEMP}/graph-search-latency.json"
+
+      - name: Upload the numbers
+        uses: actions/upload-artifact@v7
+        with:
+          name: graph-search-latency
+          path: ${{ runner.temp }}/graph-search-latency.json
+          if-no-files-found: error
+
+      - name: Drop the test collection
+        if: always()
+        run: |
+          cargo run --locked --release -p elitea-graph-search-test -- drop \
+            --qdrant-url "${QDRANT_URL}" --collection "${COLLECTION}"
+
+      - name: Upload the service logs (eng-runner)
+        if: failure()
+        uses: ./.github/actions/native-services-logs

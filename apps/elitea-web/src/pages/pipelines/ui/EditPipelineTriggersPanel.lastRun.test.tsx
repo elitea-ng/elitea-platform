@@ -28,7 +28,6 @@ const DISPATCHED = {
 
 function serve(schedule: Record<string, unknown>): void {
   server.use(
-    http.get('*/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ configured: false })),
     http.get('*/projects/:projectId/application_versions/:versionId/inbound_webhooks', () => HttpResponse.json({ items: [], truncated: false })),
     http.get('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => HttpResponse.json(schedule as JsonBodyType)),
   );
@@ -47,6 +46,15 @@ afterEach(() => {
 });
 
 describe('the last run of a schedule (issue 3552)', () => {
+  it('says a run over the waiting limit was stopped for that reason', async () => {
+    serve({ ...DISPATCHED, last_run_status: 'failed', last_run_error_code: 'too_many_waiting', last_run_conversation_uuid: RUN_CHAT });
+    renderPanel();
+
+    const line = await screen.findByTestId('pipeline-schedule-last-run');
+    expect(line).toHaveTextContent('too many runs of this trigger already wait for an approval');
+    expect(line).toHaveTextContent('too_many_waiting');
+  });
+
   it('says the run stopped at an approval step, why, and links to the run chat', async () => {
     serve({ ...DISPATCHED, last_run_status: 'failed', last_run_error_code: 'approval_required_unattended', last_run_conversation_uuid: RUN_CHAT });
     renderPanel();

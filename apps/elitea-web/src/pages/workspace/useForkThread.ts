@@ -120,7 +120,6 @@ function describeForkFailure(error: unknown): string {
 
 interface Created {
   id: string;
-  uuid: string;
   name: string;
   /** Source message UUID → the copy's (`forked_messages`). */
   messageIds: Readonly<Record<string, string>>;
@@ -135,8 +134,7 @@ async function forkOnServer(projectId: ProjectId, conversationId: string, point:
   const response = await forkConversation(String(projectId), conversationId, body);
   if (response.status !== 201) throw new Error(`the fork answered ${String(response.status)}`);
   const row = response.data;
-  if (row.uuid === undefined || row.uuid === '') throw new Error('the fork answered without a uuid');
-  return { id: String(row.id), uuid: row.uuid, name: row.name, messageIds: row.forked_messages ?? {} };
+  return { id: row.id, name: row.name, messageIds: row.forked_messages ?? {} };
 }
 
 /** The local half; false when the host could not copy. A server-only message has no recorded turns to copy. */
@@ -147,7 +145,7 @@ async function copyLocalTurns(ipc: WorkspaceIpc, workspaceId: string, conversati
       workspaceId,
       sourceConversationId: conversationId,
       targetConversationId: created.id,
-      targetConversationUuid: created.uuid,
+      targetConversationUuid: created.id,
       ...(point?.turnId === undefined ? {} : { upToTurnId: point.turnId }),
       messageIds: created.messageIds,
     });
@@ -192,7 +190,7 @@ function useForkThread({ ipc, workspaceId, projectId, conversationId }: ForkThre
     }
     const copied = await copyLocalTurns(ipc, workspaceId, conversationId, created, point);
     recordThread(workspaceId, { id: created.id, title: created.name, updatedAt: Date.now() }, mode === 'rewind' && point !== undefined ? conversationId : undefined);
-    rememberThreadUuid(workspaceId, created.id, created.uuid);
+    rememberThreadUuid(workspaceId, created.id, created.id);
     void queryClient.invalidateQueries({ queryKey: threadsQueryKey(workspaceId) });
     void queryClient.invalidateQueries({ queryKey: getListConversationsQueryKey(String(projectId)).slice(0, 1) });
     const done =

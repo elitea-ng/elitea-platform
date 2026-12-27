@@ -92,7 +92,7 @@ func (h *Handler) notifyUsersAdded(ctx context.Context, projectID string, conv C
 			ProjectID:        project,
 			RecipientUserID:  userID,
 			ActorUserID:      actorID,
-			ConversationUUID: conv.UUID,
+			ConversationUUID: conv.ID,
 			ConversationName: conv.Name,
 		})
 	}

@@ -1023,3 +1023,28 @@ func TestSinkStoreDisableAndEnableThroughTheOwnerFunctions(t *testing.T) {
 		t.Fatalf("after the enable: answered %v, stored %v; want enabled", enabled.Enabled, stored)
 	}
 }
+
+// A sink is named by its canonical GUID. The same GUID in upper case, a number
+// and text that is not a GUID find no sink, as a GUID that no sink has does,
+// and none of them is a server error.
+func TestSinkStoreReadsASinkByItsCanonicalIDOnly(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	hook, err := h.svc.Create(ctx, SinkInput{Name: "admin_hook", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in",
+		Secrets: map[string]SinkSecret{SecretHMACKeys: NewSinkSecret(testHMACDocument())}}, h.actor())
+	if err != nil {
+		t.Fatalf("create the webhook sink: %v", err)
+	}
+	if got, err := h.svc.Get(ctx, hook.ID); err != nil || got.ID != hook.ID {
+		t.Fatalf("Get(%q) = %v, %v", hook.ID, got.ID, err)
+	}
+	for _, spelling := range []string{strings.ToUpper(hook.ID), "7", "not-a-guid", hook.ID[:8]} {
+		if _, err := h.svc.Get(ctx, spelling); !errors.Is(err, ErrSinkNotFound) {
+			t.Fatalf("Get(%q) = %v, want not found", spelling, err)
+		}
+		if _, err := h.svc.Identity.Identity(ctx, spelling); !errors.Is(err, ErrSinkNotFound) {
+			t.Fatalf("Identity(%q) = %v, want not found", spelling, err)
+		}
+	}
+}

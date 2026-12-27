@@ -50,6 +50,8 @@ type Column struct {
 	ScopeVia  *ScopeVia
 	KindExpr  string // the rule that gives the kind of a row, if any
 	Path      JSONPath
+	// Inner is the path inside the document that an encoded text holds.
+	Inner *JSONPath
 	// Defer says why the core does not handle the column. "" means it does.
 	Defer string
 	// Present is false when the table or the column is not in the database.
@@ -288,6 +290,10 @@ SELECT c.relname, count(*) FROM pg_namespace AS n
 		c := &Column{Entry: e, Class: classOf(e)}
 		if e.Path != "" {
 			c.Path, _ = ParsePath(e.Path)
+			if e.Inner != "" {
+				inner, _ := ParsePath(e.Inner)
+				c.Inner = &inner
+			}
 		}
 		reason := deferral(e, c)
 		if reason == "" {

@@ -188,6 +188,63 @@ fn main_application_snapshot_classifies_generic_mcp_and_stored_application_refer
     );
 }
 
+/// A saved child link may carry the project that owns the linked agent as a
+/// third settings key (#4690). It is optional, must be a project GUID, and
+/// is the only key besides the two ids.
+#[test]
+fn a_stored_application_reference_takes_an_optional_project_key() {
+    let link = |extra: Option<(&str, Value)>| {
+        let mut settings = json!({
+            "application_id": "00000000-0000-0000-0000-000000000003",
+            "application_version_id": "00000000-0000-0000-0000-000000000004"
+        });
+        if let Some((key, value)) = extra {
+            settings[key] = value;
+        }
+        json!({
+            "id": "00000000-0000-0000-0000-000000000044",
+            "type": "application",
+            "name": "nested-agent",
+            "description": null,
+            "author_id": "00000000-0000-0000-0000-000000000011",
+            "settings": settings,
+            "meta": {},
+            "created_at": "2026-08-07T10:00:00Z",
+            "toolkit_name": "nested-agent",
+            "agent_type": "agent",
+            "variables": [],
+            "is_pinned": false
+        })
+    };
+    let project = ProjectId::from_test_number(7);
+    let project_of = |tool: Value| {
+        let request = request(AgentExecutionKind::Application, vec![tool]);
+        let snapshot = FrozenToolSnapshot::from_request(&request).ok()?;
+        let reference = snapshot.iter().next()?;
+        Some(reference.application_project_id())
+    };
+
+    assert_eq!(project_of(link(None)), Some(None));
+    assert_eq!(
+        project_of(link(Some((
+            "application_project_id",
+            json!(project.to_string())
+        )))),
+        Some(Some(project))
+    );
+    for bad in [
+        Some(("application_project_id", json!("7"))),
+        Some(("application_project_id", Value::Null)),
+        Some((
+            "application_project_id",
+            json!("00000000-0000-0000-0000-000000000000"),
+        )),
+        Some(("credential", json!("x"))),
+    ] {
+        assert_eq!(project_of(link(bad)), None);
+    }
+}
+
 #[test]
 fn main_adhoc_snapshot_preserves_identity_only_application_reference() {
     let child = json!({

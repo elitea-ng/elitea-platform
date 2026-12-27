@@ -352,6 +352,7 @@ export const CLOSED = [
   'services/elitea-main/internal/providerhost/platformops',
   'services/elitea-main/internal/providerhost/registrar',
   'services/elitea-main/internal/providerhub',
+  'services/elitea-main/internal/objectkeys',
   'services/elitea-main/internal/provideroauth',
   'services/elitea-main/internal/releasegate',
   'services/elitea-main/internal/remoteagent',
@@ -399,6 +400,7 @@ export const CLOSED = [
   'libs/go/faults/httperr',
   'libs/go/faults/logx',
   'libs/go/guardrailoutcome',
+  'libs/go/objcrypt',
   'libs/go/observability',
   'libs/go/observability/grpctrace',
   'libs/go/observability/pgxstats',
@@ -862,7 +864,7 @@ export function scanTsParse(text) {
   for (const match of text.matchAll(TYPEOF_NUMBER)) {
     // typeof x === 'string' || typeof x === 'number' takes both forms of an id: that is the goal.
     const around = text.slice(Math.max(0, match.index - 160), match.index + match[0].length + 160);
-    if (new RegExp(`typeof\\s+${match[1].replace(/[.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
+    if (new RegExp(`typeof\\s+${match[1].replace(/[\\.?$\[\]]/g, '\\$&')}\\s*[!=]==?\\s*['"]string['"]`).test(around)) continue;
     const name = (match[1].match(/[A-Za-z_]\w*/g) ?? []).find((word) => isObjectID(word));
     if (name) add(match.index, name);
   }

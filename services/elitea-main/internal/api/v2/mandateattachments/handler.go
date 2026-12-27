@@ -2,7 +2,6 @@
 // unattended run target (ADR-0039, issue #1122):
 //
 //	PUT|DELETE /admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-//	PUT|DELETE /admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}
 //	PUT|DELETE /admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 //
 // The router mounts them only with credential governance on and gates each
@@ -88,14 +87,6 @@ func (h *Handler) AttachPipelineSchedule(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) DetachPipelineSchedule(w http.ResponseWriter, r *http.Request) {
 	h.detach(w, r, runmandate.OriginPipelineSchedule)
-}
-
-func (h *Handler) AttachPipelineTrigger(w http.ResponseWriter, r *http.Request) {
-	h.attach(w, r, runmandate.OriginPipelineTrigger)
-}
-
-func (h *Handler) DetachPipelineTrigger(w http.ResponseWriter, r *http.Request) {
-	h.detach(w, r, runmandate.OriginPipelineTrigger)
 }
 
 func (h *Handler) AttachIndexSchedule(w http.ResponseWriter, r *http.Request) {

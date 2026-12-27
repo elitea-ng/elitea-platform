@@ -507,6 +507,13 @@ message UnattendedGrantV1 {
   // never answered by a grant. Empty: no browser ask is answered.
   // 9 to 15 stay reserved: a reserved range is never narrowed.
   repeated string browser_submits = 16;
+  // True for the grant of an inbound webhook (ADR-0069 decision 14, #4588).
+  // The worker then asks Main at EVERY granted call (UseWebhookGrant) and runs
+  // the call only on an answer of yes; it never takes this grant for a nested
+  // agent. False or absent: the grant a person gave, applied as before. A
+  // worker from an earlier release refuses the unknown field, so workers are
+  // upgraded before Main.
+  bool webhook_grant = 18;
   reserved 9 to 15;
   reserved 3;
 }

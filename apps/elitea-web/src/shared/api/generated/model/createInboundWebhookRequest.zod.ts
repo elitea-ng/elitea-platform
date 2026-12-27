@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ChatUnattendedRequest } from "./chatUnattendedRequest.zod";
 
 export const createInboundWebhookRequestNameMax = 128;
 
@@ -55,7 +56,25 @@ export const CreateInboundWebhookRequest = zod
       .string()
       .max(createInboundWebhookRequestDescriptionMax)
       .optional(),
-    target_kind: zod.enum(["pipeline", "agent"]).optional(),
+    target_kind: zod
+      .enum([
+        "pipeline",
+        "agent",
+        "workspace_thread",
+        "external_condition_recheck",
+      ])
+      .optional(),
+    conversation_uuid: zod
+      .uuid()
+      .optional()
+      .describe("Required with `workspace_thread`."),
+    prompt: zod
+      .string()
+      .optional()
+      .describe(
+        "Required with `workspace_thread`: the message each call starts the turn with.",
+      ),
+    grant: ChatUnattendedRequest.optional(),
     type: zod.enum(["custom", "github", "gitlab"]).optional(),
     provider: zod.enum(["custom", "github", "gitlab"]).optional(),
     auth_mode: zod
@@ -79,7 +98,7 @@ export const CreateInboundWebhookRequest = zod
       ),
   })
   .describe(
-    "Client contract 1.153. The name and description, and the same mode and control fields a trigger takes (`type`, `provider`, `auth_mode`, `signature_header`, `events`, `allow_variable_overrides`, `on_approval_required`; see `PipelineInboundTriggerModeRequest`). `target_kind`, when sent, must be the kind of the version. A GitLab signing token cannot be made by the platform: send it in `secret`.\n",
+    "Client contract 1.153. The name and description, and the same mode and control fields a trigger takes (`type`, `provider`, `auth_mode`, `signature_header`, `events`, `allow_variable_overrides`, `on_approval_required`). `target_kind`, when sent, is the kind of the version, or `workspace_thread` (with `conversation_uuid`, `prompt` and an optional `grant`: the caller must be a user participant of a thread that was handed off to the cloud), or `external_condition_recheck` (`type: github` only, `events` among `check_suite`, `check_run`, `workflow_run` and `status`, and no `allow_variable_overrides`, no `on_approval_required`). The version of the last two is only the anchor and may be a pipeline or an agent. A GitLab signing token cannot be made by the platform: send it in `secret`.\n",
   );
 
 export type CreateInboundWebhookRequest = zod.input<

@@ -9,7 +9,7 @@
  * one journey each, named by their use case. They are API-only by nature: every
  * one is a statement about a request body and the row it produces, and half of
  * them are refusals no screen can author — the agent editor cannot send a
- * version whose `application_id` belongs to a different agent.
+ * version that belongs to a different agent.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * WHY THE ASSERTIONS READ THE ROW BACK
@@ -81,7 +81,7 @@ const versionURL = (applicationId: string, versionId: string): string =>
  * guard is written against.
  *
  * The stub is passed through `agentVersionBody`, so a key the caller does not
- * name is ABSENT from the request rather than sent as null. Two of the guards
+ * name is ABSENT from the request rather than sent as null. Some cases
  * below are specifically about an absent key, and a builder that always emitted
  * every field could not express them.
  */
@@ -129,7 +129,7 @@ test('a version whose id belongs to a different agent is refused', async ({ requ
   }
 });
 
-test('a version carrying another agent id AND another version id is refused', async ({ request }) => {
+test("another agent's version is refused, whatever agent the body names", async ({ request }) => {
   const first = await createAgentWithVersion(request, autotestName('bothguard_a'), {});
   const second = await createAgentWithVersion(request, autotestName('bothguard_b'), {});
   try {
@@ -139,25 +139,38 @@ test('a version carrying another agent id AND another version id is refused', as
       name: autotestName('stolen'),
     });
     expect(refused.status).toBe(400);
-    // The agent id is checked FIRST, and says so: a caller that sent both
-    // wrong needs to know which one the server looked at.
-    expect(refused.error).toContain('application_id mismatch');
+    // The agent is the one in the path: naming the version's real agent in the
+    // body opens nothing.
+    expect(refused.error).toContain('version id mismatch');
+
+    const untouched = await readVersion(request, second.id, second.versionId);
+    expect(untouched.name).toBe('base');
   } finally {
     await deleteAgent(request, first.id);
     await deleteAgent(request, second.id);
   }
 });
 
-test('a version carrying another agent id than the route is refused', async ({ request }) => {
-  const agent = await createAgentWithVersion(request, autotestName('zeroapp'), {});
+test('the path names the agent: the body may leave the agent id out, and another one is ignored', async ({
+  request,
+}) => {
+  const agent = await createAgentWithVersion(request, autotestName('pathagent'), {});
   try {
-    const refused = await putApplicationVersion(request, agent.id, {
-      id: agent.versionId,
-      applicationId: OTHER_ID,
-      name: autotestName('renamed'),
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.error).toContain('application_id mismatch');
+    for (const [instructions, named] of [
+      ['Saved with no agent id.', {}],
+      ['Saved with another agent id.', { applicationId: OTHER_ID }],
+    ] as const) {
+      const saved = await putApplicationVersion(request, agent.id, {
+        id: agent.versionId,
+        name: 'base',
+        instructions,
+        ...named,
+      });
+      expect(saved.status, `the save answered ${JSON.stringify(saved.body)}`).toBe(201);
+
+      const stored = await readVersion(request, agent.id, agent.versionId);
+      expect(stored.instructions).toBe(instructions);
+    }
   } finally {
     await deleteAgent(request, agent.id);
   }
@@ -173,22 +186,6 @@ test('a version carrying another version id than the route is refused', async ({
     });
     expect(refused.status).toBe(400);
     expect(refused.error).toContain('version id mismatch');
-  } finally {
-    await deleteAgent(request, agent.id);
-  }
-});
-
-test('a version with no agent id is refused', async ({ request }) => {
-  const agent = await createAgentWithVersion(request, autotestName('noappid'), {});
-  try {
-    // No `applicationId` — so the key is absent from the body, which is a
-    // different request from one that sends it empty.
-    const refused = await putApplicationVersion(request, agent.id, {
-      id: agent.versionId,
-      name: autotestName('renamed'),
-    });
-    expect(refused.status).toBe(400);
-    expect(refused.error).toContain('application_id is required');
   } finally {
     await deleteAgent(request, agent.id);
   }

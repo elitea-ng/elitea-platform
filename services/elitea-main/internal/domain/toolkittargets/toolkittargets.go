@@ -24,6 +24,9 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/rustonly"
 )
 
 // SettingKey is the settings key that holds the list.
@@ -66,6 +69,50 @@ var families = map[string]kind{
 func HasTargets(toolkitType string) bool {
 	_, ok := families[toolkitType]
 	return ok
+}
+
+// WriteCapable reports whether a toolkit type with a list has at least one tool
+// of a write category: any category but read (write, delete, external send,
+// payment, code execution). The tools are the ones the category contract names
+// for the type and the ones only the Rust worker serves; a tool in neither is
+// `write` by default, and so is a type with no known tool. It reads the
+// contract, so a family changes class when the contract changes and no list
+// of families can drift.
+func WriteCapable(toolkitType string) bool {
+	if !HasTargets(toolkitType) {
+		return false
+	}
+	names := toolcategory.DeclaredTools(toolkitType)
+	for name := range rustonly.ToolNames()[toolkitType] {
+		names = append(names, name)
+	}
+	return anyWrite(names, func(tool string) toolcategory.Category {
+		return toolcategory.Of(toolkitType, tool)
+	})
+}
+
+func anyWrite(tools []string, categoryOf func(string) toolcategory.Category) bool {
+	if len(tools) == 0 {
+		return true
+	}
+	for _, tool := range tools {
+		if categoryOf(tool) != toolcategory.Read {
+			return true
+		}
+	}
+	return false
+}
+
+// MissingRequired reports whether a toolkit of this type and settings has no
+// list although its family can write: the case `toolkit_target_scope:
+// required` refuses at save. A list that cannot be read is not judged here (the
+// form check refuses it first).
+func MissingRequired(toolkitType string, settings map[string]any) bool {
+	if !WriteCapable(toolkitType) {
+		return false
+	}
+	list, err := Parse(toolkitType, settings)
+	return err == nil && len(list) == 0
 }
 
 // Types lists the toolkit types that have a list, sorted.
@@ -352,4 +399,77 @@ func DefaultOutside(toolkitType string, settings map[string]any, list []string) 
 	}
 	target, ok := Default(toolkitType, settings)
 	return ok && !Allows(list, target)
+}
+
+// WithTarget returns a copy of the settings that name target as the toolkit's
+// own default, in the keys Default reads. It is how a run is held to the
+// target its index stored: the toolkit's own settings are not changed, only
+// the copy that is frozen for the run. The bool is false when the type has no
+// targets or the target is not in its form; the settings are then returned
+// unchanged.
+func WithTarget(toolkitType string, settings map[string]any, target string) (map[string]any, bool) {
+	out := make(map[string]any, len(settings)+2)
+	for key, value := range settings {
+		out[key] = value
+	}
+	switch toolkitType {
+	case "github":
+		if _, ok := GitHubRepository(target); !ok {
+			return settings, false
+		}
+		out["repository"] = target
+	case "bitbucket", "ado_repos":
+		first, second, found := strings.Cut(target, "/")
+		if !found || first == "" || second == "" || strings.Contains(second, "/") {
+			return settings, false
+		}
+		out["project"] = first
+		if toolkitType == "ado_repos" {
+			out["repository_id"] = second
+		} else {
+			out["repository"] = second
+		}
+	case "ado_boards", "ado_plans", "ado_wiki":
+		if target == "" || strings.Contains(target, "/") {
+			return settings, false
+		}
+		out["project"] = target
+	case "qtest":
+		number, err := strconv.ParseInt(target, 10, 64)
+		if err != nil || number <= 0 {
+			return settings, false
+		}
+		// The same JSON type the toolkit stored: the worker reads both.
+		if _, text := settings["qtest_project_id"].(string); text {
+			out["qtest_project_id"] = target
+		} else {
+			out["qtest_project_id"] = number
+		}
+	default:
+		return settings, false
+	}
+	return out, true
+}
+
+// branchSettings is the settings key of the branch a code family indexes when
+// the run names none.
+var branchSettings = map[string]string{
+	"github":    "active_branch",
+	"bitbucket": "branch",
+	"ado_repos": "active_branch",
+}
+
+// Branch is the branch an index run of a code family reads: the `branch`
+// argument of the run, else the branch of the toolkit's own settings. It is
+// empty for a family with no branch and when neither names one.
+func Branch(toolkitType string, settings, arguments map[string]any) string {
+	key, ok := branchSettings[toolkitType]
+	if !ok {
+		return ""
+	}
+	if text, isText := arguments["branch"].(string); isText && strings.TrimSpace(text) != "" {
+		return strings.TrimSpace(text)
+	}
+	text, _ := settings[key].(string)
+	return strings.TrimSpace(text)
 }

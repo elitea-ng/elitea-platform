@@ -209,6 +209,9 @@ func (h *Handler) GetAuthor(w http.ResponseWriter, r *http.Request) {
 	var resp AuthorResponse
 
 	var contextManagement, summarization []byte
+	// A caller whose id is not a canonical GUID matches no social_users row by id
+	// (the nil GUID belongs to nobody) and is found by its e-mail address alone.
+	profileUser, _ := objectids.Param[objectids.UserID](user.ID)
 	err := h.pool.QueryRow(ctx, `
 		SELECT
 			COALESCE(au.name, ''),
@@ -220,10 +223,10 @@ func (h *Handler) GetAuthor(w http.ResponseWriter, r *http.Request) {
 			su.default_summarization
 		FROM centry.social_users su
 		LEFT JOIN auth_core__user au ON au.id = su.user_id
-		WHERE au.email = $1 OR su.user_id::text = $2
-		ORDER BY (su.user_id::text = $2) DESC
+		WHERE au.email = $1 OR su.user_id = $2
+		ORDER BY (su.user_id = $2) DESC
 		LIMIT 1
-	`, user.Email, user.ID).Scan(
+	`, user.Email, profileUser).Scan(
 		&resp.Name,
 		&resp.Email,
 		&resp.Avatar,

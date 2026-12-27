@@ -61,6 +61,7 @@ const (
 	RunsPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs"
 	RunPath      = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}"
 	TurnPath     = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/runs/{runID}/turns/{turnID}"
+	AnalysesPath = "/projects/{projectID}/agent_monitoring/agents/{applicationID}/analyses"
 )
 
 const maxBody = 4 << 10
@@ -104,6 +105,7 @@ type Handler struct {
 	now     func() time.Time
 	starter Starter
 	viewed  Viewed
+	analyst Analyst
 	// spawn runs an accepted run in the background; tests run it inline.
 	spawn func(func())
 }
@@ -113,6 +115,13 @@ type Handler struct {
 // never served (no event, no text).
 func (h *Handler) WithRuns(starter Starter, viewed Viewed) *Handler {
 	h.starter, h.viewed = starter, viewed
+	return h
+}
+
+// WithAnalyst sets the analysis of Analyze with AI. Without one the route
+// answers 503 and nothing is read.
+func (h *Handler) WithAnalyst(analyst Analyst) *Handler {
+	h.analyst = analyst
 	return h
 }
 
@@ -133,6 +142,8 @@ func (h *Handler) Mount(r chi.Router, gate func(permission string) func(http.Han
 	// The text of a turn is for the evidence permission alone (analyze:
 	// admin only). An editor reads the figures and no word of a chat.
 	r.With(gate(PermissionAnalyze)).Get(TurnPath, h.TurnText)
+	// Analyze with AI reads the same readings and has the same permission.
+	r.With(gate(PermissionAnalyze)).Post(AnalysesPath, h.Analyze)
 }
 
 // Caps is the effective caps, in the section's own names.

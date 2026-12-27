@@ -210,14 +210,14 @@ function updateChatHistory(
 
   return chatHistory.map((item) => {
     // item is a message group — check its id against message_group_uuid
-    const msgGroupId = (item as Record<string, unknown>)?.id ?? (item as Record<string, unknown>)?.uuid;
+    const msgGroupId = (item as Record<string, unknown>)?.id;
     if (String(msgGroupId) !== String(messageGroupUuid)) return item;
 
     const messageItems = (item as Record<string, unknown>)?.message_items;
     if (!messageItems) return item;
 
     const updatedItems = (messageItems as readonly unknown[]).map((messageItem) => {
-      const itemUuid = (messageItem as Record<string, unknown>)?.uuid;
+      const itemUuid = (messageItem as Record<string, unknown>)?.id;
       if (String(itemUuid) !== String(canvasUuid)) return messageItem;
 
       return buildUpdatedMessageItem(messageItem, 'canvas_content', content);
@@ -245,14 +245,14 @@ function updateMessageGroups(
   if (!messageGroups) return [];
 
   return messageGroups.map((item) => {
-    const itemUuid = (item as Record<string, unknown>)?.uuid;
+    const itemUuid = (item as Record<string, unknown>)?.id;
     if (String(itemUuid) !== String(messageGroupUuid)) return item;
 
     const messageItems = (item as Record<string, unknown>)?.message_items;
     if (!messageItems) return item;
 
     const updatedItems = (messageItems as readonly unknown[]).map((messageItem) => {
-      const messageItemUuid = (messageItem as Record<string, unknown>)?.uuid;
+      const messageItemUuid = (messageItem as Record<string, unknown>)?.id;
       if (String(messageItemUuid) !== String(canvasUuid)) return messageItem;
 
       return buildUpdatedMessageItem(messageItem, 'canvas_content', content);

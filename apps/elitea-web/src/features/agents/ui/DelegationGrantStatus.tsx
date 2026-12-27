@@ -11,7 +11,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import { fetchDelegationReview, invalidateDelegationGrants, settleDelegation } from '../api/delegationGrants';
-import { grantView, grantViewLabel } from '../lib/delegationReview';
+import { grantView, grantViewLabel, grownTargetToolkits } from '../lib/delegationReview';
 import type { GrantView } from '../lib/delegationReview';
 
 import { DelegationReviewDialog } from './DelegationReviewDialog';
@@ -50,6 +50,9 @@ export interface DelegationGrantStatusProps {
 interface Review {
   readonly preview: DelegationPreview;
   readonly names: ReadonlyMap<string, string>;
+  readonly kinds: ReadonlyMap<string, string>;
+  /** The toolkits whose list of allowed targets grew since the grant. */
+  readonly grownTargets: ReadonlySet<string>;
   readonly calleeName: string;
 }
 
@@ -92,7 +95,13 @@ async function loadReview(queryClient: ReturnType<typeof useQueryClient>, projec
     edgeKind: grant.edge_kind,
   });
   if (request === null) throw new Error('the delegation has no callee version');
-  return { preview: previewFor(grant, request.preview, canAct), names: request.names, calleeName: request.calleeName };
+  return {
+    preview: previewFor(grant, request.preview, canAct),
+    names: request.names,
+    kinds: request.kinds,
+    grownTargets: grownTargetToolkits(grant.drift?.added),
+    calleeName: request.calleeName,
+  };
 }
 
 export function DelegationGrantStatus({ projectId, applicationId, grant, readOnly, autoOpen = false, onAutoOpened }: DelegationGrantStatusProps): ReactNode {
@@ -186,6 +195,8 @@ export function DelegationGrantStatus({ projectId, applicationId, grant, readOnl
           calleeName={review.calleeName}
           preview={review.preview}
           names={review.names}
+          kinds={review.kinds}
+          grownTargets={review.grownTargets}
           confirmLabel={confirmLabel}
           notice={noticeFor(grant, view)}
           blockedReason={canApprove ? approveBlockedText(grant) : undefined}

@@ -76,19 +76,18 @@ test('the message route names a malformed request and an unrunnable turn differe
     data: { name: `autotest_refusals_${Date.now() % 1_000_000}` },
   });
   expect(created.status(), `the conversation was not created: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const conversation = (await created.json()) as { id?: string; uuid?: string };
+  const conversation = (await created.json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
-  const conversationUuid = String(conversation.uuid ?? '');
-  expect(conversationUuid, 'the message route addresses a conversation by uuid').not.toBe('');
+  expect(conversationId, 'the message route addresses a conversation by its id').not.toBe('');
 
   /** Send one start body and reduce the answer. */
   const send = async (
-    uuid: string,
+    id: string,
     body: Record<string, unknown>,
     contract = START_CONTRACT,
   ): Promise<Refusal> => {
     const response = await request.post(
-      `${api}/messages/prompt_lib/${projectId}/${uuid}?execution_contract=${contract}`,
+      `${api}/messages/prompt_lib/${projectId}/${id}?execution_contract=${contract}`,
       { data: body },
     );
     const text = await response.text();
@@ -102,9 +101,7 @@ test('the message route names a malformed request and an unrunnable turn differe
   };
 
   /** A start body that is well formed in every way the route checks first. */
-  const wellFormed = (uuid: string, participantId: string): Record<string, unknown> => ({
-    project_id: projectId,
-    conversation_uuid: uuid,
+  const wellFormed = (participantId: string): Record<string, unknown> => ({
     participant_id: participantId,
     question_id: randomUUID(),
     payload: { user_input: 'autotest refusal probe' },
@@ -113,8 +110,8 @@ test('the message route names a malformed request and an unrunnable turn differe
   try {
     // ── malformed: the route serves no such contract ────────────────────
     const badContract = await send(
-      conversationUuid,
-      wellFormed(conversationUuid, testGuid(1)),
+      conversationId,
+      wellFormed(testGuid(1)),
       'agent.execute.nonsense.v9',
     );
     expect(badContract.status, `an unknown execution contract answered ${badContract.body}`).toBe(400);
@@ -125,15 +122,15 @@ test('the message route names a malformed request and an unrunnable turn differe
     // so a body without one cannot be admitted at all — and it is refused
     // BEFORE anything is looked up, which is what makes it a 400 and not the
     // 422 below.
-    const noQuestion = { ...wellFormed(conversationUuid, testGuid(1)) };
+    const noQuestion = { ...wellFormed(testGuid(1)) };
     delete noQuestion['question_id'];
-    const malformed = await send(conversationUuid, noQuestion);
+    const malformed = await send(conversationId, noQuestion);
     expect(malformed.status, `a start body with no question id answered ${malformed.body}`).toBe(400);
     expect(malformed.error).toBe('Invalid agent execution request');
 
     // ── unrunnable: the conversation does not exist ─────────────────────
     const nowhere = '00000000-0000-4000-8001-000000000000';
-    const unknownConversation = await send(nowhere, wellFormed(nowhere, testGuid(1)));
+    const unknownConversation = await send(nowhere, wellFormed(testGuid(1)));
     expect(
       unknownConversation.status,
       `a turn in a conversation that does not exist answered ${unknownConversation.body}`,
@@ -143,7 +140,7 @@ test('the message route names a malformed request and an unrunnable turn differe
     // ── unrunnable: the participant is in no conversation ───────────────
     // The same refusal, deliberately: the two failures are one unresolved
     // join, and the reason that tells them apart goes to the deployment log.
-    const strangerParticipant = await send(conversationUuid, wellFormed(conversationUuid, testGuid(99_999)));
+    const strangerParticipant = await send(conversationId, wellFormed(testGuid(99_999)));
     expect(
       strangerParticipant.status,
       `a turn addressed to a participant of no conversation answered ${strangerParticipant.body}`,
@@ -155,8 +152,8 @@ test('the message route names a malformed request and an unrunnable turn differe
     // legacy server rejected outright. The answer must be byte-for-byte the
     // one the request already earned: a parameter that changed it would be a
     // deadline this route does not implement, silently accepted.
-    const withTimeout = await send(conversationUuid, {
-      ...wellFormed(conversationUuid, testGuid(99_999)),
+    const withTimeout = await send(conversationId, {
+      ...wellFormed(testGuid(99_999)),
       await_task_timeout: -20,
     });
     expect(withTimeout.status, 'an out-of-range wait timeout changed the status').toBe(

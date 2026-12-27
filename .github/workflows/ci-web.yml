@@ -249,7 +249,7 @@ jobs:
             echo "::error::no *.spec.ts under apps/elitea-web/e2e/desktop, so this job would run nothing. Do not let the job pass."
             exit 1
           fi
-          npx playwright test -c playwright.desktop.config.ts
+          npx playwright test -c playwright.desktop.config.ts --project desktop-harness
       - name: Upload the report
         if: failure()
         uses: actions/upload-artifact@v7

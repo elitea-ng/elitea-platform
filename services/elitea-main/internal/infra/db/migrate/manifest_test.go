@@ -2034,7 +2034,43 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// objects 0435 left out, the erasure of the events of removed people by GUID
 	// and the order columns of the release tables (ADR-0068, issues 4682 and
 	// 4683). No permission.
-	require.EqualValues(t, 437, Head(shared))
+	//
+	// 438: shared/0438_webhook_manage_permission.sql, the permission to see and
+	// manage every webhook of a project, granted to the project role admin
+	// (ADR-0069 decision 12, issue 4554).
+	//
+	// 439: shared/0439_object_project_keys.sql, the project keys of the encryption
+	// of private files, the record of destroyed keys and the classes that are
+	// closed to plaintext (ADR-0063, issue 4515). No permission.
+	//
+	// 440: shared/0440_execution_delegated_launches.sql, immutable Main-owned
+	// receipts for dynamically admitted Orchestrator Stage 3 delegated launches
+	// backing the orchestrator_launch saved-child scope family (Track D1a).
+	// No permission.
+	//
+	// 441: shared/0441_index_registry_target.sql, the target and the branch an
+	// index run read, kept on the registry row so a scheduled run reads them
+	// again (ADR-0044 amendment 2, issue 4593). No permission.
+	//
+	// 442: shared/0442_webhook_grant_ledger.sql, the ledger reason webhook_grant
+	// and the webhook and the target of the call on a ledger row (ADR-0069
+	// decision 14, issues 4560 and 4588). No permission.
+	//
+	// 443: shared/0443_version_revision_origin.sql, who wrote a draft revision and what
+	// the apply of an agent file recorded (ADR-0070, issue 4565).
+	//
+	// 444: shared/0444_approval_ledger_resolved_target.sql, the target a call goes
+	// to, on the ledger row (ADR-0044 amendment 2, issue 4592). No permission.
+	//
+	// 445: shared/0445_fresh_authentications.sql, the table of the fresh sign-in
+	// primitive: one row per request to sign in again now, completed once and
+	// consumed once, never a browser session (ADR-0064, issue 3835). No permission.
+	//
+	// 446: shared/0446_plan_approvals.sql, the approval of a critical plan from a
+	// client: the person signed in again and approved this content, consumed once
+	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
+	// permission.
+	require.EqualValues(t, 446, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2477,7 +2513,35 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 276: tenant/0276_index_guid_and_evaluation_order.sql, the uuid column
 	// of index_meta and seq of eval_human_scores and monitoring_turn_results
 	// (ADR-0068, issues 4681 and 4680). No permission.
-	require.EqualValues(t, 276, Head(tenant))
+	//
+	// 277: tenant/0277_inbound_webhook_limits_and_run_version.sql, the limit
+	// of runs that wait for an approval on a webhook, and the version and the
+	// release of each delivery's run (ADR-0069, issue 4557). No permission.
+	//
+	// 278: tenant/0278_inbound_webhook_owner_change.sql, the request to change
+	// the owner of a webhook while it waits for the new owner (ADR-0069
+	// decision 7a, issue 4554). No permission.
+	//
+	// 279: tenant/0279_eval_path_dimensions_by_rule.sql, eval_dimensions.path_rule
+	// and the one-row-per-rule index of the three built-in path dimensions
+	// (issue 4135). No permission.
+	//
+	// 280: tenant/0280_monitoring_analyses.sql, the count of the analyses of chat
+	// history, no text (issue 4130). No permission.
+	//
+	// 281: tenant/0281_eval_not_applicable_and_analysis_attempts.sql, the
+	// not_applicable result status, the digest of the instructions a monitoring
+	// run judged and the state of an analysis slot (issues 4135 and 4130). No
+	// permission.
+	//
+	// 282: tenant/0282_inbound_webhook_grants.sql, the grant of "run without
+	// asking" of a webhook with its counters and project switch, and delivery
+	// keys that live as long as the secret (ADR-0069 decision 14, issues 4559 and
+	// 4560). No permission.
+	//
+	// 283: tenant/0283_agent_key.sql, the stable key of an agent and the lock that keeps a
+	// new webhook out of an apply of an agent file (ADR-0070, issues 4562 and 4565).
+	require.EqualValues(t, 283, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

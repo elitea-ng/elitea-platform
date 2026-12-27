@@ -349,12 +349,14 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// writes NAMES into its `tags[]` search param, and a name is what the row
 	// carries back. Both are accepted so neither caller needs a lookup.
 	for _, tag := range splitTagFilter(req.Tags) {
-		args = append(args, tag)
+		// A token that is not a GUID names no tag by id; the nil GUID matches none.
+		tagID, _ := objectids.Param[objectids.ObjectID](tag)
+		args = append(args, tag, tagID)
 		conditions = append(conditions, fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM %[1]s.application_versions ftv
 			JOIN %[1]s.application_version_tag_association fta ON fta.version_id = ftv.id
 			JOIN %[1]s.tags ft ON ft.id = fta.tag_id
-			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id::text = $%[2]d))`, s, len(args)))
+			WHERE ftv.application_id = a.id AND (ft.name = $%[2]d OR ft.id = $%[3]d))`, s, len(args)-1, len(args)))
 	}
 	// The agent's PUBLISH state, computed per application.
 	//
@@ -517,7 +519,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			WHERE tv.application_id = a.id), '{}')`, s)
 	query := fmt.Sprintf(`
 		SELECT a.id, a.name, COALESCE(a.description, ''), COALESCE(a.icon, ''),
-			a.owner_id, a.created_at, a.updated_at,
+			a.owner_id, a.created_at, a.updated_at, `+applicationKeySQL("a")+`,
 			COALESCE(a.meta, '{}'::jsonb)::text,
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
@@ -565,7 +567,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		)
 		if err := rows.Scan(
 			&app.ID, &app.Name, &app.Description, &app.Icon,
-			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
+			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 			&metaStr, &versionMetaStr, &app.AgentType,
 			&personaRole, &avatarPackStr, &app.HasSwarm, &app.DefaultVersionID,
 			&authorID, &authorEmail, &authorName,
@@ -654,13 +656,20 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 }
 
 const applicationColumns = `id, name, COALESCE(description, ''), COALESCE(icon, ''),
-	owner_id, created_at, updated_at, id::text`
+	owner_id, created_at, updated_at, to_jsonb(applications) ->> 'key'`
+
+// applicationKeySQL reads the agent key (tenant 0283) through the row's JSON
+// form, so it also holds on a tenant fixture whose applications table has no
+// such column: the key is then absent.
+func applicationKeySQL(alias string) string {
+	return "to_jsonb(" + alias + ") ->> 'key'"
+}
 
 func scanApplication(row rowScanner, projectID string) (applications.Application, error) {
 	var app applications.Application
 	if err := row.Scan(
 		&app.ID, &app.Name, &app.Description, &app.Icon,
-		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.UUID,
+		&app.OwnerID, &app.CreatedAt, &app.UpdatedAt, &app.Key,
 	); err != nil {
 		return applications.Application{}, err
 	}
@@ -1535,6 +1544,17 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		return applications.Version{}, apierr.BadRequest("Published version can not be updated. Unpublish first.")
 	}
 
+	// A save that names the instructions it read is refused when they are not
+	// the stored ones any more. `before` was read under the version's row lock,
+	// in this transaction, so nothing can change them between the check and the
+	// write: a newer edit is never overwritten.
+	stored, _ := before["instructions"].(string)
+	if !applications.InstructionsMatchDigest(stored, v.ExpectedInstructionsSHA256) {
+		return applications.Version{}, &apierr.APIError{
+			Status: http.StatusConflict, Code: "version_instructions_changed", Message: applications.InstructionsChangedMessage,
+		}
+	}
+
 	args = append(args, applicationID, versionID)
 	// …and the owning agent's `updated_at`, for the reason insertVersion
 	// stamps it: a version save IS the save a user made to the agent.
@@ -2184,4 +2204,16 @@ func nonNotFound(err error) error {
 // whose applications table has no meta column.
 func NotSystemApplicationSQL(alias string) string {
 	return "COALESCE(to_jsonb(" + alias + ") -> 'meta' ->> 'system', '') = ''"
+}
+
+// CheckDraftComposition runs, for the text of a pipeline that is a draft of a
+// saved version, the composition check the save runs (cycles and depth over
+// the version and every version that attaches it). A refusal is an
+// *apierr.APIError; any other error is a failed read.
+func CheckDraftComposition(ctx context.Context, q relationReader, projectID string, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, instructions string) error {
+	schema, err := tenantschema.Quote(projectID)
+	if err != nil {
+		return apierr.NotFound("version not found")
+	}
+	return CheckVersionComposition(ctx, q, schema, applicationID, versionID, pipelineAgentType, instructions, true)
 }

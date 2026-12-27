@@ -239,3 +239,79 @@ AGENTSTATE_DATABASE_URL
 
 # --- Test helper of internal/infra/db/dbtest: PostgreSQL tests in CI only.
 ELITEA_TEST_USE_SERVICE_DATABASE_URL
+ELITEA_TEST_DATABASE_URL
+ELITEA_TEST_SESSION_TIMEZONE
+
+# --- Issue #2575: the names below were warnings that nobody read. A warning
+# --- fails the gate now, so each has its reason here.
+
+# --- Optional settings with a safe default. main.env takes any name, so an
+# --- operator can set them; values.yaml does not list them because the docs
+# --- page that explains each one does.
+# ADR-0064, deployment/configuration.mdx: empty leaves the saved settings in charge.
+ELITEA_CODING_CLIENTS_CONSENT_MAX_AGE
+ELITEA_CODING_CLIENTS_ENABLED
+ELITEA_CODING_CLIENTS_PROJECT_MCP_ISSUER
+# ADR-0039 Amendment 2, deployment/credential-governance.mdx: read only when
+# ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED is on.
+ELITEA_CREDENTIAL_GOVERNANCE_BOOT_GENERATION
+ELITEA_CREDENTIAL_GOVERNANCE_MODE
+ELITEA_CREDENTIAL_GOVERNANCE_MODE_LOCK
+# deployment/configuration.mdx: 30 days when unset.
+ELITEA_EGRESS_AUDIT_RETENTION_DAYS
+# deployment/configuration.mdx: unset refuses every private destination.
+ELITEA_WEBHOOK_EGRESS_ALLOWLIST
+
+# --- Switches for an incident, with a safe default: not part of an install.
+ELITEA_PROJECT_DELETE_REQUEST_BUDGET
+ELITEA_PROJECT_DELETION_RECONCILER_ENABLED
+ELITEA_PROJECT_DELETION_RECONCILER_GRACE
+# Can only lower a built-in cap, which the worker's frame size is set for.
+ELITEA_WORKSPACE_MAX_PUSH_CHAIN
+
+# --- The key of internal on-behalf-of tokens (#2972): a secret, so never in the
+# --- env map. An install that wants its own key gives it through main.secrets;
+# --- unset, the key comes from the install's root key. The third name admits a random key per process, for a
+# --- development stack with one replica.
+ELITEA_INTERNAL_OBO_SIGNING_KEY
+ELITEA_INTERNAL_OBO_SIGNING_KEY_FILE
+ELITEA_ALLOW_EPHEMERAL_OBO_KEY
+# Throwaway local install only; the chart's guard names it as main.env.
+ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS
+
+# --- The chart writes it from another component's values (templates/_globals.tpl).
+ELITEA_TRACING_COLLECTOR_ENDPOINT
+
+# --- The listen address. The Service, the probes and the NetworkPolicy name the
+# --- default port. The native development stacks set it.
+ELITEA_HTTP_ADDRESS
+
+# --- Retired names, NOT knobs: elitea-main reads each one only to refuse to
+# --- start when a manifest still sets it.
+ELITEA_DEEPWIKI_CALLBACK_BASE_URL
+ELITEA_INVENTORY_BASE_URL
+ELITEA_INVENTORY_CALLBACK_BASE_URL
+ELITEA_RUNTIME_CURRENT_MAIN_BASE_URL
+
+# --- The upgrade tool (internal/upgrade). The chart gives the upgrade Job the
+# --- DSNs of the other components from their own Secrets
+# --- (templates/upgrade/_helpers.tpl, checked by deploy/helm/tests/render-upgrade.sh).
+ELITEA_DEEPWIKI_DATABASE_URL
+ELITEA_INVENTORY_DATABASE_URL
+# Its compose and native forms: no pod reads them.
+ELITEA_CONTAINER_SOCKET
+ELITEA_UPGRADE_NATIVE_STATE_DIR
+XDG_RUNTIME_DIR
+
+# --- Set by Kubernetes or the container runtime in every pod.
+HOSTNAME
+KUBERNETES_SERVICE_HOST
+KUBERNETES_SERVICE_PORT
+
+# --- Set by the chart and read by the AWS SDK, not by a name in our code
+# --- (internal/infra/storage/s3/backend.go).
+AWS_REQUEST_CHECKSUM_CALCULATION
+
+# --- Not an environment variable: the name of a NATS stream that the pattern of
+# --- the gate also matches (internal/transport/commandbus/contract.go).
+ELITEA_RT_V1_INDEX

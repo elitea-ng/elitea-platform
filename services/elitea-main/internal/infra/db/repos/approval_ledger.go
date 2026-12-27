@@ -37,6 +37,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -78,6 +79,10 @@ const (
 	// ApprovalRequiredUnattendedCode is the typed error of an unattended run
 	// that needed an approval and was set to fail (or could not skip).
 	ApprovalRequiredUnattendedCode = "approval_required_unattended"
+	// ApprovalTooManyWaitingCode is the typed error of a webhook run that
+	// needed an approval while its webhook already had as many runs waiting as
+	// it may (ADR-0069 decision 11 and 14.4).
+	ApprovalTooManyWaitingCode = "too_many_waiting"
 	// ApprovalTimedOutCode is the typed error of an unattended run whose
 	// owner did not answer before the wait expired.
 	ApprovalTimedOutCode = "approval_timed_out"
@@ -95,6 +100,9 @@ type approvalCall struct {
 	ToolkitName    string
 	ToolkitType    string
 	ArgumentDigest string
+	// ResolvedTarget is where the call goes, as the card shows it (for
+	// example `github: acme/widgets`), where the tool has a target.
+	ResolvedTarget string
 }
 
 // approvalEntry is one ledger row.
@@ -117,6 +125,11 @@ type approvalEntry struct {
 	// GrantID is the unattended grant (ADR-0045) that answered the
 	// approval: set only on a user decision with reason unattended_grant.
 	GrantID string
+	// WebhookID and CallTarget are set only with reason webhook_grant: the
+	// inbound webhook whose grant answered the approval, and the target the
+	// call acted on (a repository, a project) where the tool has one.
+	WebhookID  string
+	CallTarget string
 	// SignalContract is the signal contract of the desktop commit that
 	// carries the exchange (path desktop only; ADR-0058 E9.8b): at or above
 	// localturn.SignalContractOutcomeKinds the audit event names it
@@ -223,18 +236,20 @@ func recordApproval(ctx context.Context, executor sqlExecutor, entry approvalEnt
 INSERT INTO elitea_runtime.approval_ledger (
     project_id, execution_id, response_message_id, conversation_uuid, interrupt_id, interrupt_key,
     path, phase, outcome, action, actor_kind, actor_user_guid, trigger_origin, guardrail_type,
-    tool_name, toolkit_name, toolkit_type, argument_digest, reason, audit_event_id, grant_id)
+    tool_name, toolkit_name, toolkit_type, argument_digest, reason, audit_event_id, grant_id,
+    webhook_id, call_target, resolved_target)
 VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, '')::uuid, $5, NULLIF($6, ''),
         $7, $8, $9, NULLIF($10, ''), $11, $12, $13, NULLIF($14, ''),
         NULLIF($15, ''), NULLIF($16, ''), NULLIF($17, ''), NULLIF($18, ''), NULLIF($19, ''), $20::uuid,
-        NULLIF($21, '')::uuid)
+        NULLIF($21, '')::uuid, NULLIF($22, '')::uuid, NULLIF($23, ''), NULLIF($24, ''))
 ON CONFLICT (execution_id, interrupt_id, phase) DO NOTHING
 RETURNING id`,
 		entry.ProjectID, entry.ExecutionID, entry.ResponseMessageID, entry.ConversationUUID,
 		entry.InterruptID, entry.InterruptKey, entry.Path, entry.Phase, entry.Outcome, action,
 		actorKind, actor, origin, boundedText(entry.Call.GuardrailType, 64),
 		boundedText(entry.Call.ToolName, 512), boundedText(entry.Call.ToolkitName, 512),
-		boundedText(entry.Call.ToolkitType, 128), digest, entry.Reason, eventID.String(), entry.GrantID).Scan(&id)
+		boundedText(entry.Call.ToolkitType, 128), digest, entry.Reason, eventID.String(), entry.GrantID,
+		entry.WebhookID, boundedText(entry.CallTarget, 512), boundedText(entry.Call.ResolvedTarget, 512)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -340,6 +355,8 @@ func approvalCallOf(pause map[string]any) approvalCall {
 		ToolName:      text("tool_name"),
 		ToolkitName:   text("toolkit_name"),
 		ToolkitType:   text("toolkit_type"),
+		// The worker names it on the card; the ledger keeps the same text.
+		ResolvedTarget: plainTarget(strings.TrimSpace(text("resolved_target"))),
 	}
 	// Only the worker can digest the arguments: it has them before masking.
 	// The `tool_args` (or `tool_args_json`) of a pause are the arguments the
@@ -425,7 +442,7 @@ func closeApprovalPausesOn(ctx context.Context, tx sqlExecutor, responseMessageI
 SELECT pause.project_id, pause.execution_id, COALESCE(pause.conversation_uuid::text, ''), pause.interrupt_id,
        COALESCE(pause.interrupt_key, ''), pause.path, pause.trigger_origin, COALESCE(pause.guardrail_type, ''),
        COALESCE(pause.tool_name, ''), COALESCE(pause.toolkit_name, ''), COALESCE(pause.toolkit_type, ''),
-       COALESCE(pause.argument_digest, '')
+       COALESCE(pause.argument_digest, ''), COALESCE(pause.resolved_target, '')
 FROM elitea_runtime.approval_ledger AS pause
 WHERE pause.response_message_id = $1 AND pause.phase = 'pause' AND ($2::text = '' OR pause.path = $2::text)
   AND NOT EXISTS (
@@ -441,7 +458,7 @@ ORDER BY pause.id`, responseMessageID, path)
 		entry := approvalEntry{ResponseMessageID: responseMessageID}
 		if err := rows.Scan(&entry.ProjectID, &entry.ExecutionID, &entry.ConversationUUID, &entry.InterruptID,
 			&entry.InterruptKey, &entry.Path, &entry.TriggerOrigin, &entry.Call.GuardrailType, &entry.Call.ToolName,
-			&entry.Call.ToolkitName, &entry.Call.ToolkitType, &entry.Call.ArgumentDigest); err != nil {
+			&entry.Call.ToolkitName, &entry.Call.ToolkitType, &entry.Call.ArgumentDigest, &entry.Call.ResolvedTarget); err != nil {
 			rows.Close()
 			return fmt.Errorf("read open approval pauses: %w", err)
 		}
@@ -476,6 +493,20 @@ WHERE execution_id = $1 AND interrupt_id = $2 AND state IN ('QUEUED', 'WAITING')
 }
 
 // boundedText answers value when it fits the column, else "".
+// plainTarget is the text of a card's target when a person can read it as it is
+// written, else "": a control character, a line or paragraph separator, and a
+// format character that reorders or hides text (bidirectional marks, zero-width
+// characters, the soft hyphen, the byte order mark) are refused. The card and
+// the approval stay; only the target is not recorded.
+func plainTarget(value string) string {
+	for _, r := range value {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ""
+		}
+	}
+	return value
+}
+
 func boundedText(value string, limit int) string {
 	if len(value) > limit || !utf8.ValidString(value) || strings.ContainsAny(value, "\x00") {
 		return ""

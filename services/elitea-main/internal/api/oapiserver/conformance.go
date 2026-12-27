@@ -276,7 +276,7 @@ func MissingFromSpec(ops []SpecOperation, endpoints []ManifestEndpoint) []Manife
 //
 // THE MANIFEST PATH IS RELATIVE TO THE API ROOT, AND THIS FUNCTION USED TO
 // FORGET IT. It compared the manifest path against op.CandidatePaths(), which
-// is `servers[0].url` + the document path — "/api/v2/secrets/secrets/{mode}/
+// is `servers[0].url` + the document path — "/api/v2/secrets/secrets/default/
 // {projectID}". No entry of endpoints.manifest.json carries that base (checked:
 // zero of them start with "/api/"), so the first segment compared "api" against
 // "secrets" and every comparison failed.

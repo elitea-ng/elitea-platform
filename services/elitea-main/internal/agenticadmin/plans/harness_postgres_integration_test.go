@@ -270,6 +270,7 @@ func (h *harness) serviceKeyed(pool *pgxpool.Pool, key []byte) *plans.Service {
 		Resolver: legacyrbac.NewPostgresResolver(pool), Audit: h.audit,
 		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return h.elevated.Load(), nil },
 		ReadsPerHour: func(context.Context) int { return 600 },
+		Signal:       h.signals.emit,
 	})
 	kinds, err := plans.NewKinds(h.kind(), h.slotKind(true), h.slotKind(false))
 	if err != nil {

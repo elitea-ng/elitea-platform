@@ -21,7 +21,6 @@ const identity: PipelineTestChatIdentity = {
 function detail(version = "00000019-0000-4000-8001-000000000000", actor = "00000041-0000-4000-8001-000000000000") {
   return {
     id: "00000010-0000-4000-8001-000000000000",
-    uuid: "c79eb6f8-7344-4b57-a9d0-585c28f33fa8",
     name: "Test",
     source: "editor_test",
     is_private: true,
@@ -107,7 +106,6 @@ describe("immutable editor Test lifecycle", () => {
   it("refuses older Main responses without typed context and never enables ordinary Test execution", async () => {
     api.create.mockResolvedValue({
       id: "00000010-0000-4000-8001-000000000000",
-      uuid: "ordinary",
       name: "Test",
       participants: [],
     });
@@ -210,9 +208,9 @@ it("selects original paused response and question without restoring other run de
       has_more: false,
     },
     message_groups: [
-      { uuid: firstQuestion, meta: {} },
+      { id: firstQuestion, meta: {} },
       {
-        uuid: firstResponse,
+        id: firstResponse,
         meta: {
           execution_generation: "original-generation",
           thread_id: "original-thread",
@@ -224,9 +222,9 @@ it("selects original paused response and question without restoring other run de
           ],
         },
       },
-      { uuid: secondQuestion, meta: {} },
+      { id: secondQuestion, meta: {} },
       {
-        uuid: secondResponse,
+        id: secondResponse,
         meta: { hitl_interrupts: [{ interrupt_id: "other-interrupt" }] },
       },
     ],

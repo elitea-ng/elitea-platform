@@ -80,7 +80,7 @@ describe('delta validation', () => {
     server.on('GET', '/elitea_core/conversations/', {
       status: 200,
       body: conversationDelta([conversationRow(1), { id: 'x' }, conversationRow(2)], {
-        tombstones: [conversationTombstone(3), { id: -1, reason: 'deleted', deleted_at: '' }, { id: 5, uuid: null, reason: 'deleted', deleted_at: '' }],
+        tombstones: [conversationTombstone(3), { id: -1, reason: 'deleted', deleted_at: '' }, { id: 5, reason: 'deleted', deleted_at: '' }],
       }),
     });
     const page = await fetchConversationChanges(server.client, gid(7), '0');

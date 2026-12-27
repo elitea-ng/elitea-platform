@@ -34,7 +34,7 @@ import { PersonalTokensPage } from '@/routes/-pages/PersonalTokens';
 const BASE = '/api/v2';
 const PUBLIC_PROJECT_ID = '00000001-0000-4000-8001-000000000000';
 const TOKEN_PATH = `${BASE}/auth/token/`;
-const PROJECTS_PATH = `${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`;
+const PROJECTS_PATH = `${BASE}/projects/project/default`;
 
 const globals = globalThis as unknown as Record<string, unknown>;
 
@@ -84,10 +84,10 @@ beforeEach(() => {
      */
     http.get(TOKEN_PATH, () =>
       HttpResponse.json([
-        { uuid: 'a', name: 'bound-known', token: 'aaaabbbb', expires: null, project_id: '00000042-0000-4000-8001-000000000000' },
-        { uuid: 'b', name: 'unbound', token: 'ccccdddd', expires: null, project_id: null },
-        { uuid: 'c', name: 'legacy-record', token: 'eeeeffff', expires: null },
-        { uuid: 'd', name: 'bound-unknown', token: 'gggghhhh', expires: null, project_id: '00000077-0000-4000-8001-000000000000' },
+        { id: 'a', name: 'bound-known', token: 'aaaabbbb', expires: null, project_id: '00000042-0000-4000-8001-000000000000' },
+        { id: 'b', name: 'unbound', token: 'ccccdddd', expires: null, project_id: null },
+        { id: 'c', name: 'legacy-record', token: 'eeeeffff', expires: null },
+        { id: 'd', name: 'bound-unknown', token: 'gggghhhh', expires: null, project_id: '00000077-0000-4000-8001-000000000000' },
       ]),
     ),
   );

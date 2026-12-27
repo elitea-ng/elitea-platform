@@ -18,7 +18,8 @@ use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, Caller, PutObject, RuntimeClaim};
 use elitea_platform_rpc::internal_tools::{
-    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, ToolCallError,
+    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, SearchSkillsRequest,
+    ToolCallError,
 };
 use ring::digest;
 use serde_json::{Value, json};
@@ -28,6 +29,7 @@ use super::attachment_context::attachment_id;
 use super::attachment_tools::AttachmentLibrary;
 use super::attachments::{AttachmentReference, ClaimAttachmentBucket};
 use super::result::OutputAttachmentCollector;
+use super::skills_search::{ListReport, SkillSearch, report_hint, unloaded_entries};
 use crate::protocol::control::ClaimBoundRuntimeContextAuthority;
 use crate::protocol::elitea::runtime::v1::AgentExecutionOutputAttachmentV1;
 use crate::sandbox::skill_script::{
@@ -80,6 +82,14 @@ pub(crate) trait SkillFileReader: Send + Sync {
         &self,
         request: ReadSkillFileRequest,
     ) -> Result<ReadSkillFileResponse, SkillFileReadError>;
+
+    /// Searches the project skills the run's person can read, by name and
+    /// description, past the skills the turn loaded (#3656). `None` when it
+    /// could not: no platform channel, an older Main that has no such method,
+    /// an outage. `list_skills` then says it searched the loaded skills only.
+    async fn search_skills(&self, _project_id: ProjectId, _query: &str) -> Option<SkillSearch> {
+        None
+    }
 }
 
 /// Fail-closed reader used when a platform channel/token is not configured.
@@ -125,6 +135,26 @@ impl SkillFileReader for RpcSkillFileReader {
                 status => Err(SkillFileReadError::Unavailable(format!("http_{status}"))),
             },
             Err(err) => Err(SkillFileReadError::Unavailable(err.to_string())),
+        }
+    }
+
+    async fn search_skills(&self, project_id: ProjectId, query: &str) -> Option<SkillSearch> {
+        let request = SearchSkillsRequest {
+            project_id,
+            query: query.to_owned(),
+        };
+        match self.client.search_skills(&self.bearer, request).await {
+            Ok(answer) => Some(SkillSearch::from(answer)),
+            Err(err) => {
+                // A Main older than the method answers Unimplemented; an
+                // outage or a refusal reads the same to the model.
+                tracing::warn!(
+                    event = "skill_search_unavailable",
+                    error = %err,
+                    "list_skills searched the loaded skills only"
+                );
+                None
+            }
         }
     }
 }
@@ -538,6 +568,16 @@ pub(crate) struct SkillRuntimeContext {
 }
 
 impl SkillRuntimeContext {
+    /// Whether `list_skills` may search the project's skills past the loaded
+    /// ones (#3656). Only a turn that was given the project's skill catalogue
+    /// may: without it the agent has "Use project skills" off, or the run acts
+    /// for nobody, and it knows only its own skills. A turn no person waits on
+    /// never does: its credential does not name the person whose skills Main
+    /// chose the catalogue by, and nobody is there to pick what it finds.
+    fn may_search_project_skills(&self) -> bool {
+        !self.unattended && self.skills.iter().any(|skill| skill.from_catalogue)
+    }
+
     fn resolve_skill(&self, name: &str) -> Option<&ResolvedSkillSnapshot> {
         let target = name.trim().to_ascii_lowercase();
         self.skills
@@ -1470,7 +1510,7 @@ impl Tool for ListSkillsTool {
     }
 
     fn description(&self) -> &'static str {
-        "List the skills you can load with load_skill: names, descriptions, argument hints, trust and package script/file flags. At most 50 entries per answer; narrow with query."
+        "List the skills you can load with load_skill: names, descriptions, argument hints, trust and package script/file flags. At most 50 entries per answer. A cut answer says it is partial: narrow it with query, which searches the name and description of every skill you can read. A skill marked loaded false is not loaded in this turn."
     }
 
     fn is_read_only(&self) -> bool {
@@ -1481,7 +1521,7 @@ impl Tool for ListSkillsTool {
         Some(json!({
             "type": "object",
             "properties": {
-                "query": {"type": "string", "maxLength": 256, "description": "Optional name or summary filter."},
+                "query": {"type": "string", "maxLength": 256, "description": "Optional words to search the names and descriptions of every skill you can read."},
                 "filter": {"type": "string", "maxLength": 256, "description": "Alias for query."},
                 "limit": {"type": "integer", "minimum": 1, "maximum": MAX_LIST_SKILLS_LIMIT}
             },
@@ -1507,37 +1547,71 @@ impl Tool for ListSkillsTool {
             .and_then(|v| usize::try_from(v).ok())
             .map_or(MAX_LIST_SKILLS_LIMIT, |v| v.clamp(1, MAX_LIST_SKILLS_LIMIT));
 
-        // The best match first (#3967); a skill that matches nothing of the
-        // query is left out. With no query every skill matches equally, so
-        // the stable sort keeps the turn's order.
+        // The loaded skills first, the best match first (#3967); a skill that
+        // matches nothing of the query is left out. With no query every skill
+        // matches equally, so the stable sort keeps the turn's order.
+        let mut entries = self.loaded_entries(query.as_deref());
+
+        // Then the project's other skills the person can read (#3656): the
+        // catalogue loads at most 64, and a skill past them is found here.
+        let may_search = self.ctx.may_search_project_skills();
+        let search = if may_search {
+            self.ctx
+                .reader
+                .search_skills(self.ctx.project_id, query.as_deref().unwrap_or_default())
+                .await
+        } else {
+            None
+        };
+        let loaded_matches = entries.len();
+        let mut report = ListReport {
+            total_matching: loaded_matches,
+            at_least: false,
+            loaded_only: may_search && search.is_none(),
+            lists_unloaded: false,
+        };
+        if let Some(search) = &search {
+            let unloaded = unloaded_entries(search, &self.ctx.skills, query.as_deref());
+            // Main counts the loaded skills it also holds; the ones it did not
+            // answer (past its bound) are the ones this list cannot show.
+            let unanswered = search.total_matching.saturating_sub(search.skills.len());
+            report.total_matching = loaded_matches + unloaded.len() + unanswered;
+            report.at_least = search.capped;
+            report.lists_unloaded = !unloaded.is_empty();
+            entries.extend(unloaded);
+        }
+
+        let mut items = ListedSkills::new(limit);
+        for entry in entries {
+            if !items.push(entry) {
+                break;
+            }
+        }
+        Ok(items.answer(&report))
+    }
+}
+
+impl ListSkillsTool {
+    /// The turn's loaded skills the query matches, best match first, one per
+    /// name, each as `list_skills` shows it.
+    fn loaded_entries(&self, query: Option<&str>) -> Vec<Value> {
         let mut ranked: Vec<(usize, &ResolvedSkillSnapshot)> = self
             .ctx
             .skills
             .iter()
             .filter(|skill| !skill.disable_model_invocation)
             .filter_map(|skill| {
-                let score = query.as_deref().map_or(1, |q| list_query_score(skill, q));
+                let score = query.map_or(1, |q| list_query_score(skill, q));
                 (score > 0).then_some((score, skill))
             })
             .collect();
         ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
-
         let mut seen_names = BTreeSet::new();
-        let mut items = ListedSkills::new(limit);
-        for (_, skill) in ranked {
-            let lower = skill.name.trim().to_ascii_lowercase();
-            if !seen_names.insert(lower) {
-                continue;
-            }
-            if !items.push(listed_admitted_skill(skill)) {
-                break;
-            }
-        }
-
-        // The turn's catalogue is the whole list: elitea-main's capability
-        // search names no skill (ADR-0050 amendment 3), so there is nothing
-        // past it to search for.
-        Ok(items.answer())
+        ranked
+            .into_iter()
+            .filter(|(_, skill)| seen_names.insert(skill.name.trim().to_ascii_lowercase()))
+            .map(|(_, skill)| listed_admitted_skill(skill))
+            .collect()
     }
 }
 
@@ -1576,13 +1650,29 @@ fn contains_words(haystack: &[String], needle: &[String]) -> bool {
 /// out the skill it was looking for (#3967). A hyphenated name is the words it
 /// is made of.
 fn list_query_score(skill: &ResolvedSkillSnapshot, query: &str) -> usize {
-    let name = query_words(&skill.name);
+    text_query_score(
+        &skill.name,
+        skill.argument_hint.as_deref(),
+        (!skill.untrusted).then_some(skill.description.as_str()),
+        query,
+    )
+}
+
+/// [`list_query_score`] over the texts of one skill: its name, its argument
+/// hint and its description, when it may be read.
+pub(super) fn text_query_score(
+    name: &str,
+    argument_hint: Option<&str>,
+    description: Option<&str>,
+    query: &str,
+) -> usize {
+    let name = query_words(name);
     let mut text = name.clone();
-    if let Some(hint) = skill.argument_hint.as_deref() {
+    if let Some(hint) = argument_hint {
         text.extend(query_words(hint));
     }
-    if !skill.untrusted {
-        text.extend(query_words(&skill.description));
+    if let Some(description) = description {
+        text.extend(query_words(description));
     }
     let query = query_words(query);
     if contains_words(&text, &query) || contains_words(&query, &name) {
@@ -1628,7 +1718,7 @@ fn listed_admitted_skill(skill: &ResolvedSkillSnapshot) -> Value {
 }
 
 /// A description cut to `MAX_LIST_SKILL_DESCRIPTION_CHARS` characters.
-fn cut_description(text: &str) -> String {
+pub(super) fn cut_description(text: &str) -> String {
     text.chars()
         .take(MAX_LIST_SKILL_DESCRIPTION_CHARS)
         .collect()
@@ -1674,17 +1764,29 @@ impl ListedSkills {
         true
     }
 
-    fn answer(self) -> Value {
+    /// The answer: the entries and their count, and, when the list is
+    /// partial or did not reach every skill, what it left out (#3656).
+    fn answer(self, report: &ListReport) -> Value {
         let count = self.items.len();
+        let partial = self.truncated || count < report.total_matching;
+        let hint = report_hint(report, count, partial);
         let mut answer = json!({"skills": self.items, "count": count});
-        if self.truncated
-            && let Some(object) = answer.as_object_mut()
-        {
-            object.insert("truncated".to_owned(), Value::Bool(true));
-            object.insert(
-                "hint".to_owned(),
-                Value::String("More skills match; narrow the list with query.".to_owned()),
-            );
+        if let Some(object) = answer.as_object_mut() {
+            if partial {
+                object.insert("truncated".to_owned(), Value::Bool(true));
+                object.insert("partial".to_owned(), Value::Bool(true));
+                object.insert("total_matching".to_owned(), json!(report.total_matching));
+                object.insert("at_least".to_owned(), Value::Bool(report.at_least));
+            }
+            if report.loaded_only {
+                object.insert(
+                    "searched".to_owned(),
+                    Value::String("loaded_only".to_owned()),
+                );
+            }
+            if let Some(hint) = hint {
+                object.insert("hint".to_owned(), Value::String(hint));
+            }
         }
         answer
     }

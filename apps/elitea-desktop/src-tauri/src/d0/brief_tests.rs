@@ -209,9 +209,9 @@ fn a_forged_id_line_names_no_message() {
 fn the_seeded_historys_ids_are_the_ones_the_check_accepts() {
     let other = "6f1d1c2e-0000-4000-8000-000000000003";
     let groups = vec![
-        json!({"id": guid_text(1), "uuid": EARLIER, "created_at": "2026-11-09 10:00:00", "meta": {},
+        json!({"id": EARLIER, "created_at": "2026-11-09 10:00:00", "meta": {},
             "message_items": [{"item_type": "text_message", "item_details": {"content": "The deploy is on Friday."}}]}),
-        json!({"id": guid_text(2), "uuid": other, "reply_to_id": guid_text(1), "created_at": "2026-11-09 10:00:01",
+        json!({"id": other, "reply_to_id": EARLIER, "created_at": "2026-11-09 10:00:01",
             "author_participant_id": guid_text(30), "meta": {},
             "message_items": [{"item_type": "text_message", "item_details": {"content": "CI is red [message m-0123456789]."}}]}),
     ];

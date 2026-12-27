@@ -618,14 +618,27 @@ impl GitHubRest {
         payload: &Value,
         max_response_bytes: usize,
     ) -> Result<EffectReply, GitHubClientError> {
+        self.post_graphql_effect_in(self.config.repository(), payload, max_response_bytes)
+            .await
+    }
+
+    /// [`Self::post_graphql_effect`] authorized for `repository`: under a
+    /// GitHub App, a token narrowed to that repository (the board or the
+    /// issue repository a Projects write names).
+    pub async fn post_graphql_effect_in(
+        &self,
+        repository: &str,
+        payload: &Value,
+        max_response_bytes: usize,
+    ) -> Result<EffectReply, GitHubClientError> {
         let mut refreshed = false;
         loop {
-            self.prepare().await?;
-            let request = self.build_graphql_request_at(payload, SystemTime::now())?;
+            self.prepare_for(repository).await?;
+            let request = self.build_graphql_request_in(repository, payload, SystemTime::now())?;
             let reply = self.execute_effect(request, max_response_bytes).await?;
             if !refreshed && self.uses_app() && reply.status() == StatusCode::UNAUTHORIZED {
                 refreshed = true;
-                self.forget_installation_token();
+                self.forget_installation_token_for(repository);
                 continue;
             }
             return Ok(reply);

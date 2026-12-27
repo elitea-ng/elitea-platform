@@ -87,7 +87,7 @@ describe('useConfigurationDetail', () => {
     server.use(
       http.get(`${BASE}/configurations/configuration/:projectId/abc`, () => {
         hit = true;
-        return HttpResponse.json({ uid: 'abc' });
+        return HttpResponse.json({ id: 'abc' });
       }),
     );
     const { wrapper } = createWrapper();
@@ -98,11 +98,11 @@ describe('useConfigurationDetail', () => {
 
   it('fetches once both ids are present', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ uid: 'abc', type: 'openai' })));
+    server.use(http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/abc`, () => HttpResponse.json({ id: 'abc', type: 'openai' })));
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useConfigurationDetail('00000007-0000-4000-8001-000000000000', 'abc'), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data?.uid).toBe('abc');
+    expect(result.current.data?.id).toBe('abc');
   });
 });
 
@@ -132,7 +132,7 @@ describe('useCreateConfiguration', () => {
   it('invalidates the configurations + models query scope on success', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'new-1', type: 'openai' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidated: unknown[] = [];
@@ -161,7 +161,7 @@ describe('useCreateConfiguration', () => {
   it('also invalidates the settings namespace the AI-Configuration screen reads', async () => {
     configureGeneratedClient({ baseUrl: BASE });
     server.use(
-      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ uid: 'new-1', type: 'openai' })),
+      http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 'new-1', type: 'openai' })),
     );
     const { wrapper, client } = createWrapper();
     const invalidated: unknown[] = [];

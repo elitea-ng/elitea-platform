@@ -3,11 +3,11 @@ import { forkableKeys, type ForkPointState } from '@/features/chat/forkPoints';
 // "Fork from here" is decided per message (client contract 1.11): only the exchange in flight
 // is held back, never the settled ones before it.
 
-const m = (key: string, role: 'user' | 'assistant', text: string, extra: { uuid?: string | null; isStreaming?: boolean } = {}) => ({
+const m = (key: string, role: 'user' | 'assistant', text: string, extra: { id?: string | null; isStreaming?: boolean } = {}) => ({
   key,
   role,
   text,
-  uuid: extra.uuid === undefined ? key : extra.uuid,
+  id: extra.id === undefined ? key : extra.id,
   isStreaming: extra.isStreaming ?? false,
 });
 const idle: ForkPointState = { liveActive: false, liveContinuation: false, liveUserText: null, regeneratingUuid: null, paused: false };
@@ -17,7 +17,7 @@ const keys = (set: Set<string>) => [...set];
 describe('forkableKeys', () => {
   it('idle: every persisted message', () => {
     expect(keys(forkableKeys(thread, idle))).toEqual(['q1', 'a1', 'q2', 'a2']);
-    expect(keys(forkableKeys([...thread, m('q3', 'user', 'unsent', { uuid: null })], idle))).toEqual(['q1', 'a1', 'q2', 'a2']);
+    expect(keys(forkableKeys([...thread, m('q3', 'user', 'unsent', { id: null })], idle))).toEqual(['q1', 'a1', 'q2', 'a2']);
   });
 
   it('a turn streaming whose question is not in the transcript yet holds nothing back', () => {

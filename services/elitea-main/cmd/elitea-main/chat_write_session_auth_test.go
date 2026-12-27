@@ -54,7 +54,7 @@ func TestChatWriteRoutesAcceptABrowserSession(t *testing.T) {
 			// standalone composition both Form auth and OIDC are enabled, so
 			// the Form branch owned the route and had to keep the browser
 			// session credential. Without it GET
-			// /projects/project/default/{publicProjectId} answered 401 while
+			// /projects/project/default answered 401 while
 			// the neighbouring permission reads succeeded.
 			constructor: "NewCurrentProjectListRoute",
 			why: "the browser project switcher cannot list any project in the " +

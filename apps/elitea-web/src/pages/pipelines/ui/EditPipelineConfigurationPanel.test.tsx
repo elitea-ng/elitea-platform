@@ -25,7 +25,6 @@ beforeEach(() => {
     http.get('*/elitea_core/tags/prompt_lib/:projectId', () => HttpResponse.json({ rows: [] })),
     http.get('*/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ rows: [] })),
     http.get('*/elitea_core/applications/prompt_lib/:projectId', () => HttpResponse.json({ rows: [] })),
-    http.get('*/elitea_core/pipeline_triggers/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ rows: [] })),
     http.get('*/elitea_core/pipeline_trigger/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ rows: [] })),
     http.get('*/elitea_core/schedule/prompt_lib/:projectId/:versionId', () => HttpResponse.json({ rows: [] })),
     http.get('*/elitea_core/schedules/prompt_lib/:projectId', () => HttpResponse.json({ rows: [] })),

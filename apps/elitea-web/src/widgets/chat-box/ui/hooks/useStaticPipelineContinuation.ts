@@ -88,13 +88,11 @@ export function useStaticPipelineContinuation(
       const active = latest.current;
       const identity = submissionIdentity(active, key);
       if (inFlight.current || !identity) return false;
-      const { pause: current, projectId } = identity;
+      const { pause: current } = identity;
       let body;
       try {
         body = staticContinuationBody(
           current,
-          projectId,
-          identity.conversationUuid,
           text,
           selected,
         );

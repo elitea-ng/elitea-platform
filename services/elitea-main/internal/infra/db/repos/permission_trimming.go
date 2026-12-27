@@ -1015,8 +1015,8 @@ FOR UPDATE OF m`, schema), versionID, toolkitID).Scan(&applicationID, &entityTyp
 }
 
 func (t *PermissionTrimming) removeGrant(ctx context.Context, request RemoveRequest) (RemoveResult, error) {
-	parts := strings.Split(request.Key, "/")
-	if len(parts) != 3 {
+	binding, toolkit, reference, ok := parseGrantUseKey(request.Key)
+	if !ok {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}
 	var grantID string
@@ -1025,9 +1025,9 @@ func (t *PermissionTrimming) removeGrant(ctx context.Context, request RemoveRequ
 SELECT g.id::text, b.application_id
 FROM elitea_identity.credential_use_grants AS g
 JOIN elitea_identity.agent_identity_bindings AS b ON b.id = g.agent_binding_id
-WHERE g.tenant_project_id = $1 AND g.agent_binding_id::text = $2 AND g.toolkit_id::text = $3
-  AND g.credential_reference_id::text = $4 AND g.state IN ('proposed', 'active', 'suspended')`,
-		request.ProjectID, parts[0], parts[1], parts[2]).Scan(&grantID, &applicationID)
+WHERE g.tenant_project_id = $1 AND g.agent_binding_id = $2 AND g.toolkit_id = $3
+  AND g.credential_reference_id = $4 AND g.state IN ('proposed', 'active', 'suspended')`,
+		request.ProjectID, binding, toolkit, reference).Scan(&grantID, &applicationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RemoveResult{}, ErrTrimItemNotFound
 	}

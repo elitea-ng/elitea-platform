@@ -7,3 +7,5 @@
  */
 export { Webhooks } from './ui/Webhooks';
 export { toWebhookScope, useVersionWebhooks } from './api/useVersionWebhooks';
+export { GrantToolList } from './ui/GrantToolList';
+export { WebhookTable } from './ui/WebhookTable';

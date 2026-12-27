@@ -473,6 +473,7 @@ jobs:
               -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
               -e E2E_TZ="${E2E_TZ:-UTC}" \
               -e E2E_SEALED_CREDENTIAL \
+              -e E2E_SEALED_CREDENTIAL_END \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=sealed-break-glass --reporter=list --output=playwright-results/sealed-break-glass
       - name: SAML sign-in and SAML re-authentication before a break-glass start (smoke leg)
@@ -509,6 +510,87 @@ jobs:
               -e E2E_SAML_PERSON \
               mcr.microsoft.com/playwright:v1.62.1-noble \
               npx playwright test --project=saml --reporter=list --output=playwright-results/saml
+      - name: Administration MCP conformance client, then its browser journey (smoke leg)
+        # Issue 3819 (ADR-0064 M0.10). The Go client in conformance/adminmcp
+        # is a scripted MCP client: it discovers the endpoint from a 401, signs
+        # in through the native authorization endpoint (PKCE, `resource`) as
+        # every built-in administration role, checks tools/list against the
+        # role's golden on two protocol versions, reads one view per area,
+        # refreshes, revokes (the revocation endpoint on one version, the
+        # device list on the other), and checks the device list and the Audit
+        # Trail through the API. It keeps one session per person and writes
+        # who and which to the state directory (no credential in it); the
+        # `admin-mcp-reads` project then shows them in the browser. Both run
+        # against the stack this leg brought up, so it is the smoke leg's: the
+        # native legs do not run it, and e2e-lane-filter.sh counts its files as
+        # image paths so a change to them starts this leg.
+        #
+        # The Go client runs in the pinned golang image on the host network
+        # (the runner has no Go of the version go.mod asks for), with the whole
+        # repository mounted: the suite reads the endpoint's own goldens and the
+        # personas fixture from it, so the client and the journeys cannot name
+        # other roles than the stack seeded. `-e` passes each variable by name:
+        # `docker run` starts from an empty environment. The browser step
+        # needs no variable but the stack's own.
+        if: ${{ matrix.leg == 'chromium-1of2' }}
+        env:
+          COMPOSE_BIN: docker compose
+          E2E_PORT: "8080"
+        run: |
+          bash "${GITHUB_WORKSPACE}/scripts/ci/pull-third-party-images.sh" --image golang:1.27-trixie
+          # The client runs twice, and the browser twice, in this order: the
+          # reads of every role and the page that shows them, then the write
+          # journeys (issue 3828) and the page half of those. The write journeys
+          # make many rows, so they run after the page that looks for the first
+          # reads in the Audit Trail.
+          go_client() {
+            docker run --rm --network host \
+              -v "${GITHUB_WORKSPACE}":/repo -w /repo/conformance/adminmcp \
+              -e GOWORK=off \
+              -e ELITEA_ADMINMCP_ORIGIN=http://localhost:8080 \
+              -e ELITEA_ADMINMCP_EVIDENCE=/repo/apps/elitea-web/.playwright-state/admin-mcp-evidence.json \
+              golang:1.27-trixie \
+              go test -tags conformance -count=1 -v -timeout 20m "$@"
+          }
+          journey() {
+            docker run --rm --network host \
+              -v "$PWD":/work -w /work \
+              -e CI=true \
+              -e E2E_REUSE_STACK=1 \
+              -e E2E_PORT=8080 \
+              -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+              -e E2E_TZ="${E2E_TZ:-UTC}" \
+              mcr.microsoft.com/playwright:v1.62.1-noble \
+              npx playwright test --project=admin-mcp-reads --reporter=list --output="playwright-results/admin-mcp-$1" "admin.agent-mcp-$1"
+          }
+          go_client -skip '^TestAdminMCPWrites$' ./...
+          journey reads
+          echo "the reads of the administration MCP client took ${SECONDS}s"
+          # The page half runs even when the client's write journeys failed, so
+          # one run shows both; the step still fails with the first failure.
+          failed=0
+          go_client -run '^TestAdminMCPWrites$' . || failed=$?
+          journey writes || failed=$((failed != 0 ? failed : $?))
+          echo "the administration MCP step took ${SECONDS}s"
+          exit "${failed}"
+      - name: Approval of a critical plan with a real fresh sign-in (smoke leg)
+        # Issues 3836 and 3837. The journey turns `critical_in_client` on while
+        # it plans and applies and off again in a `finally`, so it runs ALONE on
+        # this leg's stack, after the leg's own run and the steps above
+        # (the console-path journeys expect the setting off). Both engine
+        # projects ignore the spec. `--reporter=list` and its own output
+        # directory, so the leg's report and results are not replaced.
+        if: ${{ matrix.leg == 'chromium-1of2' }}
+        run: |
+          docker run --rm --network host \
+            -v "$PWD":/work -w /work \
+            -e CI=true \
+            -e E2E_REUSE_STACK=1 \
+            -e E2E_PORT=8080 \
+            -e PLAYWRIGHT_BASE_URL=http://localhost:8080 \
+            -e E2E_TZ="${E2E_TZ:-UTC}" \
+            mcr.microsoft.com/playwright:v1.62.1-noble \
+            npx playwright test --project=agent-approval --reporter=list --output=playwright-results/agent-approval
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ
@@ -1474,7 +1556,10 @@ jobs:
     # Docker and the host crate builds against WebKitGTK, whose headers are
     # installed below. The embedded web bundle is a stub: no test renders it.
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 90 and not 60: a Dependabot pull request or a fork gets no built images, and
+    # the cold build alone took 46 minutes (run 52004166150), before the journey
+    # compiles the desktop host.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
@@ -1844,6 +1929,15 @@ jobs:
             -e E2E_TZ="${E2E_TZ:-UTC}" \
             mcr.microsoft.com/playwright:v1.62.1-noble \
             npx playwright test --grep @visual $update_arg
+          # The desktop shell's screenshots (#3075): its dev harness (the desktop build's entry on Vite, no stack), the
+          # `desktop-visual` project, the same container and the same update mode. Baselines land in e2e/snapshots/desktop.
+          # Vite starts inside this container, and its config imports scripts/brand and libs/ts, so the whole checkout is
+          # mounted, not only this app.
+          docker run --rm --network host \
+            -v "${GITHUB_WORKSPACE}":/repo -w /repo/apps/elitea-web \
+            -e CI=1 \
+            mcr.microsoft.com/playwright:v1.62.1-noble \
+            npx playwright test -c playwright.desktop.config.ts --project desktop-visual $update_arg
 
       - name: Give the report back to the runner user
         # Same root-owned-report trap and fix as the `e2e` job's copy of this
@@ -1853,7 +1947,7 @@ jobs:
         # on every failed run (#859).
         if: always()
         working-directory: apps/elitea-web
-        run: sudo chown -R "$(id -u):$(id -g)" playwright-results playwright-report 2>/dev/null || true
+        run: sudo chown -R "$(id -u):$(id -g)" playwright-results playwright-report test-results-desktop playwright-report-desktop 2>/dev/null || true
       - name: Collect the stack's own logs
         # ONLY ON FAILURE, AFTER the chown above, and BEFORE the teardown below
         # removes the stack. See the `e2e` job's copy of this step for why the
@@ -1907,6 +2001,8 @@ jobs:
           path: |
             apps/elitea-web/playwright-results/
             apps/elitea-web/playwright-report/
+            apps/elitea-web/test-results-desktop/
+            apps/elitea-web/playwright-report-desktop/
           if-no-files-found: warn
           retention-days: 14
 

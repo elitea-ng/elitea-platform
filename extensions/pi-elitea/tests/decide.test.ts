@@ -7,7 +7,6 @@ import { registerTools } from "../src/tools.ts";
 import { AGENT, ANSWER, CONVERSATION, PROJECT, captured, finished, node, startElitea, type FakeElitea, type Run } from "./support/elitea.ts";
 import { makePi, withAgentDir, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
-import { CHAT } from "./support/ids.ts";
 
 const FIXTURES = join(import.meta.dirname, "..", "..", "..", "libs/jsonschema/runtime/v1/fixtures");
 const fixture = (name: string) => JSON.parse(readFileSync(join(FIXTURES, name), "utf8")) as Record<string, unknown>;
@@ -51,7 +50,7 @@ test("approve: the person sees agent, tool, arguments and target, approves, and 
     assert.deepEqual(elitea.continued, [{
       contract: "agent.continue.hitl.v1",
       body: {
-        project_id: PROJECT, conversation_uuid: CONVERSATION, message_id: ANSWER, thread_id: "thread-1", hitl_resume: true,
+        message_id: ANSWER, thread_id: "thread-1", hitl_resume: true,
         hitl_decisions: [{ interrupt_id: "hitl_e1:lpBtNXoI67MsQxeBkYUt93bWcw_m-vVpPM76J22yua4", tool_call_id: "call-1", action: "approve" }],
       },
     }]);
@@ -115,7 +114,7 @@ test("no UI: nothing is approved; the result names the reason and the web app", 
     assert.equal(elitea.continued.length, 0);
     assert.equal(result.details.state, "parked");
     assert.match(result.content[0].text, /has no dialogs, so Pi decided nothing/);
-    assert.ok(result.content[0].text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
+    assert.ok(result.content[0].text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CONVERSATION}`));
   }, { hasUI: false });
 });
 
@@ -138,7 +137,7 @@ test("arguments that do not fit the dialog, or that are missing, cannot be appro
       await ask(h);
       assert.deepEqual(h.dialogs[0].options, [LATER, "Reject", "Reject with a comment"]);
       assert.match(h.dialogs[0].title, /cannot be approved from Pi/);
-      assert.ok(h.dialogs[0].title.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
+      assert.ok(h.dialogs[0].title.includes(`${elitea.origin}/app/${PROJECT}/chat/${CONVERSATION}`));
     });
   }
 });
@@ -178,7 +177,7 @@ test("requests that cannot be told apart are not shown as one: no dialog, nothin
       assert.equal(h.dialogs.length, 0);
       assert.equal(elitea.continued.length, 0);
       assert.equal(result.details.state, "parked");
-      assert.ok(result.content[0].text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
+      assert.ok(result.content[0].text.includes(`${elitea.origin}/app/${PROJECT}/chat/${CONVERSATION}`));
     });
   }
 });
@@ -188,7 +187,7 @@ test("every dialog names its run; a resume by id shows the agent and the convers
     h.answers.push(undefined, undefined);
     await ask(h, { question: "Clean up the old branches" });
     assert.match(h.dialogs[0].title, /^Asked: +Clean up the old branches$/m);
-    assert.match(h.dialogs[0].title, new RegExp(`^Run: +answer ${ANSWER} in conversation #${CHAT}$`, "m"));
+    assert.match(h.dialogs[0].title, new RegExp(`^Run: +answer ${ANSWER} in conversation #${CONVERSATION}$`, "m"));
     await h.call("elitea_ask_resume", { conversationId: CONVERSATION, answerId: ANSWER });
     assert.match(h.dialogs[1].title, new RegExp(`^Agent: +Release helper \\(#${AGENT}\\)$`, "m"));
     assert.match(h.dialogs[1].title, /^Asked: +\S/m);
@@ -311,7 +310,7 @@ test("mcp sign-in: the server and the web link are shown; skip continues without
     h.answers.push("Skip the sign-in (the run goes on without it)");
     assert.equal((await ask(h)).details.state, "answered");
     assert.match(h.dialogs[0].title, /https:\/\/mcp\.example\.test\/mcp/);
-    assert.ok(h.dialogs[0].title.includes(`${elitea.origin}/app/${PROJECT}/chat/${CHAT}`));
+    assert.ok(h.dialogs[0].title.includes(`${elitea.origin}/app/${PROJECT}/chat/${CONVERSATION}`));
     const { contract, body } = elitea.continued[0];
     assert.equal(contract, "agent.continue.authorization.v1");
     assert.equal(body.authorization_request_id, "auth-1");
@@ -375,7 +374,7 @@ test("cards: a request that Pi may not answer points to the web app", async () =
     const result = await ask(h);
     assert.equal(result.details.state, "parked");
     assert.match(result.content[0].text, /cannot be answered from Pi/);
-    assert.ok(result.content[0].text.includes(`/app/${PROJECT}/chat/${CHAT}`));
+    assert.ok(result.content[0].text.includes(`/app/${PROJECT}/chat/${CONVERSATION}`));
   });
 });
 

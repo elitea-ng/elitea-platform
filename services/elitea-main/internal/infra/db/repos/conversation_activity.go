@@ -89,13 +89,13 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 	}
 	var (
 		id            objectids.ConversationID
-		uuid, source  string
+		source        string
 		private       bool
 		hidden        bool
 		users         []objectids.UserID
 		hasUserMember bool
 	)
-	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, COALESCE(c.source, ''), c.is_private,
+	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, COALESCE(c.source, ''), c.is_private,
 		COALESCE(c.meta->>'is_hidden', '') = 'true',
 		ARRAY(SELECT DISTINCT (p.entity_meta->>'id')::uuid
 		        FROM %[1]s.chat_participant_mapping m
@@ -106,7 +106,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 		        JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		       WHERE m.conversation_id = c.id AND p.entity_name = 'user')
 		FROM %[1]s.chat_conversations c WHERE %[2]s`, s, where), arg).
-		Scan(&id, &uuid, &source, &private, &hidden, &users, &hasUserMember)
+		Scan(&id, &source, &private, &hidden, &users, &hasUserMember)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return conversationactivity.Snapshot{}, false, nil
 	}
@@ -137,12 +137,11 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 		Audience:  audience,
 		Hidden:    hidden,
 		Frame: conversationactivity.Frame{
-			ConversationID:   id,
-			ConversationUUID: uuid,
-			Source:           source,
-			State:            a.State,
-			Since:            chatactivity.FormatTime(a.Since),
-			LastActivityAt:   chatactivity.FormatTime(a.LastActivityAt),
+			ConversationID: id,
+			Source:         source,
+			State:          a.State,
+			Since:          chatactivity.FormatTime(a.Since),
+			LastActivityAt: chatactivity.FormatTime(a.LastActivityAt),
 		},
 	}, true, nil
 }

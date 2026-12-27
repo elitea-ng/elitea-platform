@@ -53,7 +53,7 @@ function mount(handoff: FakeHandoffIpc, path = '/workspaces/w1?conversation=0000
 
 function serve(messages: { id: string; role: 'user' | 'assistant'; content: string }[] = []): void {
   server.use(
-    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000001-0000-4000-8001-000000000000', name: 'Public', suspended: false }, { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/projects/project/default`, () => HttpResponse.json([{ id: '00000001-0000-4000-8001-000000000000', name: 'Public', suspended: false }, { id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/00000042-0000-4000-8001-000000000000/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, page: 1, page_size: 0, total_pages: 1 })),
     http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({ rows: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', tags: [], created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', owner_id: '00000001-0000-4000-8001-000000000000', is_forked: false, meta: null, has_interrupt: false }], total: 1 }),
@@ -66,9 +66,9 @@ function serve(messages: { id: string; role: 'user' | 'assistant'; content: stri
     ),
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
-    http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', uuid: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] })),
+    http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: UUID, name: 'fix the build', source: 'local_work', participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', name: 'Coder', meta: {}, entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } }] })),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () =>
-      HttpResponse.json({ items: [...messages].reverse().map((m) => ({ ...m, uid: m.id, conversation_id: '00000077-0000-4000-8001-000000000000' })), total: messages.length, page: 1, page_size: 100, total_pages: 1 }),
+      HttpResponse.json({ items: [...messages].reverse().map((m) => ({ ...m, id: m.id, conversation_id: '00000077-0000-4000-8001-000000000000' })), total: messages.length, page: 1, page_size: 100, total_pages: 1 }),
     ),
   );
 }
@@ -320,7 +320,9 @@ describe('chatting with the cloud copy', () => {
     await typeAndSend(user, 'run the tests in the cloud');
     await waitFor(() => expect(started).toHaveLength(1));
     expect(started[0]?.query).toBe('agent.execute.application.v1');
-    expect(started[0]?.body).toMatchObject({ conversation_uuid: UUID, participant_id: '00000003-0000-4000-8001-000000000000', payload: { user_input: 'run the tests in the cloud' } });
+    expect(started[0]?.body).toMatchObject({ participant_id: '00000003-0000-4000-8001-000000000000', payload: { user_input: 'run the tests in the cloud' } });
+    // The path names the conversation.
+    expect(started[0]?.body).not.toHaveProperty('conversation_uuid');
     expect(typeof started[0]?.body['question_id']).toBe('string');
   });
 
@@ -427,7 +429,7 @@ describe('chatting with the cloud copy', () => {
       await waitFor(() => expect(resumed).toHaveLength(1));
       expect(resumed[0]?.query).toBe('agent.continue.hitl.v1');
       expect(resumed[0]?.body).toEqual({
-        project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, message_id: RESPONSE_ID, thread_id: 'thread-root', hitl_resume: true,
+        message_id: RESPONSE_ID, thread_id: 'thread-root', hitl_resume: true,
         hitl_decisions: [{ interrupt_id: 'int-1', tool_call_id: 'call-1', action: 'approve', value: '' }],
       });
       // The turn is running again: its stream is open, the waiting state is gone.

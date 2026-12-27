@@ -30,16 +30,16 @@ const reasonOf = (fn: () => unknown) => {
 describe('prepareTurn body bytes (ChatSendRequest)', () => {
   it('a plain send carries neither mentions nor attachments', () => {
     expect(prepareTurn(request()).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":"${gid(3)}","conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+      `{"payload":{"user_input":"hello"},"participant_id":"${gid(3)}","question_id":"${Q}"}`,
     );
   });
 
   it('adds user_ids (deduped, in order) and is_mentioning_everyone only when true', () => {
     expect(prepareTurn(request({ mentions: { userIds: [gid(42), gid(9), gid(42)], everyone: false } })).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","user_ids":["${gid(42)}","${gid(9)}"]}`,
+      `{"payload":{"user_input":"hello"},"question_id":"${Q}","user_ids":["${gid(42)}","${gid(9)}"]}`,
     );
     expect(prepareTurn(request({ mentions: { userIds: [], everyone: true } })).bodyJson).toBe(
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","conversation_uuid":"${UUID}","question_id":"${Q}","is_mentioning_everyone":true}`,
+      `{"payload":{"user_input":"hello"},"question_id":"${Q}","is_mentioning_everyone":true}`,
     );
     expect(prepareTurn(request({ mentions: { userIds: [], everyone: false } })).bodyJson).toBe(prepareTurn(request()).bodyJson);
   });
@@ -53,7 +53,7 @@ describe('prepareTurn body bytes (ChatSendRequest)', () => {
       `{"payload":{"user_input":"hello","attachments":[` +
         `{"filepath":"/chat-attachments/${UUID}/photo-a1b2.jpg","name":"photo.jpg"},` +
         `{"filepath":"/chat-attachments/${UUID}/report-c3d4.pdf","name":"report.pdf"}]},` +
-        `"project_id":"${gid(7)}","participant_id":"${gid(3)}","conversation_uuid":"${UUID}","question_id":"${Q}"}`,
+        `"participant_id":"${gid(3)}","question_id":"${Q}"}`,
     );
   });
 
@@ -115,7 +115,7 @@ describe('restorePreparedTurn with mentions and attachments', () => {
         attachments: [{ filepath: `/chat-attachments/${UUID}/a-1f2e.png`, name: 'a.png' }],
       }),
     );
-    const restored = restorePreparedTurn(prepared.bodyJson);
+    const restored = restorePreparedTurn(prepared.bodyJson, { projectId: gid(7), conversationUuid: UUID });
     expect(restored.bodyJson).toBe(prepared.bodyJson);
     expect(restored.request.mentions).toEqual({ userIds: [gid(42)], everyone: true });
     expect(restored.request.attachments).toEqual([{ filepath: `/chat-attachments/${UUID}/a-1f2e.png`, name: 'a.png' }]);
@@ -128,7 +128,7 @@ describe('restorePreparedTurn with mentions and attachments', () => {
       `/b/${UUID}/`,
       '/b/11111111-2222-4333-8444-555555555555/',
     );
-    expect(() => restorePreparedTurn(tampered)).toThrow(TurnInputError);
+    expect(() => restorePreparedTurn(tampered, { projectId: gid(7), conversationUuid: UUID })).toThrow(TurnInputError);
   });
 });
 
@@ -146,7 +146,7 @@ describe('a message for people alone (contract 1.53)', () => {
 
   it('needs no participant at all, and survives the outbox round trip', () => {
     const prepared = prepareTurn(request({ participantId: null, mentions: { userIds: [], everyone: true } }));
-    expect(restorePreparedTurn(prepared.bodyJson).bodyJson).toBe(prepared.bodyJson);
+    expect(restorePreparedTurn(prepared.bodyJson, { projectId: gid(7), conversationUuid: UUID }).bodyJson).toBe(prepared.bodyJson);
   });
 
   it('an addressed agent keeps the turn: participant and addressed_to are sent', () => {

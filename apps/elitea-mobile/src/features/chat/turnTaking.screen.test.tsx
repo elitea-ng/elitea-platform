@@ -25,7 +25,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6
 // ADR-0050 decisions 7c-7f on mobile (#1612) and the multi-agent first send (#1624).
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(3);
 const Q = '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f';
 
 const me = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} };
@@ -39,7 +39,6 @@ const agent = (id: number, name: string) => ({
 });
 const group = (id: number, author: number, text: string, extra: Record<string, unknown> = {}) => ({
   id: gid(id),
-  uuid: `00000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
   author_participant_id: gid(author),
   created_at: `2026-11-08T10:00:${String(id).padStart(2, '0')}Z`,
   message_items: [{ item_type: 'text_message', order_index: 0, item_details: { content: text } }],
@@ -53,7 +52,6 @@ function installServer(detail: { participants: unknown[]; message_groups?: unkno
     status: 200,
     body: {
       id: gid(3),
-      uuid: UUID,
       project_id: String(P),
       name: 'team',
       created_at: '2026-11-08T10:00:00Z',

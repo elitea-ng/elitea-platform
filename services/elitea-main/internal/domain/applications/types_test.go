@@ -1,6 +1,8 @@
 package applications_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"testing"
 	"time"
@@ -117,5 +119,27 @@ func TestPredictRequest_OmitsEmpty(t *testing.T) {
 	}
 	if _, ok := raw["stream"]; ok {
 		t.Error("expected stream to be omitted when false")
+	}
+}
+
+// The precondition of a version save: the digest of the instructions the
+// caller read must be the digest of the stored ones, and an empty digest is no
+// precondition.
+func TestInstructionsMatchDigest(t *testing.T) {
+	sum := func(text string) string { h := sha256.Sum256([]byte(text)); return hex.EncodeToString(h[:]) }
+	for name, test := range map[string]struct {
+		stored, digest string
+		want           bool
+	}{
+		"the text that was read":      {"Be kind.", sum("Be kind."), true},
+		"a newer edit":                {"Be kind. Be brief.", sum("Be kind."), false},
+		"cleared since":               {"", sum("Be kind."), false},
+		"read empty, still empty":     {"", sum(""), true},
+		"no precondition":             {"anything", "", true},
+		"a digest of other text only": {"Be kind.", sum("be kind."), false},
+	} {
+		if got := applications.InstructionsMatchDigest(test.stored, test.digest); got != test.want {
+			t.Errorf("%s: got %v, want %v", name, got, test.want)
+		}
 	}
 }

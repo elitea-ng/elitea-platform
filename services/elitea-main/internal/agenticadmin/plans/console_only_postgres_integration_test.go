@@ -5,9 +5,10 @@ package plans_test
 // whatever critical_in_client says, and its step never runs. (The tool side,
 // apply_plan, is in internal/api/v2/adminmcp/console_only_test.go.)
 //
-// critical_in_client on is the approval path of M3.3, which does not exist yet:
-// the setting is read here as ON and the plan is still refused, so a build that
-// started to honour it before the approval page exists fails this test.
+// critical_in_client is read here as ON as well as OFF, and the plan is refused
+// either way, with a row of its own and a signal: the approval of M3 never
+// opens a console only step (ADR-0064 section 5, "Rules for the critical apply
+// from the client").
 
 import (
 	"context"
@@ -56,7 +57,7 @@ func TestAConsoleOnlyPlanIsRefusedOnTheClientApplyPathWhateverCriticalInClientSa
 			if !plan.ConsoleOnly {
 				t.Fatalf("%s: the plan is not marked console only", label)
 			}
-			if _, err := h.apply(p, plan.ID); !errors.Is(err, plans.ErrConfirmationRequired) {
+			if _, err := h.apply(p, plan.ID); !isApprovalRefusal(err, plans.ReasonConsoleOnlyStep) {
 				t.Fatalf("%s with critical_in_client %t: %v", label, inClient, err)
 			}
 			if h.effects(label) != 0 {
@@ -92,7 +93,7 @@ func (h *harness) tryCreate(p person, spec plans.StepSpec, label string, inClien
 	if err != nil {
 		h.t.Fatalf("%s: create: %v", label, err)
 	}
-	if _, err := h.apply(p, plan.ID); !errors.Is(err, plans.ErrConfirmationRequired) {
+	if _, err := h.apply(p, plan.ID); !isApprovalRefusal(err, plans.ReasonConsoleOnlyStep) {
 		h.t.Fatalf("%s: a real console only plan was applied: %v", label, err)
 	}
 	return true

@@ -30,6 +30,7 @@ func (unusedCredentialGrantService) TransitionGrant(context.Context, objectids.P
 
 var credentialGrantRoutes = []string{
 	"GET /api/v2/projects/{projectID}/credential_grants",
+	"GET /api/v2/projects/{projectID}/credential_grants/toolkits",
 	"POST /api/v2/projects/{projectID}/credential_grants",
 	"POST /api/v2/projects/{projectID}/credential_grants/{id}:approve",
 	"POST /api/v2/projects/{projectID}/credential_grants/{id}:suspend",
@@ -59,6 +60,7 @@ func TestCredentialGrantRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.T) {
 	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/no_such_surface_1116")
 	for _, probe := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants"},
+		{http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/toolkits"},
 		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants"},
 		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
 		{http.MethodPost, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:revoke"},
@@ -86,6 +88,9 @@ func TestCredentialGrantRoutesAreMountedAndGatedWhenTheDependencyIsSet(t *testin
 	got := serveStatus(t, router, http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants")
 	if got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
 		t.Errorf("GET credential_grants without a grant = %d, want a gate refusal", got)
+	}
+	if got := serveStatus(t, router, http.MethodGet, "/api/v2/projects/00000000-0000-0000-0000-000000000007/credential_grants/toolkits"); got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
+		t.Errorf("GET credential_grants/toolkits without a grant = %d, want a gate refusal", got)
 	}
 	// A path of the /projects mount is not swallowed by the param routes.
 	off := newCredentialGrantRouter(t, nil)

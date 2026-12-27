@@ -82,8 +82,6 @@ const request = () => ({
   contract: "agent.continue.static.v1",
   body: staticContinuationBody(
     initial.staticPause!,
-    '00000007-0000-4000-8001-000000000000',
-    generation,
     "Continue",
     [],
   ),

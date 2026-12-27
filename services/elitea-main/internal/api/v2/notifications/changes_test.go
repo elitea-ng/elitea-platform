@@ -49,7 +49,7 @@ func TestCurrentNotificationDeltaKeepsTheRowShapeAndAddsTheCursor(t *testing.T) 
 	}
 	body := response.Body.String()
 	for _, want := range []string{`"total":4`, `"id":"00000000-0000-4000-8000-000000000015"`, `"created_at":"2026-07-31T17:50:00Z"`,
-		`"tombstones":[{"id":"00000000-0000-4000-8000-000000000009","uuid":"00000000-0000-4000-8000-000000000009"`, `"next_cursor":"next"`, `"has_more":true`} {
+		`"tombstones":[{"id":"00000000-0000-4000-8000-000000000009"`, `"next_cursor":"next"`, `"has_more":true`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("delta body %s missing %s", body, want)
 		}

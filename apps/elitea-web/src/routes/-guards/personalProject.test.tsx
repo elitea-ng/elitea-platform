@@ -41,7 +41,7 @@ const PROJECTS = [
 
 function mockProjects(rows: unknown[] = PROJECTS): void {
   server.use(
-    http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () => HttpResponse.json(rows)),
+    http.get(`${BASE}/projects/project/default`, () => HttpResponse.json(rows)),
   );
 }
 

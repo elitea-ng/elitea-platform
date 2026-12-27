@@ -5,27 +5,19 @@ import { unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
 import { isObjectId, type ObjectId } from '@/api/ids';
 
-/**
- * The caller's projects (`listProjects`). The contract mounts the list at
- * `/projects/project/default/{public_project_id}`. The server reads the segment only as the subject of
- * the `check_public_role` filter, which the app does not send, so the list takes any GUID there:
- * the all-zero one, because the app does not know the public project before it has the list.
- */
-export const PROJECT_LIST_SEGMENT = '00000000-0000-0000-0000-000000000000';
-
 export interface Project {
   id: ObjectId;
   name: string;
   suspended: boolean;
 }
 
+/** The caller's projects (`listProjects`). */
 export async function fetchProjects(
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<Project[]> {
   const rows = await unwrap(
-    client.GET('/projects/project/default/{public_project_id}', {
-      params: { path: { public_project_id: PROJECT_LIST_SEGMENT } },
+    client.GET('/projects/project/default', {
       signal,
     }),
   );

@@ -574,7 +574,7 @@ async fn effects_fail_closed_and_tools_validate_arguments() {
     let toolset =
         build_with_client("repos", &[], &policy(&[]), Arc::new(repos(transport))).expect("toolset");
     let served = tools(&toolset).await;
-    assert_eq!(served.len(), 16);
+    assert_eq!(served.len(), 17);
     assert_eq!(
         tool(&served, "comment_on_pull_request")
             .execute(context(), json!({"inline_comments":[{"file_path":"a"}]}))

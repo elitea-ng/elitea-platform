@@ -14,7 +14,7 @@ export const queryKeys = {
   monitoringNotice: (projectId: ObjectId | null) => ['p', projectId, 'monitoringNotice'] as const,
   /** The project's archived chats (`archived=only`, client contract 1.10); online only, never in the offline store. */
   archived: (projectId: ObjectId | null) => ['p', projectId, 'archived'] as const,
-  /** One Local work thread's handoff state (the cloud executor banner), keyed below by conversation uuid. */
+  /** One Local work thread's handoff state (the cloud executor banner), keyed below by conversation id. */
   handoff: (projectId: ObjectId | null, conversationUuid: string) => ['p', projectId, 'handoff', conversationUuid] as const,
   /** The GitHub and GitLab configurations a cloud thread's owner may push through (the project's, then their own). */
   forgeCredentials: (projectId: ObjectId | null, personalProjectId: ObjectId | null) => ['p', projectId, 'forge-credentials', personalProjectId] as const,
@@ -27,7 +27,7 @@ export const queryKeys = {
   notifications: (projectId: ObjectId | null) => ['p', projectId, 'notifications'] as const,
   /** Persisted tool calls of a project's conversations (listMessageTraces), keyed below by conversation and groups. */
   traces: (projectId: ObjectId | null) => ['p', projectId, 'traces'] as const,
-  /** The caller's like/dislike per answer (client contract 1.3), keyed below by message uuid. */
+  /** The caller's like/dislike per answer (client contract 1.3), keyed below by message id. */
   feedback: (projectId: ObjectId | null) => ['p', projectId, 'feedback'] as const,
   /** Recommended agents for the empty new-chat screen (client contract 1.3). */
   recommendations: (projectId: ObjectId | null) => ['p', projectId, 'recommendations'] as const,

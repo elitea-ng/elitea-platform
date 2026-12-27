@@ -30,7 +30,7 @@ func credentialProbeAdmin(admission profile.Admission, pool *pgxpool.Pool) (*v2c
 	if err != nil {
 		return nil, fmt.Errorf("construct credential probe security audit appender: %w", err)
 	}
-	registry, err := credentialadapters.NewBuiltinRegistry()
+	registry, err := credentialadapters.NewGovernedRegistry()
 	if err != nil {
 		return nil, fmt.Errorf("construct the credential adapter registry: %w", err)
 	}

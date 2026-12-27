@@ -164,7 +164,7 @@ describe('agent details', () => {
 
 describe('starting a chat (createConversation, then addConversationParticipants)', () => {
   const CREATE = `/elitea_core/conversations/prompt_lib/${P}`;
-  const ADD = `/elitea_core/participants/prompt_lib/${P}/${createdConversation.uuid}`;
+  const ADD = `/elitea_core/participants/prompt_lib/${P}/${createdConversation.id}`;
 
   it('creates the conversation in the active project and adds the agent from the public project at its published version', async () => {
     const server = fakeServer();
@@ -172,7 +172,6 @@ describe('starting a chat (createConversation, then addConversationParticipants)
     server.on('POST', ADD, { status: 200, body: addedPublicAgent });
     await expect(startConversationWithPublicAgent(P, travel, server.client)).resolves.toEqual({
       id: createdConversation.id,
-      uuid: createdConversation.uuid,
     });
     expect(server.requests.map((r) => `${r.method} ${r.url.pathname}`)).toEqual([`POST /api/v2${CREATE}`, `POST /api/v2${ADD}`]);
     expect(JSON.parse(server.requests[0].body!)).toEqual({ name: 'Elitea Travel Planner', is_private: true, participants: [] });
@@ -189,7 +188,7 @@ describe('starting a chat (createConversation, then addConversationParticipants)
     const server = fakeServer();
     server.on('POST', CREATE, { status: 201, body: createdConversation });
     server.on('POST', ADD, { status: 400, body: { error: 'version not found' } });
-    server.on('DELETE', `/elitea_core/conversation/prompt_lib/${P}/${createdConversation.uuid}`, { status: 204 });
+    server.on('DELETE', `/elitea_core/conversation/prompt_lib/${P}/${createdConversation.id}`, { status: 204 });
     const failure = startConversationWithPublicAgent(P, travel, server.client);
     await expect(failure).rejects.toBeInstanceOf(StartPublicChatError);
     await expect(failure).rejects.toMatchObject({ reason: 'not_available' });

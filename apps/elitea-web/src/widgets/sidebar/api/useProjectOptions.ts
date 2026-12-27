@@ -48,10 +48,9 @@ function toEntityProject(project: GeneratedProject): Project {
 }
 
 export function useProjectOptions(publicProjectId: string, personalProjectId?: string): ProjectOptionsResult {
-  // Text that is not an id is never sent; before the public project is known the list is not asked for.
-  const publicId = parseObjectId(publicProjectId);
-  const query = useListProjects(publicId ?? '', undefined, {
-    query: { enabled: publicId !== null },
+  // The list is asked for when the public project, which sets its order, is known.
+  const query = useListProjects(undefined, {
+    query: { enabled: parseObjectId(publicProjectId) !== null },
   });
 
   const projects = useMemo(() => {

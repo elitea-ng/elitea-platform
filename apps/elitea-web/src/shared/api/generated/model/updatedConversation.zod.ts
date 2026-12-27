@@ -45,7 +45,6 @@ import * as zod from "zod";
 export const UpdatedConversation = zod
   .object({
     id: zod.uuid(),
-    uuid: zod.uuid(),
     project_id: zod.uuid(),
     name: zod.string(),
     created_at: zod.iso.datetime({ offset: true }),
@@ -57,7 +56,7 @@ export const UpdatedConversation = zod
     meta: zod.record(zod.string(), zod.unknown()).optional(),
   })
   .describe(
-    "A conversation as updateConversation answers it. `id` and `uuid` are the same GUID. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning.\n",
+    "A conversation as updateConversation answers it. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning.\n",
   );
 
 export type UpdatedConversation = zod.input<typeof UpdatedConversation>;

@@ -35,6 +35,6 @@ it('lists an invited person in a new chat, with no way to remove a row the serve
 });
 
 it('leaves a saved conversation as the server has it', () => {
-  const saved = { id: '1', uuid: 'u', name: 'Saved', participants: [] };
+  const saved = { id: 'u', name: 'Saved', participants: [] };
   expect(withInvitedPeople(saved, INVITED)).toBe(saved);
 });

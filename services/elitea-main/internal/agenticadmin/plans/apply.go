@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -32,6 +35,11 @@ type ApplyInput struct {
 	// only while the plan still has it. A client's apply has none: its
 	// confirmation carries it.
 	digest string
+	// consumed is the approval of a critical plan that the lease of this apply
+	// consumed (consumeApproval). Only that makes one; resumed is true when an
+	// earlier lease of the same apply consumed it.
+	consumed *approvals.Consumed
+	resumed  bool
 }
 
 // errReceiptTaken is a step another apply started, or already finished.
@@ -79,8 +87,17 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (Plan, error) {
 		if early, done, err := s.beforeLease(plan, in); done {
 			return early, err
 		}
+		if plan.ConsoleApply() && !isConsole(in.Person) {
+			if err := s.guardCritical(ctx, plan, in); err != nil {
+				return Plan{}, err
+			}
+		}
 		var lease string
 		lease, err = s.takeLease(ctx, plan, &in)
+		var refusal *ApprovalError
+		if errors.As(err, &refusal) {
+			return Plan{}, s.refuseApply(ctx, in, plan, refusal)
+		}
 		if errors.Is(err, errStateMoved) {
 			if plan, err = load(ctx, s.cfg.Pool, in.PlanID, in.Person.UserID); err != nil {
 				return Plan{}, err
@@ -90,6 +107,7 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
+		s.raiseCriticalApplied(ctx, plan, in)
 		return s.run(ctx, in, lease)
 	}
 	return Plan{}, ErrApplying
@@ -117,9 +135,8 @@ func (s *Service) beforeLease(plan Plan, in ApplyInput) (Plan, bool, error) {
 	if !madeBy(in.Person, plan) {
 		return Plan{}, true, ErrOtherClient
 	}
-	if plan.ConsoleApply() {
-		return Plan{}, true, ErrConfirmationRequired
-	}
+	// A critical plan is applied by its client only on an approval, which the
+	// lease consumes (guardCritical, consumeApproval).
 	// A plan that needs a confirmation is checked for one under the lock of the
 	// lease (takeLease).
 	return plan, false, nil
@@ -149,7 +166,7 @@ func (s *Service) takeLease(ctx context.Context, plan Plan, in *ApplyInput) (str
 		return "", err
 	}
 	if state == StateReady && !due || state == StateApplying {
-		if err := authorizeLease(ctx, tx, plan, in); err != nil {
+		if err := s.authorizeLease(ctx, tx, plan, in, state == StateApplying); err != nil {
 			return "", err
 		}
 	}
@@ -201,7 +218,12 @@ func (s *Service) takeLease(ctx context.Context, plan Plan, in *ApplyInput) (str
 // authorizeLease decides, with the plan row locked, whether the person agreed to
 // what the plan is now. For a client that is the recorded confirmation, whose
 // reason the steps then carry; for the console it is the content the page showed.
-func authorizeLease(ctx context.Context, q querier, plan Plan, in *ApplyInput) error {
+func (s *Service) authorizeLease(ctx context.Context, q querier, plan Plan, in *ApplyInput, resume bool) error {
+	if !isConsole(in.Person) && plan.ConsoleApply() {
+		// A critical plan: the approval, consumed here, in the transaction that takes
+		// the lease.
+		return s.consumeApproval(ctx, q, plan, in, resume)
+	}
 	if !isConsole(in.Person) && !plan.NeedsConfirmation() {
 		return nil
 	}
@@ -252,9 +274,17 @@ func (s *Service) run(ctx context.Context, in ApplyInput, lease string) (Plan, e
 	defer stop()
 
 	byStep := map[int]Receipt{}
+	results := &earlierResults{ids: map[int]string{}}
 	for _, receipt := range plan.Receipts {
 		byStep[receipt.Step] = receipt
+		if receipt.Status == ReceiptCommitted {
+			results.ids[receipt.Step] = receipt.ID
+		}
 	}
+	// What the earlier steps made, for the steps that depend on them: read from
+	// the receipts, so a step finds the object by the id the receipt holds and
+	// never by looking up a name.
+	stepCtx = context.WithValue(stepCtx, earlierKey{}, results)
 	for i, step := range steps {
 		receipt, has := byStep[i]
 		switch {
@@ -264,7 +294,8 @@ func (s *Service) run(ctx context.Context, in ApplyInput, lease string) (Plan, e
 			// A step that started and was never finished: it may have run.
 			return s.conclude(ctx, plan, lease, StatePartiallyApplied, string(faults.AdminMcpPlanOutcomeUnknown))
 		case has:
-			return s.conclude(ctx, plan, lease, StateFailed, receipt.ErrorCode)
+			code, _, _ := strings.Cut(receipt.ErrorCode, ":")
+			return s.conclude(ctx, plan, lease, StateFailed, code)
 		}
 		if renewed, err := s.renew(stepCtx, plan.ID, lease); err != nil || !renewed {
 			// The lease is another apply's now, or cannot be told: nothing more
@@ -389,7 +420,16 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		code := stepErrorCode(stepErr)
 		s.cfg.Log.ErrorContext(ctx, "a plan step failed", "plan", plan.ID, "step", i, "kind", info.Kind, "code", code,
 			"error_type", fmt.Sprintf("%T", stepErr))
-		if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptFailed, "", auditRef, code); err != nil {
+		receiptCode := code
+		if reason := stepReasonOf(stepErr); reason != "" {
+			// The receipt says which code the route refused with, so the person
+			// sees why the step failed.
+			receiptCode = code + ":" + reason
+			if len(receiptCode) > maxReceiptCode {
+				receiptCode = receiptCode[:maxReceiptCode]
+			}
+		}
+		if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptFailed, "", auditRef, receiptCode); err != nil {
 			return "", err
 		}
 		return code, nil
@@ -398,6 +438,9 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 	// step could not be written: then the apply stops after it, with that code.
 	if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptCommitted, result.ID, auditRef, ""); err != nil {
 		return "", err
+	}
+	if results, ok := ctx.Value(earlierKey{}).(*earlierResults); ok {
+		results.ids[i] = result.ID
 	}
 	if runErr != nil {
 		return refusalCode(runErr), nil
@@ -418,9 +461,12 @@ func (s *Service) runnerStep(in ApplyInput, plan Plan, i int, step payload) (ste
 	if plan.Level == LevelCritical && isConsole(in.Person) {
 		ref.CriticalApply = audit.CriticalApplyConsole
 	}
+	if in.consumed.Valid() {
+		ref.ApprovalID, ref.CriticalApply = in.consumed.ID(), audit.CriticalApplyClient
+	}
 	runner := steprunner.Step{
 		Tool: plan.Tool, View: info.Kind, Route: entries[0].Pattern, Method: entries[0].Method, Entries: entries,
-		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via, Ref: ref,
+		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via, Ref: ref, Approval: in.consumed,
 	}
 	if kind.Classify != nil {
 		runner.Classify = kind.Classify(step.Params)
@@ -451,6 +497,16 @@ func stepErrorCode(err error) string {
 		return string(faults.AdminPermissionNotHeld)
 	}
 	return string(faults.AdminMcpPlanStepFailed)
+}
+
+// stepReasonOf is the route's own code for a refusal that failed a step, when
+// the error carries one: a plain code, never the text of an answer.
+func stepReasonOf(err error) string {
+	var carrier interface{ RouteReason() string }
+	if errors.As(err, &carrier) {
+		return carrier.RouteReason()
+	}
+	return ""
 }
 
 func entriesOf(info StepInfo) ([]adminaccess.Action, bool) {
@@ -659,3 +715,31 @@ func resultOf(plan Plan, state State, code string, list []Receipt) Result {
 	}
 	return result
 }
+
+type earlierKey struct{}
+
+// earlierResults are the ids that the committed steps of the plan made, by step
+// index. The steps of one apply run one after the other, so it needs no lock.
+type earlierResults struct{ ids map[int]string }
+
+// EarlierResult is what the committed step with this index made (the id its
+// receipt holds), for a step that depends on it. ok is false when that step did
+// not commit, which a step answers as a plan that is no longer what it was.
+func EarlierResult(ctx context.Context, step int) (string, bool) {
+	results, ok := ctx.Value(earlierKey{}).(*earlierResults)
+	if !ok {
+		return "", false
+	}
+	id, found := results.ids[step]
+	return id, found && id != ""
+}
+
+// WithEarlierResults is the context a step runs with when the committed steps
+// before it made these ids (by step index). The service builds it from the
+// receipts; a test of a step kind uses it to run the step on its own.
+func WithEarlierResults(ctx context.Context, ids map[int]string) context.Context {
+	return context.WithValue(ctx, earlierKey{}, &earlierResults{ids: maps.Clone(ids)})
+}
+
+// maxReceiptCode is the length the receipt's error_code column allows.
+const maxReceiptCode = 128

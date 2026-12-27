@@ -13,7 +13,6 @@ import { SuiteOverridesFields } from './SuiteOverridesFields';
 function dimension(id: string, name: string, engines: EvalDimension['allowed_engines']): EvalDimension {
   return {
     id,
-    uuid: `u${id}`,
     name,
     description: '',
     tier: EVAL_TIER.project,

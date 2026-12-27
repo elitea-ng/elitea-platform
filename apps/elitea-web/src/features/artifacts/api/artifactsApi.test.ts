@@ -189,7 +189,7 @@ describe('artifacts API', () => {
     vi.mocked(eliteaFetch).mockResolvedValue({
       data: {
         items: [{ id: '00000001-0000-4000-8001-000000000000', title: 'Primary' }],
-        shared: { items: [{ uid: 'shared', elitea_title: 'Shared', shared: true }] },
+        shared: { items: [{ id: 'shared', elitea_title: 'Shared', shared: true }] },
       },
     });
     await expect(fetchArtifactStorageConfigurations('p1')).resolves.toEqual([

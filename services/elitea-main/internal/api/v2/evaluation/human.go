@@ -287,13 +287,28 @@ func ComputeHeadline(snapshot RunSnapshot, cells []ScoredCell) *float64 {
 	for _, binding := range snapshot.Bindings {
 		weights[binding.DimensionID] = math.Max(binding.Weight, 0)
 	}
+	pathShare := pathGroupWeight(snapshot, weights)
 	type caseSum struct{ weighted, weight, plain, count float64 }
 	sums := map[string]*caseSum{}
 	order := []string{}
+	// The path groups that scored on a case share the weight of ONE path row, so
+	// the split of the combined dimension into three changes no headline by
+	// itself: a case that breaks every group, or none, scores the same as it did
+	// under the combined row. The weight a group has in the snapshot decides its
+	// share among the groups that scored on the case.
+	groupWeight := map[string]float64{}
+	for _, cell := range cells {
+		if isPathGroupCell(snapshot, cell.DimensionID) {
+			groupWeight[cell.CaseID] += weights[cell.DimensionID]
+		}
+	}
 	for _, cell := range cells {
 		weight, known := weights[cell.DimensionID]
 		if !known {
 			weight = 1
+		}
+		if isPathGroupCell(snapshot, cell.DimensionID) && groupWeight[cell.CaseID] > 0 {
+			weight = weight / groupWeight[cell.CaseID] * pathShare
 		}
 		sum := sums[cell.CaseID]
 		if sum == nil {
@@ -317,6 +332,28 @@ func ComputeHeadline(snapshot RunSnapshot, cells []ScoredCell) *float64 {
 	}
 	// HeadlineFromScores rounds once, at the end, like the plain mean.
 	return HeadlineFromScores(caseScores)
+}
+
+// isPathGroupCell reports whether a dimension is one of the three path groups.
+func isPathGroupCell(snapshot RunSnapshot, dimensionID string) bool {
+	return snapshot.Dimensions[dimensionID].PathRule != ""
+}
+
+// pathGroupWeight is the weight the path groups of a case share between them:
+// the mean of the weights of the group bindings of the run, which is the weight
+// of the one combined row they replace when they carry the default weight.
+func pathGroupWeight(snapshot RunSnapshot, weights map[string]float64) float64 {
+	total, count := 0.0, 0.0
+	for _, binding := range snapshot.Bindings {
+		if isPathGroupCell(snapshot, binding.DimensionID) {
+			total += weights[binding.DimensionID]
+			count++
+		}
+	}
+	if count == 0 {
+		return 0
+	}
+	return total / count
 }
 
 // HeadlineFromScores averages normalised scores into the plain headline, or

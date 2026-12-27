@@ -52,7 +52,6 @@ const answerDetail = (meta: Record<string, unknown>) => ({
   message_groups: [
     {
       id: gid(11),
-      uuid: 'a1',
       author_participant_id: gid(2),
       created_at: '2026-12-17T10:00:00Z',
       meta,

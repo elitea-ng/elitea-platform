@@ -55,6 +55,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpoauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftlogin"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/objectkeys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/provideroauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -96,6 +97,7 @@ func Tables() []vaultseal.Table {
 		afterSwitch(delegationstore.DelegationsTable(), delegationstore.DelegationsAADAfterSwitch, "tenant_project_id"),
 		afterSwitch(delegationstore.SignInsTable(), delegationstore.SignInsAADAfterSwitch, "user_id"),
 		afterSwitch(slots.Table(), slots.TableAADAfterSwitch, "person_id"),
+		objectkeys.Table(),
 	}
 }
 

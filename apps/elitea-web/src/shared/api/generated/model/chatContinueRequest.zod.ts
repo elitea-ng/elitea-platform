@@ -44,8 +44,6 @@ import * as zod from "zod";
 
 export const ChatContinueRequest = zod
   .object({
-    project_id: zod.uuid(),
-    conversation_uuid: zod.uuid(),
     message_id: zod.uuid().describe("The paused answer's message id."),
     thread_id: zod.string().optional(),
     hitl_resume: zod

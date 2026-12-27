@@ -19,13 +19,13 @@ export function isAddressId(value: string): boolean {
   return GUID.test(value);
 }
 
-/** A chat as its callers hold it: a row with an optional GUID, or an id alone. */
-export type AddressedChat = string | { readonly id?: string | undefined; readonly uuid?: string | null | undefined };
+/** A chat as its callers hold it: a row, or its id alone. */
+export type AddressedChat = string | { readonly id?: string | undefined };
 
-/** The chat's GUID: its id, else the `uuid` an older answer carries. */
+/** The chat's id; '' for a chat that has no row yet. */
 export function chatAddressId(chat: AddressedChat): string {
   if (typeof chat !== 'object') return chat;
-  return chat.id || chat.uuid || '';
+  return chat.id ?? '';
 }
 
 /** The project a caller knows; none before one is selected, `null` for a folder that belongs to none. */

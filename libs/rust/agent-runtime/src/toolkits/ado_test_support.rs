@@ -86,6 +86,8 @@ pub(super) fn tool<'a>(tools: &'a [Arc<dyn Tool>], name: &str) -> &'a Arc<dyn To
 #[derive(Clone, Debug)]
 pub(super) struct CapturedRequest {
     pub(super) method: Method,
+    /// The address the request went to (search is served from its own).
+    pub(super) host: String,
     pub(super) path: String,
     pub(super) query: Vec<(String, String)>,
     pub(super) body: Option<Value>,
@@ -153,6 +155,7 @@ impl AdoTransport for FixtureTransport {
         };
         let captured = CapturedRequest {
             method: request.method().clone(),
+            host: request.url().host_str().unwrap_or_default().to_owned(),
             path: percent_decode(request.url().path()),
             query: request
                 .url()

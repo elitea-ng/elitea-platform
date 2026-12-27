@@ -123,7 +123,6 @@ interface Notice {
 
 interface Conversation {
   readonly id: string;
-  readonly uuid: string;
   /** The root agent's participant row: the turn is addressed to it. */
   readonly participantId: string;
 }
@@ -275,8 +274,8 @@ async function createConversation(page: Page, projectId: string, caller: { reado
     data: { name: `${AUTOTEST_PREFIX}dgconv-${String(stampOf())}-${randomUUID().slice(0, 6)}`, is_private: true },
   });
   expect(created.status(), `the conversation must be created: ${(await created.text()).slice(0, 300)}`).toBe(201);
-  const body = (await created.json()) as { id?: unknown; uuid?: unknown };
-  const ids = { id: String(body.id ?? ''), uuid: String(body.uuid ?? '') };
+  const body = (await created.json()) as { id?: unknown };
+  const ids = { id: String(body.id ?? '') };
   const added = await page.request.post(`${API}/elitea_core/participants/prompt_lib/${projectId}/${ids.id}`, {
     data: [
       { entity_name: 'user', entity_meta: { id: caller.id } },
@@ -316,11 +315,9 @@ async function runTurn(
 ): Promise<TurnResult> {
   const conversation = cleanup.conversation(await createConversation(page, projectId, caller, root));
   const started = await page.request.post(
-    `${API}/elitea_core/messages/prompt_lib/${projectId}/${conversation.uuid}?execution_contract=${APPLICATION_CONTRACT}`,
+    `${API}/elitea_core/messages/prompt_lib/${projectId}/${conversation.id}?execution_contract=${APPLICATION_CONTRACT}`,
     {
       data: {
-        project_id: projectId,
-        conversation_uuid: conversation.uuid,
         participant_id: conversation.participantId,
         question_id: randomUUID(),
         interaction_uuid: randomUUID(),
@@ -363,7 +360,7 @@ interface DelegationStep {
 
 /** The `delegation` steps of the conversation's runs, from the run evidence (ADR-0042). */
 async function readDelegationSteps(page: Page, projectId: string, conversation: Conversation): Promise<readonly DelegationStep[]> {
-  const runs = await page.request.get(`${API}/elitea_core/conversation_runs/prompt_lib/${projectId}/${conversation.uuid}`);
+  const runs = await page.request.get(`${API}/elitea_core/conversation_runs/prompt_lib/${projectId}/${conversation.id}`);
   expect(runs.ok(), `the conversation's runs were refused: ${(await runs.text()).slice(0, 300)}`).toBe(true);
   const ids = ((await runs.json()) as { runs?: readonly { run_id?: string }[] }).runs?.map((run) => String(run.run_id ?? '')) ?? [];
   const steps: DelegationStep[] = [];

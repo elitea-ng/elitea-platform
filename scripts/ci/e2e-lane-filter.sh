@@ -129,9 +129,17 @@ SANDBOX='^('\
 # (`e2e-stack.sh saml` recreates elitea-main with secure cookies and starts
 # the profiled saml-idp mock): their specs, the mock, the SAML plane and
 # the session step-up they prove.
+#
+# The administration MCP conformance client (issue 3819) runs there as well,
+# after the SAML step: its Go module, its journey and the endpoint's own
+# goldens it holds the tool list to. So does the real approval journey of a
+# critical plan (issues 3836 and 3837).
 IMAGES='(^|/)(Containerfile|Dockerfile)(\.[^/]+)?$|(^|/)\.dockerignore$|'\
 '^apps/elitea-web/e2e/journeys/admin/break-glass\.sealed\.spec\.ts$|'\
 '^apps/elitea-web/e2e/(journeys/admin/saml/|fixtures/samlProvider\.ts$)|^conformance/nativeclient/samlidp/|'\
+'^apps/elitea-web/e2e/journeys/admin/admin\.agent-mcp-(reads|writes)\.spec\.ts$|^conformance/adminmcp/|'\
+'^services/elitea-main/internal/api/v2/adminmcp/testdata/tools/|'\
+'^apps/elitea-web/e2e/journeys/admin/admin\.agent-plan-approval\.real\.spec\.ts$|'\
 '^services/elitea-main/internal/(api/v2/auth/saml(_hop|_providers)?\.go|auth/browsersession/stepup\.go)$|'\
 '^services/elitea-main/(cmd/elitea-main/(sealed_signin|break_glass_sealed)\.go|internal/api/sealed_signin\.go|internal/api/browserauth/(sealed[^/]*|templates/sealed\.[a-z]+)|internal/api/middleware/auth_sealed\.go|internal/auth/browsersession/sealed\.go|internal/adminaccess/(sealed[^/]*\.go|administration_surface[^/]*))$|'\
 '^deploy/(docker-compose[^/]*\.ya?ml$|ci/|scripts/(standalone-stack|embedding-path-check|handoff-live|native-conformance)\.sh$)|^docker-bake\.hcl$|'\

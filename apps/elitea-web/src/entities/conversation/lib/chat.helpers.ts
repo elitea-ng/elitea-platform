@@ -199,7 +199,6 @@ export function createHitlEditUserMessage(params: CreateHitlEditUserMessageParam
     message_items: [
       {
         id: itemId,
-        uuid: messageId,
         meta: {},
         order_index: 0,
         item_type: 'text_message',

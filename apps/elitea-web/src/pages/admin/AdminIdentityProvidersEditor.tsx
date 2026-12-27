@@ -47,14 +47,16 @@ import { t } from "@/shared/i18n";
 import { AdminDangerousActionDialog } from "./AdminDangerousActionDialog";
 import type { AdminReason } from "./adminDangerousAction";
 import { confirmLocked, providerDialog, type PendingProviderAction } from "./adminIdentityProviderDangerous";
+import { ProviderAlerts } from "./AdminIdentityProviderAlerts";
 import { AdminIdentityProviderDialog } from "./AdminIdentityProviderDialog";
+import { AdminIdentityRebindChoice } from "./AdminIdentityRebindDialog";
 import { AdminIdentityTrustNotice, useIdentityTrustLocked } from "./AdminIdentityTrustNotice";
 import { ProviderTable } from "./AdminIdentityProviderTable";
 import { AdminViewOnlyNotice, AdminWritable } from "./AdminWritable";
 import { ADMIN_ITEM } from "./adminItemIds";
 import { useAdminWritable } from "./adminWriteAccess";
-import { configFailureReason } from "./api/adminConfigurationApi";
 import { identityTrustFailureReason } from "./api/identityTrustRefusal";
+import { useIdentityRebind } from "./useIdentityRebind";
 import {
   useAdminIdentityProviders,
   useDeleteAdminIdentityProvider,
@@ -62,74 +64,6 @@ import {
   type AdminIdentityProvider,
   type AdminIdentityProviderDraft,
 } from "./api/adminIdentityProvidersApi";
-
-/**
- * The load and action alerts.
- *
- * Both render the SERVER's own sentence when it gave one. On this surface the
- * refusals name the field they refused ("the URL must use https: a plaintext
- * federation endpoint exposes the login"), and collapsing them into "Failed"
- * would discard the only words that say which value to fix.
- */
-function ProviderAlerts({
-  loadError,
-  actionError,
-  onDismissAction,
-  rebindIssuer,
-  onDismissRebind,
-}: {
-  readonly loadError: unknown;
-  readonly actionError: string | undefined;
-  readonly onDismissAction: () => void;
-  readonly rebindIssuer: string | undefined;
-  readonly onDismissRebind: () => void;
-}) {
-  return (
-    <>
-      {/* After an issuer change the existing accounts are still bound to the
-          old issuer (issue 2558): say so at once, before every user's next
-          sign-in is refused with no hint of why. */}
-      {rebindIssuer !== undefined ? (
-        <Alert
-          severity="warning"
-          onClose={onDismissRebind}
-          data-testid="admin-identity-providers-rebind-note"
-        >
-          {t(
-            "pages.admin.identityProviders.rebindNote",
-            "The existing accounts are still bound to the previous issuer {{issuer}}, so they cannot sign in through the new one. If the identity provider really moved, a super admin re-binds them: see Authentication, Rotate an issuer, in the documentation.",
-            { issuer: rebindIssuer },
-          )}
-        </Alert>
-      ) : null}
-
-      {loadError != null ? (
-        <Alert severity="warning" data-testid="admin-identity-providers-error">
-          {configFailureReason(loadError) ??
-            t(
-              "pages.admin.identityProviders.error.load",
-              "Failed to load the identity providers.",
-            )}
-        </Alert>
-      ) : null}
-
-      {actionError !== undefined ? (
-        <Alert
-          severity="error"
-          onClose={onDismissAction}
-          data-testid="admin-identity-providers-action-error"
-        >
-          {actionError === "delete"
-            ? t(
-                "pages.admin.identityProviders.error.delete",
-                "Failed to remove that identity provider.",
-              )
-            : actionError}
-        </Alert>
-      ) : null}
-    </>
-  );
-}
 
 /** The editor under the read-only wrapper of its own item (R3.4b, issue 2613). */
 export function AdminIdentityProvidersEditor() {
@@ -143,6 +77,8 @@ export function AdminIdentityProvidersEditor() {
 function IdentityProvidersEditor() {
   const access = useAdminWritable(ADMIN_ITEM.identityProviders);
   const trustLocked = useIdentityTrustLocked();
+  // Adding, removing and re-binding are trust actions (ADR-0059 R0.4c): a view-only page or a settings-only holder is locked.
+  const locked = !access.writable || trustLocked;
   const listQuery = useAdminIdentityProviders();
   const saveMutation = access.guard(useSaveAdminIdentityProvider());
   const deleteMutation = access.guard(useDeleteAdminIdentityProvider());
@@ -156,9 +92,9 @@ function IdentityProvidersEditor() {
   );
   const [saveError, setSaveError] = useState<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
-  const [rebindIssuer, setRebindIssuer] = useState<string | undefined>(
-    undefined,
-  );
+  const rebinding = useIdentityRebind(access, setActionError, () => {
+    setPending(undefined);
+  });
 
   // `listQuery.data ?? []` would allocate a new array every render, so the memo
   // below would never hit. Memoising the fallback is what makes the dependency
@@ -168,6 +104,8 @@ function IdentityProvidersEditor() {
     () => new Set(providers.map((provider) => provider.key)),
     [providers],
   );
+
+  const nameOf = (key: string): string => providers.find((provider) => provider.key === key)?.display_name ?? key;
 
   const openCreate = (): void => {
     setEditing(undefined);
@@ -187,7 +125,7 @@ function IdentityProvidersEditor() {
       onSuccess: (result) => {
         setDialogOpen(false);
         setEditing(undefined);
-        setRebindIssuer(result.previousIssuer);
+        rebinding.setOffer(result.previousIssuer === undefined ? undefined : { key: draft.key, issuer: result.previousIssuer });
       },
       // The dialog STAYS OPEN on failure, holding what was typed. Closing it
       // would discard the operator's input along with the reason it was
@@ -207,6 +145,10 @@ function IdentityProvidersEditor() {
       return;
     }
     setActionError(undefined);
+    if (pending.kind === "rebind") {
+      rebinding.run(pending, reason);
+      return;
+    }
     deleteMutation.mutate({ key: pending.provider.key, reason }, {
       onSuccess: () => {
         setPending(undefined);
@@ -254,10 +196,19 @@ function IdentityProvidersEditor() {
         onDismissAction={() => {
           setActionError(undefined);
         }}
-        rebindIssuer={rebindIssuer}
-        onDismissRebind={() => {
-          setRebindIssuer(undefined);
+        rebind={rebinding.offer}
+        onRebind={(offered) => {
+          setActionError(undefined);
+          setPending({ kind: "rebind", key: offered.key, name: nameOf(offered.key), source: { kind: "issuer", issuer: offered.issuer } });
         }}
+        onDismissRebind={() => {
+          rebinding.setOffer(undefined);
+        }}
+        rebound={rebinding.outcome}
+        onDismissRebound={() => {
+          rebinding.setOutcome(undefined);
+        }}
+        canRebind={!locked}
       />
 
       <Box>
@@ -266,7 +217,7 @@ function IdentityProvidersEditor() {
           variant="elitea" color="primary"
           onClick={openCreate}
           // Adding a provider is a trust action (ADR-0059 R0.4c).
-          disabled={!access.writable || trustLocked}
+          disabled={locked}
           sx={{ textTransform: "none" }}
           data-testid="admin-identity-providers-add"
         >
@@ -296,6 +247,7 @@ function IdentityProvidersEditor() {
           onRemove={(provider) => {
             setPending({ kind: "delete", provider });
           }}
+          onRebind={rebinding.setChoice}
         />
       ) : null}
 
@@ -322,12 +274,24 @@ function IdentityProvidersEditor() {
         }}
       />
 
+      <AdminIdentityRebindChoice
+        provider={rebinding.choice}
+        onClose={() => {
+          rebinding.setChoice(undefined);
+        }}
+        onContinue={(provider, source) => {
+          setActionError(undefined);
+          setPending({ kind: "rebind", key: provider.key, name: provider.display_name, source });
+          rebinding.setChoice(undefined);
+        }}
+      />
+
       {pending !== undefined ? (
         <AdminDangerousActionDialog
           open
           {...providerDialog(pending)}
-          pending={saveMutation.isPending || deleteMutation.isPending}
-          locked={confirmLocked(pending, !access.writable || trustLocked)}
+          pending={saveMutation.isPending || deleteMutation.isPending || rebinding.isPending}
+          locked={confirmLocked(pending, locked)}
           onClose={() => {
             setPending(undefined);
           }}

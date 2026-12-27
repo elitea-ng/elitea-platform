@@ -32,5 +32,5 @@ func TestTheProjectAdministratorReadsNoArtifact(t *testing.T) {
 
 func TestTheProjectAdministratorReadsNoSecretValue(t *testing.T) {
 	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/7/api_key")
-	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/prompt_lib/00000000-0000-0000-0000-000000000007/api_key")
+	expectNoContent(t, http.MethodGet, "/api/v2/secrets/secret/default/00000000-0000-0000-0000-000000000007/api_key")
 }

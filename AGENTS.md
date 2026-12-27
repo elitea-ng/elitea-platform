@@ -226,7 +226,12 @@ workspace module and prints a summary. Read the summary:
   for each module that another shard runs. A `SHARD` line is not a pass.
   `node scripts/ci/go-test-shards.mjs check` proves that each package is in
   exactly one shard. Run it after you change the shard file. The shard with
-  the pattern `...` gets each new package that no other shard names.
+  the pattern `...` gets each new package that no other shard names. A package
+  that is too long for one shard can be split by test name: a pattern
+  `path#1/2` in one shard and `path#2/2` in another (`internal/infra/db/repos`
+  does this). `check` fails unless all parts are claimed, and a part run
+  prints its test count. If a package grows past what its parts' `-run`
+  expression can hold (about 100 000 bytes), add parts.
 
 For Go-only work, run from `services/elitea-main/`:
 

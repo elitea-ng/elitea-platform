@@ -34,7 +34,7 @@ describe('the answer bodies', () => {
   const m = message({ threadId: 'thread-1' });
 
   it('answers a root approval with the action (and the value only for the valued actions)', () => {
-    expect(hitlBody(identity(m), { action: 'approve' }, undefined)).toEqual({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: 'u1', message_id: 'm1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' });
+    expect(hitlBody(identity(m), { action: 'approve' }, undefined)).toEqual({ message_id: 'm1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' });
     expect(hitlBody(identity(m), { action: 'edit', value: 'new text' }, undefined)).toMatchObject({ hitl_action: 'edit', hitl_value: 'new text' });
     expect(hitlBody(identity(m), { action: 'answer', value: '{"env":"staging"}' }, undefined)).toMatchObject({ hitl_value: { env: 'staging' } });
   });
@@ -53,7 +53,7 @@ describe('the answer bodies', () => {
   });
 
   it('continues a token-limit turn with just the identity', () => {
-    expect(continueBody(identity(m))).toEqual({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: 'u1', message_id: 'm1' });
+    expect(continueBody(identity(m))).toEqual({ message_id: 'm1' });
   });
 
   it('marks the cards decided (streaming) and restores them', () => {

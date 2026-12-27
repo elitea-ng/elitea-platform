@@ -575,7 +575,7 @@ func TestAnAdminMCPTokenIsRefusedOnEveryOtherRoute(t *testing.T) {
 		{http.MethodGet, "/api/v2/auth/native/devices"},
 		{http.MethodGet, "/api/v2/admin/console"},
 		{http.MethodGet, "/api/v2/admin/native_clients/administration"},
-		{http.MethodGet, "/api/v2/projects/project/default/00000000-0000-0000-0000-000000000001"},
+		{http.MethodGet, "/api/v2/projects/project/default"},
 		{http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp"},
 	} {
 		for _, header := range []string{"Authorization", "X-API-Key"} {

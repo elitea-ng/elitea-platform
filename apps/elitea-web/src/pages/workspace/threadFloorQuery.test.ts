@@ -15,7 +15,7 @@ const globals = globalThis as unknown as Record<string, unknown>;
 
 const coder = { id: '00000077-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: { version_id: '00000009-0000-4000-8001-000000000000' } };
 const reviewer = { id: '00000088-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000006-0000-4000-8001-000000000000', name: 'Reviewer' }, entity_settings: { version_id: '00000010-0000-4000-8001-000000000000', executor: 'cloud' } };
-const detail = { id: '00000077-0000-4000-8001-000000000000', uuid: '00000077-0000-4000-8001-000000000000', name: 'fix it', meta: { floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } }, participants: [coder, reviewer] };
+const detail = { id: '00000077-0000-4000-8001-000000000000', name: 'fix it', meta: { floor: { policy: 'lead', lead_participant_id: '00000088-0000-4000-8001-000000000000' } }, participants: [coder, reviewer] };
 
 /** Answers the thread's detail (`body`) and counts the reads, per conversation id. */
 function serveThread(body: (id: string) => Record<string, unknown>): Record<string, number> {

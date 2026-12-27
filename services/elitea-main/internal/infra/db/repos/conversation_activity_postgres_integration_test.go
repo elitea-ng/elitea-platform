@@ -469,7 +469,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	}
 
 	// A read reaches the reader's own devices only.
-	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), public.id, public.uuid, "2026-10-20T00:00:00Z")
+	notifier.Read(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(8), public.id, "2026-10-20T00:00:00Z")
 	got = bus.take(t)
 	if got.audience.Project || !slices.Equal(got.audience.Users, []objectids.UserID{objectids.UserIDFromTestNumber(8)}) || got.frame.UnreadHint == nil || *got.frame.UnreadHint {
 		t.Fatalf("the read frame = %+v, want user 8 only with unread_hint false", got)
@@ -482,7 +482,7 @@ type readEventsSpy struct {
 	reads []string
 }
 
-func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, _ string, readAt string) {
+func (s *readEventsSpy) Read(_ context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, readAt string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reads = append(s.reads, projectID.String()+"/"+readerID.String()+"/"+conversationID.String()+"@"+readAt)

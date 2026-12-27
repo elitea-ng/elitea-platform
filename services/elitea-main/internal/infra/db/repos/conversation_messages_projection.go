@@ -26,7 +26,7 @@ func messageSelectSQL(s string, withSync bool) string {
 		sync = ", mg.sync_at, mg.seq"
 	}
 	return fmt.Sprintf(`
-		SELECT mg.id, mg.conversation_id, COALESCE(mg.id::text, ''),
+		SELECT mg.id, mg.conversation_id,
 			p.entity_name, mg.meta, mg.created_at, mg.updated_at,
 			mg.author_participant_id, mg.sent_to_id, mg.reply_to_id,
 			COALESCE((
@@ -70,7 +70,7 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 		var syncAt time.Time
 		var seq int64
 		var addressedTo []objectids.ParticipantID
-		dest := []any{&groupID, &m.ConversationID, &m.UUID, &entityName, &meta, &m.CreatedAt,
+		dest := []any{&groupID, &m.ConversationID, &entityName, &meta, &m.CreatedAt,
 			&m.UpdatedAt, &m.AuthorParticipantID, &m.SentToID, &m.ReplyToID, &m.Content, &isStreaming, &taskID,
 			&m.AuthorKind, &addressedTo, &m.Visibility, &m.Cause}
 		if withSync {

@@ -151,7 +151,7 @@ describe('a create that needs a recent sign-in', () => {
     server.use(
       http.post(TOKEN_PATH, async ({ request }) => {
         created.push((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json({ uuid: 'tok', name: 'nightly-sync', token: 'secret', expires: null, project_id: null });
+        return HttpResponse.json({ id: 'tok', name: 'nightly-sync', token: 'secret', expires: null, project_id: null });
       }),
     );
     mount();

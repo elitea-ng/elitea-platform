@@ -484,8 +484,8 @@ func validScopes(scopes []string) bool {
 }
 
 func isUUID(value string) bool {
-	parsed, err := uuid.Parse(value)
-	return err == nil && parsed.String() == value
+	_, ok := objectids.Param[objectids.ObjectID](value)
+	return ok
 }
 
 // Delegation reads the metadata of one delegation for the operation

@@ -99,6 +99,14 @@ export const STORAGE_STATE = {
  */
 export const AUDIT_FIXTURE_ANCHOR = path.join(STATE_DIR, 'audit-fixture.json');
 
+/**
+ * What the administration MCP conformance client wrote about the sessions it
+ * kept for the browser journey (issue 3819): people, session ids, names and
+ * scopes. No credential is in it. It lives beside the persona states because
+ * CI mounts this directory into the Playwright container.
+ */
+export const ADMIN_MCP_EVIDENCE = path.join(STATE_DIR, 'admin-mcp-evidence.json');
+
 // Default 8082 locally: centry legacy stack occupies 8080; CI sets E2E_PORT=8080.
 export const BASE_URL = process.env['PLAYWRIGHT_BASE_URL'] ?? 'http://localhost:8082';
 
@@ -363,7 +371,30 @@ const SEALED_BREAK_GLASS_JOURNEY = /journeys\/admin\/break-glass\.sealed\.spec\.
  * ci-web-e2e.yml runs it on the smoke leg after the sealed journey. Both
  * engine projects ignore the directory, so nothing runs it without the verb.
  */
+/**
+ * The approval of a critical plan with a real fresh sign-in (issues 3836, 3837):
+ * it turns `critical_in_client` on while it plans and applies, so no other
+ * journey may plan then. Both engine projects ignore it; the `agent-approval`
+ * project runs it alone, after the leg's own run.
+ */
+const AGENT_APPROVAL_JOURNEY = /journeys\/admin\/admin\.agent-plan-approval\.real\.spec\.ts/;
+
 const SAML_JOURNEYS = /journeys\/admin\/saml\/.+\.spec\.ts/;
+
+/**
+ * The browser half of the administration MCP conformance run (ADR-0064 M0.10,
+ * issue 3819). The Go client in `conformance/adminmcp` signs in as every
+ * built-in role, reads, and keeps one session per person; this journey reads
+ * what it wrote (`ADMIN_MCP_EVIDENCE`) and shows those sessions in the
+ * administrator's drawer and the agent rows in the Audit Trail. Without the
+ * evidence there is nothing to show, so no engine project runs it: ci-web-e2e.yml
+ * runs the Go client, then this project, on the smoke leg.
+ *
+ * The writes journey (issue 3828) is in the same project: the person confirms a
+ * plan, enters a key and applies a plan on the pages of the console, and the
+ * Go client's own write journeys, which run before it, drive the same routes.
+ */
+const ADMIN_MCP_READS_JOURNEY = /journeys\/admin\/admin\.agent-mcp-(reads|writes)\.spec\.ts/;
 
 const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.agent-publishing-guardrails\.spec\.ts/,
@@ -623,6 +654,8 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        ADMIN_MCP_READS_JOURNEY,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -649,6 +682,8 @@ export default defineConfig({
         FIXTURE_ISOLATION_JOURNEY,
         SEALED_BREAK_GLASS_JOURNEY,
         SAML_JOURNEYS,
+        ADMIN_MCP_READS_JOURNEY,
+        AGENT_APPROVAL_JOURNEY,
         ...PLATFORM_FLAG_JOURNEYS,
       ],
       use: {
@@ -717,6 +752,29 @@ export default defineConfig({
     },
 
     /*
+     * ── agent-approval (issues 3836, 3837) ────────────────────────────────
+     *
+     * One journey, Chromium, one worker: it turns `critical_in_client` on for
+     * its length, which the console-path journeys of the engine projects must
+     * not see. Both engine projects ignore it; ci-web-e2e.yml runs this
+     * project on the smoke leg AFTER the leg's own run, so nothing else plans
+     * on that stack then. No `dependencies` and no storage state: the journey
+     * signs itself in, and the `setup` states of the leg are already saved.
+     */
+    {
+      name: 'agent-approval',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: { cookies: [], origins: [] },
+        launchOptions: CHROMIUM_LAUNCH_OPTIONS,
+      },
+      testMatch: AGENT_APPROVAL_JOURNEY,
+      workers: 1,
+      fullyParallel: false,
+    },
+
+    /*
      * ── sealed-break-glass (ADR-0059 R2.7c) ───────────────────────────────
      *
      * Only through `scripts/e2e-stack.sh sealed-break-glass` (see
@@ -775,6 +833,29 @@ export default defineConfig({
         launchOptions: { args: ['--no-sandbox'] },
       },
       testMatch: SAML_JOURNEYS,
+      retries: 0,
+      workers: 1,
+      fullyParallel: false,
+    },
+
+    /*
+     * ── admin-mcp-reads (issue 3819) ───────────────────────────────────────
+     *
+     * Only after the Go client of `conformance/adminmcp` (see
+     * ADMIN_MCP_READS_JOURNEY above). No `dependencies`: the leg's own run
+     * already saved the states it reads. Chromium only, one worker, no
+     * retries: the journey ends the sessions the client kept, so a second
+     * attempt would find nothing to show and hide the first failure.
+     */
+    {
+      name: 'admin-mcp-reads',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...JOURNEY_MOTION,
+        storageState: STORAGE_STATE.admin,
+        launchOptions: CHROMIUM_LAUNCH_OPTIONS,
+      },
+      testMatch: ADMIN_MCP_READS_JOURNEY,
       retries: 0,
       workers: 1,
       fullyParallel: false,

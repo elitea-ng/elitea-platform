@@ -55,6 +55,27 @@ export const UpdateInboundWebhookRequest = zod.object({
   events: zod.array(zod.string()).optional(),
   allow_variable_overrides: zod.boolean().optional(),
   on_approval_required: zod.string().optional(),
+  max_in_flight: zod
+    .int()
+    .min(1)
+    .nullish()
+    .describe(
+      "Client contract 1.154. The webhook's own limit of runs at the same time; `null` takes the platform default again. The owner may lower it; a value above the platform default needs the permission to manage every webhook of the project. No value passes the ceiling the platform sets.\n",
+    ),
+  max_per_window: zod
+    .int()
+    .min(1)
+    .nullish()
+    .describe(
+      "The webhook's own limit of runs started in 10 minutes; the same rules.",
+    ),
+  max_waiting_approval: zod
+    .int()
+    .min(1)
+    .nullish()
+    .describe(
+      "The webhook's own limit of runs that wait for an approval; the same rules.",
+    ),
 });
 
 export type UpdateInboundWebhookRequest = zod.input<

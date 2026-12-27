@@ -193,15 +193,15 @@ describe('the desktop build', () => {
 });
 
 describe('the token list', () => {
-  const token = { uuid: 'u-1', name: 'nightly', token: '...abc1234', expires: null, project_id: null };
+  const token = { id: 'u-1', name: 'nightly', token: '...abc1234', expires: null, project_id: null };
 
   it('shows the scopes of a scoped token and never marks an inherit one', async () => {
     server.use(
       http.get(TOKEN_PATH, () =>
         HttpResponse.json([
-          { ...token, uuid: 'u-1', name: 'stale', admin_access: 'inherit', admin_scopes: [], inherit_ends_on: '2027-03-01' },
-          { ...token, uuid: 'u-3', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view', 'llm.usage.view'] },
-          { ...token, uuid: 'u-4', name: 'plain', admin_access: 'none', admin_scopes: [] },
+          { ...token, id: 'u-1', name: 'stale', admin_access: 'inherit', admin_scopes: [], inherit_ends_on: '2027-03-01' },
+          { ...token, id: 'u-3', name: 'scoped', admin_access: 'scoped', admin_scopes: ['access.roles.view', 'llm.usage.view'] },
+          { ...token, id: 'u-4', name: 'plain', admin_access: 'none', admin_scopes: [] },
         ]),
       ),
     );

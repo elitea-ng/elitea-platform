@@ -79,19 +79,15 @@ cp "$TMP/elitea.yaml" "$TMP/bootstrap.yaml"
 # Schema validation of the NATS renders (R9), the server's and the
 # bootstrap's resources in the full render.
 # KUBECONFORM names the binary; CI sets NATS_REQUIRE_KUBECONFORM=1 so a missing
-# binary fails instead of reading as a pass. The approver-policy schema is not
-# in the pinned CRD catalog release, so it comes from the catalog commit that
-# added it (pinned by SHA).
+# binary fails instead of reading as a pass. The schemas are in the repository
+# (deploy/helm/schemas), so this needs no network.
 KUBECONFORM="${KUBECONFORM:-}"
-# (Not ${CRD_SCHEMAS:-...}: the template's own braces would end the expansion.)
-if [ -z "${CRD_SCHEMAS:-}" ]; then
-  CRD_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/v0.0.12/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-fi
-POLICY_SCHEMAS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/b2fd9c93e43e444946da75401bfa0eac8eeb9a38/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+K8S_SCHEMAS="$DIR/helm/schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json"
+CRD_SCHEMAS="$DIR/helm/schemas/crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json"
 : > "$TMP/refusals"
 if [ -n "$KUBECONFORM" ]; then
   if "$KUBECONFORM" -strict -summary -kubernetes-version 1.30.0 \
-      -schema-location default -schema-location "$CRD_SCHEMAS" -schema-location "$POLICY_SCHEMAS" \
+      -schema-location "$K8S_SCHEMAS" -schema-location "$CRD_SCHEMAS" \
       "$TMP/nats-scale1.yaml" "$TMP/nats-ha.yaml" "$TMP/nats-ha-ap.yaml" > "$TMP/kubeconform.out" 2>&1; then
     echo "ok	kubeconform: the scale-1, HA and HA + approver-policy renders (server and bootstrap) are schema-valid" >> "$TMP/refusals"
   else

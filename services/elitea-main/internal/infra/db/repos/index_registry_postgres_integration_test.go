@@ -160,6 +160,43 @@ func TestIndexRegistryInitializeCreatesRetriesAndStartsNextRun(t *testing.T) {
 	}
 }
 
+// The row keeps the target and branch the last run read (shared/0441): the
+// first run stores them, a result leaves them, and the next run replaces them.
+func TestIndexRegistryKeepsTheTargetOfTheLastRun(t *testing.T) {
+	repo, _ := newRegistryTestRepo(t)
+	ctx := context.Background()
+
+	first := registryRun(1, "docs")
+	first.Target, first.TargetBranch = "acme/widgets", "main"
+	if err := repo.InitializeRegistryRun(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if row := mustFind(t, repo, "docs"); row.Target != "acme/widgets" || row.TargetBranch != "main" {
+		t.Fatalf("stored target=%q branch=%q", row.Target, row.TargetBranch)
+	}
+	if _, err := repo.ApplyResult(ctx, objectids.ProjectIDFromTestNumber(1), registryResult(1, "docs", registrySummary(8, "m"))); err != nil {
+		t.Fatal(err)
+	}
+	if row := mustFind(t, repo, "docs"); row.Target != "acme/widgets" || row.TargetBranch != "main" {
+		t.Fatalf("a result changed the target: %q %q", row.Target, row.TargetBranch)
+	}
+	second := registryRun(2, "docs")
+	second.Target = "acme/other"
+	if err := repo.InitializeRegistryRun(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if row := mustFind(t, repo, "docs"); row.Target != "acme/other" || row.TargetBranch != "" {
+		t.Fatalf("next target=%q branch=%q", row.Target, row.TargetBranch)
+	}
+	// A row written with no target reads back empty.
+	if err := repo.InitializeRegistryRun(ctx, registryRun(1, "plain")); err != nil {
+		t.Fatal(err)
+	}
+	if row := mustFind(t, repo, "plain"); row.Target != "" || row.TargetBranch != "" {
+		t.Fatalf("plain row has target=%q branch=%q", row.Target, row.TargetBranch)
+	}
+}
+
 func TestIndexRegistryConcurrentFirstInitializeAdmitsExactlyOneRun(t *testing.T) {
 	repo, pool := newRegistryTestRepo(t)
 	ctx := context.Background()

@@ -145,7 +145,7 @@ regex = "=1.13.2"
 reqwest = { version = "=0.12.28", default-features = false, features = ["http2", "json", "multipart", "rustls-tls-native-roots", "stream"] }
 reqwest-mcp = { package = "reqwest", version = "=0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
 ring = "=0.17.14"
-rmcp = { version = "=3.16.0", default-features = false, features = ["auth"] }
+rmcp = { version = "=3.17.0", default-features = false, features = ["auth"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std"] }
 rustix = { version = "=1.1.7", features = ["fs", "process"] }
 serde = { version = "1.0.228", features = ["derive"] }
@@ -155,7 +155,7 @@ serde_yaml_ng = "=0.10.0"
 sqlx = { version = "=0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-native-roots", "postgres", "mysql", "chrono", "bigdecimal", "json", "uuid"] }
 subtle = "=2.6.1"
 tempfile = "=3.27.0"
-thiserror = "=2.0.21"
+thiserror = "=2.0.24"
 tokio = { version = "=1.55.0", features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["net"] }
 tonic = { version = "=0.14.11", features = ["tls-ring"] }
@@ -166,7 +166,7 @@ tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["env-filter", "fmt", "registry", "smallvec", "std", "tracing-log"] }
 # Already locked through adk-runner, which names root invocations `inv-<uuid v4>`; nested
 # agent children use the same scheme so an invocation id never repeats across processes.
-uuid = { version = "=1.29.3", default-features = false, features = ["v4", "v5"] }
+uuid = { version = "=1.30.0", default-features = false, features = ["v4", "v5"] }
 x509-parser = { version = "=0.18.1", optional = true, default-features = false }
 zeroize = "=1.9.2"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }

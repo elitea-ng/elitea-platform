@@ -32,6 +32,11 @@ const monitoringRoutineID = "main.agent_monitoring"
 // resolved by the completer, and the consent page names it.
 type monitoringJudge struct {
 	completer predictapi.Completer
+	// maxTokens, timeout and attribution are the judge's own when zero. The
+	// analysis writes more than a score, so it sets them.
+	maxTokens   int
+	timeout     time.Duration
+	attribution string
 }
 
 const (
@@ -46,16 +51,26 @@ func (j monitoringJudge) Complete(ctx context.Context, prompt string) (string, e
 	if !ok {
 		return "", errors.New("agent monitoring: a judge call needs a project and an actor to charge")
 	}
-	ctx, cancel := context.WithTimeout(ctx, monitoringJudgeTimeout)
+	timeout, maxTokens, attribution := monitoringJudgeTimeout, monitoringJudgeMaxTokens, "monitoring:judge"
+	if j.timeout > 0 {
+		timeout = j.timeout
+	}
+	if j.maxTokens > 0 {
+		maxTokens = j.maxTokens
+	}
+	if j.attribution != "" {
+		attribution = j.attribution
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	temperature, maxTokens := 0.0, monitoringJudgeMaxTokens
+	temperature := 0.0
 	out, err := j.completer.Complete(ctx, predictapi.CompletionRequest{
 		ProjectID:     billing.ProjectID.String(),
 		UserID:        billing.Actor.String(),
 		Messages:      []predictapi.Message{{Role: "user", Content: prompt}},
 		Temperature:   &temperature,
 		MaxTokens:     &maxTokens,
-		AttributionID: "monitoring:judge",
+		AttributionID: attribution,
 	})
 	var status *predictapi.GatewayStatusError
 	switch {

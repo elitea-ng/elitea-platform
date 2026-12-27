@@ -183,10 +183,10 @@ async function prepareAgentWithModule(
   expect(new URL(createdResponse.url()).pathname, 'the builder chat must use the agent project').toBe(
     `/api/v2/elitea_core/conversations/prompt_lib/${projectId}`,
   );
-  const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
+  const conversation = (await createdResponse.json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
-  const conversationUuid = conversation.uuid ?? '';
+  const conversationUuid = conversation.id ?? '';
   expect(conversationUuid, 'the builder chat must have a runtime conversation identity').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });
 
@@ -243,11 +243,11 @@ async function sendTurn(page: import('@playwright/test').Page, prepared: Prepare
   expect(startUrl.searchParams.get('execution_contract'), 'the builder turn must execute the saved application').toBe(
     'agent.execute.application.v1',
   );
-  const startBody = startResponse.request().postDataJSON() as { participant_id?: string; project_id?: string };
+  const startBody = startResponse.request().postDataJSON() as { participant_id?: string };
   expect(String(startBody.participant_id ?? ''), 'the admitted target must be the exact builder application participant').toBe(
     prepared.participantId,
   );
-  expect(String(startBody.project_id ?? ''), 'the admitted project must be the builder project').toBe(prepared.projectId);
+  expect(Object.keys(startBody), 'the path alone names the project').not.toContain('project_id');
   const outcome = (await startResponse.json()) as { response_message_id?: string };
   const responseMessageId = outcome.response_message_id ?? '';
   expect(responseMessageId, 'the admitted turn must identify its stored response').not.toBe('');
@@ -270,9 +270,9 @@ async function assertBuilderResult(
   );
   expect(stored.ok(), `builder diagnostic response_read_status=${stored.status()}`).toBe(true);
   const rows = ((await stored.json()) as {
-    items?: readonly { uid?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
+    items?: readonly { id?: string; role?: string; content?: string; metadata?: { is_error?: boolean; hitl_interrupts?: readonly unknown[] } }[];
   }).items ?? [];
-  const response = rows.find((row) => row.role === 'assistant' && row.uid === turn.responseMessageId);
+  const response = rows.find((row) => row.role === 'assistant' && row.id === turn.responseMessageId);
   if (!response || response.metadata?.is_error === undefined) return;
   const content = (response.content ?? '').slice(0, 8192);
   const category = builderResultCategory(content, prepared.toolName, response.metadata);

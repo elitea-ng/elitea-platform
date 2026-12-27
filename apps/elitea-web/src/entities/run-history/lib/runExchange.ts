@@ -32,7 +32,7 @@ function textOf(group: Readonly<Record<string, unknown>>): string {
 }
 
 function idOf(group: Readonly<Record<string, unknown>>, index: number): string {
-  const id = group['uuid'] ?? group['id'];
+  const id = group['id'];
   return typeof id === 'string' ? id : String(index);
 }
 
@@ -79,7 +79,7 @@ function textOrUndefined(group: Readonly<Record<string, unknown>> | undefined): 
 
 /**
  * The input and the response text of one admitted Test run (#3786), read from the message groups the
- * conversation read already embeds: the question by its uuid, the response by its group id (or uuid).
+ * conversation read already embeds: both by the group's id.
  * A group outside the loaded window gives `undefined`, never a guess.
  */
 export function runMessagesOf(
@@ -87,11 +87,11 @@ export function runMessagesOf(
   run: RunMessageRefs,
 ): RunMessages {
   const all = groups ?? [];
-  const question = all.find((group) => group['uuid'] === run.question_id);
+  const question = all.find((group) => group['id'] === run.question_id);
   const response = all.find(
     (group) =>
       (run.response_message_group_id !== undefined && group['id'] === run.response_message_group_id) ||
-      group['uuid'] === run.response_message_id,
+      group['id'] === run.response_message_id,
   );
   return { input: textOrUndefined(question), response: textOrUndefined(response) };
 }

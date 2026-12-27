@@ -76,14 +76,13 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 }
 
 const (
-	CurrentProjectListPath = "/api/v2/projects/project/default/{publicProjectID}"
+	CurrentProjectListPath = "/api/v2/projects/project/default"
 	CurrentProjectListMode = auth.PermissionModeDefault
-	// CurrentProjectListPublicProjectParam is the path segment that names the
-	// public project, a GUID. It reaches the QUERY, as the `check_public_role`
-	// filter's subject; it is no longer the project the route's permission gate
-	// resolves against (#830). A segment that is not a GUID names no project,
-	// like a GUID nobody has: the filter then matches nothing.
-	CurrentProjectListPublicProjectParam = "publicProjectID"
+	// CurrentProjectListPublicProjectQuery names the public project, a GUID,
+	// for the `check_public_role` filter. The list needs it for nothing else.
+	// A value that is not a GUID names no project, like a GUID nobody has: the
+	// filter then hides nothing.
+	CurrentProjectListPublicProjectQuery = "public_project_id"
 	CurrentProjectListPermission         = "projects.projects.project.view"
 )
 
@@ -113,7 +112,7 @@ func NewCurrentProjectListHandler(projects CurrentProjectLister) *Handler {
 
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
-	r.Get("/project/{mode}/{projectID}", h.GetProject)
+	r.Get("/project/default", h.GetCurrentProjectList)
 	r.Get("/groups/prompt_lib", h.GroupList)
 	// Project CREATE (#333). Gated CENTRALLY, not per project: there is no
 	// project in a create path, so RequireResolvedPermissions' extractor would
@@ -169,17 +168,10 @@ type Project struct {
 	Groups         []Group             `json:"groups"`
 }
 
-func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
-	// A segment that is not a GUID is the zero id, which no project has.
-	publicProjectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
-	h.getCurrentProjects(w, r, publicProjectID)
-}
-
-// GetCurrentProjectList owns only the exact route used by the current UI. The
-// public-project identifier is part of that compatibility contract, not a
-// caller-selected tenant scope.
+// GetCurrentProjectList lists the projects of the caller. The public-project
+// identifier is the subject of one filter, not a caller-selected tenant scope.
 func (h *Handler) GetCurrentProjectList(w http.ResponseWriter, r *http.Request) {
-	publicProjectID, _ := objectids.Param[objectids.ProjectID](chi.URLParam(r, CurrentProjectListPublicProjectParam))
+	publicProjectID, _ := objectids.Param[objectids.ProjectID](r.URL.Query().Get(CurrentProjectListPublicProjectQuery))
 	h.getCurrentProjects(w, r, publicProjectID)
 }
 

@@ -479,9 +479,7 @@ func (h *Handler) available(w http.ResponseWriter, r *http.Request, discovery bo
 // other — compares the two values, and every card reported "No edit
 // permissions" once they differed. dto_test.go pins the agreement.
 type Configuration struct {
-	ID objectids.ConfigurationID `json:"id"`
-	// UUID is the same GUID as ID. The contract still names both.
-	UUID       objectids.ConfigurationID `json:"uuid"`
+	ID         objectids.ConfigurationID `json:"id"`
 	ProjectID  objectids.ProjectID       `json:"project_id"`
 	Label      string                    `json:"label,omitempty"`
 	Name       string                    `json:"name"`
@@ -774,7 +772,6 @@ func scanConfigurationRows(rows pgx.Rows) ([]Configuration, error) {
 		); err != nil {
 			return nil, fmt.Errorf("%w: %w", errConfigurationRowUnreadable, err)
 		}
-		c.UUID = c.ID
 		if err := json.Unmarshal(data, &c.Data); err != nil {
 			return nil, fmt.Errorf("%w: %w", errConfigurationRowInvalid, err)
 		}
@@ -1148,7 +1145,6 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
 		return
 	}
-	c.UUID = c.ID
 	projectIDNumber, parsed := objectids.Param[objectids.ProjectID](projectID)
 	if !parsed || h.tracingWriteForbidden(ctx, projectIDNumber, c.Type) {
 		apierr.WriteStatus(w, http.StatusNotFound, "configuration not found")
@@ -1381,7 +1377,6 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	c := Configuration{
 		ID:        id,
-		UUID:      id,
 		ProjectID: pID,
 		Label:     label,
 		Name:      title,
@@ -1670,7 +1665,6 @@ func (h *Handler) scanUpdatedConfiguration(
 	); err != nil {
 		return nil, err
 	}
-	c.UUID = c.ID
 	if err := json.Unmarshal(data, &c.Data); err != nil {
 		return invalidStoredConfiguration(), nil
 	}

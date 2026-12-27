@@ -51,8 +51,8 @@ export function selectChat(scope: ChatScope, id: ObjectId): void {
 }
 
 /**
- * A conversation opened on its own screen becomes the selection. Its route takes an id or a
- * uuid; only an id is comparable with the list's rows, so a uuid leaves the selection alone.
+ * A conversation opened on its own screen becomes the selection. A route that does not name an
+ * id leaves the selection alone.
  */
 export function rememberOpenChat(scope: ChatScope, ref: string): void {
   const id = parseObjectId(ref);

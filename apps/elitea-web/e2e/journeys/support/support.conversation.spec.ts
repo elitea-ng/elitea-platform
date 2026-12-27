@@ -181,8 +181,8 @@ test.describe('a support turn, end to end', () => {
         { timeout: 60_000 },
       )
       .then(async (response) => {
-        const body = (await response.json()) as { uuid?: string };
-        return body.uuid ?? '';
+        const body = (await response.json()) as { id?: string };
+        return body.id ?? '';
       });
   }
 

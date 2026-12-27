@@ -136,13 +136,9 @@ const releaseRolledBackAdvice = "the agent was rolled back to an earlier release
 
 // triggerMandateTarget is what a trigger's mandate must cover.
 func triggerMandateTarget(projectID objectids.ProjectID, trigger triggerRow) runmandate.Target {
-	resource := trigger.ID.String()
-	if trigger.WebhookID != "" {
-		resource = trigger.WebhookID
-	}
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: projectID,
-		ResourceID: resource, ApplicationVersionID: trigger.VersionID,
+		ResourceID: trigger.WebhookID, ApplicationVersionID: trigger.VersionID,
 	}
 }
 
@@ -153,16 +149,7 @@ func (h *Handler) triggerAuthority(
 	record func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string),
 ) (runmandate.Admitted, bool) {
 	// A webhook holds its mandate on its own row, already read.
-	mandateID, err := trigger.MandateID, error(nil)
-	if trigger.WebhookID == "" {
-		mandateID, err = h.attachedMandate(r.Context(), schema, "pipeline_triggers", trigger.ID)
-	}
-	if err != nil {
-		h.log().Error("pipelinetriggers: read the trigger mandate", "err", err)
-		record(http.StatusServiceUnavailable, projectID, trigger.CreatedBy, trigger.VersionID, "the mandate could not be read")
-		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
-		return runmandate.Admitted{}, false
-	}
+	mandateID := trigger.MandateID
 	target := triggerMandateTarget(projectID, trigger)
 	admitted, err := h.governed.AdmitUnattended(r.Context(), mandateID, target)
 	if err != nil {
@@ -184,10 +171,7 @@ func (h *Handler) triggerAuthority(
 		return runmandate.Admitted{}, false
 	}
 	// The inbound credential proved the caller; it is recorded, not trusted.
-	caller := "pipeline_trigger:" + trigger.ID.String()
-	if trigger.WebhookID != "" {
-		caller = "inbound_webhook:" + trigger.WebhookID
-	}
+	caller := "inbound_webhook:" + trigger.WebhookID
 	admitted.Authority.Caller = securitycontext.Caller{
 		AuthenticationSource: "pipeline_trigger." + trigger.AuthMode,
 		CallingApplicationID: caller,

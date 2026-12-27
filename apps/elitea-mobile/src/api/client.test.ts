@@ -25,9 +25,7 @@ function signIn() {
 }
 
 const listProjects = (client: ReturnType<typeof createApiClient>) =>
-  client.GET('/projects/project/default/{public_project_id}', {
-    params: { path: { public_project_id: gid(1) } },
-  });
+  client.GET('/projects/project/default');
 
 async function failureOf(fetch: BaseFetch): Promise<ApiError> {
   const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });

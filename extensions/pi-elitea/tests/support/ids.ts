@@ -6,7 +6,6 @@ export const PROJECT = "254d24d7-d582-43db-8eba-218657890e39";
 export const OTHER_PROJECT = "850fe5f8-922f-41ae-9a89-10ad6999b6ab";
 export const THIRD_PROJECT = "7b42fb5f-21da-4234-bd3d-504e69f663da";
 export const FOURTH_PROJECT = "5c2e8f1a-3b7d-4e9c-a0f6-1d8b2c4e6a90";
-export const CHAT = "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04";
 export const AGENT = "66c32f2a-cf41-4b52-9e60-419965a1015e";
 export const OTHER_AGENT = "d4844a73-faa1-4b73-8e7b-992ddd1a3d55";
 export const THIRD_AGENT = "8d138d61-8c56-40f4-8cb7-5b90455bd57b";
@@ -23,5 +22,4 @@ export const baseVersionOf = (skill: string): string => skill.replace(/^[0-9a-f]
 export const publicSkillOf = (skill: string): string => skill.replace(/^[0-9a-f]{8}/, "8cd8d0b9");
 
 /** The nil GUID, and the path of the project list (the segment names no project). */
-export const NIL = "00000000-0000-0000-0000-000000000000";
-export const PROJECT_LIST = `/projects/project/default/${NIL}`;
+export const PROJECT_LIST = "/projects/project/default";

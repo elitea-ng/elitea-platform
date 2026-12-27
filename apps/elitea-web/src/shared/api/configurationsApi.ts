@@ -287,7 +287,6 @@ export interface ConfigModel {
   readonly default?: boolean;
   readonly display_name?: string;
   readonly id?: string;
-  readonly uid?: string;
   [key: string]: unknown;
 }
 

@@ -85,7 +85,7 @@ SELECT k.id::text,
 
 	// sinkRowByIDSQL reads one record by id for its event.
 	sinkRowByIDSQL = `SELECT ` + adminSinkColumns + `
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1`
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`
 
 	// switchedOffPositionsSQL lists the records of names ($2) with
 	// positions on a stream ($1).

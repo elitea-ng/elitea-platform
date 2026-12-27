@@ -1,0 +1,4 @@
+state:
+  text: {type: str, value: hello}
+entry_point: echo
+nodes: []

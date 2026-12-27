@@ -22,8 +22,10 @@
 //!   `confidence`), so an incremental run removes it with its file.
 
 pub mod chunk;
-pub mod json;
 pub mod skip;
+// The JSON repair is shared with the graph extraction crate; re-exported so
+// every path in this crate stays the same.
+pub use elitea_graph_extract::json;
 // The prompts and type tables, the type normalisers and the stage's
 // per-file result live in the shared core (ADR-0029 decision 7); re-exported
 // so every path in this crate stays the same.
@@ -111,20 +113,12 @@ pub fn halted_after_commit(error: &EngineError) -> EngineError {
     }
 }
 
-/// Why a model call gave no usable answer after every attempt.
-#[derive(Debug)]
-enum Unanswered {
-    /// A stop, or a refusal that ends the run ([`halting`]).
-    Ended(EngineError),
-    /// The last attempt failed in a way a later run may not meet (a
-    /// timeout, a busy or failing model: `transient_failure`). The chunk
-    /// is counted, and its file read again by the next run.
-    Transient(String),
-    /// The last attempt failed in a way a later run would meet too (an
-    /// answer that is not JSON, a refused request): the chunk gives
-    /// nothing, as in Python, and is not read again.
-    Persistent(String),
-}
+/// Why a model call gave no usable answer after every attempt: a stop or a
+/// refusal that ends the run ([`halting`]), a failure a later run may not
+/// meet (the chunk is counted, and its file read again by the next run), or
+/// one a later run would meet too (an answer that is not JSON, a refused
+/// request: the chunk gives nothing, as in Python, and is not read again).
+type Unanswered = elitea_graph_extract::ask::Unanswered<EngineError>;
 
 /// A model answer in flight.
 pub type Answer = Pin<Box<dyn Future<Output = Result<String, EngineError>> + Send>>;
@@ -265,17 +259,25 @@ fn numbered(content: &str, limit: usize) -> String {
         .join("\n")
 }
 
-/// The model's answer as a list (`[result] if result else []`).
-fn as_list(value: Value) -> Vec<Value> {
-    match value {
-        Value::Array(items) => items,
-        Value::Null => Vec::new(),
-        Value::Object(fields) if fields.is_empty() => Vec::new(),
-        other => vec![other],
+/// Sort a failed call, as the loop of `elitea_graph_extract` asks.
+fn classify(error: EngineError) -> Unanswered {
+    if is_cancel(&error) {
+        return Unanswered::Ended(error);
+    }
+    // No retry: every attempt would get the same refusal.
+    if let Some(halted) = halting(&error) {
+        return Unanswered::Ended(halted);
+    }
+    if elitea_model_client::transient_failure(&error) {
+        Unanswered::Transient(error.message)
+    } else {
+        Unanswered::Persistent(error.message)
     }
 }
 
-/// Ask until a parsable answer or the attempts run out.
+/// Ask until a parsable answer or the attempts run out (the loop is
+/// `elitea_graph_extract::ask::ask_json`; this gives it the engine's model,
+/// its stop flag and its waits).
 async fn ask_json(
     model: &Model,
     prompt: &str,
@@ -283,34 +285,23 @@ async fn ask_json(
     delay: impl Fn(u32) -> Duration,
     stop: &StopSignal,
 ) -> Result<Vec<Value>, Unanswered> {
-    let mut last = Unanswered::Persistent(String::new());
-    for attempt in 1..=tuning.attempts.max(1) {
-        if stop.is_requested() {
-            return Err(Unanswered::Ended(EngineError::cancelled()));
-        }
-        match model.ask(prompt.to_owned()).await {
-            Ok(text) => match json::parse_model_json(&text) {
-                Some(value) => return Ok(as_list(value)),
-                None => last = Unanswered::Persistent("the answer is not JSON".to_owned()),
-            },
-            Err(error) if is_cancel(&error) => return Err(Unanswered::Ended(error)),
-            // No retry: every attempt would get the same refusal.
-            Err(error) => match halting(&error) {
-                Some(halted) => return Err(Unanswered::Ended(halted)),
-                None if elitea_model_client::transient_failure(&error) => {
-                    last = Unanswered::Transient(error.message);
-                }
-                None => last = Unanswered::Persistent(error.message),
-            },
-        }
-        if attempt < tuning.attempts {
-            tokio::select! {
-                () = tokio::time::sleep(delay(attempt)) => {}
-                () = stop.stopped() => return Err(Unanswered::Ended(EngineError::cancelled())),
+    let delay = &delay;
+    let model = elitea_graph_extract::ask::Model {
+        ask: move |prompt: String| async move {
+            if stop.is_requested() {
+                return Err(EngineError::cancelled());
             }
-        }
-    }
-    Err(last)
+            model.ask(prompt).await
+        },
+        classify,
+        pause: move |attempt: u32| async move {
+            tokio::select! {
+                () = tokio::time::sleep(delay(attempt)) => Ok(()),
+                () = stop.stopped() => Err(EngineError::cancelled()),
+            }
+        },
+    };
+    elitea_graph_extract::ask::ask_json(&model, prompt, tuning.attempts).await
 }
 
 fn text_of(value: Option<&Value>) -> Option<String> {

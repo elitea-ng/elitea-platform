@@ -108,8 +108,9 @@ function Notice({ notice }: { readonly notice: DelegationNotice }): ReactNode {
       <Typography variant="bodySmall" component="p">
         {delegationNoticeSentence(notice)}
       </Typography>
+      {/* The link takes the colour of the notice text: the alert chooses it for its own tinted fill, which the brand colour as text (3.1:1 there, dark) was not chosen for. The underline is what marks it as a link. */}
       {review !== undefined && (
-        <Link href={resolveReviewHref(notice, review)} variant="bodyMedium" data-testid="delegation-review" sx={{ display: 'inline-block', mt: 0.5 }}>
+        <Link href={resolveReviewHref(notice, review)} variant="bodyMedium" color="inherit" underline="always" data-testid="delegation-review" sx={{ display: 'inline-block', mt: 0.5 }}>
           {t('features.chatMessages.delegationNotice.review', 'Review delegation')}
         </Link>
       )}

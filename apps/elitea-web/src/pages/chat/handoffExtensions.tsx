@@ -33,12 +33,12 @@ export interface HandoffExtensionsInput {
 export function handoffExtensions({ localWork, handoff, projectId, conversationId, userId, contextIndicator }: HandoffExtensionsInput): Pick<Extensions, 'readOnlyNotice' | 'contextIndicator' | 'noRegenerate'> {
   const noRegenerate = handoff.lastAnswerOnDesktop ? { noRegenerate: true } : {};
   if (conversationId === undefined) return { contextIndicator };
-  if (handoff.executor !== 'local' && projectId !== undefined && handoff.uuid !== undefined) {
+  if (handoff.executor !== 'local' && projectId !== undefined && handoff.conversationId !== undefined) {
     const notice = (
       <Suspense fallback={null}>
         <CloudExecutorNotice
           projectId={projectId}
-          conversationUuid={handoff.uuid}
+          conversationUuid={handoff.conversationId}
           executor={handoff.executor}
           isOwner={userId !== undefined && handoff.authorId === userId}
         />

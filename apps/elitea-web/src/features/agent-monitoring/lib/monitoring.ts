@@ -68,6 +68,24 @@ const REFUSALS: Readonly<Record<string, () => string>> = {
     t('features.agentMonitoring.error.runTooSoon', 'This agent was run less than five minutes ago. Try again in a few minutes.'),
   'monitoring.consent_missing': () => reasonLabel('consent_missing'),
   'monitoring.platform_disabled': () => reasonLabel('platform_disabled'),
+  'monitoring.analysis_no_run': () =>
+    t('features.agentMonitoring.error.analysisNoRun', 'There is no recent run on chat history to analyse. Run the agent first, then try again.'),
+  'monitoring.analysis_cap_reached': () =>
+    t('features.agentMonitoring.error.analysisCapReached', 'The project has used its analyses for today. Try again tomorrow.'),
+  'monitoring.analysis_budget_exhausted': () =>
+    t('features.agentMonitoring.error.analysisBudget', 'The budget of the project is used up, so the model was not called.'),
+  'monitoring.analysis_failed': () =>
+    t('features.agentMonitoring.error.analysisFailed', 'The model gave no answer that could be used. Try again in a moment.'),
+  'monitoring.analysis_run_not_latest': () =>
+    t('features.agentMonitoring.error.analysisNotLatest', 'Only the newest run on chat history can be analysed. Open that run instead.'),
+  'monitoring.analysis_version_changed': () =>
+    t('features.agentMonitoring.error.analysisVersionChanged', 'The instructions changed after this run, so its notes no longer fit them. Run the agent again, then analyse.'),
+  'monitoring.analysis_version_gone': () =>
+    t('features.agentMonitoring.error.analysisVersionGone', 'The version this run judged was deleted, so it cannot be analysed.'),
+  'monitoring.analysis_attempts_exhausted': () =>
+    t('features.agentMonitoring.error.analysisAttempts', 'Too many analyses failed today, so no more are tried until tomorrow.'),
+  'monitoring.analysis_version_forbidden': () =>
+    t('features.agentMonitoring.error.analysisVersionForbidden', 'You need permission to read agent versions to analyse an agent.'),
   'monitoring.session_required': () => t('features.agentMonitoring.error.sessionRequired', 'Sign in to the web app to change this.'),
 };
 

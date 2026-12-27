@@ -44,7 +44,6 @@ import * as zod from "zod";
 
 export const SupportConversation = zod.object({
   id: zod.uuid(),
-  uuid: zod.uuid(),
   name: zod.string(),
   is_private: zod.boolean().optional(),
   author_id: zod.uuid(),

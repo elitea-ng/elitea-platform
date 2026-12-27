@@ -73,7 +73,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_PUBLIC_PROJECT_ID', PUBLIC_PROJECT_ID);
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
-    http.get(`${BASE}/projects/project/default/${PUBLIC_PROJECT_ID}`, () => HttpResponse.json(PROJECTS)),
+    http.get(`${BASE}/projects/project/default`, () => HttpResponse.json(PROJECTS)),
     http.get(`${BASE}/elitea_core/security_signals/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json(getListSecuritySignalsResponseMock())),
   );
   // Selected in an earlier session: the store starts empty and the shell

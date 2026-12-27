@@ -325,6 +325,15 @@ type sinkRow struct {
 	project objectids.ProjectID
 }
 
+// sinkRowID is the value that binds the id of a sink, as a caller names it, to the
+// uuid column of the sink table. An id that is not a canonical GUID gives the nil
+// GUID, which no sink has, so the read finds no row (as it did for any text) and
+// never reaches the uuid cast of the database, which would raise an error.
+func sinkRowID(id string) objectids.ObjectID {
+	key, _ := objectids.Param[objectids.ObjectID](id)
+	return key
+}
+
 func scanSinkRow(row interface{ Scan(dest ...any) error }) (sinkRow, error) {
 	var (
 		r         sinkRow
@@ -368,7 +377,7 @@ func (s *SinkService) Get(ctx context.Context, sinkID string) (AdminSink, error)
 		return AdminSink{}, err
 	}
 	row, err := scanSinkRow(s.DB.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal'`, sinkID))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND type <> 'internal'`, sinkRowID(sinkID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminSink{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -408,7 +417,7 @@ func (s *SinkService) withSecrets(ctx context.Context, records []sinkRow) ([]Adm
 	}
 	rows, err := s.DB.Query(ctx, `
 SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_secrets
- WHERE sink_id::text = ANY($1::text[])`, ids)
+ WHERE sink_id = ANY($1::text[]::uuid[])`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read the export sink secrets: %w", err)
 	}
@@ -777,7 +786,7 @@ func (s *SinkService) create(ctx context.Context, owner sinkOwner, in SinkInput,
 // found to a project owner: its existence is not told.
 func lockOwnedSink(ctx context.Context, tx pgx.Tx, sinkID string, owner sinkOwner) (sinkRow, error) {
 	row, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal' FOR UPDATE`, sinkID))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND type <> 'internal' FOR UPDATE`, sinkRowID(sinkID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return sinkRow{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -804,7 +813,7 @@ UPDATE elitea_runtime.audit_export_sinks
        content_level = $12, signals_enabled = $13, updated_by = $14, updated_at = clock_timestamp(),
        version = version + CASE WHEN $15::boolean THEN 1 ELSE 0 END,
        pseudonym_key_id = CASE WHEN $16::boolean THEN NULL ELSE pseudonym_key_id END
- WHERE id::text = $1
+ WHERE id = $1::uuid
 RETURNING ` + adminSinkColumns
 
 // Update changes an administrator sink and answers it as stored. A patch
@@ -1325,7 +1334,7 @@ func rotateSealedPseudonymKey(ctx context.Context, tx pgx.Tx, sealer *SinkSecret
 		return "", err
 	}
 	// The relay rebuilds the sink with its new key (the version moves).
-	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET version = version + 1 WHERE id::text = $1`, sink.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.audit_export_sinks SET version = version + 1 WHERE id = $1::uuid`, sink.ID); err != nil {
 		return "", fmt.Errorf("move the export sink version: %w", err)
 	}
 	return id, nil

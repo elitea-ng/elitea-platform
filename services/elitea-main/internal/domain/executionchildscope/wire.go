@@ -85,9 +85,23 @@ func FrozenDefinitionDigest(project objectids.ProjectID, application objectids.A
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
+// OrchestratorLaunchChildThread derives the deterministic domain-separated
+// child graph thread for an admitted orchestrator_launch scope.
+func OrchestratorLaunchChildThread(parentThread, launchID, launchDigestSHA256 string) string {
+	sum := sha256.New()
+	_, _ = sum.Write([]byte("elitea.runtime.orchestrator-launch-thread.v1\x00"))
+	_, _ = sum.Write([]byte(parentThread))
+	_, _ = sum.Write([]byte{0})
+	_, _ = sum.Write([]byte(launchID))
+	_, _ = sum.Write([]byte{0})
+	_, _ = sum.Write([]byte(launchDigestSHA256))
+	return parentThread + "/orch-v1:" + hex.EncodeToString(sum.Sum(nil))
+}
+
 // The slot excludes input/config/catalog/child bytes: altering those under the
 // same original visit must conflict with the immutable row, not create a key.
-// Native model call identity is distinct from graph visit identity.
+// Native model call identity and orchestrator launch identity are distinct from
+// graph visit identity.
 func (wire Wire) OccurrenceID() string {
 	type slot struct {
 		Execution  string
@@ -102,13 +116,23 @@ func (wire Wire) OccurrenceID() string {
 		Invocation string
 		Batch      string
 		Call       string
+		LaunchID   string `json:"launch_id,omitempty"`
 	}
 	original := slot{Execution: wire.ExecutionID, Generation: wire.Generation, Input: wire.RootInputSHA256, Parent: wire.Parent, Kind: wire.Family.Kind, Thread: wire.Family.ParentThreadID, Ordinal: wire.Family.Ordinal}
-	if wire.Family.Kind == "agent_native" {
+	switch wire.Family.Kind {
+	case "agent_native":
 		original.Invocation = wire.Family.OriginalInvocationID
 		original.Batch = wire.Family.OriginalBatchSHA256
 		original.Call = wire.Family.OriginalCallID
-	} else {
+	case "orchestrator_launch":
+		// Key strictly on (Execution, Generation, Input, Parent, Kind, LaunchID)
+		// so retries with a different client-supplied OriginalInvocationID
+		// collide on the same immutable scope row rather than minting duplicates.
+		original.Ordinal = 0
+		if wire.Family.DelegatedLaunch != nil {
+			original.LaunchID = wire.Family.DelegatedLaunch.LaunchID
+		}
+	default:
 		original.Node = wire.Family.NodeID
 		original.Step = wire.Family.GraphStep
 	}

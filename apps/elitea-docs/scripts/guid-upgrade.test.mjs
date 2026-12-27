@@ -238,4 +238,19 @@ describe('the GUID upgrade page', () => {
     assert.ok(read('deploy/native/standalone-full.mjs').includes('ELITEA_AI_PROJECT_ID: d("ELITEA_AI_PROJECT_ID", "")'));
     assert.ok(read('deploy/helm/elitea/templates/upgrade/_helpers.tpl').includes('"ELITEA_AI_PROJECT_ID" $aiProjectId'));
   });
+
+  it('describes the note of a stopped upgrade and the open step by hand from the code and the chart', () => {
+    assert.ok(PAGE.includes('## When the job has stopped for good'));
+    const note = read(`${UPGRADE_DIR}/operator_note.go`);
+    for (const head of ['THE UPGRADE HAS STOPPED AFTER THE SWAP', 'BACK IN THE OLD STATE']) {
+      assert.ok(note.includes(head), `the code does not print "${head}"`);
+    }
+    assert.ok(PAGE.includes('THE UPGRADE HAS STOPPED'));
+    // The command in the note and the CronJob of the chart agree on the labels.
+    const cron = read('deploy/helm/elitea/templates/upgrade/open-by-hand-cronjob.yaml');
+    assert.ok(cron.includes('"upgrade-open-by-hand"') && cron.includes('suspend: true'));
+    assert.ok(note.includes('app.kubernetes.io/component=upgrade-open-by-hand') && note.includes('create job upgrade-open-by-hand'));
+    assert.ok(PAGE.includes('app.kubernetes.io/component=upgrade-open-by-hand'));
+    assert.ok(commandGo.includes('/dev/termination-log'), 'the termination message path changed');
+  });
 });

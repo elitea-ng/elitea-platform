@@ -60,8 +60,7 @@ function installConversationRoutes(): { readonly posted: ParticipantRow[][]; rea
     }),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
       HttpResponse.json({
-        id: '00000501-0000-4000-8001-000000000000',
-        uuid: '00000000-0000-4000-8000-000000000abc',
+        id: '00000000-0000-4000-8000-000000000abc',
         name: 'My Pipeline',
         participants: [
           { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
@@ -310,8 +309,7 @@ describe('PipelineTestChat', () => {
       ),
       http.get('*/elitea_core/conversation/prompt_lib/:projectId/:conversationId', () =>
         HttpResponse.json({
-          id: '00000501-0000-4000-8001-000000000000',
-          uuid: '00000000-0000-4000-8000-000000000abc',
+          id: '00000000-0000-4000-8000-000000000abc',
           name: 'My Pipeline',
           source: 'editor_test',
           is_private: true,
@@ -349,8 +347,8 @@ describe('PipelineTestChat', () => {
             has_more: false,
           },
           message_groups: [
-            { uuid: questionId, role: 'user', content: 'hello', created_at: '2026-11-24T10:00:00Z', meta: {} },
-            { uuid: responseId, role: 'assistant', content: 'SPIN_OK', created_at: '2026-11-24T10:00:02Z', meta: {} },
+            { id: questionId, role: 'user', content: 'hello', created_at: '2026-11-24T10:00:00Z', meta: {} },
+            { id: responseId, role: 'assistant', content: 'SPIN_OK', created_at: '2026-11-24T10:00:02Z', meta: {} },
           ],
         }),
       ),

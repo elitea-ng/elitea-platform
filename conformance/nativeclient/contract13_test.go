@@ -26,7 +26,7 @@ import (
 func (s *suite) contract13(t *testing.T) {
 	ctx := testContext(t, 5*time.Minute)
 	s.requireSession(t)
-	if s.conversationUUID == "" || s.admission.ResponseMessageID == "" {
+	if s.conversationID == "" || s.admission.ResponseMessageID == "" {
 		t.Fatal("the chat scenario left no conversation or answer")
 	}
 	api := s.main.api
@@ -64,7 +64,7 @@ func (s *suite) contract13(t *testing.T) {
 	}
 
 	// Export: the whole transcript as a download.
-	export := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/conversation_export/prompt_lib/%s/%s?format=md", project, s.conversationUUID)))
+	export := need(t)(api.Get(ctx, fmt.Sprintf("/api/v2/elitea_core/conversation_export/prompt_lib/%s/%s?format=md", project, s.conversationID)))
 	if export.Status != http.StatusOK || len(export.Body) == 0 ||
 		!strings.HasPrefix(export.Header.Get("Content-Disposition"), "attachment") {
 		t.Errorf("export: %s (Content-Disposition %q)", export, export.Header.Get("Content-Disposition"))
@@ -255,13 +255,13 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 		t.Fatalf("catalogue row names project %s, not the public project %s: %v", catalogueProject, public, row)
 	}
 
-	conversationID, conversationUUID := s.createConversation(ctx, t, "native conformance discover")
+	conversationID := s.createConversation(ctx, t, "native conformance discover")
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		_, _ = api.Do(cleanup, http.MethodDelete, client.ConversationItemPath(project, conversationID), nil, nil)
 	})
-	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", project, conversationUUID)
+	participants := fmt.Sprintf("/api/v2/elitea_core/participants/prompt_lib/%s/%s", project, conversationID)
 	added := participantRows(t, need(t)(api.Do(ctx, http.MethodPost, participants, map[string]any{
 		"entity_name":     "application",
 		"entity_meta":     map[string]any{"id": agentID, "project_id": catalogueProject.String(), "name": name},
@@ -277,15 +277,13 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 
 	sendTo := func(participant string) *client.Response {
 		body := map[string]any{
-			"project_id":        project,
-			"conversation_uuid": conversationUUID,
-			"participant_id":    participant,
-			"question_id":       newUUID(),
-			"interaction_uuid":  newUUID(),
-			"payload":           map[string]any{"user_input": "Say hello."},
+			"participant_id":   participant,
+			"question_id":      newUUID(),
+			"interaction_uuid": newUUID(),
+			"payload":          map[string]any{"user_input": "Say hello."},
 		}
 		return need(t)(api.Do(ctx, http.MethodPost,
-			client.MessagesPath(project, conversationUUID)+"?execution_contract="+client.ApplicationContract, body, nil))
+			client.MessagesPath(project, conversationID)+"?execution_contract="+client.ApplicationContract, body, nil))
 	}
 	started := sendTo(participantID)
 	if started.Status != http.StatusOK {
@@ -383,7 +381,7 @@ func (s *suite) awaitAnswer(ctx context.Context, t *testing.T, project objectids
 			items, _ := body["items"].([]any)
 			for _, raw := range items {
 				item, _ := raw.(map[string]any)
-				if item["uid"] != responseID {
+				if item["id"] != responseID {
 					continue
 				}
 				streaming, _ := item["is_streaming"].(bool)

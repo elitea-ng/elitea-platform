@@ -85,7 +85,7 @@ export function SidebarBody({ collapsed, onToggleCollapsed, permissions, project
         {collapsed ? (
           <CollapsedRows items={items.filter((item) => item.value !== 'credentials')} selected={selected} canCreateChat={mayCreate('chat')} />
         ) : (
-          <Box component="nav" aria-label={t('widgets.sidebar.places', 'Places')} sx={{ paddingInline: '0.5rem' }}>
+          <Box component="nav" aria-label={t('widgets.sidebar.places', 'Places')} sx={{ paddingInline: 1 }}>
             {items.some((item) => item.value === 'chat') && <SidebarChats permissions={permissions} projectId={selectedProjectId} pathname={pathname} canCreateChat={mayCreate('chat')} />}
             <Box component="ul" sx={{ margin: 0, padding: 0, paddingTop: 1.5, listStyle: 'none' }}>
               <PlaceRows items={items} selected={selected} mayCreate={mayCreate} />
@@ -122,7 +122,7 @@ function CollapsedRows({ items, selected, canCreateChat }: { readonly items: rea
   const newChat = useStartChat();
   const label = t('widgets.sidebar.create.chat', 'New chat');
   return (
-    <Box sx={{ paddingBlock: '0.5rem', paddingInline: '1rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.5rem' }}>
+    <Box sx={{ paddingBlock: 1, paddingInline: 2, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
       {canCreateChat && (
         <Tooltip title={label} placement="right">
           <IconButton size="small" aria-label={label} data-testid="sidebar-new-chat" onClick={newChat}>

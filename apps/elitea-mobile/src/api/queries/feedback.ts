@@ -8,7 +8,7 @@ import { type ObjectId, isObjectId } from '@/api/ids';
 /**
  * Like / dislike on an answer, with an optional comment (client contract
  * 1.3: getMessageFeedback, setMessageFeedback, deleteMessageFeedback). The
- * message id is the message GROUP uuid (ChatMessage.uuid). A second rating
+ * message id is the message's id (ChatMessage.id). A second rating
  * from the same user replaces the first; DELETE retracts it. Every call
  * answers the updated summary. Online only, never cached offline.
  */
@@ -78,15 +78,15 @@ function summaryOf(data: unknown): FeedbackSummary {
 const MESSAGE_ID = /^[0-9a-fA-F-]{36}$/;
 const PATH = '/elitea_core/message_feedback/prompt_lib/{project_id}/{message_id}' as const;
 
-function params(projectId: ObjectId, messageUuid: string) {
-  if (!isObjectId(projectId) || !MESSAGE_ID.test(messageUuid)) {
+function params(projectId: ObjectId, messageId: string) {
+  if (!isObjectId(projectId) || !MESSAGE_ID.test(messageId)) {
     throw new FeedbackError('invalid');
   }
-  return { path: { project_id: projectId, message_id: messageUuid } };
+  return { path: { project_id: projectId, message_id: messageId } };
 }
 
-export async function fetchFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
-  const { data, response } = await client.GET(PATH, { params: params(projectId, messageUuid) });
+export async function fetchFeedback(projectId: ObjectId, messageId: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
+  const { data, response } = await client.GET(PATH, { params: params(projectId, messageId) });
   if (!response.ok) throw failureOf(response.status);
   return summaryOf(data);
 }
@@ -94,7 +94,7 @@ export async function fetchFeedback(projectId: ObjectId, messageUuid: string, cl
 /** Records (or replaces) the caller's rating. An empty comment is not sent. */
 export async function setFeedback(
   projectId: ObjectId,
-  messageUuid: string,
+  messageId: string,
   rating: Rating,
   comment: string | null = null,
   client: ApiClient = sessionApiClient(),
@@ -102,7 +102,7 @@ export async function setFeedback(
   const trimmed = comment?.trim() ?? '';
   if (trimmed.length > MAX_FEEDBACK_COMMENT) throw new FeedbackError('invalid');
   const { data, response } = await client.POST(PATH, {
-    params: params(projectId, messageUuid),
+    params: params(projectId, messageId),
     body: trimmed === '' ? { rating } : { rating, comment: trimmed },
   });
   if (!response.ok) throw failureOf(response.status);
@@ -110,8 +110,8 @@ export async function setFeedback(
 }
 
 /** Retracts the caller's own rating (others' are untouched). */
-export async function clearFeedback(projectId: ObjectId, messageUuid: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
-  const { data, response } = await client.DELETE(PATH, { params: params(projectId, messageUuid) });
+export async function clearFeedback(projectId: ObjectId, messageId: string, client: ApiClient = sessionApiClient()): Promise<FeedbackSummary> {
+  const { data, response } = await client.DELETE(PATH, { params: params(projectId, messageId) });
   if (!response.ok) throw failureOf(response.status);
   return summaryOf(data);
 }
@@ -120,11 +120,11 @@ export async function clearFeedback(projectId: ObjectId, messageUuid: string, cl
  * The caller's rating of one answer: read when the actions sheet opens it and for the newest
  * answer's action row. With `enabled` false it still returns what the cache holds.
  */
-export function useFeedback(projectId: ObjectId | null, messageUuid: string | null, enabled: boolean) {
+export function useFeedback(projectId: ObjectId | null, messageId: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: [...queryKeys.feedback(projectId), messageUuid ?? ''],
-    queryFn: () => fetchFeedback(projectId!, messageUuid!),
-    enabled: enabled && projectId !== null && messageUuid !== null,
+    queryKey: [...queryKeys.feedback(projectId), messageId ?? ''],
+    queryFn: () => fetchFeedback(projectId!, messageId!),
+    enabled: enabled && projectId !== null && messageId !== null,
     staleTime: 30_000,
     retry: false,
   });

@@ -377,8 +377,9 @@ async function runLogger(specFile) {
     child.on("exit", (c, sig) => resolve(c ?? 128 + (os.constants.signals[sig] ?? 0)));
   });
   await Promise.race([done, sleep(2000)]);
-  write(`native-stack: ${spec.name} exited with ${code}`);
+  // The code first: whoever reads the line in the log finds the state that goes with it.
   fs.writeFileSync(spec.exit, `${code}\n`);
+  write(`native-stack: ${spec.name} exited with ${code}`);
   fs.closeSync(out);
   process.exit(0);
 }

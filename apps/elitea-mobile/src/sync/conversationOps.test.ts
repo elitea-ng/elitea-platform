@@ -24,7 +24,7 @@ async function store() {
   await db.transaction(async (tx) => {
     await upsertConversationRow(tx, gid(7), row(41, 'Q3 planning'), 1);
     await upsertConversationRow(tx, gid(7), row(42, 'Film club'), 1);
-    await upsertMessageRow(tx, gid(7), gid(42), { id: '1', uid: 'u1', conversation_id: '42', role: 'user', content: 'bylaws draft', created_at: '2026-10-07T09:00:00Z' }, 1);
+    await upsertMessageRow(tx, gid(7), gid(42), { id: '1', conversation_id: '42', role: 'user', content: 'bylaws draft', created_at: '2026-10-07T09:00:00Z' }, 1);
   });
   return db;
 }
@@ -194,16 +194,15 @@ describe('ConversationOpsDrainer', () => {
 
   it('a taken delete also drops the conversation’s unsent messages (they could only fail)', async () => {
     const db = await store();
-    await db.run(`UPDATE conversations SET uuid = 'uuid-41' WHERE id = '${gid(41)}'`);
-    const outbox = (questionId: string, conversationId: number, ref: string, uuid: string) =>
+    const outbox = (questionId: string, conversationId: number, ref: string, conversation: string) =>
       db.run(
         `INSERT INTO outbox (question_id, project_id, conversation_ref, conversation_uuid, body_json, user_text, created_ms)
          VALUES (?, ?, ?, ?, '{}', 'hi', ?)`,
-        [questionId, gid(7), ref, uuid, conversationId],
+        [questionId, gid(7), ref, conversation, conversationId],
       );
-    await outbox('q-by-id', 41, gid(41), 'uuid-41');
-    await outbox('q-by-uuid', 41, 'uuid-41', 'uuid-41');
-    await outbox('q-other', 42, gid(42), 'uuid-42');
+    await outbox('q-by-id', 41, gid(41), gid(41));
+    await outbox('q-by-old-ref', 41, 'old-ref', gid(41));
+    await outbox('q-other', 42, gid(42), gid(42));
     await enqueueOp(db, gid(7), gid(41), { kind: 'delete' });
     const { d } = drainer(db, [{ outcome: 'done' }]);
     await d.drain();

@@ -84,7 +84,7 @@ func TestListMessagesFindsTheTranscriptByConversationUUID(t *testing.T) {
 	for _, m := range resp.Items {
 		roles[m.Role]++
 		if m.Content == "" {
-			t.Errorf("message %s came back with empty content", m.UUID)
+			t.Errorf("message %s came back with empty content", m.ID)
 		}
 	}
 	if roles["user"] != 1 || roles["assistant"] != 1 {

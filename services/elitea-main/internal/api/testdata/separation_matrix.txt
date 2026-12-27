@@ -87,6 +87,7 @@ allowed allowed refused refused refused refused restricted restricted refused  r
 allowed allowed refused refused allowed refused allowed    allowed    allowed  read    GET /api/v2/admin/access/tokens -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/agent_identities -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities/choices -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/agent_identities/definition_digest -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID} -
@@ -212,8 +213,6 @@ allowed allowed refused refused refused refused allowed    allowed    allowed  w
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID} -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/mandates -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/mandates -
 allowed allowed refused refused refused refused allowed    allowed    allowed  approve POST /api/v2/admin/mandates/{id}:approve -
@@ -246,6 +245,8 @@ allowed allowed refused refused refused refused restricted restricted refused  w
 allowed allowed refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/permissions/{scope}/{mode} -
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  read    GET /api/v2/admin/plans/{planID} browser_session
 allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/apply browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/approval browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/approval/complete browser_session
 allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/confirm browser_session
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  write   POST /api/v2/admin/plans/{planID}/discard browser_session
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  write   DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session
@@ -401,6 +402,7 @@ allowed allowed refused refused allowed refused allowed    allowed    allowed  r
 allowed allowed refused refused refused refused flagged    flagged    allowed  approve POST /api/v2/admin/security_signals/{signal_id}/actions/{action} -
 allowed allowed refused refused refused refused flagged    flagged    allowed  approve PUT /api/v2/admin/security_signals/{signal_id}/review -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/system_info/{mode} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/toolkit_target_report -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/admin/toolkit_types/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/admin/toolkit_types/administration/bulk -
 allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/admin/toolkit_types/administration/{type} -
@@ -463,10 +465,9 @@ allowed allowed allowed refused refused refused allowed    allowed    allowed  w
 allowed allowed allowed allowed refused refused allowed    allowed    allowed  read    GET /api/v2/elitea_core/user_budgets/administration/{projectID} -
 allowed allowed refused allowed refused refused allowed    allowed    allowed  write   POST /api/v2/projects/project/{mode} -
 allowed allowed refused allowed refused refused allowed    allowed    refused  write   DELETE /api/v2/projects/project/{mode}/{projectID} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/hide/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/secrets/secret/{mode}/{projectID}/{name} -
-allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secrets/{mode}/{projectID} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   DELETE /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   POST /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  write   PUT /api/v2/secrets/secret/administration/{name} -
+allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/secrets/secrets/administration -
 allowed allowed refused refused refused refused allowed    allowed    allowed  read    GET /api/v2/tracing/status/administration -

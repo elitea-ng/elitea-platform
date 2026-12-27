@@ -44,6 +44,7 @@ import * as zod from "zod";
 
 export const ListProjectsParams = zod.object({
   check_public_role: zod.boolean().optional(),
+  public_project_id: zod.uuid().optional(),
 });
 
 export type ListProjectsParams = zod.input<typeof ListProjectsParams>;

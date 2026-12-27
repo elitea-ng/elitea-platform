@@ -76,6 +76,8 @@ import type {
   AgentIdentityBindingListResponse,
   AgentLifecycleRefusal,
   AgentPlan,
+  AgentPlanApprovalComplete,
+  AgentPlanApprovalStart,
   AgentPlanDecisionRequest,
   AgentPlanRefusal,
   AgentPlanSlotPage,
@@ -194,6 +196,7 @@ import type {
   GlobalUserInviteRefusal,
   GlobalUserInviteRequest,
   GlobalUserInviteResult,
+  GovernanceChoicePage,
   ImportBrandingPackageBody,
   ImportBrandingPackageParams,
   LegacyPermissionReplaced,
@@ -216,6 +219,7 @@ import type {
   ListBrandingPackageVersions200,
   ListCredentialGovernanceChangesParams,
   ListCredentialGovernanceWouldDenyParams,
+  ListCredentialGrantToolkitsParams,
   ListCredentialInventoryParams,
   ListCredentialReferencesParams,
   ListCredentialUseGrantsParams,
@@ -224,6 +228,7 @@ import type {
   ListExecutionSuspensionsParams,
   ListExternalAgentIdentitiesParams,
   ListExternalAgentIdentityDriftFindingsParams,
+  ListGovernanceChoicesParams,
   ListLegalHoldsParams,
   ListMandatesParams,
   ListNativeDevicesAdministrationParams,
@@ -310,6 +315,7 @@ import type {
   SendBrandingTestEmail200,
   SendBrandingTestEmailBody,
   SystemInfo,
+  ToolkitTargetReport,
   UnpinAgentToolkitParams,
   UpdateUserProjectPermissionsParams,
   UploadBrandingAssetBody,
@@ -377,6 +383,207 @@ const withQueryKey = <T extends object, K>(
   }
   return result;
 };
+
+export type getToolkitTargetReportResponse200 = {
+  data: ToolkitTargetReport;
+  status: 200;
+};
+
+export type getToolkitTargetReportResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getToolkitTargetReportResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getToolkitTargetReportResponse503 = {
+  data: void;
+  status: 503;
+};
+
+export type getToolkitTargetReportResponseSuccess =
+  getToolkitTargetReportResponse200 & {
+    headers: Headers;
+  };
+export type getToolkitTargetReportResponseError = (
+  | getToolkitTargetReportResponse401
+  | getToolkitTargetReportResponse403
+  | getToolkitTargetReportResponse503
+) & {
+  headers: Headers;
+};
+
+export type getToolkitTargetReportResponse =
+  getToolkitTargetReportResponseSuccess | getToolkitTargetReportResponseError;
+
+export const getGetToolkitTargetReportUrl = () => {
+  return `/admin/toolkit_target_report`;
+};
+
+/**
+ * The report to read before the platform setting `toolkit_target_scope`
+ * is turned on: the toolkits of a family that can write which have no
+ * list of allowed targets, with the calls and the targets that the
+ * records of the last 30 days hold, and the scope in force now. Needs
+ * `agents.governance.view` or `agents.governance.manage`, the permission
+ * of the page that holds the setting. Reads only.
+ * @summary The toolkits the setting toolkit_target_scope would refuse
+ */
+export const getToolkitTargetReport = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getToolkitTargetReportResponse> => {
+  return eliteaFetch<getToolkitTargetReportResponse>(
+    getGetToolkitTargetReportUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetToolkitTargetReportQueryKey = () => {
+  return [`/admin/toolkit_target_report`] as const;
+};
+
+export const getGetToolkitTargetReportQueryOptions = <
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getToolkitTargetReport>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetToolkitTargetReportQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getToolkitTargetReport>>
+  > = ({ signal }) => getToolkitTargetReport({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getToolkitTargetReport>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetToolkitTargetReportQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getToolkitTargetReport>>
+>;
+export type GetToolkitTargetReportQueryError =
+  N401Response | N403Response | void;
+
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToolkitTargetReport>>,
+          TError,
+          Awaited<ReturnType<typeof getToolkitTargetReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getToolkitTargetReport>>,
+          TError,
+          Awaited<ReturnType<typeof getToolkitTargetReport>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary The toolkits the setting toolkit_target_scope would refuse
+ */
+
+export function useGetToolkitTargetReport<
+  TData = Awaited<ReturnType<typeof getToolkitTargetReport>>,
+  TError = N401Response | N403Response | void,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getToolkitTargetReport>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetToolkitTargetReportQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export type listNativeDevicesAdministrationResponse200 = {
   data: NativeAdminDeviceList;
@@ -8038,6 +8245,565 @@ export function useConfirmAgentPlan<
   const queryOptions = getConfirmAgentPlanQueryOptions(
     planID,
     agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type startAgentPlanApprovalResponse200 = {
+  data: AgentPlanApprovalStart;
+  status: 200;
+};
+
+export type startAgentPlanApprovalResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type startAgentPlanApprovalResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type startAgentPlanApprovalResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type startAgentPlanApprovalResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type startAgentPlanApprovalResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type startAgentPlanApprovalResponse422 = {
+  data: AgentPlanRefusal;
+  status: 422;
+};
+
+export type startAgentPlanApprovalResponseSuccess =
+  startAgentPlanApprovalResponse200 & {
+    headers: Headers;
+  };
+export type startAgentPlanApprovalResponseError = (
+  | startAgentPlanApprovalResponse400
+  | startAgentPlanApprovalResponse401
+  | startAgentPlanApprovalResponse403
+  | startAgentPlanApprovalResponse404
+  | startAgentPlanApprovalResponse409
+  | startAgentPlanApprovalResponse422
+) & {
+  headers: Headers;
+};
+
+export type startAgentPlanApprovalResponse =
+  startAgentPlanApprovalResponseSuccess | startAgentPlanApprovalResponseError;
+
+export const getStartAgentPlanApprovalUrl = (planID: string) => {
+  return `/admin/plans/${planID}/approval`;
+};
+
+/**
+ * Starts the approval of a critical plan that a client made, for the content in
+ * `digest`. The server checks that the plan is the caller's, ready, critical and
+ * without a console-only step, that applying critical plans from a client is
+ * switched on, that the grant of the client is live, the typed name and the
+ * reason. The answer is the address of the fresh sign-in of Main: the person
+ * signs in again there (a password, or the identity provider with a new
+ * authentication), which neither creates nor extends a browser session, and the
+ * browser returns to the plan page. Nothing is approved yet. Refused under an
+ * active break-glass elevation.
+ * @summary Ask to approve a critical plan, and sign in again
+ */
+export const startAgentPlanApproval = async (
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<startAgentPlanApprovalResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<startAgentPlanApprovalResponse>(
+    getStartAgentPlanApprovalUrl(planID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(agentPlanDecisionRequest),
+    },
+  );
+};
+
+export const getStartAgentPlanApprovalQueryKey = (
+  planID: string,
+  agentPlanDecisionRequest?: AgentPlanDecisionRequest,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/approval`,
+    agentPlanDecisionRequest,
+  ] as const;
+};
+
+export const getStartAgentPlanApprovalQueryOptions = <
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getStartAgentPlanApprovalQueryKey(planID, agentPlanDecisionRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof startAgentPlanApproval>>
+  > = ({ signal }) =>
+    startAgentPlanApproval(planID, agentPlanDecisionRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof startAgentPlanApproval>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type StartAgentPlanApprovalQueryResult = NonNullable<
+  Awaited<ReturnType<typeof startAgentPlanApproval>>
+>;
+export type StartAgentPlanApprovalQueryError = AgentPlanRefusal | ErrorResponse;
+
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof startAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof startAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof startAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Ask to approve a critical plan, and sign in again
+ */
+
+export function useStartAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof startAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanDecisionRequest: AgentPlanDecisionRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof startAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getStartAgentPlanApprovalQueryOptions(
+    planID,
+    agentPlanDecisionRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type completeAgentPlanApprovalResponse200 = {
+  data: AgentPlan;
+  status: 200;
+};
+
+export type completeAgentPlanApprovalResponse400 = {
+  data: AgentPlanRefusal;
+  status: 400;
+};
+
+export type completeAgentPlanApprovalResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type completeAgentPlanApprovalResponse403 = {
+  data: AgentPlanRefusal;
+  status: 403;
+};
+
+export type completeAgentPlanApprovalResponse404 = {
+  data: AgentPlanRefusal;
+  status: 404;
+};
+
+export type completeAgentPlanApprovalResponse409 = {
+  data: AgentPlanRefusal;
+  status: 409;
+};
+
+export type completeAgentPlanApprovalResponseSuccess =
+  completeAgentPlanApprovalResponse200 & {
+    headers: Headers;
+  };
+export type completeAgentPlanApprovalResponseError = (
+  | completeAgentPlanApprovalResponse400
+  | completeAgentPlanApprovalResponse401
+  | completeAgentPlanApprovalResponse403
+  | completeAgentPlanApprovalResponse404
+  | completeAgentPlanApprovalResponse409
+) & {
+  headers: Headers;
+};
+
+export type completeAgentPlanApprovalResponse =
+  | completeAgentPlanApprovalResponseSuccess
+  | completeAgentPlanApprovalResponseError;
+
+export const getCompleteAgentPlanApprovalUrl = (planID: string) => {
+  return `/admin/plans/${planID}/approval/complete`;
+};
+
+/**
+ * Records the approval of the person who came back from the fresh sign-in. It
+ * takes the result of the sign-in once and checks that the person who signed in
+ * is the person of the plan and of the client, that the authentication instant is
+ * not earlier than the request less sixty seconds, that one instant approves one
+ * plan only, and that the plan has the content that was requested. The approval
+ * holds five minutes from the instant, for this plan, person, client, grant and
+ * content; the client then applies the plan once. Opening the page, or the address
+ * the browser returned to, approves nothing: this operation does.
+ * @summary Approve a critical plan after the new sign-in
+ */
+export const completeAgentPlanApproval = async (
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<completeAgentPlanApprovalResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<completeAgentPlanApprovalResponse>(
+    getCompleteAgentPlanApprovalUrl(planID),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(agentPlanApprovalComplete),
+    },
+  );
+};
+
+export const getCompleteAgentPlanApprovalQueryKey = (
+  planID: string,
+  agentPlanApprovalComplete?: AgentPlanApprovalComplete,
+) => {
+  return [
+    "POST",
+    `/admin/plans/${planID}/approval/complete`,
+    agentPlanApprovalComplete,
+  ] as const;
+};
+
+export const getCompleteAgentPlanApprovalQueryOptions = <
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCompleteAgentPlanApprovalQueryKey(planID, agentPlanApprovalComplete);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof completeAgentPlanApproval>>
+  > = ({ signal }) =>
+    completeAgentPlanApproval(planID, agentPlanApprovalComplete, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: planID !== null && planID !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CompleteAgentPlanApprovalQueryResult = NonNullable<
+  Awaited<ReturnType<typeof completeAgentPlanApproval>>
+>;
+export type CompleteAgentPlanApprovalQueryError =
+  AgentPlanRefusal | ErrorResponse;
+
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+          TError,
+          Awaited<ReturnType<typeof completeAgentPlanApproval>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Approve a critical plan after the new sign-in
+ */
+
+export function useCompleteAgentPlanApproval<
+  TData = Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+  TError = AgentPlanRefusal | ErrorResponse,
+>(
+  planID: string,
+  agentPlanApprovalComplete: AgentPlanApprovalComplete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof completeAgentPlanApproval>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCompleteAgentPlanApprovalQueryOptions(
+    planID,
+    agentPlanApprovalComplete,
     options,
   );
 
@@ -33152,6 +33918,235 @@ export function useGetAgentDefinitionDigest<
   return withQueryKey(query, queryOptions.queryKey);
 }
 
+export type listGovernanceChoicesResponse200 = {
+  data: GovernanceChoicePage;
+  status: 200;
+};
+
+export type listGovernanceChoicesResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listGovernanceChoicesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listGovernanceChoicesResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listGovernanceChoicesResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listGovernanceChoicesResponseSuccess =
+  listGovernanceChoicesResponse200 & {
+    headers: Headers;
+  };
+export type listGovernanceChoicesResponseError = (
+  | listGovernanceChoicesResponse400
+  | listGovernanceChoicesResponse401
+  | listGovernanceChoicesResponse403
+  | listGovernanceChoicesResponse404
+) & {
+  headers: Headers;
+};
+
+export type listGovernanceChoicesResponse =
+  listGovernanceChoicesResponseSuccess | listGovernanceChoicesResponseError;
+
+export const getListGovernanceChoicesUrl = (
+  params: ListGovernanceChoicesParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/admin/agent_identities/choices?${stringifiedParams}`
+    : `/admin/agent_identities/choices`;
+};
+
+/**
+ * One bounded page of choices for the identity, grant and mandate forms of the admin console. `kind` is `project` (all projects), `agent` (the agents of `project_id`) or `version` (the versions of `application_id` in `project_id`, newest first). `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and one short word (the status of a version); it holds no setting, no definition and no credential. A project or agent that is not a GUID, or that does not exist, answers an empty page. Gated on `models.agent_identity.bindings.manage`, `.approve` or `models.agent_identity.mandates.manage`, `.approve` in the administration mode. Mounted only when the enterprise credential governance flag is on.
+ * @summary Choose a project, an agent or a version by name
+ */
+export const listGovernanceChoices = async (
+  params: ListGovernanceChoicesParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listGovernanceChoicesResponse> => {
+  return eliteaFetch<listGovernanceChoicesResponse>(
+    getListGovernanceChoicesUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListGovernanceChoicesQueryKey = (
+  params?: ListGovernanceChoicesParams,
+) => {
+  return [
+    `/admin/agent_identities/choices`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListGovernanceChoicesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListGovernanceChoicesQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listGovernanceChoices>>
+  > = ({ signal }) =>
+    listGovernanceChoices(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listGovernanceChoices>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListGovernanceChoicesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listGovernanceChoices>>
+>;
+export type ListGovernanceChoicesQueryError = ErrorResponse | N401Response;
+
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGovernanceChoices>>,
+          TError,
+          Awaited<ReturnType<typeof listGovernanceChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listGovernanceChoices>>,
+          TError,
+          Awaited<ReturnType<typeof listGovernanceChoices>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Choose a project, an agent or a version by name
+ */
+
+export function useListGovernanceChoices<
+  TData = Awaited<ReturnType<typeof listGovernanceChoices>>,
+  TError = ErrorResponse | N401Response,
+>(
+  params: ListGovernanceChoicesParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listGovernanceChoices>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListGovernanceChoicesQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
 export type listMandatesResponse200 = {
   data: MandateListResponse;
   status: 200;
@@ -34666,541 +35661,6 @@ export function useDetachPipelineScheduleMandate<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getDetachPipelineScheduleMandateQueryOptions(
-    projectId,
-    versionId,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type attachPipelineTriggerMandateResponse200 = {
-  data: MandateAttachment;
-  status: 200;
-};
-
-export type attachPipelineTriggerMandateResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
-export type attachPipelineTriggerMandateResponse401 = {
-  data: N401Response;
-  status: 401;
-};
-
-export type attachPipelineTriggerMandateResponse403 = {
-  data: N403Response;
-  status: 403;
-};
-
-export type attachPipelineTriggerMandateResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type attachPipelineTriggerMandateResponse409 = {
-  data: MandateRefusal;
-  status: 409;
-};
-
-export type attachPipelineTriggerMandateResponseSuccess =
-  attachPipelineTriggerMandateResponse200 & {
-    headers: Headers;
-  };
-export type attachPipelineTriggerMandateResponseError = (
-  | attachPipelineTriggerMandateResponse400
-  | attachPipelineTriggerMandateResponse401
-  | attachPipelineTriggerMandateResponse403
-  | attachPipelineTriggerMandateResponse404
-  | attachPipelineTriggerMandateResponse409
-) & {
-  headers: Headers;
-};
-
-export type attachPipelineTriggerMandateResponse =
-  | attachPipelineTriggerMandateResponseSuccess
-  | attachPipelineTriggerMandateResponseError;
-
-export const getAttachPipelineTriggerMandateUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`;
-};
-
-/**
- * Credential governance (ADR-0039): with the enterprise flag on, an inbound pipeline trigger runs only under the mandate attached here, re-checked at every fire. The mandate must be in the same tenant project, of an unattended kind (autonomous or delegated_background) that the active policy revision lists in `unattended_mandate_kinds`, bound to the version the target starts, not revoked or expired, and its `schedule.cron:` and `schedule.input:sha256:` resource scopes, if any, must cover the target. A proposed or suspended mandate may be attached; it runs nothing until it is active. Replaces any attached mandate. Gated on `models.agent_identity.mandates.manage` in administration mode, and mounted only when the flag is on. Appends a security audit decision.
- * @summary Attach a mandate to an inbound pipeline trigger
- */
-export const attachPipelineTriggerMandate = async (
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<attachPipelineTriggerMandateResponse> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-  return eliteaFetch<attachPipelineTriggerMandateResponse>(
-    getAttachPipelineTriggerMandateUrl(projectId, versionId),
-    {
-      ...options,
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(mandateAttachmentRequest),
-    },
-  );
-};
-
-export const getAttachPipelineTriggerMandateQueryKey = (
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest?: MandateAttachmentRequest,
-) => {
-  return [
-    "PUT",
-    `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`,
-    mandateAttachmentRequest,
-  ] as const;
-};
-
-export const getAttachPipelineTriggerMandateQueryOptions = <
-  TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
->(
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getAttachPipelineTriggerMandateQueryKey(
-      projectId,
-      versionId,
-      mandateAttachmentRequest,
-    );
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof attachPipelineTriggerMandate>>
-  > = ({ signal }) =>
-    attachPipelineTriggerMandate(
-      projectId,
-      versionId,
-      mandateAttachmentRequest,
-      { signal, ...requestOptions },
-    );
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type AttachPipelineTriggerMandateQueryResult = NonNullable<
-  Awaited<ReturnType<typeof attachPipelineTriggerMandate>>
->;
-export type AttachPipelineTriggerMandateQueryError =
-  ErrorResponse | N401Response | N403Response | MandateRefusal;
-
-export function useAttachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
->(
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-          TError,
-          Awaited<ReturnType<typeof attachPipelineTriggerMandate>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useAttachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
->(
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-          TError,
-          Awaited<ReturnType<typeof attachPipelineTriggerMandate>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useAttachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
->(
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Attach a mandate to an inbound pipeline trigger
- */
-
-export function useAttachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response | MandateRefusal,
->(
-  projectId: string,
-  versionId: string,
-  mandateAttachmentRequest: MandateAttachmentRequest,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof attachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getAttachPipelineTriggerMandateQueryOptions(
-    projectId,
-    versionId,
-    mandateAttachmentRequest,
-    options,
-  );
-
-  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
-    TData,
-    TError
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-export type detachPipelineTriggerMandateResponse200 = {
-  data: MandateAttachment;
-  status: 200;
-};
-
-export type detachPipelineTriggerMandateResponse400 = {
-  data: ErrorResponse;
-  status: 400;
-};
-
-export type detachPipelineTriggerMandateResponse401 = {
-  data: N401Response;
-  status: 401;
-};
-
-export type detachPipelineTriggerMandateResponse403 = {
-  data: N403Response;
-  status: 403;
-};
-
-export type detachPipelineTriggerMandateResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type detachPipelineTriggerMandateResponseSuccess =
-  detachPipelineTriggerMandateResponse200 & {
-    headers: Headers;
-  };
-export type detachPipelineTriggerMandateResponseError = (
-  | detachPipelineTriggerMandateResponse400
-  | detachPipelineTriggerMandateResponse401
-  | detachPipelineTriggerMandateResponse403
-  | detachPipelineTriggerMandateResponse404
-) & {
-  headers: Headers;
-};
-
-export type detachPipelineTriggerMandateResponse =
-  | detachPipelineTriggerMandateResponseSuccess
-  | detachPipelineTriggerMandateResponseError;
-
-export const getDetachPipelineTriggerMandateUrl = (
-  projectId: string,
-  versionId: string,
-) => {
-  return `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`;
-};
-
-/**
- * Clears the attached mandate. With the flag on, the target then runs nothing (MANDATE_REQUIRED) until another is attached. Gated on `models.agent_identity.mandates.manage`. Appends a security audit decision.
- * @summary Detach the mandate from an inbound pipeline trigger
- */
-export const detachPipelineTriggerMandate = async (
-  projectId: string,
-  versionId: string,
-  options?: Parameters<typeof eliteaFetch>[1],
-): Promise<detachPipelineTriggerMandateResponse> => {
-  return eliteaFetch<detachPipelineTriggerMandateResponse>(
-    getDetachPipelineTriggerMandateUrl(projectId, versionId),
-    {
-      ...options,
-      method: "DELETE",
-    },
-  );
-};
-
-export const getDetachPipelineTriggerMandateQueryKey = (
-  projectId: string,
-  versionId: string,
-) => {
-  return [
-    "DELETE",
-    `/admin/mandate_attachments/pipeline_triggers/${projectId}/${versionId}`,
-  ] as const;
-};
-
-export const getDetachPipelineTriggerMandateQueryOptions = <
-  TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-) => {
-  const { query: queryOptions, request: requestOptions } = options ?? {};
-
-  const queryKey =
-    queryOptions?.queryKey ??
-    getDetachPipelineTriggerMandateQueryKey(projectId, versionId);
-
-  const queryFn: QueryFunction<
-    Awaited<ReturnType<typeof detachPipelineTriggerMandate>>
-  > = ({ signal }) =>
-    detachPipelineTriggerMandate(projectId, versionId, {
-      signal,
-      ...requestOptions,
-    });
-
-  return {
-    queryKey,
-    queryFn,
-    enabled:
-      projectId !== null &&
-      projectId !== undefined &&
-      versionId !== null &&
-      versionId !== undefined,
-    ...queryOptions,
-  } as UseQueryOptions<
-    Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-    TError,
-    TData
-  > & { queryKey: DataTag<QueryKey, TData, TError> };
-};
-
-export type DetachPipelineTriggerMandateQueryResult = NonNullable<
-  Awaited<ReturnType<typeof detachPipelineTriggerMandate>>
->;
-export type DetachPipelineTriggerMandateQueryError =
-  ErrorResponse | N401Response | N403Response;
-
-export function useDetachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response,
->(
-  projectId: string,
-  versionId: string,
-  options: {
-    query: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-          TError,
-          Awaited<ReturnType<typeof detachPipelineTriggerMandate>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): DefinedUseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useDetachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    > &
-      Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-          TError,
-          Awaited<ReturnType<typeof detachPipelineTriggerMandate>>
-        >,
-        "initialData"
-      >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-export function useDetachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-};
-/**
- * @summary Detach the mandate from an inbound pipeline trigger
- */
-
-export function useDetachPipelineTriggerMandate<
-  TData = Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-  TError = ErrorResponse | N401Response | N403Response,
->(
-  projectId: string,
-  versionId: string,
-  options?: {
-    query?: Partial<
-      UseQueryOptions<
-        Awaited<ReturnType<typeof detachPipelineTriggerMandate>>,
-        TError,
-        TData
-      >
-    >;
-    request?: SecondParameter<typeof eliteaFetch>;
-  },
-  queryClient?: QueryClient,
-): UseQueryResult<TData, TError> & {
-  queryKey: DataTag<QueryKey, TData, TError>;
-} {
-  const queryOptions = getDetachPipelineTriggerMandateQueryOptions(
     projectId,
     versionId,
     options,
@@ -46971,6 +47431,252 @@ export function useExportAuditTrail<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getExportAuditTrailQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listCredentialGrantToolkitsResponse200 = {
+  data: GovernanceChoicePage;
+  status: 200;
+};
+
+export type listCredentialGrantToolkitsResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type listCredentialGrantToolkitsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listCredentialGrantToolkitsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listCredentialGrantToolkitsResponseSuccess =
+  listCredentialGrantToolkitsResponse200 & {
+    headers: Headers;
+  };
+export type listCredentialGrantToolkitsResponseError = (
+  | listCredentialGrantToolkitsResponse400
+  | listCredentialGrantToolkitsResponse401
+  | listCredentialGrantToolkitsResponse403
+) & {
+  headers: Headers;
+};
+
+export type listCredentialGrantToolkitsResponse =
+  | listCredentialGrantToolkitsResponseSuccess
+  | listCredentialGrantToolkitsResponseError;
+
+export const getListCredentialGrantToolkitsUrl = (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/projects/${projectId}/credential_grants/toolkits?${stringifiedParams}`
+    : `/projects/${projectId}/credential_grants/toolkits`;
+};
+
+/**
+ * One bounded page of the toolkits of the project, for the grant form of the admin console. `q` is a part of the name. A page holds at most 50 rows and says in `has_more` that another follows. A row has an id, a name and the toolkit type; the settings of a toolkit are never returned. Only the path project is read. Gated like the list of the project's grants: `models.credentials.governed.manage` or `models.credentials.governed.approve`, resolved in the project. Mounted only when the enterprise credential governance flag is on.
+ * @summary Choose the toolkit of a grant by name
+ */
+export const listCredentialGrantToolkits = async (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listCredentialGrantToolkitsResponse> => {
+  return eliteaFetch<listCredentialGrantToolkitsResponse>(
+    getListCredentialGrantToolkitsUrl(projectId, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListCredentialGrantToolkitsQueryKey = (
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+) => {
+  return [
+    `/projects/${projectId}/credential_grants/toolkits`,
+    ...(params ? [params] : []),
+  ] as const;
+};
+
+export const getListCredentialGrantToolkitsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getListCredentialGrantToolkitsQueryKey(projectId, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+  > = ({ signal }) =>
+    listCredentialGrantToolkits(projectId, params, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListCredentialGrantToolkitsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+>;
+export type ListCredentialGrantToolkitsQueryError =
+  ErrorResponse | N401Response;
+
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params: undefined | ListCredentialGrantToolkitsParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+          TError,
+          Awaited<ReturnType<typeof listCredentialGrantToolkits>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Choose the toolkit of a grant by name
+ */
+
+export function useListCredentialGrantToolkits<
+  TData = Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+  TError = ErrorResponse | N401Response,
+>(
+  projectId: string,
+  params?: ListCredentialGrantToolkitsParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listCredentialGrantToolkits>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListCredentialGrantToolkitsQueryOptions(
+    projectId,
+    params,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

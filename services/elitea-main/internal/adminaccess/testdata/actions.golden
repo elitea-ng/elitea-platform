@@ -106,8 +106,6 @@ DELETE	/api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}
 PUT	/api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}	-	none	false	allow	allowed	false
 DELETE	/api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}	-	none	false	allow	allowed	false
 PUT	/api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}	-	none	false	allow	allowed	false
-DELETE	/api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}	-	none	false	allow	allowed	false
-PUT	/api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates/{id}:approve	-	none	false	allow	allowed	false
 POST	/api/v2/admin/mandates/{id}:revoke	-	none	false	allow	allowed	false
@@ -132,6 +130,8 @@ POST	/api/v2/admin/permissions/{scope}/{mode}	-	critical	true	deny	never	true
 PUT	/api/v2/admin/permissions/{scope}/{mode}	-	critical	true	deny	never	true
 GET	/api/v2/admin/plans/{planID}	-	none	false	allow	never	false
 POST	/api/v2/admin/plans/{planID}/apply	-	critical	true	deny	never	false
+POST	/api/v2/admin/plans/{planID}/approval	-	dangerous	true	deny	never	false
+POST	/api/v2/admin/plans/{planID}/approval/complete	-	none	false	deny	never	false
 POST	/api/v2/admin/plans/{planID}/confirm	-	dangerous	true	deny	never	false
 POST	/api/v2/admin/plans/{planID}/discard	-	none	false	allow	never	false
 DELETE	/api/v2/admin/plans/{planID}/slots/{step}	-	none	false	allow	never	false
@@ -254,7 +254,6 @@ DELETE	/api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{u
 PUT	/api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}	-	none	false	allow	allowed	false
 POST	/api/v2/projects/project/{mode}	-	none	false	allow	allowed	false
 DELETE	/api/v2/projects/project/{mode}/{projectID}	-	critical	true	allow	never	false
-POST	/api/v2/secrets/hide/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-DELETE	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-POST	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
-PUT	/api/v2/secrets/secret/{mode}/{projectID}/{name}	-	none	false	allow	allowed	false
+DELETE	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false
+POST	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false
+PUT	/api/v2/secrets/secret/administration/{name}	-	none	false	allow	allowed	false

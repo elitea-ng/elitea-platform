@@ -73,8 +73,8 @@ describe('useHandoffLiveEvents', () => {
     const detailsKey = ['conversation', 'details', 7, 123] as const;
     const otherDetailsKey = ['conversation', 'details', 7, 999] as const;
     const otherMessagesKey = ['conversation', 'messageList', 7, 'another-uuid', 0, 20] as const;
-    client.setQueryData(detailsKey, { uuid: UUID });
-    client.setQueryData(otherDetailsKey, { uuid: 'another' });
+    client.setQueryData(detailsKey, { id: UUID });
+    client.setQueryData(otherDetailsKey, { id: 'another' });
     client.setQueryData(otherMessagesKey, []);
     renderHook(() => useHandoffLiveEvents('00000007-0000-4000-8001-000000000000'), { wrapper });
     await waitFor(() => {

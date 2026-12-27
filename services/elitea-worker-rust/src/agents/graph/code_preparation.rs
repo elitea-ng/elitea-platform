@@ -46,15 +46,7 @@ impl RemoteCodeRuntime {
         let node_manifest = if is_native_node(invocation, profile) {
             Some(
                 crate::sandbox::dependency_cache::extract_js_dependency_manifest(invocation.source)
-                    .map_err(|_| {
-                        elitea_faults::fault!(
-                            tracing::Level::WARN,
-                            code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
-                            event = "code_node_manifest_rejected",
-                            reason = "unsupported_import_or_syntax"
-                        );
-                        CodePreparationFailure::Failed
-                    })?,
+                    .map_err(|refused| node_manifest_refused(&refused))?,
             )
         } else {
             None
@@ -874,6 +866,57 @@ fn refuse_unenforced_lock(has_lock: bool, prepares: bool) -> Result<(), CodePrep
     Ok(())
 }
 
+/// The typed failure of code the import scan refuses, with its operator line.
+/// The line names no import: the text of the run does.
+fn node_manifest_refused(
+    refused: &crate::sandbox::dependency_cache::JsImportRefusal,
+) -> CodePreparationFailure {
+    use crate::sandbox::dependency_cache::JsImportRefusal;
+    match refused {
+        JsImportRefusal::Import(_) => {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED,
+                event = "code_node_manifest_rejected"
+            );
+            CodePreparationFailure::ImportRefused
+        }
+        JsImportRefusal::Package(_) => {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED,
+                event = "code_node_manifest_rejected"
+            );
+            CodePreparationFailure::PackageRefused
+        }
+        JsImportRefusal::Unreadable => {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+                event = "code_node_manifest_rejected",
+                reason = "unsupported_syntax"
+            );
+            CodePreparationFailure::Failed
+        }
+    }
+}
+
+/// What the author of the node reads after the sentence of a refused import
+/// or package (#4666). `CodePreparationFailure` is a finite fact without text,
+/// so the line is read from the same scan again.
+pub(super) fn refusal_line(failure: CodePreparationFailure, source: &str) -> Option<String> {
+    if !matches!(
+        failure,
+        CodePreparationFailure::ImportRefused | CodePreparationFailure::PackageRefused
+    ) {
+        return None;
+    }
+    crate::sandbox::dependency_cache::extract_js_dependency_manifest(source)
+        .err()?
+        .line()
+        .map(str::to_owned)
+}
+
 fn is_native_node(invocation: &CodeInvocation<'_>, profile: &CodeRuntimeProfile) -> bool {
     matches!(
         invocation.language,
@@ -1426,6 +1469,38 @@ mod tests {
         );
         assert_eq!(
             unbound_failure(&pypi_only, &python, true),
+            CodePreparationFailure::Failed
+        );
+    }
+
+    /// #4666: the scan's refusal becomes its own failure, and the line is only
+    /// for that failure.
+    #[test]
+    fn a_refused_import_and_a_refused_package_have_their_own_failure() {
+        use crate::sandbox::dependency_cache::extract_js_dependency_manifest;
+        for (source, failure, code, named) in [
+            (
+                "const x = require(\"npm:ms\");",
+                CodePreparationFailure::ImportRefused,
+                "pipeline.code_import_refused",
+                "`require(...)`",
+            ),
+            (
+                "import x from \"lodash\";",
+                CodePreparationFailure::PackageRefused,
+                "pipeline.code_package_refused",
+                "`lodash`",
+            ),
+        ] {
+            let refused = extract_js_dependency_manifest(source).unwrap_err();
+            assert_eq!(node_manifest_refused(&refused), failure);
+            assert_eq!(failure.code(), code);
+            assert!(refusal_line(failure, source).unwrap().contains(named));
+            assert_eq!(refusal_line(CodePreparationFailure::Failed, source), None);
+        }
+        let unreadable = extract_js_dependency_manifest("const s = \"x").unwrap_err();
+        assert_eq!(
+            node_manifest_refused(&unreadable),
             CodePreparationFailure::Failed
         );
     }

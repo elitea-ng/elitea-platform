@@ -50,6 +50,18 @@ func (t *SettingsTranslatorPg) Translate(ctx context.Context, env Env) error {
 	return t.translateIn(ctx, env, main.CopyName())
 }
 
+var _ EarlyChecker = (*SettingsTranslatorPg)(nil)
+
+// CheckBeforeWindow reads the environment the way Translate does, and refuses
+// what Translate refuses: a variable that is no number and no GUID, and two
+// variables of one setting that name different objects. It needs no database,
+// so a person reads the refusal before the window opens and not after the
+// conversion (issue 4693).
+func (t *SettingsTranslatorPg) CheckBeforeWindow(context.Context, Env) error {
+	_, err := t.collect()
+	return err
+}
+
 // translateIn is Translate for the database named: the copy in a window, the
 // database itself after the conversion in place of a fresh install.
 func (t *SettingsTranslatorPg) translateIn(ctx context.Context, env Env, database string) error {

@@ -55,13 +55,17 @@ import (
 // without the run permission.
 const reasonOwnerAccess = "the webhook's owner no longer holds " + RunPermission
 
-// webhookKindServed reports the target kinds this release runs from a
-// webhook. The table holds the four kinds of a legacy trigger, so the other
-// two move over without a change of schema; they have no id the thread run and
-// the re-check limiter could take yet, and a webhook of such a kind answers
-// 501 after authentication.
+// webhookKindServed reports the target kinds a webhook runs: the version
+// (pipeline or agent), a turn on a handed-off thread, and the re-check of a
+// wait for CI. The last two are the kinds the old per-version trigger had and
+// no other route makes; a webhook of an unknown kind answers 501 after
+// authentication.
 func webhookKindServed(kind string) bool {
-	return kind == TargetKindPipeline || kind == TargetKindAgent
+	switch kind {
+	case TargetKindPipeline, TargetKindAgent, TargetKindWorkspaceThread, TargetKindExternalConditionRecheck:
+		return true
+	}
+	return false
 }
 
 // Webhook admits one inbound call to a webhook.
@@ -184,6 +188,8 @@ type webhookDeliveryNote struct {
 	senderID        string
 	event           string
 	executionID     string
+	versionID       objectids.ApplicationVersionID
+	releaseID       objectids.ReleaseID
 	repeat          bool
 	ownerAccessLost bool
 }
@@ -224,9 +230,11 @@ func (n *webhookDeliveryNote) ownerAccess() {
 	}
 }
 
-func (n *webhookDeliveryNote) ranAs(executionID string) {
+// ranAs notes the run the call started: its execution, the version it
+// executed and the release, when it executed one (ADR-0069 decision 8).
+func (n *webhookDeliveryNote) ranAs(outcome runOutcome) {
 	if n != nil {
-		n.executionID = executionID
+		n.executionID, n.versionID, n.releaseID = outcome.ExecutionID, outcome.VersionID, outcome.ReleaseID
 	}
 }
 
@@ -242,6 +250,8 @@ func (n *webhookDeliveryNote) written(ctx context.Context, status int, _ string)
 		SenderDeliveryID: n.senderID,
 		BodyBytes:        n.bodyBytes,
 		ExecutionID:      n.executionID,
+		VersionID:        n.versionID,
+		ReleaseID:        n.releaseID,
 		Signed:           n.signed,
 	})
 }

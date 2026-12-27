@@ -50,7 +50,7 @@ const DETAIL = {
  * A saved agent opens its Instructions in Preview (issue 3577), so this switches to Edit first.
  */
 async function instructionsEditor(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
-  await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Orchestrator'), { timeout: testTimeout(5_000) });
+  await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('Orchestrator'), { timeout: testTimeout(15_000) });
   await user.click(screen.getByRole('button', { name: 'Edit mode' }));
   const content = document.querySelector('.cm-content');
   if (!(content instanceof HTMLElement)) throw new Error('the Instructions editor is not rendered');

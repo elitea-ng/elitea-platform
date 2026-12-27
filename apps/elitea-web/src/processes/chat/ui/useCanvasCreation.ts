@@ -9,19 +9,17 @@
  * `page.request` instead. This hook is that control's other end.
  *
  * ── WHY THE TRANSCRIPT CANNOT NAME THE ROW ON ITS OWN ─────────────────────
- * The create takes THREE things the rendered transcript does not hold:
+ * The create takes the id of the message group and TWO things the rendered
+ * transcript does not hold:
  *
- *  1. `message_group_id` — the group's ROW id. `entities/message` normalises a
- *     group's `id` to its UUID, so the transcript knows the uuid and not the
- *     number.
- *  2. `message_item_id` — the `text_message` row that gets split. The
+ *  1. `message_item_id` — the `text_message` row that gets split. The
  *     paginated messages route the chat page reads COLLAPSES a group's text
  *     into `content` and serves no text item at all, so on that route the id
  *     does not reach the client in any form.
- *  3. The STORED text, byte for byte. The reader selected rendered markdown;
+ *  2. The STORED text, byte for byte. The reader selected rendered markdown;
  *     the offsets are measured against the source.
  *
- * All three come from one read — the conversation-details route, which serves
+ * They come from one read — the conversation-details route, which serves
  * `message_groups` with their items — and it is made HERE, at create time,
  * rather than kept in a cache. Two reasons, and the second is the one that
  * matters: a cached copy would be a second source of truth for offsets that
@@ -63,7 +61,6 @@ interface StoredItem {
 /** One stored group, read defensively off the details payload. */
 interface StoredGroup {
   readonly id?: string;
-  readonly uuid?: string;
   readonly message_items?: readonly StoredItem[];
 }
 
@@ -92,9 +89,9 @@ export function findSelectedItem(group: StoredGroup, selectedText: string, prefe
   return candidates.find((item) => sameId(item.id, preferredId)) ?? candidates[0];
 }
 
-/** The group the transcript named, matched on either spelling of its identity. */
+/** The group the transcript named. */
 export function findGroup(groups: readonly StoredGroup[], messageGroupUuid: string): StoredGroup | undefined {
-  return groups.find((group) => String(group.uuid ?? '') === messageGroupUuid || String(group.id ?? '') === messageGroupUuid);
+  return groups.find((group) => group.id === messageGroupUuid);
 }
 
 export interface UseCanvasCreationResult {
@@ -113,23 +110,23 @@ export interface UseCanvasCreationResult {
 /**
  * The editor payload for a canvas this hook just made — the same shape a
  * stored block's pencil hands the opener. The create answers the canvas's
- * uuid; its content is not echoed at the top level (the route nests it under
+ * id; its content is not echoed at the top level (the route nests it under
  * `latest_version`), and it is by construction the range just carved, which
  * is the selected text.
  */
 export function createdCanvasEditPayload(
-  created: { readonly uuid: string; readonly content?: string | undefined },
+  created: { readonly id: string; readonly content?: string | undefined },
   selectedText: string,
   isDocument: boolean,
 ): CanvasEditPayload | undefined {
-  if (created.uuid === '') return undefined;
+  if (created.id === '') return undefined;
   const content = created.content ?? selectedText;
   return {
     rawData: content,
     codeBlock: content,
     language: isDocument ? 'document' : 'markdown',
     isBlock: true,
-    canvasId: created.uuid,
+    canvasId: created.id,
     viewOnly: false,
   };
 }
@@ -137,7 +134,7 @@ export function createdCanvasEditPayload(
 /** Opens the editor on the created canvas — only for a selection that asked ("Open as document"). */
 function openCreatedIfAsked(
   selection: AnswerCanvasSelection,
-  created: { readonly uuid: string; readonly content?: string | undefined },
+  created: { readonly id: string; readonly content?: string | undefined },
   isDocument: boolean,
   onOpenCreated: ((payload: CanvasEditPayload) => void) | undefined,
 ): void {

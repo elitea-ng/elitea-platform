@@ -31,7 +31,7 @@ export interface HitlInterruptAction {
   readonly credentialRef?: string;
 }
 /** A single edited message item (baseline: `updatedItems`; matches `UserMessage.tsx`'s `UserMessageUpdatedItem` shape structurally). */
-export interface UpdatedMessageItem { readonly uuid?: string | undefined; readonly content: string; readonly item_type: string; }
+export interface UpdatedMessageItem { readonly id?: string | undefined; readonly content: string; readonly item_type: string; }
 /**
  * Result returned by the send handler.
  *
@@ -43,7 +43,7 @@ export interface UpdatedMessageItem { readonly uuid?: string | undefined; readon
  * `useChatBoxActions`'s `handleSend`.
  */
 /** `questionId` is the client-generated `question_id` this turn was admitted under — the value the start route persists as the question row's own uuid, so a caller still recognises the row after a reload (A17's queue marks its interjections with it). */
-export interface SendResult { readonly success: boolean; readonly notice?: string; /** The refusal is about the message's skills: the composer gets the message back (#4090). */ readonly editMessage?: true; readonly createdConversation?: { readonly id?: string; readonly uuid?: string }; readonly questionId?: string }
+export interface SendResult { readonly success: boolean; readonly notice?: string; /** The refusal is about the message's skills: the composer gets the message back (#4090). */ readonly editMessage?: true; readonly createdConversation?: { readonly id?: string }; readonly questionId?: string }
 export interface SendQuestionParams {
   readonly question: string;
   readonly attachments?: readonly File[];
@@ -73,7 +73,7 @@ export interface ChatBoxHandlerDeps {
   /** Builds the base `chat_predict` payload; falls back to a minimal built-in payload when not supplied (see module doc). */
   readonly generateMessagePayload?: (data: { question: string; questionId: string; participant: unknown; conversationUuid?: string | undefined; attachmentList?: readonly unknown[] | undefined; isSendingToUser?: boolean | undefined; userIds?: readonly string[] | undefined; isMentioningEveryone?: boolean | undefined; projectSkillIds?: readonly string[] | undefined; addressedTo?: readonly string[] | undefined }) => Record<string, unknown>;
   /** Creates a new conversation for a fresh chat's first message — called BEFORE `chat_predict` is emitted. */
-  readonly createConversation?: (question: string) => Promise<{ readonly id?: string; readonly uuid?: string } | undefined>;
+  readonly createConversation?: (question: string) => Promise<{ readonly id?: string } | undefined>;
   /** Uploads pending attachments once the target conversation is known, before `chat_predict` is emitted. */
   readonly uploadAttachments?: (conversationId: ChatId, attachments: readonly File[]) => Promise<{ readonly success: boolean; readonly uploaded: readonly UploadedAttachmentOutcome[] }>;
   readonly triggerRegenerate?: (params: Parameters<typeof conversationApi.regenerate>[0]) => Promise<unknown>;
@@ -318,16 +318,16 @@ export function buildDeclinedServersList(ref: ChatBoxHandlerDeps['sessionDecline
   return [...ref.current.entries()].map(([url, rest]) => ({ server_url: (rest.actual_server_url as string | undefined) || url, ...rest }));
 }
 export interface ResolvedConversation {
-  readonly uuid?: string;
-  readonly createdConversation?: { readonly id?: string; readonly uuid?: string };
+  readonly conversationId?: string;
+  readonly createdConversation?: { readonly id?: string };
 }
-/** Creates the conversation FIRST when one doesn't exist yet, deriving `conversation_uuid` from its result — baseline: "await onSend(...) first, derive conversationUuid, then emit chat_predict if conversationUuid" (`ChatBox.jsx:841-934`). */
+/** Creates the conversation FIRST when one doesn't exist yet, deriving the conversation id from its result — baseline: "await onSend(...) first, derive conversationUuid, then emit chat_predict if conversationUuid" (`ChatBox.jsx:841-934`). */
 export async function resolveConversationForSend(deps: ChatBoxHandlerDeps, question: string): Promise<ResolvedConversation> {
-  if (deps.conversationUuid) return { uuid: deps.conversationUuid };
+  if (deps.conversationUuid) return { conversationId: deps.conversationUuid };
   if (!deps.createConversation) return {};
   const created = await deps.createConversation(question);
   if (!created) return {};
-  return { ...(created.uuid !== undefined ? { uuid: created.uuid } : {}), createdConversation: created };
+  return { ...(created.id !== undefined ? { conversationId: created.id } : {}), createdConversation: created };
 }
 export const UPLOAD_FAILED = Symbol('upload-failed');
 /** Uploads attachments once the target conversation is known, returning references to thread into the payload — baseline: `onPredictStream`'s attachment-upload-then-send flow (`ChatBox.jsx:867-904`). Returns `UPLOAD_FAILED` on failure (caller aborts the send). */
@@ -364,14 +364,14 @@ export { buildOptimisticUserMessage } from './optimisticUserMessage';
  * id at the upload itself rather than storing an object no turn can use.
  *
  * BOTH PATHS, one rule. A conversation created by this very send carries its
- * uuid on the create response (`createdConversation.uuid`); a pre-existing one
+ * uuid on the create response (`createdConversation.id`); a pre-existing one
  * has it on `deps.conversationUuid`, which the chat page fills from the
  * conversation-details query. Reading the created conversation's `id` — which
  * is what this used to do — silently produced the numeric key on exactly the
  * path a first attachment takes.
  */
-export const resolveUploadConversationId = (createdConversation: { readonly id?: string; readonly uuid?: string } | undefined, fallbackUuid: string | undefined): string | undefined => createdConversation?.uuid ?? fallbackUuid;
-export const buildSendResult = (createdConversation: { readonly id?: string; readonly uuid?: string } | undefined, success = true, questionId?: string): SendResult =>
+export const resolveUploadConversationId = (createdConversation: { readonly id?: string } | undefined, fallbackUuid: string | undefined): string | undefined => createdConversation?.id ?? fallbackUuid;
+export const buildSendResult = (createdConversation: { readonly id?: string } | undefined, success = true, questionId?: string): SendResult =>
   ({ success, ...(createdConversation ? { createdConversation } : {}), ...(questionId !== undefined ? { questionId } : {}) });
 /** `chatHistory.find` for the question a given answer replies to. */
 export function findQuestionForAnswer(chatHistory: readonly ChatMessage[], answer: ChatMessage | undefined): ChatMessage | undefined {
@@ -383,8 +383,6 @@ export function buildRegeneratePayload(deps: ChatBoxHandlerDeps, messageId: stri
   return {
     projectId: toProjectIdString(deps.projectId),
     id: messageId,
-    message_id: messageId,
-    stream_id: messageId,
     question: questionMessage?.content ?? '',
     question_id: questionMessage?.id,
     conversation_uuid: deps.conversationUuid ?? '',

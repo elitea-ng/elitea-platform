@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -80,6 +81,8 @@ type Config struct {
 	Limiter *ReadLimiter
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Signal raises the security signal of a refusal; nil is accesssignal.Emit.
+	Signal func(ctx context.Context, refusal accesssignal.Refusal)
 }
 
 // Runner runs administration steps.
@@ -140,6 +143,12 @@ type Step struct {
 	// of a plan step: the row then points to the plan (audit plan_id) and says
 	// what was done to it, in place of "read".
 	Ref *PlanRef
+	// Approval is the approval of a critical plan that the apply consumed in the
+	// transaction that took the lease of the plan (approvals.Consume). It is the
+	// only way a step of an `mcp` credential is admitted to a critical entry:
+	// nothing else sets the exception of the admission function, and only
+	// approvals.Consume makes a value that is valid.
+	Approval *approvals.Consumed
 }
 
 // PlanRef is the plan a step belongs to, and what the step does to it.
@@ -182,6 +191,12 @@ type Facts struct {
 	// RequestID is the trace id of the step's audit row: what a client quotes
 	// to explain_refusal.
 	RequestID string
+	// Reason is the reason the step was admitted with, and SignedInRecently says
+	// that the person's sign-in was recent when it was admitted. A step that
+	// calls a route of the console gives them to the route's own gates, which ask
+	// the same two questions; the answers were decided by Admit already.
+	Reason           adminaccess.ReasonInput
+	SignedInRecently bool
 }
 
 // Outcome is what a step's function answers.
@@ -254,6 +269,26 @@ func (r *Runner) Run(ctx context.Context, person Person, step Step, do Do) (any,
 	}
 	user, outcome, err := run.execute(ctx, do)
 	return r.finish(ctx, slot, run, user, outcome, err, started, spanID)
+}
+
+// Refuse records a refusal that the caller decided: it writes the one audit row
+// of the call, with the refusal as its outcome, and raises the signal, and does
+// nothing else. It is for a step that is refused after the gates of Run let it
+// start, by a rule they do not read (the approval of a critical plan). The
+// answer is the refusal, with the trace id of its row.
+func (r *Runner) Refuse(ctx context.Context, person Person, step Step, refused *Refused) error {
+	if r == nil || !recorderComposed(r.cfg.Audit) || step.Tool == "" || step.Route == "" || step.Ref == nil {
+		return refused
+	}
+	ctx, slot := audit.ContextWithAnnotationSlot(ctx)
+	requestID, spanID := audit.TraceIdentity(ctx)
+	run := &stepRun{runner: r, person: person, step: step, requestID: requestID}
+	user, err := person.User()
+	if err != nil {
+		return refused
+	}
+	_, err = r.finish(ctx, slot, run, user, Outcome{}, refused, r.now(), spanID)
+	return err
 }
 
 // Check asks the gates of Run for a step and runs nothing: nil means that Run
@@ -343,7 +378,10 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 		Principal:  user,
 		Resolution: resolved,
 		Plan:       s.step.Plan,
-		Reason:     s.step.Reason, SignedInRecently: s.step.SignedInRecently, Classify: s.step.Classify,
+		// The one exception to the rule that refuses an `mcp` token every
+		// critical entry.
+		ApprovalConsumed: s.step.Approval.Valid(),
+		Reason:           s.step.Reason, SignedInRecently: s.step.SignedInRecently, Classify: s.step.Classify,
 		// The elevation was asked above, on this call. ToolWhoami runs under
 		// one by design (it only reports), and answers false here for that.
 		ElevationActive: func(context.Context) (bool, error) { return elevated && !exempt, nil },
@@ -360,7 +398,14 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	// The chained security events of the step carry the reason code, as those of
 	// a REST request do (the text goes on the audit row only).
 	ctx = audit.ContextWithReasonCode(ctx, s.step.Reason.Code)
-	outcome, err = do(ctx, Facts{User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID})
+	// The approval travels to the console's own route as a value of this process,
+	// for the method and the route this step was admitted for.
+	ctx = auth.ContextWithInProcessApproval(ctx, s.step.Approval, s.method(), s.step.Route)
+	recent := s.step.SignedInRecently != nil && s.step.SignedInRecently()
+	outcome, err = do(ctx, Facts{
+		User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID,
+		Reason: s.step.Reason, SignedInRecently: recent,
+	})
 	return user, outcome, err
 }
 
@@ -567,10 +612,14 @@ func (r *Runner) signal(ctx context.Context, run *stepRun, refused *Refused) {
 		EntityKind: accesssignal.EntityMCPClient, EntityID: run.person.ClientID,
 		TraceID: run.requestID, Route: run.step.Route,
 	}
-	accesssignal.Emit(ctx, refusal)
+	emit := r.cfg.Signal
+	if emit == nil {
+		emit = accesssignal.Emit
+	}
+	emit(ctx, refusal)
 	if refused.Reason == ReasonRateLimited {
 		refusal.Kind = accesssignal.KindResourceRateLimited
-		accesssignal.Emit(ctx, refusal)
+		emit(ctx, refusal)
 	}
 }
 

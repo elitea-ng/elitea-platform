@@ -142,7 +142,7 @@ describe('Fork from here', () => {
   it('is not offered from the newest question on while its answer still streams', async () => {
     const streaming = {
       ...conversationDetail13,
-      message_groups: conversationDetail13.message_groups.map((g) => (g.uuid === CAPTURE.answerUuid ? { ...g, is_streaming: true } : g)),
+      message_groups: conversationDetail13.message_groups.map((g) => (g.id === CAPTURE.answerUuid ? { ...g, is_streaming: true } : g)),
     };
     await open(streaming);
     await fireEvent(await screen.findByText(/^Show me code/), 'longPress');

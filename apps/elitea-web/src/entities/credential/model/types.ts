@@ -11,7 +11,7 @@
  *   set: `type`, `section`, `data` (settings blob), `elitea_title`,
  *   `data.title` (fallback), `label`, `shared`.
  * - apps/elitea-ui/src/[fsd]/features/credentials/lib/helpers/
- *   credential.helpers.js:32-73 — `id = credential.uid || credential.id`,
+ *   credential.helpers.js:32-73 — the row's `id`,
  *   `credential_url = data?.base_url || data?.url`.
  * - apps/elitea-ui/src/api/configurations.js:434-438 — list-model rows
  *   synthesize a composite id `${project_id}_${name}` (no stable id from the
@@ -19,10 +19,6 @@
  */
 export interface Credential {
   readonly id: string;
-  /** Present on most endpoints; `id` is the fallback when absent. */
-  readonly uid?: string;
-  /** Stable authorization identity; distinct from the row's numeric id. */
-  readonly uuid?: string;
   readonly type: string;
   /** Opaque provider-settings blob (model tiers, base_url/url, oauth_discovery_endpoint, ...). */
   readonly data?: Readonly<Record<string, unknown>>;

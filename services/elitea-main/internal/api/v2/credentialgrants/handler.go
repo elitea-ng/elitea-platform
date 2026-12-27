@@ -42,7 +42,10 @@ type Service interface {
 var _ Service = (*credentialgrant.Service)(nil)
 
 // Handler serves the routes.
-type Handler struct{ service Service }
+type Handler struct {
+	service  Service
+	toolkits ToolkitChoices
+}
 
 // New builds the handler. A nil service is refused.
 func New(service Service) (*Handler, error) {

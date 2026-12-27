@@ -158,4 +158,26 @@ describe('the Trajectory card (issue 2011, step B)', () => {
     expect(steps).not.toHaveTextContent('Sub-agent');
     expect(steps).not.toHaveTextContent('Input');
   });
+
+  // Issue 4135: each rule of the case's expected path beside what the run did.
+  it('lists the expected path of a case against what the run did, and marks a broken rule', async () => {
+    const lines = [
+      { rule: 'required_call', expected: 'required: getUser', actual: 'called 2 time(s)', held: true, judged: true },
+      { rule: 'forbidden_tool', expected: 'forbidden: getPost', actual: 'called 1 time(s)', held: false, judged: true },
+    ];
+    const results = [
+      row('a', { trajectory: trajectory(3, 3, 0, 0), path_check: { rules: 2, tool_calls: 3, broken: [], lines } }),
+      row('b', { trajectory: trajectory(2, 1, 0, 0) }),
+    ];
+    renderWithEvaluationProviders(<RunInsights projectId={'00000001-0000-4000-8001-000000000000'} dimensionNames={names} scorecard={scorecard('runtime_plane', results)} />);
+
+    const path = await screen.findByTestId('trajectory-path-a');
+    expect(within(path).getByText('Expected vs actual')).toBeInTheDocument();
+    expect(within(path).getByTestId('trajectory-path-line-held')).toHaveTextContent('✓ required: getUser: called 2 time(s)');
+    expect(within(path).getByTestId('trajectory-path-line-broken')).toHaveTextContent('✗ forbidden: getPost: called 1 time(s)');
+    expect(screen.getByTestId('trajectory-path-broken-a')).toHaveTextContent('1 path rule(s) broken');
+    // A case with no path result shows no path section.
+    expect(screen.queryByTestId('trajectory-path-b')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('trajectory-path-broken-b')).not.toBeInTheDocument();
+  });
 });

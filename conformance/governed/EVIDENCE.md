@@ -85,6 +85,23 @@ stack through five phases, each set by the overlay's two variables:
 | Flag defaults off, and both states are covered; a synthetic toolkit integrates with no provider-name branches | GOV-001 and every flag-on case. GOV-004 (unit) | pass |
 | Migration reconciled, runbooks and owners exist, evidence reviewed, control owner accepts | `migrate-references` and the runbook (P6b part B). This matrix. | Review and acceptance are owner actions, not test results |
 
+## Toolkit target scope (#4598, ADR-0044 amendment 2)
+
+The stack cases run in phase `on` as `TestGovernedTargets` (`targets_test.go`):
+under the governed profile the scope is `required` whatever the stored setting
+says. A check that needs only Main and PostgreSQL points at the Go test that
+proves it on a real PostgreSQL.
+
+| Check of #4598 | Test | Kind |
+|---|---|---|
+| 1. No list is refused (the default repository is required by the GitHub schema itself) | `TestGovernedTargets/TGT-01/*` | stack |
+| 2. A one-repository list saves, and a default that is not on it is refused | `TestGovernedTargets/TGT-02/*`. The call-time refusal of another target is proved by the Rust unit tests of `libs/rust/agent-runtime/src/toolkits/target_scope_tests.rs` and the per-family `*_tests.rs` files. The call-time refusal `toolkit.target_required` (no default and no list) is proved by `a_call_with_no_target_and_no_default_does_not_reach_the_tool` and `a_toolkit_with_no_default_and_no_list_runs_a_named_call_and_refuses_an_unnamed_one` (`target_scope_tests.rs`) and `a_toolkit_with_no_default_refuses_a_call_that_names_no_target` (`ado_targets_tests.rs`). A stack case would need a real model turn that calls the tool, so it is not added | stack, Rust unit |
+| 3. A grant goes stale when the list is cleared | `TestAListThatGrowsOrIsClearedMakesTheGrantStale` (delegationgrant) | Go |
+| 4. The card and the ledger hold the resolved target | `TestPostgresApprovalLedgerRecordsTheResolvedTargetOfThePauseAndTheDecision` (repos). The worker side is tested in `sensitive_tools.rs` (the text of the target, the bare tool name, the type condition, text that is not plain), `pause_frames_tests.rs` (the card of a parallel branch, also with a newline or U+202E in the target) and `direct_tool_tests.rs` (the pipeline node). The web card is `ChatHitlActions.parity.test.tsx`; the desktop app is a Tauri host around the same web build and shows the same card (`entries/desktop`), so that test covers it, and the mobile card is covered by `PauseCard.test.tsx`. The stack leg of the card is open: it needs a real model turn | Go, real PostgreSQL |
+| 5. A scheduled index whose target left the list fails with `target_not_allowed` | `TestAScheduledIndexWhoseTargetLeftTheListFailsTargetNotAllowed` (indexschedule) | Go |
+| 6. The governed setting refuses an empty list although nobody set the scope (the catalogue answer and the admin report show `required`) | `TestGovernedTargets/TGT-06/*` | stack |
+| 7. The GUID switch does not stop on a repository name or a qTest project number | `TestTheListOfAllowedTargetsIsNotAnIdAndStaysAsItWasAfterTheUpgrade` (guidswitch) | Go, real PostgreSQL |
+
 ## Gates named in this matrix
 
 | Gate | Why it blocks here | Closes when |
@@ -95,3 +112,30 @@ stack through five phases, each set by the overlay's two variables:
 | auth-source | Every way to start a run on this stack (PAT, session) is an allowed source. | Unit-proven. A stack leg needs a deliberately misconfigured edge. |
 | entity-access | Project membership is RBAC's own precondition, so no persona passes RBAC and fails entity access alone. | Unit-proven. |
 | D6, D7 | Real-tenant qualification and agreed operating objectives (#1124 Out of scope). | Customer input |
+
+## Webhook grants (#4590, ADR-0069)
+
+The end-to-end cases run in phase `off` as `TestGovernedWebhooks`
+(`webhooks_test.go`): a fake sender signs a delivery, the Rust worker runs an
+agent on the offline model, and the fake tool is the GitHub-like host
+`github.governed.test` of the governed mocks, whose journal says what reached
+it. Each case builds its own webhook, toolkit and agent. A line that needs only
+Main and PostgreSQL points at the Go test that proves it.
+
+| Scope line of #4590 | Test | Kind |
+|---|---|---|
+| A payload that makes the agent call a tool that is not named asks | `TestGovernedWebhooks/WH-01/an_unnamed_tool_asks` | stack |
+| A named tool runs without asking and leaves one ledger row (control) | `TestGovernedWebhooks/WH-02/a_named_tool_at_a_listed_target_runs` | stack |
+| A named tool at a target outside the list is refused | `TestGovernedWebhooks/WH-03/a_target_outside_the_list_is_refused` | stack |
+| A deny rule still stops a granted call (the toolkit's blocked tools) | `TestGovernedWebhooks/WH-04/*` | stack |
+| A guardrail still stops a granted call (a blocked toolkit) | `TestGovernedWebhooks/WH-05/*` | stack |
+| A run cap still stops a granted call (the agent's tool limit) | `TestGovernedWebhooks/WH-06/*` | stack |
+| A budget still stops a granted call | `TestPostgresTheSpendOfTheDayRefusesAGrantedCall` and `TestPostgresTheSpendOfARunThatIsGoingRefusesAGrantedCall` (`webhook_grant_live_use_postgres_integration_test.go`): at run time the grant's spend limit refuses the next granted call, with the reason `limit_reached`, no ledger row and a notice to the owner; the run budget is the run cap of WH-06 | Go, real PostgreSQL |
+| A suspension still stops a granted call | `TestGovernedWebhooks/WH-07/*` | stack |
+| The circuit breaker still stops a granted call (its suspension row) | `TestGovernedWebhooks/WH-08/*` | stack |
+| A lapse asks, and a burst ends with `too_many_waiting` | `TestGovernedWebhooks/WH-09/*`, `TestApprovalWaitLimitOfAWebhookEndsTheNextRunAsFailed` | stack, Go |
+| A granted call by a nested agent pauses | `a_nested_agent_never_takes_the_grant_of_a_webhook` (`services/elitea-worker-rust/src/agents/sensitive_tools.rs`). Proven: the worker builds no grant gate for a nested agent, and the tool stays in the sensitive catalogue, so the call pauses as before. Not proven: a run on the stack where a nested agent calls the tool (needs an agent-as-tool toolkit in the suite) | Rust unit, at the catalogue boundary |
+| A delete by a webhook run asks and cannot be granted | `TestGovernedWebhooks/WH-12/*`, `TestTheToolsThatStopARunAreJudgedByTheRulesOfTheCreateRoute` | stack, Go |
+| A pipeline webhook cannot hold a grant | `TestGovernedWebhooks/WH-10/*`, `TestAPipelineWebhookCannotHoldAGrant` | stack, Go |
+| At the `low` tier a grant is not offered | `TestAtTheLowTierNoToolIsOfferedForAGrant` (pipelinetriggers) | Go, real PostgreSQL |
+| A fresh installation makes no grant until a project turns its switch on; the platform default is `allowed` | `TestGovernedWebhooks/WH-11/*`, `TestAFreshInstallationAllowsGrantsOnlyWhereTheProjectSwitchIsOn` | stack, Go |

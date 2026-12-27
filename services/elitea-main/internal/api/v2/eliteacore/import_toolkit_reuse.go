@@ -65,6 +65,9 @@ type toolkitReuse struct {
 	toolkitType string
 	// connected is whether the row holds a credential of its own.
 	connected bool
+	// settings are the row's own settings: the setup step shows the tools and
+	// the targets of the toolkit that exists, not those of the file.
+	settings map[string]any
 }
 
 // toolkitReuseRefusal is a choice the server refused before writing.
@@ -366,7 +369,7 @@ func (h *Handler) toolkitReuseChoices(
 			return refuse(toolkitReuseUnavailable, "The existing toolkit does not offer these tools: "+strings.Join(missing, ", ")+".")
 		}
 		choices[index] = toolkitReuse{
-			id: chosen.id, name: chosen.name, toolkitType: chosen.toolkitType, connected: holdsCredential(chosen.settings),
+			id: chosen.id, name: chosen.name, toolkitType: chosen.toolkitType, connected: holdsCredential(chosen.settings), settings: chosen.settings,
 		}
 	}
 	return choices, nil, nil

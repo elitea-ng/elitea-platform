@@ -276,7 +276,9 @@ func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error
 		}
 		body.Areas = append(body.Areas, out)
 	}
-	body.Actions = registry.ConsoleActionsHeld(held)
+	// A sealed session cannot call the elevation routes, so the document
+	// does not offer their actions (the console then polls none of them).
+	body.Actions = registry.ConsoleActionsHeldBy(held, user.Credential().IsSealed())
 	if resolution.UserID.Valid() {
 		// The roles are the ones the resolution acted with
 		// (PermissionResolution.Roles), from the same query as the areas: a

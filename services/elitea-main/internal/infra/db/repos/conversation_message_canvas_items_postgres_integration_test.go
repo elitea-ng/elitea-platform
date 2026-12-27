@@ -23,6 +23,7 @@ package repos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
@@ -103,15 +104,15 @@ func TestListMessagesCarriesTheGroupsCanvasItem(t *testing.T) {
 		t.Errorf("transcript item = %s\ndetails item   = %s\nthe two projections must serve one shape", gotJSON, wantJSON)
 	}
 
-	// The three keys the renderer actually reads, spelled out once: the uuid it
+	// The three keys the renderer actually reads, spelled out once: the id it
 	// addresses the canvas by, and the document under `latest_version`. An
 	// absent `latest_version` is a crash in the client, not an empty editor.
 	details, ok := row.MessageItems[0]["item_details"].(map[string]any)
 	if !ok {
 		t.Fatalf("item_details is %T, want map[string]any", row.MessageItems[0]["item_details"])
 	}
-	if got := details["uuid"]; got != canvasUUID {
-		t.Errorf("item_details[\"uuid\"] = %#v, want the item uuid %q", got, canvasUUID)
+	if got := fmt.Sprint(details["id"]); got != canvasUUID {
+		t.Errorf("item_details[\"id\"] = %#v, want the item id %q", got, canvasUUID)
 	}
 	if got := details["name"]; got != "Edit code" {
 		t.Errorf("item_details[\"name\"] = %#v, want %q", got, "Edit code")

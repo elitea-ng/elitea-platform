@@ -17,7 +17,6 @@ import { DimensionRow } from './DimensionRow';
 function dimension(overrides: Partial<EvalDimension> = {}): EvalDimension {
   return {
     id: '1',
-    uuid: 'e0f1',
     name: 'Faithfulness',
     description: 'Grounded?',
     tier: EVAL_TIER.project,

@@ -101,9 +101,9 @@ export function openConversationId(pathname: string): string {
   return match?.[1] === undefined || pathname.startsWith(ARCHIVED_PATH) ? '' : decodeURIComponent(match[1]);
 }
 
-/** Whether `openId`, the id the address names, is this row: by its GUID, or by its number. */
-export function isOpenConversation(row: { readonly id: string; readonly uuid?: string | undefined }, openId: string): boolean {
-  return openId !== '' && (row.id === openId || row.uuid?.toLowerCase() === openId.toLowerCase());
+/** Whether `openId`, the id the address names, is this row. */
+export function isOpenConversation(row: { readonly id: string }, openId: string): boolean {
+  return openId !== '' && row.id.toLowerCase() === openId.toLowerCase();
 }
 
 /** Where a conversation is in the rail: its row, and the folder or date group that holds it. */

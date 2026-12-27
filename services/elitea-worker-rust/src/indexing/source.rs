@@ -174,6 +174,12 @@ impl IndexSource {
             ..SourceLimits::default()
         };
         let settings = &configuration.settings;
+        // The target this run reads must be on the toolkit's allowed list: an
+        // unattended run is not chosen by a model, so nothing else asks
+        // (ADR-0044 amendment 2). A toolkit with no list is never refused.
+        if let Some(reason) = elitea_agent_runtime::toolkits::index_target_refusal(kind, settings) {
+            return Err(refused(&reason));
+        }
         let source = match kind {
             "github" => {
                 let config = GitHubToolkitConfig::parse(settings).map_err(|e| refused(&e))?;
@@ -1014,6 +1020,90 @@ mod tests {
                 "{error}"
             );
             assert!(error.0.contains("no repository configured"), "{error}");
+        }
+    }
+
+    /// A run reads the target of its toolkit's settings, which a scheduled run
+    /// holds to the target its index stored. If the allowed list of the
+    /// toolkit no longer holds that target, or cannot be read, the run is
+    /// refused with `target_not_allowed` before any request (ADR-0044
+    /// amendment 2); a toolkit with no list is indexed as before.
+    #[test]
+    fn a_toolkit_whose_target_is_not_on_its_list_is_refused_for_indexing() {
+        let transport: Arc<dyn Transport> = Arc::new(
+            elitea_connectors::reqwest012::ReqwestTransport::hardened(
+                &elitea_connectors::github::client::CLIENT_POLICY,
+            )
+            .expect("client"),
+        );
+        let (_runtime, artifacts) = unreachable_artifacts();
+        let platform = PlatformAccess {
+            artifacts: &artifacts,
+            bearer: "pat",
+            project_id: "00000000-0000-0000-0000-000000000001",
+        };
+        let build = |extra: Value| {
+            let credential = serde_json::json!({
+                "url": "https://bitbucket.example.test/ctx/", "username": "bot", "password": "x",
+            });
+            let mut settings = serde_json::json!({
+                "bitbucket_configuration": credential, "project": "PROJ", "repository": "app",
+            });
+            settings
+                .as_object_mut()
+                .expect("an object")
+                .extend(extra.as_object().cloned().unwrap_or_default());
+            let configuration = ToolkitConfiguration {
+                toolkit_type: "bitbucket".to_owned(),
+                toolkit_name: "kit".to_owned(),
+                settings: settings.as_object().cloned().unwrap_or_default(),
+            };
+            let parameters = IndexParameters {
+                index_name: "x".to_owned(),
+                clean_index: false,
+                chunking_tool: None,
+                chunking_config: Value::Null,
+                branch: None,
+                whitelist: Vec::new(),
+                blacklist: Vec::new(),
+                arguments: serde_json::Map::new(),
+            };
+            IndexSource::build(
+                &configuration,
+                &parameters,
+                &PathFilter::for_run("bitbucket", &parameters).expect("a valid filter"),
+                &platform,
+                &HostAllowlist::parse(Some("*")),
+                Arc::clone(&transport),
+                IndexRunLimits::default(),
+            )
+        };
+        for allowed in [
+            serde_json::json!({}),
+            serde_json::json!({"allowed_targets": []}),
+            serde_json::json!({"allowed_targets": ["PROJ/app"]}),
+            serde_json::json!({"allowed_targets": ["proj/*"]}),
+        ] {
+            assert!(
+                matches!(build(allowed.clone()), Ok(IndexSource::Bitbucket(_))),
+                "{allowed}"
+            );
+        }
+        for left in [
+            serde_json::json!({"allowed_targets": ["PROJ/other"]}),
+            serde_json::json!({"allowed_targets": ["OTHER/*"]}),
+            serde_json::json!({"allowed_targets": "PROJ/app"}),
+            serde_json::json!({"allowed_targets": ["not a bitbucket entry"]}),
+        ] {
+            let error = build(left.clone()).err().expect("refused");
+            assert!(
+                error
+                    .0
+                    .starts_with("the bitbucket toolkit cannot be indexed: target_not_allowed:"),
+                "{left}: {error}"
+            );
+            // The reason names no repository.
+            assert!(!error.0.contains("app"), "{error}");
         }
     }
 

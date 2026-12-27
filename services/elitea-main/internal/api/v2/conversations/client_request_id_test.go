@@ -58,7 +58,7 @@ func TestCreate_RefusesAClientRequestIDThatIsNotAUUID(t *testing.T) {
 func TestCreate_AReplayAnswersTheEarlierConversation(t *testing.T) {
 	w := postCreate(t, `{"name":"c","client_request_id":"0b6f6d1e-4f2a-4c3b-9d1e-3077aaaaaaaa"}`,
 		func(_ context.Context, projectID string, _ conversations.Conversation) (conversations.Conversation, error) {
-			return conversations.Conversation{ID: "41", UUID: "0b6f6d1e-0000-4000-8000-000000000041", ProjectID: projectID, Name: "first", Replayed: true}, nil
+			return conversations.Conversation{ID: "41", ProjectID: projectID, Name: "first", Replayed: true}, nil
 		})
 	if w.Code != http.StatusCreated || !bytes.Contains(w.Body.Bytes(), []byte(`"id":"41"`)) {
 		t.Fatalf("expected the earlier conversation, got %d: %s", w.Code, w.Body.String())

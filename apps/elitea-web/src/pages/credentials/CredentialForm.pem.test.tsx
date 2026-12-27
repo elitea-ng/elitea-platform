@@ -83,7 +83,7 @@ describe('CredentialForm — GitHub App private key (#3900)', () => {
     server.use(
       http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         captured = (await request.json()) as { data?: Record<string, unknown> };
-        return HttpResponse.json({ uid: 'new-gh', type: 'github' });
+        return HttpResponse.json({ id: 'new-gh', type: 'github' });
       }),
     );
     const onSaved = vi.fn();
@@ -114,7 +114,7 @@ describe('CredentialForm — GitHub App private key (#3900)', () => {
   it('shows the multi-line field on edit too', async () => {
     server.use(
       http.get(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/gh`, () =>
-        HttpResponse.json({ uid: 'gh', type: 'github', elitea_title: 'existing-gh', data: { app_id: '42', app_private_key: PEM } }),
+        HttpResponse.json({ id: 'gh', type: 'github', elitea_title: 'existing-gh', data: { app_id: '42', app_private_key: PEM } }),
       ),
     );
     renderForm(

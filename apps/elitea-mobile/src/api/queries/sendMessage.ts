@@ -130,9 +130,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
       user_input: request.userInput,
       ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filepath: a.filepath, name: a.name })) } : {}),
     },
-    project_id: request.projectId,
     ...(peopleOnly || request.participantId === null ? {} : { participant_id: request.participantId }),
-    conversation_uuid: request.conversationUuid,
     question_id: request.questionId,
     ...(userIds.length > 0 ? { user_ids: userIds } : {}),
     ...(everyone ? { is_mentioning_everyone: true } : {}),
@@ -218,9 +216,7 @@ const StoredBody = z.object({
     user_input: z.string(),
     attachments: z.array(z.object({ filepath: z.string(), name: z.string().optional() })).optional(),
   }),
-  project_id: objectIdSchema,
   participant_id: objectIdSchema.optional(),
-  conversation_uuid: z.string(),
   question_id: z.string(),
   user_ids: z.array(objectIdSchema).optional(),
   is_mentioning_everyone: z.boolean().optional(),
@@ -238,9 +234,10 @@ export function executionContractOf(request: Pick<TurnRequest, 'model' | 'mentio
 /**
  * A prepared turn back from its stored bytes (the outbox). The same checks
  * as `prepareTurn`, and the body is NOT re-serialised: the stored string is
- * sent as is, so the server sees the identical body every time.
+ * sent as is, so the server sees the identical body every time. The project and
+ * the conversation are not in the body; `target` (the outbox row) names them.
  */
-export function restorePreparedTurn(bodyJson: string): PreparedTurn {
+export function restorePreparedTurn(bodyJson: string, target: Pick<TurnRequest, 'projectId' | 'conversationUuid'>): PreparedTurn {
   let parsed: z.infer<typeof StoredBody>;
   try {
     parsed = StoredBody.parse(JSON.parse(bodyJson));
@@ -248,8 +245,8 @@ export function restorePreparedTurn(bodyJson: string): PreparedTurn {
     throw new TurnInputError('invalid');
   }
   const request: TurnRequest = {
-    projectId: parsed.project_id,
-    conversationUuid: parsed.conversation_uuid,
+    projectId: target.projectId,
+    conversationUuid: target.conversationUuid,
     participantId: parsed.participant_id ?? null,
     questionId: parsed.question_id,
     userInput: parsed.payload.user_input,
@@ -458,6 +455,7 @@ export type ContinueContract =
  * answered again by the user.
  */
 export async function continueTurn(
+  target: { projectId: ObjectId; conversationUuid: string },
   contract: ContinueContract,
   body: components['schemas']['ChatContinueRequest'],
   options: { client?: ApiClient; signal?: AbortSignal } = {},
@@ -467,7 +465,7 @@ export async function continueTurn(
   try {
     result = await client.POST('/elitea_core/continue_predict/prompt_lib/{project_id}/{conversation_id}', {
       params: {
-        path: { project_id: String(body.project_id), conversation_id: body.conversation_uuid },
+        path: { project_id: target.projectId, conversation_id: target.conversationUuid },
         query: { execution_contract: contract },
       },
       body,
@@ -491,9 +489,9 @@ export interface RegenerationRequest {
   conversationUuid: string;
   /** The answer's author participant (the agent, or the model participant); null lets the server use the answer's. */
   participantId: ObjectId | null;
-  /** The question's group uuid (the send's `question_id`). */
+  /** The question's message id (the send's `question_id`). */
   questionUuid: string;
-  /** The answer's group uuid (the send's `response_message_id`). */
+  /** The answer's message id (the send's `response_message_id`). */
   answerUuid: string;
   /**
    * The question's text. Required non-empty by the route; for a plain retry
@@ -531,12 +529,9 @@ export function prepareRegeneration(request: RegenerationRequest): { request: Re
             },
           }),
     },
-    project_id: request.projectId,
     ...(request.participantId === null ? {} : { participant_id: request.participantId }),
     conversation_uuid: request.conversationUuid,
     question_id: request.questionUuid,
-    message_id: request.answerUuid,
-    stream_id: request.answerUuid,
     regeneration_id: request.regenerationId,
   };
   const bodyJson = JSON.stringify(body);

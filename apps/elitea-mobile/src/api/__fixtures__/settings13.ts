@@ -17,7 +17,6 @@ export const notificationsDeltaFull = {
   "rows": [
     {
       "id": gid(8),
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -31,7 +30,6 @@ export const notificationsDeltaFull = {
     },
     {
       "id": gid(9),
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -46,7 +44,6 @@ export const notificationsDeltaFull = {
     },
     {
       "id": gid(10),
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -69,7 +66,6 @@ export const notificationsPage = {
   "rows": [
     {
       "id": gid(10),
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -82,7 +78,6 @@ export const notificationsPage = {
     },
     {
       "id": gid(9),
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -97,7 +92,6 @@ export const notificationsPage = {
     },
     {
       "id": gid(8),
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -135,7 +129,6 @@ export const notificationsDeltaAfterDelete = {
   "rows": [
     {
       "id": gid(10),
-      "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
       "user_id": gid(3),
@@ -150,13 +143,11 @@ export const notificationsDeltaAfterDelete = {
   "tombstones": [
     {
       "id": gid(8),
-      "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.85884Z"
     },
     {
       "id": gid(9),
-      "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.882039Z"
     }

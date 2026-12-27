@@ -188,6 +188,17 @@ type createBody struct {
 	Confirm        string                   `json:"confirm"`
 }
 
+// projectCreateBody is createBody without project_id: the project surface
+// takes the project from the path and refuses one in the body.
+type projectCreateBody struct {
+	Scope          string                   `json:"scope"`
+	ApplicationID  *objectids.ApplicationID `json:"application_id"`
+	ToolkitType    string                   `json:"toolkit_type"`
+	Reason         string                   `json:"reason"`
+	ResumeRequires string                   `json:"resume_requires"`
+	Confirm        string                   `json:"confirm"`
+}
+
 type resumeBody struct {
 	Reason string `json:"reason"`
 }
@@ -252,7 +263,11 @@ func (h *Handler) AdminCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.create(w, r, actor)
+	var body createBody
+	if !decodeCreate(w, r, &body) {
+		return
+	}
+	h.create(w, r, actor, body)
 }
 
 // ProjectCreate suspends one agent of the project, or the whole project.
@@ -265,17 +280,28 @@ func (h *Handler) ProjectCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	h.create(w, r, actor)
-}
-
-func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor) {
-	var body createBody
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&body); err != nil {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
+	var body projectCreateBody
+	if !decodeCreate(w, r, &body) {
 		return
 	}
+	h.create(w, r, actor, createBody{
+		Scope: body.Scope, ApplicationID: body.ApplicationID, ToolkitType: body.ToolkitType,
+		Reason: body.Reason, ResumeRequires: body.ResumeRequires, Confirm: body.Confirm,
+	})
+}
+
+// decodeCreate reads one strict create body, or answers 400.
+func decodeCreate(w http.ResponseWriter, r *http.Request, body any) bool {
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 8<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(body); err != nil {
+		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
+		return false
+	}
+	return true
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor, body createBody) {
 	target := safetyapp.Target{Scope: safetyapp.Scope(body.Scope), ToolkitType: body.ToolkitType}
 	if body.ProjectID != nil {
 		target.ProjectID = *body.ProjectID
@@ -285,10 +311,6 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, actor safetyapp
 	}
 	if !actor.PlatformAdmin {
 		// The project surface: the project is the path's.
-		if body.ProjectID != nil && *body.ProjectID != actor.ProjectID {
-			apierr.WriteStatus(w, http.StatusBadRequest, "project_id must be the project of the path")
-			return
-		}
 		target.ProjectID = actor.ProjectID
 	}
 	if target.Scope == safetyapp.ScopeAgent && !target.ApplicationID.Valid() {

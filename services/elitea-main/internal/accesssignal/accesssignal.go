@@ -77,6 +77,12 @@ const (
 	// the confirmation of an agent's plan (ADR-0064 section 5, "Security
 	// signals"). EntityID names the client that made the plan.
 	KindAgentAdminConfirmationDeclined Kind = "access.agent_admin_confirmation_declined"
+	// KindAgentAdminCriticalApplied is access.agent_admin_critical_applied: a
+	// critical plan was applied from a client, on the approval of its person
+	// (ADR-0064 section 5, "Rules for the critical apply from the client"). It
+	// is raised for every such apply, is not coalesced and is a floor type.
+	// EntityID names the client; Route is the tool of the plan.
+	KindAgentAdminCriticalApplied Kind = "access.agent_admin_critical_applied"
 )
 
 // Check is what the signal's consumer must establish, off the request path,

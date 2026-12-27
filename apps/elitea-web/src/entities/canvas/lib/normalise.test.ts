@@ -6,7 +6,7 @@ import type { CanvasWire } from './normalise';
 describe('normaliseCanvas', () => {
   it('maps every snake_case field to its camelCase counterpart', () => {
     const wire: CanvasWire = {
-      uuid: 'c1',
+      id: 'c1',
       name: 'Snippet',
       canvas_type: 'code',
       code_language: 'python',
@@ -15,7 +15,7 @@ describe('normaliseCanvas', () => {
       message_group_uuid: 'm1',
     };
     expect(normaliseCanvas(wire)).toEqual({
-      uuid: 'c1',
+      id: 'c1',
       name: 'Snippet',
       canvasType: 'code',
       codeLanguage: 'python',
@@ -26,15 +26,15 @@ describe('normaliseCanvas', () => {
   });
 
   it('omits optional keys entirely when absent from the wire, rather than setting them to undefined', () => {
-    const result = normaliseCanvas({ uuid: 'c1' });
-    expect(result).toEqual({ uuid: 'c1' });
-    expect(Object.keys(result)).toEqual(['uuid']);
+    const result = normaliseCanvas({ id: 'c1' });
+    expect(result).toEqual({ id: 'c1' });
+    expect(Object.keys(result)).toEqual(['id']);
   });
 });
 
 describe('unwrapCanvasSyncPayload', () => {
   it('unwraps the nested content field', () => {
-    const message = { content: { uuid: 'c1', canvas_content: 'x' } };
-    expect(unwrapCanvasSyncPayload(message)).toEqual({ uuid: 'c1', content: 'x' });
+    const message = { content: { id: 'c1', canvas_content: 'x' } };
+    expect(unwrapCanvasSyncPayload(message)).toEqual({ id: 'c1', content: 'x' });
   });
 });

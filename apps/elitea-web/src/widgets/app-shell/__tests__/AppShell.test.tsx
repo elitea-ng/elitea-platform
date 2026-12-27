@@ -86,7 +86,7 @@ function warmQueryClient(): QueryClient {
     status: 200,
     headers: new Headers(),
   });
-  client.setQueryData(getListProjectsQueryKey('00000011-0000-4000-8001-000000000000'), {
+  client.setQueryData(getListProjectsQueryKey(), {
     data: [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme'), projectRow('00000099-0000-4000-8001-000000000000', 'project_user_00000003-0000-4000-8001-000000000000')],
     status: 200,
     headers: new Headers(),
@@ -496,7 +496,7 @@ describe('AppShell', () => {
     let projectCalls = 0;
     let permissionCalls = 0;
     server.use(
-      http.get('*/projects/project/default/:publicProjectId', () => {
+      http.get('*/projects/project/default', () => {
         projectCalls += 1;
         return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),
@@ -574,7 +574,7 @@ describe('AppShell', () => {
             personal_project_id: authorCalls === 1 ? '' : '00000002-0000-4000-8001-000000000000',
           });
         }),
-        http.get('*/projects/project/default/:publicProjectId', () => {
+        http.get('*/projects/project/default', () => {
           projectCalls += 1;
           return HttpResponse.json(projectCalls === 1 ? [] : [projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
         }),
@@ -623,7 +623,7 @@ describe('AppShell', () => {
   it('asks for neither list a second time when the first answer already carries the personal project', async () => {
     let projectCalls = 0;
     server.use(
-      http.get('*/projects/project/default/:publicProjectId', () => {
+      http.get('*/projects/project/default', () => {
         projectCalls += 1;
         return HttpResponse.json([projectRow('00000011-0000-4000-8001-000000000000', 'Public'), projectRow('00000002-0000-4000-8001-000000000000', 'Acme')]);
       }),

@@ -2520,15 +2520,7 @@ impl AgentEventProjector {
             &request.tool_name,
             &request.args,
         )
-        .map_err(|error| match error.code() {
-            super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => {
-                AgentEventProjectionError {
-                    code: AgentEventProjectionErrorCode::ResourceExhausted,
-                    protocol: None,
-                }
-            }
-            _ => AgentEventProjectionError::invalid_state(),
-        })?;
+        .map_err(|error| confirmation_identity_error(&error))?;
         // The ledger's argument digest covers the arguments BEFORE masking:
         // the masked `tool_args` the person sees are not evidence of the call.
         let argument_digest = unmasked_argument_digest(&active.arguments)?;
@@ -2565,6 +2557,14 @@ impl AgentEventProjector {
         });
         if let (Some(details), Some(obj)) = (skill_confirmation, pending.as_object_mut()) {
             obj.insert("skill_script_confirmation".to_owned(), details);
+        }
+        // ADR-0044 amendment 2: where the call goes, also when the model
+        // sent no target. The ledger row records the same text.
+        if let (Some(target), Some(obj)) = (
+            self.sensitive_tools.resolved_target(policy, &request.args),
+            pending.as_object_mut(),
+        ) {
+            obj.insert("resolved_target".to_owned(), json!(target));
         }
         let metadata = json!({
             "thread_id": self.context.thread_id,
@@ -4945,6 +4945,20 @@ fn model_step_presentation(event: &Event) -> Result<(Value, Value), AgentEventPr
             )
         },
     ))
+}
+
+/// A call identity that could not be made: a full table is a resource limit,
+/// anything else is an invalid state.
+fn confirmation_identity_error(
+    error: &super::direct_hitl::DirectHitlError,
+) -> AgentEventProjectionError {
+    match error.code() {
+        super::direct_hitl::DirectHitlErrorCode::ResourceExhausted => AgentEventProjectionError {
+            code: AgentEventProjectionErrorCode::ResourceExhausted,
+            protocol: None,
+        },
+        _ => AgentEventProjectionError::invalid_state(),
+    }
 }
 
 fn validate_confirmation_event(
@@ -9113,7 +9127,10 @@ pub(crate) fn fanout_member_card(
             let argument_digest = unmasked_argument_digest(&request.args)?;
             let tool_args = mask_sensitive_arguments(&request.args, 0)?;
             let actions = vec!["approve", "reject", "block_with_comment"];
-            let pending = json!({
+            // ADR-0044 amendment 2: where the call goes, as on an ordinary
+            // pause (the same function builds the text).
+            let resolved_target = sensitive.resolved_target(policy, &request.args);
+            let mut pending = json!({
                 "type": "hitl", "interrupt_id": interrupt_id, "call_digest": call_digest,
                 "guardrail_type": "sensitive_tool", "node_name": "sensitive_tool_guard",
                 "message": policy.policy_message(), "available_actions": actions,
@@ -9123,7 +9140,7 @@ pub(crate) fn fanout_member_card(
                 "policy_message": policy.policy_message(),
                 "approval_rule": policy.rule().to_json(),
             });
-            let display = json!({
+            let mut display = json!({
                 "action_label": policy.action_name(),
                 "argument_digest": argument_digest,
                 "guardrail_type": "sensitive_tool",
@@ -9137,6 +9154,14 @@ pub(crate) fn fanout_member_card(
                 "toolkit_name": policy.toolkit_name(),
                 "toolkit_type": policy.toolkit_type(),
             });
+            if let Some(target) = resolved_target {
+                for object in [pending.as_object_mut(), display.as_object_mut()]
+                    .into_iter()
+                    .flatten()
+                {
+                    object.insert("resolved_target".to_owned(), json!(target));
+                }
+            }
             ("tool_guard", actions, pending, display)
         };
     let encoded =
@@ -9199,6 +9224,7 @@ pub(crate) fn fanout_member_card_parts(
         tool_args_json: text(display, "tool_args_json"),
         tool_call_id: text(display, "tool_call_id"),
         tool_name: text(display, "tool_name"),
+        resolved_target: text(display, "resolved_target"),
         toolkit_name: text(display, "toolkit_name"),
         toolkit_type: text(display, "toolkit_type"),
         ..CardDisplay::default()

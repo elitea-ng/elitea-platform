@@ -229,7 +229,7 @@ func (p *ProjectSinkService) Get(ctx context.Context, projectID objectids.Projec
 		return AdminSink{}, err
 	}
 	row, err := scanSinkRow(p.Sinks.DB.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND origin = 'project' AND project_id = $2`, sinkID, projectID))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1 AND origin = 'project' AND project_id = $2`, sinkRowID(sinkID), projectID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AdminSink{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -418,7 +418,7 @@ func (p *ProjectSinkService) Test(ctx context.Context, projectID objectids.Proje
 	}
 	var owned bool
 	if err := p.Sinks.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_sinks
-  WHERE id::text = $1 AND origin = 'project' AND project_id = $2)`, sinkID, projectID).Scan(&owned); err != nil {
+  WHERE id = $1 AND origin = 'project' AND project_id = $2)`, sinkRowID(sinkID), projectID).Scan(&owned); err != nil {
 		return SinkTestResult{}, fmt.Errorf("read the export sink: %w", err)
 	}
 	if !owned {
@@ -531,7 +531,7 @@ func DeleteGoneProjectSinks(ctx context.Context, db DB) ([]string, error) {
 		}
 		for _, id := range ids {
 			gone, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
-  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1`, id))
+  FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, id))
 			if err != nil {
 				return err
 			}

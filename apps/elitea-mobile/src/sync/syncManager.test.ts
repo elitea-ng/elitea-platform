@@ -204,7 +204,7 @@ describe('SyncManager.syncProject', () => {
     server.on('GET', NOTIF, { status: 200, body: notificationDelta([]) });
     await manager.syncProject(gid(7));
     // A conversation opened from a link outside the list (thread read only) survives the sweep.
-    await db.run("INSERT INTO conversations (project_id, id, uuid, detail_json, sync_gen) VALUES (?, ?, 'u', '{}', -1)", [gid(7), gid(99)]);
+    await db.run("INSERT INTO conversations (project_id, id, detail_json, sync_gen) VALUES (?, ?, '{}', -1)", [gid(7), gid(99)]);
 
     server.on('GET', CONV, { status: 410, body: cursorExpired }, { status: 200, body: conversationDelta([conversationRow(42)], { next: 'new' }) });
     await manager.syncProject(gid(7));
@@ -396,7 +396,7 @@ describe('SyncManager: the Local work list', () => {
 
   it('a thread read of a Local work conversation files it under Local work', async () => {
     const { db } = await setup();
-    const detail = { id: gid(70), uuid: '7cbc0244-366e-40b9-ba65-35fcbfb50ce1', name: 'x', source: 'local_work', meta: {}, participants: [] } as never;
+    const detail = { id: gid(70), name: 'x', source: 'local_work', meta: {}, participants: [] } as never;
     await saveConversationDetail(db, gid(7), detail);
     await saveConversationDetail(db, gid(7), { ...(detail as object), id: gid(71), source: 'chat' } as never);
     expect(await db.all('SELECT id, list_kind FROM conversations ORDER BY rowid')).toEqual([

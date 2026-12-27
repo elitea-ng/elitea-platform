@@ -59,6 +59,13 @@ service InternalToolService {
   // verified against the turn's frozen manifest_sha256 and actor/project RBAC
   // (never reads mutable head).
   rpc ReadSkillFile(ReadSkillFileRequestV1) returns (ReadSkillFileResponseV1);
+  // SearchSkills searches the project skills the person of the run's bearer
+  // can read, by name and description, beyond the skills the turn loaded
+  // (#3656). It applies the catalogue's exclusions: a skill the model may
+  // not load (disable_model_invocation), one the person cannot read (folder
+  // access) and one the project has not trusted are never answered. It
+  // returns at most a bounded number of skills and says how many matched.
+  rpc SearchSkills(SearchSkillsRequestV1) returns (SearchSkillsResponseV1);
   // ListProviderTools lists the tools of one saved PROVIDER toolkit (a
   // DeepWiki `wikis_query`, an Inventory `inventory_search`, any provider's
   // agent-facing toolkit) as the caller may use them: the toolkit row is read
@@ -220,6 +227,17 @@ message AdmitDelegatedLaunchRequestV1 {
   string version_id = 18;
   repeated string active_ancestor_ids = 19;
   uint32 current_depth = 8;
+  // Optional claim/lineage binding fields required to mint an immutable
+  // execution_delegated_launches receipt for orchestrator_launch scopes.
+  // Mixed-version behavior: callers omitting claim_id/fence_token receive no
+  // receipt (empty launch_id) and cannot register an orchestrator_launch scope.
+  string claim_id = 20;
+  bytes fence_token = 21;
+  string parent_launch_id = 22;
+  string call_id = 23;
+  string batch_event_id = 24;
+  uint32 ordinal = 25;
+  string arguments_sha256 = 26;
   reserved 9 to 15;
   reserved 1, 5, 6, 7;
 }
@@ -238,6 +256,13 @@ message AdmitDelegatedLaunchResponseV1 {
   bytes grant_json = 9;
   repeated string required_toolkit_types = 10;
   repeated string required_data_classes = 11;
+  // Durable receipt metadata minted only when verified against a live claim,
+  // active workload session, RUNNING job, and atomically captured definition.
+  // Callers observing an empty launch_id must fail closed for orchestrator_launch.
+  string launch_id = 18;
+  string launch_digest_sha256 = 19;
+  string definition_sha256 = 20;
+  uint32 admitted_depth = 21;
   reserved 12 to 15;
   reserved 4, 5;
 }
@@ -267,6 +292,38 @@ message ReadSkillFileResponseV1 {
   bool eof = 9;
   bool truncated = 10;
   reserved 11 to 15;
+}
+
+message SearchSkillsRequestV1 {
+  // project_id is the run's project.
+  string project_id = 1;
+  // query is a few words of the model's request, matched against skill names
+  // and descriptions. Empty matches every readable skill. At most 256 bytes.
+  string query = 2;
+  reserved 3 to 8;
+}
+
+// SkillSearchEntryV1 is one skill the search answers. Only text the project's
+// own people wrote: an untrusted skill's text is never answered.
+message SkillSearchEntryV1 {
+  string skill_id = 1;
+  string skill_version_id = 2;
+  string name = 3;
+  string description = 4;
+  string argument_hint = 5;
+  reserved 6 to 10;
+}
+
+message SearchSkillsResponseV1 {
+  // skills are the best candidates by creation order, at most the bound Main
+  // keeps (200). The caller ranks them.
+  repeated SkillSearchEntryV1 skills = 1;
+  // total_matching is how many skills matched in all.
+  uint32 total_matching = 2;
+  // capped is true when Main stopped reading before it had seen every
+  // readable skill: total_matching is then "at least".
+  bool capped = 3;
+  reserved 4 to 8;
 }
 
 message ProviderToolListRequestV1 {

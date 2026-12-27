@@ -102,7 +102,7 @@ afterEach(() => {
 function renderChat(participant: Record<string, unknown>) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const socketClient = createTestSocketClient();
-  const conversation = { id: '00001626-0000-4000-8001-000000000000', uuid: UUID, name: 'Test chat', participants: [USER, participant], message_groups: [] };
+  const conversation = { id: UUID, name: 'Test chat', participants: [USER, participant], message_groups: [] };
   function Root(): ReactElement {
     return (
       <QueryClientProvider client={queryClient}>

@@ -30,7 +30,7 @@ describe('ThreadTargetLine', () => {
     server.use(
       getGetConversationMockHandler(({ params }) => {
         asked = String(params['conversationId']);
-        return getGetConversationResponseMock({ uuid: THREAD, name: 'A colleague’s thread' });
+        return getGetConversationResponseMock({ id: THREAD, name: 'A colleague’s thread' });
       }),
     );
     renderLine(<ThreadTargetLine projectId={'00000001-0000-4000-8001-000000000000'} target={{ target_kind: 'workspace_thread', conversation_uuid: THREAD }} />);

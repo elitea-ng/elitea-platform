@@ -48,6 +48,7 @@ pub(crate) mod sensitive_tools;
 pub(crate) mod served_tools;
 pub(crate) mod session;
 pub(crate) mod skills_runtime;
+pub(crate) mod skills_search;
 pub(crate) mod skipped_capabilities;
 pub(crate) mod subagent_lane;
 pub(crate) mod subagents;
@@ -56,6 +57,7 @@ mod tool_notices;
 pub(crate) mod turn_hold;
 pub(crate) mod unattended;
 pub(crate) mod untrusted_gate;
+pub(crate) mod webhook_grant_gate;
 pub(crate) use elitea_agent_runtime::tool_namespacing;
 pub(crate) mod variables;
 #[cfg(any(target_os = "linux", target_os = "macos"))]

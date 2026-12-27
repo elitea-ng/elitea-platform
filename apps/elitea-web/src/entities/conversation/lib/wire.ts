@@ -48,7 +48,7 @@ export interface ChatHistoryEntryWire {
 
 /** A `chat_history` row, narrowed to exactly the fields `useChatStreaming.js`'s streaming-message search reads. */
 export interface StreamingChatHistoryItem {
-  readonly replyTo?: { readonly uuid?: string; readonly id?: string };
+  readonly replyTo?: { readonly id?: string };
   readonly role?: string;
   readonly question_id?: string;
   readonly isStreaming?: boolean;

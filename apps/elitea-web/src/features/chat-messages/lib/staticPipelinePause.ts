@@ -9,7 +9,6 @@ import {
 import type { ChatMessage } from "./convertMessagesToChatHistory.types";
 
 import type { StaticPauseBinding } from './staticPipelinePause.types';
-import type { ProjectId } from '@elitea/client-core/ids';
 export const STATIC_CONTINUATION_CONTRACT = "agent.continue.static.v1";
 const utf8 = (value: string): number => new TextEncoder().encode(value).length;
 const identity = (value: unknown, max: number): value is string =>
@@ -227,16 +226,12 @@ export function staticPauseKey(pause: StaticPauseBinding): string {
 /** Only public occurrence selectors enter the request. Main owns checkpoint/version selection. */
 export function staticContinuationBody(
   pause: StaticPauseBinding,
-  projectId: ProjectId,
-  conversationUuid: string,
   text: string,
   selected: readonly string[],
 ) {
   if (!identity(text, 8192) || !text.trim())
     throw new Error("Enter a continuation message (at most 8 KiB).");
   const base = {
-    project_id: projectId,
-    conversation_uuid: conversationUuid,
     message_id: pause.messageId,
     thread_id: pause.threadId,
   };

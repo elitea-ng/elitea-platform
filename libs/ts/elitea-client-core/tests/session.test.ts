@@ -101,8 +101,9 @@ test("bearer: a request answered with a redirect to another origin does not carr
   });
   try {
     const client = new ApiClient(home.origin, async () => "secret-token");
-    await client.get("/anything").catch(() => undefined);
+    await assert.rejects(client.get("/anything"), /./, "a redirect is an error, not a second request");
     assert.equal(home.requests[0]?.headers.authorization, "Bearer secret-token");
+    assert.equal(elsewhere.requests.length, 0, "the other origin is not asked at all");
     for (const request of elsewhere.requests) assert.equal(request.headers.authorization, undefined, "no bearer on the other origin");
     await client.raw("/file").catch(() => undefined);
     for (const request of elsewhere.requests) assert.equal(request.headers.authorization, undefined);

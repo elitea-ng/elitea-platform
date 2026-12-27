@@ -185,3 +185,64 @@ func TestUpgradeCommandOnAPostgresqlStateStore(t *testing.T) {
 type discard struct{}
 
 func (discard) Write(p []byte) (int, error) { return len(p), nil }
+
+// A fresh installation that is stopped between its migrations and its conversion
+// is still fresh on the next start (issue 4692), and an old database, which has a
+// history and never a marker, is never taken for one.
+func TestFreshInstallMarkerSeparatesAStoppedFreshStartFromAnOldDatabase(t *testing.T) {
+	ctx := context.Background()
+	detect := func(url string) upgrade.Mode {
+		mode, err := pgMode{dsn: url}.Detect(ctx)
+		require.NoError(t, err)
+		return mode
+	}
+	history := []string{
+		`CREATE SCHEMA centry; CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text)`,
+		`INSERT INTO centry.project (id, name) VALUES (1, 'Default Project')`,
+		`CREATE SCHEMA elitea_runtime; CREATE TABLE elitea_runtime.schema_migrations (version bigint)`,
+	}
+	migrated := `INSERT INTO elitea_runtime.schema_migrations VALUES (1)`
+
+	// Fresh start: the marker first, then the migrations, then the stop.
+	fresh, _ := newUpgradeDatabase(t, history...)
+	m := pgMode{dsn: fresh}
+	require.Equal(t, upgrade.ModeFresh, detect(fresh))
+	require.NoError(t, m.MarkFresh(ctx))
+	require.NoError(t, m.MarkFresh(ctx), "a second start marks again without a change")
+	conn, err := pgx.Connect(ctx, fresh)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close(ctx) })
+	_, err = conn.Exec(ctx, migrated)
+	require.NoError(t, err)
+	require.Equal(t, upgrade.ModeFresh, detect(fresh), "migrated, marked, not converted: still a fresh installation")
+	started, err := m.ConversionStarted(ctx)
+	require.NoError(t, err)
+	require.False(t, started)
+	require.NoError(t, m.MarkFresh(ctx), "a restart with a history and the marker marks again without a change")
+
+	_, err = conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS elitea_switch.progress (step text, unit text, finished_at timestamptz DEFAULT now(), detail jsonb DEFAULT '{}')`)
+	require.NoError(t, err)
+	_, err = conn.Exec(ctx, `INSERT INTO elitea_switch.progress (step, unit) VALUES ('convert', 'p_1')`)
+	require.NoError(t, err)
+	require.Equal(t, upgrade.ModeFresh, detect(fresh), "stopped in the middle of the conversion: still fresh")
+	started, err = m.ConversionStarted(ctx)
+	require.NoError(t, err)
+	require.True(t, started)
+	_, err = conn.Exec(ctx, `INSERT INTO elitea_switch.progress (step, unit) VALUES ('cleanup', 'helpers')`)
+	require.NoError(t, err)
+	require.Equal(t, upgrade.ModeConverted, detect(fresh), "the finished marker wins")
+
+	// Old databases: a history and no marker. They are old databases, and the
+	// marker cannot be written on them, so nothing turns them into fresh ones.
+	old, _ := newUpgradeDatabase(t, append(history, migrated, `INSERT INTO centry.project (id, name) VALUES (2, 'Mine')`)...)
+	require.Equal(t, upgrade.ModeLegacy, detect(old))
+	require.ErrorIs(t, pgMode{dsn: old}.MarkFresh(ctx), upgrade.ErrRefused)
+	require.Equal(t, upgrade.ModeLegacy, detect(old), "refusing wrote nothing")
+
+	oldSeeded, _ := newUpgradeDatabase(t, append(history, migrated)...)
+	require.Equal(t, upgrade.ModeLegacy, detect(oldSeeded), "an old database that holds only the seeded project")
+	require.ErrorIs(t, pgMode{dsn: oldSeeded}.MarkFresh(ctx), upgrade.ErrRefused)
+	require.Equal(t, upgrade.ModeLegacy, detect(oldSeeded))
+	// The upgrade of an old database goes through the orchestrator, which marks
+	// only in the fresh mode; the mode itself is proven above.
+}
