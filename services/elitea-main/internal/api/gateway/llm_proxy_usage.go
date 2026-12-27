@@ -252,9 +252,11 @@ const (
 	   GROUP BY provider, model, operation, unit) g`
 	usageProjectsCountSQL = `
 	SELECT count(*) FROM (
-	  SELECT 1 FROM gateway.llm_usage_events
-	   WHERE occurred_at >= now() - $1::interval
-	   GROUP BY project_id) g`
+	  SELECT 1 FROM gateway.llm_usage_events e
+	   WHERE e.occurred_at >= now() - $1::interval
+	     AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_project AS hidden_project
+	                      WHERE hidden_project.project_guid = e.project_id)
+	   GROUP BY e.project_id) g`
 	usageMembersCountSQL = `
 	SELECT count(*) FROM (
 	  SELECT 1 FROM gateway.llm_usage_events
