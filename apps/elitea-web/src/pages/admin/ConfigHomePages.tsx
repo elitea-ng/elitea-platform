@@ -8,15 +8,16 @@ import type { ReactNode } from 'react';
 import { t } from '@/shared/i18n';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
+import { useItemTabs } from './AdminItemTabs';
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
-import { ItemTabsSlot } from './itemTabsSlot';
 import type { SectionHome } from './configurationPlacement';
 
 function SettingsPage({ home, title }: { readonly home: SectionHome; readonly title: string }): ReactNode {
+  const itemTabs = useItemTabs();
   return (
     <PageFrame>
       <PageHeader title={title} />
-      <ItemTabsSlot />
+      {itemTabs}
       <ConfigSectionsOnPage home={home} />
     </PageFrame>
   );

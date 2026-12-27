@@ -20,7 +20,7 @@
  *
  * `./AdminConsoleOutlet` mounts the strip.
  */
-import type { ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
 
 import { Link } from '@tanstack/react-router';
 
@@ -158,14 +158,43 @@ export function itemTabStripFor(leaf: string | undefined): ItemTabStrip | undefi
   return ITEM_TAB_STRIPS.find((strip) => strip.tabs.some((tab) => tab.path === leaf));
 }
 
+/**
+ * Where the strip stands. By default the outlet draws it above the page; a page
+ * that draws its own title claims the strip with `useItemTabs()` and puts it
+ * where the rule says: title, description, tabs, content.
+ */
+interface ItemTabsSlot {
+  readonly claimed: boolean;
+  readonly setClaimed: (claimed: boolean) => void;
+  readonly strip: ReactNode;
+}
+
+export const ItemTabsSlotContext = createContext<ItemTabsSlot | null>(null);
+
+/**
+ * The item's tab strip, for a page to draw under its title and description;
+ * nothing until the page has claimed it (the outlet draws it meanwhile), and
+ * nothing on a page that has no strip.
+ */
+export function useItemTabs(): ReactNode {
+  const slot = useContext(ItemTabsSlotContext);
+  const setClaimed = slot?.setClaimed;
+  useLayoutEffect(() => {
+    if (setClaimed === undefined) return;
+    setClaimed(true);
+    return () => setClaimed(false);
+  }, [setClaimed]);
+  return slot?.claimed === true ? slot.strip : null;
+}
+
 export interface AdminItemTabsProps {
   readonly strip: ItemTabStrip;
   /** The matched leaf route: the selected tab. */
   readonly current: string;
   /** The document's answer per item: a tab whose item does not open is left out. */
   readonly itemLevel?: ConsoleItemLevel;
-  /** Drawn inside a page, under its title: the page's own padding is the strip's. */
-  readonly inPage?: boolean;
+  /** Padding at the edge of a strip the outlet draws above the page; none inside a page's own frame. */
+  readonly inset?: boolean;
 }
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
@@ -175,13 +204,13 @@ function shownTabs(strip: ItemTabStrip, itemLevel: ConsoleItemLevel | undefined)
   return strip.tabs.filter((tab) => tab.itemId === undefined || itemLevel(tab.itemId) !== null);
 }
 
-export function AdminItemTabs({ strip, current, itemLevel, inPage = false }: AdminItemTabsProps): ReactNode {
+export function AdminItemTabs({ strip, current, itemLevel, inset = true }: AdminItemTabsProps): ReactNode {
   return (
     <Tabs
       value={current}
       aria-label={strip.label()}
       data-testid={`admin-${strip.id}-tabs`}
-      sx={{ minHeight: '2.5rem', flexShrink: 0, paddingInline: inPage ? 0 : '1.5rem' }}
+      sx={{ minHeight: '2.5rem', flexShrink: 0, ...(inset ? { paddingInline: '1.5rem' } : {}) }}
     >
       {shownTabs(strip, itemLevel).map((tab) => (
         <Tab

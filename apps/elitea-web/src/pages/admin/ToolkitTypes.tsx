@@ -44,6 +44,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
 import { useAdminActionControl } from './adminWriteAccess';
@@ -52,7 +53,6 @@ import { ToolkitTypeDecisionDialog } from './ToolkitTypeDecisionDialog';
 import { ToolkitTypeProjectsDialog } from './ToolkitTypeProjectsDialog';
 import { ToolkitTargetReportPanel } from './ToolkitTargetReportPanel';
 import { AdminToolkitTypesTable } from './ToolkitTypesTable';
-import { ItemTabsSlot } from './itemTabsSlot';
 import {
   toolkitTypeFailureReason,
   toolkitTypeFailureStatus,
@@ -150,6 +150,7 @@ export function AdminToolkitTypes() {
 }
 
 function ToolkitTypesPage() {
+  const itemTabs = useItemTabs();
   const writeControl = useAdminActionControl(ADMIN_ACTION.toolkitTypeManage);
   const query = useAdminToolkitTypes();
 
@@ -211,7 +212,7 @@ function ToolkitTypesPage() {
         )}
       </Typography>
 
-      <ItemTabsSlot />
+      {itemTabs}
 
       <AdminViewOnlyNotice />
 

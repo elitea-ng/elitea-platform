@@ -26,6 +26,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
+import { useItemTabs } from './AdminItemTabs';
 import { AdminWritableSection } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
 import { LlmProxyAlertsPanel } from './LlmProxyAlertsPanel';
@@ -38,7 +39,6 @@ import { LlmProxyUsagePanel } from './LlmProxyUsagePanel';
 import { WebProvidersPanel } from './WebProvidersPanel';
 import { ConfigSectionsOnPage } from './ConfigSectionsOnPage';
 import { useAdminItemAccess } from './adminWriteAccess';
-import { ItemTabsSlot } from './itemTabsSlot';
 
 interface ModelsSpendPageProps {
   readonly testId: string;
@@ -51,12 +51,13 @@ interface ModelsSpendPageProps {
 }
 
 function ModelsSpendPage({ testId, title, itemId, children, after }: ModelsSpendPageProps): ReactNode {
+  const itemTabs = useItemTabs();
   return (
     <DrawerPage sx={{ padding: '1rem 1.5rem', gap: '0.75rem' }} data-testid={testId}>
       <Typography variant="headingLarge" component="h1">
         {title}
       </Typography>
-      <ItemTabsSlot />
+      {itemTabs}
       {itemId === undefined ? children : <AdminWritableSection itemId={itemId}>{children}</AdminWritableSection>}
       {after}
     </DrawerPage>
