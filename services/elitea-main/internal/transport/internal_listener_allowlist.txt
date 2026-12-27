@@ -49,7 +49,7 @@ grpc | platform | /elitea.runtime.v1.InternalToolService/SearchSkills | read | m
 # caller's bearer. The facade decides (permission, admission, egress).
 grpc | platform | /elitea.runtime.v1.InternalToolService/ListProviderTools | read | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
 grpc | platform | /elitea.runtime.v1.InternalToolService/InvokeProviderTool | write | main-route | ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS
-# The admin assistant's tools (ADR-0064 section 4): the admin MCP's own tools,
+# The console assistant's tools (ADR-0064 section 4): the admin MCP's own tools,
 # in process, through its own step runner, for the person of the run, read only.
 # The grant credential of the turn is accepted by these two methods and by no
 # other method, service, listener or HTTP route (internal/transport/assistantguard);

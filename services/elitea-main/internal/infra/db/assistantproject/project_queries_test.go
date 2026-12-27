@@ -139,7 +139,7 @@ func TestEveryQueryOfTheProjectTableIsGuardedOrReviewed(t *testing.T) {
 	for _, query := range found {
 		if reviewed[query] == 0 {
 			t.Errorf("a query of the project table is not reviewed: %s\n"+
-				"leave the admin assistant's hidden project out of it (assistantproject.NotHidden) if it enumerates "+
+				"leave the console assistant's hidden project out of it (assistantproject.NotHidden) if it enumerates "+
 				"projects, or list the line above in testdata/reviewed_project_queries.txt", query)
 			continue
 		}

@@ -106,7 +106,7 @@ const adminListTool = "tools/list"
 // named the person, and leaves its audit row.
 func (s *Server) adminTurn(ctx context.Context, tool string) (string, objectids.UserID, error) {
 	if s.adminTools == nil || s.runActors == nil {
-		return "", objectids.UserID{}, status.Error(codes.FailedPrecondition, "the admin assistant's tools are not configured")
+		return "", objectids.UserID{}, status.Error(codes.FailedPrecondition, "the console assistant's tools are not configured")
 	}
 	bearer, err := extractOBOToken(ctx)
 	if err != nil {
@@ -148,12 +148,12 @@ func grantFromMetadata(ctx context.Context) (string, error) {
 	values := md.Get(AdminGrantMetadataKey)
 	if len(values) != 1 {
 		emitGrantRefusal(ctx)
-		return "", status.Error(codes.Unauthenticated, "exactly one admin assistant grant is required")
+		return "", status.Error(codes.Unauthenticated, "exactly one console assistant grant is required")
 	}
 	credential := strings.TrimSpace(values[0])
 	if !assistantgrant.HasPrefix(credential) {
 		emitGrantRefusal(ctx)
-		return "", status.Error(codes.Unauthenticated, "the admin assistant grant is not a grant credential")
+		return "", status.Error(codes.Unauthenticated, "the console assistant grant is not a grant credential")
 	}
 	return credential, nil
 }
@@ -167,6 +167,6 @@ func (s *Server) adminRefusal(ctx context.Context, err error) error {
 		body, _ := json.Marshal(map[string]string{"code": refused.RefusalCode()})
 		return refuse(ctx, 403, body)
 	}
-	s.logger.ErrorContext(ctx, "an admin assistant tool call failed", "error", err)
-	return status.Error(codes.Unavailable, "the admin assistant's tools are unavailable")
+	s.logger.ErrorContext(ctx, "an console assistant tool call failed", "error", err)
+	return status.Error(codes.Unavailable, "the console assistant's tools are unavailable")
 }

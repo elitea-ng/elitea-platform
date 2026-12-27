@@ -140,7 +140,7 @@ func (a *Assistant) recordRefusal(
 		HTTPMethod: http.MethodPost, HTTPRoute: call.route, StatusCode: &status, DurationMS: &elapsed, IsError: true,
 		TraceID: strings.ReplaceAll(uuid.NewString(), "-", ""),
 		Tool:    call.tool, Via: audit.ViaAssistant, CredentialKind: audit.CredentialKindRun,
-		Action:     "Administration assistant call refused: " + string(code),
+		Action:     "Console assistant call refused: " + string(code),
 		EntityType: steprunner.EntityTypeRefusal, EntityName: string(code),
 		TurnID: grant.TurnID,
 	}

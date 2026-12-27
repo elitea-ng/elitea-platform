@@ -57,8 +57,8 @@ func ensureAdminAssistantProject(
 	}
 	id, err := assistantproject.Ensure(ctx, pool, hiddenProjectProvisioner{provisioner})
 	if err != nil {
-		logger.Warn("admin assistant: the hidden project is not ready", "err", err)
+		logger.Warn("console assistant: the hidden project is not ready", "err", err)
 		return
 	}
-	logger.Info("admin assistant: hidden project ready", "project_id", id.String())
+	logger.Info("console assistant: hidden project ready", "project_id", id.String())
 }

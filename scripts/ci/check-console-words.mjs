@@ -21,11 +21,12 @@ import { pathToFileURL } from 'node:url';
 export const PATTERNS = [
   ['an old address of the console', /(?<![A-Za-z0-9_])\/admin\/app(?![A-Za-z0-9_-])/],
   ['an old address of the MCP endpoint', /(?<![A-Za-z0-9_])\/mcp\/admin(?![A-Za-z0-9_-])/],
-  ['an old address of the API', /(?<![A-Za-z0-9_])\/api\/v2\/admin(?![A-Za-z0-9_-])/],
+  ['an old address of the API', /(?<![A-Za-z0-9_.])\/api\/v2\/admin(?![A-Za-z0-9_-])/],
   ['the old docs folder', /(content\/docs|\/docs)\/admin\//],
   ['the old name of the product part', /\b(Elitea|Elitea AI) Admin\b/],
   ['the old name of the console', /\badmin (console|app|panel|UI|dashboard)\b/i],
   ['the old name of the console', /\badministration (console|app|panel|UI)\b/i],
+  ['the old name of the assistant', /\b(admin|administration) assistant\b/i],
 ];
 
 // Files that say what was true then, or that are about the rename itself.
@@ -45,6 +46,7 @@ export const PAST = [
   /^services\/elitea-main\/internal\/api\/adminui\/handler_address_test\.go$/,
   /^services\/elitea-main\/internal\/api\/nativeauth\/mcp_(consent|kind)_postgres_integration_test\.go$/,
   /^services\/elitea-main\/internal\/nativeauth\/resource_test\.go$/,
+  /^services\/elitea-main\/internal\/consoleaddr\/consoleaddr_test\.go$/,
   // A schema text of a third-party toolkit.
   /^services\/elitea-main\/internal\/runtimecomposition\/current_toolkit_schema_snapshot\.json$/,
   /^services\/elitea-worker-rust\/docs\/source-mapping\//,
@@ -61,6 +63,7 @@ export const ALLOWED_LINE = [
   /admin consent/i,
   /\bbefore: /, // an upgrade note says what the address was
   /Until 9\.x/,
+  /\*Admin Assistant\*|Name = "Admin Assistant"/, // the stored name of the hidden project
 ];
 
 // A comment in a source file is not read by the person the rename is for; names inside the code are story 8.
@@ -79,6 +82,8 @@ export const EXCEPTIONS = [
   { file: 'apps/elitea-docs/src/content/docs/console/features-and-configuration.mdx', text: /legacy admin UI/, why: 'a legacy name of the past, said as such' },
   { file: 'apps/elitea-docs/src/content/docs/console/overview.mdx', text: /Administration console\*\*|former admin screen/, why: 'legacy names of the past, said as such' },
   { file: 'apps/elitea-web/src/pages/admin/Access.test.tsx', text: /\/api\/v2\/admin\/legacy_route/, why: 'a route recorded before the rename that the suggestion cannot place' },
+  { file: 'services/elitea-main/internal/db/schema/admin_assistant_project_fixture.sql', text: /admin assistant/, why: 'a comment in a reviewed schema fixture, named after the stored name of the hidden project' },
+  { file: 'services/elitea-main/internal/infra/db/assistantproject/testdata/reviewed_project_queries.txt', text: /admin assistant/, why: 'a comment in a reviewed list, named after the stored name of the hidden project' },
 ];
 
 export function findings(files, read = (f) => readFileSync(f, 'utf8'), exceptions = EXCEPTIONS) {

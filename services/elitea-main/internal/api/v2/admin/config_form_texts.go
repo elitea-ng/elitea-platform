@@ -86,7 +86,7 @@ var formTexts = map[string]formSectionText{
 		fields: map[string]formFieldText{
 			"enabled":                      {title: "Enable", description: "Off hides the administration endpoint and the assistant. Turning it on is recorded as a widening.", group: "Switches"},
 			"writes_enabled":               {title: "Allow plans", description: "Off gives read tools only. On lets clients prepare plans that a person applies, a critical change.", group: "Switches"},
-			"assistant_enabled":            {title: "Assistant panel", description: "The administration assistant in the console. It needs agentic administration on.", group: "Switches"},
+			"assistant_enabled":            {title: "Assistant panel", description: "The console assistant in the console. It needs agentic administration on.", group: "Switches"},
 			"critical_in_client":           {title: "Apply critical plans", description: "Off applies critical plans in the console only. It needs plans allowed, and is a critical change.", group: "Switches"},
 			"personal_data_external":       {title: "Personal data to external", description: "Lets external clients, and an external assistant model, call reads that return personal data.", group: "Assistant model"},
 			"assistant_model":              {title: "Model", description: "The model the assistant uses. Empty uses the default model.", group: "Assistant model"},

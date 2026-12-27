@@ -29,7 +29,7 @@
 # is computed from those rules and shows what the credential kind adds; the
 # live-route answers of the endpoint are M0.8's.
 #
-# The assistant column (ADR-0064 section 4, #3830) is the admin assistant's
+# The assistant column (ADR-0064 section 4, #3830) is the console assistant's
 # turn: a run credential that names its execution grant. It holds the standing
 # set of super_admin (never an elevation) and the gate of the step runner
 # refuses it every action that changes anything and every action marked console

@@ -73,7 +73,7 @@ func agentPlanHousekeepingPass(ctx context.Context, pool *pgxpool.Pool, logger *
 	if err == nil {
 		var removed int64
 		if removed, err = assistantgrant.Housekeep(ctx, pool); removed > 0 {
-			logger.Info("admin assistant grants removed", "grants", removed)
+			logger.Info("console assistant grants removed", "grants", removed)
 		}
 	}
 	if missingRelation(err) {

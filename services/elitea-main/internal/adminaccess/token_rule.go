@@ -192,7 +192,7 @@ func AssistantGate(entries []Action, plan bool) *Refusal {
 		if plan || mutating(entry.Method) {
 			return &Refusal{
 				Code:    CodeTokenCriticalAction,
-				Message: "the admin assistant reads: the person makes a change in the console",
+				Message: "the console assistant reads: the person makes a change in the console",
 			}
 		}
 	}

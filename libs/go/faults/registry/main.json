@@ -1459,7 +1459,7 @@
     },
     {
       "code": "admin_assistant.elevation_active",
-      "sentence": "The admin assistant does not work while a break-glass elevation of this person is running.",
+      "sentence": "The console assistant does not work while a break-glass elevation of this person is running.",
       "action": "End the elevation in the console, then ask the assistant again.",
       "audience": "both",
       "retryable": "no",
@@ -1467,7 +1467,7 @@
     },
     {
       "code": "admin_assistant.grant_invalid",
-      "sentence": "The admin assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused.",
+      "sentence": "The console assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused.",
       "action": "Ask the assistant again; it asks for a new grant.",
       "audience": "both",
       "retryable": "no",
@@ -1475,7 +1475,7 @@
     },
     {
       "code": "admin_assistant.grant_not_accepted",
-      "sentence": "The grant of the admin assistant is accepted by its own tool calls and by no other request, so this request was refused.",
+      "sentence": "The grant of the console assistant is accepted by its own tool calls and by no other request, so this request was refused.",
       "action": "Send the request with the credential of the signed-in person or the token it needs.",
       "audience": "both",
       "retryable": "no",
@@ -1499,7 +1499,7 @@
     },
     {
       "code": "admin_assistant.switched_off",
-      "sentence": "The admin assistant is switched off on this deployment, so the call was refused.",
+      "sentence": "The console assistant is switched off on this deployment, so the call was refused.",
       "action": "Ask a global administrator to switch it on in Configuration.",
       "audience": "both",
       "retryable": "no",
