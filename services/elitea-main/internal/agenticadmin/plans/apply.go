@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -252,9 +254,17 @@ func (s *Service) run(ctx context.Context, in ApplyInput, lease string) (Plan, e
 	defer stop()
 
 	byStep := map[int]Receipt{}
+	results := &earlierResults{ids: map[int]string{}}
 	for _, receipt := range plan.Receipts {
 		byStep[receipt.Step] = receipt
+		if receipt.Status == ReceiptCommitted {
+			results.ids[receipt.Step] = receipt.ID
+		}
 	}
+	// What the earlier steps made, for the steps that depend on them: read from
+	// the receipts, so a step finds the object by the id the receipt holds and
+	// never by looking up a name.
+	stepCtx = context.WithValue(stepCtx, earlierKey{}, results)
 	for i, step := range steps {
 		receipt, has := byStep[i]
 		switch {
@@ -264,7 +274,8 @@ func (s *Service) run(ctx context.Context, in ApplyInput, lease string) (Plan, e
 			// A step that started and was never finished: it may have run.
 			return s.conclude(ctx, plan, lease, StatePartiallyApplied, string(faults.AdminMcpPlanOutcomeUnknown))
 		case has:
-			return s.conclude(ctx, plan, lease, StateFailed, receipt.ErrorCode)
+			code, _, _ := strings.Cut(receipt.ErrorCode, ":")
+			return s.conclude(ctx, plan, lease, StateFailed, code)
 		}
 		if renewed, err := s.renew(stepCtx, plan.ID, lease); err != nil || !renewed {
 			// The lease is another apply's now, or cannot be told: nothing more
@@ -389,7 +400,16 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 		code := stepErrorCode(stepErr)
 		s.cfg.Log.ErrorContext(ctx, "a plan step failed", "plan", plan.ID, "step", i, "kind", info.Kind, "code", code,
 			"error_type", fmt.Sprintf("%T", stepErr))
-		if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptFailed, "", auditRef, code); err != nil {
+		receiptCode := code
+		if reason := stepReasonOf(stepErr); reason != "" {
+			// The receipt says which code the route refused with, so the person
+			// sees why the step failed.
+			receiptCode = code + ":" + reason
+			if len(receiptCode) > maxReceiptCode {
+				receiptCode = receiptCode[:maxReceiptCode]
+			}
+		}
+		if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptFailed, "", auditRef, receiptCode); err != nil {
 			return "", err
 		}
 		return code, nil
@@ -398,6 +418,9 @@ func (s *Service) runStep(ctx context.Context, in ApplyInput, plan Plan, lease s
 	// step could not be written: then the apply stops after it, with that code.
 	if err := s.finishReceipt(finishCtx, plan.ID, i, lease, ReceiptCommitted, result.ID, auditRef, ""); err != nil {
 		return "", err
+	}
+	if results, ok := ctx.Value(earlierKey{}).(*earlierResults); ok {
+		results.ids[i] = result.ID
 	}
 	if runErr != nil {
 		return refusalCode(runErr), nil
@@ -451,6 +474,16 @@ func stepErrorCode(err error) string {
 		return string(faults.AdminPermissionNotHeld)
 	}
 	return string(faults.AdminMcpPlanStepFailed)
+}
+
+// stepReasonOf is the route's own code for a refusal that failed a step, when
+// the error carries one: a plain code, never the text of an answer.
+func stepReasonOf(err error) string {
+	var carrier interface{ RouteReason() string }
+	if errors.As(err, &carrier) {
+		return carrier.RouteReason()
+	}
+	return ""
 }
 
 func entriesOf(info StepInfo) ([]adminaccess.Action, bool) {
@@ -659,3 +692,31 @@ func resultOf(plan Plan, state State, code string, list []Receipt) Result {
 	}
 	return result
 }
+
+type earlierKey struct{}
+
+// earlierResults are the ids that the committed steps of the plan made, by step
+// index. The steps of one apply run one after the other, so it needs no lock.
+type earlierResults struct{ ids map[int]string }
+
+// EarlierResult is what the committed step with this index made (the id its
+// receipt holds), for a step that depends on it. ok is false when that step did
+// not commit, which a step answers as a plan that is no longer what it was.
+func EarlierResult(ctx context.Context, step int) (string, bool) {
+	results, ok := ctx.Value(earlierKey{}).(*earlierResults)
+	if !ok {
+		return "", false
+	}
+	id, found := results.ids[step]
+	return id, found && id != ""
+}
+
+// WithEarlierResults is the context a step runs with when the committed steps
+// before it made these ids (by step index). The service builds it from the
+// receipts; a test of a step kind uses it to run the step on its own.
+func WithEarlierResults(ctx context.Context, ids map[int]string) context.Context {
+	return context.WithValue(ctx, earlierKey{}, &earlierResults{ids: maps.Clone(ids)})
+}
+
+// maxReceiptCode is the length the receipt's error_code column allows.
+const maxReceiptCode = 128

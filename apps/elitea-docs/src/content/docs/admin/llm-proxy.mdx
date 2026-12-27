@@ -120,6 +120,12 @@ To enable the mode:
 The pod's identity belongs to the platform, so only a platform provider can use it. A project credential with `auth_mode: workload_identity` is refused when it is saved. The gateway also refuses every row that is not a shared row of the public project (`WORKLOAD_IDENTITY_NOT_ALLOWED`). If the gateway cannot get a token, the request fails with `WORKLOAD_IDENTITY_TOKEN_UNAVAILABLE`. It never falls back to another credential.
 </Warning>
 
+## Add a provider from an AI client
+
+The `plan_add_llm_provider` tool prepares a provider, the models it serves with their prices, an optional default model and an optional connection test. It makes no call to the provider while it plans: it neither tests the endpoint nor lists its models, and the test runs only when the plan is applied. Creating a provider sets an endpoint and a credential for every project, so the plan is critical and a client never applies it. `apply_plan` answers the link to the plan page, and you apply it there.
+
+The key is never an argument and never part of the plan. The provider step has a key slot: you enter the key on a page of the deployment, where the step's own permission (`llm.catalogue.manage`) is asked for and the permission of the vault is not. The plan keeps only a fingerprint of the key, and the route seals the key into the vault as it does for the console. An endpoint that takes no key has no slot.
+
 ## Grant a platform model to specific projects
 
 Under **Models**, each platform model carries a share scope:
