@@ -91,11 +91,4 @@ describe('Suggested agents on the new-chat screen', () => {
     await waitFor(() => expect(screen.queryByText('Suggested')).toBeNull());
   });
 
-  it('a server before 1.3: no suggestions and no request for them', async () => {
-    const server = install('1.1');
-    await renderWithQueries(<NewConversationScreen />);
-    await screen.findByText(/No agents or models found/);
-    expect(screen.queryByText('Suggested')).toBeNull();
-    expect(server.requests.some((r) => r.url.pathname.includes('recommendations'))).toBe(false);
-  });
 });

@@ -126,9 +126,14 @@ func TestNoSecretValueIsStoredOrLoggedAndPayloadsDieWithThePlan(t *testing.T) {
 			plan := h.secretPlan(p, label)
 
 			// While the plan is open.
-			shown, err := h.svc.Show(context.Background(), p.Person, plan.ID)
+			// The page of the person has the open form; the client, which holds no
+			// personal data scope, has the recorded one.
+			shown, err := h.svc.Show(context.Background(), inBrowser(p), plan.ID)
 			if err != nil || shown.State != plans.StateReady {
 				t.Fatalf("show: %v", err)
+			}
+			if asClient, err := h.svc.Show(context.Background(), p.Person, plan.ID); err != nil || strings.Contains(string(asClient.Diff), personal) || strings.Contains(string(plan.Diff), personal) {
+				t.Fatalf("a client without the personal data scope was shown a personal value (%v): %s / %s", err, asClient.Diff, plan.Diff)
 			}
 			if !strings.Contains(string(shown.Diff), personal) || !strings.Contains(string(shown.Diff), "fp:3b9a") || !strings.Contains(string(shown.Diff), "250") {
 				t.Fatalf("the open diff lacks what the person decides on: %s", shown.Diff)

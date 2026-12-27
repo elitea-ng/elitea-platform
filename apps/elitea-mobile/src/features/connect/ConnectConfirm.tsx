@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { identity } from '@/config/identity';
 import { useDesign } from '@/design/DesignProvider';
-import { canConnect, displayHost, type ConnectCheck } from '@/features/connect/connectFlow';
+import { canConnect, contractUnsupportedText, displayHost, type ConnectCheck } from '@/features/connect/connectFlow';
 import { HostText } from '@/features/connect/HostText';
 import { EntryScreen } from '@/features/entry/EntryScreen';
 import { WorkspaceMark } from '@/features/workspaces/WorkspaceMark';
@@ -152,7 +152,7 @@ export function noticeFor(
     case 'contract_unsupported':
       return {
         tone: 'error',
-        text: `This workspace speaks a version of the client contract (${check.assessment.serverContract}) that this version of ${app} does not support.`,
+        text: contractUnsupportedText(check.assessment.side, app),
       };
     case 'upgrade_required':
       return {

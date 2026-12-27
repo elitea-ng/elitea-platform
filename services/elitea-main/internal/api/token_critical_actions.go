@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -125,7 +126,12 @@ func (g *tokenCriticalActions) serveInProcessMCP(w http.ResponseWriter, r *http.
 }
 
 // approvalOpens reports whether the approval on the request is for every entry
-// the request may be: the same method and pattern, no other.
+// the request may be: the same method and pattern, no other. The approval must
+// also be for one of those entries by name (auth.InProcessApproval.Actions): a
+// route that carries many entries, as the Configuration sections do, is never
+// opened for another section by the approval of one, whether the selector told
+// the request is one entry or it may still be several (the handler then
+// classifies and applies the rule on the entry it found).
 func approvalOpens(r *http.Request, entries []adminaccess.Action) bool {
 	approval, ok := auth.InProcessApprovalOf(r.Context())
 	if !ok {
@@ -135,6 +141,12 @@ func approvalOpens(r *http.Request, entries []adminaccess.Action) bool {
 		if entry.Method != approval.Method || entry.Pattern != approval.Pattern {
 			return false
 		}
+	}
+	// The approval is of the entries its step was admitted for: a request whose
+	// candidates (one, or the several of a route that has more) share none of those
+	// names is not the step's.
+	if !slices.ContainsFunc(entries, func(entry adminaccess.Action) bool { return slices.Contains(approval.Actions, entry.Name) }) {
+		return false
 	}
 	return len(entries) > 0
 }

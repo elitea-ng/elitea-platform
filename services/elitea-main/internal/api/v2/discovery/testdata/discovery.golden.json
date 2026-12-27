@@ -1,0 +1,58 @@
+{
+  "server_version": "9.0",
+  "client_contract": "2.0",
+  "deployment_kind": "self_hosted",
+  "display_name": "Acme AI",
+  "brand_pack_url": "https://ai.example.com/api/v2/branding/pack.json?v=248fad2d0f89de48a250c45b2154ac5749a186c6e19f927058c1c33a2d2c274a",
+  "native_auth": {
+    "issuer": "https://ai.example.com",
+    "authorization_endpoint": "https://ai.example.com/api/v2/auth/native/authorize",
+    "token_endpoint": "https://ai.example.com/api/v2/auth/native/token",
+    "revocation_endpoint": "https://ai.example.com/api/v2/auth/native/revoke",
+    "code_challenge_methods_supported": [
+      "S256"
+    ]
+  },
+  "client_policy": {
+    "require_device_lock": false,
+    "offline_enabled": true,
+    "min_client_version": "2.0.0",
+    "allow_share_out": true,
+    "allow_share_in": true,
+    "allow_cloud_stt": false,
+    "notification_preview": "none",
+    "allow_notification_actions": true,
+    "allow_system_surfaces": false,
+    "local_work_allowed": false,
+    "support_contact": "",
+    "client_telemetry": {
+      "desktop": {
+        "policy": "default_off",
+        "level": "errors"
+      },
+      "mobile": {
+        "policy": "default_off",
+        "level": "errors"
+      }
+    }
+  },
+  "min_client_version": {},
+  "attachments": {
+    "max_files": 10,
+    "max_total_bytes": 157286400,
+    "max_file_bytes": 157286400,
+    "max_image_bytes": 3145728,
+    "chunk_bytes": 5242880,
+    "accepted_extensions": [
+      ".pdf",
+      ".png",
+      ".txt"
+    ],
+    "max_extract_bytes": 26214400,
+    "inline_image_max_bytes": 49152,
+    "inline_image_formats": [
+      ".png"
+    ],
+    "inline_image_downscale": true
+  }
+}

@@ -121,7 +121,7 @@ describe('fetchDiscovery', () => {
     await fetchDiscovery(FIXTURE_ORIGIN, { fetch });
     const second = await fetchDiscovery(FIXTURE_ORIGIN, { fetch });
     expect(seen[1].headers.get('If-None-Match')).toBe('"abc"');
-    expect(second).toEqual({ ok: true, document: expect.objectContaining({ server_version: '1.62' }) });
+    expect(second).toEqual({ ok: true, document: expect.objectContaining({ server_version: '9.0' }) });
   });
 
   it.each([
@@ -174,11 +174,34 @@ describe('assessDiscovery', () => {
     expect(assessDiscovery(parse(doc), '0.1.0').kind).toBe('native_auth_unavailable');
   });
 
-  it('refuses another contract major', () => {
-    expect(assessDiscovery(parse(discoveryDocument({ client_contract: '2.0' })), '0.1.0')).toEqual({
-      kind: 'contract_unsupported',
-      serverContract: '2.0',
-    });
+  it('accepts every 2.x contract', () => {
+    for (const contract of ['2.0', '2.7', '2.150']) {
+      expect(assessDiscovery(parse(discoveryDocument({ client_contract: contract })), '0.1.0')).toEqual({ kind: 'ready' });
+    }
+  });
+
+  it('says the server is older when it speaks contract 1.x', () => {
+    for (const contract of ['1.0', '1.142']) {
+      expect(assessDiscovery(parse(discoveryDocument({ client_contract: contract })), '0.1.0')).toEqual({
+        kind: 'contract_unsupported',
+        serverContract: contract,
+        side: 'server_older',
+      });
+    }
+  });
+
+  it('says the app is older when the server speaks contract 3.0 or newer', () => {
+    for (const contract of ['3.0', '10.2']) {
+      expect(assessDiscovery(parse(discoveryDocument({ client_contract: contract })), '0.1.0')).toEqual({
+        kind: 'contract_unsupported',
+        serverContract: contract,
+        side: 'app_older',
+      });
+    }
+  });
+
+  it('asks for an app update when it cannot read the contract at all', () => {
+    expect(assessDiscovery(parse(discoveryDocument({ client_contract: 'next' })), '0.1.0')).toMatchObject({ side: 'app_older' });
   });
 
   it("uses this app's own minimum before the deployment-wide one", () => {
@@ -195,20 +218,21 @@ describe('assessDiscovery', () => {
   });
 
   it('parses contract majors', () => {
+    expect(contractMajor('2.0')).toBe(2);
     expect(contractMajor('1.0')).toBe(1);
     expect(contractMajor('1')).toBe(1);
     expect(contractMajor('one')).toBeNull();
   });
 });
 
-describe('client contract 1.1', () => {
-  it('reads the attachments block of a 1.1 document', () => {
+describe('the discovery document of the server', () => {
+  it('has the attachments block', () => {
     const parsed = DiscoveryDocumentSchema.parse(discoveryDocument11());
     expect(parsed.attachments).toEqual(attachmentPolicy());
   });
 
-  it('reads a 1.0 document without one', () => {
-    expect(DiscoveryDocumentSchema.parse(discoveryDocument()).attachments).toBeUndefined();
+  it('reads a document without one (an old or odd server): the defaults apply', () => {
+    expect(DiscoveryDocumentSchema.parse(discoveryDocument({ attachments: undefined })).attachments).toBeUndefined();
   });
 
   it('keeps the document when the attachments block is malformed (the defaults apply)', () => {
@@ -217,14 +241,27 @@ describe('client contract 1.1', () => {
     expect(parsed.success && parsed.data.attachments).toBeUndefined();
   });
 
-  it('gates on the contract minor within the same major', () => {
-    expect(contractMinor('1.1')).toBe(1);
-    expect(contractMinor('1')).toBe(0);
+  it('gates a function on the contract minor within the same major', () => {
+    expect(contractMinor('2.1')).toBe(1);
+    expect(contractMinor('2')).toBe(0);
     expect(contractMinor('x')).toBeNull();
-    expect(speaksContract({ client_contract: '1.1' }, 1, 1)).toBe(true);
-    expect(speaksContract({ client_contract: '1.12' }, 1, 1)).toBe(true);
-    expect(speaksContract({ client_contract: '1.0' }, 1, 1)).toBe(false);
-    expect(speaksContract({ client_contract: '2.1' }, 1, 1)).toBe(false);
+    expect(speaksContract({ client_contract: '2.4' }, 2, 4)).toBe(true);
+    expect(speaksContract({ client_contract: '2.12' }, 2, 4)).toBe(true);
+    expect(speaksContract({ client_contract: '2.3' }, 2, 4)).toBe(false);
+    expect(speaksContract({ client_contract: '2.0' }, 2, 1)).toBe(false);
+  });
+
+  it('holds everything of an earlier major in a later one (2.0 holds all of 1.x)', () => {
+    expect(speaksContract({ client_contract: '2.0' }, 1, 3)).toBe(true);
+    expect(speaksContract({ client_contract: '2.0' }, 1, 142)).toBe(true);
+    expect(speaksContract({ client_contract: '1.141' }, 1, 142)).toBe(false);
+    expect(speaksContract({ client_contract: '1.150' }, 2, 0)).toBe(false);
+  });
+
+  it('is false for no document and for one it cannot read', () => {
     expect(speaksContract(null, 1, 1)).toBe(false);
+    expect(speaksContract(undefined, 1, 1)).toBe(false);
+    expect(speaksContract({ client_contract: 'next' }, 1, 1)).toBe(false);
   });
 });
+
