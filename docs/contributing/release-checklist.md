@@ -10,5 +10,5 @@ pull request or the release issue.
   (ADR-0058 E0.13, #2340). The firm's counsel reviews the wording of the
   sign-in security notice (the default of `disclosure_text`,
   `services/elitea-main/internal/platformconfig/securitysignals.go`) and the
-  page `apps/elitea-docs/src/content/docs/admin/enterprise-controls/data-protection.mdx`
+  page `apps/elitea-docs/src/content/docs/console/enterprise-controls/data-protection.mdx`
   before the first release that ships them. Record who reviewed it and when.

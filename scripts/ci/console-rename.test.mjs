@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { USAGE, applyGoMounts, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyDocPaths, applyGoMounts, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -251,4 +251,8 @@ test("a text that names a host and the old address is rewritten, and a table rea
   const rules = buildRules([]);
   assert.equal(applyText('"https://ai.acme.example/admin/app/security/signals" and https://x.test:8443/mcp/admin', rules), '"https://ai.acme.example/console/security/signals" and https://x.test:8443/mcp/console');
   assert.equal(applyText("/foo/admin/app", rules), "/foo/admin/app", "a path of another tree is not the console");
+});
+
+test("a path into the moved docs folder follows, and the old folder name stays elsewhere", () => {
+  assert.equal(applyDocPaths('"../apps/elitea-docs/src/content/docs/admin/break-glass.mdx" "/docs/admin/authentication" /docs/administration/x'), '"../apps/elitea-docs/src/content/docs/console/break-glass.mdx" "/docs/console/authentication" /docs/administration/x');
 });

@@ -47,7 +47,7 @@ var webPaths = []string{
 	"/docs",
 	"/docs/",
 	"/docs/assets/index-abc123.js",
-	"/docs/admin/authentication",
+	"/docs/console/authentication",
 }
 
 // mainPathsUnderWeb are elitea-main routes inside the SPA's namespace. The

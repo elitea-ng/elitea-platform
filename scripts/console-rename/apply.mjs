@@ -115,6 +115,11 @@ const GO_MOUNTS = [
   [/\b(Route|Mount)\(\s*"\/admin"/g, '$1("/console"'],
 ];
 
+// The docs section moved (pass 4), so a path that names its folder or its address as a path follows.
+export function applyDocPaths(text) {
+  return text.replace(/(content\/docs|\/docs)\/admin\//g, '$1/console/');
+}
+
 export function applyGoMounts(text) {
   let out = text;
   for (const [re, to] of GO_MOUNTS) out = out.replace(re, to);
@@ -199,6 +204,7 @@ export function run({ root, dryRun = false, routes = '', releasedRef = '', table
     if (!existsSync(path) || !statSync(path).isFile()) continue;
     const before = readFileSync(path, 'utf8');
     let after = linksOnly.has(file) ? before : applyText(before, rules);
+    if (!linksOnly.has(file)) after = applyDocPaths(after);
     if (file.endsWith('.go') && !linksOnly.has(file)) after = applyGoMounts(after);
     if (file.startsWith('apps/elitea-docs/') || file.startsWith('docs/') || file.endsWith('.mdx')) after = rewriteDocLinks(after);
     if (after !== before) {

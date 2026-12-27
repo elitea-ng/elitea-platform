@@ -217,8 +217,8 @@
         "scripts/ci/signal-producer-paths.json",
         "blueprints/**",
         "scripts/blueprints/**",
-        "apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx",
-        "apps/elitea-docs/src/content/docs/admin/break-glass.mdx",
+        "apps/elitea-docs/src/content/docs/console/enterprise-controls/erasure-and-standing-exceptions.mdx",
+        "apps/elitea-docs/src/content/docs/console/break-glass.mdx",
         "apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx",
         "apps/elitea-docs/src/content/docs/integrations/siem/**"
       ]
