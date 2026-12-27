@@ -917,6 +917,17 @@ LIMIT 1`,
 		return fmt.Errorf("create system user: %w", err)
 	}
 	state.systemUserID = userID
+	if state.request.Hidden {
+		// The one account that may be a member of the hidden project is named
+		// by its id before it is given a role: the membership trigger of shared
+		// 0448 compares that id, not an address.
+		if _, err := p.pool.Exec(ctx,
+			`UPDATE `+assistantproject.Table+` SET system_user_id = $2 WHERE project_guid = $1`,
+			state.projectID, userID,
+		); err != nil {
+			return fmt.Errorf("name the system user of the hidden project: %w", err)
+		}
+	}
 
 	// The role assignment GetActiveProjectSystemPAT joins through.
 	if _, err := p.pool.Exec(ctx, `

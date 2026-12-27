@@ -38,7 +38,16 @@
 --
 -- A MEMBER CANNOT BE ADDED to the hidden project, by any path: a trigger on
 -- both membership tables refuses it, except for the project's own system
--- identity that every project is provisioned with.
+-- identity that every project is provisioned with. That account is named by
+-- its id (system_user_id on the marker row, written by the provisioning step
+-- that creates it), not by its address.
+--
+-- THE TRIGGERS COMPARE IN THE TYPE OF THE COLUMN they look up (a uuid column
+-- against a uuid, a bigint against a bigint), so the partial indexes on the
+-- grants are used. The value of the changed row arrives as text, because the
+-- id columns of the row differ in type (a database before the switch to GUIDs
+-- holds numbers); a text that is not of the column's shape names nothing. The
+-- functions run with search_path = pg_catalog and name every object by schema.
 --
 -- No foreign key on person_id: the shared corpus also runs where auth_core does
 -- not exist; the rows of a deleted person are removed by assistantgrant.EraseUsers.
@@ -76,6 +85,7 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_assistant_project (
     project_guid %1$s        NOT NULL,
     created_at   timestamptz NOT NULL DEFAULT now(),
     ready_at     timestamptz,
+    system_user_id uuid,
     CONSTRAINT admin_assistant_project_singleton CHECK (singleton),
     CONSTRAINT admin_assistant_project_project_guid_key UNIQUE (project_guid),
     CONSTRAINT admin_assistant_project_project_guid_fkey FOREIGN KEY (project_guid)
@@ -115,10 +125,13 @@ CREATE INDEX IF NOT EXISTS admin_assistant_grants_expiry_idx
 -- The revocation trigger. TG_ARGV: [0] the reason, [1] what the row names
 -- (person, session or all), [2] the column that holds it. An UPDATE revokes
 -- for the value before AND after, so the person a row is taken from loses the
--- grant too.
+-- grant too. The values are compared as the type of the grants' column.
 CREATE OR REPLACE FUNCTION elitea_auth.admin_assistant_revoke() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $$
 DECLARE
+    uuid_shape constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
     named text[] := ARRAY[]::text[];
 BEGIN
     IF TG_ARGV[1] = 'all' THEN
@@ -135,11 +148,15 @@ BEGIN
         IF TG_ARGV[1] = 'session' THEN
             UPDATE elitea_auth.admin_assistant_grants
                SET revoked_at = now(), revoked_reason = TG_ARGV[0]
-             WHERE revoked_at IS NULL AND browser_session_ref::text = ANY (named);
+             WHERE revoked_at IS NULL
+               AND browser_session_ref = ANY (
+                   SELECT CASE WHEN value ~ '^[0-9]{1,18}$' THEN value::bigint END FROM unnest(named) AS value);
         ELSE
             UPDATE elitea_auth.admin_assistant_grants
                SET revoked_at = now(), revoked_reason = TG_ARGV[0]
-             WHERE revoked_at IS NULL AND person_id::text = ANY (named);
+             WHERE revoked_at IS NULL
+               AND person_id = ANY (
+                   SELECT CASE WHEN value ~* uuid_shape THEN value::uuid END FROM unnest(named) AS value);
         END IF;
     END IF;
     IF TG_OP = 'DELETE' THEN
@@ -150,23 +167,33 @@ END
 $$;
 
 -- The refusal of a member. TG_ARGV: [0] the project column, [1] the user column.
+-- The one account that may be a member is the one the marker row names.
 CREATE OR REPLACE FUNCTION elitea_auth.admin_assistant_refuse_member() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql
+SET search_path = pg_catalog
+AS $$
 DECLARE
-    project text := to_jsonb(NEW) ->> TG_ARGV[0];
-    member  text := to_jsonb(NEW) ->> TG_ARGV[1];
+    uuid_shape constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    project_text text := to_jsonb(NEW) ->> TG_ARGV[0];
+    member_text  text := to_jsonb(NEW) ->> TG_ARGV[1];
+    own_account  uuid;
 BEGIN
-    IF project IS NOT NULL AND EXISTS (
-        SELECT 1 FROM elitea_auth.admin_assistant_project AS hidden WHERE hidden.project_guid::text = project
-    ) AND NOT EXISTS (
-        SELECT 1 FROM public.auth_core__user AS account
-         WHERE account.id::text = member
-           AND account.email = 'system_user_' || project || '@centry.user'
-    ) THEN
-        RAISE EXCEPTION 'the admin assistant project has no members'
-            USING ERRCODE = 'check_violation';
+    -- A project that is not named by a GUID is not the hidden one (a database
+    -- before the switch holds numbers, and the assistant has no project there).
+    IF project_text IS NULL OR project_text !~* uuid_shape THEN
+        RETURN NEW;
     END IF;
-    RETURN NEW;
+    SELECT hidden.system_user_id INTO own_account
+      FROM elitea_auth.admin_assistant_project AS hidden
+     WHERE hidden.project_guid = project_text::uuid;
+    IF NOT FOUND THEN
+        RETURN NEW;
+    END IF;
+    IF own_account IS NOT NULL AND member_text ~* uuid_shape AND member_text::uuid = own_account THEN
+        RETURN NEW;
+    END IF;
+    RAISE EXCEPTION 'the admin assistant project has no members'
+        USING ERRCODE = 'check_violation';
 END
 $$;
 

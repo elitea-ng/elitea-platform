@@ -302,6 +302,50 @@ func TestTheHiddenProjectHasNoMemberAndIsOpenedByNobody(t *testing.T) {
 	require.True(t, isHidden)
 }
 
+// The trigger functions run with a fixed search path, and compare the grants'
+// columns in their own type, so that the partial indexes on them are used.
+func TestTheTriggerFunctionsFixTheirSearchPathAndLeaveTheIndexedColumnsUncast(t *testing.T) {
+	w := newWorld(t)
+	for _, name := range []string{"admin_assistant_revoke", "admin_assistant_refuse_member"} {
+		var config []string
+		var source string
+		require.NoError(t, w.pool.QueryRow(t.Context(), `
+SELECT COALESCE(proconfig, ARRAY[]::text[]), prosrc FROM pg_proc
+ WHERE pronamespace = 'elitea_auth'::regnamespace AND proname = $1`, name).Scan(&config, &source))
+		require.Contains(t, config, "search_path=pg_catalog", name)
+		require.NotRegexp(t, `(person_id|browser_session_ref)::text`, source, name)
+	}
+}
+
+// The one account that may be a member of the hidden project is the one the
+// marker row names by id. An account with the same address that the marker does
+// not name is refused, and so is every other account, before and after.
+func TestTheOneAccountThatMayJoinTheHiddenProjectIsNamedByItsId(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	hidden := w.newProject()
+	dbtest.On(w.pool).CreateProject(t, hidden, assistantproject.Name)
+	_, err := w.pool.Exec(ctx, `INSERT INTO `+assistantproject.Table+` (singleton, project_guid) VALUES (true, $1)`, hidden)
+	require.NoError(t, err)
+
+	var named, lookalike objectids.UserID
+	require.NoError(t, w.pool.QueryRow(ctx,
+		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'system') RETURNING id`,
+		"system_user_"+hidden.String()+"@centry.user").Scan(&named))
+	require.NoError(t, w.pool.QueryRow(ctx,
+		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'system') RETURNING id`,
+		"SYSTEM_USER_"+hidden.String()+"@centry.user").Scan(&lookalike))
+
+	require.ErrorContains(t, w.member(hidden, named, false), "no members",
+		"no account is named yet, so none may join")
+	_, err = w.pool.Exec(ctx, `UPDATE `+assistantproject.Table+` SET system_user_id = $2 WHERE project_guid = $1`, hidden, named)
+	require.NoError(t, err)
+	require.ErrorContains(t, w.member(hidden, lookalike, false), "no members",
+		"an account that has the address and is not the one named joined")
+	require.ErrorContains(t, w.member(hidden, w.person(adminaccess.RoleAdmin), false), "no members")
+	require.NoError(t, w.member(hidden, named, false), "the named account is the one member")
+}
+
 // A role row that moves from one person to another ends the grants of both:
 // the person it is taken from keeps nothing.
 func TestMovingARoleRowRevokesThePreviousPersonToo(t *testing.T) {

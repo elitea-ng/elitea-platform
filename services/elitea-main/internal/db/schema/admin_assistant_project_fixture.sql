@@ -8,5 +8,6 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_assistant_project (
     singleton   boolean     PRIMARY KEY DEFAULT true CHECK (singleton),
     project_guid uuid       NOT NULL REFERENCES centry.project (id) ON DELETE CASCADE,
     ready_at    timestamptz,
+    system_user_id uuid,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
