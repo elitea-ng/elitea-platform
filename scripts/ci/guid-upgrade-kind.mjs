@@ -33,6 +33,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { checkHiddenProject } from "./guid-hidden-project.mjs";
 import { checkKindsAfter, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
 
 import {
@@ -391,7 +392,6 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   report.check(at("the mapping table holds the old numbers"), rows > 0, `${rows} rows`);
   const guid = sql("elitea", `SELECT guid::text FROM elitea_audit.guid_number_map WHERE kind = 'project' AND old_number = ${PROJECT} LIMIT 1`);
   report.check(at("project 1 has its GUID in the mapping"), /^[0-9a-f-]{36}$/.test(guid), guid);
-  if (before) report.check(at("no project was lost"), sql("elitea", "SELECT count(*) FROM centry.project") === before.projects, `before ${before.projects}`);
 
   await waitUntil(() => notReadyPods().length === 0, { timeoutMs: 600_000, everyMs: 5_000, what: "every pod to be ready" }).then(
     () => report.pass(at("every pod is ready")),
@@ -402,6 +402,14 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   const d = deployments();
   const down = Object.entries(d).filter(([, v]) => v.replicas === 0).map(([k]) => k);
   report.check(at("no Deployment of the release is left at zero replicas"), down.length === 0, down.join(", "));
+
+  // The first start of the new release makes the hidden project of the admin assistant: exactly one
+  // project and one schema more than before (when the leg read them), the marker ready, and every old
+  // project still there by its GUID. Waited for before the kinds are counted.
+  await checkHiddenProject(sql, report, {
+    before: before ? { projects: Number(before.projects), schemas: before.schemas.split(",").length } : null,
+    label, wait: (fn) => waitUntil(fn, { timeoutMs: 300_000, everyMs: 5_000, what: "the hidden project to be ready" }),
+  });
 
   // Every kind of object that the old release could hold: its rows, uuid ids, seq and the mapping table.
   if (kindSeed) checkKindsAfter(sql, kindSeed, report, { label });
