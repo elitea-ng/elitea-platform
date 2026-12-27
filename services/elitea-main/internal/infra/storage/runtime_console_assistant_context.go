@@ -19,7 +19,7 @@ const runtimeContextStageConsoleAssistant = "console_assistant_grant"
 // assistant's turn (ADR-0064 section 4). It answers hidden=false for every
 // project but the assistant's own, and then issues nothing.
 type ConsoleAssistantGrantIssuer interface {
-	IssueConsoleAssistantGrant(ctx context.Context, project objectids.ProjectID, executionID string) (credential string, hidden bool, err error)
+	IssueConsoleAssistantGrant(ctx context.Context, project objectids.ProjectID, executionID string, actor objectids.UserID) (credential string, hidden bool, err error)
 }
 
 // ErrConsoleAssistantNotIssued is the issuer's refusal of a turn that has no
@@ -52,7 +52,11 @@ func (s *EliteaClientTokenService) resolveConsoleAssistant(
 	if s.consoleGrants == nil {
 		return nil
 	}
-	credential, hidden, err := s.consoleGrants.IssueConsoleAssistantGrant(ctx, authorization.ResourceProjectID, claim.ExecutionID)
+	actor, parsed := objectids.Param[objectids.UserID](authorization.ActorID)
+	if !parsed {
+		return runtimeContextUnavailable(runtimeContextStageConsoleAssistant)
+	}
+	credential, hidden, err := s.consoleGrants.IssueConsoleAssistantGrant(ctx, authorization.ResourceProjectID, claim.ExecutionID, actor)
 	if !hidden && err == nil {
 		return nil
 	}

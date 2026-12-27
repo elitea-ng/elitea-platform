@@ -76,16 +76,84 @@ func AddTurn(ctx context.Context, q Querier, panelID string, person objectids.Us
 	return inserted, nil
 }
 
-// BindExecution names the execution that runs a turn. It binds once.
+// PanelConversation returns the conversation of an open panel of the person,
+// and makes it with create the first time. It runs in the caller's transaction
+// and holds the panel row, so two turns that start together (on two replicas)
+// make ONE conversation: the second finds the first's id.
+func PanelConversation(ctx context.Context, tx pgx.Tx, panelID string, person objectids.UserID,
+	create func(context.Context) (string, error)) (string, error) {
+	var existing *string
+	err := tx.QueryRow(ctx, `
+		SELECT conversation_id::text FROM elitea_auth.admin_assistant_panels
+		 WHERE id = $1::uuid AND person_id = $2 AND closed_at IS NULL
+		   AND opened_at + make_interval(secs => $3) > now()
+		 FOR UPDATE`, panelID, person, MaxLifetime.Seconds()).Scan(&existing)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrPanelClosed
+	}
+	if err != nil {
+		return "", fmt.Errorf("assistantgrant: read the panel conversation: %w", err)
+	}
+	if existing != nil {
+		return *existing, nil
+	}
+	id, err := create(ctx)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE elitea_auth.admin_assistant_panels SET conversation_id = $2::uuid WHERE id = $1::uuid`, panelID, id); err != nil {
+		return "", fmt.Errorf("assistantgrant: write the panel conversation: %w", err)
+	}
+	return id, nil
+}
+
+// BindExecution names the execution that runs a turn. It binds once, and a
+// second bind of the same execution is not an error: the worker's redemption may
+// have taken the turn first (see IssueForExecution).
 func BindExecution(ctx context.Context, q Querier, turnID, executionID string) error {
 	tag, err := q.Exec(ctx, `
 		UPDATE elitea_auth.admin_assistant_turns SET execution_id = $2
-		 WHERE turn_id = $1::uuid AND execution_id IS NULL`, turnID, executionID)
+		 WHERE turn_id = $1::uuid AND (execution_id IS NULL OR execution_id = $2)`, turnID, executionID)
 	if err != nil {
 		return fmt.Errorf("assistantgrant: bind execution: %w", err)
 	}
 	if tag.RowsAffected() != 1 {
 		return ErrNoTurn
+	}
+	return nil
+}
+
+// DropTurn removes a turn that no execution runs. The start route calls it when
+// the bind failed after the run started: with no turn, the run's redemption is
+// refused and the run ends by itself, with no grant. A turn already bound stays.
+func DropTurn(ctx context.Context, q Querier, turnID string) error {
+	if _, err := q.Exec(ctx, `
+		DELETE FROM elitea_auth.admin_assistant_turns WHERE turn_id = $1::uuid AND execution_id IS NULL`, turnID); err != nil {
+		return fmt.Errorf("assistantgrant: drop turn: %w", err)
+	}
+	return nil
+}
+
+// ClaimWindow is how long an unbound turn may wait for its execution to be
+// named. The start route binds a turn right after the run is admitted, and a
+// worker may redeem the run before that bind is written: the redemption then
+// takes the oldest unbound turn of the execution's own person, inside this
+// window, so no redemption has to be retried and no grant is issued for a run
+// that no open panel asked for.
+const ClaimWindow = 2 * time.Minute
+
+// claimUnbound binds the oldest unbound turn of the person to the execution.
+func claimUnbound(ctx context.Context, q Querier, executionID string, person objectids.UserID) error {
+	_, err := q.Exec(ctx, `
+		UPDATE elitea_auth.admin_assistant_turns SET execution_id = $1
+		 WHERE NOT EXISTS (SELECT 1 FROM elitea_auth.admin_assistant_turns WHERE execution_id = $1)
+		   AND turn_id = (SELECT turn_id FROM elitea_auth.admin_assistant_turns
+		                   WHERE execution_id IS NULL AND person_id = $2
+		                     AND created_at > now() - make_interval(secs => $3)
+		                   ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)`,
+		executionID, person, ClaimWindow.Seconds())
+	if err != nil {
+		return fmt.Errorf("assistantgrant: claim an unbound turn: %w", err)
 	}
 	return nil
 }
@@ -133,7 +201,14 @@ func ClosePanel(ctx context.Context, q Querier, panelID string, person objectids
 // never lives longer than fifteen minutes from the opening of the panel.
 // Nothing is issued for a closed or ended panel, for a session that ended, or
 // for a turn whose grant was revoked.
-func IssueForExecution(ctx context.Context, q Querier, executionID string) (string, Grant, error) {
+//
+// The execution is the person's own: a turn is found by its execution, and when
+// the start route has not bound it yet the oldest unbound turn of that person is
+// bound here (claimUnbound).
+func IssueForExecution(ctx context.Context, q Querier, executionID string, actor objectids.UserID) (string, Grant, error) {
+	if err := claimUnbound(ctx, q, executionID, actor); err != nil {
+		return "", Grant{}, err
+	}
 	var (
 		turn, panel string
 		person      objectids.UserID
@@ -151,8 +226,8 @@ func IssueForExecution(ctx context.Context, q Querier, executionID string) (stri
 		       p.opened_at + make_interval(secs => $2) > now()
 		  FROM elitea_auth.admin_assistant_turns AS t
 		  JOIN elitea_auth.admin_assistant_panels AS p ON p.id = t.panel_id
-		 WHERE t.execution_id = $1
-		 FOR UPDATE OF t`, executionID, MaxLifetime.Seconds()).Scan(
+		 WHERE t.execution_id = $1 AND t.person_id = $3
+		 FOR UPDATE OF t`, executionID, MaxLifetime.Seconds(), actor).Scan(
 		&turn, &panel, &person, &session, &opened, &closed, &live, &inTime)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", Grant{}, ErrNoTurn

@@ -6,6 +6,9 @@
 --     close. Every grant of the panel ends at most fifteen minutes after
 --     opened_at, however often a turn is claimed again.
 --
+--     The conversation of the panel (in the hidden project) is written once, by the
+--     first turn.
+--
 --   elitea_auth.admin_assistant_turns    one turn of a panel: its id, the panel
 --     it belongs to and the execution that runs it, once the execution is known.
 --     The worker's redemption of the run token finds the turn by its execution.
@@ -24,6 +27,7 @@ CREATE TABLE IF NOT EXISTS elitea_auth.admin_assistant_panels (
     browser_session_ref bigint      NOT NULL,
     opened_at           timestamptz NOT NULL,
     closed_at           timestamptz,
+    conversation_id     uuid,
     CONSTRAINT admin_assistant_panels_session_present CHECK (browser_session_ref > 0)
 );
 

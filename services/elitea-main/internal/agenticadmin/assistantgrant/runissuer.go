@@ -27,7 +27,7 @@ type RunIssuer struct{ Pool *pgxpool.Pool }
 // the run is any other project's and nothing was issued). A re-claimed turn
 // gets a new credential in the same transaction that retires the old one.
 func (r RunIssuer) IssueConsoleAssistantGrant(
-	ctx context.Context, project objectids.ProjectID, executionID string,
+	ctx context.Context, project objectids.ProjectID, executionID string, actor objectids.UserID,
 ) (string, bool, error) {
 	if r.Pool == nil {
 		return "", false, errors.New("assistantgrant: no database to issue from")
@@ -39,7 +39,7 @@ func (r RunIssuer) IssueConsoleAssistantGrant(
 	var credential string
 	err = pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		var issueErr error
-		credential, _, issueErr = IssueForExecution(ctx, tx, executionID)
+		credential, _, issueErr = IssueForExecution(ctx, tx, executionID, actor)
 		return issueErr
 	})
 	switch {

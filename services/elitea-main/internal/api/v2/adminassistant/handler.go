@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
@@ -45,6 +46,10 @@ type Config struct {
 	Audit audit.Recorder
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Start is the agent execution use case a turn is started with.
+	Start StartUseCase
+	// Chat holds the conversation and its participants.
+	Chat ChatStore
 }
 
 // Handler serves the panel routes.
@@ -66,6 +71,7 @@ func (h *Handler) Register(r chi.Router) {
 	gated := r.With(apimw.NoStore, h.requireBrowser)
 	gated.Post(PanelPath, h.Open)
 	gated.Delete(PanelPath+"/{panelID}", h.Close)
+	gated.Post(PanelPath+"/{panelID}/turns", h.Start)
 }
 
 // PanelResponse is the answer to an opened panel.
@@ -104,60 +110,81 @@ func (h *Handler) requireBrowser(next http.Handler) http.Handler {
 
 // Open opens the panel: the one place the sign-in check is made, once.
 func (h *Handler) Open(w http.ResponseWriter, r *http.Request) {
+	principal, person, state, _, ok := h.admit(w, r, true)
+	if !ok {
+		return
+	}
 	ctx := r.Context()
-	principal, _ := auth.UserFromContext(ctx)
-	person, ok := principal.OwningUserID()
-	if !ok || h.cfg.Settings == nil {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return
-	}
-	state := h.cfg.Settings(ctx)
-	switch {
-	case !state.Enabled || !state.AssistantEnabled || state.ForcedOff:
-		h.refuse(r, principal, "switched_off")
-		writeFault(w, http.StatusForbidden, faults.AdminAssistantSwitchedOff)
-		return
-	}
-	if _, recent := h.cfg.Recent.Check(r); !recent {
-		h.cfg.Recent.Refuse(w, r)
-		return
-	}
-	if h.cfg.Pool == nil {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return
-	}
-	// A running elevation closes the assistant for the person; an answer that
-	// cannot be read refuses.
-	if elevated, err := adminaccess.ActiveElevation(ctx, h.cfg.Pool, person, h.cfg.Now()); err != nil || elevated {
-		h.refuse(r, principal, "elevation_active")
-		writeFault(w, http.StatusForbidden, faults.AdminAssistantElevationActive)
-		return
-	}
-	standing, err := auth.ResolveStandingAdministration(ctx, h.cfg.Resolver, principal)
-	switch {
-	case errors.Is(err, auth.ErrPermissionDenied), err == nil && len(standing.Permissions) == 0:
-		writeFault(w, http.StatusForbidden, faults.AdminPermissionNotHeld)
-		return
-	case err != nil:
-		slog.ErrorContext(ctx, "console assistant: the standing set of the person could not be read", "error", err)
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return
-	}
-	if _, ready, err := assistantproject.ID(ctx, h.cfg.Pool); err != nil || !ready {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return
-	}
 	panel, err := assistantgrant.OpenPanel(ctx, h.cfg.Pool, person, principal.Credential().BrowserSessionRef)
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: the panel could not be opened", "error", err)
 		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 		return
 	}
-	shown := "hidden"
+	writeJSON(w, http.StatusCreated, PanelResponse{PanelID: panel.ID, ExpiresAt: panel.Deadline(), PersonalData: personalData(state)})
+}
+
+func personalData(state agenticadmin.State) string {
 	if state.AssistantModelInternal || state.PersonalDataExternal {
-		shown = "shown"
+		return "shown"
 	}
-	writeJSON(w, http.StatusCreated, PanelResponse{PanelID: panel.ID, ExpiresAt: panel.Deadline(), PersonalData: shown})
+	return "hidden"
+}
+
+// admit decides what the opening of a panel and the start of a turn have in
+// common: the switches, a running elevation, the person's standing set, and the
+// hidden project. A recent sign-in is asked at the opening only (ADR-0064
+// section 4: the check is at panel open, not per turn). It answers the person
+// and false when the request was answered.
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, recentSignIn bool) (auth.User, objectids.UserID, agenticadmin.State, objectids.ProjectID, bool) {
+	ctx := r.Context()
+	principal, _ := auth.UserFromContext(ctx)
+	person, ok := principal.OwningUserID()
+	if !ok || h.cfg.Settings == nil {
+		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+		return principal, person, agenticadmin.State{}, objectids.ProjectID{}, false
+	}
+	state := h.cfg.Settings(ctx)
+	if !state.Enabled || !state.AssistantEnabled || state.ForcedOff {
+		h.refuse(r, principal, "switched_off")
+		writeFault(w, http.StatusForbidden, faults.AdminAssistantSwitchedOff)
+		return principal, person, state, objectids.ProjectID{}, false
+	}
+	if recentSignIn {
+		if _, recent := h.cfg.Recent.Check(r); !recent {
+			h.refuse(r, principal, "sign_in_not_recent")
+			h.cfg.Recent.Refuse(w, r)
+			return principal, person, state, objectids.ProjectID{}, false
+		}
+	}
+	if h.cfg.Pool == nil {
+		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+		return principal, person, state, objectids.ProjectID{}, false
+	}
+	// A running elevation closes the assistant for the person; an answer that
+	// cannot be read refuses.
+	if elevated, err := adminaccess.ActiveElevation(ctx, h.cfg.Pool, person, h.cfg.Now()); err != nil || elevated {
+		h.refuse(r, principal, "elevation_active")
+		writeFault(w, http.StatusForbidden, faults.AdminAssistantElevationActive)
+		return principal, person, state, objectids.ProjectID{}, false
+	}
+	standing, err := auth.ResolveStandingAdministration(ctx, h.cfg.Resolver, principal)
+	switch {
+	case errors.Is(err, auth.ErrPermissionDenied), err == nil && len(standing.Permissions) == 0:
+		h.refuse(r, principal, "no_standing_set")
+		writeFault(w, http.StatusForbidden, faults.AdminPermissionNotHeld)
+		return principal, person, state, objectids.ProjectID{}, false
+	case err != nil:
+		slog.ErrorContext(ctx, "console assistant: the standing set of the person could not be read", "error", err)
+		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+		return principal, person, state, objectids.ProjectID{}, false
+	}
+	project, ready, err := assistantproject.ID(ctx, h.cfg.Pool)
+	if err != nil || !ready {
+		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+		return principal, person, state, objectids.ProjectID{}, false
+	}
+	return principal, person, state, project, true
 }
 
 // Close closes the panel of the caller and ends its grants. A panel that is

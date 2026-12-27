@@ -17,9 +17,9 @@ type consoleAssistantGrants struct{ issuer assistantgrant.RunIssuer }
 var _ storage.ConsoleAssistantGrantIssuer = consoleAssistantGrants{}
 
 func (g consoleAssistantGrants) IssueConsoleAssistantGrant(
-	ctx context.Context, project objectids.ProjectID, executionID string,
+	ctx context.Context, project objectids.ProjectID, executionID string, actor objectids.UserID,
 ) (string, bool, error) {
-	credential, hidden, err := g.issuer.IssueConsoleAssistantGrant(ctx, project, executionID)
+	credential, hidden, err := g.issuer.IssueConsoleAssistantGrant(ctx, project, executionID, actor)
 	if errors.Is(err, assistantgrant.ErrNotIssued) {
 		return "", hidden, storage.ErrConsoleAssistantNotIssued
 	}

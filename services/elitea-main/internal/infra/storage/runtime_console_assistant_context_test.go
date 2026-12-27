@@ -15,7 +15,7 @@ type fakeConsoleGrants struct {
 	calls      int
 }
 
-func (f *fakeConsoleGrants) IssueConsoleAssistantGrant(context.Context, objectids.ProjectID, string) (string, bool, error) {
+func (f *fakeConsoleGrants) IssueConsoleAssistantGrant(context.Context, objectids.ProjectID, string, objectids.UserID) (string, bool, error) {
 	f.calls++
 	return f.credential, f.hidden, f.err
 }
@@ -26,7 +26,7 @@ func consoleGrantService(issuer ConsoleAssistantGrantIssuer) *EliteaClientTokenS
 
 func TestTheConsoleAssistantGrantIsServedOnlyForTheHiddenProjectToAWorkerThatAcceptsIt(t *testing.T) {
 	ctx := context.Background()
-	claim, authorization := ContentClaim{ExecutionID: "exec-1"}, RuntimeContextAuthorization{}
+	claim, authorization := ContentClaim{ExecutionID: "exec-1"}, RuntimeContextAuthorization{ActorID: objectids.UserIDFromTestNumber(5).String()}
 	cases := []struct {
 		name    string
 		issuer  *fakeConsoleGrants
