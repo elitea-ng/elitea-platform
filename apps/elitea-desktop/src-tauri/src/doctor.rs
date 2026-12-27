@@ -1617,7 +1617,7 @@ fn local_work_check(signed_in: bool, policy: Option<&Value>) -> Check {
             ID,
             TITLE,
             Status::Warn,
-            "Local work is turned off by your organisation's policy. An administrator turns it on in Admin › Platform › Client applications › Settings (Local work allowed); this computer picks it up at the next sign-in or session refresh.".into(),
+            "Local work is turned off by your organisation's policy. An administrator turns it on in Console › Platform › Client applications › Settings (Local work allowed); this computer picks it up at the next sign-in or session refresh.".into(),
         )
     }
 }

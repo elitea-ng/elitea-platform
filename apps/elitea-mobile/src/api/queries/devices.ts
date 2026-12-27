@@ -22,7 +22,7 @@ export interface NativeDevice {
   lastSeenAt: string;
   /** The device whose token authenticated the request: this one. */
   current: boolean;
-  /** What a coding sign-in is for ("Model endpoint", "Project MCP server", "Administration"); null for an app. */
+  /** What a coding sign-in is for ("Model endpoint", "Project MCP server", "Console"); null for an app. */
   endpoint: string | null;
   /** "Bills Team Alpha" (the server names the project only to a member) or "Bills project 7"; null without one. */
   billing: string | null;
@@ -34,7 +34,7 @@ const PROJECT_MCP_PATH = new RegExp(`^/app/${OBJECT_ID_PATTERN}/mcp$`);
 export function endpointOf(resource: string | null | undefined): string | null {
   if (!resource) return null;
   const path = (/^[a-z][a-z0-9+.-]*:\/\/[^/]*(\/[^?#]*)?/i.exec(resource)?.[1] ?? resource).replace(/\/+$/, '');
-  if (path === '/mcp/admin') return 'Administration';
+  if (path === '/mcp/console') return 'Console';
   if (path === '/llm') return 'Model endpoint';
   if (PROJECT_MCP_PATH.test(path)) return 'Project MCP server';
   return 'Other endpoint';

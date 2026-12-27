@@ -11,7 +11,7 @@ import { type ObjectId, projectOrPlatformIdSchema, shortId } from '@/api/ids';
  * since 2.1 `getClientSecuritySignal`, `getProjectSecuritySignal`). The screen behind a
  * security notification's deep link shows what the signal is about and
  * nothing else: no content exists (signals are content-free), and editing,
- * triage, rules and sinks stay in the web admin console. This module has
+ * triage, rules and sinks stay in the web console. This module has
  * reads only.
  */
 
@@ -41,7 +41,7 @@ export const SECURITY_SIGNAL_COPY = {
   ownContent: 'In the actor’s own content',
   reportedByDesktop: 'Reported by the desktop app',
   reportedByClient: 'Reported by a client app',
-  footer: 'Review, triage and rules are in the admin console on the web.',
+  footer: 'Review, triage and rules are in the console on the web.',
 } as const;
 
 export type SignalFailure = 'offline' | 'not_available' | 'unsupported' | 'failed';
