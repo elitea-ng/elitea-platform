@@ -39,7 +39,7 @@ const (
 
 // Bounds of KeyDelegationMaxDepth: the worker's DelegationPolicy bounds.
 const (
-	DefaultDelegationMaxDepth = 4
+	DefaultDelegationMaxDepth = 6
 	MinDelegationMaxDepth     = 1
 	MaxDelegationMaxDepth     = 16
 )
@@ -72,14 +72,14 @@ type DelegationSettings struct {
 	// 67) and a child's data classes. The chart rolls Main out before the
 	// workers, and a worker from an earlier release rejects both, so a
 	// deployment that never saved the section sends neither; the new worker
-	// then applies its compiled-in defaults (enforce, depth 4, no data class
+	// then applies its compiled-in defaults (enforce, depth 6, no data class
 	// narrowing). An administrator saves the section once every worker runs
 	// the release.
 	Stored bool `json:"-"`
 }
 
 // DefaultDelegationSettings is a deployment that never saved the section:
-// enforce, depth 4, and the principal bound on (ADR-0044 Amendment 1, A1.3:
+// enforce, depth 6, and the principal bound on (ADR-0044 Amendment 1, A1.3:
 // an installation with no saved mode stays enforce).
 func DefaultDelegationSettings() DelegationSettings {
 	return DelegationSettings{MaxDepth: DefaultDelegationMaxDepth, Mode: DelegationEnforce, PrincipalBound: true}

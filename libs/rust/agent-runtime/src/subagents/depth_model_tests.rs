@@ -441,14 +441,16 @@ async fn a_sub_agent_cannot_start_an_isolated_child() {
 }
 
 #[tokio::test]
-async fn depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five() {
-    assert_eq!(MAX_DEPTH, 4);
+async fn depth_six_lets_subagents_nest_to_max_depth_and_refuses_depth_seven() {
+    assert_eq!(MAX_DEPTH, 6);
     let host = TestHost::new();
     let children = nesting(&host, SubAgentConfig::new(""));
     let responses = run_parent(
         "parent",
         &children,
-        spawn_then_wait(vec!["nest nest nest nest answer 1 deepest".into()]),
+        spawn_then_wait(vec![
+            "nest nest nest nest nest nest answer 1 deepest".into(),
+        ]),
     )
     .await;
     let results = wait_results(&responses);
@@ -456,24 +458,24 @@ async fn depth_four_lets_subagents_nest_to_max_depth_and_refuses_depth_five() {
     let started = host.started.lock().unwrap().clone();
     assert_eq!(
         started.len(),
-        4,
-        "4 levels nest (depths 1..=4); 5th refused"
+        6,
+        "6 levels nest (depths 1..=6); 7th refused"
     );
     assert_eq!(
         started.iter().map(|s| s.depth).collect::<Vec<_>>(),
-        vec![1, 2, 3, 4]
+        vec![1, 2, 3, 4, 5, 6]
     );
-    // At depth 4 (whose task is `"nest answer 1 deepest"`), no subagent spawn tool is offered.
+    // At depth 6 (whose task is `"nest answer 1 deepest"`), no subagent spawn tool is offered.
     let tasks = host.model.tasks.lock().unwrap().clone();
     let offered = host.model.offered.lock().unwrap().clone();
-    let depth4_offered: Vec<_> = tasks
+    let depth6_offered: Vec<_> = tasks
         .iter()
         .zip(offered)
         .filter(|(task, _)| task.as_str() == "nest answer 1 deepest")
         .map(|(_, tools)| tools)
         .collect();
-    assert_ne!(depth4_offered.len(), 0);
-    for tools in depth4_offered {
+    assert_ne!(depth6_offered.len(), 0);
+    for tools in depth6_offered {
         assert!(has_no_subagent_tool(&tools), "{tools:?}");
     }
 }

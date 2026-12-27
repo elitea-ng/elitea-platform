@@ -1279,8 +1279,9 @@ func (x *OrchestratorConfigV1) GetMaxDelegationDepth() uint32 {
 // The run's sub-agent policy (ADR-0050 decision 4).
 type SubAgentPolicyV1 struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The platform's subagents_max_depth: 2 lets a sub-agent start
-	// sub-agents of its own, which never start more. 0 or 1 is depth 1.
+	// The platform's subagents_max_depth, 1 through 6: above 1 lets a
+	// sub-agent start sub-agents of its own, down to that depth. 0 or 1 is
+	// depth 1.
 	MaxDepth uint32 `protobuf:"varint,1,opt,name=max_depth,json=maxDepth,proto3" json:"max_depth,omitempty"`
 	// The models other than the parent's that a sub-agent may name in
 	// profile.model, at most 64, each name once.

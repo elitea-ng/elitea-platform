@@ -34,14 +34,24 @@ function aggregateGroupStatus(workers: readonly ExecutionRunNode[]): ExecutionRu
   return 'completed';
 }
 
+/** Visual indentation stops growing after three nested tiers so T4–T6 rows stay readable in the rail. */
+export const MAX_VISUAL_INDENT_DEPTH = 3;
+
 export interface ExecutionTreeMapGroupProps {
   readonly item: ExecutionTreeMapGroupItem;
   readonly activeRunId: string | undefined;
+  readonly indentDepth?: number;
   readonly renderWorker: (run: ExecutionRunNode) => ReactNode;
 }
 
 /** Single summary row (`data-testid="chat-execution-tree-map-group"`) collapsing Map workers in the rail. */
-export function ExecutionTreeMapGroup({ item, activeRunId, renderWorker }: ExecutionTreeMapGroupProps): ReactNode {
+export function ExecutionTreeMapGroup({
+  item,
+  activeRunId,
+  indentDepth = 0,
+  renderWorker,
+}: ExecutionTreeMapGroupProps): ReactNode {
+  const capIndent = indentDepth >= MAX_VISUAL_INDENT_DEPTH;
   const [expanded, setExpanded] = useState(false);
   const groupStatus = aggregateGroupStatus(item.workers);
   const completed = item.workers.filter((w) => w.status === 'completed' || w.status === 'stopped').length;
@@ -105,12 +115,13 @@ export function ExecutionTreeMapGroup({ item, activeRunId, renderWorker }: Execu
       {displayedWorkers.length > 0 && (
         <Box
           sx={(theme: Theme) => ({
-            ml: 1.5,
-            pl: 1,
+            ml: capIndent ? 0 : 1.5,
+            pl: capIndent ? 0.5 : 1,
             borderLeft: `1px solid ${theme.vars.palette.role.border}`,
             display: 'flex',
             flexDirection: 'column',
             gap: 0.5,
+            minWidth: 0,
           })}
         >
           {displayedWorkers.map((worker) => renderWorker(worker))}

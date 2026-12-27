@@ -185,13 +185,17 @@ func scopeChain(scopes int) fakeSource {
 }
 
 func TestOrdinaryGraphScopesAdmitTheLimitAndRefuseOneMore(t *testing.T) {
-	if violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes), 10); violation != nil {
-		t.Fatalf("the scope limit must save: %v", violation)
+	// With MaxOrdinaryGraphScopes aligned to MaxAgentTiers (6), a root pipeline
+	// admits up to 5 nested Pipeline -> Agent scopes (6 tiers total including
+	// the root pipeline) and refuses the 6th scope at the 6-tier ceiling.
+	admitted := applicationcomposition.MaxAgentTiers - 1
+	if violation := check(t, scopeChain(admitted), 10); violation != nil {
+		t.Fatalf("the %d-scope (6-tier) limit must save: %v", admitted, violation)
 	}
-	violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes+1), 10)
-	expect(t, violation, applicationcomposition.BoundGraphScopes)
-	if !strings.Contains(violation.Error(), `Agent node "node_a19" of pipeline "Scope 4"`) {
-		t.Fatalf("the refusal names the node: %s", violation)
+	violation := check(t, scopeChain(applicationcomposition.MaxOrdinaryGraphScopes), 10)
+	expect(t, violation, applicationcomposition.BoundAgentTiers)
+	if !strings.Contains(violation.Error(), `Scope 5" → "Agent 5"`) {
+		t.Fatalf("the refusal names the 7th tier: %s", violation)
 	}
 }
 
