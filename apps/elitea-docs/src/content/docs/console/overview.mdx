@@ -1,15 +1,15 @@
 ---
-title: "Admin console overview"
-description: "What the admin console is, who can open it, and how its menu is organized in five work views."
+title: "Console overview"
+description: "What the console is, who can open it, and how its menu is organized in five work views."
 ---
 
-The admin console is a separate application at `/console`, distinct from the main Elitea app. It is where an administrator manages the deployment as a whole: users, projects, authentication, the LLM proxy, budgets, branding, and platform-wide configuration.
+The console is a separate application at `/console`, distinct from the main Elitea app. It is where an administrator manages the deployment as a whole: users, projects, authentication, the LLM proxy, budgets, branding, and platform-wide configuration.
 
-## Open the admin console
+## Open the console
 
-Sign in to Elitea, open the account menu at the bottom of the sidebar, and select **Admin portal**. The item is there only when your account holds an administration permission. You can also go to `/console` directly. The console renders only if your account holds at least one administration-mode permission — otherwise you see an access-denied screen instead of an empty shell. Every individual page still enforces its own permission on the server on every request; the console's own check only decides whether it is worth rendering the navigation at all.
+Sign in to Elitea, open the account menu at the bottom of the sidebar, and select **Console**. The item is there only when your account holds an administration permission. You can also go to `/console` directly. The console renders only if your account holds at least one administration-mode permission — otherwise you see an access-denied screen instead of an empty shell. Every individual page still enforces its own permission on the server on every request; the console's own check only decides whether it is worth rendering the navigation at all.
 
-<Screenshot id="admin-overview-nav" alt="Admin console Home beside the sidebar with its work views" />
+<Screenshot id="admin-overview-nav" alt="Console Home beside the sidebar with its work views" />
 
 <a id="six-labelled-areas"></a>
 ## Five work views
@@ -168,7 +168,7 @@ While the console reads the capability document, the sidebar shows that it is lo
 
 ### The earlier navigation is gone
 
-Every deployment shows the work views. The earlier navigation, two unlabelled groups, and the **Admin › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
+Every deployment shows the work views. The earlier navigation, two unlabelled groups, and the **Console › Features › Administration console** setting that kept it on an upgraded deployment were removed after one release.
 
 ## Dangerous actions ask for a reason
 

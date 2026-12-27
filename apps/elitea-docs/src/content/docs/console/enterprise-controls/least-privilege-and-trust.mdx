@@ -35,7 +35,7 @@ A connector request records the requester, the target (toolkit type, prebuilt MC
 
 <Steps>
   <Step title="Seed requests for what is in use">
-    Before switching modes, open **Admin › Connector requests** and select **Create requests for connectors in use**. It files a submitted request for every connector configured in any project, with the projects using it, the tools their toolkits select (a custom MCP server's tools as its last **Load tools** stored them, so they can be pinned) and the hosts of their URL settings. A connector is skipped only when open or approved requests already cover every project that uses it; otherwise the new request names the projects not yet covered. Running it again is safe. A tool or host that cannot be requested (an invalid name, a description over 4096 bytes, a custom MCP tool with no stored schema) is left out and named in the request's justification. A connector whose request still cannot be built is listed as failed with the reason, and the others are still created. Tool categories are not known from a toolkit's settings, so every tool starts as `write`. Review and approve them. The administrator who created them cannot approve them.
+    Before switching modes, open **Console › Connector requests** and select **Create requests for connectors in use**. It files a submitted request for every connector configured in any project, with the projects using it, the tools their toolkits select (a custom MCP server's tools as its last **Load tools** stored them, so they can be pinned) and the hosts of their URL settings. A connector is skipped only when open or approved requests already cover every project that uses it; otherwise the new request names the projects not yet covered. Running it again is safe. A tool or host that cannot be requested (an invalid name, a description over 4096 bytes, a custom MCP tool with no stored schema) is left out and named in the request's justification. A connector whose request still cannot be built is listed as failed with the reason, and the others are still created. Tool categories are not known from a toolkit's settings, so every tool starts as `write`. Review and approve them. The administrator who created them cannot approve them.
 
     A custom MCP server whose tools were never loaded gets a request with no tools: approving it pins nothing, so all its tools stay hidden. Run **Load tools** on it first. Hosts are read from URL fields in the toolkit's own settings; add hosts that come from a referenced configuration to the request by hand. A connector used in more than 64 uncovered projects is requested platform-wide.
   </Step>
@@ -46,7 +46,7 @@ A connector request records the requester, the target (toolkit type, prebuilt MC
     When a toolkit or MCP server is refused, select **Request connector**. For MCP, **Load tools** prefills the discovered tools and their schemas. Enter the projects, hosts, data classes and justification, and submit. Follow the request on the toolkit page.
   </Step>
   <Step title="Approve or reject (connector approvers)">
-    Open **Admin › Connector requests**, review the declared tools, categories, hosts and data classes, and approve, or reject with a reason.
+    Open **Console › Connector requests**, review the declared tools, categories, hosts and data classes, and approve, or reject with a reason.
   </Step>
 </Steps>
 
@@ -76,7 +76,7 @@ The rule applies to every way a toolkit is saved: the toolkit form and its API, 
 
 Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again. You can read it in three ways:
 
-- On **Admin › Toolkits**, in the section **Allowed targets**. It needs the permission to see or change the Agent rules (`agents.governance.view` or `agents.governance.manage`), the same as the setting. It shows the targets of index runs. A call does not record its target, so the report cannot place calls. The approval ledger holds a target only for calls that asked for approval, so it is not read.
+- On **Console › Toolkits**, in the section **Allowed targets**. It needs the permission to see or change the Agent rules (`agents.governance.view` or `agents.governance.manage`), the same as the setting. It shows the targets of index runs. A call does not record its target, so the report cannot place calls. The approval ledger holds a target only for calls that asked for approval, so it is not read.
 - With the call `GET /api/v2/console/toolkit_target_report`, which needs the same permission.
 - With the command of the service:
 
@@ -169,7 +169,7 @@ A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous t
 
 <Steps>
   <Step title="See which hosts your agents reach">
-    Open **Agent rules › Worker Egress** in the admin console. The panel under the form lists the hosts that runs reached and the hosts that were refused, per project and agent, for the last 7, 30 or 90 days. It reads the worker's summaries, which are kept 30 days by default. Sandbox runs go through the egress proxy, which has its own per-project allowlists, so their hosts are not listed here; the API's `source=proxy` returns them.
+    Open **Agent rules › Worker Egress** in the console. The panel under the form lists the hosts that runs reached and the hosts that were refused, per project and agent, for the last 7, 30 or 90 days. It reads the worker's summaries, which are kept 30 days by default. Sandbox runs go through the egress proxy, which has its own per-project allowlists, so their hosts are not listed here; the API's `source=proxy` returns them.
   </Step>
   <Step title="Seed the platform allowlist">
     Select **Copy as allowlist**. This copies the reached hosts as entries, one per line: a bare host (any port) where only ports 80 and 443 were used, and one `host:port` entry for each port otherwise. Remove the hosts that you do not approve, and paste the rest into the **Platform Allowlist** field. Toolkit base URLs, the base URL of each configuration that a toolkit uses, and the fixed API hosts of each toolkit type are added to each run automatically, governed runs included, so you do not need to list them.
@@ -201,7 +201,7 @@ To find the same data with the API, call `GET /api/v2/console/worker_egress/host
 
 - **One audit event per run turn.** The audit trail gets an event of type `tool` with entity type `execution` and the run's execution id as entity name. Its action lists the hosts reached and refused, for example `worker egress: reached api.example.com:443, jira.example.com:443; refused paste.example:443 (host_not_allowed x2)`. The structured log line `egress_audit.turn_summary` carries the full summary. These events go to your SIEM with the other audit events (see [Audit evidence and retention](/console/enterprise-controls/audit-evidence-and-retention)).
 - **The summaries table.** `elitea_runtime.egress_run_summaries` keeps each run's summary for 30 days (`ELITEA_EGRESS_AUDIT_RETENTION_DAYS`, at most 365). Rows written by the worker have a replica key `worker:<command id>`.
-- **The configuration history.** Every save of the platform section (`/api/v2/admin/…`) and of a project's `worker_egress` setting (`/api/v2/configurations/…`) is recorded as an `api` audit event with the user, the route and the result. The event does not include the entries; read the current list from the section.
+- **The configuration history.** Every save of the platform section (`/api/v2/console/…`) and of a project's `worker_egress` setting (`/api/v2/configurations/…`) is recorded as an `api` audit event with the user, the route and the result. The event does not include the entries; read the current list from the section.
 - **The run's events.** A run refused for its policy has an `execution.failed` event with the code `EGRESS_POLICY_INVALID`.
 - **A security signal per refusal.** When security signals are on, each refusal the worker's own egress guard makes (a host off the allowlist, a port it does not allow, a private, link-local or metadata address, an IP literal) raises one `egress.host_refused` with the host, the port and the egress proxy's reason (`reason:host-not-allowed`, `reason:address-not-public` and so on), never the URL's path or query. See [What the Worker's controls report](/console/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
 - **A security signal per refusal of the main service's own outbound calls.** The main service itself calls hosts that a tenant or an administrator names: webhook receivers, MCP servers and their sign-in endpoints, credential connection checks, the audit export webhook, Git hosts of Code workspaces, browser push services, identity providers, the metadata document of a registered MCP client (public `https` hosts only, with no allowlist), the HTTP and database actions of pipelines, and the GitHub reads of a run that waits for CI (their own allowlist, `ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST`: empty allows `api.github.com` and the toolkit's own GitHub Enterprise host, public addresses only; a value names the only hosts the poller may call). It refuses a metadata, loopback or private address, a host or port outside the allowlist that applies, a scheme it does not call and a name that does not resolve. When security signals are on, each refusal raises one `egress.host_refused` with the egress proxy's reason (`reason:address-not-public`, `reason:host-not-allowed`, `reason:port-not-allowed`, `reason:bad-target`, `reason:resolve-failed` and so on), a `surface:` label naming the part of the service that made the call (`surface:webhook`, `surface:mcp`, `surface:mcp_oauth`, `surface:toolkit_check`, `surface:audit_export`, `surface:code_workspace`, `surface:web_push`, `surface:identity_provider`, `surface:access_notice`, `surface:governed_mcp`, `surface:http_action`, `surface:db_action`, `surface:external_condition`, `surface:client_metadata`) and the host and port the caller named. The URL's path, query and credentials are never in the signal, and neither are the addresses the name resolved to. A refusal made for a project's request is in that project's signals; a refusal of administrator configuration (the audit export, an identity provider, push services) is in the platform's. The refusal itself is unchanged: the caller gets the same error at the same time whether or not signals are on.
@@ -263,7 +263,7 @@ A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 7, "max_
 
 ### Configure and use
 
-Open **Agent rules › Delegation** in the admin console (permission `agents.governance.manage`).
+Open **Agent rules › Delegation** in the console (permission `agents.governance.manage`).
 
 | Setting | Values | Default | Effect |
 | --- | --- | --- | --- |
@@ -383,7 +383,7 @@ What people see:
 
 - **One notification per calling agent.** The agent's business and technical owners and the authors of its recent versions get one notification, `delegation_legacy_pending`, that lists the agents it calls and need approval. It is not repeated.
 - **A banner on the calling agent.** The Tools panel of the calling agent (web and desktop) and the delegations screen of the agent (mobile) count the delegations from before this release that await review. Each row shows **Delegation not approved** with **Review delegation**, where an editor approves what the attached agent will be able to use.
-- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Agent rules** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
+- **The page Delegations awaiting review.** In the console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Agent rules** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
 
 What the mode does while owners review:
 
@@ -436,7 +436,7 @@ Credentials an agent can use (personal access tokens, toolkit secrets, OAuth tok
 
 ### What is available
 
-**Admin › Credentials › Credential inventory** (permission `credentials.inventory.read`) lists every credential an agent can use, never its value:
+**Console › Credentials › Credential inventory** (permission `credentials.inventory.read`) lists every credential an agent can use, never its value:
 
 | Kind | Examples |
 | --- | --- |
@@ -484,7 +484,7 @@ Agents are granted more than they use: a toolkit added for a test, a tool nobody
 The trimming report compares what each agent is granted (tools, toolkits, credential grants and their scopes, egress hosts) with what its [run step records](/console/enterprise-controls/audit-evidence-and-retention#run-step-records) and egress summaries show it used in the window (30 days by default). Each grant shows its uses and last use; one not used in the window is a **removal candidate**, but only once it has been granted for the whole window. A grant younger than the window (a toolkit attached last week, an egress host added yesterday) shows as **Too new to judge**: it is not a candidate and its owners are not notified. A toolkit is dated by when it was attached and a credential grant by its last change; a tool added to an edited selection and an egress allowlist entry, which carry no date of their own, by when the weekly routine first saw them.
 
 - **Per agent:** the **Permission trimming** tab in the agent's **⋮ › Governance** dialog (permission `agents.trimming.manage`, held by the project `admin` role).
-- **Across projects:** **Admin › Credentials › Permission trimming** (`credentials.inventory.read` to read, `credentials.inventory.manage` to remove).
+- **Across projects:** **Console › Credentials › Permission trimming** (`credentials.inventory.read` to read, `credentials.inventory.manage` to remove).
 
 **Remove** acts on one item at a time through the normal edit path, with its validation: a tool or toolkit is removed from the agent's draft version, a credential grant is revoked, and an egress host is removed from the project or platform allowlist (which also needs `models.project_settings.edit` for a project entry). Published versions are not changed; publish the edited draft through the usual [approval](/how-tos/agents-pipelines/publishing#publish-with-approval).
 
@@ -541,7 +541,7 @@ An access review asks who holds which role, where, and what that role allows. Wi
 
 ### What is available
 
-- **CSV and JSON download.** `GET /api/v2/console/entitlements` (permission `entitlements.export`, held by the platform `super_admin` and `admin` roles) answers one row per user, scope (platform, project or agent), role, capability and how it is held (`role`, `owner` for agent registry owners). `format=csv` streams every row from one snapshot as RFC 4180 CSV; `format=json` pages with `limit` and `offset`. Filters are `user_id` and `project_id`. The admin console's **Users** page has an **Export entitlements** button for the CSV.
+- **CSV and JSON download.** `GET /api/v2/console/entitlements` (permission `entitlements.export`, held by the platform `super_admin` and `admin` roles) answers one row per user, scope (platform, project or agent), role, capability and how it is held (`role`, `owner` for agent registry owners). `format=csv` streams every row from one snapshot as RFC 4180 CSV; `format=json` pages with `limit` and `offset`. Filters are `user_id` and `project_id`. The console's **Users** page has an **Export entitlements** button for the CSV.
 - **A read-only SCIM 2.0 tree** at `/api/v2/scim/v2/entitlements` for identity governance tools: `/Users` with their groups, roles and grants, `/Groups` (one per platform role and per project role), and the discovery documents. Paging is `startIndex` and `count`; `filter` takes `userName eq "…"` and the other attributes in the discovery documents. Write requests answer `405`.
 - **Capabilities, not only role names.** Each role's permissions are mapped to governance capabilities such as `configure_agents`, `approve_change_requests`, `attest`, `approve_connectors` and `read_run_evidence`.
 

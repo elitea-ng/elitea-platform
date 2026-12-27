@@ -39,7 +39,7 @@ Add these settings to a detector of an **input** entry:
 
 The other detectors of the entry read all the text of the request, as before. The admin dialog has a switch for each detector, **prompt-injection slot**, which sets `slot`, keeps a `content` of `all`, `untrusted` or `tool_results` (and sets `tool_results` otherwise), and changes `mask` to `block`. Turning the switch off removes `slot` and a `tool_results` scope, and keeps `all` or `untrusted`.
 
-The admin API refuses (HTTP 400):
+The console API refuses (HTTP 400):
 
 - `slot` on an output entry;
 - `content: untrusted` or `content: tool_results` on an output entry;

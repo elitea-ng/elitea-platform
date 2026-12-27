@@ -13,7 +13,7 @@ Both sign-in pages (the password page and the single sign-on page) show one sent
 
 > Security events on this system are recorded and may be reported to your organisation's security team.
 
-- **Who owns the wording.** The sentence is configuration, and your organisation's legal function owns it. Change it in the admin console: **Security › Security signals › Settings**, field **Sign-in Security Notice** (`disclosure_text`). Each save is a `config.changed` security audit event that names the key.
+- **Who owns the wording.** The sentence is configuration, and your organisation's legal function owns it. Change it in the console: **Security › Security signals › Settings**, field **Sign-in Security Notice** (`disclosure_text`). Each save is a `config.changed` security audit event that names the key.
 - **The rule.** Plain text, at most 500 characters, one paragraph, no markup. A save with an angle bracket, a line break, an invisible formatting character (such as a right-to-left override or a zero-width space), only spaces, or more than 500 characters is refused. Spaces around the text are removed. The page shows the text as text: it cannot add a link, a style or a script.
 - **Empty shows nothing.** Save an empty value to show no notice.
 - **It is never dropped silently.** If the store cannot be read for a moment, the pages keep showing the text they last read (your wording, or no notice if you emptied it). Before any successful read, and when a stored value breaks the rule, they show the default sentence. A saved change shows within 15 seconds.
@@ -77,7 +77,7 @@ These values are the same bytes on every sink, in every mode:
 - the run and conversation ids in `signal.folded`;
 - `tenant.project_id`.
 
-They must be: a receiver removes duplicates by `event_id`, and an analyst opens a run from its correlation id. They are also join keys. A receiver that also holds an identified sink of the same deployment, has access to the admin console, or knows the conversation id of one case can join the pseudonymous stream to the people in it. Two pseudonymous sinks can be joined to each other on `event_id`, though neither learns a name from that.
+They must be: a receiver removes duplicates by `event_id`, and an analyst opens a run from its correlation id. They are also join keys. A receiver that also holds an identified sink of the same deployment, has access to the console, or knows the conversation id of one case can join the pseudonymous stream to the people in it. Two pseudonymous sinks can be joined to each other on `event_id`, though neither learns a name from that.
 
 **Pseudonymous mode protects only against a receiver that has no identified source of the same deployment.** It does not make the data anonymous.
 
@@ -105,7 +105,7 @@ A legal hold wins over erasure. While an active `user` hold names a person, dele
 A signal names a person (its actor, the person it is about, or the author of the content) by a surrogate. Turning a surrogate back into the person is **re-identification**. It is a separate action with its own permission, a stated reason and an audit event for every attempt.
 
 - **Who can do it.** Only a holder of `security.signals.reidentify`. No built-in role holds it, the global administrator included. Only a holder of `super_admin` can add it, and only to a custom administration role (see [Security signal permissions](/console/users-and-roles#security-signal-permissions)). The route is refused under a break-glass elevation.
-- **Where.** In the admin console, in a signal's drawer: **Resolve** under **Actor**, one button per person the signal names. Without the permission the buttons are not shown. The project view never resolves. The API route is `POST /api/v2/console/security_signals/console/reidentify`, with the signal, the role (`actor`, `affected` or `author`) and a reason code.
+- **Where.** In the console, in a signal's drawer: **Resolve** under **Actor**, one button per person the signal names. Without the permission the buttons are not shown. The project view never resolves. The API route is `POST /api/v2/console/security_signals/console/reidentify`, with the signal, the role (`actor`, `affected` or `author`) and a reason code.
 - **A reason, from a fixed list.** `incident_investigation`, `user_report`, `legal_request`, `routine_review`, `other`, or `legal_hold` with the number of the hold. There is no free text. A request without a reason is refused and resolves nobody.
 - **A person pending erasure** (deleted while an active `user` hold names them) resolves only with `legal_hold` and the number of an active `user` hold that names that person. Every other reason, a released hold and another person's hold are refused with the same answer. A `legal_hold` reason for a person who is not pending erasure is checked the same way.
 - **An erased person resolves to nobody,** for every reason. The answer says the person was erased.

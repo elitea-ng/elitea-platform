@@ -437,7 +437,7 @@ Each refusal of the [no-escalation rule](/console/users-and-roles#no-escalation)
 
 A [severity override](#configure-security-signals-severity-overrides) can change a row.
 
-A refusal in the administration plane (the Roles matrix, the Users page, `/admin/modes`, the administration project-member routes) is in the platform partition. A project member changing the roles of a project is in that project's partition. The signal carries the refusal code (label `code`), the role being changed (label `role`, dropped and counted when the role name is not a plain name) and the permissions involved (label `permission`, at most 14). A string that is not a permission name is recorded as `unknown_permission`. The other refusals of the same writer stay audit rows only: the last administrator, a role managed by a SCIM group, and the reserved break-glass account.
+A refusal in the administration plane (the Roles matrix, the Users page, `/console/modes`, the administration project-member routes) is in the platform partition. A project member changing the roles of a project is in that project's partition. The signal carries the refusal code (label `code`), the role being changed (label `role`, dropped and counted when the role name is not a plain name) and the permissions involved (label `permission`, at most 14). A string that is not a permission name is recorded as `unknown_permission`. The other refusals of the same writer stay audit rows only: the last administrator, a role managed by a SCIM group, and the reserved break-glass account.
 
 #### Cross-tenant refusals (`access.cross_tenant`)
 
@@ -823,7 +823,7 @@ Only the dispositions that refuse the person count: `blocked`, `rejected`, `thro
 
 ### Changes to guardrail rows are audited and raise platform.control_disabled
 
-A guardrail row of the LLM gateway (an entry of type `guardrail` under `/gateway/governance` in the admin console) is a control: turning it off, or letting it fail open, makes the platform detect less. Every create, update and delete of a guardrail row writes one `ai.elitea.security.v1.config.changed` security audit event in the same database transaction as the change, with the action `config.guardrail.created`, `config.guardrail.updated` or `config.guardrail.deleted`, the row id as the resource (resource type `guardrail`), and these reason codes:
+A guardrail row of the LLM gateway (an entry of type `guardrail` under `/gateway/governance` in the console) is a control: turning it off, or letting it fail open, makes the platform detect less. Every create, update and delete of a guardrail row writes one `ai.elitea.security.v1.config.changed` security audit event in the same database transaction as the change, with the action `config.guardrail.created`, `config.guardrail.updated` or `config.guardrail.deleted`, the row id as the resource (resource type `guardrail`), and these reason codes:
 
 - `type:<kind>` and, when an update changed the kind, `from_type:<kind>`;
 - `name:<name>` when the row's name is a reason code (lower-case letters, digits and `_.:-`); otherwise the row id identifies it;

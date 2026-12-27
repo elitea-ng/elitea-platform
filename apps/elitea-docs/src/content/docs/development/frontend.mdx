@@ -3,13 +3,13 @@ title: "elitea-web development"
 description: "Dev server modes, unit and Storybook tests, and the gate scripts a frontend change has to satisfy."
 ---
 
-`apps/elitea-web` is a single Vite/React project that builds four separate outputs — the main app, the admin console, the maintenance page and the brand previewer — from four entry points under `src/entries/`. This documentation site is a separate app; see [Work on the documentation](/development/docs-site).
+`apps/elitea-web` is a single Vite/React project that builds four separate outputs — the main app, the console, the maintenance page and the brand previewer — from four entry points under `src/entries/`. This documentation site is a separate app; see [Work on the documentation](/development/docs-site).
 
 ## Dev server modes
 
 ```bash
 npm run dev                        # the main app (src/entries/app), no --mode needed
-npm run dev -- --mode admin        # the admin console
+npm run dev -- --mode admin        # the console
 npm run dev -- --mode maintenance  # the maintenance page
 npm run dev -- --mode brand-preview
 ```

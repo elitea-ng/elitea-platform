@@ -36,7 +36,7 @@ An organisation cannot govern agents it cannot list. Without one record per agen
 
 **Existing agents.** When an install is upgraded, every existing agent gets a record that is `uncertified` at tier `medium`, with the author of its first version as technical owner. Agents in a personal project are the exception: they get tier `low`, because a personal project has one member and nobody else could approve. From then on, publishing a `medium` agent needs a change request.
 
-**One view across projects.** Platform administrators see every agent in **Admin › Agent registry**, filtered by tier, certification state, owner and project, and can export the list as CSV or JSON.
+**One view across projects.** Platform administrators see every agent in **Console › Agent registry**, filtered by tier, certification state, owner and project, and can export the list as CSV or JSON.
 
 #### Limits
 
@@ -244,7 +244,7 @@ An approval is a statement about one point in time. Models are retired, toolkits
 
 **Recertifying.** Open the agent, select **⋮ › Governance › Change requests**, and select **Start recertification**. This is a change request of kind `recertification` for the agent's current release, with no definition change. It runs the gate again and collects the approvals and attestations the tier requires. Its approval certifies the agent again, sets a new recertify-by date and lifts a certification suspension. A `due`, `lapsed` or `suspended` agent can always be recertified, whatever its tier. At a tier that needs no approval, a recertification still needs one approval from someone other than its author.
 
-The routine `main.agent_recertification` runs every hour (**Admin › Platform › Schedules and tasks**). It checks drift and scheduled evaluations for up to 50 agents per pass, the oldest checked first.
+The routine `main.agent_recertification` runs every hour (**Console › Platform › Schedules and tasks**). It checks drift and scheduled evaluations for up to 50 agents per pass, the oldest checked first.
 
 #### Limits
 
@@ -287,7 +287,7 @@ An upgrade of an installed agent is a change request of kind `upgrade`, and a me
 
 ## Configure the tier policy
 
-A platform administrator sets the tier policy in **Admin › Agents › Agent rules › Agent Lifecycle** (permission `agents.governance.manage`), or with `PUT /api/v2/console/plugin_config_values/console/agent_lifecycle`.
+A platform administrator sets the tier policy in **Console › Agents › Agent rules › Agent Lifecycle** (permission `agents.governance.manage`), or with `PUT /api/v2/console/plugin_config_values/console/agent_lifecycle`.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -299,7 +299,7 @@ A platform administrator sets the tier policy in **Admin › Agents › Agent ru
 | `low_attestations` … `critical_attestations` | critical: `model_risk`, `legal`; others none | kinds except `custom` |
 | `lapse_action` | `warn` | `warn` or `suspend` |
 | `memory_auto_max_tier` | `medium` | `low`, `medium`, `high` or `critical`. The highest tier whose agents may save a version with memory write set to `auto` (see [Agent memory](/how-tos/agents-pipelines/agent-memory/)). |
-| `marketplace_personal_self_approve` | off | on or off. When on, a person may approve their own Marketplace hire of an agent that needs approval, in a personal project (one member). The audit log records the policy. In the admin console the field is **Self-approve Marketplace Hires in Personal Projects**. |
+| `marketplace_personal_self_approve` | off | on or off. When on, a person may approve their own Marketplace hire of an agent that needs approval, in a personal project (one member). The audit log records the policy. In the console the field is **Self-approve Marketplace Hires in Personal Projects**. |
 
 Governance approvals never exceed approvals. A value below the default is raised to the default.
 

@@ -277,7 +277,7 @@ A client that is refused again and again (a rate limit, a budget, a sign-in) is 
 
 A new install starts with three baseline guardrail rows that only flag: secrets in prompts and in answers, and the heuristic prompt-attack detector on input (see [Baseline guardrail rows](/console/enterprise-controls/content-controls#baseline-guardrail-rows)). The signal means they, and every other row, were disabled or deleted. Each of those changes also raised `platform.control_disabled` (`change:guardrail_row_disabled`) when it was made.
 
-**What to check.** In the admin console, `/gateway/governance`: which guardrail rows exist and are enabled. The audit trail shows who disabled or deleted the last one (`config.guardrail.updated` or `config.guardrail.deleted`).
+**What to check.** In the console, `/gateway/governance`: which guardrail rows exist and are enabled. The audit trail shows who disabled or deleted the last one (`config.guardrail.updated` or `config.guardrail.deleted`).
 
 **What to do.** If inspection off is not a decision you made, enable or recreate a guardrail row. If it is your decision, the daily signal is the record of it; lower its notification route, not the signal (it is a floor type and its severity cannot be lowered).
 

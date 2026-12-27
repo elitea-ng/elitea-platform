@@ -268,7 +268,7 @@ curl -si https://elitea.example.com/healthz   # 200 {"status":"ok"} with "vary: 
 ```
 `/readyz` and `/startupz` are deliberately not routed by the edge: their bodies name each dependency's state. elitea-main answers them only inside the container, and the chart's startup and readiness probes run `elitea-main -healthcheck <path>` there.
 </Step>
-<Step title="Admin console">
+<Step title="Console">
 `/console` — sign in as the account you named above.
 </Step>
 <Step title="Docs and API reference">

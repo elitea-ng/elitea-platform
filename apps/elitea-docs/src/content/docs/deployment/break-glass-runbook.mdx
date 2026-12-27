@@ -113,7 +113,7 @@ Each event is written in the same transaction as the change: if it cannot be wri
 
 ## Sign in with a sealed credential
 
-The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the admin console (`/console/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
+The sign-in page is `https://<your Elitea host>/auth/break-glass`. A success opens the console (`/console/`) with the sealed session. It works whether or not the identity provider is healthy: it calls no identity provider, no mail server and no message bus, and the platform does not try to detect an outage first. It is a plain HTML form that renders with scripts blocked and loads nothing from the web app.
 
 <Steps>
 <Step title="Open the page">
@@ -126,7 +126,7 @@ Paste the whole credential (`bg_<selector>.<verifier>`) into **Credential**. For
 For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. At most 2000 characters. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
 </Step>
 <Step title="Sign in">
-A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends, and **End now** in the banner of the console ends both at once: the person is signed out and the console says so. It cannot be extended: a longer repair needs a second credential.
+A success opens the console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends, and **End now** in the banner of the console ends both at once: the person is signed out and the console says so. It cannot be extended: a longer repair needs a second credential.
 </Step>
 </Steps>
 

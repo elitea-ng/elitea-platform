@@ -3,7 +3,7 @@ title: "Authentication"
 description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role or to an administration role."
 ---
 
-Authentication lives on two pages of **People and projects** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
+Authentication lives on two pages of **People and projects** in the console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
 
 ## Configure an identity provider
 
@@ -289,7 +289,7 @@ When an action needs a recent sign-in and the session is too old, the server ans
 
 ### Critical actions ask for a recent sign-in
 
-Every action that the administration action table marks `critical` asks the browser session for a sign-in within the limit below. Examples are giving or taking an administration role, changing the permission matrix, changing identity trust, shortening a retention policy, releasing a legal hold and deleting a project from the admin console. The upgrade note `docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md` lists every critical action. The check is made once, in front of every administration route, from the action table. It is not repeated in each page or handler.
+Every action that the administration action table marks `critical` asks the browser session for a sign-in within the limit below. Examples are giving or taking an administration role, changing the permission matrix, changing identity trust, shortening a retention policy, releasing a legal hold and deleting a project from the console. The upgrade note `docs/upgrading/2026-11-24-2506-tokens-refused-on-critical-actions.md` lists every critical action. The check is made once, in front of every administration route, from the action table. It is not repeated in each page or handler.
 
 - **In the console**, the person confirms the action and gives its reason as usual. If the sign-in is too old, the console sends them through the sign-in of their method (`max_age` for OIDC, `ForceAuthn` for SAML, the password prompt for Form) and back to the same page. The page then offers **Finish the action**, which sends the same request again, with the same values and reason. **Discard** drops it, and nothing is changed. The kept request is held for ten minutes in that browser tab only. Some actions are never kept: saving an LLM provider or an identity provider (the request carries a key or a client secret), and creating a SCIM client or rotating its token (the answer shows the token once). For those, the console keeps only the action's name, and after the sign-in it asks the person to do the action again on the page.
 - **Some save routes can be critical or not, depending on what the request changes.** If the request alone does not say which, the save always asks for a recent sign-in. Some saves of a harmless setting therefore ask too:
@@ -312,8 +312,8 @@ The limit is 15 minutes by default. Set `ELITEA_SESSION_REAUTHENTICATION_MAX_AGE
 The console asks for a fresh sign-in by opening the login of the deployment's sign-in method with two parameters:
 
 ```
-/auth/oidc/login?max_age=900&target_to=/admin/access
-/auth/saml/login?max_age=900&target_to=/admin/access
+/auth/oidc/login?max_age=900&target_to=/console/access
+/auth/saml/login?max_age=900&target_to=/console/access
 ```
 
 - `max_age` is the limit in whole seconds, from 0 to 86400. For OIDC, the platform passes it to the identity provider. For SAML, the platform sets `ForceAuthn="true"` on the authentication request. Any other value is refused with 400.
@@ -344,7 +344,7 @@ Check your identity provider's documentation before you rely on the check.
 Form sign-in has no identity provider to ask. Instead, the console opens a password prompt:
 
 ```
-/auth/form/reauthenticate?target_to=/admin/access
+/auth/form/reauthenticate?target_to=/console/access
 ```
 
 The prompt is a step of the Form sign-in pages. It shows the login of the current session and asks only for its password. The password is checked the same way as at sign-in, and each attempt counts against the same sign-in attempt limits. A correct password records a new authentication time, replaces the session cookie, and returns the person to `target_to`. A wrong password changes nothing and shows the prompt again. A browser without a Form session is sent to the ordinary sign-in page with the same `target_to`.
@@ -459,17 +459,17 @@ The administration permissions of a request come from the credential that sent i
 | Browser session (Form sign-in) | All of the owner's. None while single sign-on serves sign-ins and the break-glass setting `refuse_form_admin` is on (see [Form or mixed authentication](#form-or-mixed-authentication)). |
 | Personal access token | By its value above: none, its scopes that the owner still holds, or all of the owner's. |
 | Desktop or mobile device session | Only the two checks the apps make in place: working during a maintenance window, and Marketplace moderation. No administration API answers it. |
-| Admin MCP session | The owner's standing set, cut to the area scopes granted to the client. Never a seeded-only or legacy permission, and never an elevation. Refused on every critical action. See [Admin MCP sessions](#admin-mcp-sessions). |
+| Console MCP session | The owner's standing set, cut to the area scopes granted to the client. Never a seeded-only or legacy permission, and never an elevation. Refused on every critical action. See [Console MCP sessions](#console-mcp-sessions). |
 | Agent run token | None. |
 | Project system token | None. |
 
-A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. An admin MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
+A request with the `X-API-Key` header follows the credential the header carries: a personal access token or a run token. An console MCP token is not accepted on this header: the request is refused with `403` and the code `auth.mcp_token_not_accepted`. A `scoped` token is checked on each request, so a permission its owner loses is lost by the token at once. Project and developer permissions do not depend on the credential.
 
-### Admin MCP sessions
+### Console MCP sessions
 
-The credential kind `mcp` is the sign-in of an agent client of the admin MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`); issuing one, and the endpoint itself, arrive in later releases, so no deployment holds such a session yet.
+The credential kind `mcp` is the sign-in of an agent client of the console MCP endpoint (ADR-0064). The kind is in the server and in the audit trail (`credential_kind` is `mcp`); issuing one, and the endpoint itself, arrive in later releases, so no deployment holds such a session yet.
 
-An admin MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
+An console MCP session acts as one person: the person's **standing** set, cut to the scopes granted to the client when the person signed it in. There are two scopes for each of the six console areas, and one for personal data:
 
 | Scope | What it opens |
 |---|---|
@@ -479,7 +479,7 @@ An admin MCP session acts as one person: the person's **standing** set, cut to t
 
 The areas are `people_access`, `projects`, `models_spend`, `agents_governance`, `security` and `platform`. A scope admits only a permission a [token may hold](#administration-scopes-on-a-token): never `admin.auth.users.super_admin`, `identity.sso.trust.manage` or an `access.breakglass.*` permission, and never a legacy name. A person who holds an area only through a legacy name gets no scope for it: the consent page says so and names the narrow permission that would grant it. An elevation never counts, and a person under an active elevation is refused every call.
 
-An admin MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
+An console MCP session is refused on every critical action, whatever the action's token rule, the identity trust repair actions that accept an `inherit` token included. The one way into a critical action is applying a plan whose approval was confirmed in the console. A call that needs a scope the client lacks is refused with `403` and the code `admin.scope_missing`.
 
 ## Form or mixed authentication
 
@@ -561,7 +561,7 @@ Each OAuth2 client can hold at most 20 live access tokens. A new token removes t
 
 ## Bind SCIM groups to a project role
 
-What the admin console does provide is the group-to-role mapping, beneath the identity provider list:
+What the console does provide is the group-to-role mapping, beneath the identity provider list:
 
 <Steps>
   <Step title="Create a binding">
@@ -612,7 +612,7 @@ On the **SCIM** page, **Add binding** opens the binding dialog. A caller who hol
 - **A member leaves the group, or the binding is deleted or moved to another role:** the member loses the role, with the same records. The member keeps the role when something else also gives it: a second administration binding that still has the member, or a grant made in the console, through the API or by the operator command. The decision uses the [role change records](/console/users-and-roles#role-changes-are-recorded): the role stays unless the last grant that gave it came from SCIM. To keep a role that the group already gave, grant it directly: **Grant directly** on the Administrators tab of [Access](/console/users-and-roles#administrators), `set_admin_role` with the role in `direct_role_names`, `POST /api/v2/console/modes/console` or `elitea-main admin-role grant`. The grant is recorded as a second source. A `set_admin_role` that keeps the role without `direct_role_names` does not record a grant, so the role stays managed by the group.
 - **The last administrator:** a group change that would take the role that keeps the [last administrator](/console/users-and-roles#the-last-administrator) is refused whole with `409` `last_administrator`, and nothing changes. Give a successor the role, then let the identity provider retry.
 - **A pending reviewer:** a group change that would take `access.breakglass.review` (for example `security_auditor`) from a reviewer of an elevation awaiting review is refused with `409`, and nothing changes. Retry after the review ends. A global administrator who moves or deletes the binding is allowed, and the change is listed in the review.
-- **The role is managed by the group.** On the Users page and under `/admin/modes`, a removal of a role that a binding gives the person gets `409` `role_managed_by_group`. The answer names each binding in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. The operator command `elitea-main admin-role revoke` is not refused. The Administrators tab of Access names the group and the binding of each such role and disables its removal in the picker.
+- **The role is managed by the group.** On the Users page and under `/console/modes`, a removal of a role that a binding gives the person gets `409` `role_managed_by_group`. The answer names each binding in `bindings` (`id`, `display_name`). Remove the person from the group at the identity provider, or delete the binding. The operator command `elitea-main admin-role revoke` is not refused. The Administrators tab of Access names the group and the binding of each such role and disables its removal in the picker.
 
 <Note>
 An administration role that a group gives does not protect the account from SCIM: the identity provider already decides who holds it, so SCIM can still rename, suspend or deprovision the person. An administration role from any other source still protects the account (see [What SCIM may and may not change](#what-scim-may-and-may-not-change)), and so does the [last administrator](/console/users-and-roles#the-last-administrator) rule.
@@ -624,7 +624,7 @@ SCIM manages ordinary accounts: it creates them, renames them, changes their dis
 
 Some accounts are off limits to SCIM. Any write to them is refused with `403` (`scimType: mutability`), the reason is included in the response, and the refused attempt is recorded in the **Audit Trail**:
 
-- **Accounts with an administration role** (any role on the admin console's Users page), except a role that a [SCIM group binding](#bind-scim-groups-to-an-administration-role) gives. SCIM cannot rename, suspend or deprovision them, including people who became administrators after SCIM created their account. This stops a SCIM credential from taking over or locking out the people who administer the platform.
+- **Accounts with an administration role** (any role on the console's Users page), except a role that a [SCIM group binding](#bind-scim-groups-to-an-administration-role) gives. SCIM cannot rename, suspend or deprovision them, including people who became administrators after SCIM created their account. This stops a SCIM credential from taking over or locking out the people who administer the platform.
 - **Platform accounts** — addresses in the `@centry.user` domain, such as `system@centry.user` and the per-project `system_user_<n>@centry.user`. SCIM also cannot give any account an address in that domain, and a SCIM group cannot grant a project role to a platform account.
 
 <Steps>
@@ -632,7 +632,7 @@ Some accounts are off limits to SCIM. Any write to them is refused with `403` (`
     When your identity provider tries to deprovision someone who holds an administration role, the request is refused with "SCIM deprovisioning refused: account holds an administration role — remove the role, then let the IdP retry". Until then, the person's sessions and access tokens keep working.
   </Step>
   <Step title="Remove the role">
-    On the admin console's **Users** page, remove the person's administration role. You can also suspend them from that page right away.
+    On the console's **Users** page, remove the person's administration role. You can also suspend them from that page right away.
   </Step>
   <Step title="Let the identity provider retry">
     The next provisioning cycle repeats the request, and this time it succeeds.

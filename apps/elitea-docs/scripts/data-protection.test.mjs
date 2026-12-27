@@ -24,12 +24,12 @@ import { STORES } from './erasure-stores.mjs';
 
 const read = (relative) => readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
-const PAGE = read('../src/content/docs/admin/enterprise-controls/data-protection.mdx');
-const EXCEPTIONS_PAGE = read('../src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx');
+const PAGE = read('../src/content/docs/console/enterprise-controls/data-protection.mdx');
+const EXCEPTIONS_PAGE = read('../src/content/docs/console/enterprise-controls/erasure-and-standing-exceptions.mdx');
 const SCHEMA = JSON.parse(read('../../../libs/jsonschema/audit/v2/event.schema.json'));
 const DISCLOSURE_GO = read('../../../services/elitea-main/internal/platformconfig/securitysignals.go');
 
-const EXCEPTIONS_LINK = '/admin/enterprise-controls/erasure-and-standing-exceptions';
+const EXCEPTIONS_LINK = '/console/enterprise-controls/erasure-and-standing-exceptions';
 const PSEUDONYMOUS_LIMIT_HEADING = '## What pseudonymous mode does not protect';
 
 /**

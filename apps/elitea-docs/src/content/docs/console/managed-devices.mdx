@@ -17,7 +17,7 @@ An MDM or EMM can configure the mobile app on the devices it manages. On iOS the
 | `support_contact` | string | The IT support line the app shows in Settings and About, for example `IT Service Desk, +1 555 0100`. It replaces the workspace's [support contact](#it-support-contact). |
 | `telemetry_level` | string | The error-reports level: `off`, `errors` or `errors_and_performance`. It sets the level, and **Settings › Error reports** shows it read only as "Managed by your organization". It never turns reports on when the workspace's [client telemetry](/console/enterprise-controls/client-telemetry) policy is `forbidden`. Any other value is ignored and reported as an ignored key. |
 
-The app signs in only as a registered native client: register it on **Admin › Platform › Client applications › Native clients** (see [Branded apps](/console/brand-apps)). The lock keys only ever tighten the workspace's [native client policy](/console/features-and-configuration); they never loosen it. A value of the wrong type is ignored. The configuration belongs to the device: signing out of a workspace does not remove it.
+The app signs in only as a registered native client: register it on **Console › Platform › Client applications › Native clients** (see [Branded apps](/console/brand-apps)). The lock keys only ever tighten the workspace's [native client policy](/console/features-and-configuration); they never loosen it. A value of the wrong type is ignored. The configuration belongs to the device: signing out of a workspace does not remove it.
 
 ### What the app reports back
 
@@ -133,7 +133,7 @@ Windows shows a notification only for an app that its Start Menu shortcut or its
 
 ### IT support contact
 
-The apps show an **IT support** line in About and Settings, so people know whom to ask. Set it for every device in **Admin › Client applications › Settings › Native client policy › IT Support Contact**, or per device through the device management with the key `support_contact`. The device's value wins. One line of at most 200 characters; an `https://` address, an email address or a phone number in it becomes a link. Without either, the apps show no line.
+The apps show an **IT support** line in About and Settings, so people know whom to ask. Set it for every device in **Console › Client applications › Settings › Native client policy › IT Support Contact**, or per device through the device management with the key `support_contact`. The device's value wins. One line of at most 200 characters; an `https://` address, an email address or a phone number in it becomes a link. Without either, the apps show no line.
 
 | App | Where it shows | Device management key |
 |---|---|---|
@@ -145,7 +145,7 @@ On the desktop app an `https://` line opens in the browser; an email address or 
 
 ### Full auto
 
-**Full auto** is a desktop Local work mode in which the agent answers every approval for the person, including the questions asked after it read outside content ([Full auto](/how-tos/chat-conversations/desktop-full-auto)). Forbid it for every device in **Admin › Client applications › Settings › Native client policy › Allow Full Auto Mode** (`local_work_full_auto`), or on a Mac through the device management: the boolean key `local_work_full_auto` set to `false` in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts. A device value can only forbid it, never allow what the policy forbids. A forbidden mode is not offered in the composer, and the app refuses a turn that asks for it. Windows and Linux follow the policy only.
+**Full auto** is a desktop Local work mode in which the agent answers every approval for the person, including the questions asked after it read outside content ([Full auto](/how-tos/chat-conversations/desktop-full-auto)). Forbid it for every device in **Console › Client applications › Settings › Native client policy › Allow Full Auto Mode** (`local_work_full_auto`), or on a Mac through the device management: the boolean key `local_work_full_auto` set to `false` in a configuration profile with a Custom Settings (`com.apple.ManagedClient.preferences`) payload for the app's bundle identifier. Only a value the profile enforces counts. A device value can only forbid it, never allow what the policy forbids. A forbidden mode is not offered in the composer, and the app refuses a turn that asks for it. Windows and Linux follow the policy only.
 
 ### Client telemetry level
 

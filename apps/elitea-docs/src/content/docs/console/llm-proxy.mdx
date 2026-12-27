@@ -3,7 +3,7 @@ title: "LLM proxy"
 description: "Publish platform-wide model providers, grant models to specific projects, and read gateway status, usage, and logs."
 ---
 
-The LLM gateway sits in front of every model call. Its platform-wide controls are the pages of the **Models and spend** area of the admin console, beside **Model limits and rules** and **Budgets and alerts**.
+The LLM gateway sits in front of every model call. Its platform-wide controls are the pages of the **Models and spend** area of the console, beside **Model limits and rules** and **Budgets and alerts**.
 
 <CardGroup cols={2}>
   <Card title="Providers and models" icon="plug">Publish a provider credential once for the whole platform, grant platform models to projects, and pick the platform default model. Address: `/console/models/providers`.</Card>
@@ -62,14 +62,14 @@ A saved key belongs to the address you entered it for. When you change the endpo
 The gateway calls a provider host only when the egress allowlist permits it. **Test connection** then fails with a message that names the refused host, for example:
 
 ```text
-The LLM gateway refused the host europe-west4-aiplatform.googleapis.com because it is not on the egress allowlist. An administrator can add it in the admin console: open Model limits and rules, select New entry and the type "Egress allowlist". The deployment-wide floor is the GATEWAY_EGRESS_ALLOWLIST setting of the LLM gateway.
+The LLM gateway refused the host europe-west4-aiplatform.googleapis.com because it is not on the egress allowlist. An administrator can add it in the console: open Model limits and rules, select New entry and the type "Egress allowlist". The deployment-wide floor is the GATEWAY_EGRESS_ALLOWLIST setting of the LLM gateway.
 ```
 
 The model test in the model form shows the same text after `Connection failed:`. A refused listing of the credential's models names the host too. The host is the host of the credential's `api_base`, or the regional endpoint that the region or location selects. The message has no scheme, path, user info or query.
 
 To permit the host:
 
-1. **Add a governance entry.** In the admin console, open **Model limits and rules**, select **New entry**, and set the type to **Egress allowlist**. Put the host in **Permitted destinations**. The gateway reads the entry within its refresh interval (30 seconds by default). You do not need a deployment change or a restart.
+1. **Add a governance entry.** In the console, open **Model limits and rules**, select **New entry**, and set the type to **Egress allowlist**. Put the host in **Permitted destinations**. The gateway reads the entry within its refresh interval (30 seconds by default). You do not need a deployment change or a restart.
 2. **Or extend the floor.** `GATEWAY_EGRESS_ALLOWLIST` on the LLM gateway is the deployment-wide floor that the chart sets. Change it only for hosts that every deployment of this configuration needs. A change needs a new rollout of the gateway.
 
 The gateway enforces the union of the two lists. A governance entry can only add a host; it cannot remove a host that `GATEWAY_EGRESS_ALLOWLIST` names.
@@ -151,13 +151,13 @@ Under **Models**, each platform model carries a share scope:
 
 ## Content guardrails
 
-The gateway also checks model content. **Content guardrail** entries under **Admin › Model limits and rules** run detectors on each request before the provider call, and on each answer, streamed or not. A detector blocks, masks, flags or warns about what it finds. A blocked request gets HTTP 400 with `error.type` `guardrail_error` and `error.code` `guardrail_blocked`. A detector that fails under a closed fail mode gives HTTP 503 with `error.code` `guardrail_unavailable`. A blocked stream ends with an error event of the same shape. The message names the kind, the stage and a support reference (also in `error.stage` and `error.reference`), never the entry, the detector or the labels: see [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline). A mask entry delays a streamed answer by its look-behind window (256 bytes by default).
+The gateway also checks model content. **Content guardrail** entries under **Console › Model limits and rules** run detectors on each request before the provider call, and on each answer, streamed or not. A detector blocks, masks, flags or warns about what it finds. A blocked request gets HTTP 400 with `error.type` `guardrail_error` and `error.code` `guardrail_blocked`. A detector that fails under a closed fail mode gives HTTP 503 with `error.code` `guardrail_unavailable`. A blocked stream ends with an error event of the same shape. The message names the kind, the stage and a support reference (also in `error.stage` and `error.reference`), never the entry, the detector or the labels: see [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline). A mask entry delays a streamed answer by its look-behind window (256 bytes by default).
 
 Each check is a verdict without content in `gateway.guardrail_verdicts`. The verdicts have the same retention as the request log. See [Guardrail pipeline](/console/enterprise-controls/content-controls#guardrail-pipeline).
 
 ### Retention of the request log and the verdicts
 
-The request log and the verdicts share one retention class, `gateway_request_log` (Admin › **Data retention**; at least 1 day, never forever). Elitea rebuilds a security signal the stream did not deliver from these rows, for as long as a message can wait in the stream `GATEWAY_SECURITY_SIGNALS` (its `max_age`, the reconcile window: the shorter of 7 days and `natsBootstrap.securitySignals.retentionDays`). So Elitea refuses a `gateway_request_log` maximum shorter than that window, with a 400 that names the stream and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. To keep the request log for fewer than 7 days, set the chart value to the same number of days, upgrade, then save the shorter maximum. See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window).
+The request log and the verdicts share one retention class, `gateway_request_log` (Console › **Data retention**; at least 1 day, never forever). Elitea rebuilds a security signal the stream did not deliver from these rows, for as long as a message can wait in the stream `GATEWAY_SECURITY_SIGNALS` (its `max_age`, the reconcile window: the shorter of 7 days and `natsBootstrap.securitySignals.retentionDays`). So Elitea refuses a `gateway_request_log` maximum shorter than that window, with a 400 that names the stream and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. To keep the request log for fewer than 7 days, set the chart value to the same number of days, upgrade, then save the shorter maximum. See [Security-signal reconcile window](/deployment/operations#security-signal-reconcile-window).
 
 ### Event ids and the verdict write
 

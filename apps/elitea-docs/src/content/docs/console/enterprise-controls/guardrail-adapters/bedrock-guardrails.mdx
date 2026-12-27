@@ -10,7 +10,7 @@ You do not need to use a Bedrock model. The detector checks content for every pr
 ## Prerequisites
 
 - An AWS account with Amazon Bedrock in the region that you use.
-- Platform administrator access to **Admin › Model limits and rules** and to the secrets of the public project.
+- Platform administrator access to **Console › Model limits and rules** and to the secrets of the public project.
 - Network access from the LLM gateway to the Bedrock runtime endpoint.
 
 ## Create the AWS resources
@@ -33,7 +33,7 @@ The gateway signs each call with AWS Signature Version 4, with the service name 
 
 1. Create two secrets in the public project, for example `AWS_GUARDRAIL_KEY_ID` and `AWS_GUARDRAIL_SECRET`, with the access key id and the secret access key.
 2. For temporary credentials, also create a secret with the session token.
-3. Set the detector fields to `{{secret.NAME}}` references. The admin API refuses raw values.
+3. Set the detector fields to `{{secret.NAME}}` references. The console API refuses raw values.
 
 The gateway does not use the pod identity (IAM roles for service accounts or web identity) for this detector. The gateway refuses ambient AWS identity on purpose, so that a missing key never sends a request that AWS bills to the platform account.
 

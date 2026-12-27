@@ -23,9 +23,9 @@ A redirect URI must be either a private-use scheme in reverse-domain form (`com.
 
 ## Register the clients
 
-Use either of the two layers below. A client saved in the admin console overrides a file entry with the same `client_id`.
+Use either of the two layers below. A client saved in the console overrides a file entry with the same `client_id`.
 
-- **In the admin console:** Admin › Platform › Client applications › **Native clients**. Add a client, enter its id, name and redirect URIs, and save. You need the `configuration.native_clients` permission. The **Kind** is *Mobile or desktop app* for a brand app. An *MCP client* is a coding agent or another program that works for a person: see [Agentic administration](/console/agentic-administration#mcp-clients-and-how-long-they-stay-signed-in). You cannot change the kind later.
+- **In the console:** Console › Platform › Client applications › **Native clients**. Add a client, enter its id, name and redirect URIs, and save. You need the `configuration.native_clients` permission. The **Kind** is *Mobile or desktop app* for a brand app. An *MCP client* is a coding agent or another program that works for a person: see [Agentic administration](/console/agentic-administration#mcp-clients-and-how-long-they-stay-signed-in). You cannot change the kind later.
 - **In a file, at install time:** point `NATIVE_CLIENTS_PATH` at a JSON or YAML file. With Helm, set `main.env.NATIVE_CLIENTS_PATH` and mount the file into the `elitea-main` pod. Two brands look like this:
 
   ```yaml
@@ -48,7 +48,7 @@ Use either of the two layers below. A client saved in the admin console override
 
 ## Switch a brand off
 
-Set the client's `enabled` to `false`, either in the admin console or in the file. That client's app can no longer sign in; the sign-in page says the app is not registered with this server. Saving the change in the admin console signs out every device of that client at once. A change in the file takes effect when `elitea-main` restarts, and then signs each device out at its next token refresh (within one access-token lifetime). Other brands are unaffected. To switch a whole brand off, disable both its clients.
+Set the client's `enabled` to `false`, either in the console or in the file. That client's app can no longer sign in; the sign-in page says the app is not registered with this server. Saving the change in the console signs out every device of that client at once. A change in the file takes effect when `elitea-main` restarts, and then signs each device out at its next token refresh (within one access-token lifetime). Other brands are unaffected. To switch a whole brand off, disable both its clients.
 
 ## Hold an old version back
 

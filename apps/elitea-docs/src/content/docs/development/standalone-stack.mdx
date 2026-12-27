@@ -47,7 +47,7 @@ Schema bootstrap, the artifact bucket, RBAC roles, and the worker's runtime auth
 - **`logs [service...]`** — tail the last `STANDALONE_LOG_TAIL` (default 400) lines per service.
 </Accordion>
 <Accordion title="seed, seed-runtime, seed-llm, seed-index (all optional dev/E2E convenience)">
-None of these are required for a working stack — an operator normally configures a provider from the admin UI after logging in instead.
+None of these are required for a working stack — an operator normally configures a provider from the console after logging in instead.
 
 - **`seed`** — delegates to the E2E seeder (`apps/elitea-web/scripts/e2e-stack.sh seed`) for schema bootstrap, oidc-mock users, and RBAC fixtures, then applies tenant migrations for the newly seeded projects and restarts elitea-main so it backfills their per-project secret header.
 - **`seed-runtime`** — manual fallback to authorize the worker's identity if `up` skipped it.

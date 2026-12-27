@@ -13,7 +13,7 @@ A prompt can carry data that must not leave the platform, for example a cloud ke
 
 ### What is enforced
 
-The LLM gateway runs **guardrail** entries on every `/llm` model request. An administrator creates the entries under **Admin › Model limits and rules**, with the type **Content guardrail**.
+The LLM gateway runs **guardrail** entries on every `/llm` model request. An administrator creates the entries under **Console › Model limits and rules**, with the type **Content guardrail**.
 
 An entry has these settings:
 
@@ -27,7 +27,7 @@ An entry has these settings:
 | `apply_to_embeddings` | `true` applies an input entry to embedding requests too. | `false` |
 | `stream_window_bytes` | 64 to 8192. The look-behind buffer of a streamed answer for an output entry. | 256 |
 
-Put the settings in the `guardrail` object of the entry data, as in the example below. The admin API refuses an entry with `stage` or `detectors` at the top level of the data (HTTP 400), and the gateway does not load such an entry.
+Put the settings in the `guardrail` object of the entry data, as in the example below. The console API refuses an entry with `stage` or `detectors` at the top level of the data (HTTP 400), and the gateway does not load such an entry.
 
 **Agent scope.** The gateway finds the agent of a request from the signed run id and the run record in the database. It does not need NATS for this. When a request comes from a run and the gateway cannot read the agent of the run, an agent entry that can apply is not skipped. Its fail mode applies: a `closed` entry refuses the request with HTTP 503, and an `open` entry lets the request continue. Both record a verdict with the detector `agent_scope` and the label `agent_unresolved`. `GET /governance/status` on the gateway shows `guardrail_agent_scope`, and the metric `gateway_guardrail_agent_unresolved_total` counts these entries.
 
@@ -197,7 +197,7 @@ A prompt injection in a document or a tool result can tell the model to write a 
 - **What is a finding.** Every `http` or `https` URL in the answer text and in tool call arguments, also in a markdown image or link, a markdown reference, an HTML `src` or `href` value, or a bare URL. A URL is a finding when it carries data (a non-empty query string, or a user name or password before the host) and its host is not in `allowed_hosts`. A URL with a user name or password is a finding also when its host is listed. A URL without a query, such as a link to a documentation page, is not a finding. The finding's label is `exfil_url`. The verdict and the signal never hold the URL.
 - **The URL a browser uses.** The detector reads the URL as a browser does: HTML character references decoded (`&#63;` is a `?`), tabs and line breaks dropped, any run of `/` and `\` after `https:` accepted, the host after the last `@`, percent-encoded characters decoded, upper case folded, trailing dots removed and an internationalised name in its `xn--` form. In a quoted HTML attribute the URL runs to the closing quote. A URL that names a listed host only in its user name, or that hides an unlisted host behind encoded characters, is a finding. A `*.domain` entry never matches an IP address.
 - **`allowed_hosts`.** At most 64 entries and 64 KiB in total. An entry is an exact host (`docs.example.com`), an exact host with a port (`img.example.com:8443`), or `*.domain`, which matches every host under the domain but not the domain itself. A port in an entry matches only that port; without a port, any port matches. Write an internationalised name in its `xn--` form. A CIDR block is refused, so is a scheme or a path. An empty or absent list means every host is outside the list.
-- **Actions.** `mask` replaces each URL with `[REDACTED:exfil_url]`. `block` refuses the answer. `flag` and `warn` change nothing and record a verdict. The detector applies to output entries only: the admin API refuses it on an input entry (HTTP 400), and it cannot fill the prompt-injection slot.
+- **Actions.** `mask` replaces each URL with `[REDACTED:exfil_url]`. `block` refuses the answer. `flag` and `warn` change nothing and record a verdict. The detector applies to output entries only: the console API refuses it on an input entry (HTTP 400), and it cannot fill the prompt-injection slot.
 - **Streamed answers.** A `mask` or `block` entry holds a URL back from its first byte until the URL is complete, because a query can arrive in a later chunk. A complete URL that carries no data, or whose host is listed, is then released as written. A URL that is still incomplete when the hold limit is reached (16 times the window) is released masked, also when it would not have been a finding: a very long URL in a streamed answer can be masked where the same answer in one piece is not. A `flag` or `warn` entry runs once on the whole answer at the end.
 - **Signal.** A verdict that is not `pass` becomes a `content.exfil_url` signal with the detector class `exfil-url` and `medium` confidence; `blocked` is severity `high`, the other dispositions `medium`.
 
@@ -518,11 +518,11 @@ The entries are inserted only on a fresh install: the database has no person oth
 
 ### Presets
 
-**Admin › Model limits and rules › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.
+**Console › Model limits and rules › Credentials / Personal data** is a one-screen preset. Choose whether to check credentials (the `secrets` rules), personal data (the `personal_data` rules) or both, what to do with a match (block, redact or warn) and where to check (what people send to the model, the answer of the model, or both). The preset creates the entries through the ordinary create route, one for each stage, for example `Credentials and personal data - input` and `Credentials and personal data - output`. The defaults block credentials and mask personal data. The entries apply to every project; edit an entry to narrow its scope. They are ordinary entries: change or delete them like any other.
 
 ### Configure
 
-1. Open **Admin › Model limits and rules** and select **New entry**.
+1. Open **Console › Model limits and rules** and select **New entry**.
 2. Select the type **Content guardrail**.
 3. Set the scope: the projects, and optionally the providers, models and agents.
 4. Select the stage and write the detectors as a JSON list.

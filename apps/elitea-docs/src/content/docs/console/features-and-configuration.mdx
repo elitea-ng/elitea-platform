@@ -3,7 +3,7 @@ title: "Features and configuration"
 description: "Where each platform setting is: the short Configuration list, and the settings that sit on the page of their subject."
 ---
 
-**Configuration** is one admin page with a short list of the settings that have no other subject. Every other setting sits on the page of its subject, as a section of that page, and the page offers it to anyone whose roles may read it. Configuration has no row that leaves the page, no cards and no second scroll area. Every section has one form: a title, one sentence, the fields, and **Save** and **Discard**. The two buttons appear when a section has a change, stay at the bottom edge of the page, and name their section for screen readers. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing.
+**Configuration** is one console page with a short list of the settings that have no other subject. Every other setting sits on the page of its subject, as a section of that page, and the page offers it to anyone whose roles may read it. Configuration has no row that leaves the page, no cards and no second scroll area. Every section has one form: a title, one sentence, the fields, and **Save** and **Discard**. The two buttons appear when a section has a change, stay at the bottom edge of the page, and name their section for screen readers. A section that this deployment cannot serve says so, with a reason, instead of rendering a form that saves into nothing.
 
 ## Where each setting is
 
@@ -19,7 +19,7 @@ description: "Where each platform setting is: the short Configuration list, and 
 | Help Center, Banner, Maintenance, Support Assistant, Voice Features, Analytics, Share Links, Markdown images, Agentic Administration, Coding clients | **Platform › Configuration** |
 | Authentication, LLM Proxy, Model limits and rules, Native clients, Microsoft apps, E-mail, Branding, Service Descriptors, Break-glass | Their own pages, as before |
 
-An old address such as `/console/configuration#guardrails` or `/console/configuration?section=web_search` opens the new place. Admin search (**Ctrl/Cmd K**) finds every setting and its fields on the page where it now is.
+An old address such as `/console/configuration#guardrails` or `/console/configuration?section=web_search` opens the new place. Console search (**Ctrl/Cmd K**) finds every setting and its fields on the page where it now is.
 
 A setting does not change when it moves: its permissions, its section id, its stored values and its audit entries are the same. A person whose roles may read only one setting is shown the page of that setting with that setting alone, for example only **Settings** on Access; the roles do not widen.
 
@@ -73,7 +73,7 @@ A dismissible banner shown across the app, with its own icon, style, and message
 </Accordion>
 
 <Accordion title="Maintenance (Configuration)">
-Turns on maintenance mode: every caller without administration access gets a 503 and the splash screen, with its own title, message, and optional HTML. The admin console and authentication routes stay reachable so the window is reversible from inside itself.
+Turns on maintenance mode: every caller without administration access gets a 503 and the splash screen, with its own title, message, and optional HTML. The console and authentication routes stay reachable so the window is reversible from inside itself.
 
 A holder of `platform.maintenance.manage` uses the whole application during the window. A holder of another administration permission keeps only the administration routes of that permission, for example a project budget under an LLM manager's budget permission; everything else answers the 503. See [Maintenance windows](/deployment/operations#maintenance-windows).
 </Accordion>

@@ -83,7 +83,7 @@ The variable is empty by default, so a fresh install stays unprivileged until yo
 Open the deployment in your browser and sign in through your identity provider (or the Form plane, if you set `ELITEA_FORM_LOGIN_ENABLED=true` — it is off by default). If your reference matches an `ELITEA_INITIAL_GLOBAL_ADMINS` entry, you land with a global administrator role.
 </Step>
 <Step title="Create your first project">
-Open the admin console at `/console/projects` and create a project. Project *creation* is administrator-only — but a member does not have to wait on you to ask: the project switcher's **+ Request a project** files a request an administrator approves or rejects from the App and project requests page (see [Projects](/console/projects)), the same way application-access requests already work.
+Open the console at `/console/projects` and create a project. Project *creation* is administrator-only — but a member does not have to wait on you to ask: the project switcher's **+ Request a project** files a request an administrator approves or rejects from the App and project requests page (see [Projects](/console/projects)), the same way application-access requests already work.
 </Step>
 <Step title="Add an AI provider">
 In your project, open Settings → AI Providers (`/settings/create-configuration/open_ai` for OpenAI, or pick another provider type) and save a model configuration. See [Configure an AI provider](/getting-started/configure-ai-provider) for the full field list per provider. Everything from here on — chat, agents, toolkits — is configured entirely from the UI; no direct database access is required.
@@ -96,7 +96,7 @@ In your project, open Settings → AI Providers (`/settings/create-configuration
 |---|---|
 | `/docs/` | This documentation site |
 | `/api/docs` | The OpenAPI reference UI |
-| `/console` | The admin console |
+| `/console` | The console |
 | `/app/{projectId}/mcp/…` | Elitea's own MCP server, for external MCP clients |
 | `/api/v2/scim/v2` | SCIM provisioning, if you connect an identity provider that supports it |
 | `/api/v2/scim/oauth/token` | The OAuth 2.0 token endpoint for SCIM clients that use the client credentials grant |

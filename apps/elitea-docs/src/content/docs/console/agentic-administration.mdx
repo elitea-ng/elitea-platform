@@ -131,7 +131,7 @@ A personal access token, the `X-API-Key` header and the run token of a governed 
 
 These sign-ins end at the next call when the session is revoked, the client is disabled, the person is suspended or leaves the project, or the project is suspended.
 
-Register an MCP client in the console, or in the [clients file](/console/brand-apps#register-the-clients). In the console, open Admin › Platform › Client applications › **Native clients**, select **Register native client**, and choose the kind **MCP client**. Enter the redirect URIs that the client uses: a loopback address without a port, or an exact `https` address. If the client has a metadata document, enter its `https` address too. A sign-in then uses a redirect URI only when it is both in the document and in your list.
+Register an MCP client in the console, or in the [clients file](/console/brand-apps#register-the-clients). In the console, open Console › Platform › Client applications › **Native clients**, select **Register native client**, and choose the kind **MCP client**. Enter the redirect URIs that the client uses: a loopback address without a port, or an exact `https` address. If the client has a metadata document, enter its `https` address too. A sign-in then uses a redirect URI only when it is both in the document and in your list.
 
 To register, enable or change an MCP client you need the `admin.auth.users.super_admin` permission by a role, besides `configuration.native_clients`, and you give a reason. A break-glass elevation and a personal access token cannot do it. Each such save raises a *control disabled* security signal that names the client. To disable or delete an MCP client you need `configuration.native_clients` only, and no reason is asked.
 
@@ -161,7 +161,7 @@ These steps are the same for each MCP client that supports sign-in with OAuth an
    ```
 
    A client on your computer uses a loopback address; any port is accepted. `localhost` is not accepted unless the entry allows it (see [Clients that send `localhost`](#clients-that-send-localhost)), so set the client to use `127.0.0.1` when it can. A hosted client uses its exact `https` address. A client that runs only in a web page, without a server of its own, is not supported: it cannot read the token answer.
-3. In the client, add an MCP server with the address `https://<your deployment>/mcp/admin` and the client id `claude-code`. The client opens your browser.
+3. In the client, add an MCP server with the address `https://<your deployment>/mcp/console` and the client id `claude-code`. The client opens your browser.
 4. Sign in, choose the permissions, and select **Continue**.
 
 ### Clients that send `localhost`
@@ -177,7 +177,7 @@ Some clients, Claude Code and Gemini CLI among them, build their return address 
     - http://localhost/callback
 ```
 
-The entry then registers `http://localhost/callback` (no port, no query, no fragment) and the client may use any port at sign-in; the path must match exactly. The setting is off by default and works only in the clients file, only for the kind `mcp`: an app, an entry saved in the admin console and a client that registers itself cannot use `localhost`. Only that exact host is accepted. `localhost.`, `localhost.example.com`, `127.0.0.2`, numeric spellings of `127.0.0.1` and IPv6 forms other than `[::1]` are refused, and a registered `localhost` does not match `127.0.0.1` or the reverse: register each address the client sends.
+The entry then registers `http://localhost/callback` (no port, no query, no fragment) and the client may use any port at sign-in; the path must match exactly. The setting is off by default and works only in the clients file, only for the kind `mcp`: an app, an entry saved in the console and a client that registers itself cannot use `localhost`. Only that exact host is accepted. `localhost.`, `localhost.example.com`, `127.0.0.2`, numeric spellings of `127.0.0.1` and IPv6 forms other than `[::1]` are refused, and a registered `localhost` does not match `127.0.0.1` or the reverse: register each address the client sends.
 
 Turn it on only for a client that cannot send an IP address. The name `localhost` is resolved on the machine that runs the client; on a machine whose name resolution or hosts file has been changed, the sign-in code can reach another host. The code is single-use and lives 60 seconds, it is useless without the client's PKCE verifier, the person approves it on the consent page, and the path must match, but an intercepted redirect is still possible where an IP address would have prevented it.
 
@@ -301,7 +301,7 @@ A plan is the way an AI client changes anything: it prepares the change, a perso
 
 ### The page of a plan
 
-Every plan has a page in the console, at **/admin/app/plans/** and the id of the plan. The agent gives you the link, and the rows of the [Audit Trail](/console/audit-trail) that name a plan link to it. The link is not a key: the page opens for the person the plan belongs to, in a browser session, and anyone else is told that there is no such plan. **Opening the page changes nothing.**
+Every plan has a page in the console, at **/console/plans/** and the id of the plan. The agent gives you the link, and the rows of the [Audit Trail](/console/audit-trail) that name a plan link to it. The link is not a key: the page opens for the person the plan belongs to, in a browser session, and anyone else is told that there is no such plan. **Opening the page changes nothing.**
 
 The page shows what the server knows, not what the agent says: the steps and their danger, the values now and after, what the plan is about, and how many people and projects it reaches (*unknown* when the server did not count). A hidden value shows as a fingerprint.
 
@@ -325,7 +325,7 @@ A client's `apply_plan` is refused, with its own code and an audit row, when the
 
 ### A secret a step needs
 
-An agent never gets a secret and never gives one. When a step needs one, such as the key of a model provider, the plan is made without it and waits: its state is `pending_slots`, and `apply_plan` answers with the link to a page where you enter the secret, at **/admin/app/plans/**, the id of the plan, **/slots/** and the number of the step, counted from 0. The answer has the forms of the table below, but never the form in the client.
+An agent never gets a secret and never gives one. When a step needs one, such as the key of a model provider, the plan is made without it and waits: its state is `pending_slots`, and `apply_plan` answers with the link to a page where you enter the secret, at **/console/plans/**, the id of the plan, **/slots/** and the number of the step, counted from 0. The answer has the forms of the table below, but never the form in the client.
 
 - **Who can enter it.** The person the plan belongs to, in a browser session, who may do the step itself. You need no permission of the [secret vault](/console/secrets). For a critical step the console asks for a recent sign-in, and a session under a break-glass elevation is refused.
 - **What you can enter.** The secret, or, where the setting takes one, the name of a secret that is stored already. A stored secret is accepted when it was created for the same provider or setting, or when you may read stored secrets.

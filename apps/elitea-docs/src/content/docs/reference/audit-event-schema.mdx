@@ -102,7 +102,7 @@ A change of who holds what on the administration surface is one `security_audit`
 
 | Kind | Target | Recorded when |
 |---|---|---|
-| `role_assignment` | `user` | A central role is assigned or removed: the Users page, `/admin/modes`, an account deletion, the first sign-in of an initial administrator, a SCIM group binding, and the operator commands `elitea-main admin-role grant` and `revoke` (source `operator`, no actor). |
+| `role_assignment` | `user` | A central role is assigned or removed: the Users page, `/console/modes`, an account deletion, the first sign-in of an initial administrator, a SCIM group binding, and the operator commands `elitea-main admin-role grant` and `revoke` (source `operator`, no actor). |
 | `role_permissions` | `role` (`<mode>:<name>`) or `project_role` (`<project>:<name>`) | A role's permission set is edited on the Roles page, or a built-in set is reset by `elitea-main admin-role reset` (source `operator`, no actor). |
 | `role_created`, `role_deleted` | `role` or `project_role` | A role is created or deleted. A deleted role's `before` is the permission set it held. |
 | `role_renamed` | `role` or `project_role`, by the new name | A role is renamed. `before` is the old name and `after` the new one, so the events of the old name join to the live role. `fields` is `["project_role_copies"]` when a central `default` role was renamed in every project with it. No permission set changes: grants and members follow the role. |

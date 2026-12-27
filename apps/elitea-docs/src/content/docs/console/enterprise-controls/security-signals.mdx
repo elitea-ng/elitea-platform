@@ -3,11 +3,11 @@ title: "Security signals"
 description: "How to read the security signal ledger through the API, who may read which signals, and the default notification route that tells the security team about the signals that matter."
 ---
 
-Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the admin console's **Security signals** pages, the [project security view](#the-project-security-view), how to read the ledger through the API, and who gets notified about it.
+Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the console's **Security signals** pages, the [project security view](#the-project-security-view), how to read the ledger through the API, and who gets notified about it.
 
-## In the admin console
+## In the console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/console/security/signals`.
+In the console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/console/security/signals`.
 
 ### Overview
 
@@ -144,9 +144,9 @@ Each sink also shows its **Target**, its **Identity mode** (`identified` or `pse
 
 ## The project security view
 
-A project administrator sees the signals of their own project in the project's **Settings › Security** (`/app/settings/security`), without the admin console. The row shows for a member who holds `security.signals.project.view` in the selected project: the project's `admin` role holds it by default. Anyone else does not see the row, and its address returns them to the project's General settings.
+A project administrator sees the signals of their own project in the project's **Settings › Security** (`/app/settings/security`), without the console. The row shows for a member who holds `security.signals.project.view` in the selected project: the project's `admin` role holds it by default. Anyone else does not see the row, and its address returns them to the project's General settings.
 
-The page is the **Signals** tab's list and drawer for the selected project: the same filters (without the project filter), columns and detail. It reads only the project routes (`GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and one signal's detail under it; see [Reading signals](#reading-signals)), so it never shows a platform signal or another project's. The drawer shows a signal's triage state but no triage form or actions: triage is the security team's, in the admin console. A member who reads run evidence in the project opens a signal's referenced step through the project route.
+The page is the **Signals** tab's list and drawer for the selected project: the same filters (without the project filter), columns and detail. It reads only the project routes (`GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and one signal's detail under it; see [Reading signals](#reading-signals)), so it never shows a platform signal or another project's. The drawer shows a signal's triage state but no triage form or actions: triage is the security team's, in the console. A member who reads run evidence in the project opens a signal's referenced step through the project route.
 
 The page is presentation only: the server refuses each read the caller may not make.
 
@@ -403,15 +403,15 @@ A route can narrow itself to certain categories or projects. Its recipients are 
 
 Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
 
-The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the admin console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets only signals of projects they may view (see above), with the signal's project and never a link to the central view.
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets only signals of projects they may view (see above), with the signal's project and never a link to the central view.
 
-The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the Security signals pages of the admin console. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
+The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the Security signals pages of the console. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
 
 ### Immediate e-mail
 
 For a route that lists the `email` channel, each recipient also gets one e-mail per signal, at most once, sent right after the bell notification is written. It uses the outbound e-mail settings of the deployment (Admin, E-mail) and the brand's product name, colours and logo.
 
-The e-mail holds the same fields as the bell notification and nothing more: the severity, type, category and confidence, the project's name (or "the platform"), the time, and, for a recipient who holds `security.signals.view`, a link to the signal in the admin console. It never names a person, for any recipient: when the signal is about a person it says only that a person is involved. It holds no matched text, no excerpt and no e-mail address. The recipient's address is read when the e-mail is sent and is not stored with the delivery.
+The e-mail holds the same fields as the bell notification and nothing more: the severity, type, category and confidence, the project's name (or "the platform"), the time, and, for a recipient who holds `security.signals.view`, a link to the signal in the console. It never names a person, for any recipient: when the signal is about a person it says only that a person is involved. It holds no matched text, no excerpt and no e-mail address. The recipient's address is read when the e-mail is sent and is not stored with the delivery.
 
 The bell and the e-mail share the rate cap: a signal counts once per recipient, whichever channels the route lists. Over the cap the e-mail is not sent; the bell gets the "more signals" notice as described above.
 
@@ -430,7 +430,7 @@ Each e-mail delivery is recorded before it is sent, so a restart or a second rep
 
 For a route that lists the `email_digest` channel, each recipient gets one e-mail a day instead of one per signal. The digest covers the signals the route matched since that recipient's last digest. It is sent at the route's digest hour, a whole hour in UTC (08:00 by default), at the first delivery pass after that hour starts. A day with no new signal sends no digest.
 
-The digest holds counts and a link, and nothing else: the number of signals, how many of each severity, how many of each type (up to 50 types; the rest are counted together as other types), and, for a recipient who holds `security.signals.view`, a link to the signal list in the admin console. It names no signal, no project, no time of a signal and no person. Like the immediate e-mail, it uses the deployment's outbound e-mail settings and the brand.
+The digest holds counts and a link, and nothing else: the number of signals, how many of each severity, how many of each type (up to 50 types; the rest are counted together as other types), and, for a recipient who holds `security.signals.view`, a link to the signal list in the console. It names no signal, no project, no time of a signal and no person. Like the immediate e-mail, it uses the deployment's outbound e-mail settings and the brand.
 
 The digest is not subject to the route's rate cap: it is one e-mail a day, so a flood of signals makes the counts larger, not the inbox fuller. A route can list both `email` and `email_digest`; each is delivered on its own terms.
 

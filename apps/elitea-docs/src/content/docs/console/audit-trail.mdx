@@ -175,7 +175,7 @@ Every row of a request to the administration surface also records the capacity t
 | Column | Meaning |
 |---|---|
 | `acting_roles` | The administration roles the person held when the request was made, by name. Empty for a credential that acts with no role, such as a personal access token with no administration access or an agent run token. |
-| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token), `scim` (a SCIM client) or `mcp` (an admin MCP session). Empty when the kind is unknown. |
+| `credential_kind` | The credential that sent the request: `session` (single sign-on), `form` (Form sign-in), `sealed` (a sealed break-glass session), `token` (a personal access token), `native` (the desktop or mobile app), `run` (an agent run token), `system` (a project system token), `scim` (a SCIM client) or `mcp` (an console MCP session). Empty when the kind is unknown. |
 | `elevation_id` | The break-glass elevation the request was made under, when there was one. |
 | `central_override` | The write went through the central override of a platform administrator. |
 | `reason_code`, `reason`, `reason_missing` | The reason given for a dangerous or critical action, and whether a required reason was missing. |
@@ -536,7 +536,7 @@ A receiver should still deduplicate on `event_id`, as for every stream.
 
 #### Administrator sinks in the console
 
-**Admin › Security signals › Export** lists every sink. **Add sink** opens the sink form, and an administrator sink's row has **Edit**, **Backfill** and **Delete**. An operator sink or a project sink has none of the three: an operator sink changes through Helm, and a project sink in its project's settings. The page and the form need `security.export.manage`; without it, the page says that the permission is missing and lists no sink.
+**Console › Security signals › Export** lists every sink. **Add sink** opens the sink form, and an administrator sink's row has **Edit**, **Backfill** and **Delete**. An operator sink or a project sink has none of the three: an operator sink changes through Helm, and a project sink in its project's settings. The page and the form need `security.export.manage`; without it, the page says that the permission is missing and lists no sink.
 
 - **Definition.** Name, type (`webhook`, `otlp` or `syslog`), target, format, framing, batch size and egress allowlist. The form shows only the formats, framings and authentication modes the chosen type takes, so a Splunk HEC sink gets the `envelope` framing, the `hec_token` mode and the acknowledgement option. The name and the type are fixed once the sink exists.
 - **Secrets.** The form asks for the secrets the authentication mode reads: the signing key, one to four static headers, the HEC token, the OAuth2 client secret or key. Each value is masked as you type, the PEM keys too. A stored secret shows **Set** and a **Replace** button; the form never fills a stored value in, and a secret you do not replace stays as it is. A save sends only the secrets you typed.
