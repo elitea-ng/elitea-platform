@@ -437,9 +437,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('checkbox', { name: 'Payment' }).first(),
   },
   {
-    // @covers /admin/app/agent-policies
+    // @covers /admin/app/models/circuit-breaker
     name: 'admin-circuit-breaker',
-    path: '/admin/app/agent-policies?tab=limits#circuit_breaker',
+    path: '/admin/app/models/circuit-breaker',
     // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
     landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
     light: true,

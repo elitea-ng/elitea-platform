@@ -110,8 +110,8 @@ describe('AdminConfiguration — native client local work (client contract 1.5)'
     await user.click(await screen.findByRole('switch', { name: 'Allow Local Work' }));
     await user.click(await screen.findByRole('combobox', { name: 'Widest Sandbox Mode' }));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['read-only', 'workspace-write', 'full-access']);
-    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'read-only' }));
+    expect(options.map((option) => option.textContent)).toEqual(['Read only', 'Workspace write', 'Full access']);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Read only' }));
 
     const addDeny = screen.getByRole('button', { name: /Denied Commands$/ });
     await user.click(addDeny);

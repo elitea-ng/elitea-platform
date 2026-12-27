@@ -4,17 +4,18 @@
  * its column (`table`); the rows and columns come in the order the server
  * lists them, and each cell is the field's own number box or choice.
  */
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
+import Box from '@mui/material/Box';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
 import Typography from '@mui/material/Typography';
 
 import { choiceLabel } from './ConfigurationChoiceFields';
 import type { AdminConfigField } from './api/adminConfigurationApi';
+
+const tableSx = { borderCollapse: 'collapse', maxWidth: '45rem', width: '100%' } as const;
+const cellSx = { padding: '0.375rem 0.5rem', borderBottom: '1px solid', borderColor: 'role.border' } as const;
+const headSx = { ...cellSx, textAlign: 'left', fontWeight: 600 } as const;
+const rowHeadSx = { ...headSx, fontWeight: 400 } as const;
 
 interface TableProps {
   readonly fields: readonly AdminConfigField[];
@@ -81,25 +82,27 @@ export function ConfigurationTable({ fields, values, disabled, onChange }: Table
           {note}
         </Typography>
       )}
-      <Table size="small" aria-label={cells[0]?.name ?? ''} sx={{ maxWidth: '45rem' }}>
-        <TableHead>
-          <TableRow>
-            <TableCell />
+      <Box component="table" aria-label={cells[0]?.name ?? ''} sx={tableSx}>
+        <thead>
+          <tr>
+            <Box component="td" sx={cellSx} />
             {columns.map((column) => (
-              <TableCell key={column}>{column}</TableCell>
+              <Box component="th" scope="col" key={column} sx={headSx}>
+                {column}
+              </Box>
             ))}
-          </TableRow>
-        </TableHead>
-        <TableBody>
+          </tr>
+        </thead>
+        <tbody>
           {rows.map((row) => (
-            <TableRow key={row}>
-              <TableCell component="th" scope="row">
+            <tr key={row}>
+              <Box component="th" scope="row" sx={rowHeadSx}>
                 {row}
-              </TableCell>
+              </Box>
               {columns.map((column) => {
                 const cell = cells.find((entry) => entry.row === row && entry.column === column);
                 return (
-                  <TableCell key={column}>
+                  <Box component="td" key={column} sx={cellSx}>
                     {cell === undefined ? null : (
                       <Cell
                         field={cell.field}
@@ -109,13 +112,13 @@ export function ConfigurationTable({ fields, values, disabled, onChange }: Table
                         label={`${row} — ${column}`}
                       />
                     )}
-                  </TableCell>
+                  </Box>
                 );
               })}
-            </TableRow>
+            </tr>
           ))}
-        </TableBody>
-      </Table>
+        </tbody>
+      </Box>
     </>
   );
 }

@@ -105,8 +105,8 @@ describe('AdminConfiguration — native client data controls (client contract 1.
     await user.click(await screen.findByRole('switch', { name: 'Allow Copy, Share and Export' }));
     await user.click(screen.getByRole('combobox', { name: 'Notification Preview' }));
     const options = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['none', 'title']);
-    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'title' }));
+    expect(options.map((option) => option.textContent)).toEqual(['None', 'Title']);
+    await user.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'Title' }));
     await user.click(screen.getByRole('button', { name: /^Save/ }));
 
     await waitFor(() => {

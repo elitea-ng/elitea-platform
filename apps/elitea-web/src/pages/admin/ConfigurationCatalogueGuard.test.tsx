@@ -52,7 +52,7 @@ afterEach(() => resetGeneratedClient());
 
 async function chooseApprovedOnly(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByRole('combobox', { name: /Mode/ }));
-  await user.click(within(screen.getByRole('listbox')).getByText('approved_only'));
+  await user.click(within(screen.getByRole('listbox')).getByText('Approved only'));
 }
 
 describe('AdminConfiguration — catalogue mode guard', () => {

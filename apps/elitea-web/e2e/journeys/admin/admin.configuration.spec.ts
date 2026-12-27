@@ -290,7 +290,7 @@ adminTest('J34p: the settings moved by #4788 open on their new page from the old
   const MOVED: [string, string][] = [
     ['guardrails', '/admin/app/agent-policies'],
     ['web_search', '/admin/app/models/web-providers'],
-    ['circuit_breaker', '/admin/app/models/circuit-breaker'],
+    ['circuit_breaker', '/admin/app/agent-policies'],
     ['session_policy', '/admin/app/access'],
     ['security_signals', '/admin/app/security/signals/settings'],
     ['mcp_servers', '/admin/app/toolkits/settings'],

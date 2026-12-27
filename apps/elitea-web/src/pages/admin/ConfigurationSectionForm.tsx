@@ -327,10 +327,10 @@ export function ConfigurationSectionForm({
 }) {
   const visible = fields.filter((field) => isFieldVisible(field, values));
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {fieldsWithGroupTitles(visible).map(({ field, title }) =>
         field.table !== undefined && field.key !== firstOfTable(visible, field.table.name) ? null : (
-          <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+          <Box key={field.key} sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {title === undefined ? null : (
               <Typography variant="headingSmall" component="h3" sx={{ marginTop: 1 }}>
                 {title}

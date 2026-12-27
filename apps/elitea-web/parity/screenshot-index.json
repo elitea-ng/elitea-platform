@@ -1066,6 +1066,16 @@
     },
     {
       "file": null,
+      "route": "/admin/app/models/circuit-breaker",
+      "targetComponent": "src/pages/admin/CircuitBreakerMoved.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The circuit breaker is an agent rule now (#4788): the old address redirects, so this shot is the breaker's table under Agent rules > Limits reached through it.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-circuit-breaker-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/service-descriptors",
       "targetComponent": "src/pages/admin/ServiceDescriptors.tsx",
       "theme": "dark",
@@ -1463,6 +1473,26 @@
       "notes": "The background-job union with its Kind and Status filters. The E2E stack runs no jobs, so the table renders its own empty state (`No background jobs match these filters.`) and the row count reads 0 — a stable screen that is the page's real answer, not scaffolding.",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-tasks-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/settings",
+      "targetComponent": "src/pages/admin/ConfigHomePages.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The Settings tab of Security signals (#4788): the signal settings form.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-settings-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/toolkits/settings",
+      "targetComponent": "src/pages/admin/ToolkitTypes.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The Settings tab of Toolkits (#4788): the MCP settings and MCP servers forms.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-toolkits-settings-visual-linux.png"
     }
   ],
   "gaps": [],

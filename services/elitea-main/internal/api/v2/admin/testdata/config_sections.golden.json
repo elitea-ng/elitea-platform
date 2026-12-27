@@ -190,7 +190,7 @@
       "page": "agent_policies"
     },
     {
-      "id": "markdown_images",
+      "id": "dedicated_banner",
       "area": "platform",
       "read_permission": "platform.config.view",
       "write_permission": "platform.config.manage"
@@ -240,13 +240,13 @@
       "write_permission": "platform.config.manage"
     },
     {
-      "id": "resources",
+      "id": "maintenance",
       "area": "platform",
-      "read_permission": "platform.config.view",
-      "write_permission": "platform.config.manage"
+      "read_permission": "platform.maintenance.manage",
+      "write_permission": "platform.maintenance.manage"
     },
     {
-      "id": "dedicated_banner",
+      "id": "resources",
       "area": "platform",
       "read_permission": "platform.config.view",
       "write_permission": "platform.config.manage"
@@ -276,12 +276,6 @@
       "write_permission": "configuration.service_descriptors"
     },
     {
-      "id": "maintenance",
-      "area": "platform",
-      "read_permission": "platform.maintenance.manage",
-      "write_permission": "platform.maintenance.manage"
-    },
-    {
       "id": "analytics",
       "area": "platform",
       "read_permission": "platform.config.view",
@@ -289,6 +283,12 @@
     },
     {
       "id": "share_links",
+      "area": "platform",
+      "read_permission": "platform.config.view",
+      "write_permission": "platform.config.manage"
+    },
+    {
+      "id": "markdown_images",
       "area": "platform",
       "read_permission": "platform.config.view",
       "write_permission": "platform.config.manage"
@@ -423,6 +423,7 @@
         "llm_proxy": "read"
       },
       "items": {
+        "agent-policies": "write",
         "budgets-alerts": "write",
         "llm-governance": "write",
         "logs": "read",
@@ -537,6 +538,7 @@
         "guardrails": "read"
       },
       "items": {
+        "agent-policies": "read",
         "llm-governance": "read"
       }
     },

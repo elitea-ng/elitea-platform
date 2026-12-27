@@ -125,7 +125,7 @@ describe('fields that form a grid', () => {
   it('is one table with a row per rule and a column per tier, and the note once', async () => {
     render(<Harness fields={GRID} initial={{ enabled: true, low_rate: 50, low_runs: 0, high_rate: 20, high_runs: 5 }} />);
     const table = screen.getByRole('table', { name: 'Limits by risk tier' });
-    expect(within(table).getAllByRole('columnheader').map((cellNode) => cellNode.textContent)).toEqual(['', 'Low', 'High']);
+    expect(within(table).getAllByRole('columnheader').map((cellNode) => cellNode.textContent)).toEqual(['Low', 'High']);
     expect(within(table).getAllByRole('rowheader').map((rowNode) => rowNode.textContent)).toEqual(['Error rate (%)', 'Runs per hour']);
     expect(screen.getAllByText('0 turns a rule off.')).toHaveLength(1);
 
