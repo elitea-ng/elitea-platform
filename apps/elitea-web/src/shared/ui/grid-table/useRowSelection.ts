@@ -39,7 +39,9 @@ export function useRowSelection<Row>({ rows, getRowId, initialSelected = [] }: U
   }, [pageIds]);
 
   const toggleRow = useCallback((id: string) => {
-    setSelectedIds((previous) => (previous.includes(id) ? previous.filter((other) => other !== id) : [...previous, id]));
+    setSelectedIds((previous) =>
+      previous.includes(id) ? previous.filter((other) => other !== id) : [...previous, id],
+    );
   }, []);
 
   const clearSelection = useCallback(() => {

@@ -23,8 +23,18 @@ export interface GridTableColumn<Row> {
   readonly sortable?: boolean;
   /** `right` puts the header and the cell content at the end (actions, numbers). */
   readonly align?: 'left' | 'right';
-  /** The column is hidden when the container is narrower than this, in px (`useResponsiveColumns`). */
+  /**
+   * The column leaves the row when the container is narrower than this, in px
+   * (`useResponsiveColumns`). In a `DataTable` its value moves to a
+   * "label: value" line under the row's first cell, so nothing disappears.
+   */
   readonly hideBelow?: number;
+  /**
+   * The column is really hidden when the container is narrower than this, in
+   * px. Only for a column that repeats another one (the same fact in another
+   * form); anything a person may need to decide with uses `hideBelow`.
+   */
+  readonly dropBelow?: number;
   readonly render?: (row: Row) => ReactNode;
 }
 

@@ -52,26 +52,15 @@ export function GridTable({
 }: GridTableProps): ReactNode {
   if (isLoading || isEmpty) {
     return (
-      <Box
-        data-testid={dataTestId}
-        sx={stateSx}
-      >
-        <Typography
-          variant="bodyMedium"
-          sx={messageSx}
-        >
+      <Box data-testid={dataTestId} sx={stateSx}>
+        <Typography variant="bodyMedium" sx={messageSx}>
           {isLoading ? loadingMessage : emptyMessage}
         </Typography>
       </Box>
     );
   }
   return (
-    <Box
-      component="table"
-      aria-label={label}
-      data-testid={dataTestId}
-      sx={tableSx}
-    >
+    <Box component="table" role="table" aria-label={label} data-testid={dataTestId} sx={tableSx}>
       {children}
     </Box>
   );
@@ -91,11 +80,7 @@ export interface GridTableBodyProps {
  */
 export function GridTableBody({ children, 'data-testid': dataTestId }: GridTableBodyProps): ReactNode {
   return (
-    <Box
-      component="tbody"
-      data-testid={dataTestId}
-      sx={bodySx}
-    >
+    <Box component="tbody" role="rowgroup" data-testid={dataTestId} sx={bodySx}>
       {children}
     </Box>
   );

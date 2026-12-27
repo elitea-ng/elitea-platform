@@ -49,19 +49,10 @@ export function GridTableHeader<Row>({
   testIdPrefix,
 }: GridTableHeaderProps<Row>): ReactNode {
   return (
-    <Box
-      component="thead"
-    >
-      <Box
-        component="tr"
-        sx={headerSx(gridTemplateColumns)}
-      >
+    <Box component="thead" role="rowgroup">
+      <Box component="tr" role="row" sx={headerSx(gridTemplateColumns)}>
         {selectAll !== undefined && (
-          <Box
-            component="th"
-            scope="col"
-            sx={checkboxCellSx}
-          >
+          <Box component="th" role="columnheader" scope="col" sx={checkboxCellSx}>
             <BaseCheckbox
               size="small"
               checked={selectAll.checked}
@@ -77,10 +68,7 @@ export function GridTableHeader<Row>({
           const sortable = column.sortable === true && onSort !== undefined;
           const ariaSort = sortable ? ariaSortOf(active ? sort?.direction : undefined) : undefined;
           const label = (
-            <Typography
-              variant="labelMedium"
-              sx={labelSx(active)}
-            >
+            <Typography variant="labelMedium" sx={labelSx(active)}>
               {column.label}
             </Typography>
           );
@@ -88,6 +76,7 @@ export function GridTableHeader<Row>({
             <Box
               key={column.field}
               component="th"
+              role="columnheader"
               scope="col"
               aria-sort={ariaSort}
               data-testid={testIdPrefix === undefined ? undefined : `${testIdPrefix}-column-header-${column.field}`}
@@ -103,10 +92,7 @@ export function GridTableHeader<Row>({
                   }}
                 >
                   {label}
-                  <SortIcon
-                    active={active}
-                    descending={sort?.direction === 'desc'}
-                  />
+                  <SortIcon active={active} descending={sort?.direction === 'desc'} />
                 </Box>
               ) : (
                 label
@@ -153,7 +139,12 @@ function headerSx(gridTemplateColumns: string): SxProps<Theme> {
   });
 }
 
-const checkboxCellSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0.5 };
+const checkboxCellSx: SxProps<Theme> = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: 0.5,
+};
 
 function headerCellSx(alignEnd: boolean, divided: boolean): SxProps<Theme> {
   return (theme: Theme) => ({

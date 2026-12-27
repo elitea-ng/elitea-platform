@@ -57,7 +57,11 @@ describe('DataTable', () => {
     );
     expect(screen.getByRole('button', { name: 'Remove: Research team' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete: Research team' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')?.split(':')[0])).toEqual(['Edit', 'Delete', 'Remove']);
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')?.split(':')[0])).toEqual([
+      'Edit',
+      'Delete',
+      'Remove',
+    ]);
   });
 
   it('announces the sort and asks the page to sort', async () => {
@@ -179,7 +183,9 @@ describe('RowActions', () => {
 
 describe('cell text', () => {
   it('formats a date once, leaves a bad one as it came and an empty one empty', () => {
-    expect(formatDateTime('2026-12-27T09:05:00Z')).toMatch(/2026/);
+    expect(formatDateTime('2026-12-27T09:05:12Z')).toMatch(/2026/);
+    // An event time is read to the second.
+    expect(formatDateTime('2026-12-27T09:05:12Z')).toMatch(/:12/);
     expect(formatDateTime('not a date')).toBe('not a date');
     expect(formatDateTime(null)).toBe('');
   });
@@ -187,5 +193,96 @@ describe('cell text', () => {
   it('groups digits and leaves nothing for a missing number', () => {
     expect(formatNumber(1200)).toBe((1200).toLocaleString());
     expect(formatNumber(undefined)).toBe('');
+  });
+
+  it('writes the roles of a table out, so every browser keeps the table meaning of a grid of rows', () => {
+    renderWithTheme(table());
+    const grid = screen.getByRole('table', { name: 'Things' });
+    expect(grid.getAttribute('role')).toBe('table');
+    expect(grid.querySelector('thead')?.getAttribute('role')).toBe('rowgroup');
+    expect(grid.querySelector('tbody')?.getAttribute('role')).toBe('rowgroup');
+    expect(grid.querySelectorAll('tr[role="row"]').length).toBe(ROWS.length + 1);
+    expect(
+      within(grid)
+        .getAllByRole('columnheader')
+        .every((th) => th.getAttribute('role') === 'columnheader'),
+    ).toBe(true);
+    expect(
+      within(grid)
+        .getAllByRole('cell')
+        .every((td) => td.getAttribute('role') === 'cell'),
+    ).toBe(true);
+  });
+
+  it('moves a column that does not fit under the first cell as "label: value", with its control working', async () => {
+    const onNote = vi.fn();
+    const columns: readonly GridTableColumn<Row>[] = [
+      COLUMNS[0] as GridTableColumn<Row>,
+      { field: 'note', label: 'Note', hideBelow: 5000, render: () => <button onClick={onNote}>edit note</button> },
+      { field: 'gone', label: 'Same again', dropBelow: 5000, render: () => 'repeat' },
+    ];
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 400 });
+    class Observer {
+      public observe(): void {}
+      public disconnect(): void {}
+    }
+    vi.stubGlobal('ResizeObserver', Observer);
+    renderWithTheme(table({ columns }));
+    expect(screen.queryByRole('columnheader', { name: 'Note' })).not.toBeInTheDocument();
+    const detail = screen.getAllByTestId('things-column-value-note')[0] as HTMLElement;
+    expect(detail).toHaveTextContent('Note:');
+    await userEvent.click(within(detail).getByRole('button', { name: 'edit note' }));
+    expect(onNote).toHaveBeenCalled();
+    // A column that repeats another is dropped without a line.
+    expect(screen.queryByText('Same again:')).not.toBeInTheDocument();
+    expect(screen.queryByText('repeat')).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+  });
+
+  it('marks a refetch busy with a quiet line and keeps the rows', () => {
+    renderWithTheme(table({ isFetching: true }));
+    expect(screen.getByTestId('things-fetching')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Things' }).closest('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.getAllByRole('row').length).toBeGreaterThan(1);
+  });
+
+  it('shows the error and never the empty text when the load failed', () => {
+    renderWithTheme(
+      table({ rows: [], error: { message: 'It broke', onRetry: vi.fn() }, emptyMessage: 'Nothing matches' }),
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('It broke');
+    expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument();
+  });
+
+  it('tells a view-only admin why a button is disabled, as tooltip and as description', async () => {
+    renderWithTheme(
+      <RowActions
+        rowName="Budget"
+        actions={[
+          {
+            kind: 'edit',
+            disabled: true,
+            disabledReason: 'Your role can only read this page.',
+            onClick: () => undefined,
+          },
+        ]}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Edit: Budget' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription('Your role can only read this page.');
+    await userEvent.hover(button.parentElement as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Your role can only read this page.');
+  });
+
+  it('shows the label as text for an action whose icon would not say what it does', () => {
+    renderWithTheme(
+      <RowActions
+        rowName="Search"
+        actions={[{ kind: 'custom', label: 'Deactivate', showLabel: true, danger: true, onClick: () => undefined }]}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Deactivate: Search' })).toHaveTextContent('Deactivate');
   });
 });

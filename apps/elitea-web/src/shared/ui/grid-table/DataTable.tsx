@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
+import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -43,6 +44,16 @@ export interface DataTableProps<Row> {
   /** Opens the row. The row is then focusable; its action buttons keep their own clicks. */
   readonly onRowClick?: ((row: Row) => void) | undefined;
   readonly isLoading?: boolean | undefined;
+  /**
+   * Rows are shown and a newer list is on its way (a page, a sort or a search
+   * was asked for): the table is marked busy and a quiet line runs above it;
+   * the rows stay.
+   */
+  readonly isFetching?: boolean | undefined;
+  /**
+   * The load failed. The table then shows the message and "Try again" and never
+   * the empty text, so a page passes its error here and draws no alert of its own.
+   */
   readonly error?: DataTableError | undefined;
   readonly emptyMessage?: ReactNode;
   /** A row drawn dimmed (a suspended person), still readable. */
@@ -72,6 +83,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     selection,
     onRowClick,
     isLoading = false,
+    isFetching = false,
     error,
     emptyMessage,
     isRowMuted,
@@ -80,7 +92,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
     getRowData,
   } = props;
   const [ref, width] = useContainerWidth();
-  const { visibleColumns, gridTemplateColumns } = useResponsiveColumns({
+  const { visibleColumns, detailColumns, gridTemplateColumns } = useResponsiveColumns({
     columns,
     containerWidth: width,
     showCheckbox: selection !== undefined,
@@ -113,7 +125,14 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
   });
 
   return (
-    <Box ref={ref} aria-busy={isLoading} sx={frameSx}>
+    <Box ref={ref} aria-busy={isLoading || isFetching} sx={frameSx}>
+      {isFetching && error === undefined && !isLoading ? (
+        <LinearProgress
+          aria-hidden
+          data-testid={testId === undefined ? undefined : `${testId}-fetching`}
+          sx={fetchingSx}
+        />
+      ) : null}
       {error !== undefined ? (
         <Box role="alert" data-testid={testId === undefined ? undefined : `${testId}-error`} sx={errorSx}>
           <Typography variant="bodyMedium">{error.message}</Typography>
@@ -157,6 +176,7 @@ export function DataTable<Row>(props: DataTableProps<Row>): ReactNode {
                   row={row}
                   rowKey={key}
                   columns={visibleColumns}
+                  detailColumns={detailColumns}
                   gridTemplateColumns={gridTemplateColumns}
                   cellTestIdPrefix={testId}
                   data-testid={getRowTestId?.(row)}
@@ -201,6 +221,7 @@ function useContainerWidth(): [React.RefObject<HTMLDivElement | null>, number] {
 }
 
 const frameSx: SxProps<Theme> = {
+  position: 'relative',
   display: 'flex',
   flexDirection: 'column',
   flex: 1,
@@ -208,6 +229,15 @@ const frameSx: SxProps<Theme> = {
   minWidth: 0,
   width: '100%',
   '& tr[data-muted="true"] > td': { opacity: 0.55 },
+};
+
+const fetchingSx: SxProps<Theme> = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  height: '0.125rem',
+  opacity: 0.6,
 };
 
 const errorSx: SxProps<Theme> = {

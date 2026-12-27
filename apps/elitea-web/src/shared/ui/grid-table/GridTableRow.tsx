@@ -12,6 +12,11 @@ import type { GridTableColumn, GridTableRowSelect } from './model';
 export interface GridTableRowProps<Row> {
   readonly row: Row;
   readonly columns: readonly GridTableColumn<Row>[];
+  /**
+   * Columns that do not fit: their values read "label: value" under the first
+   * cell, and a cell with a control in it keeps working there.
+   */
+  readonly detailColumns?: readonly GridTableColumn<Row>[] | undefined;
   /** The grid template the header uses too (`useResponsiveColumns`). */
   readonly gridTemplateColumns: string;
   /** The row's checkbox; absent means the table has no checkbox column. */
@@ -48,6 +53,7 @@ export interface GridTableRowProps<Row> {
 export function GridTableRow<Row>({
   row,
   columns,
+  detailColumns,
   gridTemplateColumns,
   select,
   onClick,
@@ -61,6 +67,7 @@ export function GridTableRow<Row>({
   return (
     <Box
       component="tr"
+      role="row"
       data-testid={dataTestId}
       data-row-key={rowKey}
       {...dataAttributes}
@@ -74,6 +81,7 @@ export function GridTableRow<Row>({
       {select !== undefined && (
         <Box
           component="td"
+          role="cell"
           sx={checkboxCellSx}
           onClick={(event) => {
             event.stopPropagation();
@@ -88,19 +96,61 @@ export function GridTableRow<Row>({
           />
         </Box>
       )}
-      {columns.map((column) => (
+      {columns.map((column, index) => (
         <Box
           key={column.field}
           component="td"
+          role="cell"
           data-testid={cellTestIdPrefix === undefined ? undefined : `${cellTestIdPrefix}-column-value-${column.field}`}
           sx={cellSx(column.align === 'right')}
         >
-          <CellContent
-            column={column}
-            row={row}
-          />
+          {index === 0 && detailColumns !== undefined && detailColumns.length > 0 ? (
+            <Box sx={stackSx}>
+              <CellContent column={column} row={row} />
+              <DetailLines columns={detailColumns} row={row} cellTestIdPrefix={cellTestIdPrefix} />
+            </Box>
+          ) : (
+            <CellContent column={column} row={row} />
+          )}
         </Box>
       ))}
+    </Box>
+  );
+}
+
+/** "label: value" for each column that does not fit; an empty value adds no line. */
+function DetailLines<Row>({
+  columns,
+  row,
+  cellTestIdPrefix,
+}: {
+  readonly columns: readonly GridTableColumn<Row>[];
+  readonly row: Row;
+  readonly cellTestIdPrefix: string | undefined;
+}): ReactNode {
+  return (
+    <Box component="dl" sx={detailListSx}>
+      {columns.map((column) => {
+        const value =
+          column.render === undefined ? fieldValue((row as Record<string, unknown>)[column.field]) : column.render(row);
+        if (isEmptyValue(value)) return null;
+        return (
+          <Box
+            key={column.field}
+            sx={detailItemSx}
+            data-testid={
+              cellTestIdPrefix === undefined ? undefined : `${cellTestIdPrefix}-column-value-${column.field}`
+            }
+          >
+            <Box component="dt" sx={detailLabelSx}>
+              {column.label}:
+            </Box>
+            <Box component="dd" sx={detailValueSx}>
+              {value}
+            </Box>
+          </Box>
+        );
+      })}
     </Box>
   );
 }
@@ -117,17 +167,13 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, onClick: () => void): void
 }
 
 function CellContent<Row>({ column, row }: { readonly column: GridTableColumn<Row>; readonly row: Row }): ReactNode {
-  const value = column.render === undefined ? fieldValue((row as Record<string, unknown>)[column.field]) : column.render(row);
+  const value =
+    column.render === undefined ? fieldValue((row as Record<string, unknown>)[column.field]) : column.render(row);
   // An empty value shows "-" whether it came from the row or from `render`.
   const content = isEmptyValue(value) ? '-' : value;
   if (typeof content !== 'string') return content;
   return (
-    <TypographyWithConditionalTooltip
-      title={content}
-      placement="top"
-      variant="bodyMedium"
-      sx={cellTextSx}
-    >
+    <TypographyWithConditionalTooltip title={content} placement="top" variant="bodyMedium" sx={cellTextSx}>
       {content}
     </TypographyWithConditionalTooltip>
   );
@@ -157,7 +203,10 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     transition: 'background-color 0.2s ease',
     '&:hover, &[data-selected="true"]': { backgroundColor: theme.vars.palette.role.hover },
-    '&:first-of-type': { borderTopLeftRadius: theme.vars.shape.radiusMd, borderTopRightRadius: theme.vars.shape.radiusMd },
+    '&:first-of-type': {
+      borderTopLeftRadius: theme.vars.shape.radiusMd,
+      borderTopRightRadius: theme.vars.shape.radiusMd,
+    },
     '&:last-of-type': {
       borderBottom: 'none',
       borderBottomLeftRadius: theme.vars.shape.radiusMd,
@@ -183,3 +232,37 @@ function cellSx(alignEnd: boolean): SxProps<Theme> {
 }
 
 const cellTextSx: SxProps<Theme> = { flex: 1, minWidth: 0 };
+
+const stackSx: SxProps<Theme> = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 0.5,
+  minWidth: 0,
+  flex: 1,
+};
+
+const detailListSx: SxProps<Theme> = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 0.5,
+  margin: 0,
+  minWidth: 0,
+  width: '100%',
+};
+
+const detailItemSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minWidth: 0 };
+
+const detailLabelSx: SxProps<Theme> = (theme: Theme) => ({
+  ...theme.typography.labelMedium,
+  color: theme.vars.palette.role.textMuted,
+  margin: 0,
+});
+
+const detailValueSx: SxProps<Theme> = (theme: Theme) => ({
+  ...theme.typography.bodySmall,
+  color: theme.vars.palette.role.text,
+  margin: 0,
+  minWidth: 0,
+  overflowWrap: 'anywhere',
+});

@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
@@ -6,10 +6,12 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import PlaylistRemoveIcon from '@mui/icons-material/PlaylistRemove';
 import RemoveCircleOutlinedIcon from '@mui/icons-material/RemoveCircleOutlined';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 
 import { t } from '@/shared/i18n';
+import { visuallyHidden } from '@/shared/lib/visuallyHidden';
 
 /**
  * The actions every table names the same way. `remove` ends a relation (a binding, a
@@ -31,7 +33,13 @@ export type RowAction =
   | (RowActionBase & {
       readonly kind: 'custom';
       readonly label: string;
-      readonly icon: ReactNode;
+      /** Ignored when `showLabel` is set. */
+      readonly icon?: ReactNode;
+      /**
+       * The button reads as its label, not as an icon: for an action that is none
+       * of the standard ones, whose icon would not say what it does (Activate).
+       */
+      readonly showLabel?: boolean | undefined;
       /** A refusing or removing action: it goes last, in the danger colour. */
       readonly danger?: boolean | undefined;
     });
@@ -72,7 +80,7 @@ function iconOf(action: RowAction): ReactNode {
     case 'delete':
       return <DeleteOutlinedIcon fontSize="small" />;
     case 'custom':
-      return action.icon;
+      return action.icon ?? null;
   }
 }
 
@@ -105,25 +113,70 @@ export function RowActions({ rowName, actions, 'data-testid': testId }: RowActio
       {orderRowActions(actions).map((action) => {
         const label = labelOf(action);
         return (
-          <Tooltip key={action.kind === 'custom' ? `custom:${label}` : action.kind} title={label}>
-            <span>
-              <IconButton
-                size="small"
-                aria-label={t('shared.ui.gridTable.action.named', '{{action}}: {{name}}', {
-                  action: label,
-                  name: rowName,
-                })}
-                disabled={action.disabled}
-                data-testid={action['data-testid']}
-                sx={isDanger(action) ? { color: 'role.danger' } : undefined}
-                onClick={action.onClick}
-              >
-                {iconOf(action)}
-              </IconButton>
-            </span>
-          </Tooltip>
+          <RowActionButton
+            key={action.kind === 'custom' ? `custom:${label}` : action.kind}
+            action={action}
+            label={label}
+            rowName={rowName}
+          />
         );
       })}
     </Box>
+  );
+}
+
+/**
+ * One button. While it is disabled its tooltip is the reason, and the reason is
+ * also the button's accessible description, so a view-only admin is told why.
+ */
+function RowActionButton({
+  action,
+  label,
+  rowName,
+}: {
+  readonly action: RowAction;
+  readonly label: string;
+  readonly rowName: string;
+}): ReactNode {
+  const reasonId = useId();
+  const reason = action.disabled === true ? action.disabledReason : undefined;
+  const name = t('shared.ui.gridTable.action.named', '{{action}}: {{name}}', { action: label, name: rowName });
+  const danger = isDanger(action);
+  const textButton = action.kind === 'custom' && action.showLabel === true;
+  return (
+    <Tooltip title={reason ?? (textButton ? '' : label)}>
+      <span>
+        {reason === undefined ? null : (
+          <Box component="span" id={reasonId} sx={visuallyHidden}>
+            {reason}
+          </Box>
+        )}
+        {textButton ? (
+          <Button
+            size="small"
+            aria-label={name}
+            aria-describedby={reason === undefined ? undefined : reasonId}
+            disabled={action.disabled}
+            data-testid={action['data-testid']}
+            sx={danger ? { color: 'role.danger' } : undefined}
+            onClick={action.onClick}
+          >
+            {label}
+          </Button>
+        ) : (
+          <IconButton
+            size="small"
+            aria-label={name}
+            aria-describedby={reason === undefined ? undefined : reasonId}
+            disabled={action.disabled}
+            data-testid={action['data-testid']}
+            sx={danger ? { color: 'role.danger' } : undefined}
+            onClick={action.onClick}
+          >
+            {iconOf(action)}
+          </IconButton>
+        )}
+      </span>
+    </Tooltip>
   );
 }
