@@ -5,7 +5,8 @@
 // idempotent (a second run changes nothing).
 //
 //   node scripts/console-rename/apply.mjs [--root <dir>] [--dry-run]
-//        [--routes <walk file>] [--released-ref <git tag>]
+//        [--routes <walk file>] [--released-ref <git tag>] [--help]
+//   An option that is not listed is an error (exit 2), never a real run.
 //
 // Passes (the numbers of the inventory):
 //   1. API paths: every old path of the table of api-paths.mjs, longest first,
@@ -144,11 +145,50 @@ export const REGENERATE = [
   '(cd apps/elitea-web && node scripts/check-generated-client.mjs --write && node scripts/build-route-wiring-map.mjs && node scripts/check-spec-examples.mjs)',
 ];
 
+export const USAGE = `usage: node scripts/console-rename/apply.mjs [--root <dir>] [--dry-run] [--routes <walk file>] [--released-ref <git tag>] [--help]
+
+  --root <dir>           the tree to rewrite (default: the current directory)
+  --dry-run              list what would change; change nothing
+  --routes <file>        the router walk file (CONSOLE_ROUTES_OUT of TestWriteConsoleRoutesForTheRenameTable)
+  --released-ref <tag>   the release whose upgrade notes are history and stay untouched (for example v9.0.1)
+  --help                 print this text and stop`;
+
+const VALUE_OPTIONS = ['--root', '--routes', '--released-ref'];
+const FLAG_OPTIONS = ['--dry-run', '--help'];
+
+// Reads the command line. An option that is not listed is an error: this script rewrites files, so a
+// misspelt --dry-run must never turn into a real run. Returns {help, error, options}.
+export function parseOptions(argv) {
+  const options = { root: process.cwd(), dryRun: false, routes: '', releasedRef: '' };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--help' || arg === '-h') return { help: true, options };
+    if (arg === '--dry-run') {
+      options.dryRun = true;
+    } else if (VALUE_OPTIONS.includes(arg)) {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith('--')) return { error: `${arg} needs a value`, options };
+      options[arg === '--root' ? 'root' : arg === '--routes' ? 'routes' : 'releasedRef'] = value;
+      i += 1;
+    } else {
+      return { error: `unknown option ${arg} (known: ${[...VALUE_OPTIONS, ...FLAG_OPTIONS].join(', ')})`, options };
+    }
+  }
+  return { options };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  const opt = (name, fallback = '') => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
+  const { help, error, options } = parseOptions(process.argv.slice(2));
+  if (help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+  if (error) {
+    console.error(`${error}\n${USAGE}`);
+    process.exit(2);
+  }
   try {
-    run({ root: opt('--root', process.cwd()), dryRun: args.includes('--dry-run'), routes: opt('--routes'), releasedRef: opt('--released-ref') });
+    run({ root: options.root, dryRun: options.dryRun, routes: options.routes, releasedRef: options.releasedRef });
   } catch (e) {
     console.error(e.message);
     process.exit(1);

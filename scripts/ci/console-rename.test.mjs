@@ -5,10 +5,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
-import { applyText, buildRules, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+import { USAGE, applyText, buildRules, parseOptions, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
 
 const SPEC = `openapi: 3.0.3
 paths:
@@ -194,4 +196,27 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
 test("run refuses a table that fails", (t) => {
   const root = tree(t, { [spec]: "paths:\n  /admin/x:\n    get: {}\n  /administration/x:\n    get: {}\n", [surface]: "" });
   assert.throws(() => run({ root, files: [], log() {} }), /the table fails/);
+});
+
+test("the options are read, and one that is not listed is an error", () => {
+  assert.deepEqual(parseOptions(["--dry-run", "--root", "/x", "--routes", "r.txt", "--released-ref", "v9.0.1"]).options, { root: "/x", dryRun: true, routes: "r.txt", releasedRef: "v9.0.1" });
+  assert.match(parseOptions(["--dryrun"]).error, /unknown option --dryrun/);
+  assert.match(parseOptions(["--dry-run", "--released"]).error, /unknown option --released/);
+  assert.match(parseOptions(["--root"]).error, /needs a value/);
+  assert.match(parseOptions(["--root", "--dry-run"]).error, /needs a value/);
+  assert.ok(parseOptions(["--help"]).help);
+});
+
+test("the script prints its usage for --help and changes nothing for an unknown option", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "apply-opt-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(root, "a.txt"), "/admin/app\n");
+  const script = fileURLToPath(new URL("../console-rename/apply.mjs", import.meta.url));
+  const help = spawnSync("node", [script, "--help"], { encoding: "utf8", cwd: root });
+  assert.equal(help.status, 0);
+  assert.equal(help.stdout.trim(), USAGE);
+  const bad = spawnSync("node", [script, "--dryrun", "--root", root], { encoding: "utf8", cwd: root });
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /unknown option --dryrun/);
+  assert.equal(fs.readFileSync(path.join(root, "a.txt"), "utf8"), "/admin/app\n", "nothing was rewritten");
 });
