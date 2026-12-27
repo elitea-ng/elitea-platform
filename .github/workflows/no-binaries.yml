@@ -795,6 +795,23 @@ jobs:
           set -euo pipefail
           node --test scripts/ci/check-legacy-runtime-name.test.mjs
           node scripts/ci/check-legacy-runtime-name.mjs
+      - name: The console rename table and its apply script
+        if: ${{ !cancelled() }}
+        # The scenario count is compared with the pass count, so a scenario
+        # that does not run cannot read as a pass. The check then builds the
+        # table from the tree and fails on a collision (epic 4671).
+        run: |
+          set -uo pipefail
+          expected="$(grep -c '^test(' scripts/ci/console-rename.test.mjs)"
+          status=0
+          output="$(node --test --test-reporter=tap scripts/ci/console-rename.test.mjs 2>&1)" || status=$?
+          echo "$output"
+          ran="$(printf '%s\n' "$output" | sed -n 's/^# pass \([0-9]*\)$/\1/p' | tail -1)"
+          if [ "$status" -ne 0 ] || [ "${ran:-}" != "$expected" ]; then
+            echo "::error::the suite holds ${expected} scenario(s); node --test passed ${ran:-none} (exit ${status})"
+            exit 1
+          fi
+          node scripts/console-rename/api-paths.mjs --check
       - name: The E2E workflow starts on every input of its stack
         if: ${{ !cancelled() }}
         run: |

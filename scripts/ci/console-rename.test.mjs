@@ -1,0 +1,197 @@
+// Scenarios for scripts/console-rename/api-paths.mjs and apply.mjs (epic 4671).
+// Fixture files only: no git, no network.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { OVERRIDES, classify, plan, rename, shape, specPaths, surfaceRoutes } from "../console-rename/api-paths.mjs";
+import { applyText, buildRules, releasedNotes, rewriteDocLinks, run } from "../console-rename/apply.mjs";
+
+const SPEC = `openapi: 3.0.3
+paths:
+  /admin/users:
+    get:
+      operationId: listUsers
+  /admin/users/{mode}/{project_id}:
+    get:
+      operationId: listProjectUsers
+  /admin/branding/administration:
+    get:
+      operationId: getBranding
+  /admin/console:
+    get:
+      operationId: getConsole
+  /admin/administration_roles/{role_id}:
+    get:
+      operationId: getRole
+  /projects:
+    get:
+      operationId: listProjects
+`;
+
+function tree(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "console-rename-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.writeFileSync(path.join(root, name), text);
+  }
+  return root;
+}
+
+const spec = "services/elitea-main/api/openapi/v2.yaml";
+const surface = "services/elitea-main/internal/adminaccess/administration_surface.txt";
+
+test("a segment that is exactly admin or administration becomes console, a longer word stays", () => {
+  assert.equal(rename("/admin/users"), "/console/users");
+  assert.equal(rename("/admin/branding/administration"), "/console/branding/console");
+  assert.equal(rename("/admin/administration_roles/{role_id}"), "/console/administration_roles/{role_id}");
+  assert.equal(rename("/elitea_core/admin/administration"), "/elitea_core/console/console");
+});
+
+test("the capabilities document is the one override", () => {
+  assert.equal(OVERRIDES.get("/admin/console")[0], "/console/capabilities");
+  assert.equal(OVERRIDES.get("/admin/console/items/{item_id}")[0], "/console/capabilities/items/{item_id}");
+  assert.equal(classify("/admin/console").cls, "special");
+});
+
+test("the parameter name does not change a shape", () => {
+  assert.equal(shape("/a/{projectID}/b"), shape("/a/{project_id}/b"));
+});
+
+test("specPaths and surfaceRoutes read their files", () => {
+  const paths = specPaths(SPEC);
+  assert.deepEqual([...paths.get("/admin/users")], ["GET"]);
+  assert.equal(paths.size, 6);
+  const routes = surfaceRoutes("# header\nGET /api/v2/admin/users\nPOST /api/v2/admin/users\nnot a route\n");
+  assert.deepEqual([...routes.get("/admin/users")].sort(), ["GET", "POST"]);
+});
+
+test("the table fails when two old paths meet on one new path", (t) => {
+  const root = tree(t, {
+    [spec]: "paths:\n  /admin/x:\n    get: {}\n  /administration/x:\n    get: {}\n",
+    [surface]: "",
+  });
+  const { failures } = plan({ root });
+  assert.ok(failures.some((f) => f.includes("two old paths meet on /console/x")), failures.join("\n"));
+});
+
+test("the table fails when the new path exists already", (t) => {
+  const root = tree(t, {
+    [spec]: "paths:\n  /admin/x:\n    get: {}\n  /console/x:\n    get: {}\n",
+    [surface]: "",
+  });
+  const { failures } = plan({ root });
+  assert.ok(failures.some((f) => f.includes("exists already")), failures.join("\n"));
+});
+
+test("a segment holding the word that nobody handled fails", (t) => {
+  const root = tree(t, { [spec]: "paths:\n  /admin/administrators:\n    get: {}\n", [surface]: "" });
+  const { failures } = plan({ root });
+  assert.ok(failures.some((f) => f.includes("NOT HANDLED")), failures.join("\n"));
+});
+
+test("a route that only the router walk lists joins the table", (t) => {
+  const root = tree(t, {
+    [spec]: SPEC,
+    [surface]: "",
+    "walk.txt": "GET /api/v2/admin/index_schedules/{projectID}/{toolkitID}/{indexName}\n",
+  });
+  const { rows, failures } = plan({ root, routes: "walk.txt" });
+  assert.deepEqual(failures, []);
+  const row = rows.find((r) => r.old === "/admin/index_schedules/{projectID}/{toolkitID}/{indexName}");
+  assert.equal(row.source, "router");
+  assert.equal(row.next, "/console/index_schedules/{projectID}/{toolkitID}/{indexName}");
+});
+
+test("a {mode} route keeps its text and changes the accepted value", (t) => {
+  const root = tree(t, { [spec]: SPEC, [surface]: "" });
+  const { rows } = plan({ root });
+  const row = rows.find((r) => r.old === "/admin/users/{mode}/{project_id}");
+  assert.equal(row.next, "/console/users/{mode}/{project_id}");
+  assert.ok(row.notes.some((n) => n.includes("accepted value")));
+});
+
+const rulesOf = (t) => {
+  const root = tree(t, { [spec]: SPEC, [surface]: "" });
+  return buildRules(plan({ root }).rows);
+};
+
+test("applyText rewrites a path at a boundary, longest first, and nothing else", (t) => {
+  const rules = rulesOf(t);
+  const text = [
+    'fetch("/api/v2/admin/users")',
+    "`${base}/admin/users/{mode}/{project_id}`",
+    "GET /api/v2/admin/branding/administration",
+    "GET /api/v2/admin/console",
+    "a path /administrator/users and /admin/usersX and /xadmin/users",
+    "a role /admin/administration_roles/{role_id}",
+    "the console at /admin/app/plans/7 and the tools at /mcp/admin and /.well-known/oauth-protected-resource/mcp/admin",
+  ].join("\n");
+  const out = applyText(text, rules);
+  assert.equal(
+    out,
+    [
+      'fetch("/api/v2/console/users")',
+      "`${base}/console/users/{mode}/{project_id}`",
+      "GET /api/v2/console/branding/console",
+      "GET /api/v2/console/capabilities",
+      "a path /administrator/users and /admin/usersX and /xadmin/users",
+      "a role /console/administration_roles/{role_id}",
+      "the console at /console/plans/7 and the tools at /mcp/console and /.well-known/oauth-protected-resource/mcp/console",
+    ].join("\n"),
+  );
+  assert.equal(applyText(out, rules), out, "a second run changes nothing");
+});
+
+test("doc links into the moved section are rewritten", () => {
+  assert.equal(rewriteDocLinks("see [roles](/admin/roles/) and [x](/other/)"), "see [roles](/console/roles/) and [x](/other/)");
+});
+
+test("without a ref every upgrade note is history", () => {
+  const set = releasedNotes("/nonexistent", ["docs/upgrading/9.0.md", "docs/x.md"], "");
+  assert.deepEqual([...set], ["docs/upgrading/9.0.md"]);
+});
+
+test("run rewrites files, moves the docs section, and leaves history and the inventory alone", (t) => {
+  const old = "GET /api/v2/admin/users and [roles](/admin/roles/)\n";
+  const files = {
+    [spec]: SPEC,
+    [surface]: "",
+    "services/elitea-main/internal/x/x.go": 'const p = "/api/v2/admin/users"\n',
+    "services/elitea-main/internal/x/x_test.go": "nothing here\n",
+    "docs/upgrading/9.0.md": old,
+    "docs/console-rename-inventory.md": old,
+    "apps/elitea-docs/src/content/docs/admin/roles.mdx": old,
+    "apps/elitea-docs/src/content/docs/menus/a.mdx": old,
+    "legacy/old.py": old,
+    "apps/x/logo.png": old,
+  };
+  const root = tree(t, files);
+  const list = Object.keys(files);
+  const dry = run({ root, files: list, dryRun: true, log() {} });
+  assert.equal(fs.readFileSync(path.join(root, "services/elitea-main/internal/x/x.go"), "utf8"), 'const p = "/api/v2/admin/users"\n');
+  assert.ok(dry.changed.length > 0 && dry.moved.length === 1);
+
+  const result = run({ root, files: list, log() {} });
+  const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
+  assert.equal(read("services/elitea-main/internal/x/x.go"), 'const p = "/api/v2/console/users"\n');
+  assert.equal(read("apps/elitea-docs/src/content/docs/console/roles.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
+  assert.equal(read("apps/elitea-docs/src/content/docs/menus/a.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
+  assert.equal(fs.existsSync(path.join(root, "apps/elitea-docs/src/content/docs/admin/roles.mdx")), false);
+  for (const untouched of ["docs/upgrading/9.0.md", "docs/console-rename-inventory.md", "legacy/old.py", "apps/x/logo.png"]) {
+    assert.equal(read(untouched), old, untouched);
+  }
+  assert.deepEqual(result.moved, [["apps/elitea-docs/src/content/docs/admin/roles.mdx", "apps/elitea-docs/src/content/docs/console/roles.mdx"]]);
+
+  const again = run({ root, files: list.map((f) => f.replace("docs/admin/", "docs/console/")), log() {} });
+  assert.deepEqual(again.changed, [], "a second run changes nothing");
+});
+
+test("run refuses a table that fails", (t) => {
+  const root = tree(t, { [spec]: "paths:\n  /admin/x:\n    get: {}\n  /administration/x:\n    get: {}\n", [surface]: "" });
+  assert.throws(() => run({ root, files: [], log() {} }), /the table fails/);
+});

@@ -444,7 +444,7 @@ steps below are therefore one breaking PR plus early PRs that nobody sees.
   Directory moves conflict with every web branch; do them after the four
   branches below have merged and while nothing else is open.
 
-### `apply.mjs` (to be written with step E; this story only specifies it)
+### `apply.mjs` (written with step E; `scripts/console-rename/apply.mjs`, tested in `scripts/ci/console-rename.test.mjs`)
 
 A pass list that can run again on a moving main; each pass is a search
 with a file list and a replacement, idempotent (a second run changes
@@ -467,6 +467,15 @@ nothing):
    updates, `check-generated-client.mjs --write`, `build-route-wiring-map.mjs`,
    `check-spec-examples.mjs`, the client contract v2 lock only).
 7. The exceptions: the file of section 5 (names that stay), read by gate 2.
+
+Passes 1 to 4 are in the script and tested on fixture files (boundaries, the
+longest path first, a second run changes nothing, history and this inventory
+untouched, the section move, a failing table stops it). `--dry-run` lists what
+would change. Pass 5 (words) is a reviewed table and is not in the script;
+pass 6 is printed as the list of commands to run. Pass 7 (gate 2) is the
+breaking PR's own test. The router files (`router.go`) name segments inside
+nested `r.Route(...)` calls, not whole paths; they change through the
+constants of step A and the `ModeOfURL` entry, not through text.
 
 If a branch is rebased onto the breaking PR, the way is: drop the rename
 commit from the branch, rebase, run `apply.mjs` again, commit. The script
