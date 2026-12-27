@@ -79,7 +79,7 @@ function ScopeLine({ report }: { readonly report: ToolkitTargetReport }) {
             )
           : t(
               'pages.admin.toolkitTargets.scope.setting',
-              'Set under Agent rules › Connector Catalogue › Toolkit Target Scope.',
+              'Set under Agent rules › Toolkits and runtime › Connector catalogue › Toolkit targets.',
             )}
       </Typography>
     </Stack>
