@@ -23,6 +23,7 @@ import {
   CONVERSION_DATABASES, GUID_RELEASES, HEADS_SQL, ID_TABLES_SQL, NOT_PREPARED, convertedPathProblems, headProblems, idProblems, idsSql, isGuidRelease, outages, parseHeads, parseIds, patBearer, PAT_SECRET,
   restartCounts, restartsSince, treeHeads,
 } from "./upgrade-from-guid-lib.mjs";
+import { COUNTS_SQL, MARKERS_SQL, accountProblems, checkHiddenProject, newAccountsSql, parseCounts, parseMarkers } from "./guid-hidden-project.mjs";
 import { accepted, counts, ran, deliver, preparedCounts, seedGuidRelease, wikiKeys } from "./upgrade-from-guid-seed.mjs";
 
 const args = parseArgs(process.argv.slice(2));
@@ -221,6 +222,7 @@ async function leg(report, collector) {
 
   const before = {
     counts: counts(sql, seeded),
+    projects: parseCounts(sql("elitea", COUNTS_SQL)),
     ids: idSnapshot(),
     map: sql("elitea", "SELECT count(*) FROM elitea_audit.guid_number_map"),
     databases: sql("postgres", "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n"),
@@ -256,12 +258,23 @@ async function leg(report, collector) {
 
   const dbs = sql("postgres", "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n");
   report.check("no database of a conversion was made", !dbs.some((d) => CONVERSION_DATABASES.test(d)), dbs.join(" "));
+  // The first start makes the hidden project of the assistant: one project and one schema more, and its accounts.
+  await checkHiddenProject(sql, report, {
+    before: { projects: before.projects.projects, schemas: before.projects.guidSchemas },
+    label: "upgrade", wait: (fn) => waitUntil(fn, { timeoutMs: 300_000, everyMs: 5_000, what: "the hidden project to be ready" }),
+  });
+  const idsAfter = idSnapshot();
+  const accounts = "public.auth_core__user";
+  const newAccounts = newAccountsSql(before.ids[accounts], idsAfter[accounts]);
+  const accountsProblems = accountProblems(newAccounts ? sql("elitea", newAccounts) : "", parseMarkers(sql("elitea", MARKERS_SQL))[0]?.guid);
+  report.check("the only new accounts are the ones of the hidden project", accountsProblems.length === 0, accountsProblems.join("; "));
   const after = counts(sql, seeded);
-  // A run that the schedule starts may add a chat in between: that one may grow, nothing else may change.
-  const { conversations: chatsAfter, ...restAfter } = after;
-  const { conversations: chatsBefore, ...restBefore } = before.counts;
+  // A run that the schedule starts may add a chat in between: that one may grow, nothing else may change
+  // (projects and accounts are checked above).
+  const { conversations: chatsAfter, projects: _projectsAfter, users: _usersAfter, ...restAfter } = after;
+  const { conversations: chatsBefore, projects: _projectsBefore, users: _usersBefore, ...restBefore } = before.counts;
   report.check("the rows that a person counts are unchanged", JSON.stringify(restAfter) === JSON.stringify(restBefore) && Number(chatsAfter) >= Number(chatsBefore), `before ${JSON.stringify(before.counts)} after ${JSON.stringify(after)}`);
-  const ids = idProblems(before.ids, idSnapshot());
+  const ids = idProblems(before.ids, idsAfter);
   report.check("every id of every table is unchanged", ids.lost.length === 0 && ids.ids > 0, ids.lost.length ? ids.lost.slice(0, 5).join("; ") : `${ids.tables} tables, ${ids.ids} ids`);
   report.check("the mapping table is unchanged", sql("elitea", "SELECT count(*) FROM elitea_audit.guid_number_map") === before.map, `before ${before.map}`);
   const prep = preparedCounts(sql, seeded.prep);

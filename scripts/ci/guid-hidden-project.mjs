@@ -14,6 +14,9 @@
 
 const GUID = "[0-9a-f]{32}";
 
+/** assistantproject.SystemUserEmail: the account of the platform, which owns the hidden project. */
+const PLATFORM_ACCOUNT = "system@centry.user";
+
 /** What the database holds now: projects|schemas named by a GUID|schemas named by a number. */
 export const COUNTS_SQL = `SELECT (SELECT count(*) FROM centry.project)
   || '|' || (SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_${GUID}$')
@@ -98,4 +101,19 @@ export async function checkHiddenProject(sql, report, { before, label, db = "eli
     problems.join("; "),
   );
   return problems;
+}
+
+/** The accounts whose ids were not there before: `before` and `after` are Sets of ids. One email per line. */
+export function newAccountsSql(before, after) {
+  const ids = [...after].filter((id) => !before.has(id) && /^[0-9a-f-]{36}$/.test(id));
+  return ids.length === 0 ? null : `SELECT email FROM public.auth_core__user WHERE id::text IN (${ids.map((id) => `'${id}'`).join(", ")}) ORDER BY 1`;
+}
+
+/**
+ * The start that makes the hidden project adds the account of that project, and the account of the
+ * platform when the deployment has none. Any other new account is a problem.
+ */
+export function accountProblems(emails, guid) {
+  const allowed = new Set([`system_user_${guid}@centry.user`, PLATFORM_ACCOUNT]);
+  return lines(emails).filter((email) => !allowed.has(email)).length === 0 ? [] : ["an account was added that is not of the hidden project"];
 }
