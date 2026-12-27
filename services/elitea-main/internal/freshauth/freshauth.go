@@ -21,17 +21,28 @@
 //
 // The rules that hold for all three methods are here, in one place:
 //
-//   - the person who signs in is the person the flow was started for;
+//   - the flow belongs to the browser session that began it: its digest is
+//     recorded at Begin, and the sign-in route, the completion and Consume
+//     each name the session they come from;
+//   - the person who signs in is the person the flow was started for, and is
+//     still a person who can sign in when the flow begins and when it is
+//     consumed;
 //   - the authentication instant is not earlier than the start of the flow
 //     less RequestSkew, and not later than now plus RequestSkew;
 //   - a flow is open for FlowLifetime, and its result for ResultLifetime;
-//   - a refused flow stays refused.
+//   - a refused flow stays refused;
+//   - a person has a bounded number of open flows, and a password flow a
+//     bounded number of entries.
 package freshauth
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -92,9 +103,14 @@ const (
 
 	maxRequestIDBytes = 128
 	maxReturnToBytes  = 512
-	// pruneAfter is how long a row stays after its end before the next Begin
-	// removes it.
-	pruneAfter = 24 * time.Hour
+	// PruneAfter is how long a row stays after its end before the clean-up
+	// routine removes it.
+	PruneAfter = 24 * time.Hour
+	// MaxOpenFlows is how many flows a person can have open at once.
+	MaxOpenFlows = 5
+	// MaxPasswordAttempts is how many password entries one Form flow takes,
+	// on top of the limiter of the ordinary sign-in.
+	MaxPasswordAttempts = 5
 )
 
 // Refusal is why a flow was refused. A closed set of short codes, never text
@@ -114,6 +130,8 @@ const (
 	// RefusedProvider: the identity provider ended the sign-in with an error
 	// or the answer failed its verification.
 	RefusedProvider Refusal = "provider_refused"
+	// RefusedAttempts: the password was entered the allowed number of times.
+	RefusedAttempts Refusal = "too_many_attempts"
 )
 
 // The errors of the primitive. Test them with errors.Is.
@@ -140,7 +158,74 @@ var (
 	ErrNotRecent = errors.New("freshauth: the authentication instant is not recent enough")
 	// ErrUnbound: the answer does not belong to this flow.
 	ErrUnbound = errors.New("freshauth: the answer does not belong to this flow")
+	// ErrWrongSession: the request does not come from the browser session
+	// that began the flow. The flow stays as it was.
+	ErrWrongSession = errors.New("freshauth: the request is not from the session that began the flow")
+	// ErrPersonUnavailable: the person is suspended, is the reserved
+	// emergency account, or no longer exists.
+	ErrPersonUnavailable = errors.New("freshauth: the person cannot sign in")
+	// ErrTooManyFlows: the person has too many open flows.
+	ErrTooManyFlows = errors.New("freshauth: too many open flows for this person")
+	// ErrTooManyAttempts: the flow took all the password entries it allows;
+	// it is closed.
+	ErrTooManyAttempts = errors.New("freshauth: too many password entries for this flow")
 )
+
+// sessionDigestDomain separates the digest of a session from any other hash of
+// the same value.
+const sessionDigestDomain = "elitea fresh sign-in browser session v1\x00"
+
+// SessionDigest is the identity of a browser session as the primitive keeps
+// it: the SHA-256 digest of the session cookie value the browser sent, in
+// lower-case hexadecimal. The cookie value itself is never stored. An empty
+// value (no session) has no digest: the empty string.
+func SessionDigest(cookieValue string) string {
+	if cookieValue == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(sessionDigestDomain + cookieValue))
+	return hex.EncodeToString(sum[:])
+}
+
+// PresentedSessions are the sessions a browser presents: the digest of each
+// of the named cookies that the request carries exactly once with a value.
+// The sign-in routes pass the result to Open.
+func PresentedSessions(r *http.Request, cookieNames ...string) []string {
+	var presented []string
+	for _, name := range cookieNames {
+		cookies := r.CookiesNamed(name)
+		if len(cookies) != 1 {
+			continue
+		}
+		if digest := SessionDigest(cookies[0].Value); digest != "" {
+			presented = append(presented, digest)
+		}
+	}
+	return presented
+}
+
+// validSessionDigest accepts what SessionDigest answers for a value.
+func validSessionDigest(digest string) bool {
+	if len(digest) != 2*sha256.Size {
+		return false
+	}
+	for i := 0; i < len(digest); i++ {
+		if (digest[i] < '0' || digest[i] > '9') && (digest[i] < 'a' || digest[i] > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// sessionPresented reports whether the digest is one of those the browser
+// presented, comparing in constant time.
+func sessionPresented(digest string, presented []string) bool {
+	found := 0
+	for _, candidate := range presented {
+		found |= subtle.ConstantTimeCompare([]byte(digest), []byte(candidate))
+	}
+	return found == 1
+}
 
 // RefusedError is the error of a flow that was refused. It carries the closed
 // reason, for the audit of the caller.
@@ -170,6 +255,8 @@ type Row struct {
 	ID              objectids.ObjectID
 	UserID          objectids.UserID
 	RequestID       string
+	SessionDigest   string
+	Attempts        int
 	Method          Method
 	ReturnTo        string
 	Status          Status
@@ -184,14 +271,20 @@ type Row struct {
 // Store is the persistence of the flows. Every method that changes a row is
 // one conditional statement and answers whether it changed one.
 type Store interface {
-	Insert(ctx context.Context, row Row, now time.Time) error
+	// Insert writes a new pending flow, unless the person has maxOpen flows
+	// open already (the answer is then false), in one statement.
+	Insert(ctx context.Context, row Row, now time.Time, maxOpen int) (bool, error)
 	Get(ctx context.Context, id objectids.ObjectID) (Row, error)
 	// BindSAMLRequest records the ID of the SAML authentication request of a
-	// pending SAML flow, once.
+	// pending SAML flow. A later request replaces an earlier one: the
+	// response must answer the latest.
 	BindSAMLRequest(ctx context.Context, id objectids.ObjectID, samlRequestID string, now time.Time) (bool, error)
+	// CountAttempt takes one password entry of a pending Form flow, unless it
+	// took max already (false), in one statement.
+	CountAttempt(ctx context.Context, id objectids.ObjectID, now time.Time, max int) (bool, error)
 	// Complete moves a pending flow to authenticated when ALL of the
 	// conditions hold in the one statement: the method, the person, the
-	// request of SAML, the time to sign in, and the authentication instant
+	// session, the request of SAML, the time to sign in, and the authentication instant
 	// within the skew of the start and of now.
 	Complete(ctx context.Context, params CompleteParams) (bool, error)
 	// Refuse closes a pending flow.
@@ -199,8 +292,9 @@ type Store interface {
 	// Consume moves an authenticated flow of this person and request to
 	// consumed, inside the time of the result, and answers the row.
 	Consume(ctx context.Context, params ConsumeParams) (Row, bool, error)
-	// Prune removes the flows that ended before the given time.
-	Prune(ctx context.Context, before time.Time) error
+	// Prune removes up to limit flows that ended before the given time and
+	// answers how many it removed.
+	Prune(ctx context.Context, before time.Time, limit int) (int, error)
 }
 
 // CompleteParams are the conditions of Store.Complete.
@@ -208,6 +302,7 @@ type CompleteParams struct {
 	ID            objectids.ObjectID
 	Method        Method
 	UserID        objectids.UserID
+	SessionDigest string
 	SAMLRequestID string
 	At            time.Time
 	Now           time.Time
@@ -215,10 +310,11 @@ type CompleteParams struct {
 
 // ConsumeParams are the conditions of Store.Consume.
 type ConsumeParams struct {
-	ID        objectids.ObjectID
-	UserID    objectids.UserID
-	RequestID string
-	Now       time.Time
+	ID            objectids.ObjectID
+	UserID        objectids.UserID
+	RequestID     string
+	SessionDigest string
+	Now           time.Time
 }
 
 // Service is the primitive. Its zero value is not usable; build it with New.
@@ -230,6 +326,8 @@ type Service struct {
 	// formRefused answers whether break_glass.refuse_form_admin applies. Nil
 	// is "does not apply".
 	formRefused func(ctx context.Context) (bool, error)
+	// person answers whether a person can sign in now. Nil: every person.
+	person func(ctx context.Context, user objectids.UserID) (bool, error)
 }
 
 // Option configures a Service.
@@ -258,6 +356,13 @@ func WithFormRefusal(refused func(ctx context.Context) (bool, error)) Option {
 	return func(s *Service) { s.formRefused = refused }
 }
 
+// WithPerson says whether a person can sign in now: the account exists, is
+// not suspended and is not the reserved emergency account. It is asked when a
+// flow begins and again when its result is consumed.
+func WithPerson(person func(ctx context.Context, user objectids.UserID) (bool, error)) Option {
+	return func(s *Service) { s.person = person }
+}
+
 // New builds the service over a store.
 func New(store Store, options ...Option) (*Service, error) {
 	if store == nil {
@@ -274,6 +379,10 @@ func New(store Store, options ...Option) (*Service, error) {
 type BeginInput struct {
 	// UserID is the person who must sign in again.
 	UserID objectids.UserID
+	// SessionDigest is SessionDigest(value) of the session cookie of the
+	// browser that asks, which must be signed in as UserID. The flow is
+	// served only to that session.
+	SessionDigest string
 	// RequestID binds the result to the caller's own request, for example the
 	// plan; Consume must name the same text. 1 to 128 bytes of printable text.
 	RequestID string
@@ -295,10 +404,12 @@ type Flow struct {
 }
 
 // Begin starts a flow. It refuses a method that cannot be offered
-// (ErrNotOffered) and a Form flow while break_glass.refuse_form_admin applies
-// (ErrFormRefused).
+// (ErrNotOffered), a Form flow while break_glass.refuse_form_admin applies
+// (ErrFormRefused), a person who cannot sign in (ErrPersonUnavailable) and a
+// person with MaxOpenFlows open flows (ErrTooManyFlows).
 func (s *Service) Begin(ctx context.Context, in BeginInput) (Flow, error) {
-	if !in.UserID.Valid() || !in.Method.Valid() || !validRequestID(in.RequestID) || !ValidReturnTo(in.ReturnTo) {
+	if !in.UserID.Valid() || !in.Method.Valid() || !validRequestID(in.RequestID) || !ValidReturnTo(in.ReturnTo) ||
+		!validSessionDigest(in.SessionDigest) {
 		return Flow{}, ErrInvalid
 	}
 	if s.offered == nil || !s.offered(ctx, in.Method) {
@@ -309,25 +420,64 @@ func (s *Service) Begin(ctx context.Context, in BeginInput) (Flow, error) {
 			return Flow{}, err
 		}
 	}
-	now := s.now().UTC()
-	// The rows that ended a day ago go with the next start. A failure here
-	// is not a failure of the flow.
-	_ = s.store.Prune(ctx, now.Add(-pruneAfter))
-	row := Row{
-		ID:        objectids.New[objectids.ObjectID](),
-		UserID:    in.UserID,
-		RequestID: in.RequestID,
-		Method:    in.Method,
-		ReturnTo:  in.ReturnTo,
-		Status:    StatusPending,
-		StartedAt: now,
-		ExpiresAt: now.Add(FlowLifetime),
+	if err := s.checkPerson(ctx, in.UserID); err != nil {
+		return Flow{}, err
 	}
-	if err := s.store.Insert(ctx, row, now); err != nil {
+	now := s.now().UTC()
+	row := Row{
+		ID:            objectids.New[objectids.ObjectID](),
+		UserID:        in.UserID,
+		RequestID:     in.RequestID,
+		SessionDigest: in.SessionDigest,
+		Method:        in.Method,
+		ReturnTo:      in.ReturnTo,
+		Status:        StatusPending,
+		StartedAt:     now,
+		ExpiresAt:     now.Add(FlowLifetime),
+	}
+	inserted, err := s.store.Insert(ctx, row, now, MaxOpenFlows)
+	if err != nil {
 		return Flow{}, fmt.Errorf("freshauth: start a flow: %w", err)
+	}
+	if !inserted {
+		return Flow{}, ErrTooManyFlows
 	}
 	return Flow{ID: row.ID, Method: row.Method, ExpiresAt: row.ExpiresAt,
 		URL: in.Method.path() + "?" + FlowParam + "=" + row.ID.String()}, nil
+}
+
+// checkPerson refuses a person who cannot sign in now. Not knowing is not
+// permission.
+func (s *Service) checkPerson(ctx context.Context, user objectids.UserID) error {
+	if s.person == nil {
+		return nil
+	}
+	ok, err := s.person(ctx, user)
+	if err != nil {
+		return fmt.Errorf("freshauth: read whether the person can sign in: %w", err)
+	}
+	if !ok {
+		return ErrPersonUnavailable
+	}
+	return nil
+}
+
+// Housekeep removes the flows that ended PruneAfter ago, in batches, and
+// answers how many it removed. It is the clean-up routine's whole work.
+func (s *Service) Housekeep(ctx context.Context) (int, error) {
+	const batch = 200
+	total := 0
+	for range 50 {
+		removed, err := s.store.Prune(ctx, s.now().UTC().Add(-PruneAfter), batch)
+		total += removed
+		if err != nil {
+			return total, fmt.Errorf("freshauth: remove old flows: %w", err)
+		}
+		if removed < batch {
+			break
+		}
+	}
+	return total, nil
 }
 
 func (s *Service) checkFormAllowed(ctx context.Context) error {
@@ -352,15 +502,20 @@ type Pending struct {
 	Method    Method
 	ReturnTo  string
 	StartedAt time.Time
+	// SessionDigest is the digest of the session that was presented and
+	// matched the flow's: what the route hands back to Complete.
+	SessionDigest string
 	// SAMLRequestID is the request a SAML response must answer; empty until
 	// the sign-in route bound it.
 	SAMLRequestID string
 }
 
 // Open reads a flow that a sign-in route is about to serve: still pending,
-// within its time, of this method, and (for Form) allowed. A flow that is
-// anything else is ErrFlowUnknown or ErrFlowExpired.
-func (s *Service) Open(ctx context.Context, id objectids.ObjectID, method Method) (Pending, error) {
+// within its time, of this method, from one of the sessions the browser
+// presented (digests of its session cookies; none is ErrWrongSession), and
+// (for Form) allowed. A flow that is anything else is ErrFlowUnknown or
+// ErrFlowExpired.
+func (s *Service) Open(ctx context.Context, id objectids.ObjectID, method Method, presented []string) (Pending, error) {
 	row, err := s.store.Get(ctx, id)
 	if err != nil {
 		return Pending{}, err
@@ -371,17 +526,50 @@ func (s *Service) Open(ctx context.Context, id objectids.ObjectID, method Method
 	if !s.now().Before(row.ExpiresAt) {
 		return Pending{}, ErrFlowExpired
 	}
+	if !sessionPresented(row.SessionDigest, presented) {
+		return Pending{}, ErrWrongSession
+	}
 	if method == MethodForm {
 		if err := s.checkFormAllowed(ctx); err != nil {
 			return Pending{}, err
 		}
 	}
 	return Pending{ID: row.ID, UserID: row.UserID, Method: row.Method, ReturnTo: row.ReturnTo,
-		StartedAt: row.StartedAt, SAMLRequestID: row.SAMLRequestID}, nil
+		StartedAt: row.StartedAt, SessionDigest: row.SessionDigest, SAMLRequestID: row.SAMLRequestID}, nil
+}
+
+// CountAttempt takes one password entry of a Form flow, before the password
+// is verified. The entry after the last allowed one closes the flow
+// (RefusedAttempts) and is ErrTooManyAttempts.
+func (s *Service) CountAttempt(ctx context.Context, id objectids.ObjectID) error {
+	now := s.now().UTC()
+	taken, err := s.store.CountAttempt(ctx, id, now, MaxPasswordAttempts)
+	if err != nil {
+		return fmt.Errorf("freshauth: count a password entry: %w", err)
+	}
+	if taken {
+		return nil
+	}
+	row, err := s.store.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if row.Status != StatusPending || row.Method != MethodForm {
+		return ErrFlowUnknown
+	}
+	if !now.Before(row.ExpiresAt) {
+		return ErrFlowExpired
+	}
+	if _, err := s.store.Refuse(ctx, id, RefusedAttempts, now); err != nil {
+		return fmt.Errorf("freshauth: close a flow of too many entries: %w", err)
+	}
+	return ErrTooManyAttempts
 }
 
 // BindSAMLRequest records the ID of the SAML authentication request that the
-// browser is sent with. The response is accepted only if it answers it.
+// browser is sent with. The response is accepted only if it answers it. A
+// flow that is still pending takes a later request in place of an earlier one
+// (a reload of the sign-in route): the latest wins.
 func (s *Service) BindSAMLRequest(ctx context.Context, id objectids.ObjectID, samlRequestID string) error {
 	if samlRequestID == "" || len(samlRequestID) > 256 || strings.ContainsAny(samlRequestID, ":| ") {
 		return ErrInvalid
@@ -402,6 +590,9 @@ type CompleteInput struct {
 	Method Method
 	// UserID is the person the VERIFIED answer names.
 	UserID objectids.UserID
+	// SessionDigest is Pending.SessionDigest of the flow, read by Open in this
+	// request.
+	SessionDigest string
 	// SAMLRequestID is the request a SAML response answers (InResponseTo).
 	SAMLRequestID string
 	// At is the authentication instant the provider stated, as verified. The
@@ -411,15 +602,24 @@ type CompleteInput struct {
 
 // Complete records the sign-in. A refusal closes the flow: another person
 // (ErrWrongPerson), an instant outside the rule (ErrNotRecent), a response of
-// another request (ErrUnbound). A flow that is not open is ErrFlowUnknown or
-// ErrFlowExpired.
+// another request (ErrUnbound). A request from another session than the one
+// that began the flow is ErrWrongSession and changes nothing. A flow that is
+// not open is ErrFlowUnknown or ErrFlowExpired.
 func (s *Service) Complete(ctx context.Context, in CompleteInput) error {
-	if !in.UserID.Valid() || !in.Method.Valid() {
+	if !in.UserID.Valid() || !in.Method.Valid() || !validSessionDigest(in.SessionDigest) {
 		return ErrInvalid
 	}
 	now := s.now().UTC()
+	// An instant a provider could not have meant (zero, years away from now)
+	// goes to the store as no instant: refused as not recent, and never as a
+	// value the database cannot hold.
+	at := in.At.UTC()
+	if at.Before(now.Add(-maxInstantAge)) || at.After(now.Add(maxInstantAhead)) {
+		at = time.Time{}
+	}
 	done, err := s.store.Complete(ctx, CompleteParams{
-		ID: in.ID, Method: in.Method, UserID: in.UserID, SAMLRequestID: in.SAMLRequestID, At: in.At.UTC(), Now: now,
+		ID: in.ID, Method: in.Method, UserID: in.UserID, SessionDigest: in.SessionDigest,
+		SAMLRequestID: in.SAMLRequestID, At: at, Now: now,
 	})
 	if err != nil {
 		return fmt.Errorf("freshauth: record the sign-in: %w", err)
@@ -439,12 +639,25 @@ func (s *Service) Complete(ctx context.Context, in CompleteInput) error {
 	if !now.Before(row.ExpiresAt) {
 		return ErrFlowExpired
 	}
+	// Another session changes nothing: a request that is not the person's
+	// browser must not be able to end the flow.
+	if row.SessionDigest != in.SessionDigest {
+		return ErrWrongSession
+	}
 	reason, failure := refusalOf(row, in)
 	if _, err := s.store.Refuse(ctx, in.ID, reason, now); err != nil {
 		return fmt.Errorf("freshauth: close a refused flow: %w", err)
 	}
 	return failure
 }
+
+// The window of an authentication instant the primitive passes to the store:
+// older than a year or more than a day ahead is not an instant a sign-in
+// produces.
+const (
+	maxInstantAge   = 366 * 24 * time.Hour
+	maxInstantAhead = 24 * time.Hour
+)
 
 // refusalOf names why a pending, open flow did not take the sign-in.
 func refusalOf(row Row, in CompleteInput) (Refusal, error) {
@@ -472,6 +685,9 @@ type ConsumeInput struct {
 	ID        objectids.ObjectID
 	UserID    objectids.UserID
 	RequestID string
+	// SessionDigest is SessionDigest of the session cookie of the browser
+	// that asks. Only the session that began the flow can consume it.
+	SessionDigest string
 }
 
 // Result is the proof that the person signed in again.
@@ -488,16 +704,21 @@ type Result struct {
 }
 
 // Consume reads the result once. It answers only for the person and the
-// request the flow was started for, within ResultLifetime of the sign-in.
-// A second call, another person, another request, a flow that is not
-// completed, one that was refused (*RefusedError) or one that ran out are
+// request the flow was started for, from the session that began it, within
+// ResultLifetime of the sign-in, and while the person can still sign in
+// (ErrPersonUnavailable). A second call, another person, another request,
+// another session, a flow that is not completed, one that was refused (*RefusedError) or one that ran out are
 // errors; none of them reveals more than that.
 func (s *Service) Consume(ctx context.Context, in ConsumeInput) (Result, error) {
-	if !in.ID.Valid() || !in.UserID.Valid() || !validRequestID(in.RequestID) {
+	if !in.ID.Valid() || !in.UserID.Valid() || !validRequestID(in.RequestID) || !validSessionDigest(in.SessionDigest) {
 		return Result{}, ErrInvalid
 	}
+	if err := s.checkPerson(ctx, in.UserID); err != nil {
+		return Result{}, err
+	}
 	now := s.now().UTC()
-	row, taken, err := s.store.Consume(ctx, ConsumeParams{ID: in.ID, UserID: in.UserID, RequestID: in.RequestID, Now: now})
+	row, taken, err := s.store.Consume(ctx, ConsumeParams{
+		ID: in.ID, UserID: in.UserID, RequestID: in.RequestID, SessionDigest: in.SessionDigest, Now: now})
 	if err != nil {
 		return Result{}, fmt.Errorf("freshauth: consume the result: %w", err)
 	}
@@ -509,8 +730,9 @@ func (s *Service) Consume(ctx context.Context, in ConsumeInput) (Result, error) 
 	if err != nil {
 		return Result{}, err
 	}
-	// Another person or another request learns nothing of the flow.
-	if current.UserID != in.UserID || current.RequestID != in.RequestID {
+	// Another person, another request or another session learns nothing of
+	// the flow.
+	if current.UserID != in.UserID || current.RequestID != in.RequestID || current.SessionDigest != in.SessionDigest {
 		return Result{}, ErrFlowUnknown
 	}
 	switch current.Status {
@@ -542,8 +764,8 @@ func validRequestID(id string) bool {
 }
 
 // ValidReturnTo accepts a path on Main's own origin: it starts with one "/",
-// is not protocol-relative or a backslash form, holds no control character,
-// no fragment, and is at most 512 bytes.
+// is not protocol-relative or a backslash form (also encoded), holds no
+// control character, no fragment, and is at most 512 bytes.
 func ValidReturnTo(path string) bool {
 	if path == "" || len(path) > maxReturnToBytes || path[0] != '/' {
 		return false
@@ -556,7 +778,8 @@ func ValidReturnTo(path string) bool {
 			return false
 		}
 	}
-	return true
+	// An encoded backslash is a backslash to a browser that decodes it.
+	return !strings.Contains(strings.ToLower(path), "%5c")
 }
 
 // ReturnURL is the address the browser returns to: the return path with the

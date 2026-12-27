@@ -3,22 +3,24 @@ package browserauth
 // The Form password prompt of the fresh sign-in primitive (ADR-0064 §4, issue
 // 3835).
 //
-//	GET  /auth/form/fresh?flow=<flow>   the prompt: login and password
-//	POST /auth/form/fresh               the answer
+//	GET  /auth/form/fresh?flow=<flow>   the prompt: whose password, and the password
+//	POST /auth/form/fresh               the answer: the flow and the password
 //
-// It is the Form plane's half of freshauth: the person types the login and
-// password again, nothing is read from a browser session, and none is created,
-// extended or replaced. No cookie is set at all.
+// It is the Form plane's half of freshauth: the person types the password
+// again. The person is the one the flow was started for, never one the
+// browser names: the prompt shows whose password it asks, and a login in the
+// answer is ignored, so a flow cannot be used to test the password of any other
+// account. The request must come from the browser session that began the flow.
+// No session is created, extended or replaced, and no cookie is set at all.
 //
-// The password is checked by the Form provider's own verifier, after the
-// sign-in's own credential limiter admitted the attempt (the same stage and
-// the same login digest as the ordinary sign-in and the re-entry, so all of
-// them share one budget per login), and a failure is recorded as the ordinary
-// sign-in failure. The account the login belongs to is then read without
-// writing anything (identityrepo.LinkedFormUser) and handed, with the time of
-// the entry, to freshauth, which holds it to the flow: the same person as the
-// one who started it. A flow is refused while break_glass.refuse_form_admin
-// applies (freshauth.WithFormRefusal), on the prompt and again on the answer.
+// Every entry counts against the flow (freshauth.MaxPasswordAttempts, after
+// which the flow is closed) and passes the sign-in's own credential limiter
+// before the password is verified (the same stage and login digest as the
+// ordinary sign-in, so all of them share one budget per login). The password
+// is checked by the Form provider's own verifier, and a failure is recorded as
+// the ordinary sign-in failure. The entry is handed, with its time, to
+// freshauth. A flow is refused while break_glass.refuse_form_admin applies
+// (freshauth.WithFormRefusal), on the prompt and again on the answer.
 //
 // The answer redirects to the return path of the flow whatever the outcome
 // but a wrong password; the caller learns the outcome from Consume.
@@ -38,6 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -51,21 +54,28 @@ var freshTemplateSource string
 // freshPage is the prompt template's data.
 type freshPage struct {
 	Flow   string
+	Login  string
 	Error  bool
 	Style  template.CSS
 	Script template.JS
 	Brand  loginBrand
 }
 
-// FreshUsers answers which account a Form login belongs to, without creating
-// or linking anything. ErrNoAccount is a login with none that can sign in.
+// FreshUsers answers the Form login of a person, without creating or linking
+// anything. ErrNoAccount is a person with none that can sign in.
 type FreshUsers interface {
-	LinkedUser(ctx context.Context, login string) (objectids.UserID, error)
+	FormLogin(ctx context.Context, user objectids.UserID) (string, error)
 }
 
-// ErrNoAccount is the answer of FreshUsers for a login with no account that
-// can sign in.
+// ErrNoAccount is the answer of FreshUsers for a person with no login that can
+// sign in.
 var ErrNoAccount = identityrepo.ErrNoLinkedAccount
+
+// freshSessionCookies are the session cookies a request to the prompt can
+// present: the Form session's and the single sign-on session's.
+func (h *Handler) freshSessions(request *http.Request) []string {
+	return freshauth.PresentedSessions(request, h.cookies.name, browsersession.CookieName)
+}
 
 // WithFreshSignIn gives the Form plane the fresh sign-in primitive. Without it
 // the prompt answers 503.
@@ -90,12 +100,14 @@ func (h *Handler) openFresh(
 		writeProblem(writer, http.StatusBadRequest)
 		return freshauth.Pending{}, false
 	}
-	pending, err := h.fresh.Open(request.Context(), id, freshauth.MethodForm)
+	pending, err := h.fresh.Open(request.Context(), id, freshauth.MethodForm, h.freshSessions(request))
 	switch {
 	case err == nil:
 		return pending, true
 	case errors.Is(err, freshauth.ErrFlowUnknown), errors.Is(err, freshauth.ErrFlowExpired):
 		writeProblem(writer, http.StatusBadRequest)
+	case errors.Is(err, freshauth.ErrWrongSession):
+		writeProblem(writer, http.StatusForbidden)
 	default:
 		writeProblem(writer, http.StatusServiceUnavailable)
 	}
@@ -115,10 +127,15 @@ func (h *Handler) renderFresh(writer http.ResponseWriter, request *http.Request)
 	if !ok {
 		return
 	}
+	login, ok := h.freshLogin(writer, request, pending)
+	if !ok {
+		return
+	}
 	brand := h.loginBrand(request.Context())
 	var body bytes.Buffer
 	if err := h.freshTemplate.Execute(&body, freshPage{
 		Flow:   pending.ID.String(),
+		Login:  login,
 		Error:  hasQueryKey(query, "error"),
 		Style:  authPageStyle(),
 		Script: authPageScript(),
@@ -131,6 +148,23 @@ func (h *Handler) renderFresh(writer http.ResponseWriter, request *http.Request)
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
 	writer.WriteHeader(http.StatusOK)
 	_, _ = writer.Write(body.Bytes())
+}
+
+// freshLogin reads the login the flow asks the password of: the person's own.
+func (h *Handler) freshLogin(
+	writer http.ResponseWriter, request *http.Request, pending freshauth.Pending,
+) (string, bool) {
+	login, err := h.freshUsers.FormLogin(request.Context(), pending.UserID)
+	switch {
+	case err == nil:
+		return login, true
+	case errors.Is(err, ErrNoAccount):
+		writeProblem(writer, http.StatusForbidden)
+	default:
+		slog.ErrorContext(request.Context(), "Form fresh sign-in: could not read the login of a person", "err", err)
+		writeProblem(writer, http.StatusServiceUnavailable)
+	}
+	return "", false
 }
 
 // submitFresh answers POST /auth/form/fresh.
@@ -151,15 +185,17 @@ func (h *Handler) submitFresh(writer http.ResponseWriter, request *http.Request)
 		writeProblem(writer, http.StatusBadRequest)
 		return
 	}
-	if len(request.PostForm) != 3 {
-		writeProblem(writer, http.StatusBadRequest)
-		return
+	// The fields are the flow and the password. A login is ignored: the person
+	// is the flow's. Nothing else is read.
+	for key := range request.PostForm {
+		if key != "flow" && key != "password" && key != "login" {
+			writeProblem(writer, http.StatusBadRequest)
+			return
+		}
 	}
 	rawFlow, flowOK := singleValue(request.PostForm, "flow")
-	login, loginOK := singleValue(request.PostForm, "login")
 	password, passwordOK := singleValue(request.PostForm, "password")
-	if !flowOK || !loginOK || !passwordOK ||
-		!validFormText(login, browserflow.MaxProviderReferenceBytes) || !validFormText(password, maxPasswordBytes) {
+	if !flowOK || !passwordOK || !validFormText(password, maxPasswordBytes) {
 		writeProblem(writer, http.StatusBadRequest)
 		return
 	}
@@ -168,6 +204,25 @@ func (h *Handler) submitFresh(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	ctx := request.Context()
+	login, ok := h.freshLogin(writer, request, pending)
+	if !ok {
+		return
+	}
+	// The entry counts before the password is looked at, so a wrong one and a
+	// right one both use up the flow's allowance.
+	switch err := h.fresh.CountAttempt(ctx, pending.ID); {
+	case err == nil:
+	case errors.Is(err, freshauth.ErrTooManyAttempts):
+		http.Redirect(writer, request, freshauth.ReturnURL(pending.ReturnTo, pending.ID), http.StatusFound)
+		return
+	case errors.Is(err, freshauth.ErrFlowUnknown), errors.Is(err, freshauth.ErrFlowExpired):
+		writeProblem(writer, http.StatusBadRequest)
+		return
+	default:
+		slog.ErrorContext(ctx, "Form fresh sign-in: could not count a password entry", "err", err)
+		writeProblem(writer, http.StatusServiceUnavailable)
+		return
+	}
 	// The sign-in's own limiter, BEFORE the password is verified, so a wrong
 	// one is counted: the same stage and login digest as the sign-in.
 	if !h.admit(writer, request, BrowserAttempt{
@@ -177,7 +232,7 @@ func (h *Handler) submitFresh(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	verifier := h.form.AssertionVerifier(browserapp.FormSubmission{Login: login, Password: password})
-	assertion, err := verifier.Verify(ctx, browserflow.VerificationContext{
+	_, err = verifier.Verify(ctx, browserflow.VerificationContext{
 		Provider: browserapp.FormProviderName,
 		// Not a session: the shape the verifier asks for. It lands in the
 		// attributes of an assertion that is never stored.
@@ -202,30 +257,17 @@ func (h *Handler) submitFresh(writer http.ResponseWriter, request *http.Request)
 	}
 
 	back := freshauth.ReturnURL(pending.ReturnTo, pending.ID)
-	userID, err := h.freshUsers.LinkedUser(ctx, assertion.ProviderReference)
-	if err != nil {
-		if !errors.Is(err, ErrNoAccount) {
-			slog.ErrorContext(ctx, "Form fresh sign-in: could not read the account of a login", "err", err)
-			writeProblem(writer, http.StatusServiceUnavailable)
-			return
-		}
-		h.closeFresh(request, pending.ID, freshauth.RefusedOtherPerson)
-		browserapp.RecordSignInFailure(request, browserapp.SignInPlaneForm,
-			browserapp.SignInFailure{Reason: browserapp.SignInIdentityConflict})
-		http.Redirect(writer, request, back, http.StatusFound)
-		return
-	}
+	// The verified login is the flow's person's own, so the person is the
+	// flow's.
 	err = h.fresh.Complete(ctx, freshauth.CompleteInput{
-		ID: pending.ID, Method: freshauth.MethodForm, UserID: userID, At: h.fresh.Now(),
+		ID: pending.ID, Method: freshauth.MethodForm, UserID: pending.UserID,
+		SessionDigest: pending.SessionDigest, At: h.fresh.Now(),
 	})
 	switch {
 	case err == nil:
-	case errors.Is(err, freshauth.ErrWrongPerson):
-		browserapp.RecordSignInFailure(request, browserapp.SignInPlaneForm,
-			browserapp.SignInFailure{Reason: browserapp.SignInIdentityConflict, UserID: userID})
 	case errors.Is(err, freshauth.ErrNotRecent):
 		browserapp.RecordSignInFailure(request, browserapp.SignInPlaneForm,
-			browserapp.SignInFailure{Reason: browserapp.SignInAuthenticationNotRecent, UserID: userID})
+			browserapp.SignInFailure{Reason: browserapp.SignInAuthenticationNotRecent, UserID: pending.UserID})
 	case errors.Is(err, freshauth.ErrFlowUnknown), errors.Is(err, freshauth.ErrFlowExpired):
 		writeProblem(writer, http.StatusBadRequest)
 		return
@@ -235,12 +277,4 @@ func (h *Handler) submitFresh(writer http.ResponseWriter, request *http.Request)
 		return
 	}
 	http.Redirect(writer, request, back, http.StatusFound)
-}
-
-// closeFresh closes a flow that cannot complete. A failure to write it is
-// logged; the flow then ends by its own time.
-func (h *Handler) closeFresh(request *http.Request, id objectids.ObjectID, reason freshauth.Refusal) {
-	if err := h.fresh.Refuse(request.Context(), id, reason); err != nil {
-		slog.ErrorContext(request.Context(), "Form fresh sign-in: could not close a refused flow", "err", err)
-	}
 }

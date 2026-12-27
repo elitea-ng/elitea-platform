@@ -44,6 +44,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -92,6 +93,13 @@ func (h *OIDCHandler) FreshOffered(ctx context.Context) bool {
 	return err == nil
 }
 
+// freshSessions are the sessions this request presents: the single sign-on
+// session cookie. (The Form plane's session is read by the Form route, which
+// presents its own as well.)
+func freshSessions(r *http.Request) []string {
+	return freshauth.PresentedSessions(r, browsersession.CookieName)
+}
+
 // freshFlowID reads the flow of the query.
 func freshFlowID(r *http.Request) (objectids.ObjectID, bool) {
 	id, err := objectids.ParseObjectID(r.URL.Query().Get(freshauth.FlowParam))
@@ -106,6 +114,11 @@ func writeFreshRefusal(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if errors.Is(err, freshauth.ErrFlowUnknown) || errors.Is(err, freshauth.ErrFlowExpired) {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, err))
+		return
+	}
+	if errors.Is(err, freshauth.ErrWrongSession) {
+		// The browser is not the one that began the flow.
+		httperr.Write(w, r, slog.Default(), http.StatusForbidden, faults.New(faults.ApiForbidden, err))
 		return
 	}
 	httperr.Write(w, r, slog.Default(), http.StatusServiceUnavailable, faults.New(faults.AuthSsoUnavailable, err))
@@ -125,7 +138,7 @@ func (h *OIDCHandler) FreshLogin(w http.ResponseWriter, r *http.Request) {
 		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.ApiInvalidRequest, nil))
 		return
 	}
-	if _, err := h.fresh.Open(r.Context(), flowID, freshauth.MethodOIDC); err != nil {
+	if _, err := h.fresh.Open(r.Context(), flowID, freshauth.MethodOIDC, freshSessions(r)); err != nil {
 		writeFreshRefusal(w, r, err)
 		return
 	}
@@ -228,7 +241,7 @@ func (h *OIDCHandler) freshCallback(w http.ResponseWriter, r *http.Request, runt
 		writeFreshRefusal(w, r, freshauth.ErrNotOffered)
 		return
 	}
-	pending, err := h.fresh.Open(ctx, flowID, freshauth.MethodOIDC)
+	pending, err := h.fresh.Open(ctx, flowID, freshauth.MethodOIDC, freshSessions(r))
 	if err != nil {
 		writeFreshRefusal(w, r, err)
 		return
@@ -271,7 +284,8 @@ func (h *OIDCHandler) freshCallback(w http.ResponseWriter, r *http.Request, runt
 	}
 
 	err = h.fresh.Complete(ctx, freshauth.CompleteInput{
-		ID: flowID, Method: freshauth.MethodOIDC, UserID: userID, At: statedAuthTime(claims.AuthTime),
+		ID: flowID, Method: freshauth.MethodOIDC, UserID: userID, SessionDigest: pending.SessionDigest,
+		At: statedAuthTime(claims.AuthTime),
 	})
 	switch {
 	case err == nil:
@@ -280,9 +294,11 @@ func (h *OIDCHandler) freshCallback(w http.ResponseWriter, r *http.Request, runt
 			"provider", runtime.origin, "auth_time_present", claims.AuthTime != nil)
 		oidcSignInFailed(r, browserapp.SignInAuthenticationNotRecent)
 	case errors.Is(err, freshauth.ErrWrongPerson):
+		// Not attributed to the other person: they signed in as themselves,
+		// and a refusal of THIS flow is no failure of theirs.
 		slog.Warn("OIDC: another person signed in on a fresh sign-in", "provider", runtime.origin)
-		oidcSignInFailedAs(r, browserapp.SignInIdentityConflict, userID)
-	case errors.Is(err, freshauth.ErrFlowUnknown), errors.Is(err, freshauth.ErrFlowExpired):
+		oidcSignInFailed(r, browserapp.SignInIdentityConflict)
+	case errors.Is(err, freshauth.ErrFlowUnknown), errors.Is(err, freshauth.ErrFlowExpired), errors.Is(err, freshauth.ErrWrongSession):
 		writeFreshRefusal(w, r, err)
 		return
 	default:

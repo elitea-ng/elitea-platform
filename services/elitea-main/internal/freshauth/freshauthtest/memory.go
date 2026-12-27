@@ -6,6 +6,7 @@ package freshauthtest
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -50,12 +51,22 @@ type Memory struct {
 func NewMemory() *Memory { return &Memory{rows: map[objectids.ObjectID]*freshauth.Row{}} }
 
 // Insert writes a flow.
-func (m *Memory) Insert(_ context.Context, row freshauth.Row, _ time.Time) error {
+func (m *Memory) Insert(_ context.Context, row freshauth.Row, now time.Time, maxOpen int) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	open := 0
+	for _, other := range m.rows {
+		if other.UserID == row.UserID && (other.Status == freshauth.StatusPending || other.Status == freshauth.StatusAuthenticated) &&
+			other.ExpiresAt.After(now) {
+			open++
+		}
+	}
+	if open >= maxOpen {
+		return false, nil
+	}
 	copied := row
 	m.rows[row.ID] = &copied
-	return nil
+	return true, nil
 }
 
 // Get reads a flow.
@@ -69,13 +80,13 @@ func (m *Memory) Get(_ context.Context, id objectids.ObjectID) (freshauth.Row, e
 	return *row, nil
 }
 
-// BindSAMLRequest sets the request of a pending SAML flow, once.
+// BindSAMLRequest sets the request of a pending SAML flow; a later one replaces an earlier one.
 func (m *Memory) BindSAMLRequest(_ context.Context, id objectids.ObjectID, request string, now time.Time) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[id]
 	if !ok || row.Method != freshauth.MethodSAML || row.Status != freshauth.StatusPending ||
-		row.SAMLRequestID != "" || !row.ExpiresAt.After(now) {
+		!row.ExpiresAt.After(now) {
 		return false, nil
 	}
 	for _, other := range m.rows {
@@ -87,13 +98,26 @@ func (m *Memory) BindSAMLRequest(_ context.Context, id objectids.ObjectID, reque
 	return true, nil
 }
 
+// CountAttempt takes one password entry of a pending Form flow.
+func (m *Memory) CountAttempt(_ context.Context, id objectids.ObjectID, now time.Time, max int) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.rows[id]
+	if !ok || row.Method != freshauth.MethodForm || row.Status != freshauth.StatusPending ||
+		!row.ExpiresAt.After(now) || row.Attempts >= max {
+		return false, nil
+	}
+	row.Attempts++
+	return true, nil
+}
+
 // Complete records a sign-in under every condition of the statement.
 func (m *Memory) Complete(_ context.Context, p freshauth.CompleteParams) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[p.ID]
 	if !ok || p.At.IsZero() || row.Method != p.Method || row.UserID != p.UserID ||
-		row.Status != freshauth.StatusPending || !row.ExpiresAt.After(p.Now) {
+		row.Status != freshauth.StatusPending || row.SessionDigest != p.SessionDigest || !row.ExpiresAt.After(p.Now) {
 		return false, nil
 	}
 	if p.Method == freshauth.MethodSAML && (p.SAMLRequestID == "" || row.SAMLRequestID != p.SAMLRequestID) {
@@ -131,7 +155,8 @@ func (m *Memory) Consume(_ context.Context, p freshauth.ConsumeParams) (freshaut
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	row, ok := m.rows[p.ID]
-	if !ok || row.UserID != p.UserID || row.RequestID != p.RequestID || row.Status != freshauth.StatusAuthenticated ||
+	if !ok || row.UserID != p.UserID || row.RequestID != p.RequestID || row.SessionDigest != p.SessionDigest ||
+		row.Status != freshauth.StatusAuthenticated ||
 		!row.CompletedAt.Add(freshauth.ResultLifetime).After(p.Now) {
 		return freshauth.Row{}, false, nil
 	}
@@ -139,16 +164,25 @@ func (m *Memory) Consume(_ context.Context, p freshauth.ConsumeParams) (freshaut
 	return *row, true, nil
 }
 
-// Prune removes the flows that ended before the time.
-func (m *Memory) Prune(_ context.Context, before time.Time) error {
+// Prune removes up to limit flows that ended before the time.
+func (m *Memory) Prune(_ context.Context, before time.Time, limit int) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	removed := 0
 	for id, row := range m.rows {
-		if row.ExpiresAt.Before(before) {
+		if removed < limit && row.ExpiresAt.Before(before) {
 			delete(m.rows, id)
+			removed++
 		}
 	}
-	return nil
+	return removed, nil
+}
+
+// Rows is how many flows the store holds.
+func (m *Memory) Rows() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.rows)
 }
 
 // Flow is a fixed flow id for a test.
@@ -159,3 +193,6 @@ func Flow(t *testing.T) objectids.ObjectID {
 
 // Person is a fixed person id for a test.
 func Person(n uint64) objectids.UserID { return objectids.UserIDFromTestNumber(n) }
+
+// Session is the digest of the browser session of a test, by number.
+func Session(n int) string { return freshauth.SessionDigest(fmt.Sprintf("session-cookie-%d", n)) }

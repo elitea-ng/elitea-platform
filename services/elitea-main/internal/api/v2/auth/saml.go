@@ -419,9 +419,9 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A fresh sign-in (saml_fresh.go) is told by its cookie, which verifies
-	// under a key of its own.
-	if flowID, fresh := h.readFreshCookie(r); fresh {
+	// A fresh sign-in (saml_fresh.go) is told by its own request cookie and the
+	// RelayState of its request.
+	if flowID, fresh := h.freshAnswer(w, r); fresh {
 		h.freshACS(w, r, runtime, flowID)
 		return
 	}

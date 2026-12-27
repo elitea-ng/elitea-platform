@@ -10,19 +10,15 @@
       <main class="card card-signin" aria-labelledby="fresh-title">
         <div class="form-signin">
           <h1 id="fresh-title">Sign in again</h1>
-          <p class="lede">This action needs you to sign in again now. Enter your login and password to continue.</p>
+          <p class="lede">This action needs you to sign in again now. Enter the password of <strong>{{.Login}}</strong> to continue.</p>
           <form class="password-form" action="/auth/form/fresh" method="post">
             <div class="field">
-              <label class="field-label" for="login">Login</label>
-              <input class="form-control" type="text" id="login" name="login" autocomplete="username" required autofocus>
-            </div>
-            <div class="field">
               <label class="field-label" for="password">Password</label>
-              <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+              <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required autofocus>
             </div>
             <input type="hidden" name="flow" value="{{.Flow}}">
             <button class="sign-in-button" type="submit">Continue</button>
-            {{if .Error}}<p class="login-error" role="alert">{{template "error-icon"}}<span>Invalid login or password</span></p>{{end}}
+            {{if .Error}}<p class="login-error" role="alert">{{template "error-icon"}}<span>Invalid password</span></p>{{end}}
           </form>
         </div>
       </main>

@@ -1117,6 +1117,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err != nil {
 		return err
 	}
+	startFreshSignInHousekeeping(ctx, pool, freshSignIn, logger)
 
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.

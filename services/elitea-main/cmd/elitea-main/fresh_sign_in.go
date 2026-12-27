@@ -3,12 +3,17 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2auth "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
 
 // freshSignInPlanes are the single sign-on handlers the fresh sign-in asks
@@ -56,9 +61,52 @@ func freshSignInAtBoot(pool *pgxpool.Pool, planes *freshSignInPlanes) (*freshaut
 		freshauth.WithFormRefusal(func(ctx context.Context) (bool, error) {
 			return adminaccess.FormAdministrationRefused(ctx, pool)
 		}),
+		freshauth.WithPerson(func(ctx context.Context, user objectids.UserID) (bool, error) {
+			return identityrepo.PersonCanSignIn(ctx, pool, user)
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("compose the fresh sign-in primitive: %w", err)
 	}
 	return service, nil
+}
+
+// freshSignInHousekeepingID is the routine on the admin Schedules page.
+const freshSignInHousekeepingID = "main.fresh_sign_in_housekeeping"
+
+// startFreshSignInHousekeeping runs the routine that removes the fresh
+// sign-in flows that ended a day ago, whatever became of them. Without a
+// primitive (no pool) there is nothing to clean.
+func startFreshSignInHousekeeping(
+	ctx context.Context, pool *pgxpool.Pool, service *freshauth.Service, logger *slog.Logger,
+) {
+	if pool == nil || service == nil {
+		return
+	}
+	loop := &routines.Loop{
+		Backend: routines.NewStore(pool),
+		Def: routines.Definition{
+			ID:              freshSignInHousekeepingID,
+			Owner:           routines.OwnerMain,
+			Description:     "Removes the records of requests to sign in again that ended a day ago.",
+			DefaultSchedule: "1h",
+			MinInterval:     time.Minute,
+		},
+		Logger: logger,
+	}
+	go loop.Run(ctx, func(ctx context.Context) (string, error) {
+		removed, err := service.Housekeep(ctx)
+		if removed > 0 {
+			logger.Info("fresh sign-in housekeeping pass", "removed", removed)
+		}
+		if missingRelation(err) {
+			// A database the shared migrations have not reached yet holds none.
+			return routines.OutcomeOK, nil
+		}
+		if err != nil {
+			logger.Error("fresh sign-in housekeeping pass failed", "err", err)
+			return routines.OutcomeError, err
+		}
+		return routines.OutcomeOK, nil
+	})
 }

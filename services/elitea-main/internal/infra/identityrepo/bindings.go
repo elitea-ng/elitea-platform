@@ -242,39 +242,65 @@ func RebindLinks(ctx context.Context, tx pgx.Tx, req RebindRequest) (int64, erro
 	return tag.RowsAffected(), nil
 }
 
-// ErrNoLinkedAccount is a login that names no account that can sign in.
-var ErrNoLinkedAccount = errors.New("identityrepo: the login names no account that can sign in")
+// ErrNoLinkedAccount is a person who has no Form login that can sign in.
+var ErrNoLinkedAccount = errors.New("identityrepo: the person has no login that can sign in")
 
-// LinkedFormUser answers the account a Form login is linked to. It writes
-// nothing: it does not create the account, link the login or touch the
-// last-login time, so it can serve a check of who is present without being a
-// sign-in. A login of a federated namespace, a suspended account and the
-// reserved break-glass account are ErrNoLinkedAccount.
-func LinkedFormUser(
+// PersonCanSignIn reports whether the account exists, is not suspended and is
+// not the reserved break-glass account. It writes nothing.
+func PersonCanSignIn(
 	ctx context.Context, db interface {
 		QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-	}, login string,
-) (objectids.UserID, error) {
-	if login == "" || IsFederatedProviderRef(login) {
-		return objectids.UserID{}, ErrNoLinkedAccount
-	}
-	var (
-		userID  objectids.UserID
-		blocked bool
-	)
+	}, userID objectids.UserID,
+) (bool, error) {
+	var usable bool
 	err := db.QueryRow(ctx, `
-SELECT owner.id, (owner.suspended OR lower(owner.email) = $2)
-FROM auth_core__user_provider AS provider
-JOIN auth_core__user AS owner ON owner.id = provider.user_id
-WHERE provider.provider_ref = $1`, login, adminaccess.ReservedBreakGlassEmail).Scan(&userID, &blocked)
+SELECT NOT (suspended OR lower(email) = $2)
+FROM auth_core__user WHERE id = $1`, userID, adminaccess.ReservedBreakGlassEmail).Scan(&usable)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return objectids.UserID{}, ErrNoLinkedAccount
+		return false, nil
 	}
 	if err != nil {
-		return objectids.UserID{}, fmt.Errorf("identityrepo: read the account of a Form login: %w", err)
+		return false, fmt.Errorf("identityrepo: read whether a person can sign in: %w", err)
 	}
-	if blocked {
-		return objectids.UserID{}, ErrNoLinkedAccount
+	return usable, nil
+}
+
+// FormLoginOf answers the Form login of a person: the one login of theirs
+// that is not in a federated namespace. A person with no such login, with
+// more than one, who is suspended, or who is the reserved break-glass account
+// is ErrNoLinkedAccount: the password of one login cannot stand for the
+// person. It writes nothing, so it can serve a check of who is present
+// without being a sign-in.
+func FormLoginOf(
+	ctx context.Context, db interface {
+		Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	}, userID objectids.UserID,
+) (string, error) {
+	rows, err := db.Query(ctx, `
+SELECT provider.provider_ref
+FROM auth_core__user_provider AS provider
+JOIN auth_core__user AS owner ON owner.id = provider.user_id
+WHERE owner.id = $1 AND NOT (owner.suspended OR lower(owner.email) = $2)
+ORDER BY provider.provider_ref`, userID, adminaccess.ReservedBreakGlassEmail)
+	if err != nil {
+		return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
 	}
-	return userID, nil
+	defer rows.Close()
+	var logins []string
+	for rows.Next() {
+		var ref string
+		if err := rows.Scan(&ref); err != nil {
+			return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
+		}
+		if ref != "" && !IsFederatedProviderRef(ref) {
+			logins = append(logins, ref)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("identityrepo: read the logins of a person: %w", err)
+	}
+	if len(logins) != 1 {
+		return "", ErrNoLinkedAccount
+	}
+	return logins[0], nil
 }

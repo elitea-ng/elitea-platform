@@ -66,12 +66,12 @@ type FormGraphDependencies struct {
 	FreshSignIn *freshauth.Service
 }
 
-// freshFormUsers reads the account a Form login belongs to, for the fresh
-// sign-in. It writes nothing.
+// freshFormUsers reads the Form login of a person, for the fresh sign-in. It
+// writes nothing.
 type freshFormUsers struct{ pool *pgxpool.Pool }
 
-func (u freshFormUsers) LinkedUser(ctx context.Context, login string) (objectids.UserID, error) {
-	return identityrepo.LinkedFormUser(ctx, u.pool, login)
+func (u freshFormUsers) FormLogin(ctx context.Context, user objectids.UserID) (string, error) {
+	return identityrepo.FormLoginOf(ctx, u.pool, user)
 }
 
 // FormGraph owns the Form browser routes and the personal-access-token
