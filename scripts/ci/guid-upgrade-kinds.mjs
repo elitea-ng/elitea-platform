@@ -13,6 +13,7 @@
 import { PROJECT_NUMBERS_SQL, kindSeedSql, parseSeedReport } from "./guid-kind-seed.mjs";
 import { MAPPING_SQL, afterSql, beforeSql, kindProblems, kindSummary, parseAfter, parseBefore, parseMapping } from "./guid-kind-check.mjs";
 import { activeKinds, readKindTable } from "./guid-kinds.mjs";
+import { HIDDEN_SCHEMAS_SQL } from "./guid-hidden-project.mjs";
 
 /** The project numbers in the output of PROJECT_NUMBERS_SQL. */
 export function projectNumbers(text) {
@@ -71,7 +72,10 @@ export function reportSeed(report, seed, release) {
 
 /** After the upgrade: the generic check of every kind. */
 export function checkKindsAfter(sql, seed, report, { db = "elitea", label } = {}) {
-  const after = parseAfter(sql(db, afterSql(seed.kinds)));
+  // The hidden project of the admin assistant is no project of the old release: it is left out
+  // of the per-kind counts and checked by checkHiddenProject.
+  const skipSchemas = sql(db, HIDDEN_SCHEMAS_SQL).split("\n").map((l) => l.trim()).filter(Boolean);
+  const after = parseAfter(sql(db, afterSql(seed.kinds, { skipSchemas })));
   const mapping = parseMapping(sql(db, MAPPING_SQL));
   const found = kindProblems(seed.kinds, { before: seed.before, after, mapping, rowsMayGrow: true, dropped: seed.dropped });
   report.check(

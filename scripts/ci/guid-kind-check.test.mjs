@@ -113,3 +113,13 @@ test("the queries name every kind of kindTable, once, and read the mapping table
 test("the summary says what was checked", () => {
   assert.match(kindSummary(kinds, before, ["x: none"]), /5 kinds with rows of 5 that have a table, of 5 in kindTable; not checked: x: none/);
 });
+
+test("the schemas named to be skipped are left out of the count of the tables of a kind", () => {
+  const all = readKindTable();
+  const plain = afterSql(all);
+  const skipped = afterSql(all, { skipSchemas: ["p_0123456789abcdef0123456789abcdef"] });
+  assert.ok(!plain.includes("<> ALL"));
+  assert.ok(skipped.includes("n.nspname <> ALL (ARRAY['p_0123456789abcdef0123456789abcdef']::text[])"));
+  // The condition is in the join, so a kind whose only table is in a skipped schema is still listed.
+  assert.ok(skipped.indexOf("LEFT JOIN pg_namespace n ON n.nspname ~ v.ns AND n.nspname <> ALL") > 0);
+});

@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { checkHiddenProject } from "./guid-hidden-project.mjs";
 import { checkKindsAfter, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
 import {
   RELEASES,
@@ -153,6 +154,7 @@ async function leg(report) {
   const before = {
     databases: sql("postgres", "SELECT datname || ':' || datallowconn FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n"),
     projects: sql("elitea", "SELECT count(*) FROM centry.project"),
+    schemas: Number(sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'")),
   };
   report.check("seed: the old release has projects and numbered schemas", Number(before.projects) > 0 && Number(sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'")) > 0, `${before.projects} projects`);
   report.check("seed: the old release did not run the upgrade job", containers("elitea-upgrade").length === 0, "");
@@ -196,8 +198,13 @@ async function leg(report) {
   report.check("no copy is left under its working name", !dbs.some((d) => d.includes("_guid_new")), "");
   report.check("no project schema is named by a number, and one is named by a GUID", sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'") === "0" && Number(sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$'")) >= 1, "");
   report.check("the mapping table holds the old numbers", Number(sql("elitea", "SELECT count(*) FROM elitea_audit.guid_number_map")) > 0, "");
+  // The first start of the new release makes the hidden project of the admin assistant: exactly one
+  // project and one schema more, and no old project lost. Waited for before the kinds are counted.
+  await checkHiddenProject(sql, report, {
+    before: { projects: Number(before.projects), schemas: before.schemas }, label: "upgrade",
+    wait: (fn) => waitUntil(fn, { timeoutMs: 300_000, everyMs: 5_000, what: "the hidden project to be ready" }),
+  });
   checkKindsAfter(sql, kindSeed, report, { label: "upgrade" });
-  report.check("no project was lost", sql("elitea", "SELECT count(*) FROM centry.project") === before.projects, `before ${before.projects}`);
 
   const down = await waitUntil(() => (notRunning().length === 0 ? [] : null), { timeoutMs: 300_000, everyMs: 5_000, what: "every service to run" }).catch(() => notRunning());
   report.check("every service runs again, every one-shot ended with 0", down.length === 0, down.join("; "));

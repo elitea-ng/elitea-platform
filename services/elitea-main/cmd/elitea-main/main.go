@@ -3745,6 +3745,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var deletionReconcilerErr error
 	startDeletionReconciler := func(provisioner *projectprovisioning.Provisioner) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		deletionReconcilerErr = startProjectDeletionReconciler(ctx, deletionReconciler, provisioner, logger)
 		// The admin assistant's hidden project (ADR-0064 section 4), made once
 		// per deployment by the same pipeline; it must not hold up the start.
@@ -3759,6 +3762,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var toolkitReconcilerErr error
 	startToolkitReconciler := func(journal *toolkitcleanup.Journal) {
+		if !backgroundWorkMayStart() {
+			return
+		}
 		toolkitReconcilerErr = startToolkitDeletionReconciler(ctx, toolkitReconciler, journal, logger)
 	}
 

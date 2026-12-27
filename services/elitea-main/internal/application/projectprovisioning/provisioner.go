@@ -531,6 +531,17 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 			"step", schemaStep.name, "project_id", state.projectID, "err", err)
 		return status
 	}
+	// The schema is gone: the journal row of the rollback (removeProjectModel)
+	// has nothing left to do. A failure to remove it leaves the row, which the
+	// reconciler completes.
+	if !state.projectID.IsZero() {
+		if _, err := p.pool.Exec(ctx,
+			`DELETE FROM centry.project_deletions WHERE project_id = $1 AND completed_at IS NULL`, state.projectID,
+		); err != nil {
+			p.logger.WarnContext(ctx, "the cleanup journal row of a rolled back project was kept",
+				"project_id", state.projectID, "err", err)
+		}
+	}
 	status.setOK()
 	return status
 }
