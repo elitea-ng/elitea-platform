@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Send",
   "pages.admin.assistant.title": "Console assistant",
   "pages.admin.assistant.working": "The console assistant is working...",
-  "pages.admin.assistant.refusal.turnPending": "The console assistant is still starting your last question. Wait a moment and ask again."
+  "pages.admin.assistant.refusal.turnPending": "The console assistant is still starting your last question. Wait a moment and ask again.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "The assistant panel stays closed while agentic administration is off. Turn that switch on as well."
 }

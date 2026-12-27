@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "보내기",
   "pages.admin.assistant.title": "콘솔 어시스턴트",
   "pages.admin.assistant.working": "콘솔 어시스턴트가 작업 중입니다...",
-  "pages.admin.assistant.refusal.turnPending": "콘솔 어시스턴트가 아직 직전 질문을 시작하는 중입니다. 잠시 기다린 후 다시 질문하세요."
+  "pages.admin.assistant.refusal.turnPending": "콘솔 어시스턴트가 아직 직전 질문을 시작하는 중입니다. 잠시 기다린 후 다시 질문하세요.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "에이전트 관리가 꺼져 있는 동안에는 어시스턴트 패널이 닫혀 있습니다. 해당 스위치도 켜세요."
 }

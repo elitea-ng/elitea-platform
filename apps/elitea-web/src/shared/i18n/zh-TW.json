@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "傳送",
   "pages.admin.assistant.title": "主控台助手",
   "pages.admin.assistant.working": "主控台助手正在處理...",
-  "pages.admin.assistant.refusal.turnPending": "主控台助手仍在啟動你的上一個問題。請稍候片刻後再問一次。"
+  "pages.admin.assistant.refusal.turnPending": "主控台助手仍在啟動你的上一個問題。請稍候片刻後再問一次。",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "在代理式管理關閉期間，助理面板保持關閉。請同時開啟該開關。"
 }

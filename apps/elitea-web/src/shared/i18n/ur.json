@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "بھیجیں",
   "pages.admin.assistant.title": "کنسول اسسٹنٹ",
   "pages.admin.assistant.working": "کنسول اسسٹنٹ کام کر رہا ہے...",
-  "pages.admin.assistant.refusal.turnPending": "کنسول اسسٹنٹ ابھی آپ کا آخری سوال شروع کر رہا ہے۔ ذرا انتظار کریں اور دوبارہ پوچھیں۔"
+  "pages.admin.assistant.refusal.turnPending": "کنسول اسسٹنٹ ابھی آپ کا آخری سوال شروع کر رہا ہے۔ ذرا انتظار کریں اور دوبارہ پوچھیں۔",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "جب تک ایجنٹی انتظامیہ بند ہے، اسسٹنٹ پینل بند رہتا ہے۔ وہ سوئچ بھی آن کریں۔"
 }

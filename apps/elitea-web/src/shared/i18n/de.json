@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Senden",
   "pages.admin.assistant.title": "Konsolen-Assistent",
   "pages.admin.assistant.working": "Der Konsolen-Assistent arbeitet...",
-  "pages.admin.assistant.refusal.turnPending": "Der Konsolen-Assistent startet noch Ihre letzte Frage. Warten Sie einen Moment und fragen Sie erneut."
+  "pages.admin.assistant.refusal.turnPending": "Der Konsolen-Assistent startet noch Ihre letzte Frage. Warten Sie einen Moment und fragen Sie erneut.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Das Assistenten-Panel bleibt geschlossen, solange die agentische Administration aus ist. Schalten Sie auch diesen Schalter ein."
 }

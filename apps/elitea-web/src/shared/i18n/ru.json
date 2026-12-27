@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Отправить",
   "pages.admin.assistant.title": "Ассистент консоли",
   "pages.admin.assistant.working": "Ассистент консоли работает...",
-  "pages.admin.assistant.refusal.turnPending": "Ассистент консоли ещё запускает ваш последний вопрос. Подождите немного и задайте вопрос снова."
+  "pages.admin.assistant.refusal.turnPending": "Ассистент консоли ещё запускает ваш последний вопрос. Подождите немного и задайте вопрос снова.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Панель ассистента остаётся закрытой, пока агентное администрирование выключено. Включите и этот переключатель."
 }

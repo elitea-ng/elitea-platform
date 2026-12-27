@@ -397,6 +397,16 @@ The button **Open the console assistant** is at the lower corner of every consol
 
 **What its answers show.** An answer is shown as text. It shows no image and no embedded content, and a link in it opens only when it leads to a page of this console. Any other address is shown as plain text, never as a link.
 
+**When the button does not show.** The button shows only while the platform can open a panel for you now. Each of these must hold, and a sentence under *Agentic administration* in Configuration tells you when the assistant is on but the main switch is off:
+
+- You are signed in to the console in a browser, not through a token or a sealed session.
+- *Enable agentic administration* and *Enable the assistant panel* are on, and the boot flag does not force them off.
+- No elevation is running for you, and you hold a standing administration permission.
+- The platform can run agents (the agent plane and its worker are up) and its hidden project is ready, which is made once when it starts.
+- A model resolves for the assistant: the model you named in the settings, or the platform's default model. The model must be one the hidden project may use, so a default model that only a single project holds does not count. Share it with every project, or name a shared one in *Model*.
+
+Two more switches decide what the assistant can do once it is open: *Allow plans* (without it the assistant reads and does not plan) and *Personal data for external models and clients* (without it, and with a model that is not marked internal, the assistant is refused the reads of people). The settings are read again every few seconds, so a change shows after a moment without reloading the page.
+
 **Opening it.** The panel needs a sign-in from the last 15 minutes, as a critical action does. When yours is older, the panel sends you through the sign-in of your deployment and opens again when you come back to the same page. It is refused with one sentence while an elevation is running, in a break-glass session, while *Enable the assistant panel* is off, and when the assistant is not ready.
 
 **The 15 minutes.** A panel ends 15 minutes after it opens, whatever happens in it. The panel then says so and offers **Open again**. Closing the panel, or leaving the page, ends it at once.

@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "ارسال",
   "pages.admin.assistant.title": "دستیار کنسول",
   "pages.admin.assistant.working": "دستیار کنسول در حال کار است...",
-  "pages.admin.assistant.refusal.turnPending": "دستیار کنسول هنوز در حال شروع آخرین پرسش شماست. کمی صبر کنید و دوباره بپرسید."
+  "pages.admin.assistant.refusal.turnPending": "دستیار کنسول هنوز در حال شروع آخرین پرسش شماست. کمی صبر کنید و دوباره بپرسید.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "تا وقتی مدیریت عاملی خاموش است، پنل دستیار بسته می‌ماند. آن کلید را هم روشن کنید."
 }

@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Wyślij",
   "pages.admin.assistant.title": "Asystent konsoli",
   "pages.admin.assistant.working": "Asystent konsoli pracuje...",
-  "pages.admin.assistant.refusal.turnPending": "Asystent konsoli wciąż uruchamia Twoje ostatnie pytanie. Poczekaj chwilę i zapytaj ponownie."
+  "pages.admin.assistant.refusal.turnPending": "Asystent konsoli wciąż uruchamia Twoje ostatnie pytanie. Poczekaj chwilę i zapytaj ponownie.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Panel asystenta pozostaje zamknięty, dopóki administracja agentowa jest wyłączona. Włącz również ten przełącznik."
 }

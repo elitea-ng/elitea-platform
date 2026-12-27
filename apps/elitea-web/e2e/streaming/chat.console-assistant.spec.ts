@@ -30,7 +30,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { API_BASE } from '../fixtures/api';
 import { checkA11y } from '../fixtures/axe';
-import { API_REASON_HEADERS, confirmDangerousAction } from '../fixtures/dangerousAction';
+import { openAssistantPanel, turnAssistantOn } from '../fixtures/consoleAssistant';
+import { confirmDangerousAction } from '../fixtures/dangerousAction';
 import { DEFAULT_PROJECT_ID } from '../fixtures/project';
 import { signInThroughOidc } from '../fixtures/session';
 import { BASE_URL } from '../../playwright.config';
@@ -38,23 +39,7 @@ import { BASE_URL } from '../../playwright.config';
 test.use({ storageState: { cookies: [], origins: [] } });
 
 const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
-const AGENTIC = `${API_BASE}/console/plugin_config_values/console/agentic_administration`;
 const SENTINEL = 'MOCKCALLTOOLEND';
-
-async function setSwitch(page: Page, on: boolean): Promise<void> {
-  const saved = await page.request.put(AGENTIC, {
-    headers: API_REASON_HEADERS,
-    data: { values: { assistant_enabled: on } },
-  });
-  expect(saved.status(), await saved.text()).toBe(200);
-}
-
-/** Opens the panel from the button, on the page `path`. */
-async function openPanel(page: Page, path = '/console/users'): Promise<void> {
-  await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('assistant-open').click({ timeout: 30_000 });
-  await expect(page.getByTestId('assistant-input')).toBeVisible({ timeout: 30_000 });
-}
 
 /** One question; resolves when the turn has ended. */
 async function ask(page: Page, question: string): Promise<void> {
@@ -82,9 +67,9 @@ test('console assistant: it reads, plans, cannot apply, and the person applies t
 }) => {
   test.setTimeout(420_000);
   await signInThroughOidc(page, GLOBAL_ADMIN);
-  await setSwitch(page, true);
+  const putBack = await turnAssistantOn(page);
   try {
-    await openPanel(page);
+    await openAssistantPanel(page, `${BASE_URL}/console/users`);
     await expect(page.getByTestId('assistant-refusal')).toHaveCount(0);
     await checkA11y(page);
 
@@ -140,20 +125,20 @@ test('console assistant: it reads, plans, cannot apply, and the person applies t
     expect(after, 'the budget after the apply').not.toBe(before);
     expect(after).toContain(String(limit));
   } finally {
-    await setSwitch(page, false);
+    await putBack();
   }
 });
 
 test('console assistant: an answer shows no outside image and no outside link', async ({ page }) => {
   test.setTimeout(240_000);
   await signInThroughOidc(page, GLOBAL_ADMIN);
-  await setSwitch(page, true);
+  const putBack = await turnAssistantOn(page);
   try {
     const outside: string[] = [];
     page.on('request', (request) => {
       if (request.url().includes('assistant-outside.invalid')) outside.push(request.url());
     });
-    await openPanel(page);
+    await openAssistantPanel(page, `${BASE_URL}/console/users`);
     await ask(page, 'Show me the chart [[mock:console_answer]]');
     const answer = page.getByTestId('assistant-answer').last();
     await expect(answer).toContainText('CONSOLE_ANSWER_END', { timeout: 60_000 });
@@ -164,6 +149,6 @@ test('console assistant: an answer shows no outside image and no outside link', 
     await expect(answer.getByTestId('assistant-answer-note')).toHaveCount(2);
     expect(outside, 'the browser asked for nothing outside').toEqual([]);
   } finally {
-    await setSwitch(page, false);
+    await putBack();
   }
 });

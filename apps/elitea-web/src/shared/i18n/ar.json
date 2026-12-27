@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "إرسال",
   "pages.admin.assistant.title": "مساعد وحدة التحكم",
   "pages.admin.assistant.working": "مساعد وحدة التحكم يعمل...",
-  "pages.admin.assistant.refusal.turnPending": "مساعد وحدة التحكم ما زال يبدأ سؤالك الأخير. انتظر لحظة ثم اسأل مرة أخرى."
+  "pages.admin.assistant.refusal.turnPending": "مساعد وحدة التحكم ما زال يبدأ سؤالك الأخير. انتظر لحظة ثم اسأل مرة أخرى.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "تبقى لوحة المساعد مغلقة ما دامت الإدارة الوكيلية متوقفة. شغّل ذلك المفتاح أيضًا."
 }

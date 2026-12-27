@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "שליחה",
   "pages.admin.assistant.title": "עוזר הקונסולה",
   "pages.admin.assistant.working": "עוזר הקונסולה עובד...",
-  "pages.admin.assistant.refusal.turnPending": "עוזר הקונסולה עדיין מתחיל את השאלה האחרונה שלך. המתן רגע ושאל שוב."
+  "pages.admin.assistant.refusal.turnPending": "עוזר הקונסולה עדיין מתחיל את השאלה האחרונה שלך. המתן רגע ושאל שוב.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "לוח העוזר נשאר סגור כל עוד הניהול הסוכני כבוי. הפעל גם את המתג הזה."
 }

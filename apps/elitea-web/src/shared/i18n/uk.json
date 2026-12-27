@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Надіслати",
   "pages.admin.assistant.title": "Асистент консолі",
   "pages.admin.assistant.working": "Асистент консолі працює...",
-  "pages.admin.assistant.refusal.turnPending": "Асистент консолі ще запускає ваше останнє запитання. Зачекайте трохи й поставте запитання знову."
+  "pages.admin.assistant.refusal.turnPending": "Асистент консолі ще запускає ваше останнє запитання. Зачекайте трохи й поставте запитання знову.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Панель асистента залишається закритою, доки агентне адміністрування вимкнене. Увімкніть і цей перемикач."
 }

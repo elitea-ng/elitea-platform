@@ -66,8 +66,13 @@ export async function stubAssistantTurn(page: Page, plan: ScriptedPlan): Promise
   );
 }
 
-/** Opens and closes a panel without a server: for a picture. */
+/** Opens and closes a panel without a server: for a picture. The capability document is the real one with the single field that shows the button. */
 export async function stubAssistantPanel(page: Page): Promise<void> {
+  await page.route('**/api/v2/console/capabilities', async (route: Route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...body, assistant_available: true } });
+  });
   await page.route('**/api/v2/console/assistant/panels', (route: Route) =>
     route.fulfill({
       status: 201,

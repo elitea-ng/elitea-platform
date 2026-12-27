@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Enviar",
   "pages.admin.assistant.title": "Assistente do console",
   "pages.admin.assistant.working": "O assistente do console está trabalhando...",
-  "pages.admin.assistant.refusal.turnPending": "O assistente do console ainda está iniciando a sua última pergunta. Aguarde um instante e pergunte de novo."
+  "pages.admin.assistant.refusal.turnPending": "O assistente do console ainda está iniciando a sua última pergunta. Aguarde um instante e pergunte de novo.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "O painel do assistente fica fechado enquanto a administração agêntica estiver desativada. Ative também essa chave."
 }

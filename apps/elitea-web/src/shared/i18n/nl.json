@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Verzenden",
   "pages.admin.assistant.title": "Console-assistent",
   "pages.admin.assistant.working": "De console-assistent is aan het werk...",
-  "pages.admin.assistant.refusal.turnPending": "De console-assistent is je laatste vraag nog aan het starten. Wacht even en vraag het opnieuw."
+  "pages.admin.assistant.refusal.turnPending": "De console-assistent is je laatste vraag nog aan het starten. Wacht even en vraag het opnieuw.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Het assistentpaneel blijft gesloten zolang agentisch beheer uit staat. Zet die schakelaar ook aan."
 }

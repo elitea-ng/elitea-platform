@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Envoyer",
   "pages.admin.assistant.title": "Assistant de la console",
   "pages.admin.assistant.working": "L’assistant de la console travaille...",
-  "pages.admin.assistant.refusal.turnPending": "L’assistant de la console démarre encore votre dernière question. Patientez un instant et posez-la à nouveau."
+  "pages.admin.assistant.refusal.turnPending": "L’assistant de la console démarre encore votre dernière question. Patientez un instant et posez-la à nouveau.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "Le panneau de l’assistant reste fermé tant que l’administration agentique est désactivée. Activez aussi cet interrupteur."
 }

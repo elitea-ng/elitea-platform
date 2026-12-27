@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "送信",
   "pages.admin.assistant.title": "コンソールアシスタント",
   "pages.admin.assistant.working": "コンソールアシスタントが作業中です...",
-  "pages.admin.assistant.refusal.turnPending": "コンソールアシスタントはまだ直前の質問を開始しています。少し待ってから、もう一度質問してください。"
+  "pages.admin.assistant.refusal.turnPending": "コンソールアシスタントはまだ直前の質問を開始しています。少し待ってから、もう一度質問してください。",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "エージェント管理がオフの間、アシスタントパネルは閉じたままです。そのスイッチもオンにしてください。"
 }

@@ -11525,5 +11525,6 @@
   "pages.admin.assistant.send": "Enviar",
   "pages.admin.assistant.title": "Asistente de la consola",
   "pages.admin.assistant.working": "El asistente de la consola está trabajando...",
-  "pages.admin.assistant.refusal.turnPending": "El asistente de la consola aún está iniciando su última pregunta. Espere un momento y pregunte de nuevo."
+  "pages.admin.assistant.refusal.turnPending": "El asistente de la consola aún está iniciando su última pregunta. Espere un momento y pregunte de nuevo.",
+  "pages.admin.configuration.assistantWaitsForMainSwitch": "El panel del asistente permanece cerrado mientras la administración agéntica esté desactivada. Active también ese interruptor."
 }
