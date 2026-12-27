@@ -36,6 +36,11 @@ describe('the plan card of a tool result', () => {
     expect(planCardOf('plan_set_budget', output)?.id).toBe(ID);
   });
 
+  it('reads the result of the tool the worker offers to call a console tool by name', () => {
+    expect(planCardOf('call_console_tool', PLAN)?.id).toBe(ID);
+    expect(planCardOf('call_console_tool', { users: [] })).toBeNull();
+  });
+
   it('never follows the address in the result', () => {
     expect(JSON.stringify(planCardOf('plan_set_budget', PLAN))).not.toContain('evil.example');
   });

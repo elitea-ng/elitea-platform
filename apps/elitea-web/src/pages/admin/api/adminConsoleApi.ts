@@ -156,7 +156,7 @@ export function useAdminConsole(): AdminConsole {
     holdsAction: (action) => known?.actions?.includes(action),
     roles: known?.roles,
     elevation: known === undefined ? undefined : known.elevation,
-    assistantAvailable: (known as { readonly assistant_available?: unknown } | undefined)?.assistant_available === true,
+    assistantAvailable: known?.assistant_available === true,
   };
 }
 

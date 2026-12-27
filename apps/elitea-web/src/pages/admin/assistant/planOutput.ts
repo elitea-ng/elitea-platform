@@ -15,6 +15,9 @@ export interface PlanCardData {
   readonly expiresAt: string | null;
 }
 
+/** The one tool of the worker through which the assistant calls a console tool by name. */
+const CALL_TOOL = 'call_console_tool';
+
 /** The id a plan has (`pl_` and 32 hex digits). */
 const PLAN_ID = /^pl_[0-9a-f]{32}$/;
 
@@ -70,7 +73,7 @@ function stepsOf(plan: Readonly<Record<string, unknown>>): { readonly steps: str
 
 /** The plan card of a tool result, or `null` when the result is not a plan. */
 export function planCardOf(toolName: unknown, output: unknown): PlanCardData | null {
-  if (typeof toolName !== 'string' || !toolName.startsWith('plan_')) return null;
+  if (typeof toolName !== 'string' || !(toolName === CALL_TOOL || toolName.startsWith('plan_'))) return null;
   const plan = unwrap(output);
   const id = text(plan?.['plan_id']);
   if (plan === null || !PLAN_ID.test(id)) return null;

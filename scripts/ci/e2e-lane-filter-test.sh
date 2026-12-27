@@ -31,6 +31,9 @@ expect false false "docs + helm + desktop mixed" "README.md" "deploy/helm/x.yaml
 # Reaches the stack.
 expect true true  "empty list reaches everything"
 expect true false "a web source file" "apps/elitea-web/src/pages/a.tsx"
+expect true true  "the console assistant journey (chat-stream stack; every e2e file reaches the model lane)" "apps/elitea-web/e2e/streaming/chat.console-assistant.spec.ts"
+expect true false "the mock model it scripts" "deploy/mock-llm/server.py"
+expect true false "the assistant routes it runs against" "services/elitea-main/internal/api/v2/adminassistant/start.go"
 expect true false "a raw-imported .md under web src" "apps/elitea-web/src/entries/desktop/agents/local-coding-agent.md"
 expect true false "a desktop web entry file (not separable)" "apps/elitea-web/src/entries/desktop/launchApp.tsx"
 expect true false "a go:embed'ed .md under services" "services/elitea-main/internal/application/brandpackage/templates/README.md"

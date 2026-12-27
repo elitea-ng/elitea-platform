@@ -1,0 +1,167 @@
+/**
+ * Journey: the console assistant answers a REAL turn (ADR-0064 section 4, issue
+ * 3831): the panel opens after a real sign-in, the worker runs the turn with the
+ * scripted mock model, the assistant reads and plans through its grant, and the
+ * person applies the plan on its page.
+ *
+ * It runs in the `chat-stream` project: the only stack with a worker and a
+ * model, one worker at a time, which is also what the deployment-wide switch
+ * `assistant_enabled` needs. The switch is put back in `finally`.
+ *
+ * The mock model decides nothing: each question carries the tool call it
+ * scripts (`[[mock:call_tool call_console_tool {...}]]`, see `deploy/mock-llm`).
+ * What is shown:
+ *
+ *  1. the assistant lists the people of the console: its grant reads as the person;
+ *  2. it plans a budget for a project; the plan shows as a card (title, steps,
+ *     expiry) and nothing has changed yet;
+ *  3. its own `apply_plan` is refused: the plan is still open afterwards;
+ *  4. "Review plan" opens the plan's page in the console, which names the
+ *     Console assistant as its maker, and the person applies the plan there with
+ *     a typed name and a reason: the budget is now what the plan said;
+ *  5. an answer with an outside image, an outside link and an HTML image shows
+ *     none of them as such, and the browser requests nothing from outside; a link
+ *     to a console page stays a link.
+ *
+ * There is no tool to read the e-mail settings in the assistant's list (the
+ * catalogue has plans for them only), so that read is not part of this journey.
+ */
+import { expect, test, type Page } from '@playwright/test';
+
+import { API_BASE } from '../fixtures/api';
+import { checkA11y } from '../fixtures/axe';
+import { API_REASON_HEADERS, confirmDangerousAction } from '../fixtures/dangerousAction';
+import { DEFAULT_PROJECT_ID } from '../fixtures/project';
+import { signInThroughOidc } from '../fixtures/session';
+import { BASE_URL } from '../../playwright.config';
+
+test.use({ storageState: { cookies: [], origins: [] } });
+
+const GLOBAL_ADMIN = 'e2e-global-admin@autotest.local';
+const AGENTIC = `${API_BASE}/console/plugin_config_values/console/agentic_administration`;
+const SENTINEL = 'MOCKCALLTOOLEND';
+
+async function setSwitch(page: Page, on: boolean): Promise<void> {
+  const saved = await page.request.put(AGENTIC, {
+    headers: API_REASON_HEADERS,
+    data: { values: { assistant_enabled: on } },
+  });
+  expect(saved.status(), await saved.text()).toBe(200);
+}
+
+/** Opens the panel from the button, on the page `path`. */
+async function openPanel(page: Page, path = '/console/users'): Promise<void> {
+  await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('assistant-open').click({ timeout: 30_000 });
+  await expect(page.getByTestId('assistant-input')).toBeVisible({ timeout: 30_000 });
+}
+
+/** One question; resolves when the turn has ended. */
+async function ask(page: Page, question: string): Promise<void> {
+  await page.getByTestId('assistant-input').fill(question);
+  await page.getByTestId('assistant-send').click();
+  await expect(page.getByTestId('assistant-working')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('assistant-working')).toHaveCount(0, { timeout: 120_000 });
+}
+
+async function budgetRow(page: Page): Promise<string> {
+  const response = await page.request.get(`${API_BASE}/elitea_core/project_budgets/console?limit=100`);
+  expect(response.status()).toBe(200);
+  const rows = ((await response.json()) as { rows: { project_id: string }[] }).rows;
+  return JSON.stringify(rows.find((row) => row.project_id === DEFAULT_PROJECT_ID) ?? null);
+}
+
+async function planState(page: Page, planId: string): Promise<string> {
+  const response = await page.request.get(`${API_BASE}/console/plans/${planId}`);
+  expect(response.status()).toBe(200);
+  return ((await response.json()) as { state: string }).state;
+}
+
+test('console assistant: it reads, plans, cannot apply, and the person applies the plan on its page', async ({
+  page,
+}) => {
+  test.setTimeout(420_000);
+  await signInThroughOidc(page, GLOBAL_ADMIN);
+  await setSwitch(page, true);
+  try {
+    await openPanel(page);
+    await expect(page.getByTestId('assistant-refusal')).toHaveCount(0);
+    await checkA11y(page);
+
+    /* ── 1. it reads ───────────────────────────────────────────────── */
+    await ask(
+      page,
+      'List the users [[mock:call_tool call_console_tool {"name":"read_users","arguments":{"view":"accounts"}}]]',
+    );
+    const log = page.getByTestId('assistant-log');
+    await expect(log).toContainText(SENTINEL);
+    await expect(log).not.toContainText('refused the call');
+
+    /* ── 2. it plans ───────────────────────────────────────────────── */
+    const limit = 5000 + Math.floor(Math.random() * 4000);
+    const before = await budgetRow(page);
+    await ask(
+      page,
+      `Set a budget [[mock:call_tool call_console_tool {"name":"plan_set_budget","arguments":{"project_id":"${DEFAULT_PROJECT_ID}","monthly_limit":${String(limit)}}}]]`,
+    );
+    const card = page.getByTestId('assistant-plan-card');
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('assistant-plan-expires')).toContainText(
+      'Nothing changes until you apply it on its page',
+    );
+    expect(await budgetRow(page), 'a plan changes nothing').toBe(before);
+
+    /* ── 3. its own apply is refused ───────────────────────────────── */
+    await page.getByTestId('assistant-plan-review').click();
+    await expect(page.getByTestId('agent-plan-summary')).toBeVisible({ timeout: 30_000 });
+    const planId = new URL(page.url()).pathname.split('/').pop() ?? '';
+    expect(planId).toMatch(/^pl_[0-9a-f]{32}$/);
+    // The panel stays open beside the page, and the question can go on there.
+    await expect(page.getByTestId('assistant-panel')).toBeVisible();
+    await ask(
+      page,
+      `Apply it [[mock:call_tool call_console_tool {"name":"apply_plan","arguments":{"plan_id":"${planId}"}}]]`,
+    );
+    await expect(log).toContainText(SENTINEL);
+    expect(await planState(page, planId), 'the assistant applied nothing').toBe('ready');
+    expect(await budgetRow(page)).toBe(before);
+
+    /* ── 4. the person applies it on the page ──────────────────────── */
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('agent-plan-state')).toHaveText('Open', { timeout: 30_000 });
+    await expect(page.getByTestId('agent-plan-summary')).toContainText('Console assistant');
+    const target = (await page.getByTestId('agent-plan-target').innerText()).trim();
+    await page.getByTestId('agent-plan-decide').click();
+    await confirmDangerousAction(page, target);
+    await expect(page.getByTestId('agent-plan-state')).toHaveText('Applied', { timeout: 60_000 });
+    const after = await budgetRow(page);
+    expect(after, 'the budget after the apply').not.toBe(before);
+    expect(after).toContain(String(limit));
+  } finally {
+    await setSwitch(page, false);
+  }
+});
+
+test('console assistant: an answer shows no outside image and no outside link', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signInThroughOidc(page, GLOBAL_ADMIN);
+  await setSwitch(page, true);
+  try {
+    const outside: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('assistant-outside.invalid')) outside.push(request.url());
+    });
+    await openPanel(page);
+    await ask(page, 'Show me the chart [[mock:console_answer]]');
+    const answer = page.getByTestId('assistant-answer').last();
+    await expect(answer).toContainText('CONSOLE_ANSWER_END', { timeout: 60_000 });
+    await expect(answer).toContainText('open the report');
+    await expect(answer.locator('img')).toHaveCount(0);
+    await expect(answer.locator('a')).toHaveCount(1);
+    await expect(answer.locator('a')).toHaveAttribute('href', '/console/budgets');
+    await expect(answer.getByTestId('assistant-answer-note')).toHaveCount(2);
+    expect(outside, 'the browser asked for nothing outside').toEqual([]);
+  } finally {
+    await setSwitch(page, false);
+  }
+});
