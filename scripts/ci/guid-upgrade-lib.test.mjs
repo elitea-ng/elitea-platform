@@ -49,14 +49,20 @@ test("a pull request runs the three cases from 8.1.0, the plain upgrade from 8.0
   }
 });
 
-test("the weekly run and a dispatch add the nightly of 8.2 and the compose leg from 8.0.0", () => {
+test("the weekly run and a dispatch add 7.11.0 on kind and the compose leg from 8.0.0", () => {
   for (const event of ["schedule", "workflow_dispatch"]) {
     const m = matrix(event);
-    assert.ok(m.kind.some((l) => l.from.startsWith("8.2.0-nightly")), event);
     assert.ok(m.kind.some((l) => l.from === "7.11.0"), event);
     assert.ok(m.compose.some((l) => l.from === "8.0.0"), event);
     assert.ok(m.kind.length > matrix("pull_request").kind.length);
   }
+});
+
+test("no leg starts from a nightly build: the nightlies and their tags are cleaned up, so such a leg breaks the workflow", () => {
+  for (const event of ["pull_request", "schedule", "workflow_dispatch"]) {
+    for (const leg of [...matrix(event).kind, ...matrix(event).compose]) assert.ok(!/nightly/.test(leg.from), `${event}: ${leg.name}`);
+  }
+  assert.ok(!Object.keys(RELEASES).some((v) => /nightly/.test(v)));
 });
 
 test("every release of the matrix is a tag of this repository's naming", () => {
