@@ -26,6 +26,9 @@ type fakePipeline struct {
 	stopped bool
 	removed []objectids.ProjectID
 	owner   objectids.UserID
+	// keep makes Remove report success and remove nothing, as a pipeline does
+	// that found nothing to do.
+	keep bool
 }
 
 func (f *fakePipeline) ProvisionHidden(ctx context.Context, name string, owner objectids.UserID) (objectids.ProjectID, error) {
@@ -54,6 +57,9 @@ VALUES ($1, $2, $3, '{}', false, '{}')`, id, name, owner); err != nil {
 
 func (f *fakePipeline) Remove(ctx context.Context, project objectids.ProjectID) error {
 	f.removed = append(f.removed, project)
+	if f.keep {
+		return nil
+	}
 	_, err := f.pool.Exec(ctx, `DELETE FROM centry.project WHERE id = $1`, project)
 	return err
 }
@@ -111,5 +117,27 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 
 	again, err := assistantproject.Ensure(ctx, pool, pipeline)
 	require.NoError(t, err)
 	require.Equal(t, id, again)
+	require.Equal(t, 1, count(t, pool, assistantproject.Name))
+}
+
+// The removal of a half-made project is finished before the next one is
+// inserted: when the pipeline says it removed it and the marker is still there,
+// the start says so, and does not run into the singleton key.
+func TestARemovalThatLeavesTheMarkerIsReportedAndNotMetAsASingletonConflict(t *testing.T) {
+	pool := dbtest.New(t).Pool
+	ctx := t.Context()
+	pipeline := &fakePipeline{pool: pool, stopped: true}
+	_, err := assistantproject.Ensure(ctx, pool, pipeline)
+	require.Error(t, err)
+
+	pipeline.stopped, pipeline.keep = false, true
+	_, err = assistantproject.Ensure(ctx, pool, pipeline)
+	require.ErrorIs(t, err, assistantproject.ErrHalfMadeProjectRemains)
+	require.Equal(t, 1, count(t, pool, assistantproject.Name), "nothing was inserted beside the half-made project")
+
+	// With a removal that works, the next start makes the one project.
+	pipeline.keep = false
+	_, err = assistantproject.Ensure(ctx, pool, pipeline)
+	require.NoError(t, err)
 	require.Equal(t, 1, count(t, pool, assistantproject.Name))
 }

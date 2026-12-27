@@ -23,6 +23,10 @@ type Provisioner interface {
 	Remove(ctx context.Context, project objectids.ProjectID) error
 }
 
+// ErrHalfMadeProjectRemains is returned when the removal of the project of an
+// interrupted start reported success and the marker is still in place.
+var ErrHalfMadeProjectRemains = errors.New("assistantproject: the half-made project is still there after its removal")
+
 // ErrNoProvisioner is returned when no pipeline is configured.
 var ErrNoProvisioner = errors.New("assistantproject: no project provisioner configured")
 
@@ -59,6 +63,15 @@ func Ensure(ctx context.Context, pool *pgxpool.Pool, provisioner Provisioner) (o
 	} else if ok {
 		if err := provisioner.Remove(ctx, half); err != nil {
 			return objectids.ProjectID{}, fmt.Errorf("assistantproject: remove the half-made project: %w", err)
+		}
+		// The removal commits on its own connection, so this read sees it. A
+		// marker that is still there means the project was not removed (a
+		// pipeline that found nothing to do): the insert of the next project
+		// would then hit the singleton key and say nothing of why.
+		if left, ok, err := Pending(ctx, tx); err != nil {
+			return objectids.ProjectID{}, err
+		} else if ok {
+			return objectids.ProjectID{}, fmt.Errorf("%w: project %s", ErrHalfMadeProjectRemains, left)
 		}
 	}
 	owner, err := systemUser(ctx, pool)
