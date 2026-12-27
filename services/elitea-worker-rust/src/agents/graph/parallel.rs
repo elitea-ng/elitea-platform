@@ -46,6 +46,7 @@ use tracing::Instrument as _;
 
 #[path = "parallel_checkpoint.rs"]
 mod checkpoint;
+pub(crate) use checkpoint::OCCURRENCE_KEY;
 
 /// FU-249: whether `checkpoint` is a frontier parked inside a fixed Parallel
 /// occurrence: one pending node and the frozen occurrence in its metadata.
@@ -170,7 +171,7 @@ pub(crate) struct FanoutChildOrigin {
 pub(crate) type ParallelChildOrigin = FanoutChildOrigin;
 
 impl FanoutChildOrigin {
-    pub(super) fn validate(&self) -> Result<(), GraphError> {
+    pub(crate) fn validate(&self) -> Result<(), GraphError> {
         if self.execution_id.is_empty()
             || self.execution_id.len() > 256
             || self.execution_id.chars().any(char::is_control)
@@ -1489,6 +1490,19 @@ impl ParallelChildren {
         self.fault.lock().ok().and_then(|mut fault| fault.take())
     }
 
+    /// Thread IDs currently leased by this fan-out's branch families and their
+    /// admitted dynamic `/pt1:` pipeline tool calls.
+    fn live_budget_threads(&self) -> Vec<String> {
+        let mut threads = Vec::new();
+        for branch in &self.branches {
+            threads.extend(branch.admitted_threads.iter().cloned());
+            if let Some(admission) = &branch.tool_pipelines {
+                threads.extend(admission.tool_threads().live_thread_ids());
+            }
+        }
+        threads
+    }
+
     /// Record an adapter error and give the runner its control code.
     fn fault(&self, error: GraphError) -> FanoutRunError {
         let code = if is_lease_lost(&error) {
@@ -2157,26 +2171,37 @@ impl DurableParallelNode {
             return Err(cancelled_error());
         }
         match outcome {
-            RunnerOutcome::Settled(settled) => self.land(settled, context).await,
+            RunnerOutcome::Settled(settled) => {
+                // Release live thread leases for the settled fan-out before landing.
+                drop(children);
+                self.land(settled, context).await
+            }
             RunnerOutcome::Parked {
                 open,
                 decision_revision_seen,
-            } => Ok(ParallelNodeOutcome::Paused(
-                NodeOutput::interrupt_with_data(
-                    "Parallel branches paused.",
-                    json!({
-                        "schema": FANOUT_PARKED_SCHEMA,
-                        "decision_revision_seen": decision_revision_seen,
-                        "pending": open
-                            .iter()
-                            .map(|card| json!({
-                                "interrupt_key": card.interrupt_key,
-                                "interrupt_id": card.interrupt_id,
-                            }))
-                            .collect::<Vec<_>>(),
-                    }),
-                ),
-            )),
+            } => {
+                if let Some(budget) = &self.run_budget {
+                    let live = children.live_budget_threads();
+                    budget.retain_parked_threads(live.iter().map(String::as_str));
+                }
+                drop(children);
+                Ok(ParallelNodeOutcome::Paused(
+                    NodeOutput::interrupt_with_data(
+                        "Parallel branches paused.",
+                        json!({
+                            "schema": FANOUT_PARKED_SCHEMA,
+                            "decision_revision_seen": decision_revision_seen,
+                            "pending": open
+                                .iter()
+                                .map(|card| json!({
+                                    "interrupt_key": card.interrupt_key,
+                                    "interrupt_id": card.interrupt_id,
+                                }))
+                                .collect::<Vec<_>>(),
+                        }),
+                    ),
+                ))
+            }
         }
     }
 

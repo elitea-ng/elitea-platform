@@ -4,9 +4,13 @@
 //! `ApplicationCheckpointers` family, `ToolPipelineThreads` registry,
 //! `ParallelCompilerBinding`, and `FanoutRunner` in a single run:
 //!
-//! - **Monotonic thread ledger:** deduplicated `BTreeSet<String>` capped at
-//!   [`MAX_CHILD_THREADS`] (`129`). Reservations are all-or-nothing and
-//!   idempotent on re-admission/replay.
+//! - **Live concurrent thread ledger:** refcounted `BTreeMap<String, usize>`
+//!   capped at [`MAX_CHILD_THREADS`] (`129`) across concurrently active
+//!   families via RAII [`ThreadReservationGuard`] leases. Reservations are
+//!   all-or-nothing and idempotent on overlapping re-admission/replay; settled
+//!   fan-outs release their leases while parked fan-outs pin their threads
+//!   via [`RunFanoutBudget::retain_parked_threads`] for the remainder of the
+//!   in-process run.
 //! - **Global depth tracking:** tracks `fanout_depth` and `composition_depth`
 //!   against [`MAX_AGENT_PATH_TIERS`] (`6`), with an RAII [`DepthGuard`] for
 //!   live active fan-outs.
@@ -29,7 +33,7 @@ use super::admission::{FanoutDeadlineInsufficient, admit_fanout_window};
 use crate::graph::fanout_budget::{MAX_AGENT_PATH_TIERS, MAX_CHILD_THREADS, MAX_OPEN_INTERRUPTS};
 
 /// Maximum UTF-8 byte length of a single thread ID accepted by
-/// [`RunFanoutBudget::reserve_threads`] (matches `agentstate` migration 0017).
+/// [`RunFanoutBudget::reserve_threads_guarded`] (matches `agentstate` migration 0017).
 pub const MAX_THREAD_ID_BYTES: usize = 1024;
 
 /// Typed limit refusals produced by [`RunFanoutBudget`].
@@ -54,7 +58,8 @@ struct ActiveCodeDemand {
 
 #[derive(Default)]
 struct BudgetState {
-    threads: BTreeSet<String>,
+    live_threads: BTreeMap<String, usize>,
+    parked_threads: BTreeSet<String>,
     open_interrupts: usize,
     active_fanouts: usize,
     max_fanout_depth: usize,
@@ -79,66 +84,119 @@ impl RunFanoutBudget {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Reserve one thread ID in the monotonic run-wide ledger. Idempotent when
-    /// `thread_id` is already reserved.
+    /// Atomically reserve one live thread ID until the returned
+    /// [`ThreadReservationGuard`] is dropped. Idempotent when `thread_id` is
+    /// already live (refcounted).
     ///
     /// # Errors
     ///
+    /// [`RunBudgetError::InvalidThreadId`] for an empty or oversized ID, or
     /// [`RunBudgetError::ChildThreadLimit`] when admitting this new thread
     /// would exceed [`MAX_CHILD_THREADS`].
-    pub fn reserve_thread(&self, thread_id: &str) -> Result<(), RunBudgetError> {
-        self.reserve_threads(std::iter::once(thread_id)).map(|_| ())
+    pub fn reserve_thread_guarded(
+        self: &Arc<Self>,
+        thread_id: &str,
+    ) -> Result<ThreadReservationGuard, RunBudgetError> {
+        self.reserve_threads_guarded(std::iter::once(thread_id))
     }
 
-    /// Atomically reserve all distinct `thread_ids` in the monotonic run-wide
-    /// ledger. Already-reserved IDs are idempotent and count as zero new
-    /// threads. Rejects empty IDs or IDs longer than [`MAX_THREAD_ID_BYTES`].
-    /// On error, nothing from the batch is inserted.
-    ///
-    /// Returns the number of newly inserted thread IDs.
+    /// Atomically reserve all distinct `thread_ids` as live threads until the
+    /// returned [`ThreadReservationGuard`] is dropped. Already-live IDs are
+    /// idempotent (refcounted) and count as zero new threads. Rejects empty
+    /// IDs or IDs longer than [`MAX_THREAD_ID_BYTES`]. On error, nothing is
+    /// inserted.
     ///
     /// # Errors
     ///
     /// [`RunBudgetError::InvalidThreadId`] for an empty or oversized ID, or
     /// [`RunBudgetError::ChildThreadLimit`] when the batch would push the
-    /// ledger past [`MAX_CHILD_THREADS`].
-    pub fn reserve_threads<'a>(
-        &self,
+    /// live count past [`MAX_CHILD_THREADS`].
+    pub fn reserve_threads_guarded<'a>(
+        self: &Arc<Self>,
         thread_ids: impl IntoIterator<Item = &'a str>,
-    ) -> Result<usize, RunBudgetError> {
+    ) -> Result<ThreadReservationGuard, RunBudgetError> {
+        let group: Vec<&'a str> = thread_ids.into_iter().collect();
+        let mut guards = self.reserve_thread_groups(&[group])?;
+        Ok(guards.pop().unwrap_or_else(|| ThreadReservationGuard {
+            budget: Arc::clone(self),
+            threads: Vec::new(),
+        }))
+    }
+
+    /// Atomically validate and reserve multiple thread groups in one lock
+    /// acquisition, returning one RAII [`ThreadReservationGuard`] per group.
+    /// Overlapping IDs across or within groups count once toward
+    /// [`MAX_CHILD_THREADS`] and are refcounted per deduplicated group. On any
+    /// error, no lease is inserted.
+    ///
+    /// # Errors
+    ///
+    /// [`RunBudgetError::InvalidThreadId`] for an empty or oversized ID, or
+    /// [`RunBudgetError::ChildThreadLimit`] when the combined new distinct IDs
+    /// would push live threads past [`MAX_CHILD_THREADS`].
+    pub fn reserve_thread_groups<'a>(
+        self: &Arc<Self>,
+        groups: &[Vec<&'a str>],
+    ) -> Result<Vec<ThreadReservationGuard>, RunBudgetError> {
         let mut state = self.lock();
-        let mut pending = BTreeSet::new();
-        for thread_id in thread_ids {
-            if thread_id.is_empty() || thread_id.len() > MAX_THREAD_ID_BYTES {
-                return Err(RunBudgetError::InvalidThreadId);
+        let mut normalized: Vec<Vec<String>> = Vec::with_capacity(groups.len());
+        let mut new_distinct: BTreeSet<&'a str> = BTreeSet::new();
+        for group in groups {
+            let mut dedup: BTreeSet<&'a str> = BTreeSet::new();
+            for &thread_id in group {
+                if !is_valid_thread_id(thread_id) {
+                    return Err(RunBudgetError::InvalidThreadId);
+                }
+                if dedup.insert(thread_id) && !state.live_threads.contains_key(thread_id) {
+                    new_distinct.insert(thread_id);
+                }
             }
-            if !state.threads.contains(thread_id) {
-                pending.insert(thread_id);
-            }
+            normalized.push(dedup.into_iter().map(str::to_owned).collect());
         }
-        if pending.is_empty() {
-            return Ok(0);
-        }
-        if state.threads.len().saturating_add(pending.len()) > MAX_CHILD_THREADS {
+        if state.live_threads.len().saturating_add(new_distinct.len()) > MAX_CHILD_THREADS {
             return Err(RunBudgetError::ChildThreadLimit);
         }
-        let added = pending.len();
-        for thread_id in pending {
-            state.threads.insert(thread_id.to_owned());
+        let mut guards = Vec::with_capacity(normalized.len());
+        for threads in normalized {
+            for thread in &threads {
+                *state.live_threads.entry(thread.clone()).or_insert(0) += 1;
+            }
+            guards.push(ThreadReservationGuard {
+                budget: Arc::clone(self),
+                threads,
+            });
         }
-        Ok(added)
+        Ok(guards)
     }
 
-    /// Distinct thread IDs reserved in the run ledger so far.
+    /// Pin a parked fan-out's thread IDs as live for the remainder of this
+    /// in-process run so sibling fan-outs continue to count them against
+    /// [`MAX_CHILD_THREADS`] after the parked node returns. Each valid ID is
+    /// pinned at most once.
+    pub fn retain_parked_threads<'a>(&self, thread_ids: impl IntoIterator<Item = &'a str>) {
+        let mut state = self.lock();
+        for thread_id in thread_ids {
+            if !is_valid_thread_id(thread_id) || state.parked_threads.contains(thread_id) {
+                continue;
+            }
+            let already_live = state.live_threads.contains_key(thread_id);
+            if already_live || state.live_threads.len() < MAX_CHILD_THREADS {
+                state.parked_threads.insert(thread_id.to_owned());
+                *state.live_threads.entry(thread_id.to_owned()).or_insert(0) += 1;
+            }
+        }
+    }
+
+    /// Distinct thread IDs currently live (active or parked) in this run.
     #[must_use]
     pub fn thread_count(&self) -> usize {
-        self.lock().threads.len()
+        self.lock().live_threads.len()
     }
 
-    /// Whether `thread_id` is already present in the run ledger.
+    /// Whether `thread_id` is currently live (active or parked) in this run.
     #[must_use]
     pub fn contains_thread(&self, thread_id: &str) -> bool {
-        self.lock().threads.contains(thread_id)
+        self.lock().live_threads.contains_key(thread_id)
     }
 
     /// Validate `(fanout_depth, composition_depth)` against
@@ -341,6 +399,46 @@ fn insert_code_demand(state: &mut BudgetState, items: u32, item_time: Duration, 
     id
 }
 
+fn is_valid_thread_id(thread_id: &str) -> bool {
+    !thread_id.is_empty() && thread_id.len() <= MAX_THREAD_ID_BYTES
+}
+
+/// RAII lease keeping one or more thread IDs live in [`RunFanoutBudget`].
+/// Dropping the guard decrements each thread's refcount and removes entries
+/// whose count reaches zero.
+#[must_use = "dropping a ThreadReservationGuard immediately releases its thread leases"]
+pub struct ThreadReservationGuard {
+    budget: Arc<RunFanoutBudget>,
+    threads: Vec<String>,
+}
+
+impl std::fmt::Debug for ThreadReservationGuard {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ThreadReservationGuard")
+            .field("count", &self.threads.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for ThreadReservationGuard {
+    fn drop(&mut self) {
+        if self.threads.is_empty() {
+            return;
+        }
+        let mut state = self.budget.lock();
+        for thread in self.threads.drain(..) {
+            if let Some(count) = state.live_threads.get_mut(&thread) {
+                if *count <= 1 {
+                    state.live_threads.remove(&thread);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+    }
+}
+
 /// RAII token tracking one active fan-out activation in [`RunFanoutBudget`].
 pub struct DepthGuard {
     budget: Arc<RunFanoutBudget>,
@@ -430,57 +528,121 @@ mod tests {
     fn thread_ledger_admits_129_is_idempotent_and_refuses_130_atomically() {
         let budget = Arc::new(RunFanoutBudget::new());
         let first_batch: Vec<String> = (0..128).map(|index| format!("t-{index}")).collect();
-        let added = budget
-            .reserve_threads(first_batch.iter().map(String::as_str))
+        let first_guard = budget
+            .reserve_threads_guarded(first_batch.iter().map(String::as_str))
             .expect("128 distinct threads fit");
-        assert_eq!(added, 128);
         assert_eq!(budget.thread_count(), 128);
 
-        // Re-admitting already reserved IDs is idempotent.
-        let readded = budget
-            .reserve_threads(first_batch.iter().map(String::as_str))
-            .expect("idempotent replay");
-        assert_eq!(readded, 0);
+        // Re-admitting already live IDs is idempotent and refcounted.
+        let replay_guard = budget
+            .reserve_threads_guarded(first_batch.iter().map(String::as_str))
+            .expect("idempotent live replay");
         assert_eq!(budget.thread_count(), 128);
 
         // Attempting to add 2 new threads at 128 refuses atomically (inserts 0).
         let err = budget
-            .reserve_threads(["t-128", "t-129"])
+            .reserve_threads_guarded(["t-128", "t-129"])
             .expect_err("130 total must be refused");
         assert_eq!(err, RunBudgetError::ChildThreadLimit);
         assert_eq!(budget.thread_count(), 128);
         assert!(!budget.contains_thread("t-128"));
         assert!(!budget.contains_thread("t-129"));
 
+        // Dropping one overlapping guard leaves the threads live under the other.
+        drop(replay_guard);
+        assert_eq!(budget.thread_count(), 128);
+        assert!(budget.contains_thread("t-0"));
+
         // Exactly 129 passes.
-        budget.reserve_thread("t-128").expect("129th fits");
+        let last_guard = budget.reserve_thread_guarded("t-128").expect("129th fits");
         assert_eq!(budget.thread_count(), MAX_CHILD_THREADS);
         assert!(budget.contains_thread("t-128"));
 
         // Re-admission at 129 still passes; 130 fails typed.
-        budget.reserve_thread("t-128").expect("idempotent at 129");
+        let last_replay = budget
+            .reserve_thread_guarded("t-128")
+            .expect("idempotent at 129");
         assert_eq!(
-            budget.reserve_thread("t-129").expect_err("130th fails"),
+            budget
+                .reserve_thread_guarded("t-129")
+                .expect_err("130th fails"),
             RunBudgetError::ChildThreadLimit
         );
 
+        drop(last_replay);
+        assert!(budget.contains_thread("t-128"));
+        drop(last_guard);
+        assert_eq!(budget.thread_count(), 128);
+        drop(first_guard);
+        assert_eq!(budget.thread_count(), 0);
+
         // Empty and > 1024-byte thread IDs fail atomically.
-        let fresh = RunFanoutBudget::new();
+        let fresh = Arc::new(RunFanoutBudget::new());
         assert_eq!(
-            fresh.reserve_thread("").expect_err("empty thread id"),
+            fresh
+                .reserve_thread_guarded("")
+                .expect_err("empty thread id"),
             RunBudgetError::InvalidThreadId
         );
         let at_limit = "x".repeat(MAX_THREAD_ID_BYTES);
-        fresh.reserve_thread(&at_limit).expect("1024 bytes fits");
+        let at_limit_guard = fresh
+            .reserve_thread_guarded(&at_limit)
+            .expect("1024 bytes fits");
         let over_limit = "x".repeat(MAX_THREAD_ID_BYTES + 1);
         assert_eq!(
             fresh
-                .reserve_threads(["ok-thread", over_limit.as_str()])
+                .reserve_threads_guarded(["ok-thread", over_limit.as_str()])
                 .expect_err("1025 bytes fails atomically"),
             RunBudgetError::InvalidThreadId
         );
         assert!(!fresh.contains_thread("ok-thread"));
         assert_eq!(fresh.thread_count(), 1);
+        drop(at_limit_guard);
+        assert_eq!(fresh.thread_count(), 0);
+    }
+
+    #[test]
+    fn sequential_batches_of_64_release_and_parked_threads_stay_pinned() {
+        let budget = Arc::new(RunFanoutBudget::new());
+        let root_guard = budget.reserve_thread_guarded("root").expect("root fits");
+
+        // Three sequential batches of 64 (192 total child threads > 129).
+        for batch in 0..3 {
+            let ids: Vec<String> = (0..64).map(|i| format!("b{batch}-m{i}")).collect();
+            let groups: Vec<Vec<&str>> = ids.iter().map(|id| vec![id.as_str()]).collect();
+            let guards = budget
+                .reserve_thread_groups(&groups)
+                .expect("sequential batch of 64 fits");
+            assert_eq!(budget.thread_count(), 65);
+            drop(guards);
+            assert_eq!(budget.thread_count(), 1);
+        }
+
+        // Parked fan-out threads remain counted after their guard drops.
+        let parked_ids: Vec<String> = (0..64).map(|i| format!("parked-{i}")).collect();
+        let parked_guard = budget
+            .reserve_threads_guarded(parked_ids.iter().map(String::as_str))
+            .expect("64 parked threads fit");
+        budget.retain_parked_threads(parked_ids.iter().map(String::as_str));
+        // Pinning again is idempotent (does not double-count or panic).
+        budget.retain_parked_threads(parked_ids.iter().map(String::as_str));
+        drop(parked_guard);
+        assert_eq!(budget.thread_count(), 65);
+
+        let sibling_64: Vec<String> = (0..64).map(|i| format!("sib-{i}")).collect();
+        let sib_guard = budget
+            .reserve_threads_guarded(sibling_64.iter().map(String::as_str))
+            .expect("1 root + 64 parked + 64 sibling == 129 fits");
+        assert_eq!(budget.thread_count(), MAX_CHILD_THREADS);
+        assert_eq!(
+            budget
+                .reserve_thread_guarded("sib-64")
+                .expect_err("130th live thread refused while sibling is parked"),
+            RunBudgetError::ChildThreadLimit
+        );
+        drop(sib_guard);
+        drop(root_guard);
+        assert_eq!(budget.thread_count(), 64);
     }
 
     #[test]

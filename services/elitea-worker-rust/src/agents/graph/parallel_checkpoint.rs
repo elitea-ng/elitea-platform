@@ -16,7 +16,7 @@ use super::{
 
 /// V3 freezes children only: cards, decisions and denials live on the child
 /// checkpoints and in Main's ledger, never on the parent.
-pub(super) const OCCURRENCE_KEY: &str = "elitea.graph.parallel.occurrence.v3";
+pub(crate) const OCCURRENCE_KEY: &str = "elitea.graph.parallel.occurrence.v3";
 /// Earlier formats: v1 froze no child identity; v2 kept a complete-set
 /// decision record on the parent. Both are refused by type.
 const LEGACY_OCCURRENCE_KEYS: [&str; 2] = [

@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use super::node_recovery_runtime::NodeRecoveryFactory;
 use crate::agents::application_pipeline::PipelineToolCallLineage;
 use crate::agents::events::DESCENDANT_CHECKPOINT_THREAD_KEY;
-use elitea_agent_runtime::graph::fanout::run_budget::RunFanoutBudget;
+use elitea_agent_runtime::graph::fanout::run_budget::{RunFanoutBudget, ThreadReservationGuard};
 
 /// D3 (a): at most this many nested pipeline calls per fan-out member, the
 /// maximum of one replayed call batch.
@@ -191,6 +191,8 @@ pub(crate) struct ToolPipelineThreads {
     /// Optional shared run-wide thread ledger across all families in the run.
     run_budget: Option<Arc<RunFanoutBudget>>,
     entries: RwLock<BTreeMap<String, AdmittedToolPipeline>>,
+    /// Live RAII thread leases held until this member family settles and drops.
+    budget_leases: std::sync::Mutex<BTreeMap<String, ThreadReservationGuard>>,
     /// Admission is serialized per member: one activation per new thread.
     admission: tokio::sync::Mutex<()>,
 }
@@ -202,30 +204,47 @@ impl ToolPipelineThreads {
             static_threads,
             run_budget: None,
             entries: RwLock::default(),
+            budget_leases: std::sync::Mutex::default(),
             admission: tokio::sync::Mutex::new(()),
         }
     }
 
-    /// Share the run's monotonic thread ledger so dynamic `/pt1:` admissions
+    /// Share the run's live thread ledger so dynamic `/pt1:` admissions
     /// reserve from the same `MAX_CHILD_THREADS` (`129`) cap as all families.
     pub(crate) fn with_run_budget(static_threads: usize, run_budget: Arc<RunFanoutBudget>) -> Self {
         Self {
             static_threads,
             run_budget: Some(run_budget),
             entries: RwLock::default(),
+            budget_leases: std::sync::Mutex::default(),
             admission: tokio::sync::Mutex::new(()),
         }
     }
 
-    /// Reserve `thread_id` in the attached run-wide ledger, if any. Idempotent
-    /// on re-admission/replay; returns `TOOL_PIPELINE_TOTAL_LIMIT_CODE` on overflow.
-    pub(crate) fn reserve_in_run_budget(&self, thread_id: &str) -> Result<(), GraphError> {
-        if let Some(budget) = &self.run_budget {
-            budget
-                .reserve_thread(thread_id)
-                .map_err(|_| total_limit_error())?;
+    /// Reserve `thread_id` in the attached run-wide ledger, if any, returning
+    /// its RAII lease. Idempotent on overlapping live re-admission; returns
+    /// `TOOL_PIPELINE_TOTAL_LIMIT_CODE` on overflow.
+    pub(crate) fn reserve_in_run_budget(
+        &self,
+        thread_id: &str,
+    ) -> Result<Option<ThreadReservationGuard>, GraphError> {
+        match &self.run_budget {
+            Some(budget) => budget
+                .reserve_thread_guarded(thread_id)
+                .map(Some)
+                .map_err(|_| total_limit_error()),
+            None => Ok(None),
         }
-        Ok(())
+    }
+
+    /// Thread IDs currently leased by this member's dynamic `/pt1:` calls.
+    pub(crate) fn live_thread_ids(&self) -> Vec<String> {
+        self.budget_leases
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
     }
 
     pub(crate) async fn admission(&self) -> tokio::sync::MutexGuard<'_, ()> {
@@ -275,7 +294,24 @@ impl ToolPipelineThreads {
     /// Append one thread whose writer is already active (review H: the bounds
     /// were checked against the durable ledger before the activation, so this
     /// cannot refuse and never orphans the row). Never replaces one.
+    #[cfg(test)]
     pub(crate) fn register(&self, admitted: AdmittedToolPipeline) {
+        self.register_with_lease(admitted, None);
+    }
+
+    /// Register one admitted thread together with its live run-budget lease.
+    pub(crate) fn register_with_lease(
+        &self,
+        admitted: AdmittedToolPipeline,
+        lease: Option<ThreadReservationGuard>,
+    ) {
+        if let Some(guard) = lease {
+            let mut leases = self
+                .budget_leases
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            leases.entry(admitted.thread_id.clone()).or_insert(guard);
+        }
         let mut entries = self
             .entries
             .write()

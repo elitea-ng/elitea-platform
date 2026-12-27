@@ -307,21 +307,21 @@ fn attached_run_budget_shares_the_129_cap_across_families_and_keeps_per_member_c
     let budget = Arc::new(RunFanoutBudget::new());
     // Reserve 125 static threads from other families in the same run.
     let existing: Vec<String> = (0..125).map(|n| format!("fam-{n}")).collect();
-    budget
-        .reserve_threads(existing.iter().map(String::as_str))
+    let _existing_lease = budget
+        .reserve_threads_guarded(existing.iter().map(String::as_str))
         .expect("125 static threads");
     let threads = ToolPipelineThreads::with_run_budget(2, Arc::clone(&budget));
     for call in 0..4 {
         let entry = admitted("m1:member/agent", &lineage(&format!("call-{call}"), "t"));
         threads.check_room_for(threads.len()).expect("within 8");
-        threads
+        let lease = threads
             .reserve_in_run_budget(&entry.thread_id)
             .expect("within 129 run total");
         // Idempotent on re-admission/replay.
-        threads
+        let _replay_lease = threads
             .reserve_in_run_budget(&entry.thread_id)
             .expect("idempotent replay");
-        threads.register(entry);
+        threads.register_with_lease(entry, lease);
     }
     assert_eq!(budget.thread_count(), 129);
     let fifth = admitted("m1:member/agent", &lineage("call-4", "t"));
@@ -342,8 +342,8 @@ fn attached_run_budget_shares_the_129_cap_across_families_and_keeps_per_member_c
     for call in 0..MAX_TOOL_PIPELINE_THREADS_PER_MEMBER {
         let entry = admitted("m2:member/agent", &lineage(&format!("c-{call}"), "t"));
         per_member.check_room_for(per_member.len()).unwrap();
-        per_member.reserve_in_run_budget(&entry.thread_id).unwrap();
-        per_member.register(entry);
+        let lease = per_member.reserve_in_run_budget(&entry.thread_id).unwrap();
+        per_member.register_with_lease(entry, lease);
     }
     let GraphError::CheckpointError(message) =
         per_member.check_room_for(per_member.len()).unwrap_err()
