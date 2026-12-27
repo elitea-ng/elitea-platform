@@ -466,14 +466,6 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/models/web-providers
-    name: 'admin-web-providers-settings',
-    path: '/admin/app/models/web-providers',
-    // The Web search policy under the provider keys (#4788): its provider checkboxes.
-    landmark: (page) => page.getByTestId('admin-section-web_search').getByRole('checkbox', { name: 'Tavily' }),
-    light: true,
-  },
-  {
     // @covers /admin/app/security/signals/settings
     name: 'admin-security-signal-settings',
     path: '/admin/app/security/signals/settings',
@@ -570,8 +562,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/models/web-providers
     name: 'admin-web-providers',
     path: '/admin/app/models/web-providers',
-    // The rows render once the providers read resolved; a fresh stack holds no key.
-    landmark: (page) => page.getByTestId('web-provider-row-tavily'),
+    // The rows of the table and, below it, the form of the search and fetch limits (#4788).
+    landmark: (page) =>
+      page.getByTestId('admin-web-providers-page').filter({ has: page.getByTestId('web-provider-row-tavily') }).getByRole('switch', { name: 'Allow direct fetch' }),
     light: true,
   },
   {

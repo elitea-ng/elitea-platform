@@ -17,7 +17,13 @@ import { configFailureReason, useAdminConfigSections } from './api/adminConfigur
 import { formOfSection, sectionsAt, type SectionHome } from './configurationPlacement';
 import { ConfigSectionEditor } from './ConfigSectionEditor';
 
-export function ConfigSectionsOnPage({ home }: { readonly home: SectionHome }): ReactNode {
+interface ConfigSectionsOnPageProps {
+  readonly home: SectionHome;
+  /** The forms stand below a table or another panel, so a single form needs its own title too. */
+  readonly belowOtherContent?: boolean;
+}
+
+export function ConfigSectionsOnPage({ home, belowOtherContent = false }: ConfigSectionsOnPageProps): ReactNode {
   const query = useAdminConfigSections();
   const sections = sectionsAt(query.data ?? [], home);
   const failure = query.error == null ? undefined : (configFailureReason(query.error) ?? 'load');
@@ -44,7 +50,7 @@ export function ConfigSectionsOnPage({ home }: { readonly home: SectionHome }): 
         </Typography>
       ) : null}
       {sections.map((section) => (
-        <ConfigSectionEditor key={section.id} section={formOfSection(section)} showTitle={sections.length > 1} />
+        <ConfigSectionEditor key={section.id} section={formOfSection(section)} showTitle={belowOtherContent || sections.length > 1} />
       ))}
     </Box>
   );

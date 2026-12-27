@@ -94,4 +94,14 @@ describe('the web search form next to the providers table', () => {
     expect(puts[0]).toMatchObject({ values: { max_results_cap: 8 } });
     expect(JSON.stringify(puts[0])).not.toMatch(/enabled_providers|default_search_provider/u);
   });
+
+  it('names a single form that stands below other content, and leaves a form alone on its page to the page title', async () => {
+    serve(WEB_SEARCH);
+    const view = renderAdminRoute(<ConfigSectionsOnPage home="providers-web" belowOtherContent />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Search and fetch limits' })).toBeVisible();
+    view.unmount();
+    renderAdminRoute(<ConfigSectionsOnPage home="providers-web" />);
+    await screen.findByTestId('admin-section-web_search');
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
 });

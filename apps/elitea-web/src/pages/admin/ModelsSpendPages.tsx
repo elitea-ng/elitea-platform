@@ -84,7 +84,7 @@ export function AdminWebProviders(): ReactNode {
       testId="admin-web-providers-page"
       title={t('pages.admin.console.item.providers-models', 'Providers and models')}
       itemId={ADMIN_ITEM.providersModels}
-      after={<ConfigSectionsOnPage home="providers-web" />}
+      after={<ConfigSectionsOnPage home="providers-web" belowOtherContent={keys} />}
     >
       {keys ? <WebProvidersPanel /> : null}
     </ModelsSpendPage>
