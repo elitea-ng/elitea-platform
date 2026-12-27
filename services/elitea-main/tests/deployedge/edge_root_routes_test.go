@@ -66,7 +66,7 @@ var rootMountedGoPaths = map[string]string{
 	"/icons/1/abc.png":              "router.go: v2core.DownloadIcon — public, a browser <img src> carries no Authorization header",
 	"/avatars/1/abc.png":            "router.go: v2social.DownloadAvatar — public for the same reason",
 	"/artifacts/1/bucket/k":         "router.go: the artifacts download family",
-	"/console":                    "router.go: the admin SPA mount",
+	"/console":                      "router.go: the admin SPA mount",
 	"/api/v2/branding/bootstrap.js": "router.go: the branding bootstrap, inside /api/",
 	"/api/v2/branding/pack.json":    "router.go: the brand pack as JSON (ADR-0025 decision 2), inside /api/",
 	"/api/v2/telemetry/csp":         "router.go: the browser's content security policy reports (ADR-0058 E9.9a), inside /api/",

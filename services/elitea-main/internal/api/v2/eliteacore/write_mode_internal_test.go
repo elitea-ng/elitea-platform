@@ -10,18 +10,18 @@ import (
 )
 
 // requestWriteMode reads the mode of the URL through the mapping of
-// consoleaddr. Today it answers every value as it was: the known one, other
-// modes, an unknown word and an empty parameter.
-func TestRequestWriteModeChangesNoValueToday(t *testing.T) {
-	for _, value := range []string{"administration", "default", "developer", "unknown", ""} {
+// consoleaddr: `console` is the stored administration mode, the stored
+// spelling is refused (answered as no mode), and every other value is as it was.
+func TestRequestWriteModeMapsOnlyTheURLSpelling(t *testing.T) {
+	for value, want := range map[string]string{"console": "administration", "administration": "", "default": "default", "developer": "developer", "unknown": "unknown", "": ""} {
 		rctx := chi.NewRouteContext()
 		if value != "" {
 			rctx.URLParams.Add("mode", value)
 		}
 		r := httptest.NewRequest(http.MethodPost, "/x", nil)
 		r = r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rctx))
-		if got := requestWriteMode(r); got != value {
-			t.Errorf("requestWriteMode(%q) = %q", value, got)
+		if got := requestWriteMode(r); got != want {
+			t.Errorf("requestWriteMode(%q) = %q, want %q", value, got, want)
 		}
 	}
 }

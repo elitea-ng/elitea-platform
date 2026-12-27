@@ -47,8 +47,8 @@ import (
 var CriticalChangeAnnounced = map[string]bool{
 	// The two role assignment routes run the hook before their commit.
 	"POST /api/v2/console/auth_users/{mode} set_admin_role": true,
-	"POST /api/v2/console/modes/console":             true,
-	"DELETE /api/v2/console/modes/console":           true,
+	"POST /api/v2/console/modes/console":                    true,
+	"DELETE /api/v2/console/modes/console":                  true,
 	// The global provider writes run the configuration change hook.
 	"POST /api/v2/console/gateway/providers":                 true,
 	"PUT /api/v2/console/gateway/providers/{configID} route": true,
@@ -67,7 +67,7 @@ var CriticalChangeAnnounced = map[string]bool{
 	"POST /api/v2/console/gateway/governance guardrail":        true,
 	"PUT /api/v2/console/gateway/governance/{id} guardrail":    true,
 	"DELETE /api/v2/console/gateway/governance/{id} guardrail": true,
-	"DELETE /api/v2/projects/project/{mode}/{projectID}":     true,
+	"DELETE /api/v2/projects/project/{mode}/{projectID}":       true,
 }
 
 // CriticalAnnouncer is what the announcement writes with: the security

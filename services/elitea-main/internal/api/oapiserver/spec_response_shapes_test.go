@@ -371,7 +371,7 @@ func TestSecretListsAcceptTheirOwnRowsOnly(t *testing.T) {
 	globalRow := []any{map[string]any{"name": "token", "secret": "******"}}
 	for path, rows := range map[string]struct{ own, other []any }{
 		"/secrets/secrets/default/{projectID}": {own: projectRow, other: globalRow},
-		"/secrets/secrets/console":      {own: globalRow, other: projectRow},
+		"/secrets/secrets/console":             {own: globalRow, other: projectRow},
 	} {
 		schema := listSuccessSchema(t, path)
 		if err := schema.VisitJSON([]any{}); err != nil {

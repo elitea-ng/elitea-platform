@@ -1,4 +1,4 @@
-// Package consoleaddr names the two addresses of the administration console in
+// Package consoleaddr names the two addresses of the console in
 // one place: where the console is served in the browser, and the prefix of its
 // API. It imports nothing, so that every package that builds or compares one
 // of these addresses can use it without a cycle.
@@ -23,7 +23,7 @@ const (
 
 	// APIGroup is the first segment of the console's API below APIVersion
 	// (the router mounts one group under it).
-	APIGroup = "/admin"
+	APIGroup = "/console"
 
 	// APIPrefix is the full prefix of the console's API.
 	APIPrefix = APIVersion + APIGroup

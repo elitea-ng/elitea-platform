@@ -19,15 +19,16 @@ func requestWithMode(value string) *http.Request {
 }
 
 // The handler reads the mode of its URL through the mapping of consoleaddr.
-// Today no value changes its answer: the known one, other modes, an unknown
-// word and an empty parameter.
+// Only `console` names the administration mode; the stored spelling is not a
+// URL value, and other modes, an unknown word and an empty parameter do not.
 func TestIsAdministrationModeReadsTheURLValue(t *testing.T) {
 	for value, want := range map[string]bool{
-		"administration": true,
+		"console":        true,
+		"administration": false,
 		"default":        false,
 		"developer":      false,
 		"unknown":        false,
-		"Administration": false,
+		"Console":        false,
 		"":               false,
 	} {
 		if got := isAdministrationMode(requestWithMode(value)); got != want {

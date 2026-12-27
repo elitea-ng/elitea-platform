@@ -221,7 +221,7 @@ func TestDuringAWindowANarrowHolderReachesNoRouteOutsideTheSurface(t *testing.T)
 	// The global vault keeps a narrow holder; the project vault beside it is
 	// outside the surface.
 	for pattern, refused := range map[string]bool{
-		"/api/v2/secrets/secrets/console":      false,
+		"/api/v2/secrets/secrets/console":             false,
 		"/api/v2/secrets/secrets/default/{projectID}": true,
 	} {
 		q := request{route: adminsurface.Route{Method: http.MethodGet, Pattern: pattern}}

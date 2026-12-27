@@ -2,11 +2,10 @@ package consoleaddr
 
 import "testing"
 
-// The values are what installed clients, mails already sent and the web build
-// use today. A change of them is the rename of the console and must come with
-// the rest of it (epic 4671), never alone.
+// The values are what the web build, the clients and the mails use. A change of
+// them is a change of every address of the console and must come with the rest.
 func TestAddressesAreWhatShippedClientsExpect(t *testing.T) {
-	if UIBase != "/console" || APIPrefix != "/api/v2/admin" || APIVersion != "/api/v2" || APIGroup != "/admin" {
+	if UIBase != "/console" || APIPrefix != "/api/v2/console" || APIVersion != "/api/v2" || APIGroup != "/console" {
 		t.Fatalf("addresses changed: %q %q", UIBase, APIPrefix)
 	}
 	if got := UIPath("/plans/7"); got != "/console/plans/7" {
@@ -16,14 +15,16 @@ func TestAddressesAreWhatShippedClientsExpect(t *testing.T) {
 
 func TestInAPIEndsAtASegment(t *testing.T) {
 	for pattern, want := range map[string]bool{
-		"/api/v2/admin":             true,
-		"/api/v2/admin/users":       true,
-		"/api/v2/administrator":     false,
-		"/api/v2/administration/x":  false,
-		"/api/v2/elitea_core/admin": false,
-		"":                          false,
-		"/api/v2/admin/":            true,
-		"/console/":               false,
+		"/api/v2/console":             true,
+		"/api/v2/console/users":       true,
+		"/api/v2/consoles":            false,
+		"/api/v2/console-x/y":         false,
+		"/api/v2/elitea_core/console": false,
+		"/api/v2/admin":               false,
+		"/api/v2/admin/users":         false,
+		"":                            false,
+		"/api/v2/console/":            true,
+		"/console/":                   false,
 	} {
 		if got := InAPI(pattern); got != want {
 			t.Errorf("InAPI(%q) = %v, want %v", pattern, got, want)

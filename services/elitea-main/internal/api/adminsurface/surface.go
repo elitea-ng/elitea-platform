@@ -6,10 +6,11 @@ import (
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 )
 
 // IsAdministrationRoute reports whether a route sits under a known
-// administration prefix: it is /api/v2/admin or below it, one of its literal
+// administration prefix: it is /api/v2/console or below it, one of its literal
 // segments is `administration`, or it has a `{mode}` segment, with or without
 // a pattern (Drive sends `administration` there). A route of this shape that
 // Drive could not place in the surface must not read as a route outside it.
@@ -21,7 +22,7 @@ func IsAdministrationRoute(r Route) bool {
 		return true
 	}
 	for _, segment := range strings.Split(r.Pattern, "/") {
-		if segment == "administration" || placeholderName(segment) == "mode" {
+		if segment == consolemode.URLModeAdministration || placeholderName(segment) == "mode" {
 			return true
 		}
 	}
@@ -29,7 +30,7 @@ func IsAdministrationRoute(r Route) bool {
 }
 
 // claimsAdministration reports whether a route's literal path names the
-// administration plane: /api/v2/admin or below it, or a literal
+// administration plane: /api/v2/console or below it, or a literal
 // `administration` segment. Such a route that decides in another mode only is
 // reported. A `{mode}` route is not: its twins in the other modes decide in
 // the default mode by design (the Configuration and skill twins).
@@ -37,7 +38,7 @@ func claimsAdministration(r Route) bool {
 	if consoleaddr.InAPI(r.Pattern) {
 		return true
 	}
-	return slices.Contains(strings.Split(r.Pattern, "/"), "administration")
+	return slices.Contains(strings.Split(r.Pattern, "/"), consolemode.URLModeAdministration)
 }
 
 // placeholderName answers the name of a `{name}` or `{name:pattern}` segment,

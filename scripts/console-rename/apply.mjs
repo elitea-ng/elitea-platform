@@ -233,6 +233,7 @@ export function run({ root, dryRun = false, routes = '', releasedRef = '', table
 }
 
 export const REGENERATE = [
+  'git diff --name-only -- "*.go" | xargs gofmt -w   # a longer or shorter address moves the alignment of a table in a Go file',
   'node scripts/guid-switch/contract-2.mjs --check',
   'node scripts/guid-switch/server-types.mjs <tmp>/server-v2.yaml; (cd services/elitea-main && ~/go/bin/oapi-codegen --config api/openapi/oapi-codegen.yaml <tmp>/server-v2.yaml)',
   'UPDATE_GOLDEN=1 go test ./internal/agenticadmin/reads -run TestGeneratedSchemasAreCurrent; UPDATE_GOLDEN=1 go test ./internal/api/v2/adminmcp -run Golden',
