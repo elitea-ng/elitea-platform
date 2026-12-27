@@ -1167,7 +1167,6 @@ test('@visual admin-security-signal-triage', async ({ page }) => {
     ...SNAPSHOT_TOLERANCE,
   });
 });
-});
 
 /*
  * Security signals › Rules (ADR-0058 E5.13c, issue 2675):
@@ -1176,34 +1175,34 @@ test('@visual admin-security-signal-triage', async ({ page }) => {
  * (`../fixtures/securityRulesExample`), and under them the notification
  * routes (E5.6d, issue 2673) with the default route
  * (`../fixtures/securityRoutesExample`). The global administrator's document
- * holds 'security_signals_manage', so the tab is the writer's view.
+ * holds `security_signals_manage`, so the tab is the writer's view.
  */
 test('@visual admin-security-rules', async ({ page }) => {
-// @covers /console/security/signals/rules
-await serveSecuritySignalExamples(page);
-await page.route(
-  (url) => url.pathname.endsWith('/api/v2/console/security_signal_rules'),
-  (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
-);
-await page.route(
-  (url) => url.pathname.endsWith('/api/v2/console/security_signal_routes'),
-  (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
-);
-await page.goto(BASE_URL + '/console/security/signals/rules', { waitUntil: 'domcontentloaded' });
-await adminShellSettled(page);
-await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
-await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
-await expect(page.getByTestId(`security-route-row-${SECURITY_ROUTES_EXAMPLE.routes[0]!.id}`)).toBeVisible({ timeout: 20_000 });
-await noProgressBar(page);
-await settle(page);
-const name = 'admin-security-rules';
-await expect(page).toHaveScreenshot(`${name}.png`, {
-  fullPage: false,
-  // The last-fire time is in the viewer's locale and time zone.
-  mask: [...adminVolatileRegions(page), page.getByTestId('security-rule-fired')],
-  stylePath: ADMIN_SCREENSHOT_STYLE,
-  ...SNAPSHOT_TOLERANCE,
-});
+  // @covers /console/security/signals/rules
+  await serveSecuritySignalExamples(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/console/security_signal_rules'),
+    (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/console/security_signal_routes'),
+    (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
+  );
+  await page.goto(BASE_URL + '/console/security/signals/rules', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
+  await expect(page.getByTestId(`security-route-row-${SECURITY_ROUTES_EXAMPLE.routes[0]!.id}`)).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await settle(page);
+  const name = 'admin-security-rules';
+  await expect(page).toHaveScreenshot(`${name}.png`, {
+    fullPage: false,
+    // The last-fire time is in the viewer's locale and time zone.
+    mask: [...adminVolatileRegions(page), page.getByTestId('security-rule-fired')],
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
+  });
 });
 
 /*
@@ -1213,26 +1212,28 @@ await expect(page).toHaveScreenshot(`${name}.png`, {
  * are the example's own, shown in the viewer's locale, so they are masked.
  */
 for (const scheme of ['dark', 'light'] as const) {
-test('@visual admin-security-responses', async ({ page }) => {
-  // @covers /console/security/signals/responses
-  await serveSecuritySignalExamples(page);
-  await page.route(
-    (url) => url.pathname.endsWith('/api/v2/console/security_signal_responses'),
-    (route) => route.fulfill({ json: SECURITY_RESPONSES_EXAMPLE }),
-  );
-  await page.goto(BASE_URL + '/console/security/signals/responses', { waitUntil: 'domcontentloaded' });
-  await adminShellSettled(page);
-  await expect(page.getByTestId(`security-response-row-${SECURITY_RESPONSES_EXAMPLE.responses[0]!.id}`)).toBeVisible({ timeout: 20_000 });
-  await noProgressBar(page);
-  await settle(page);
-  const name = 'admin-security-responses';
-  await expect(page).toHaveScreenshot(`${name}.png`, {
-    fullPage: false,
-    mask: [...adminVolatileRegions(page), page.getByTestId('security-response-time')],
-    stylePath: ADMIN_SCREENSHOT_STYLE,
-    ...SNAPSHOT_TOLERANCE,
+  test(`@visual admin-security-responses${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /console/security/signals/responses
+    await serveSecuritySignalExamples(page);
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/console/security_signal_responses'),
+      (route) => route.fulfill({ json: SECURITY_RESPONSES_EXAMPLE }),
+    );
+    await page.goto(BASE_URL + '/console/security/signals/responses', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await expect(page.getByTestId(`security-response-row-${SECURITY_RESPONSES_EXAMPLE.responses[0]!.id}`)).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-responses${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      mask: [...adminVolatileRegions(page), page.getByTestId('security-response-time')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
   });
-});
+}
 
 /*
  * Resolve in the signal drawer (ADR-0058 E7.3, issue 2431):
