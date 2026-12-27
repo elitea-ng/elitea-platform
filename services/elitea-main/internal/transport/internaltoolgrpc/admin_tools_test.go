@@ -40,6 +40,11 @@ type fakeAdminTools struct {
 	arguments  string
 	calls      int
 	refuse     error
+	refusals   []string
+}
+
+func (f *fakeAdminTools) RecordRefusal(_ context.Context, person objectids.UserID, tool string, code string) {
+	f.refusals = append(f.refusals, person.String()+" "+tool+" "+code)
 }
 
 func (f *fakeAdminTools) ListAdminTools(_ context.Context, credential string, person objectids.UserID) (json.RawMessage, error) {
@@ -199,5 +204,47 @@ func TestARunVerifierThatCannotAnswerIsUnavailable(t *testing.T) {
 	}
 	if fake.calls != 0 {
 		t.Fatalf("the executor ran %d times", fake.calls)
+	}
+}
+
+// A call whose grant is absent or not shaped like one is refused after the run's
+// bearer named the person, and leaves its row; a call whose bearer names no one
+// has no person to name and leaves none here.
+func TestARefusalOfTheTransportLeavesARowForThePersonOfTheRun(t *testing.T) {
+	person := objectids.UserIDFromTestNumber(9).String()
+	for name, test := range map[string]struct {
+		md   []string
+		want []string
+	}{
+		"no grant":            {[]string{"authorization", "Bearer " + adminBearer}, []string{person + " read_users admin_assistant.grant_invalid"}},
+		"a grant that is not": {[]string{"authorization", "Bearer " + adminBearer, assistantguard.MetadataKey, "eio1.nope"}, []string{person + " read_users admin_assistant.grant_invalid"}},
+		"two grants": {[]string{"authorization", "Bearer " + adminBearer, assistantguard.MetadataKey, adminGrant, assistantguard.MetadataKey, adminGrant},
+			[]string{person + " read_users admin_assistant.grant_invalid"}},
+		"a run of nobody known": {[]string{"authorization", "Bearer eio1.someone-else", assistantguard.MetadataKey, adminGrant}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeAdminTools{}
+			tools, _ := startAdminTools(t, fake, fakeRuns{})
+			if _, err := tools.CallAdminTool(adminTurn(context.Background(), test.md...), &runtimev1.AdminToolCallRequestV1{Name: "read_users"}); err == nil {
+				t.Fatal("the call was admitted")
+			}
+			if strings.Join(fake.refusals, "|") != strings.Join(test.want, "|") {
+				t.Fatalf("rows = %q, want %q", fake.refusals, test.want)
+			}
+			for _, row := range fake.refusals {
+				if strings.Contains(row, "eag1.") {
+					t.Fatalf("a row names the credential: %q", row)
+				}
+			}
+		})
+	}
+	// The listing names `tools/list`.
+	fake := &fakeAdminTools{}
+	tools, _ := startAdminTools(t, fake, fakeRuns{})
+	if _, err := tools.ListAdminTools(adminTurn(context.Background(), "authorization", "Bearer "+adminBearer), &runtimev1.AdminToolListRequestV1{}); err == nil {
+		t.Fatal("the listing was admitted")
+	}
+	if want := []string{person + " tools/list admin_assistant.grant_invalid"}; strings.Join(fake.refusals, "|") != strings.Join(want, "|") {
+		t.Fatalf("rows = %q, want %q", fake.refusals, want)
 	}
 }

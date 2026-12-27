@@ -186,7 +186,7 @@ func mountAdminMCP(
 	}
 	if cfg.AdminAssistant != nil && cfg.Pool != nil {
 		// The assistant's tools are these tools: one catalogue, one step runner.
-		cfg.AdminAssistant.Set(adminmcp.NewAssistant(tools, cfg.Pool, agenticadmin.Settings))
+		cfg.AdminAssistant.Set(adminmcp.NewAssistant(tools, cfg.Pool, agenticadmin.Settings, resolver, recorder))
 	}
 	handler := adminmcp.New(adminmcp.Config{
 		PublicOrigin:  cfg.PublicOrigin,

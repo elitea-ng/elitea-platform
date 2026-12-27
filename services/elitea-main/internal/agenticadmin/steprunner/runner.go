@@ -528,6 +528,9 @@ func (r *Runner) event(
 	if ref := run.step.Ref; ref != nil {
 		event.PlanID, event.ApprovalID, event.CriticalApply = ref.ID, ref.ApprovalID, ref.CriticalApply
 	}
+	// The assistant's turn: its grant is one turn's, so the row names the turn.
+	// The grant credential and its digest are in no row.
+	event.TurnID = run.person.AssistantTurn
 	if event.Via == "" {
 		event.Via = run.step.Via
 	}

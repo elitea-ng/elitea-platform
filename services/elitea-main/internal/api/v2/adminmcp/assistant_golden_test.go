@@ -45,7 +45,7 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scopes := assistantScopes(agenticadmin.State{AssistantModelInternal: true})
+	scopes := assistantScopes(agenticadmin.State{AssistantModelInternal: true}, superAdmin.Set())
 	listed := assistantList(catalogue, scopes)
 
 	names := []string{}
@@ -67,9 +67,25 @@ func TestToolsListGoldenForTheAssistant(t *testing.T) {
 
 	// Without the personal data scope, a tool whose every view is personal data
 	// is not listed: the assistant of an external model with the setting off.
-	without := assistantList(catalogue, assistantScopes(agenticadmin.State{}))
+	without := assistantList(catalogue, assistantScopes(agenticadmin.State{}, superAdmin.Set()))
 	if len(without) >= len(listed) {
 		t.Errorf("without personal data the list is %d tools, with it %d", len(without), len(listed))
+	}
+	// The list follows the standing set of the person: a person who holds one
+	// area is offered that area's reads and the tools that need no area, and
+	// holding nothing is offered nothing.
+	people := assistantScopes(agenticadmin.State{AssistantModelInternal: true},
+		[]string{adminaccess.AccessRolesView})
+	if want := []string{adminaccess.AgentScopeName(adminaccess.AreaPeopleAccess, adminaccess.ScopeRead), adminaccess.AgentScopePersonalData}; !slices.Equal(people, want) {
+		t.Errorf("the scopes of a person who holds the people area are %v, want %v", people, want)
+	}
+	if got := assistantScopes(agenticadmin.State{AssistantModelInternal: true}, nil); len(got) != 0 {
+		t.Errorf("a person who holds no area has the scopes %v", got)
+	}
+	for _, definition := range assistantList(catalogue, people) {
+		if definition["name"] == "read_budgets" {
+			t.Error("a person who holds no spend area is offered read_budgets")
+		}
 	}
 }
 

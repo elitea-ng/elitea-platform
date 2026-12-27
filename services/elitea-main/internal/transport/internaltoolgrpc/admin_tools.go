@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
@@ -28,6 +29,10 @@ const AdminGrantMetadataKey = assistantguard.MetadataKey
 // admin MCP's own tools through its own step runner, read only. Main decides
 // again at every call from the database.
 type AdminToolExecutor interface {
+	// RecordRefusal writes the audit row of a call the transport refused before
+	// the executor ran: the person of the run's bearer, the tool, the registered
+	// code. It never takes the credential.
+	RecordRefusal(ctx context.Context, person objectids.UserID, tool string, code string)
 	ListAdminTools(ctx context.Context, credential string, person objectids.UserID) (json.RawMessage, error)
 	CallAdminTool(
 		ctx context.Context, credential string, person objectids.UserID, name string, arguments json.RawMessage,
@@ -51,7 +56,7 @@ func (s *Server) WithAdminTools(executor AdminToolExecutor, runs RunActorValidat
 func (s *Server) ListAdminTools(
 	ctx context.Context, _ *runtimev1.AdminToolListRequestV1,
 ) (*runtimev1.InternalToolListResponseV1, error) {
-	credential, person, err := s.adminTurn(ctx)
+	credential, person, err := s.adminTurn(ctx, adminListTool)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +84,7 @@ func (s *Server) CallAdminTool(
 	if len(arguments) > 0 && !json.Valid(arguments) {
 		return nil, status.Error(codes.InvalidArgument, "arguments are not valid JSON")
 	}
-	credential, person, err := s.adminTurn(ctx)
+	credential, person, err := s.adminTurn(ctx, name)
 	if err != nil {
 		return nil, err
 	}
@@ -90,16 +95,17 @@ func (s *Server) CallAdminTool(
 	return &runtimev1.AdminToolCallResponseV1{ResultJson: result}, nil
 }
 
+// adminListTool is the tool name of the audit row of a listing.
+const adminListTool = "tools/list"
+
 // adminTurn reads the two credentials of a turn from the metadata: the run's
 // bearer, which names the person, and the grant credential. A call without
 // either, or on a server that has no executor, is refused before anything runs.
-func (s *Server) adminTurn(ctx context.Context) (string, objectids.UserID, error) {
+// A grant that is absent or not shaped like one is refused after the bearer
+// named the person, and leaves its audit row.
+func (s *Server) adminTurn(ctx context.Context, tool string) (string, objectids.UserID, error) {
 	if s.adminTools == nil || s.runActors == nil {
 		return "", objectids.UserID{}, status.Error(codes.FailedPrecondition, "the admin assistant's tools are not configured")
-	}
-	credential, err := grantFromMetadata(ctx)
-	if err != nil {
-		return "", objectids.UserID{}, err
 	}
 	bearer, err := extractOBOToken(ctx)
 	if err != nil {
@@ -114,6 +120,11 @@ func (s *Server) adminTurn(ctx context.Context) (string, objectids.UserID, error
 		return "", objectids.UserID{}, status.Error(codes.Unavailable, "internal OBO liveness store unavailable")
 	case err != nil:
 		return "", objectids.UserID{}, status.Error(codes.PermissionDenied, "internal OBO token rejected")
+	}
+	credential, err := grantFromMetadata(ctx)
+	if err != nil {
+		s.adminTools.RecordRefusal(ctx, person, tool, string(faults.AdminAssistantGrantInvalid))
+		return "", objectids.UserID{}, err
 	}
 	return credential, person, nil
 }

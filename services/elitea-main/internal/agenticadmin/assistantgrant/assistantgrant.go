@@ -184,6 +184,22 @@ func Resolve(ctx context.Context, q Querier, credential string, now time.Time) (
 	return g, nil
 }
 
+// Lookup answers the grant a credential names, whether or not it is still live,
+// so that the audit row of a refused call can name the grant that was refused.
+// It decides nothing: a grant is accepted by Resolve only. The credential is
+// compared by its digest and never returned or logged.
+func Lookup(ctx context.Context, q Querier, credential string) (Grant, bool) {
+	if !HasPrefix(credential) || len(credential) > 128 {
+		return Grant{}, false
+	}
+	var g Grant
+	err := q.QueryRow(ctx, `
+		SELECT id::text, turn_id::text, person_id, browser_session_ref, created_at, expires_at
+		  FROM elitea_auth.admin_assistant_grants WHERE digest = $1`,
+		Digest(credential)).Scan(&g.ID, &g.TurnID, &g.Person, &g.SessionRef, &g.CreatedAt, &g.ExpiresAt)
+	return g, err == nil
+}
+
 // Revoke ends the grant of a turn. It reports whether a live grant was ended;
 // ending a grant that already ended is not an error.
 func Revoke(ctx context.Context, q Querier, turnID string, reason Reason) (bool, error) {

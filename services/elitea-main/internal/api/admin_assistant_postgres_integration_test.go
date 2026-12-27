@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -179,9 +180,8 @@ func TestARoleRemovedDuringTheTurnIsGoneAtTheNextCall(t *testing.T) {
 	// And a grant issued after it, which no trigger saw, still holds no set: the
 	// standing set is read at the call.
 	late := turn.issue()
-	answer, err := turn.call(late, "read_users", `{"view":"accounts","limit":5}`)
-	if err != nil || !answer.IsError || answer.code() == "" {
-		t.Fatalf("a grant issued after the role was removed: %+v, %v", answer, err)
+	if _, err := turn.call(late, "read_users", `{"view":"accounts","limit":5}`); refusedWith(err) != string(faults.AdminAssistantToolNotOffered) {
+		t.Fatalf("a grant issued after the role was removed: %v", err)
 	}
 }
 
@@ -236,9 +236,13 @@ func TestTheAssistantHoldsTheStandingSetOfThePersonAndNothingMore(t *testing.T) 
 	// grant is a way to ask, never a permission.
 	turn.f.exec(`DELETE FROM public.auth_core__user_role WHERE user_id = $1`, turn.person)
 	credential := turn.issue()
-	answer, err := turn.call(credential, "read_access", `{"view":"role_definitions"}`)
-	if err != nil || !answer.IsError || answer.code() == "" {
-		t.Fatalf("a person with no standing set: %+v, %v", answer, err)
+	// The list follows the standing set: nothing is offered, so nothing is run.
+	if _, err := turn.call(credential, "read_access", `{"view":"role_definitions"}`); refusedWith(err) != string(faults.AdminAssistantToolNotOffered) {
+		t.Fatalf("a person with no standing set: %v", err)
+	}
+	raw, err := turn.slot.ListAdminTools(turn.ctx(), credential, turn.person)
+	if err != nil || strings.Contains(string(raw), `"read_access"`) || strings.Contains(string(raw), `"read_users"`) {
+		t.Fatalf("a person with no standing set is offered tools: %s, %v", raw, err)
 	}
 }
 
@@ -273,5 +277,85 @@ func TestTheGrantCredentialIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
 	// spending it.
 	if answer, err := turn.call(credential, "whoami", `{}`); err != nil || answer.IsError {
 		t.Fatalf("the grant after the refusals: %+v, %v", answer, err)
+	}
+}
+
+// The row of an assistant read names the turn, the person and the way it came;
+// a grant id held as the token id of the principal makes no token label and
+// reaches no token table, because the audit table has no token column.
+func TestTheRowOfAnAssistantReadNamesTheTurnAndThePerson(t *testing.T) {
+	turn := newAssistantTurn(t)
+	turnID := uuid.NewString()
+	credential, _, err := assistantgrant.Issue(turn.ctx(), turn.f.pool, assistantgrant.Request{
+		TurnID: turnID, Person: turn.person, SessionRef: turn.session,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := turn.call(credential, "read_users", `{"view":"accounts","limit":5}`); err != nil || answer.IsError {
+		t.Fatalf("the read: %+v, %v", answer, err)
+	}
+	var found bool
+	for _, event := range turn.f.audit.take() {
+		if event.Tool != "read_users" {
+			continue
+		}
+		found = true
+		if event.TurnID != turnID || event.Via != "assistant" || event.CredentialKind != "run" ||
+			event.UserGUID == nil || *event.UserGUID != turn.person || event.ActorLabel != "" {
+			t.Errorf("the row of the read: turn %q via %q kind %q user %v label %q", event.TurnID, event.Via, event.CredentialKind, event.UserGUID, event.ActorLabel)
+		}
+	}
+	if !found {
+		t.Fatal("the read left no row")
+	}
+}
+
+// A refused call leaves a row: the code, the person and, when the credential
+// names a grant, the grant and its turn; never the credential or its digest.
+func TestARefusedAssistantCallLeavesARowWithoutTheCredential(t *testing.T) {
+	turn := newAssistantTurn(t)
+	turnID := uuid.NewString()
+	credential, grantRow, err := assistantgrant.Issue(turn.ctx(), turn.f.pool, assistantgrant.Request{
+		TurnID: turnID, Person: turn.person, SessionRef: turn.session,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := turn.call(credential, "plan_set_budget", `{}`); refusedWith(err) != string(faults.AdminAssistantToolNotOffered) {
+		t.Fatalf("a plan tool: %v", err)
+	}
+	other := turn.f.user("someone-else@autotest.local")
+	if _, err := turn.slot.CallAdminTool(turn.ctx(), credential, other, "whoami", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("another person was admitted")
+	}
+	if _, err := turn.call(assistantgrant.CredentialPrefix+"AAAA", "whoami", `{}`); err == nil {
+		t.Fatal("a made-up credential was admitted")
+	}
+	want := map[string]bool{
+		string(faults.AdminAssistantToolNotOffered): false, string(faults.AdminAssistantWrongPerson): false,
+		string(faults.AdminAssistantGrantInvalid): false,
+	}
+	for _, event := range turn.f.audit.take() {
+		if event.EntityType != "admin_refusal" {
+			continue
+		}
+		want[event.EntityName] = true
+		if !event.IsError || event.Via != "assistant" || event.UserGUID == nil {
+			t.Errorf("a refusal row: %+v", event)
+		}
+		text := fmt.Sprintf("%+v", event)
+		if strings.Contains(text, credential) || strings.Contains(text, assistantgrant.Digest(credential)) {
+			t.Errorf("a refusal row holds the credential or its digest: %s", text)
+		}
+		if event.EntityName == string(faults.AdminAssistantToolNotOffered) && event.TurnID != turnID {
+			t.Errorf("the refusal of a tool names turn %q, want %q", event.TurnID, turnID)
+		}
+	}
+	_ = grantRow
+	for code, seen := range want {
+		if !seen {
+			t.Errorf("no row for the refusal %s", code)
+		}
 	}
 }
