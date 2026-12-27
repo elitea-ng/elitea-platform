@@ -106,7 +106,7 @@ export function AdminAgentPolicies() {
           {t('pages.admin.agentPolicies.empty', 'Your roles open none of the agent policies.')}
         </Typography>
       ) : null}
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {groups.map((group) => (
           <Box
             key={group.id}

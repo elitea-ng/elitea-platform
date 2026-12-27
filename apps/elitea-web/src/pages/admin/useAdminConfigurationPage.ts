@@ -116,7 +116,7 @@ function writeFlags(
  * the way `_links` is keyed, would have made the behaviour depend on what the
  * schema happened to call the field.
  */
-export function cleanForSave(
+function cleanForSave(
   draft: Record<string, unknown>,
   fields: readonly AdminConfigField[],
 ): Record<string, unknown> {
@@ -350,7 +350,7 @@ function isBreakGlassPolicy(section: AdminConfigSection): boolean {
 }
 
 /** The id of the break-glass policy section, which Configuration lists as a link to its one editor. */
-export const BREAK_GLASS_SECTION = 'break_glass';
+const BREAK_GLASS_SECTION = 'break_glass';
 
 /**
  * The state of the break-glass policy section alone, for its editor on the

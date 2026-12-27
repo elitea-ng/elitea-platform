@@ -37,9 +37,6 @@ import type {
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-/** The `managed_surface` the server declares on the `microsoft_apps` Configuration section. */
-export const MICROSOFT_APPS_MANAGED_SURFACE = 'microsoft_apps';
-
 /** `GET /admin/microsoft_oauth_apps`: the apps, the settings and the Entra checklist. */
 export function useAdminMicrosoftApps(): UseQueryResult<MicrosoftAppList, Error> {
   return useQuery({

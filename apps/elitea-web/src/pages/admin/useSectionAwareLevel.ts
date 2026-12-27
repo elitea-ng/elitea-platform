@@ -34,7 +34,7 @@ function best(levels: readonly Level[]): Level {
  * (`undefined` while it loads, `failed` when it could not be read: no section
  * opens anything then).
  */
-export function composeSectionLevel(
+function composeSectionLevel(
   base: ConsoleItemLevel,
   sections: readonly Pick<AdminConfigSection, 'id' | 'page' | 'level'>[] | undefined,
   failed = false,

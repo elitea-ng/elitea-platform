@@ -50,13 +50,6 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import { reasonFields, type AdminReason } from '../adminDangerousAction';
 
-/**
- * The `managed_surface` the server declares on the `native_clients`
- * Configuration section (`config_schemas.go`'s `nativeClientsSection`).
- * Exported so the page's registry keys on the SERVER's word.
- */
-export const NATIVE_CLIENTS_MANAGED_SURFACE = 'native_clients';
-
 /** The registry layer a client comes from (`internal/nativeauth/registry.go`). */
 export const NATIVE_CLIENT_SOURCE_FILE = 'file';
 

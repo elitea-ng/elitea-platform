@@ -285,7 +285,7 @@ export function useAdminConfigValues(
  * page that shows one section, `useQueries` for the Agent rules page that
  * shows a group of them. One query key either way, so a save refreshes both.
  */
-export function adminConfigValuesQuery(sectionId: string) {
+function adminConfigValuesQuery(sectionId: string) {
   return {
     queryKey: adminConfigKeys.values(sectionId),
     queryFn: async (): Promise<AdminConfigSectionData> => {
