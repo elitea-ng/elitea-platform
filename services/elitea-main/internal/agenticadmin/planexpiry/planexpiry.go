@@ -35,6 +35,11 @@ type Execer interface {
 // suspension, a deletion; adminaccess.RevokePersonAccess) can expire the person's
 // plans in its own transaction without the plan store importing it back.
 func ExpireOpen(ctx context.Context, q Execer, code, person string) (int64, error) {
+	// The person is a uuid column: the argument is a uuid, or NULL for everybody.
+	var only any
+	if person != "" {
+		only = person
+	}
 	tag, err := q.Exec(ctx, `
 		WITH due AS (
 		    SELECT p.id,
@@ -42,7 +47,7 @@ func ExpireOpen(ctx context.Context, q Execer, code, person string) (int64, erro
 		           EXISTS (SELECT 1 FROM elitea_auth.admin_plan_receipts r WHERE r.plan_id = p.id AND r.status = 'committed') AS committed
 		      FROM elitea_auth.admin_plans p
 		     WHERE (p.state IN ('pending_slots', 'ready') OR (p.state = 'applying' AND p.lease_until <= now()))
-		       AND ($2 = '' OR p.person_id::text = $2)
+		       AND ($2::uuid IS NULL OR p.person_id = $2::uuid)
 		       FOR UPDATE OF p
 		), expired AS (
 		    UPDATE elitea_auth.admin_plans p
@@ -53,7 +58,7 @@ func ExpireOpen(ctx context.Context, q Execer, code, person string) (int64, erro
 		      FROM due WHERE p.id = due.id
 		    RETURNING p.id
 		)
-		DELETE FROM elitea_auth.admin_plan_payloads d USING expired WHERE d.plan_id = expired.id`, code, person)
+		DELETE FROM elitea_auth.admin_plan_payloads d USING expired WHERE d.plan_id = expired.id`, code, only)
 	if err != nil {
 		return 0, err
 	}

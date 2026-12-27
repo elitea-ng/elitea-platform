@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -49,6 +50,9 @@ type userRig struct {
 	*writeRig
 	deps  UserDeps
 	facts *fakeUserFacts
+	// personalScope and personalExternal are the two rules of ADR-0064 decision 7;
+	// both hold unless a test turns one off.
+	personalScope, personalExternal bool
 }
 
 func newUserRig(t *testing.T) *userRig {
@@ -59,13 +63,26 @@ func newUserRig(t *testing.T) *userRig {
 		bobID:   {ID: bobID, Name: "Bob Example", Email: "bob@example.org", Suspended: true},
 		carolID: {ID: carolID, Name: "Platform", Email: "system_user_9@centry.user", System: true},
 	}}}
-	r.deps = UserDeps{Runner: r.runner, Plans: r.maker, Facts: r.facts, Routes: r.caller, Writes: func(context.Context) bool { return r.writes }}
+	r.personalScope, r.personalExternal = true, true
+	r.deps = UserDeps{Runner: r.runner, Plans: r.maker, Facts: r.facts, Routes: r.caller, Writes: func(context.Context) bool { return r.writes },
+		PersonalDataExternal: func(context.Context) bool { return r.personalExternal }}
 	return r
 }
 
 func (r *userRig) plan(t *testing.T, arguments string) (map[string]any, error) {
 	t.Helper()
-	return r.run(t, UserTools(r.deps)[0], UserLifecycleDecl, arguments)
+	scopes := declScopes(UserLifecycleDecl)
+	if r.personalScope {
+		scopes = append(scopes, adminaccess.AgentScopePersonalData)
+	}
+	got, err := UserTools(r.deps)[0].Run(context.Background(), userWith(scopes), json.RawMessage(arguments))
+	if err != nil {
+		return nil, err
+	}
+	encoded, _ := json.Marshal(got)
+	var out map[string]any
+	_ = json.Unmarshal(encoded, &out)
+	return out, nil
 }
 
 func (r *userRig) planned(t *testing.T, arguments string) plans.NewPlan {
@@ -360,5 +377,72 @@ func TestPlanUserLifecycleNeedsThePermissionAndWritesNothing(t *testing.T) {
 	r.writes = false
 	if _, err := r.plan(t, `{"action":"suspend","users":[`+userArg(aliceID)+`]}`); err == nil || len(r.maker.made) != before {
 		t.Fatalf("writes are off and the plan went on: %v", err)
+	}
+}
+
+// The removal of the planning person's own account is refused while planning, in
+// words: the person could not finish the receipts of a plan that ends the account.
+// Its suspension stays possible (the test above).
+func TestTheRemovalOfTheOwnAccountIsRefusedWhilePlanning(t *testing.T) {
+	r := newUserRig(t)
+	before := len(r.maker.made)
+	_, err := r.plan(t, `{"action":"remove","users":[`+userArg(aliceID)+`,`+userArg(selfID)+`]}`)
+	var refused *steprunner.Refused
+	if !errors.As(err, &refused) || !strings.Contains(refused.Message, "your own account") || refused.Status != http.StatusBadRequest {
+		t.Fatalf("%v", err)
+	}
+	if len(r.maker.made) != before {
+		t.Fatal("a plan was made")
+	}
+}
+
+// The tool finds people by address and by id, so it asks the decision of the
+// read tools first, before any lookup: a client without the scope, or with the
+// setting off, gets the refusal the reads give, the same for an account that
+// exists and one that does not.
+func TestThePlanOfPeopleAsksThePersonalDataDecisionBeforeAnyLookup(t *testing.T) {
+	r := newUserRig(t)
+	r.personalScope = false
+	for _, who := range []string{"alice@example.org", "nobody@example.org"} {
+		_, err := r.plan(t, `{"action":"suspend","users":[{"email":"`+who+`"}]}`)
+		var refused *steprunner.Refused
+		if !errors.As(err, &refused) || refused.Code != string(faults.AdminMcpPersonalDataScopeMissing) {
+			t.Fatalf("%s without the scope: %v", who, err)
+		}
+	}
+	r.personalScope, r.personalExternal = true, false
+	_, err := r.plan(t, `{"action":"suspend","users":[`+userArg(aliceID)+`]}`)
+	var refused *steprunner.Refused
+	if !errors.As(err, &refused) || refused.Code != string(faults.AdminMcpPersonalDataExternalOff) {
+		t.Fatalf("with the setting off: %v", err)
+	}
+	if len(r.maker.made) != 0 {
+		t.Fatal("a refused call made a plan")
+	}
+}
+
+// A person who gets or loses a role is not the person the plan was made for.
+func TestAPlanGoesStaleWhenThePersonGetsOrLosesARole(t *testing.T) {
+	row := UserRow{ID: aliceID}
+	base := userSuspendHash(row)
+	row.Roles = []string{"role-3"}
+	if userSuspendHash(row) == base {
+		t.Fatal("a role did not change the state of a suspension")
+	}
+	if userRemoveHash([]UserRow{{ID: aliceID}}) == userRemoveHash([]UserRow{{ID: aliceID, Roles: []string{"role-3"}}}) {
+		t.Fatal("a role did not change the state of a removal")
+	}
+	if userSuspendHash(UserRow{ID: aliceID, Roles: []string{"role-4", "role-3"}}) != userSuspendHash(UserRow{ID: aliceID, Roles: []string{"role-3", "role-4"}}) {
+		t.Fatal("the order of the roles changes the state")
+	}
+}
+
+// A plan that closed because its person's account ended is stale for the client
+// that applies it, not an unknown failure.
+func TestAPlanClosedWithItsPersonIsAnsweredAsStale(t *testing.T) {
+	err := endedFailure(plans.Plan{OutcomeCode: plans.CodePersonSuspended})
+	var failure *PlanFailure
+	if !errors.As(err, &failure) || failure.Code != faults.AdminMcpPlanStale {
+		t.Fatalf("%v", err)
 	}
 }

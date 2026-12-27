@@ -202,3 +202,22 @@ func TestJourneyTurningAgenticAdministrationOffMidTurn(t *testing.T) {
 		t.Fatal("a plan of before the switch-off was applied")
 	}
 }
+
+// The accounts of the platform itself are not people the tool acts on, whatever the
+// case of their address: the pattern is the one of the token validator, matched on
+// the lower-cased address.
+func TestJourneyThePlatformsOwnAccountsAreNeverPlanned(t *testing.T) {
+	j := newJourney(t)
+	for _, address := range []string{"System@Centry.User", "SYSTEM_USER_7@CENTRY.USER", "system_user_0b1c2d3e-0000-4000-8000-000000000001@Centry.User"} {
+		id := j.user(address)
+		for _, action := range []string{"suspend", "remove"} {
+			answer, _ := j.callTool(j.token, "plan_user_lifecycle", `{"action":"`+action+`","users":[{"user_id":"`+id.String()+`"}]}`)
+			if answer == nil || !answer.IsError {
+				t.Fatalf("%s of the platform account %s was planned: %+v", action, address, answer)
+			}
+		}
+	}
+	if j.text(`SELECT count(*)::text FROM elitea_auth.admin_plans WHERE tool = 'plan_user_lifecycle'`) != "0" {
+		t.Fatal("a plan row exists")
+	}
+}

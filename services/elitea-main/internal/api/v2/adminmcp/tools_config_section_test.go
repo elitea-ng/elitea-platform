@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -458,5 +459,33 @@ func TestAClientCannotApplyAMaintenancePlanWithoutTheConfirmation(t *testing.T) 
 	out, calls := r.applyFromClient(t, r.planOf(made), ConfigSectionDecl)
 	if out["status"] != "confirmation_required" || slices.Contains(calls, "apply") {
 		t.Fatalf("%v %v", out, calls)
+	}
+}
+
+// The check of the input itself, apart from the check that the plan changes
+// something: an empty values object is refused by the parser, so removing that
+// check fails this test (the plan test above would still pass, since a plan that
+// changes nothing is refused later on its own).
+func TestTheParserRefusesAnEmptyOrAnOversizedValuesObject(t *testing.T) {
+	for _, arguments := range []string{
+		`{"section":"markdown_images","values":{}}`,
+		`{"section":"markdown_images"}`,
+	} {
+		_, err := parseConfigInput(json.RawMessage(arguments))
+		var refused *ArgumentError
+		if !errors.As(err, &refused) || refused.Argument != "values" {
+			t.Fatalf("%s: %v", arguments, err)
+		}
+	}
+	many := map[string]any{}
+	for i := 0; i <= maxConfigValues; i++ {
+		many[fmt.Sprintf("k%d", i)] = i
+	}
+	encoded, _ := json.Marshal(map[string]any{"section": "markdown_images", "values": many})
+	if _, err := parseConfigInput(encoded); err == nil {
+		t.Fatal("an oversized values object was accepted")
+	}
+	if _, err := parseConfigInput(json.RawMessage(`{"section":"markdown_images","values":{"mode":"open"}}`)); err != nil {
+		t.Fatalf("a valid input was refused: %v", err)
 	}
 }

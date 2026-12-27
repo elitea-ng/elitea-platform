@@ -112,6 +112,9 @@ type UserRow struct {
 	System bool
 	// Reserved: the reserved break-glass account, which no console write touches.
 	Reserved bool
+	// Roles are the ids of the central roles the person holds, sorted: a plan goes
+	// stale when the person gets or loses one.
+	Roles []string
 }
 
 // UserFacts is what the tool reads of the people. None of it leaves the platform's
@@ -354,6 +357,16 @@ func (d UserDeps) makePlan(ctx context.Context, person steprunner.Person, facts 
 			}
 		}
 	}
+	// A removal ends the account that plans it: its sessions, tokens and open plans
+	// go with it, so the person could never finish the receipts of the plan. Refused
+	// here, in words, after the question of the last administrator so the route's own
+	// refusal comes first where it applies.
+	if in.Action == actionRemove && slices.ContainsFunc(changes, func(c userChange) bool { return c.self }) {
+		return plans.Plan{}, &steprunner.Refused{
+			Code: string(faults.AdminMcpArgumentsInvalid), Reason: steprunner.ReasonOf(string(faults.AdminMcpArgumentsInvalid)), Status: http.StatusBadRequest,
+			Message: "A plan cannot remove your own account: it would end with the account that applies it. Suspend it instead, or ask another administrator to remove it.",
+		}
+	}
 	// The planning person's own account goes last, so no step of the plan runs as
 	// an account that has ended.
 	sort.SliceStable(changes, func(i, j int) bool { return !changes[i].self && changes[j].self })
@@ -458,16 +471,23 @@ func userSuspendDiff(row UserRow, suspend bool) []plans.DiffField {
 
 /* ── the state hashes ───────────────────────────────────────────────────── */
 
+// rolesOf is the central roles of a person as one part of a state hash.
+func rolesOf(row UserRow) string {
+	roles := slices.Clone(row.Roles)
+	slices.Sort(roles)
+	return fmt.Sprint(roles)
+}
+
 func userSuspendHash(row UserRow) string {
-	return stateHash(KindUserSuspend, row.ID.String(), fmt.Sprint(row.Suspended), fmt.Sprint(row.System), fmt.Sprint(row.Reserved))
+	return stateHash(KindUserSuspend, row.ID.String(), fmt.Sprint(row.Suspended), fmt.Sprint(row.System), fmt.Sprint(row.Reserved), rolesOf(row))
 }
 
 func userRemoveHash(rows []UserRow) string {
 	sorted := slices.Clone(rows)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].ID.String() < sorted[j].ID.String() })
-	parts := make([]string, 0, 3*len(sorted))
+	parts := make([]string, 0, 4*len(sorted))
 	for _, row := range sorted {
-		parts = append(parts, row.ID.String(), fmt.Sprint(row.Suspended), fmt.Sprint(row.System || row.Reserved))
+		parts = append(parts, row.ID.String(), fmt.Sprint(row.Suspended), fmt.Sprint(row.System || row.Reserved), rolesOf(row))
 	}
 	return stateHash(KindUserRemove, parts...)
 }

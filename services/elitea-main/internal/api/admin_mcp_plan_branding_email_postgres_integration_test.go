@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 )
@@ -220,4 +221,32 @@ func TestJourneyTheTestMessageIsAStepAfterTheSettingsAndItsFailureKeepsThem(t *t
 	if len(receipts) != 2 || strings.HasSuffix(receipts[1], "|") {
 		t.Fatalf("receipts %v", receipts)
 	}
+}
+
+// A person who holds the e-mail permission and nothing else (no configuration,
+// no branding and no secrets permission) plans the relay and enters the login
+// secret in the slot: the slot is gated by the permission of the step.
+func TestAHolderOfTheEmailPermissionAloneFillsTheLoginSlot(t *testing.T) {
+	const canary = "journey-email-only-secret-5d90c1-never-appears"
+	j, vault := newEmailJourney(t)
+	j.exec(`DELETE FROM centry.platform_config WHERE section = 'email'`)
+	j.exec(`DELETE FROM public.auth_core__role_permission WHERE permission <> $1`, adminaccess.PlatformEmailManage)
+	j.settle()
+	for _, other := range []string{adminaccess.PlatformConfigManage, adminaccess.ConfigurationSecretsSecretCreate} {
+		if got := j.text(`SELECT count(*)::text FROM public.auth_core__role_permission WHERE permission = $1`, other); got != "0" {
+			t.Fatalf("the person still holds %s", other)
+		}
+	}
+	planID, made := j.plan("plan_branding_and_email",
+		`{"email":{"host":"relay.example.org","port":587,"tls":"starttls","username":"mailer","from":"noreply@example.org","smtp_login":"enter_on_plan_page"}}`)
+	if made["state"] != "pending_slots" {
+		t.Fatalf("%v", made)
+	}
+	if status, page := j.console(http.MethodPut, "/api/v2/admin/plans/"+planID+"/slots/0", map[string]string{"secret": canary}, true); status/100 != 2 {
+		t.Fatalf("the slot of a holder of the e-mail permission alone: %d %v", status, page)
+	}
+	if vault.sealed() != "" {
+		t.Fatal("the secret reached the e-mail vault before the plan was applied")
+	}
+	j.assertNoSecretInTheRecords(canary)
 }

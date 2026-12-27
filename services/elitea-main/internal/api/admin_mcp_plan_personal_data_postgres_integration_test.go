@@ -105,7 +105,17 @@ func TestThePlanOfPeopleNeedsThePersonalDataDecisionAndTellsNoMoreThanTheReadsDo
 			t.Fatalf("a client without the scope was not refused as the reads refuse it: %+v", answer)
 		}
 	}
-	if toJSON(t, known.StructuredContent) != toJSON(t, unknown.StructuredContent) {
+	// Everything but the request id, which is different for every call.
+	same := func(a *callAnswer) string {
+		fields := map[string]any{}
+		for key, value := range a.StructuredContent {
+			if key != "request_id" {
+				fields[key] = value
+			}
+		}
+		return toJSON(t, fields)
+	}
+	if same(known) != same(unknown) {
 		t.Fatalf("the answer tells a known address from an unknown one: %v / %v", known.StructuredContent, unknown.StructuredContent)
 	}
 	// With the scope and the setting off: the other refusal of the reads.
