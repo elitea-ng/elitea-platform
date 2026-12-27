@@ -59,17 +59,52 @@ const END = '(?![A-Za-z0-9_-])';
 
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// rules: [RegExp, replacement], longest old path first.
+// A segment of a concrete path: no slash, no quote, no bracket, no query or fragment.
+const VALUE = '[^/\\s"\'`()<>,;?#{}]+';
+const hasParam = (path) => /\{[A-Za-z_]+\}/.test(path);
+
+// Tests, docs and clients write a route with its parameters filled in (`/api/v2/admin/roles/administration/12`),
+// not only as a pattern. For a path with parameters, a rule matches the same shape with any value in the
+// place of a parameter, renames the literal segments as the table does, and turns the value
+// `administration` into `console` where the parameter is `{mode}` or `{scope}`. A pattern as written
+// (`/admin/roles/{mode}/{projectID}`) matches too: its braces count as a value.
+function shapeRule(old, next) {
+  const from = old.split('/');
+  const to = next.split('/');
+  if (from.length !== to.length) return null;
+  const source = from
+    .map((seg) => {
+      if (/^\{[A-Za-z_]+\}$/.test(seg)) return `(?:${VALUE}|\\{[A-Za-z_]+\\})`;
+      return escape(seg).replace(/\\\{[A-Za-z_]+\\\}/g, VALUE);
+    })
+    .join('/');
+  const modeAt = new Set(from.flatMap((seg, i) => (seg === '{mode}' || seg === '{scope}' ? [i] : [])));
+  const re = new RegExp(START + source + END, 'gm');
+  const replacer = (match) => {
+    const got = match.split('/');
+    return got.map((seg, i) => (seg === 'administration' && modeAt.has(i) ? 'console' : from[i] === got[i] ? to[i] : seg)).join('/');
+  };
+  return [re, replacer];
+}
+
+// rules: [RegExp, replacement], longest old path first. A path without parameters is matched as written;
+// a path with parameters is matched with its parameters filled in as well (shapeRule).
 export function buildRules(rows) {
-  const pairs = rows
-    .filter((r) => r.cls !== 'param-value' && r.old !== r.next && !r.old.endsWith('/'))
-    .map((r) => [r.old, r.next]);
+  // A route that only takes the mode value (`/elitea_core/audit/{mode}`) keeps its text, but its filled-in
+  // forms (`/elitea_core/audit/administration`) change.
+  const takesMode = (r) => r.old === r.next && /\{(mode|scope)\}/.test(r.old);
+  const pairs = rows.filter((r) => (r.old !== r.next || takesMode(r)) && !r.old.endsWith('/')).map((r) => [r.old, r.next]);
   for (const [a, b] of [
     ['/mcp/admin', '/mcp/console'],
     ['/admin/app', '/console'],
   ]) pairs.push([a, b]);
   pairs.sort((x, y) => y[0].length - x[0].length);
-  return pairs.map(([from, to]) => [new RegExp(START + escape(from) + END, 'gm'), to]);
+  const rules = [];
+  for (const [from, to] of pairs) {
+    const shaped = hasParam(from) ? shapeRule(from, to) : null;
+    rules.push(shaped ?? [new RegExp(START + escape(from) + END, 'gm'), to]);
+  }
+  return rules;
 }
 
 export function applyText(text, rules) {

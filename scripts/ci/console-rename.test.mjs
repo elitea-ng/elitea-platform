@@ -224,3 +224,20 @@ test("the script prints its usage for --help and changes nothing for an unknown 
   assert.match(bad.stderr, /unknown option --dryrun/);
   assert.equal(fs.readFileSync(path.join(root, "a.txt"), "utf8"), "/admin/app\n", "nothing was rewritten");
 });
+
+test("a route with parameters is renamed in its filled-in forms too, and the mode value follows only a mode parameter", () => {
+  const rows = [
+    { old: "/admin/roles/{mode}/{projectID}", next: "/console/roles/{mode}/{projectID}" },
+    { old: "/admin/users/{id}", next: "/console/users/{id}" },
+    { old: "/elitea_core/audit/{mode}", next: "/elitea_core/audit/{mode}" },
+  ];
+  const rules = buildRules(rows);
+  const text = 'GET /api/v2/admin/roles/administration/12 "/admin/roles/{mode}/{projectID}" /api/v2/admin/roles/default/7 /api/v2/admin/users/administration /api/v2/elitea_core/audit/administration?x=1 /api/v2/elitea_core/audit/default';
+  const out = applyText(text, rules);
+  assert.equal(
+    out,
+    'GET /api/v2/console/roles/console/12 "/console/roles/{mode}/{projectID}" /api/v2/console/roles/default/7 /api/v2/console/users/administration /api/v2/elitea_core/audit/console?x=1 /api/v2/elitea_core/audit/default',
+    "`administration` is a value after a {mode}, and stays a name after an {id}",
+  );
+  assert.equal(applyText(out, rules), out, "a second run changes nothing");
+});

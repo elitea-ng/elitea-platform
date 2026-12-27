@@ -205,8 +205,8 @@ export function plan(o) {
     if (specShapes.has(shape(path))) continue; // already a spec path
     const { cls, notes } = classify(path);
     if (paramValued(path)) {
-      // The text of the path does not change; the value of the parameter does.
-      rows.push({ old: path, next: path, methods: [...methods], source: 'router', cls: 'param-value', notes: ['accepted value: administration -> console; the old value must be refused'] });
+      // The value of the parameter changes, and so does an `admin` segment before it; a parameter itself never does.
+      rows.push({ old: path, next: rename(path), methods: [...methods], source: 'router', cls: 'param-value', notes: ['accepted value: administration -> console; the old value must be refused'] });
       continue;
     }
     if (cls === 'kept' && !notes.length) continue;
@@ -288,7 +288,7 @@ function main() {
   md.push('| Old path | New path | Methods | Source | Class | Note |');
   md.push('| --- | --- | --- | --- | --- | --- |');
   for (const r of rows) {
-    md.push(`| \`${r.old}\` | ${r.cls === 'param-value' ? '(same text)' : '`' + r.next + '`'} | ${r.methods.join(' ')} | ${r.source} | ${r.cls} | ${r.notes.join('; ')} |`);
+    md.push(`| \`${r.old}\` | ${r.old === r.next ? '(same text)' : '`' + r.next + '`'} | ${r.methods.join(' ')} | ${r.source} | ${r.cls} | ${r.notes.join('; ')} |`);
   }
   if (twins.length) {
     md.push('');
