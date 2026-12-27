@@ -115,7 +115,7 @@ func TestSwitchOfTheIdsInsideDocuments(t *testing.T) {
 	require.Equal(t, stale, lower.RequestedDigest, "a digest that did not match stays")
 	require.Equal(t, upper.Digest, upper.RequestedDigest)
 	require.Contains(t, upper.Set, `"toolkit:`+tools[0]+`"`)
-	require.NotContains(t, upper.Set, "toolkit:99", "the toolkit is gone")
+	require.NotContains(t, upper.Set, `"toolkit:99"`, "the toolkit is gone")
 	require.JSONEq(t, `[{"kind": "toolkit", "name": "toolkit:`+tools[1]+`"}, {"kind": "tool", "name": "7", "toolkit": "toolkit:`+tools[1]+`"}]`, upper.Omitted)
 	require.JSONEq(t, `{"callee_version_id": "`+versions[1]+`", "digest": "x", "added": [{"kind": "toolkit", "name": "toolkit:`+tools[0]+`"}]}`, upper.Drift)
 	require.JSONEq(t, `{"`+apps[0]+`": "`+lower.Digest+`"}`, upper.Closure, "the pin follows the digest, and the agent that is gone leaves")
