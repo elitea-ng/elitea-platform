@@ -423,7 +423,7 @@ var formTexts = map[string]formSectionText{
 		title:       "Markdown image hosts",
 		description: "Which hosts the web and desktop apps load images from when an answer shows one. The mobile app never loads a remote image.",
 		fields: map[string]formFieldText{
-			"mode":  {title: "Mode", description: "Only listed hosts loads images from this deployment and the hosts below. Any host loads them from anywhere. Other images show as links."},
+			"mode":  {title: "Mode", description: "Only listed hosts loads images from this deployment and the hosts below; Any host loads them from anywhere. Other images show as links."},
 			"hosts": {title: "Allowed hosts", description: "Hosts to load images from, such as images.example.com or *.example.com. This deployment needs no entry."},
 		},
 	},
