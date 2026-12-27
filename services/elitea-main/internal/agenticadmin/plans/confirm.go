@@ -275,8 +275,12 @@ func (s *Service) ApplyInConsole(ctx context.Context, in ConsoleApplyInput) (Pla
 		if in.Digest == "" || in.Digest != plan.Digest {
 			return Plan{}, ErrChanged
 		}
-		if err := s.checkName(ctx, plan, in.TypedName); err != nil {
-			return Plan{}, err
+		// A plan that asks for no confirmation and names no target (only the
+		// assistant's can) is applied by the press of the button.
+		if plan.Target.Name != "" || plan.Level != LevelNone {
+			if err := s.checkName(ctx, plan, in.TypedName); err != nil {
+				return Plan{}, err
+			}
 		}
 		if err := s.admitSteps(ctx, in.Person, plan, in.Reason, in.recent()); err != nil {
 			return Plan{}, err

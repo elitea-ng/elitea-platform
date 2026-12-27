@@ -151,7 +151,10 @@ func mountAdminMCP(
 			panic(err) // the kinds are constants of this binary
 		}
 		planStore, err = plans.NewService(plans.Config{
-			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool}, Runner: runner, Kinds: kinds,
+			Pool: cfg.Pool, Resolver: resolver, Grants: plans.PostgresGrants{Pool: cfg.Pool, ConsoleAssistantOn: func(ctx context.Context) bool {
+				settings := agenticadmin.Settings(ctx)
+				return settings.Enabled && settings.AssistantEnabled && !settings.ForcedOff
+			}}, Runner: runner, Kinds: kinds,
 			ConsoleURL:     func(id string) string { return cfg.PublicOrigin + adminplans.ConsolePath(id) },
 			SlotURL:        func(id string, step int) string { return cfg.PublicOrigin + adminplans.SlotPath(id, step) },
 			FingerprintKey: planFingerprintKey(cfg.SessionSecret), Slots: cfg.PlanSlots,

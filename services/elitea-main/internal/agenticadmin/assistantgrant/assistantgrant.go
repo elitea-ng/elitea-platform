@@ -226,11 +226,18 @@ func RevokePerson(ctx context.Context, q Querier, person objectids.UserID, reaso
 }
 
 // Housekeep removes the grants that ended more than a day ago, so the table
-// holds only what a question about yesterday needs.
+// holds only what a question about yesterday needs. A plan of the assistant
+// lives 30 minutes and is judged by the row of its grant, so a day is far more
+// than a plan needs; the row of a grant an open plan still refers to stays
+// whatever its age, so that the plan can never read a missing row as a gone
+// grant by the work of this pass.
 func Housekeep(ctx context.Context, q Querier) (int64, error) {
 	tag, err := q.Exec(ctx, `
-		DELETE FROM elitea_auth.admin_assistant_grants
-		 WHERE expires_at < now() - interval '1 day' OR revoked_at < now() - interval '1 day'`)
+		DELETE FROM elitea_auth.admin_assistant_grants AS g
+		 WHERE (g.expires_at < now() - interval '1 day' OR g.revoked_at < now() - interval '1 day')
+		   AND NOT EXISTS (SELECT 1 FROM elitea_auth.admin_plans AS p
+		                    WHERE p.credential_kind = 'run' AND p.token_id = g.id::text
+		                      AND p.state IN ('pending_slots', 'ready', 'applying'))`)
 	if err != nil {
 		return 0, fmt.Errorf("assistantgrant: housekeep: %w", err)
 	}
