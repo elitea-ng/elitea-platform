@@ -1242,6 +1242,9 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID objectids.P
 // programmatic caller; it used to grant nobody anything, and the invariant this
 // step now holds is that a provisioned project always has an administrator.
 func createProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
+	if state.request.NoMembers {
+		return nil
+	}
 	if len(state.request.AdminEmails) == 0 {
 		return createOwnerMembership(ctx, p, state)
 	}
@@ -1349,7 +1352,7 @@ SELECT EXISTS (
 }
 
 func removeProjectAdmin(ctx context.Context, p *Provisioner, state *provisionState) error {
-	if state.projectID.IsZero() {
+	if state.projectID.IsZero() || state.request.NoMembers {
 		return nil
 	}
 	if len(state.request.AdminEmails) == 0 || len(state.request.AdminRoles) == 0 {

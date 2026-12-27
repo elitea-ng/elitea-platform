@@ -384,6 +384,17 @@ What stays is a redacted record: the steps, their danger, the redacted diff, a r
 
 Turning *Enable agentic administration* off expires every open plan at once and deletes its input. A plan whose apply was cut off half way and that has a receipt is closed as `partially_applied`, not `expired`, so the record never says that nothing ran. Turning *Allow plans* off hides the three verbs, refuses the next `apply_plan`, and stops an apply that is under way before its next step, which then ends as `partially_applied`. The plans that are open stay until they expire. While it is off you can still open the page of your plan and discard the plan, or delete a [secret](#a-secret-a-step-needs) you entered: both only delete. Entering a secret, confirming and applying are refused with `admin_mcp.writes_disabled`.
 
+## The admin assistant and its data
+
+The admin assistant is the panel of the console that uses the same tools as an outside client. Its conversations are kept apart from every project:
+
+- They live in one hidden project that this release creates once. The project has no member except its own system identity, and nobody is given one: adding a member to it is refused, whatever the route or the role. A global administrator does not open it either, and a break-glass elevation does not. Only the assistant's own routes reach it.
+- The project is left out of every listing, count, budget table, usage table and choice of projects. It is not offered to a role sync, an invitation, a SCIM group or a plan tool.
+- Each conversation and each trace belongs to the person who had it, and only that person reads it. No other administrator can, and no project route can.
+- The model spend of the assistant is billed to the platform, not to a project.
+
+Each turn of the assistant gets a **read-only grant** of at most 15 minutes. It is a row in the database: the turn, the person, the browser session of the panel and the digest of a credential. The credential itself is never stored or logged, and the model never sees it. The grant ends when the panel is closed, when the session ends, when an elevation starts, when a role or a membership of the person changes, when the account is suspended or deleted, and when *Enable agentic administration* or the assistant setting is turned off. The database ends it in the same transaction as the event, so there is no moment in which the event is recorded and the grant lives. A grant is never extended: a longer conversation takes a new turn and a new grant.
+
 ## Resources and prompts
 
 Beside its tools, the endpoint serves read-only resources and four prompts. They help the person and grant nothing: reading one opens no tool, adds no scope and skips no confirmation. A session that holds at least one scope is offered them, and a person who may be offered no tool is offered none.

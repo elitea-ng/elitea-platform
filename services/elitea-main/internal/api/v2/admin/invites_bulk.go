@@ -70,6 +70,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -468,7 +469,7 @@ SELECT p.id, p.name, (p.name ~ '`+userref.PersonalProjectNamePattern+`') AS is_p
 FROM centry.project p
 LEFT JOIN public.auth_core__project_role role
        ON role.project_id = p.id AND role.name = $2
-WHERE p.id = ANY($1)`, ids, role)
+WHERE p.id = ANY($1) AND `+assistantproject.NotHidden("p.id")+``, ids, role)
 	if err != nil {
 		return nil, err
 	}

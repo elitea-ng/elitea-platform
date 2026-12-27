@@ -2070,7 +2070,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// client: the person signed in again and approved this content, consumed once
 	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
 	// permission.
-	require.EqualValues(t, 446, Head(shared))
+	//
+	// 448: shared/0448_admin_assistant.sql, the hidden project of the admin
+	// assistant and the 15-minute execution grant of one of its turns, revoked by
+	// triggers in the transaction of the event that ends it (ADR-0064 section 4,
+	// issue 3829). No permission.
+	require.EqualValues(t, 448, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

@@ -3744,6 +3744,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	var deletionReconcilerErr error
 	startDeletionReconciler := func(provisioner *projectprovisioning.Provisioner) {
 		deletionReconcilerErr = startProjectDeletionReconciler(ctx, deletionReconciler, provisioner, logger)
+		// The admin assistant's hidden project (ADR-0064 section 4), made once
+		// per deployment by the same pipeline; it must not hold up the start.
+		go ensureAdminAssistantProject(ctx, pool, provisioner, logger)
 	}
 	// The toolkit-deletion reconciler (#1244) drains the toolkit cleanup
 	// journal the toolkit handler enqueues into, over the same journal, from

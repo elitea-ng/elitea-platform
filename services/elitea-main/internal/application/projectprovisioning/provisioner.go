@@ -111,7 +111,12 @@ type Request struct {
 	// AdminRoles are the project roles AdminEmails are granted. The HTTP
 	// handler hardcodes {"admin"}, as the legacy AdminAPI.post does.
 	AdminRoles []string
-	Limits     Limits
+	// NoMembers provisions the project with nobody in it: no administrator,
+	// no membership for the owner. The project keeps its own system identity,
+	// which every project is made with. It is for the admin assistant's hidden
+	// project (ADR-0064 section 4) and for nothing else.
+	NoMembers bool
+	Limits    Limits
 }
 
 // Result is the outcome of one Provision call. Steps and RollbackSteps carry

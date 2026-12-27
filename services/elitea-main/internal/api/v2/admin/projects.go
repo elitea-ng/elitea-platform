@@ -59,6 +59,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"strconv"
 	"strings"
@@ -202,7 +203,7 @@ func (h *Handler) projectCounts(ctx context.Context) (map[string]int, error) {
 	var all, personal int
 	if err := h.pool.QueryRow(ctx, `
 SELECT COUNT(*), COUNT(*) FILTER (WHERE `+personalProjectPredicate+`)
-FROM centry.project p`).Scan(&all, &personal); err != nil {
+FROM centry.project p WHERE `+assistantproject.NotHidden("p.id")).Scan(&all, &personal); err != nil {
 		return nil, fmt.Errorf("count projects: %w", err)
 	}
 	return map[string]int{"team": all - personal, "personal": personal}, nil
@@ -216,7 +217,8 @@ FROM centry.project p`).Scan(&all, &personal); err != nil {
 // `auth_search_users` and ORing the returned ids into the query; the sub-select
 // below is the same question asked in one round trip.
 func projectFilters(params projectListingParams) (where string, args []any) {
-	conditions := make([]string, 0, 2)
+	// The admin assistant's hidden project is in no listing (ADR-0064 section 4).
+	conditions := []string{assistantproject.NotHidden("p.id")}
 	switch params.projectType {
 	case "personal":
 		conditions = append(conditions, personalProjectPredicate)
@@ -235,9 +237,6 @@ func projectFilters(params projectListingParams) (where string, args []any) {
           AND (owner.name ILIKE %[1]s OR owner.email ILIKE %[1]s)
     )
 )`, placeholder))
-	}
-	if len(conditions) == 0 {
-		return "", args
 	}
 	return " WHERE " + strings.Join(conditions, " AND "), args
 }

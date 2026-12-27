@@ -29,6 +29,7 @@ package admin
 // print something the operator cannot type back into a config file.
 
 import (
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"sort"
 	"strconv"
@@ -163,7 +164,7 @@ func (h *Handler) projectSuggestions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.pool.Query(r.Context(),
-		`SELECT id, name FROM centry.project ORDER BY name, id LIMIT $1`, maxSuggestionValues)
+		`SELECT id, name FROM centry.project p WHERE `+assistantproject.NotHidden("p.id")+` ORDER BY name, id LIMIT $1`, maxSuggestionValues)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"error": "could not read the project list",
