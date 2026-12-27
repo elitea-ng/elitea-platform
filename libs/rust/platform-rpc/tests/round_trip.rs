@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use elitea_object_ids::{ProjectId, SkillId, SkillVersionId};
-use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{
     ArtifactClient, ArtifactError, Caller, ListObjects, PutObject, RuntimeClaim,
 };
@@ -14,6 +13,7 @@ use elitea_platform_rpc::internal_tools::{
 };
 use elitea_platform_rpc::pb;
 use elitea_platform_rpc::testing::{FakeArtifactStore, FakeInternalTools, serve};
+use elitea_platform_rpc::{AdminGrant, Bearer, InternalRunToken};
 
 fn project(n: u128) -> ProjectId {
     ProjectId::from_test_number(n)
@@ -282,6 +282,69 @@ async fn a_tool_call_streams_progress_then_its_result() {
     assert_eq!(recorded[0].project_id, project(7));
     assert_eq!(recorded[0].scope, "applications");
     assert_eq!(recorded[0].arguments, Bytes::from_static(b"{\"q\":1}"));
+}
+
+#[tokio::test]
+async fn an_admin_assistant_turn_carries_its_grant_beside_the_run_credentials() {
+    let tools = FakeInternalTools::new("actor")
+        .with_admin_tools(r#"{"tools":[{"name":"whoami"}]}"#)
+        .with_admin_result(r#"{"isError":false}"#);
+    let client = InternalToolClient::new(serve(None, Some(tools.clone())));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let obo = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("obo");
+    let grant = AdminGrant::new("eag1.AbCdEf").expect("grant");
+    assert_eq!(
+        client
+            .list_admin_tools(&bearer, &obo, &grant)
+            .await
+            .expect("list"),
+        Outcome::Result(Bytes::from_static(br#"{"tools":[{"name":"whoami"}]}"#))
+    );
+    let result = client
+        .call_admin_tool(
+            &bearer,
+            &obo,
+            &grant,
+            "read_users",
+            Bytes::from_static(b"{\"view\":\"accounts\"}"),
+        )
+        .await
+        .expect("call");
+    assert_eq!(result, Bytes::from_static(br#"{"isError":false}"#));
+    let calls = tools.admin_calls();
+    assert_eq!(calls.len(), 2);
+    for call in &calls {
+        assert_eq!(call.bearer, "actor");
+        assert_eq!(call.grant.as_deref(), Some("eag1.AbCdEf"));
+        assert_eq!(call.obo.as_deref(), Some("eio1.eyJ2IjoxfQ.sig"));
+    }
+    assert_eq!(calls[1].name, "read_users");
+    assert_eq!(
+        calls[1].arguments,
+        Bytes::from_static(b"{\"view\":\"accounts\"}")
+    );
+}
+
+#[tokio::test]
+async fn an_admin_assistant_refusal_is_a_refusal_not_a_hop_failure() {
+    let tools = FakeInternalTools::new("actor")
+        .refusing(403, r#"{"code":"admin_assistant.grant_invalid"}"#);
+    let client = InternalToolClient::new(serve(None, Some(tools)));
+    let bearer = Bearer::new("actor").expect("bearer");
+    let obo = InternalRunToken::new("eio1.eyJ2IjoxfQ.sig").expect("obo");
+    let grant = AdminGrant::new("eag1.AbCdEf").expect("grant");
+    let listed = client.list_admin_tools(&bearer, &obo, &grant).await;
+    assert!(matches!(
+        listed,
+        Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403
+    ));
+    let called = client
+        .call_admin_tool(&bearer, &obo, &grant, "whoami", Bytes::new())
+        .await;
+    assert!(matches!(
+        called,
+        Err(ToolCallError::Refused(refusal)) if refusal.http_status == 403
+    ));
 }
 
 #[tokio::test]

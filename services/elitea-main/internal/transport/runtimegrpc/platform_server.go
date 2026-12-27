@@ -18,6 +18,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
 	"github.com/elitea-ng/elitea-platform/libs/go/observability/grpctrace"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/assistantguard"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/grpcauth"
 )
 
@@ -107,7 +108,7 @@ func newPlatformServer(config PlatformServerConfig, listen func(string, string) 
 	if err := validateGRPCServerPolicy(config.Policy); err != nil {
 		return nil, fmt.Errorf("platform listener gRPC policy: %w", err)
 	}
-	server, healthServer, err := newAuthorizedGRPCServer(config.TLS, config.Policy, services)
+	server, healthServer, err := newAuthorizedGRPCServer(config.TLS, config.Policy, services, assistantguard.AdminToolMethods())
 	if err != nil {
 		return nil, err
 	}
@@ -126,8 +127,10 @@ func newPlatformServer(config PlatformServerConfig, listen func(string, string) 
 // tlsConfig, PlatformMaxMessageBytes in and PlatformMaxSendMessageBytes out, the policy's
 // stream and keepalive limits, grpc.health.v1 open to any verified peer, and
 // a grpcauth.Policy built from services that refuses any registered service
-// without an allowlist. tlsConfig and policy must already be validated.
-func newAuthorizedGRPCServer(tlsConfig *tls.Config, policy GRPCServerPolicy, services []PlatformService) (*grpc.Server, *health.Server, error) {
+// without an allowlist, and the admin assistant's grant credential refused
+// everywhere but on grantMethods (assistantguard). tlsConfig and policy must
+// already be validated.
+func newAuthorizedGRPCServer(tlsConfig *tls.Config, policy GRPCServerPolicy, services []PlatformService, grantMethods []string) (*grpc.Server, *health.Server, error) {
 	healthServer := health.NewServer()
 	rules := map[string]grpcauth.Allowlist{
 		healthv1.Health_ServiceDesc.ServiceName: grpcauth.AnyVerifiedPeer(),
@@ -153,6 +156,12 @@ func newAuthorizedGRPCServer(tlsConfig *tls.Config, policy GRPCServerPolicy, ser
 		// fault line and an Internal status without its value (FU-299).
 		grpc.ChainUnaryInterceptor(grpcrecover.UnaryServerInterceptor(slog.Default())),
 		grpc.ChainStreamInterceptor(grpcrecover.StreamServerInterceptor(slog.Default())),
+		// The admin assistant's grant credential is accepted by grantMethods
+		// (the platform listener's two InternalToolService methods) and refused
+		// on every other call, before the caller's identity is even read
+		// (ADR-0064 section 4).
+		grpc.ChainUnaryInterceptor(assistantguard.UnaryInterceptor(grantMethods...)),
+		grpc.ChainStreamInterceptor(assistantguard.StreamInterceptor(grantMethods...)),
 		// Outside the interceptor chain: the caller's trace context, and a
 		// span per call that records a recovered panic as an error.
 		grpctrace.ServerOption(),

@@ -29,6 +29,8 @@ const (
 	InternalToolService_SearchSkills_FullMethodName         = "/elitea.runtime.v1.InternalToolService/SearchSkills"
 	InternalToolService_ListProviderTools_FullMethodName    = "/elitea.runtime.v1.InternalToolService/ListProviderTools"
 	InternalToolService_InvokeProviderTool_FullMethodName   = "/elitea.runtime.v1.InternalToolService/InvokeProviderTool"
+	InternalToolService_ListAdminTools_FullMethodName       = "/elitea.runtime.v1.InternalToolService/ListAdminTools"
+	InternalToolService_CallAdminTool_FullMethodName        = "/elitea.runtime.v1.InternalToolService/CallAdminTool"
 )
 
 // InternalToolServiceClient is the client API for InternalToolService service.
@@ -116,6 +118,21 @@ type InternalToolServiceClient interface {
 	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
 	// the provider's invocation (#3992).
 	InvokeProviderTool(ctx context.Context, in *ProviderToolInvokeRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ProviderToolInvokeFrameV1], error)
+	// ListAdminTools lists the administration tools of one turn of the admin
+	// assistant (ADR-0064 section 4): the reads and the plan tools, as MCP
+	// `tools/list` answers them. The turn's execution grant credential travels
+	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
+	// run; the run token itself carries no claim for it. Main decides again on
+	// every call from the database, so a grant that ended, a session that ended,
+	// an elevation or a switch that went off refuses the call. A refusal is a
+	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
+	ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*InternalToolListResponseV1, error)
+	// CallAdminTool runs one administration tool of the turn, as the person of
+	// the grant and within that person's live standing set, read only: a tool
+	// that changes the platform, apply_plan included, is refused whatever the
+	// person holds. The grant credential is accepted by this RPC and by no other
+	// route or service of the platform.
+	CallAdminTool(ctx context.Context, in *AdminToolCallRequestV1, opts ...grpc.CallOption) (*AdminToolCallResponseV1, error)
 }
 
 type internalToolServiceClient struct {
@@ -253,6 +270,26 @@ func (c *internalToolServiceClient) InvokeProviderTool(ctx context.Context, in *
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeProviderToolClient = grpc.ServerStreamingClient[ProviderToolInvokeFrameV1]
 
+func (c *internalToolServiceClient) ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*InternalToolListResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(InternalToolListResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_ListAdminTools_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *internalToolServiceClient) CallAdminTool(ctx context.Context, in *AdminToolCallRequestV1, opts ...grpc.CallOption) (*AdminToolCallResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AdminToolCallResponseV1)
+	err := c.cc.Invoke(ctx, InternalToolService_CallAdminTool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // InternalToolServiceServer is the server API for InternalToolService service.
 // All implementations must embed UnimplementedInternalToolServiceServer
 // for forward compatibility.
@@ -338,6 +375,21 @@ type InternalToolServiceServer interface {
 	// `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
 	// the provider's invocation (#3992).
 	InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error
+	// ListAdminTools lists the administration tools of one turn of the admin
+	// assistant (ADR-0064 section 4): the reads and the plan tools, as MCP
+	// `tools/list` answers them. The turn's execution grant credential travels
+	// in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
+	// run; the run token itself carries no claim for it. Main decides again on
+	// every call from the database, so a grant that ended, a session that ended,
+	// an elevation or a switch that went off refuses the call. A refusal is a
+	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
+	ListAdminTools(context.Context, *AdminToolListRequestV1) (*InternalToolListResponseV1, error)
+	// CallAdminTool runs one administration tool of the turn, as the person of
+	// the grant and within that person's live standing set, read only: a tool
+	// that changes the platform, apply_plan included, is refused whatever the
+	// person holds. The grant credential is accepted by this RPC and by no other
+	// route or service of the platform.
+	CallAdminTool(context.Context, *AdminToolCallRequestV1) (*AdminToolCallResponseV1, error)
 	mustEmbedUnimplementedInternalToolServiceServer()
 }
 
@@ -377,6 +429,12 @@ func (UnimplementedInternalToolServiceServer) ListProviderTools(context.Context,
 }
 func (UnimplementedInternalToolServiceServer) InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error {
 	return status.Errorf(codes.Unimplemented, "method InvokeProviderTool not implemented")
+}
+func (UnimplementedInternalToolServiceServer) ListAdminTools(context.Context, *AdminToolListRequestV1) (*InternalToolListResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListAdminTools not implemented")
+}
+func (UnimplementedInternalToolServiceServer) CallAdminTool(context.Context, *AdminToolCallRequestV1) (*AdminToolCallResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method CallAdminTool not implemented")
 }
 func (UnimplementedInternalToolServiceServer) mustEmbedUnimplementedInternalToolServiceServer() {}
 func (UnimplementedInternalToolServiceServer) testEmbeddedByValue()                             {}
@@ -547,6 +605,42 @@ func _InternalToolService_ListProviderTools_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _InternalToolService_ListAdminTools_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminToolListRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).ListAdminTools(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_ListAdminTools_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).ListAdminTools(ctx, req.(*AdminToolListRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _InternalToolService_CallAdminTool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AdminToolCallRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(InternalToolServiceServer).CallAdminTool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: InternalToolService_CallAdminTool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(InternalToolServiceServer).CallAdminTool(ctx, req.(*AdminToolCallRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _InternalToolService_InvokeProviderTool_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(ProviderToolInvokeRequestV1)
 	if err := stream.RecvMsg(m); err != nil {
@@ -592,6 +686,14 @@ var InternalToolService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListProviderTools",
 			Handler:    _InternalToolService_ListProviderTools_Handler,
+		},
+		{
+			MethodName: "ListAdminTools",
+			Handler:    _InternalToolService_ListAdminTools_Handler,
+		},
+		{
+			MethodName: "CallAdminTool",
+			Handler:    _InternalToolService_CallAdminTool_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

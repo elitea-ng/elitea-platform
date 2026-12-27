@@ -187,7 +187,7 @@ func (d ReadDeps) personalDataRefusal(ctx context.Context, facts steprunner.Fact
 			Reason: ReasonPersonalDataScope, Status: http.StatusForbidden,
 		}
 	}
-	if d.PersonalDataExternal == nil || !d.PersonalDataExternal(ctx) {
+	if !internalModel(ctx) && (d.PersonalDataExternal == nil || !d.PersonalDataExternal(ctx)) {
 		return &steprunner.Refused{
 			Code: string(faults.AdminMcpPersonalDataExternalOff), Message: faults.AdminMcpPersonalDataExternalOff.Sentence(),
 			Reason: ReasonPersonalDataExternal, Status: http.StatusForbidden,

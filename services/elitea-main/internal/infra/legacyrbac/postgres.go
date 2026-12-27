@@ -190,7 +190,10 @@ func (r *PostgresResolver) ResolveStandingAdministration(
 //     marked native_client;
 //   - sealed: no standing set at all; with elevated set, its elevation only
 //     (R2.7a);
-//   - run, system and the zero kind: empty.
+//   - run: empty, except the admin assistant's turn (the principal names its
+//     execution grant): the owner's STANDING set, read at this request and never
+//     joined with an elevation (ADR-0064 section 4);
+//   - system and the zero kind: empty.
 //
 // With elevated set, a browser session (session, form, sealed) with a
 // server-side row also gains the elevation union (ADR-0059 decision 5, "Bound to one
@@ -281,8 +284,15 @@ func (r *PostgresResolver) administrationResolution(
 		if access.Access != TokenAdminAccessScoped {
 			return resolution, nil
 		}
+	case auth.CredentialKindRun:
+		// A run token holds no administration set. The admin assistant's
+		// executor builds a run principal that names its execution grant: it
+		// holds the person's STANDING set, read now (never an elevation).
+		if credential.AssistantGrantID == "" {
+			return resolution, nil
+		}
 	default:
-		// run, system and the zero kind: no query, nothing held.
+		// system and the zero kind: no query, nothing held.
 		return resolution, nil
 	}
 	roles, owner, err := r.administrationRoles(ctx, userID)
@@ -291,6 +301,9 @@ func (r *PostgresResolver) administrationResolution(
 	}
 	resolution.Roles = roles
 	resolution.Permissions = AdministrationSet(credential.Kind, access, owner)
+	if credential.Kind == auth.CredentialKindRun {
+		resolution.Permissions = AdministrationSet(auth.CredentialKindSession, access, owner)
+	}
 	if !elevated || resolution.ElevationSessionRef <= 0 {
 		return resolution, nil
 	}
@@ -660,6 +673,17 @@ func normalizeMode(mode string) (string, error) {
 }
 
 func (r *PostgresResolver) resolveUserID(ctx context.Context, principal auth.User) (objectids.UserID, error) {
+	if principal.AssistantGrantID != "" && principal.CredentialKind == auth.CredentialKindRun {
+		// The admin assistant's turn: its TokenID names the execution grant,
+		// which is no row of auth_core__token. The executor read the grant
+		// live just before it built this principal; the person is read here,
+		// and a suspended person is refused.
+		userID, err := parseGUID[objectids.UserID](principal.UserID)
+		if err != nil {
+			return objectids.UserID{}, err
+		}
+		return r.requireUser(ctx, userID)
+	}
 	isToken := principal.TokenID != "" || strings.EqualFold(principal.AuthType, "token")
 	if isToken {
 		if principal.TokenID == "" || principal.UserID == "" {

@@ -91,6 +91,11 @@ type matrixRow struct {
 	// standing set of super_admin cut to every area scope, then the token
 	// rule of the action table. "" for a pending row.
 	MCP string
+	// Assistant is the class of the admin assistant's turn (ADR-0064 section 4):
+	// a `run` principal that names its execution grant, which holds its
+	// person's standing set (super_admin here) and is refused every action that
+	// changes anything. "" for a pending row.
+	Assistant string
 }
 
 func (r matrixRow) key() string { return r.Method + " " + r.Pattern + " " + r.Action }
@@ -108,9 +113,9 @@ func (r matrixRow) format() string {
 	if r.Pending != 0 {
 		roles = fmt.Sprintf("pending #%d", r.Pending)
 	} else {
-		roles = fmt.Sprintf("%-47s %-10s %-10s %-8s", strings.Join(r.Answers, " "), r.elevated(0), r.elevated(1), r.MCP)
+		roles = fmt.Sprintf("%-47s %-10s %-10s %-8s %-8s", strings.Join(r.Answers, " "), r.elevated(0), r.elevated(1), r.MCP, r.Assistant)
 	}
-	return fmt.Sprintf("%-78s %-7s %s %s %s", roles, r.Class, r.Method, r.Pattern, r.Action)
+	return fmt.Sprintf("%-87s %-7s %s %s %s", roles, r.Class, r.Method, r.Pattern, r.Action)
 }
 
 // elevated is the class of the i-th elevated column, "" when absent.
@@ -152,6 +157,13 @@ const separationMatrixHeader = `# The separation matrix of the administration su
 # is computed from those rules and shows what the credential kind adds; the
 # live-route answers of the endpoint are M0.8's.
 #
+# The assistant column (ADR-0064 section 4, #3830) is the admin assistant's
+# turn: a run credential that names its execution grant. It holds the standing
+# set of super_admin (never an elevation) and the gate of the step runner
+# refuses it every action that changes anything and every action marked console
+# only, so it is allowed on a read the standing set opens and refused on every
+# other row.
+#
 # The classes:
 #   allowed     the administration checks admitted the request. The answer is
 #               not 401, 403 or the maintenance window's 503, or it is what a
@@ -183,7 +195,7 @@ const separationMatrixHeader = `# The separation matrix of the administration su
 #
 # The columns: super_admin admin llm_manager project_administrator
 # security_auditor emergency_access, elevated admin, elevated super_admin, mcp,
-# then class, method, route and action.
+# assistant, then class, method, route and action.
 `
 
 // routeClass is the class of a surface entry: read for a GET or HEAD, and
@@ -321,6 +333,15 @@ func computeMatrix(handler http.Handler, opts adminsurface.Options, result admin
 			}
 			row.MCP = class
 		}
+		row.Assistant = classRefused
+		if !assistantRefusedByGate(entry) {
+			class, err := classify(adminsurface.Send(handler, entry.Route, variant, opts, separationAssistantSet()), full, none)
+			if err != nil {
+				unreadable[row.key()] = err.Error()
+				class = classRefused
+			}
+			row.Assistant = class
+		}
 		rows = append(rows, row)
 	}
 	slices.SortFunc(rows, func(a, b matrixRow) int { return strings.Compare(a.sortKey(), b.sortKey()) })
@@ -348,6 +369,29 @@ func mcpRefusedByTokenRule(entry adminsurface.Entry) bool {
 		}
 	}
 	return false
+}
+
+// assistantRefusedByGate answers whether the gate of the assistant's turn
+// (adminaccess.AssistantGate) refuses a surface entry: it changes something
+// (any method but GET and HEAD) or it is marked console only.
+func assistantRefusedByGate(entry adminsurface.Entry) bool {
+	if entry.IsWrite() {
+		return true
+	}
+	for _, action := range adminaccess.ActionTable().Route(entry.Method, entry.Pattern) {
+		if action.Selector.Value == entry.SelectorValue() && adminaccess.ConsoleOnlyRefusal(action) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// separationAssistantSet is the administration set of the assistant's turn of
+// the widest person: the standing set of super_admin, as a run credential that
+// names its grant resolves it.
+func separationAssistantSet() []string {
+	role, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleSuperAdmin)
+	return legacyrbac.AdministrationSet(auth.CredentialKindSession, legacyrbac.TokenAdminAccess{}, role.Set())
 }
 
 // matrix is a computed separation matrix: its rows, and the rows whose answer
@@ -391,6 +435,9 @@ func parseMatrix(text string) ([]matrixRow, error) {
 			if len(row.Elevated) == len(separationElevations) && len(fields) > 4 &&
 				(fields[0] == classAllowed || fields[0] == classRefused) {
 				row.MCP, fields = fields[0], fields[1:]
+			}
+			if row.MCP != "" && len(fields) > 4 && (fields[0] == classAllowed || fields[0] == classRefused) {
+				row.Assistant, fields = fields[0], fields[1:]
 			}
 		default:
 			return nil, fmt.Errorf("line %d: want %d classes (and %d elevated ones) or a pending marker, a class, "+
@@ -481,6 +528,10 @@ func answerFailures(computed, file []matrixRow) []string {
 			failures = append(failures, fmt.Sprintf("%s: an mcp session is %s in the file and %s by the router",
 				got.key(), row.MCP, got.MCP))
 		}
+		if row.Assistant != got.Assistant {
+			failures = append(failures, fmt.Sprintf("%s: the assistant's turn is %s in the file and %s by the router",
+				got.key(), row.Assistant, got.Assistant))
+		}
 		for i, level := range separationElevations {
 			if row.elevated(i) != got.elevated(i) {
 				failures = append(failures, fmt.Sprintf("%s: elevated %s is %s in the file and %s by the router",
@@ -502,7 +553,7 @@ func withPending(computed, file []matrixRow) []matrixRow {
 	out := slices.Clone(computed)
 	for i := range out {
 		if issue := pending[out[i].key()]; issue != 0 {
-			out[i].Pending, out[i].Answers, out[i].Elevated, out[i].MCP = issue, nil, nil, ""
+			out[i].Pending, out[i].Answers, out[i].Elevated, out[i].MCP, out[i].Assistant = issue, nil, nil, "", ""
 		}
 	}
 	return out

@@ -176,10 +176,10 @@ func withSecuritySignalReports(services []runtimegrpc.PlatformService, raw strin
 // required; the artifact and internal-tool services register only when their
 // list names someone (an entry that is not an identity is refused either way).
 func platformServices(publicHandler http.Handler, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
-	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, nil, clients, logger)
+	return platformServicesWithInternalHandlers(publicHandler, nil, nil, nil, nil, nil, clients, logger)
 }
 
-func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler, governedProviders http.Handler, oboValidator internaltoolgrpc.OBOValidator, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
+func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFileHandler, governedProviders http.Handler, oboValidator internaltoolgrpc.OBOValidator, adminTools internaltoolgrpc.AdminToolExecutor, clients platformClients, logger *slog.Logger) ([]runtimegrpc.PlatformService, error) {
 	models, err := grpcauth.NewAllowlist(strings.Split(clients.Model, ","))
 	if errors.Is(err, grpcauth.ErrNoClients) && credentialOnlyListener(clients) {
 		// The gateway-only listener (issue #2973): the runtime is off, so no
@@ -240,6 +240,12 @@ func platformServicesWithInternalHandlers(publicHandler, admitHandler, skillFile
 		}
 		if oboValidator != nil {
 			server.WithInternalOBO(oboValidator)
+			// The admin assistant's tools (ADR-0064 section 4): the run's bearer
+			// names the person, the grant credential of the turn is the other
+			// half. Without a verifier of runs, the two RPCs refuse every call.
+			if runs, ok := oboValidator.(internaltoolgrpc.RunActorValidator); ok && adminTools != nil {
+				server.WithAdminTools(adminTools, runs)
+			}
 		}
 		server.WithProviderFacades(agentProviderFacades()...)
 		// A governed run's index reads (#4015, ADR-0039 A1.6): nil where no
