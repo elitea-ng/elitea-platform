@@ -13,12 +13,18 @@ package adminmcp
 //     error -32042 that names the page, 2025-06-18 the console link;
 //  4. a dangerous plan with nothing of rule 3: a form elicitation on 2026-07-28,
 //     for a client that shows forms; the console link for every other;
-//  7. a critical plan, or one with a step only the console does: its page by the
-//     three means of rule 3. The person applies it there, and no call of a client
+//  5. a critical plan with no `console_only` step, while `critical_in_client` is
+//     on, and an approval the person gave on its page: apply. The approval is
+//     consumed by the apply itself, in the transaction that takes the lease of
+//     the plan (plans.Apply), never here;
+//  6. the same plan with no approval: the page of Main by the three means of
+//     rule 3, where the person signs in again and approves it. The client calls
+//     apply_plan again. A plan whose content changed after its approval is
+//     here again;
+//  7. any other critical plan (a `console_only` step, or `critical_in_client`
+//     off) or a plan with a step only the console does: its page by the three
+//     means of rule 3. The person applies it there, and no call of a client
 //     ever does.
-//
-// (Rules 5 and 6 are the approval of a critical plan from a client, which this
-// release does not have.)
 //
 // What the client says is never the decision. In URL mode `accept` means that
 // the person agreed to open the page: the plan is applied only when the page
@@ -160,6 +166,11 @@ func (d PlanDeps) applyGate(
 		// A secret is missing, whatever the level is: the page of its slot first.
 		decided.waiting = &plan
 		return viewOf(plan, string(faults.AdminMcpPlanNotReady)), nil
+	case plan.ConsoleApply() && approvable(plan) && plan.Approval.Status == plans.ApprovalApproved:
+		// Branch 5. Whether the approval counts is decided by the lease.
+	case plan.ConsoleApply() && approvable(plan):
+		decided.waiting = &plan
+		return viewOf(plan, string(faults.AdminMcpPlanApprovalRequired)), nil
 	case plan.ConsoleApply() || plan.NeedsConfirmation() && plan.Confirmation == nil:
 		decided.waiting = &plan
 		return viewOf(plan, string(faults.AdminMcpPlanConfirmationRequired)), nil
@@ -283,7 +294,16 @@ func slotMessage(plan plans.Plan, slot plans.SlotState) string {
 		slot.Step+1, slot.Label, plan.Summary)
 }
 
+// approvable is a critical plan that the client may apply once its person approves
+// it on its page: `critical_in_client` is on and no step is `console_only`.
+func approvable(plan plans.Plan) bool {
+	return plan.Level == plans.LevelCritical && plan.Approval != nil && plan.Approval.Available
+}
+
 func pageMessage(plan plans.Plan) string {
+	if approvable(plan) {
+		return "Open the page of this plan in the console, sign in again, read what it changes, and approve it there. Then call apply_plan again: " + plan.Summary
+	}
 	if plan.ConsoleApply() {
 		return "Open the page of this plan in the console, read what it changes, and apply it there: " + plan.Summary
 	}

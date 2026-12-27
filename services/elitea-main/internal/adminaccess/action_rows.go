@@ -63,7 +63,11 @@ const (
 	PlanConfirmPattern = PlanPattern + "/confirm"
 	PlanApplyPattern   = PlanPattern + "/apply"
 	PlanDiscardPattern = PlanPattern + "/discard"
-	PlanSlotPattern    = PlanPattern + "/slots/{step}"
+	// The approval of a critical plan from a client (ADR-0064 section 5, issue 3836):
+	// the request, which sends the person to sign in again, and the completion.
+	PlanApprovalPattern         = PlanPattern + "/approval"
+	PlanApprovalCompletePattern = PlanApprovalPattern + "/complete"
+	PlanSlotPattern             = PlanPattern + "/slots/{step}"
 )
 
 // The routes whose handler classifies the write and applies the token rule
@@ -216,6 +220,13 @@ func actionRows() []Action {
 		post(PlanConfirmPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
 		post(PlanApplyPattern, "").ownRecord().critical(deny),
 		post(PlanDiscardPattern, "").ownRecord().tokenNever(),
+		// The approval of a critical plan that a client made (issue 3836). Asking is
+		// a decision about a critical change, so it needs a reason as the
+		// confirmation does; the person signs in again before the completion
+		// records anything. Neither is done under an elevation, and no token
+		// reaches either.
+		post(PlanApprovalPattern, "").ownRecord().dangerous().elevation(deny).tokenNever(),
+		post(PlanApprovalCompletePattern, "").ownRecord().elevation(deny).tokenNever(),
 		// The credential slot of a step of such a plan (issue 3824): the value waits
 		// and changes nothing, and the gates of the step itself decide who enters
 		// it. Not under an elevation, as the confirmation.

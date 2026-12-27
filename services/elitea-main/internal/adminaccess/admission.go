@@ -135,8 +135,8 @@ type AdmissionRequest struct {
 	ElevationActive func(ctx context.Context) (bool, error)
 	// ApprovalConsumed is the single exception point of the `mcp` rule: the
 	// step applies a plan whose approval was consumed in this call (ADR-0064
-	// decision 5, "Confirmation"). Nothing sets it yet; the approval path
-	// (M3.3) does.
+	// decision 5, "Confirmation"). Only the step runner sets it, from the
+	// approval the apply consumed in its lease transaction.
 	ApprovalConsumed bool
 	// Plan: the step is only being planned, so the read scope of its area is
 	// enough for a write entry, a critical entry may be planned, and so may a console only

@@ -47,7 +47,7 @@ const READ_MUTATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The decisions on the caller's own agent plan (issues 3821 and 3824), by the page
+ * The decisions on the caller's own agent plan (issues 3821, 3824 and 3836), by the page
  * that makes them. The page has no console item (`AdminNav.test.tsx` holds that),
  * so there is no read level to guard with: the server finds a plan for its person
  * only, and asks for the permission of each step. Another page that calls one of
@@ -55,6 +55,7 @@ const READ_MUTATIONS: ReadonlySet<string> = new Set([
  */
 const OWN_PLAN_MUTATIONS: Readonly<Record<string, readonly string[]>> = {
   'AgentPlan.tsx': ['useConfirmAgentPlan', 'useApplyAgentPlan', 'useDiscardAgentPlan'],
+  'AgentPlanApproval.tsx': ['useStartAgentPlanApproval', 'useCompleteAgentPlanApproval'],
   'AgentPlanSlot.tsx': ['useFillAgentPlanSlot', 'useEmptyAgentPlanSlot'],
 };
 

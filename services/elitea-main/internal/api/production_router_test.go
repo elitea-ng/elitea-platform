@@ -2308,6 +2308,8 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/admin/permission_trimming/remove",
 		"POST /api/v2/admin/permissions/{scope}/{mode}",
 		"POST /api/v2/admin/plans/{planID}/apply",
+		"POST /api/v2/admin/plans/{planID}/approval",
+		"POST /api/v2/admin/plans/{planID}/approval/complete",
 		"POST /api/v2/admin/plans/{planID}/confirm",
 		"POST /api/v2/admin/plans/{planID}/discard",
 		"POST /api/v2/admin/roles/{scope}/{mode}",

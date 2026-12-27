@@ -2065,7 +2065,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 445: shared/0445_fresh_authentications.sql, the table of the fresh sign-in
 	// primitive: one row per request to sign in again now, completed once and
 	// consumed once, never a browser session (ADR-0064, issue 3835). No permission.
-	require.EqualValues(t, 445, Head(shared))
+	//
+	// 446: shared/0446_plan_approvals.sql, the approval of a critical plan from a
+	// client: the person signed in again and approved this content, consumed once
+	// by the apply that takes the lease (ADR-0064, issues 3836 and 3837). No
+	// permission.
+	require.EqualValues(t, 446, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

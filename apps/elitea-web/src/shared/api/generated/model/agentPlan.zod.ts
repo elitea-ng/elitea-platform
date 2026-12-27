@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AgentPlanApproval } from "./agentPlanApproval.zod";
 import { AgentPlanChange } from "./agentPlanChange.zod";
 import { AgentPlanSlot } from "./agentPlanSlot.zod";
 import { AgentPlanStep } from "./agentPlanStep.zod";
@@ -96,6 +97,12 @@ export const AgentPlan = zod
         at: zod.iso.datetime({ offset: true }),
       })
       .nullable(),
+    approval: zod
+      .union([AgentPlanApproval, zod.null()])
+      .optional()
+      .describe(
+        "Where the approval of a critical plan that a client made is, for a ready plan of this kind; null for any other.",
+      ),
     outcome_code: zod.string(),
     created_at: zod.iso.datetime({ offset: true }),
     expires_at: zod.iso.datetime({ offset: true }),
