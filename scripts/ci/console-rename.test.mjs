@@ -284,3 +284,14 @@ test("the words gate finds an old address and an old word, and leaves a comment,
     ["a.md:1", "a.md:1", "b.go:2", "b.go:3", "d.go:1"].sort(),
   );
 });
+
+test("the words gate names the files it could not read", async () => {
+  const { findings } = await import("./check-console-words.mjs");
+  const unread = [];
+  const read = (f) => {
+    if (f === "gone.go") throw new Error("ENOENT");
+    return "nothing\n";
+  };
+  assert.deepEqual(findings(["here.go", "gone.go"], read, [], unread), []);
+  assert.deepEqual(unread, ["gone.go"]);
+});

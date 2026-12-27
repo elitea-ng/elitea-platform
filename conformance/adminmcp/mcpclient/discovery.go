@@ -16,7 +16,7 @@ import (
 )
 
 // ResourcePath is the path of the administration endpoint.
-const ResourcePath = "/mcp/admin"
+const ResourcePath = "/mcp/console"
 
 // Agent is one registered `mcp` client against one deployment.
 type Agent struct {

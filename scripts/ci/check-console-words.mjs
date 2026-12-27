@@ -75,6 +75,7 @@ const ADDRESS_LABELS = new Set(['an old address of the console', 'an old address
 // Reasoned exceptions, one per file and per text. An exception that matches no line fails the gate, so a list
 // never outlives the text it excuses.
 export const EXCEPTIONS = [
+  { file: 'apps/elitea-docs/src/content/docs/deployment/hardening-checklist.mdx', text: /identity provider's admin console/, why: 'the console of another vendor\'s product' },
   { file: 'apps/elitea-docs/src/content/docs/deployment/upgrade-administrative-roles.mdx', text: /Admin console/i, why: 'the history of releases: the titles of the pull requests of those releases' },
   { file: 'apps/elitea-mobile/contract/README.md', text: /Admin console only/, why: 'history rows of the client contract: what each earlier minor changed' },
   { file: 'apps/elitea-docs/scripts/content.test.mjs', text: /admin console areas|Administration console/, why: 'the removed switch: the test says its upgrade note exists and no page names it' },
@@ -84,7 +85,9 @@ export const EXCEPTIONS = [
   { file: 'apps/elitea-web/src/pages/admin/Access.test.tsx', text: /\/api\/v2\/admin\/legacy_route/, why: 'a route recorded before the rename that the suggestion cannot place' },
 ];
 
-export function findings(files, read = (f) => readFileSync(f, 'utf8'), exceptions = EXCEPTIONS) {
+// A file that is tracked and cannot be read is reported through `unread`: a sparse checkout lacks whole folders, and a
+// gate that skips them in silence reads as green for text nobody looked at.
+export function findings(files, read = (f) => readFileSync(f, 'utf8'), exceptions = EXCEPTIONS, unread = []) {
   const used = new Set();
   const out = [];
   for (const file of files) {
@@ -93,6 +96,7 @@ export function findings(files, read = (f) => readFileSync(f, 'utf8'), exception
     try {
       text = read(file);
     } catch {
+      unread.push(file);
       continue;
     }
     if (text.includes('\0')) continue;
@@ -119,7 +123,16 @@ export function findings(files, read = (f) => readFileSync(f, 'utf8'), exception
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = execFileSync('git', ['ls-files', '-z'], { maxBuffer: 1 << 28 }).toString().split('\0').filter(Boolean);
-  const found = findings(files);
+  const unread = [];
+  const found = findings(files, undefined, undefined, unread);
+  if (unread.length) {
+    const say = `check-console-words: ${unread.length} tracked file(s) are not in this checkout and were not read, for example ${unread[0]}`;
+    if (process.env.CI) {
+      console.error(say);
+      process.exit(1);
+    }
+    console.error(`${say}. This run proves nothing about them.`);
+  }
   if (!found.length) {
     console.log('check-console-words: the old name is in no address and no text.');
     process.exit(0);
