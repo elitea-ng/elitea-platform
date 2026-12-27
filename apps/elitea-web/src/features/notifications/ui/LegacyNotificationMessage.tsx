@@ -133,7 +133,6 @@ function AgentUnpublishedMessage(props: AgentUnpublishedMessageProps): ReactElem
   return (
     <Typography
       variant={textVariant}
-      color="text.secondary"
     >
       {t('notifications.legacy.agentUnpublished.leading', 'Unpublished agent version id: ')}
       {href === null ? (
@@ -141,7 +140,7 @@ function AgentUnpublishedMessage(props: AgentUnpublishedMessageProps): ReactElem
       ) : (
         <Link
           variant={textVariant}
-          color="text.secondary"
+          color="role.text"
           sx={{ textDecoration: 'underline', cursor: 'pointer' }}
           href={href}
           target="_blank"
