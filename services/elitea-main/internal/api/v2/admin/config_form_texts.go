@@ -13,6 +13,8 @@ package admin
 //
 // Server texts are English only. The web shows them as the server sends them.
 
+import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolcategory"
+
 type formFieldText struct {
 	title       string
 	description string
@@ -108,7 +110,7 @@ var formTexts = map[string]formSectionText{
 		title:       "AI disclosure",
 		description: "Outbound tools add a marker to the text they send outside the platform, such as a Jira comment or an e-mail. A project can change the text but not remove it.",
 		fields: map[string]formFieldText{
-			"marker_text":           {title: "Marker text", description: "Added at the end of what the tools send. Empty uses \"Generated with Elitea AI\"."},
+			"marker_text":           {title: "Marker text", description: "Added at the end of what the tools send. Empty uses \"" + toolcategory.DefaultDisclosureMarkerText + "\"."},
 			"opt_out_toolkit_types": {title: "Projects can opt out", description: "A project may turn the marker off for these toolkit types only. An empty list is recommended."},
 		},
 	},
