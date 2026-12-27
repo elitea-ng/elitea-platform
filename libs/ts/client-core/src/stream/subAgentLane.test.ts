@@ -142,23 +142,124 @@ describe('parseSubAgentLanes', () => {
     assert.equal(laneAt(settled).children?.[0]?.status, 'cancelled');
   });
 
-  it('nests a depth-2 lane only under a top-level depth-1 parent', () => {
+  it('nests recursively up to depth 6 and keeps depth 7, wrong-depth, orphan, and cyclic entries top-level', () => {
     let lanes: readonly CloudSubAgentLane[] = [];
-    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_1', parent_call_id: 'p', ordinal: 1 });
-    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_2', parent_call_id: 'p', ordinal: 2, depth: 2, parent_agent_id: 'a_1' });
-    // a_3 names a depth-2 lane as its parent: kept top-level, never depth 3.
-    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_3', parent_call_id: 'p', ordinal: 3, depth: 2, parent_agent_id: 'a_2' });
-    assert.deepEqual(lanes.map((l) => l.agentId), ['a_1', 'a_3']);
-    assert.deepEqual(laneAt(lanes).children?.map((l) => l.agentId), ['a_2']);
-    assert.equal(laneAt(lanes).children?.[0]?.children, undefined);
+    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_1', parent_call_id: 'p', ordinal: 1, depth: 1 });
+    for (let depth = 2; depth <= 6; depth += 1) {
+      lanes = foldSubAgentEntry(lanes, {
+        kind: 'started',
+        agent_id: `a_${depth}`,
+        parent_call_id: `p_${depth}`,
+        ordinal: depth,
+        depth,
+        parent_agent_id: `a_${depth - 1}`,
+      });
+    }
+    // Depth 7 exceeds MAX_SUBAGENT_DEPTH: kept top-level as depth 1.
+    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_7', parent_call_id: 'p_7', ordinal: 7, depth: 7, parent_agent_id: 'a_6' });
+    // Wrong parent depth (depth 2 pointing to depth 2): kept top-level as depth 1.
+    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_bad', parent_call_id: 'p_bad', ordinal: 8, depth: 2, parent_agent_id: 'a_2' });
+    // Orphan and cycle: kept top-level as depth 1.
+    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_orphan', parent_call_id: 'p_o', ordinal: 9, depth: 3, parent_agent_id: 'a_missing' });
+    lanes = foldSubAgentEntry(lanes, { kind: 'started', agent_id: 'a_cyc', parent_call_id: 'p_c', ordinal: 10, depth: 2, parent_agent_id: 'a_cyc' });
+
+    assert.deepEqual(lanes.map((l) => l.agentId), ['a_1', 'a_7', 'a_bad', 'a_orphan', 'a_cyc']);
+    let cursor = laneAt(lanes);
+    for (let depth = 2; depth <= 6; depth += 1) {
+      const next = cursor.children?.[0];
+      assert.ok(next, `missing depth ${depth}`);
+      assert.equal(next.agentId, `a_${depth}`);
+      assert.equal(next.depth, depth);
+      cursor = next;
+    }
+    assert.equal(cursor.children, undefined);
+
+    // Tool events still update a deeply nested depth-6 lane.
+    lanes = foldSubAgentEntry(lanes, { kind: 'text', agent_id: 'a_6', text: 'from depth 6' });
+    let deep = laneAt(lanes);
+    for (let depth = 2; depth <= 6; depth += 1) deep = deep.children?.[0] ?? deep;
+    assert.deepEqual(deep.items, [{ type: 'text', text: 'from depth 6' }]);
   });
 
-  it('parseSubAgentLanes reads no deeper than one level of children', () => {
-    const grand = { agent_id: 'a_3', parent_call_id: 'p', ordinal: 3, depth: 2, parent_agent_id: 'a_2', status: 'running', items: [] };
-    const lanes = parseSubAgentLanes([
-      { agent_id: 'a_1', parent_call_id: 'p', ordinal: 1, status: 'completed', items: [], children: [{ agent_id: 'a_2', parent_call_id: 'p', ordinal: 2, depth: 2, parent_agent_id: 'a_1', status: 'running', items: [], children: [grand] }] },
-    ]);
-    assert.equal(laneAt(lanes).children?.[0]?.children, undefined);
+  it('parseSubAgentLanes nests up to depth 6 and caps malformed deeper payloads', () => {
+    let raw: Record<string, unknown> = { agent_id: 'a_7', parent_call_id: 'p', ordinal: 7, depth: 7, parent_agent_id: 'a_6', status: 'running', items: [] };
+    for (let depth = 6; depth >= 1; depth -= 1) {
+      raw = {
+        agent_id: `a_${depth}`,
+        parent_call_id: 'p',
+        ordinal: depth,
+        depth,
+        ...(depth >= 2 ? { parent_agent_id: `a_${depth - 1}` } : {}),
+        status: 'running',
+        items: [],
+        children: [raw],
+      };
+    }
+    const lanes = parseSubAgentLanes([raw]);
+    let cursor = laneAt(lanes);
+    for (let depth = 2; depth <= 6; depth += 1) {
+      const next = cursor.children?.[0];
+      assert.ok(next, `missing parsed depth ${depth}`);
+      assert.equal(next.agentId, `a_${depth}`);
+      cursor = next;
+    }
+    assert.equal(cursor.children, undefined);
+    // Settling traverses all 6 levels.
+    const settled = settleSubAgentLanes(lanes);
+    let settledDeep = laneAt(settled);
+    for (let depth = 2; depth <= 6; depth += 1) settledDeep = settledDeep.children?.[0] ?? settledDeep;
+    assert.equal(settledDeep.status, 'cancelled');
+  });
+
+  it('parseSubAgentLanes refuses malformed depth-1-under-depth-1 and wrong parent_agent_id children', () => {
+    const badDepth = {
+      agent_id: 'a_1',
+      parent_call_id: 'p',
+      ordinal: 1,
+      depth: 1,
+      status: 'completed',
+      items: [],
+      children: [
+        { agent_id: 'd_same', parent_call_id: 'p', ordinal: 2, depth: 1, parent_agent_id: 'a_1', status: 'completed', items: [] },
+        { agent_id: 'd_wrong_parent', parent_call_id: 'p', ordinal: 3, depth: 2, parent_agent_id: 'a_other', status: 'completed', items: [] },
+        { agent_id: 'd_good', parent_call_id: 'p', ordinal: 4, depth: 2, parent_agent_id: 'a_1', status: 'completed', items: [] },
+      ],
+    };
+    const lanes = parseSubAgentLanes([badDepth]);
+    assert.deepEqual(laneAt(lanes).children?.map((c) => c.agentId), ['d_good']);
+  });
+
+  it('parseSubAgentLanes caps total parsed lanes at MAX_SUBAGENT_LANES across a branching tree', () => {
+    let seq = 0;
+    const build = (depth: number, parentAgentId?: string): Record<string, unknown> => {
+      seq += 1;
+      const agentId = `n_${depth}_${seq}`;
+      const children = depth < 6 ? Array.from({ length: 4 }, () => build(depth + 1, agentId)) : [];
+      return {
+        agent_id: agentId,
+        parent_call_id: 'p',
+        ordinal: seq,
+        depth,
+        ...(parentAgentId !== undefined ? { parent_agent_id: parentAgentId } : {}),
+        status: 'completed',
+        items: [],
+        children,
+      };
+    };
+    const countAll = (nodes: readonly CloudSubAgentLane[]): number =>
+      nodes.reduce((sum, node) => sum + 1 + countAll(node.children ?? []), 0);
+    const parsed = parseSubAgentLanes([build(1), build(1)]);
+    assert.equal(countAll(parsed), 24);
+  });
+
+  it('parseSubAgentLanes terminates cleanly on aliased cyclic objects', () => {
+    const root: Record<string, unknown> = { agent_id: 'cyc_1', parent_call_id: 'p', ordinal: 1, depth: 1, status: 'completed', items: [] };
+    const child: Record<string, unknown> = { agent_id: 'cyc_2', parent_call_id: 'p', ordinal: 2, depth: 2, parent_agent_id: 'cyc_1', status: 'completed', items: [], children: [root] };
+    root.children = [child];
+    const parsed = parseSubAgentLanes([root]);
+    assert.equal(laneAt(parsed).agentId, 'cyc_1');
+    assert.equal(laneAt(parsed).children?.[0]?.agentId, 'cyc_2');
+    assert.equal(laneAt(parsed).children?.[0]?.children, undefined);
   });
 
   it('folds and parses optional brief cleanly with control-char stripping', () => {

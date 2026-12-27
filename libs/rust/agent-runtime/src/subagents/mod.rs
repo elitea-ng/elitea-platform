@@ -200,8 +200,8 @@ pub const DEPTH_EXCEEDED: &str = "subagent_depth_exceeded";
 /// children.
 pub const DEFAULT_MAX_DEPTH: u32 = 1;
 /// The deepest a host may allow (`agents.subagents_max_depth`, #1824): up to
-/// four nested sub-agent levels within `MAX_CHILDREN_PER_TURN`.
-pub const MAX_DEPTH: u32 = 4;
+/// six nested sub-agent levels within `MAX_CHILDREN_PER_TURN`.
+pub const MAX_DEPTH: u32 = 6;
 
 // The parallel cap is a fan-out like the graph's: held to the same budget.
 const _: () = assert!(MAX_CONCURRENT_CHILDREN <= fanout_budget::MAX_PARALLEL_BRANCHES);
@@ -356,7 +356,8 @@ pub struct ChildIdentity {
     /// 1 for the run's first child, then in spawn order across every level
     /// (`sibling_ordinal`).
     pub ordinal: usize,
-    /// 1 for a child of the run's agent, 2 for a child of a child (#1824).
+    /// 1 for a child of the run's agent, 2 through 6 for nested sub-agents
+    /// (#1824).
     pub depth: u32,
     /// The child that started this one; `None` at depth 1.
     pub parent_agent_id: Option<String>,
