@@ -62,22 +62,29 @@ export const SubAgentLane = zod
       .describe("The `tool_run_id` of the `spawn_agent` call that started it."),
     ordinal: zod.int().min(1),
     depth: zod
-      .union([zod.literal(1), zod.literal(2)])
+      .union([
+        zod.literal(1),
+        zod.literal(2),
+        zod.literal(3),
+        zod.literal(4),
+        zod.literal(5),
+        zod.literal(6),
+      ])
       .optional()
       .describe(
-        "Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).",
+        "Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).",
       ),
     parent_agent_id: zod
       .string()
       .optional()
       .describe(
-        "Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`.",
+        "Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`.",
       ),
     children: zod
       .array(SubAgentLaneChild)
       .optional()
       .describe(
-        "Client contract 1.50. This lane's own sub-agents (depth 2), folded here by Main from their own rows; absent or empty for a depth-1 lane with no nested children. A `SubAgentLane` here never itself carries `children` (sub-agent depth is at most 2), so the items are `SubAgentLaneChild`.",
+        "Client contract 1.50. This lane's own sub-agents (one level deeper), folded here by Main from their own rows; absent or empty for a lane with no nested children. Each item is a `SubAgentLaneChild`, which may carry its own `children` of the same shape, down to depth 6 (a reader must not assume a fixed depth).",
       ),
     label: zod.string().max(subAgentLaneLabelMax).optional(),
     display_name: zod

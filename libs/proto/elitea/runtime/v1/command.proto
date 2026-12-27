@@ -84,7 +84,7 @@ message WorkerCommandV1 {
   WorkerEgressPolicyV1 egress_policy = 66;
 
   // The delegation policy of an agent run (ADR-0044 decision 3, #1501).
-  // Absent means the defaults: a maximum delegation depth of 4, narrowing
+  // Absent means the defaults: a maximum delegation depth of 6, narrowing
   // enforced, and no root data classes. Main omits it while every value is
   // the default, so commands are unchanged byte for byte.
   WorkerDelegationPolicyV1 delegation_policy = 67;

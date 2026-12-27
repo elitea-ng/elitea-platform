@@ -3716,26 +3716,26 @@ components:
         ordinal: { type: integer, minimum: 1 }
         depth:
           type: integer
-          enum: [1, 2]
+          enum: [1, 2, 3, 4, 5, 6]
           description: >-
-            Client contract 1.50. 1 for a child of the run's agent, 2 for a
-            child of a child (agents.subagents_max_depth). Absent reads as
-            1 (an older answer).
+            Client contract 1.50. 1 for a child of the run's agent, 2 through
+            6 for a sub-agent nested under another (agents.subagents_max_depth
+            allows 1 through 6). Absent reads as 1 (an older answer).
         parent_agent_id:
           type: string
           description: >-
             Client contract 1.50. The `agent_id` of the sub-agent that
-            started this one; present only at depth 2. Render nested: this
+            started this one; present at depths 2 through 6. Render nested: this
             lane appears under its parent's `children`, not at the top
             level of `metadata.subagents_v1`.
         children:
           type: array
           description: >-
-            Client contract 1.50. This lane's own sub-agents (depth 2),
-            folded here by Main from their own rows; absent or empty for a
-            depth-1 lane with no nested children. A `SubAgentLane` here
-            never itself carries `children` (sub-agent depth is at most 2),
-            so the items are `SubAgentLaneChild`.
+            Client contract 1.50. This lane's own sub-agents (one level
+            deeper), folded here by Main from their own rows; absent or empty
+            for a lane with no nested children. Each item is a
+            `SubAgentLaneChild`, which may carry its own `children` of the same
+            shape, down to depth 6 (a reader must not assume a fixed depth).
           items:
             $ref: '#/components/schemas/SubAgentLaneChild'
         label: { type: string, maxLength: 120 }
@@ -3773,8 +3773,9 @@ components:
     SubAgentLaneChild:
       type: object
       description: >-
-        Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its
-        parent's `children`: a `SubAgentLane` without `children` of its own.
+        Client contract 1.50 (issue 1872). A nested sub-agent lane (depth 2
+        through 6) under its parent's `children`: a `SubAgentLane` whose own
+        `children`, when any, are further `SubAgentLaneChild` lanes.
       required: [agent_id, parent_call_id, ordinal, status, items]
       properties:
         agent_id: { type: string }
@@ -3784,16 +3785,16 @@ components:
         ordinal: { type: integer, minimum: 1 }
         depth:
           type: integer
-          enum: [1, 2]
+          enum: [1, 2, 3, 4, 5, 6]
           description: >-
-            Client contract 1.50. 1 for a child of the run's agent, 2 for a
-            child of a child (agents.subagents_max_depth). Absent reads as
-            1 (an older answer).
+            Client contract 1.50. 1 for a child of the run's agent, 2 through
+            6 for a sub-agent nested under another (agents.subagents_max_depth
+            allows 1 through 6). Absent reads as 1 (an older answer).
         parent_agent_id:
           type: string
           description: >-
             Client contract 1.50. The `agent_id` of the sub-agent that
-            started this one; present only at depth 2. Render nested: this
+            started this one; present at depths 2 through 6. Render nested: this
             lane appears under its parent's `children`, not at the top
             level of `metadata.subagents_v1`.
         label: { type: string, maxLength: 120 }
@@ -26510,10 +26511,73 @@ components:
           properties:
             method: { type: string, enum: [page, form] }
             at: { type: string, format: date-time }
+        approval:
+          description: >-
+            Where the approval of a critical plan that a client made is, for a ready plan of this kind;
+            null for any other.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/AgentPlanApproval'
         outcome_code: { type: string }
         created_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         closed_at: { type: string, format: date-time, nullable: true }
+    AgentPlanApproval:
+      type: object
+      description: >-
+        The approval of a critical plan on its page. The person of the plan signs in again,
+        names the target and gives a reason; the client then applies the plan once.
+      required: [available, status, flow, expires_at, client_name, granted_at]
+      properties:
+        available:
+          type: boolean
+          description: >-
+            True when the plan can be approved on this page now. False says that only the
+            console applies it: applying critical plans from a client is switched off, or a
+            step is done in the console only.
+        status:
+          type: string
+          enum: [none, requested, approved]
+          description: >-
+            `none`: no request. `requested`: the person left to sign in and has not come back.
+            `approved`: the person signed in and approved this content; the client may apply it.
+        flow:
+          type: string
+          description: The sign-in a requested approval waits for; empty otherwise.
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: The end of the approval (five minutes from the sign-in), or of the time to sign in.
+        client_name:
+          type: string
+          description: The name of the client that made the plan; empty when its grant is gone.
+        granted_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the person granted that client.
+    AgentPlanApprovalStart:
+      type: object
+      description: Where to send the person to sign in again.
+      required: [url, flow, expires_at]
+      properties:
+        url:
+          type: string
+          description: The sign-in route of Main, on its own origin. The browser returns to the plan page.
+        flow:
+          type: string
+          description: The sign-in. The page sends it back when the person returns.
+        expires_at: { type: string, format: date-time }
+    AgentPlanApprovalComplete:
+      type: object
+      description: The return of the person from the sign-in.
+      required: [flow]
+      additionalProperties: false
+      properties:
+        flow:
+          type: string
+          description: The `flow` of the answer that started the sign-in; it is in the address the browser returned to.
     ElevationRefusal:
       type: object
       required: [error]
@@ -37486,6 +37550,198 @@ paths:
               example:
                 error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
                 code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/approval:
+    post:
+      operationId: startAgentPlanApproval
+      summary: Ask to approve a critical plan, and sign in again
+      description: |
+        Starts the approval of a critical plan that a client made, for the content in
+        `digest`. The server checks that the plan is the caller's, ready, critical and
+        without a console-only step, that applying critical plans from a client is
+        switched on, that the grant of the client is live, the typed name and the
+        reason. The answer is the address of the fresh sign-in of Main: the person
+        signs in again there (a password, or the identity provider with a new
+        authentication), which neither creates nor extends a browser session, and the
+        browser returns to the plan page. Nothing is approved yet. Refused under an
+        active break-glass elevation.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+        - $ref: '#/components/parameters/EliteaReasonCode'
+        - $ref: '#/components/parameters/EliteaReason'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanDecisionRequest'
+            example:
+              digest: 3b1f0a2c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a
+              typed_name: Team Blue
+              reason_code: maintenance
+              reason: Retiring the old provider.
+      responses:
+        '200':
+          description: The sign-in to send the browser to
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanApprovalStart'
+              example:
+                url: /auth/oidc/fresh?flow=0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11
+                flow: 0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11
+                expires_at: '2026-12-22T10:15:00Z'
+        '400':
+          description: >-
+            The reason is missing (`reason_required`) or not valid (`reason_invalid`), or the
+            body cannot be read (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              examples:
+                plan_decision_invalid:
+                  summary: A body that cannot be read
+                  value:
+                    error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                    code: admin_mcp.plan_decision_invalid
+                reason_required:
+                  summary: A request sent without a reason code
+                  value:
+                    error: this administration action needs a reason_code
+                    code: reason_required
+                reason_invalid:
+                  summary: A reason the server cannot accept
+                  value:
+                    error: reason_code is not a known reason code; use one of incident, request, maintenance, correction, offboarding, other
+                    code: reason_invalid
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session, the caller holds no administration
+            permission, applying critical plans from a client is off
+            (`admin_mcp.plan_approval_off`), a step is console-only
+            (`admin_mcp.plan_console_only`), or the sign-in cannot be offered
+            (`admin_mcp.plan_approval_sign_in_refused`: Form passwords are refused for
+            administration while single sign-on serves, or the session is not one).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: Applying critical plans from a client is switched off on this platform.
+                code: admin_mcp.plan_approval_off
+        '404':
+          description: No plan of the caller has this id. The plan of another person answers the same.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: The plan ended, expired, waits for a value or changed since `digest` was read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
+                code: admin_mcp.plan_changed
+        '422':
+          description: The typed name is not the name of the plan's target (`admin_mcp.plan_name_mismatch`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
+                code: admin_mcp.plan_name_mismatch
+  /admin/plans/{planID}/approval/complete:
+    post:
+      operationId: completeAgentPlanApproval
+      summary: Approve a critical plan after the new sign-in
+      description: |
+        Records the approval of the person who came back from the fresh sign-in. It
+        takes the result of the sign-in once and checks that the person who signed in
+        is the person of the plan and of the client, that the authentication instant is
+        not earlier than the request less sixty seconds, that one instant approves one
+        plan only, and that the plan has the content that was requested. The approval
+        holds five minutes from the instant, for this plan, person, client, grant and
+        content; the client then applies the plan once. Opening the page, or the address
+        the browser returned to, approves nothing: this operation does.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/PlanID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPlanApprovalComplete'
+            example:
+              flow: 0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11
+      responses:
+        '200':
+          description: The plan, now approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlan'
+        '400':
+          description: The body cannot be read (`admin_mcp.plan_decision_invalid`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The confirmation of the plan could not be read, so nothing was confirmed or applied.
+                code: admin_mcp.plan_decision_invalid
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The credential is not a browser session, the caller holds no administration
+            permission, or the sign-in does not prove that the person is here now
+            (`admin_mcp.plan_approval_sign_in_refused`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The new sign-in did not prove that you are here now.
+                code: admin_mcp.plan_approval_sign_in_refused
+        '404':
+          description: No plan of the caller has this id, or another person signed in (`admin_mcp.plan_approval_other_person`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: No plan of yours has this identifier, or it was removed.
+                code: admin_mcp.plan_not_found
+        '409':
+          description: >-
+            No request is open for this sign-in (`admin_mcp.plan_approval_required`), the plan
+            changed since it was requested (`admin_mcp.plan_approval_changed`), or this sign-in
+            already approved another plan (`admin_mcp.plan_approval_sign_in_reused`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: This sign-in already approved another plan.
+                code: admin_mcp.plan_approval_sign_in_reused
   /admin/plans/{planID}/apply:
     post:
       operationId: applyAgentPlan

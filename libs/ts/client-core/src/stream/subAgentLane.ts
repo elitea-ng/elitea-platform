@@ -276,10 +276,10 @@ export function subAgentEntryOf(frame: unknown): unknown {
  * One lane of a stored `SubAgentLane[]` (`metadata.subagents_v1` or a
  * lane's own `children`, client contract 1.50, #1872): `depth` and
  * `parentAgentId` are carried through as-is (Main's fold already nested a
- * depth-2 lane under its parent; this reader does not re-nest), and
- * `children` is parsed the same way, recursively (at most one level in
- * practice — sub-agent depth is at most 2 — but a malformed extra level is
- * still read rather than refused). `undefined` for anything that is not an
+ * lane under its parent; this reader does not re-nest), and
+ * `children` is parsed the same way, recursively (up to MAX_SUBAGENT_DEPTH
+ * levels, within the shared lane budget; a deeper or mismatched level is
+ * dropped). `undefined` for anything that is not an
  * object with the required fields.
  */
 interface ParseBudget {
@@ -420,9 +420,9 @@ export function parseSubAgentLanes(value: unknown, seen: ReadonlySet<string> = n
 /**
  * A settled answer's lanes: a lane still `running` when its answer ended was
  * stopped with the run (a run that ended without the worker's last frame,
- * e.g. a crash, leaves one unended). #1872: a nested (depth-2) lane settles
- * the same way, so a parent that ended before a grandchild's own end frame
- * does not leave the grandchild showing `running` forever.
+ * e.g. a crash, leaves one unended). #1872: a nested lane settles
+ * the same way, so a parent that ended before a descendant's own end frame
+ * does not leave the descendant showing `running` forever.
  */
 export function settleSubAgentLanes(lanes: readonly CloudSubAgentLane[]): readonly CloudSubAgentLane[] {
   const settleOne = (lane: CloudSubAgentLane): CloudSubAgentLane => {
