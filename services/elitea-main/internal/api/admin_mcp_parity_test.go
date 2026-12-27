@@ -287,10 +287,11 @@ func parityRequest(entry adminaccess.Action) (string, string) {
 // the REST answer run over PostgreSQL in
 // admin_mcp_plan_sso_postgres_integration_test.go instead.
 func decidedAfterTheDatabase(entry adminaccess.Action) bool {
-	// The maintenance section is two entries on one request: the route asks for
-	// the reason of the stricter one, because the request alone cannot tell
-	// whether it turns maintenance on. The plan tool tells them apart from the
-	// stored value and the new one, in the unit tests of the tool.
+	// The maintenance section is two entries on one request: the route tells them
+	// apart from the stored value and the new one (it asks the reason only when
+	// the save turns maintenance on), so this test, which has no database,
+	// cannot give the REST answer. The journeys over PostgreSQL in
+	// admin_mcp_plan_config_postgres_integration_test.go do.
 	return entry.Classifier == adminaccess.ClassifyIdentityProvider || entry.Classifier == adminaccess.ClassifyMaintenance
 }
 

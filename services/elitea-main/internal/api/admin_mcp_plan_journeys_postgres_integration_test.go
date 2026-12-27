@@ -136,6 +136,12 @@ func (j *journey) plan(tool, arguments string) (string, map[string]any) {
 // server-side session of the person, the sign-in recent or not.
 func (j *journey) console(method, path string, body any, recent bool) (int, map[string]any) {
 	j.t.Helper()
+	return j.consoleReason(method, path, body, recent, true)
+}
+
+// consoleReason is console, with the reason of the request sent or left out.
+func (j *journey) consoleReason(method, path string, body any, recent, withReason bool) (int, map[string]any) {
+	j.t.Helper()
 	user, err := steprunner.Person{
 		UserID: j.person, Email: "agent-admin@autotest.local", Kind: auth.CredentialKindSession, BrowserSessionRef: 1,
 	}.User()
@@ -153,8 +159,10 @@ func (j *journey) console(method, path string, body any, recent bool) (int, map[
 	request := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")
-	request.Header.Set(adminaccess.ReasonCodeHeader, "other")
-	request.Header.Set(adminaccess.ReasonHeader, url.PathEscape("a journey of the end to end tests"))
+	if withReason {
+		request.Header.Set(adminaccess.ReasonCodeHeader, "other")
+		request.Header.Set(adminaccess.ReasonHeader, url.PathEscape("a journey of the end to end tests"))
+	}
 	recorder := httptest.NewRecorder()
 	j.router.ServeHTTP(recorder, request)
 	var out map[string]any

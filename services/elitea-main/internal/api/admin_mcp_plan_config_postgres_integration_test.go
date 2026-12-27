@@ -94,6 +94,56 @@ func TestJourneyMaintenanceOnIsADangerousPlanTheClientCannotApplyUnconfirmed(t *
 	if madeOff["level"] != "none" || !strings.Contains(j.stepEntries(off), `"maintenance:other"`) {
 		t.Fatalf("%v %s", madeOff, j.stepEntries(off))
 	}
+	// It has no reason, and the route asks none for it: the client applies it.
+	if applied, _ := j.callTool(j.token, "apply_plan", `{"plan_id":"`+off+`"}`); applied == nil || applied.IsError || applied.StructuredContent["state"] != "applied" {
+		t.Fatalf("the plan that turns maintenance off was not applied: %+v", applied)
+	}
+	if got := j.sectionValue("maintenance", "maintenance_enabled"); got != "false" {
+		t.Fatalf("maintenance %s", got)
+	}
+	// A change of the text alone is the same ordinary entry.
+	text, madeText := j.plan("plan_update_configuration_section", `{"section":"maintenance","values":{"maintenance_title":"Back soon"}}`)
+	if madeText["level"] != "none" {
+		t.Fatalf("%v", madeText)
+	}
+	if applied, _ := j.callTool(j.token, "apply_plan", `{"plan_id":"`+text+`"}`); applied == nil || applied.IsError || applied.StructuredContent["state"] != "applied" {
+		t.Fatalf("the plan that changes the maintenance text was not applied: %+v", applied)
+	}
+	if got := j.sectionValue("maintenance", "maintenance_title"); got != `"Back soon"` {
+		t.Fatalf("title %s", got)
+	}
+}
+
+// On the plain route, turning maintenance on asks for the reason and turning it
+// off or editing the text does not: the route classifies the save itself, from the
+// stored value and the new one.
+func TestJourneyTheMaintenanceRouteAsksTheReasonOnlyForOn(t *testing.T) {
+	j := newJourney(t)
+	j.exec(`DELETE FROM centry.platform_config WHERE section = 'maintenance'`)
+	t.Cleanup(func() {
+		j.exec(`DELETE FROM centry.platform_config WHERE section = 'maintenance'`)
+		j.settle()
+	})
+	const route = "/api/v2/admin/plugin_config_values/administration/maintenance"
+	on := map[string]any{"values": map[string]any{"maintenance_enabled": true}}
+	status, answer := j.consoleReason(http.MethodPut, route, on, true, false)
+	if status != http.StatusBadRequest || answer["code"] != adminaccess.CodeReasonRequired {
+		t.Fatalf("turning it on without a reason = %d %v, want 400 %s", status, answer, adminaccess.CodeReasonRequired)
+	}
+	if got := j.sectionValue("maintenance", "maintenance_enabled"); got != "absent" {
+		t.Fatalf("a refused save wrote %s", got)
+	}
+	if status, answer := j.consoleReason(http.MethodPut, route, on, true, true); status/100 != 2 {
+		t.Fatalf("turning it on with a reason = %d %v", status, answer)
+	}
+	off := map[string]any{"values": map[string]any{"maintenance_enabled": false}}
+	if status, answer := j.consoleReason(http.MethodPut, route, off, true, false); status/100 != 2 {
+		t.Fatalf("turning it off without a reason = %d %v", status, answer)
+	}
+	text := map[string]any{"values": map[string]any{"maintenance_title": "Back soon"}}
+	if status, answer := j.consoleReason(http.MethodPut, route, text, true, false); status/100 != 2 {
+		t.Fatalf("a text change without a reason = %d %v", status, answer)
+	}
 }
 
 func TestJourneyTheSectionsNoToolChangesAreRefusedAndTheRowsStay(t *testing.T) {
