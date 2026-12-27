@@ -4,7 +4,7 @@ package api
 //
 // # THE DEFECT
 //
-// `POST /api/v2/admin/users/administration/{projectID}` is registered with
+// `POST /api/v2/console/users/console/{projectID}` is registered with
 // `administration` as a STATIC path segment, deliberately: chi's trie must
 // prefer it over the `{mode}` route beside it, whose gate resolves from the
 // caller's MEMBERSHIP of the named project and therefore refuses every
@@ -205,7 +205,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("the fixture already makes %s a member: %v", memberWriteInvitee, before)
 	}
 
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%s", projectOf(memberWriteProjectID))
+	path := fmt.Sprintf("/api/v2/console/users/console/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{memberWriteInvitee},
 		"roles":  []string{"editor"},
@@ -255,7 +255,7 @@ func TestAdministrationModeMemberInviteRefusesACallerWithNoCentralRole(t *testin
 	router := newMemberWriteRouter(pool, memberWritePlainID)
 
 	const refused = "f1-refused@autotest.local"
-	path := fmt.Sprintf("/api/v2/admin/users/administration/%s", projectOf(memberWriteProjectID))
+	path := fmt.Sprintf("/api/v2/console/users/console/%s", projectOf(memberWriteProjectID))
 	recorder := serveMemberWrite(t, router, http.MethodPost, path, map[string]any{
 		"emails": []string{refused},
 		"roles":  []string{"editor"},

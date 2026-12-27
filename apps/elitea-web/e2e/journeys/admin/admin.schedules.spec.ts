@@ -37,10 +37,10 @@ function probeRoutine(projectName: string): string {
   return `e2e.schedule.probe.${projectName}`;
 }
 const SEEDED_SCHEDULE = '24h';
-const ROUTINES_PATH = '/admin/platform_routines/administration';
+const ROUTINES_PATH = '/console/platform_routines/console';
 
 async function openSchedules(page: Page, routine: string): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/schedules', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/schedules', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the schedules route, not 404').toBeLessThan(400);
   await expect(page.getByText(routine, { exact: true })).toBeVisible({ timeout: 20_000 });
 }

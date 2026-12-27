@@ -196,7 +196,7 @@ describe('the Signals tab', () => {
     const view = renderAdminRoute(<SecuritySignalList selectedId={null} onSelect={() => undefined} />);
     await screen.findByTestId('security-signals-table');
     const keys = view.queryClient.getQueryCache().getAll().map((query) => query.queryKey);
-    const list = keys.find((key) => key[0] === '/admin/security_signals');
+    const list = keys.find((key) => key[0] === '/console/security_signals');
     expect(list?.at(-1)).toBe('pages');
   }, testTimeout(30_000));
 
@@ -321,7 +321,7 @@ describe('the signal drawer', () => {
     expect(within(drawer).getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'new');
     // No trace id: the project and the hour either side of the signal.
     const href = new URL(within(drawer).getByTestId('security-signal-audit-link').getAttribute('href')!, 'https://x');
-    expect(href.pathname).toBe('/admin/app/audit');
+    expect(href.pathname).toBe('/console/audit');
     expect(href.searchParams.get('trace_id')).toBeNull();
     expect(href.searchParams.get('project_id')).toBe(DERIVED.project_id);
     expect(href.searchParams.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
@@ -413,7 +413,7 @@ describe('the signal drawer', () => {
     await mountAdmin(`/security/signals/${DERIVED.signal_id}`);
     const drawer = await screen.findByTestId('security-signal-drawer', undefined, { timeout: 15_000 });
     expect(drawer).toHaveAttribute('data-signal-id', DERIVED.signal_id);
-    await waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals/list'));
+    await waitFor(() => expect(window.location.pathname).toBe('/console/security/signals/list'));
   }, testTimeout(30_000));
 });
 

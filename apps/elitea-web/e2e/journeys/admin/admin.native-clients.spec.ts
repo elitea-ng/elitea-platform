@@ -2,7 +2,7 @@
  * Journey: Admin › Client applications › Native clients — register, refuse a bad
  * redirect URI, edit, disable and remove a native client (ADR-0025 WP2).
  *
- * The server shipped the registry routes (`/admin/native_clients/administration`)
+ * The server shipped the registry routes (`/console/native_clients/console`)
  * in v3.3.0 with no UI: the Configuration section only said "registered on
  * their own editor". This journey drives that editor end to end and checks
  * every write against a fresh GET of the same registry, so a control that
@@ -19,7 +19,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const CLIENTS_URL = `${API_BASE}/admin/native_clients/administration`;
+const CLIENTS_URL = `${API_BASE}/console/native_clients/console`;
 
 interface NativeClientWire {
   readonly client_id: string;
@@ -42,7 +42,7 @@ async function listClients(request: APIRequestContext): Promise<NativeClientWire
 async function openNativeClients(page: Page): Promise<void> {
   // Platform › Client applications since ADR-0059 R3.6 (issue 2537); the
   // native registry is its first tab.
-  await page.goto(BASE_URL + '/admin/app/client-applications', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/client-applications', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-native-clients-editor')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -83,7 +83,7 @@ adminTest('Native clients: register, refuse a bad URI, edit, disable and remove'
 
   await dialog.getByTestId('native-client-redirect-uris').fill(`${scheme}\nhttp://127.0.0.1/callback`);
   const saved = page.waitForResponse(
-    (res) => res.request().method() === 'PUT' && res.url().includes('/admin/native_clients/administration/'),
+    (res) => res.request().method() === 'PUT' && res.url().includes('/console/native_clients/console/'),
   );
   await dialog.getByTestId('native-client-save').click();
   expect((await saved).status()).toBe(200);

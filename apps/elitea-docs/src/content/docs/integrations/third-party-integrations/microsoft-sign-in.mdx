@@ -5,7 +5,7 @@ description: "Create an Outlook, Teams, Microsoft Graph or Dataverse credential,
 
 Outlook, Teams, Microsoft Graph and Dataverse credentials act **as you**. They hold no shared key: you sign in with your own Microsoft account, and what a toolkit can do is what that account may do. The credential holds the Microsoft Entra application that asks you to sign in, never your password, and never a refresh token.
 
-An administrator prepares the Microsoft Entra side once; see [Microsoft apps](/admin/microsoft-apps#what-microsoft-entra-needs) for the app registration, the redirect URI and the permissions. SharePoint's delegated sign-in is separate and unchanged.
+An administrator prepares the Microsoft Entra side once; see [Microsoft apps](/console/microsoft-apps#what-microsoft-entra-needs) for the app registration, the redirect URI and the permissions. SharePoint's delegated sign-in is separate and unchanged.
 
 ## Create the credential
 
@@ -63,4 +63,4 @@ Signing in needs the permission to update the credential in the project. A perso
 
 ## Where this works
 
-The sign-in window is part of the web app. The desktop app shows the same form, but its sign-in belongs in the system browser and arrives in a later release, as does the mobile app's own sign-in: until then, sign in on the web. Scheduled and unattended runs cannot use these credentials until a stored login ships. See [Microsoft apps](/admin/microsoft-apps#how-a-sign-in-works) for how a sign-in is protected.
+The sign-in window is part of the web app. The desktop app shows the same form, but its sign-in belongs in the system browser and arrives in a later release, as does the mobile app's own sign-in: until then, sign in on the web. Scheduled and unattended runs cannot use these credentials until a stored login ships. See [Microsoft apps](/console/microsoft-apps#how-a-sign-in-works) for how a sign-in is protected.

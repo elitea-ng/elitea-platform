@@ -89,7 +89,7 @@ test.describe('administrator', () => {
     await openAccountMenu(page);
     const portal = page.getByTestId('shell-account-admin-portal');
     await expect(portal).toBeVisible({ timeout: 10_000 });
-    await expect(portal).toHaveAttribute('href', '/admin/app/');
+    await expect(portal).toHaveAttribute('href', '/console/');
     await portal.click();
 
     await expect(page).toHaveURL(/\/admin\/app\//, { timeout: 15_000 });

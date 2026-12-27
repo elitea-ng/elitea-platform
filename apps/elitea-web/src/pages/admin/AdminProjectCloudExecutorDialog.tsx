@@ -3,7 +3,7 @@
  * owner decision 2026-10-19): one project's cloud executor on/off, for any
  * project, whether or not the operator is a member of it.
  *
- * Reads and writes `/admin/project_cloud_executor/administration/{id}`
+ * Reads and writes `/console/project_cloud_executor/console/{id}`
  * (gated on `projects.projects.projects.view` / `.edit`). The control shows
  * the effective state and whether it is the project's own choice or the
  * platform's default for projects; "Use the default for projects" removes

@@ -115,7 +115,7 @@ func TestReadToolsGoThroughTheRealRouteAndMinimisePersonalData(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("%d audit rows for 3 calls: %+v", len(rows), rows)
 	}
-	for i, route := range []string{"/api/v2/admin/access/role-definitions", "/api/v2/admin/auth_users/{mode}", "/api/v2/admin/auth_users/{mode}"} {
+	for i, route := range []string{"/api/v2/console/access/role-definitions", "/api/v2/console/auth_users/{mode}", "/api/v2/console/auth_users/{mode}"} {
 		if rows[i].Route != route || rows[i].Method != http.MethodGet || rows[i].Via != "mcp" || rows[i].IsError {
 			t.Errorf("row %d = %+v", i, rows[i])
 		}

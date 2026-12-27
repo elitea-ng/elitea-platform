@@ -37,10 +37,10 @@ const goldenCentralProjectAdminLegacy = "testdata/central_project_admin_legacy.g
 // order of the golden file. The bodies are the smallest a handler accepts as
 // JSON.
 var centralProjectAdminRoutes = []platformGateRoute{
-	{method: http.MethodGet, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007"},
-	{method: http.MethodPost, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007", body: `{}`},
-	{method: http.MethodPut, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007", body: `{}`},
-	{method: http.MethodDelete, path: "/api/v2/admin/users/administration/00000000-0000-0000-0000-000000000007?id=5"},
+	{method: http.MethodGet, path: "/api/v2/console/users/console/00000000-0000-0000-0000-000000000007"},
+	{method: http.MethodPost, path: "/api/v2/console/users/console/00000000-0000-0000-0000-000000000007", body: `{}`},
+	{method: http.MethodPut, path: "/api/v2/console/users/console/00000000-0000-0000-0000-000000000007", body: `{}`},
+	{method: http.MethodDelete, path: "/api/v2/console/users/console/00000000-0000-0000-0000-000000000007?id=5"},
 	{method: http.MethodGet, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=cloud_executor"},
 	{method: http.MethodGet, path: "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/3"},
 	{method: http.MethodPost, path: "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", body: `{"type":"cloud_executor"}`},
@@ -155,9 +155,9 @@ func TestMemberRoutesAdmitMembersManage(t *testing.T) {
 		}
 	}
 	for _, route := range []platformGateRoute{
-		{method: http.MethodPut, path: "/api/v2/admin/user_project_permissions/administration", body: "{}"},
-		{method: http.MethodPost, path: "/api/v2/admin/modes/administration", body: "{}"},
-		{method: http.MethodPut, path: "/api/v2/admin/permissions/administration/default", body: "{}"},
+		{method: http.MethodPut, path: "/api/v2/console/user_project_permissions/console", body: "{}"},
+		{method: http.MethodPost, path: "/api/v2/console/modes/console", body: "{}"},
+		{method: http.MethodPut, path: "/api/v2/console/permissions/console/default", body: "{}"},
 	} {
 		if got := servePlatformGate(t, narrow, route.method, route.path, route.body).Code; got != http.StatusForbidden {
 			t.Errorf("projects.members.manage: %s %s = %d, want 403 (not this story's route)", route.method, route.path, got)
@@ -170,7 +170,7 @@ func TestMemberRoutesAdmitMembersManage(t *testing.T) {
 // v2/admin/project_administrator_self_postgres_integration_test.go.
 func TestTheProjectAdministratorSetDoesNotReachTheProjectMatrix(t *testing.T) {
 	router := newModeRouter(t, modeResolver{central: projectAdministratorSet(t)})
-	got := servePlatformGate(t, router, http.MethodPut, "/api/v2/admin/user_project_permissions/administration", "{}").Code
+	got := servePlatformGate(t, router, http.MethodPut, "/api/v2/console/user_project_permissions/console", "{}").Code
 	if got != http.StatusForbidden {
 		t.Fatalf("PUT user_project_permissions = %d, want 403", got)
 	}

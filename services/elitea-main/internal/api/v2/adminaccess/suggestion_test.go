@@ -89,7 +89,7 @@ func TestTheSuggestionSaysWhenItIsBasedOnTheLatestRowsOnly(t *testing.T) {
 	reader := &fakeSuggestions{recent: v2adminconsole.RecentActions{
 		Found: true, Truncated: true, Oldest: &oldest,
 		Actions: []registry.RecordedAction{
-			{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 5000},
+			{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 5000},
 		},
 	}}
 	recorder := serveSuggestion(t, reader, "00000000-0000-0000-0000-000000000007")

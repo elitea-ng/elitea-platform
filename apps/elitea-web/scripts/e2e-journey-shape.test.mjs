@@ -1112,7 +1112,7 @@ describe('#957 — a flag-writing journey must not queue behind three others', (
     const newcomer = [
       'test(\'J99: a new platform switch\', async ({ page }) => {',
       '  await withPlatformFlagLock(async () => {',
-      '    await page.goto(BASE_URL + \'/admin/app/features\');',
+      '    await page.goto(BASE_URL + \'/console/features\');',
       '  });',
       '});',
     ].join('\n');

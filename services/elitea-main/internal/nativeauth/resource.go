@@ -7,7 +7,7 @@ package nativeauth
 // that resource accepts its token. This file is the only place that says which
 // resources exist and how long a session of each lives, with no new column:
 //
-//	{origin}/mcp/admin          the administration MCP endpoint
+//	{origin}/mcp/console          the administration MCP endpoint
 //	{origin}/app/{project}/mcp  the project MCP server of one project
 //	{origin}/llm                the model endpoint
 //
@@ -39,7 +39,7 @@ import (
 )
 
 // AdminMCPPath is the path of the administration MCP endpoint.
-const AdminMCPPath = "/mcp/admin"
+const AdminMCPPath = "/mcp/console"
 
 // ModelPath is the path of the model endpoint.
 const ModelPath = "/llm"
@@ -473,7 +473,7 @@ func (s *Store) RevokeAudience(ctx context.Context, path string) (int64, error) 
 }
 
 // audienceAtPath holds a `resource` column to a path under any origin. The
-// whole path is compared: `/app/1/mcp/admin` is not `/mcp/admin`.
+// whole path is compared: `/app/1/mcp/admin` is not `/mcp/console`.
 const audienceAtPath = `resource IS NOT NULL AND regexp_replace(resource, '^https?://[^/]+', '') = $1`
 
 // audienceOfKind holds a `resource` column to every path of a kind of resource

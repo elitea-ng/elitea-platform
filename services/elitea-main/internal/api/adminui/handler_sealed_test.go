@@ -37,8 +37,8 @@ func serveWithCookies(t *testing.T, cfg Config, cookies ...*http.Cookie) adminUI
 		[]byte("<html><body><!-- admin_ui_config --></body></html>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg.StaticDir, cfg.SecretKey, cfg.BasePath = dir, testSecret, "/admin/app"
-	req := httptest.NewRequest(http.MethodGet, "/admin/app/", nil)
+	cfg.StaticDir, cfg.SecretKey, cfg.BasePath = dir, testSecret, "/console"
+	req := httptest.NewRequest(http.MethodGet, "/console/", nil)
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)
 	}

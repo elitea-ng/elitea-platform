@@ -4,11 +4,11 @@
  * module peels the transport envelope (`eliteaFetch` resolves the envelope,
  * not the body).
  *
- *   GET    /admin/audit_export/settings                  the operator switch, default mode, bound
- *   POST   /admin/audit_export/sinks                     create
- *   PUT    /admin/audit_export/sinks/{sink_id}           change
- *   DELETE /admin/audit_export/sinks/{sink_id}           delete
- *   POST   /admin/audit_export/sinks/{sink_id}/backfill  backfill
+ *   GET    /console/audit_export/settings                  the operator switch, default mode, bound
+ *   POST   /console/audit_export/sinks                     create
+ *   PUT    /console/audit_export/sinks/{sink_id}           change
+ *   DELETE /console/audit_export/sinks/{sink_id}           delete
+ *   POST   /console/audit_export/sinks/{sink_id}/backfill  backfill
  *
  * Every route is gated on `security.export.manage`. No answer holds a secret
  * value: the record names the secrets that are set. A write re-reads the list.
@@ -44,7 +44,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 export type { AuditExportSinkSettings };
 
-/** `GET /admin/audit_export/settings`. */
+/** `GET /console/audit_export/settings`. */
 export function useExportSinkSettings(enabled: boolean): UseQueryResult<AuditExportSinkSettings, Error> {
   return useQuery({
     queryKey: getGetAuditExportSinkSettingsQueryKey(),
@@ -64,7 +64,7 @@ export interface ExportSinkSave {
   readonly body: Record<string, unknown>;
 }
 
-/** `POST` or `PUT /admin/audit_export/sinks[/{sink_id}]`. */
+/** `POST` or `PUT /console/audit_export/sinks[/{sink_id}]`. */
 export function useSaveExportSink(): UseMutationResult<AuditExportSink, Error, ExportSinkSave> {
   const refresh = useRefreshSinks();
   return useMutation({
@@ -78,7 +78,7 @@ export function useSaveExportSink(): UseMutationResult<AuditExportSink, Error, E
   });
 }
 
-/** `DELETE /admin/audit_export/sinks/{sink_id}`. */
+/** `DELETE /console/audit_export/sinks/{sink_id}`. */
 export function useDeleteExportSink(): UseMutationResult<void, Error, string> {
   const refresh = useRefreshSinks();
   return useMutation({
@@ -95,7 +95,7 @@ export interface ExportSinkBackfill {
   readonly body: AuditExportSinkBackfill;
 }
 
-/** `POST /admin/audit_export/sinks/{sink_id}/backfill`. */
+/** `POST /console/audit_export/sinks/{sink_id}/backfill`. */
 export function useBackfillExportSink(): UseMutationResult<AuditExportSinkBackfillResult, Error, ExportSinkBackfill> {
   const refresh = useRefreshSinks();
   return useMutation({

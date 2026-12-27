@@ -55,7 +55,7 @@ func TestAnAccessReviewExportAndARoleAssignmentAreInOneHistory(t *testing.T) {
 		Sets:   []string{entitlements.SetRoleHolders, entitlements.SetElevations},
 		Counts: map[string]int{entitlements.SetRoleHolders: 3, entitlements.SetElevations: 1},
 		Period: entitlements.AccessReviewPeriod{From: periodFrom},
-		Route:  "/api/v2/admin/entitlements/access_review", ActingRoles: []string{registry.RoleSecurityAuditor},
+		Route:  "/api/v2/console/entitlements/access_review", ActingRoles: []string{registry.RoleSecurityAuditor},
 		CredentialKind: audit.CredentialKindSession,
 	}); err != nil {
 		t.Fatal(err)

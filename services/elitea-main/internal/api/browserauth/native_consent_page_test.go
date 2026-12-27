@@ -32,7 +32,7 @@ func TestTheConsentPageOfAnAgentClient(t *testing.T) {
 			t.Errorf("the page has no %s", want)
 		}
 	}
-	if page.Code != http.StatusOK || strings.Count(body, " checked>") != 1 || strings.Contains(body, "/mcp/admin") ||
+	if page.Code != http.StatusOK || strings.Count(body, " checked>") != 1 || strings.Contains(body, "/mcp/console") ||
 		strings.Contains(body, "elitea_") || strings.Contains(body, "<script src") {
 		t.Errorf("page = %d %s", page.Code, body)
 	}

@@ -71,7 +71,7 @@ var (
 	userRoute = request{route: adminsurface.MaintenanceUserRoute,
 		others: []string{"models.applications.applications.list"}}
 	maintenanceRead = request{route: adminsurface.Route{Method: http.MethodGet,
-		Pattern: "/api/v2/admin/maintenance/{mode}"}}
+		Pattern: "/api/v2/console/maintenance/{mode}"}}
 	maintenanceClear = request{
 		route:  adminsurface.Route{Method: http.MethodPut, Pattern: adminaccess.ConfigurationValuesPattern},
 		params: map[string]string{"plugin": "maintenance"},
@@ -221,7 +221,7 @@ func TestDuringAWindowANarrowHolderReachesNoRouteOutsideTheSurface(t *testing.T)
 	// The global vault keeps a narrow holder; the project vault beside it is
 	// outside the surface.
 	for pattern, refused := range map[string]bool{
-		"/api/v2/secrets/secrets/administration":      false,
+		"/api/v2/secrets/secrets/console":      false,
 		"/api/v2/secrets/secrets/default/{projectID}": true,
 	} {
 		q := request{route: adminsurface.Route{Method: http.MethodGet, Pattern: pattern}}
@@ -269,7 +269,7 @@ func TestARetiredRuntimePluginsHolderIsRefusedEverywhere(t *testing.T) {
 	t.Parallel()
 	for _, q := range []request{
 		maintenanceRead,
-		{route: adminsurface.Route{Method: http.MethodPut, Pattern: "/api/v2/admin/maintenance/{mode}"}},
+		{route: adminsurface.Route{Method: http.MethodPut, Pattern: "/api/v2/console/maintenance/{mode}"}},
 		maintenanceClear,
 		budgetSave,
 		userRoute,

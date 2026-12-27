@@ -98,7 +98,7 @@ function normalizeViewport(viewport, source, id) {
  * script targets (`vite_base_uri` defaults to `/app/`; confirmed against
  * `e2e/journeys/**` — every journey that navigates directly builds
  * `BASE_URL + '/app/...'`, never a bare `/...`). The admin console is a
- * SEPARATE bundle mounted at `/admin/app` (`src/pages/admin/router.tsx`'s
+ * SEPARATE bundle mounted at `/console` (`src/pages/admin/router.tsx`'s
  * `ADMIN_BASE_PATH`).
  *
  * Every batch handed to this merge so far (the original hand-authored
@@ -106,7 +106,7 @@ function normalizeViewport(viewport, source, id) {
  * — `/chat`, `/agents/latest/:agentId`, `/toolkits/create`, etc. — which
  * `docs-shots.ts` then opens literally, landing on whatever the browser
  * edge or a 404 serves at that bare path rather than the intended
- * screen. Batch D (admin) got it right by writing `/admin/app/...` routes
+ * screen. Batch D (admin) got it right by writing `/console/...` routes
  * directly. So the fix belongs here, applied once to both existing and
  * incoming entries, rather than re-explained to every future writer: a
  * route that is not already `/app/...` or `/admin/...` gets `/app`

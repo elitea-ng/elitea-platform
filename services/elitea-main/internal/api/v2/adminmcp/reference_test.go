@@ -384,7 +384,7 @@ func TestEveryToolResultsTextBlockIsItsStructuredContent(t *testing.T) {
 		{"whoami", ToolWhoami, `{}`, nil, false},
 		{"capabilities", ToolCapabilities, `{}`, nil, false},
 		{"explain a refusal", ToolExplainRefusal, `{"request_id":"` + handRequestID + `"}`, func(r *readRig) {
-			r.source.row = RefusalRow{Status: 403, Method: http.MethodGet, Route: "/api/v2/admin/auth_users/{mode}",
+			r.source.row = RefusalRow{Status: 403, Method: http.MethodGet, Route: "/api/v2/console/auth_users/{mode}",
 				EntityType: "admin_refusal", EntityName: "admin.permission_not_held", Tool: "read_users"}
 		}, false},
 		{"a read", "read_access", `{"view":"role_definitions"}`, nil, false},

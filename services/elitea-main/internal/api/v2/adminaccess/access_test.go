@@ -37,21 +37,21 @@ func TestSecurityAuditorReadsTheAdministratorsAndNotTheUserDirectory(t *testing.
 	// The test router has no database, so an admitted read answers 5xx: what
 	// matters is that the gate let it through.
 	for _, pattern := range []string{
-		"/api/v2/admin/access/roles",
-		"/api/v2/admin/access/role-definitions",
+		"/api/v2/console/access/roles",
+		"/api/v2/console/access/role-definitions",
 	} {
 		if status := send(pattern, nil); status == http.StatusForbidden || status == http.StatusUnauthorized {
 			t.Errorf("GET %s as security_auditor: %d, want the gate to admit it", pattern, status)
 		}
 	}
-	if status := send("/api/v2/admin/auth_users/{mode}", map[string]string{"mode": "administration"}); status != http.StatusForbidden {
-		t.Errorf("GET /api/v2/admin/auth_users/administration as security_auditor: %d, want 403", status)
+	if status := send("/api/v2/console/auth_users/{mode}", map[string]string{"mode": "administration"}); status != http.StatusForbidden {
+		t.Errorf("GET /api/v2/console/auth_users/console as security_auditor: %d, want 403", status)
 	}
 	// The control: the user directory admits its own name.
 	if status := adminsurface.Send(composed.Handler,
-		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin/auth_users/{mode}"},
+		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console/auth_users/{mode}"},
 		adminsurface.Variant{Params: map[string]string{"mode": "administration"}, OtherModes: []string{}},
 		opts, []string{registry.AdminAuthUsers}).Status; status == http.StatusForbidden {
-		t.Errorf("GET /api/v2/admin/auth_users/administration with admin.auth.users: 403")
+		t.Errorf("GET /api/v2/console/auth_users/console with admin.auth.users: 403")
 	}
 }

@@ -1,6 +1,6 @@
 package configurations
 
-// Platform-wide web search provider keys — `/api/v2/admin/web-providers`.
+// Platform-wide web search provider keys — `/api/v2/console/web-providers`.
 //
 // ## What this is, and what it is not
 //
@@ -269,7 +269,7 @@ func (h *Handler) webProviderStoreReady(w http.ResponseWriter, r *http.Request) 
 	return h.pinPublicProject(w, r)
 }
 
-// ListWebProviders serves GET /admin/web-providers.
+// ListWebProviders serves GET /console/web-providers.
 func (h *Handler) ListWebProviders(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.webProviderStoreReady(w, r); !ok {
 		return
@@ -368,7 +368,7 @@ type putWebProviderRequest struct {
 	APIKey string `json:"api_key"`
 }
 
-// PutWebProviderKey serves PUT /admin/web-providers/{provider}: set or replace
+// PutWebProviderKey serves PUT /console/web-providers/{provider}: set or replace
 // the platform key of one provider.
 func (h *Handler) PutWebProviderKey(w http.ResponseWriter, r *http.Request) {
 	surface, ok := h.admitWebProviderType(w, r)
@@ -599,7 +599,7 @@ var webProviderTestMessages = map[string]string{
 
 const webProviderTestFallbackMessage = "Could not verify the key right now. Try again."
 
-// TestWebProviderKey serves POST /admin/web-providers/{provider}/test: the
+// TestWebProviderKey serves POST /console/web-providers/{provider}/test: the
 // stored check of the platform key, with the key read server-side and never
 // sent by the caller.
 func (h *Handler) TestWebProviderKey(w http.ResponseWriter, r *http.Request) {

@@ -31,7 +31,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.personas.security_auditor });
 
-const QUEUE_URL = `${API_BASE}/admin/access/elevations?awaiting_review=true&limit=20&offset=0`;
+const QUEUE_URL = `${API_BASE}/console/access/elevations?awaiting_review=true&limit=20&offset=0`;
 
 interface ElevationList {
   readonly rows: readonly { readonly id: string }[];
@@ -44,14 +44,14 @@ test('the security auditor reads the audit trail and the access history, and rev
   test.setTimeout(180_000);
 
   /* ── Home ──────────────────────────────────────────────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('admin-home-view-people_projects')).toBeVisible();
   await expect(page.getByTestId('admin-home-view-security')).toBeVisible();
 
   /* ── the audit trail ───────────────────────────────────────────────── */
   const traces = page.waitForResponse(
-    (r) => r.url().includes('/elitea_core/audit_traces/administration') && r.request().method() === 'GET',
+    (r) => r.url().includes('/elitea_core/audit_traces/console') && r.request().method() === 'GET',
   );
   await page.getByTestId('admin-home-view-link-security').click();
   await clickNavItem(page, 'audit-trail');
@@ -60,7 +60,7 @@ test('the security auditor reads the audit trail and the access history, and rev
   await expect(page.getByTestId('admin-audit-search')).toBeVisible({ timeout: 20_000 });
 
   /* ── the access history ────────────────────────────────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/security/access-history`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/security/access-history`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('access-history-table').or(page.getByTestId('access-history-empty'))).toBeVisible({
     timeout: 30_000,
   });
@@ -73,7 +73,7 @@ test('the security auditor reads the audit trail and the access history, and rev
     expect(queued.status(), await queued.text()).toBe(200);
     const queue = (await queued.json()) as ElevationList;
 
-    await page.goto(`${BASE_URL}/admin/app/security/break-glass`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/security/break-glass`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('break-glass-elevations')).toBeVisible({ timeout: 30_000 });
     const first = queue.rows[0];
     if (first === undefined) {
@@ -93,7 +93,7 @@ test('the security auditor reads the audit trail and the access history, and rev
     await form.getByTestId('break-glass-review-note').fill('E2E persona journey: the security auditor reviews.');
     const [recorded] = await Promise.all([
       page.waitForResponse(
-        (r) => r.url().includes(`/admin/access/elevations/${first.id}/review`) && r.request().method() === 'POST',
+        (r) => r.url().includes(`/console/access/elevations/${first.id}/review`) && r.request().method() === 'POST',
       ),
       form.getByTestId('break-glass-review-submit').click(),
     ]);
@@ -109,5 +109,5 @@ test('the security auditor reads the audit trail and the access history, and rev
 
 test('the security auditor is refused the user directory', async ({ page }) => {
   await expectTypedUrlRefused(page, '/users', 'users', 'Platform administrator');
-  await expectForbidden(page.request, 'GET', `${API_BASE}/admin/auth_users/administration?limit=1&offset=0`);
+  await expectForbidden(page.request, 'GET', `${API_BASE}/console/auth_users/console?limit=1&offset=0`);
 });

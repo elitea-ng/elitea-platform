@@ -24,7 +24,7 @@ const videoLibraryConfig = RESOURCE_CARD_CONFIGS[2]!;
 
 /**
  * The Help Center now READS its cards from
- * `GET /admin/plugin_config_values/prompt_lib/resources` — the section the admin
+ * `GET /console/plugin_config_values/prompt_lib/resources` — the section the admin
  * Configuration page writes (unit A14, issue #200). Before that the hook made no
  * request at all, and the endpoint it would have called returned chat and upload
  * limits, which is why every card rendered an empty state.

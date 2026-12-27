@@ -74,7 +74,7 @@ describe('Authentication › re-bind accounts (#2624)', () => {
     await confirmDangerousAction(user, 'corporate');
 
     await waitFor(() => expect(rebinds).toHaveLength(1));
-    expect(rebinds[0]?.url).toContain('/admin/identity_providers/administration/corporate/rebind');
+    expect(rebinds[0]?.url).toContain('/console/identity_providers/console/corporate/rebind');
     expect(rebinds[0]?.body).toEqual({ from_issuer: 'https://old-idp.example.com', reason_code: 'incident', reason: 'ticket 42' });
     expect(await screen.findByTestId('admin-identity-providers-rebound')).toHaveTextContent('4 accounts were moved onto the issuer https://idp.example.com.');
     expect(screen.queryByTestId('admin-identity-providers-rebind-note')).not.toBeInTheDocument();

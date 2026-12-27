@@ -9,7 +9,7 @@
  * ## Row selection feeds the one destructive control on the page
  *
  * The checkbox column exists to arm `Projects.tsx`'s bulk delete, which reaches
- * `DELETE /projects/project/administration/{id}` — the provisioning pipeline in
+ * `DELETE /projects/project/console/{id}` — the provisioning pipeline in
  * reverse, ending in `DROP SCHEMA p_<id> CASCADE`. Selection is therefore
  * rendered ONLY when the page passes `onSelectionChange`, which it does only
  * for an operator whose config advertises the delete permission. An operator

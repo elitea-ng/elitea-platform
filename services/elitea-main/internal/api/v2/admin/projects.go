@@ -2,8 +2,8 @@ package admin
 
 // The admin Projects surface: one listing read and one suspend write.
 //
-//	GET /admin/projects/{mode}                    — the paginated project list
-//	PUT /admin/project_suspend/{mode}/{projectID} — toggle the suspended flag
+//	GET /console/projects/{mode}                    — the paginated project list
+//	PUT /console/project_suspend/{mode}/{projectID} — toggle the suspended flag
 //
 // ## What was here before unit A14
 //
@@ -138,7 +138,7 @@ type projectListingParams struct {
 	sortOrder   string
 }
 
-// Projects serves `GET /admin/projects/{mode}`.
+// Projects serves `GET /console/projects/{mode}`.
 //
 // Response body: {rows, total, counts:{team,personal}} — `counts` is computed
 // over ALL projects, unfiltered, because it labels the page's two tabs, while
@@ -361,7 +361,7 @@ func projectStatus(suspended, createSuccess bool) string {
 
 /* ── write ─────────────────────────────────────────────────────────────── */
 
-// ProjectSuspend serves `PUT /admin/project_suspend/{mode}/{projectID}`.
+// ProjectSuspend serves `PUT /console/project_suspend/{mode}/{projectID}`.
 //
 // This handler existed in this package before unit A14 but was mounted on NO
 // route — dead code with no caller, the pattern #126/#129/#134/#136/#138/#149

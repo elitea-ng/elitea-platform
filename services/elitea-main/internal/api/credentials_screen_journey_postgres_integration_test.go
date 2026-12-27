@@ -184,7 +184,7 @@ func TestTheCredentialScreenWorksForASeededMemberAndForNoOtherProject(t *testing
 		body   map[string]any
 	}{
 		{http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000002?section=ai_credentials", nil},
-		{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000002", nil},
+		{http.MethodGet, "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000002", nil},
 		{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000002", map[string]any{"type": "open_ai"}},
 		{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000002/1", nil},
 		{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000002/1", nil},

@@ -39,7 +39,7 @@ beforeEach(() => {
   });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
-    http.get('*/api/v2/admin/entitlements', ({ request }) => {
+    http.get('*/api/v2/console/entitlements', ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       if (status !== 200) return HttpResponse.json({ error: 'refused' }, { status });
       return new HttpResponse(CSV, {

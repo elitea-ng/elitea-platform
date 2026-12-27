@@ -62,10 +62,10 @@ func TestEdgeRoutesEveryBrowserFamily(t *testing.T) {
 		{"/healthz", "main"},
 		{"/auth/login", "main"},
 		{"/icons/1/a.png", "main"},
-		{"/admin/app", "main"},
+		{"/console", "main"},
 		// The administration MCP endpoint and its discovery (ADR-0064).
-		{"/mcp/admin", "main"},
-		{"/.well-known/oauth-protected-resource/mcp/admin", "main"},
+		{"/mcp/console", "main"},
+		{"/.well-known/oauth-protected-resource/mcp/console", "main"},
 		{"/.well-known/oauth-authorization-server", "main"},
 	}
 	for _, testCase := range cases {

@@ -19,7 +19,7 @@ import (
 
 func TestAuditEventTypesAnswersTheVocabularyAndTheLegacyTypes(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	AuditEventTypes(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/admin/audit/event_types", nil))
+	AuditEventTypes(recorder, httptest.NewRequest(http.MethodGet, "/api/v2/console/audit/event_types", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
 	}
@@ -66,7 +66,7 @@ func TestAuditReadsRefuseAnUnknownEventType(t *testing.T) {
 	router.Get("/elitea_core/audit_traces/{mode}", handler.AuditTraces)
 	router.Get("/elitea_core/audit_heatmap/{mode}", handler.AuditHeatmap)
 	router.Get("/elitea_core/audit_trace_heatmap/{mode}", handler.AuditTraceHeatmap)
-	router.Get("/elitea_core/audit_export/administration", handler.AuditExport)
+	router.Get("/elitea_core/audit_export/console", handler.AuditExport)
 
 	for _, query := range []string{
 		"event_type=retentoin",
@@ -76,11 +76,11 @@ func TestAuditReadsRefuseAnUnknownEventType(t *testing.T) {
 		"tab=user&event_type=audit",
 	} {
 		for _, path := range []string{
-			"/elitea_core/audit/administration",
-			"/elitea_core/audit_traces/administration",
-			"/elitea_core/audit_heatmap/administration",
-			"/elitea_core/audit_trace_heatmap/administration",
-			"/elitea_core/audit_export/administration",
+			"/elitea_core/audit/console",
+			"/elitea_core/audit_traces/console",
+			"/elitea_core/audit_heatmap/console",
+			"/elitea_core/audit_trace_heatmap/console",
+			"/elitea_core/audit_export/console",
 		} {
 			target := path + "?" + query
 			recorder := httptest.NewRecorder()

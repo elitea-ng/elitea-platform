@@ -105,7 +105,7 @@ export function useRevokeCredential() {
         await revokeInventoryCredential({
           kind,
           credential_id: credentialId,
-          ...reasonFields('POST /api/v2/admin/credential_inventory/revoke', reason),
+          ...reasonFields('POST /api/v2/console/credential_inventory/revoke', reason),
         }),
       ) as CredentialRevokeResult,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: INVENTORY_KEY }),

@@ -1,6 +1,6 @@
 package configurations
 
-// Global LLM providers — `/api/v2/admin/gateway/providers`.
+// Global LLM providers — `/api/v2/console/gateway/providers`.
 //
 // ## What "global" means here, and why it needed no new storage
 //
@@ -147,7 +147,7 @@ func (h *Handler) GlobalProviderRoutes(gates CatalogueGates) chi.Router {
 	return r
 }
 
-// CheckGlobalProviderConnection serves POST /admin/gateway/providers/{configID}/check.
+// CheckGlobalProviderConnection serves POST /console/gateway/providers/{configID}/check.
 //
 // It is the project plane's single stored check, pointed at the public
 // project's row: no request body, HTTP 200 with {"success":true} on a proven
@@ -195,7 +195,7 @@ func (h *Handler) CheckGlobalProviderConnection(w http.ResponseWriter, r *http.R
 	h.CheckStoredConnection(w, request)
 }
 
-// RevalidateGlobalProvider serves POST /admin/gateway/providers/{configID}/revalidate.
+// RevalidateGlobalProvider serves POST /console/gateway/providers/{configID}/revalidate.
 //
 // It re-runs ADMISSION for the public project's row and persists `status_ok`,
 // answering with the row as it now stands — the same Configuration object the
@@ -407,7 +407,7 @@ const listGlobalProvidersSQL = `
 	 WHERE section = '` + GlobalProviderSection + `' AND shared = true
 	 ORDER BY elitea_title, seq`
 
-// ListGlobalProviders serves GET /admin/gateway/providers.
+// ListGlobalProviders serves GET /console/gateway/providers.
 func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.pinPublicProject(w, r); !ok {
 		return
@@ -462,7 +462,7 @@ func (h *Handler) ListGlobalProviders(w http.ResponseWriter, r *http.Request) {
 // writes `created_at` only. Scanning into a `time.Time` made pgx refuse the
 // row with `cannot scan NULL into *time.Time`, and because the refusal is
 // raised per row on a listing, ONE never-updated credential turned every
-// operator's GET /admin/gateway/providers into 500 "list failed": creating a
+// operator's GET /console/gateway/providers into 500 "list failed": creating a
 // platform provider bricked the screen that shows it. Every other reader in
 // this package (handler.go List/Get/Update, revalidate.go) already scans these
 // two columns this way; these two scanners were the outliers.
@@ -553,7 +553,7 @@ func globalProviderString(data map[string]any, key string) string {
 	}
 }
 
-// CreateGlobalProvider serves POST /admin/gateway/providers.
+// CreateGlobalProvider serves POST /console/gateway/providers.
 func (h *Handler) CreateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -566,7 +566,7 @@ func (h *Handler) CreateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	h.Create(w, rewritten)
 }
 
-// UpdateGlobalProvider serves PUT /admin/gateway/providers/{configID}.
+// UpdateGlobalProvider serves PUT /console/gateway/providers/{configID}.
 //
 // The type is optional on an update — the delegated handler applies a PARTIAL
 // change — but when it IS present it is checked, so a row cannot be edited out
@@ -586,7 +586,7 @@ func (h *Handler) UpdateGlobalProvider(w http.ResponseWriter, r *http.Request) {
 	h.Update(w, rewritten)
 }
 
-// DeleteGlobalProvider serves DELETE /admin/gateway/providers/{configID}.
+// DeleteGlobalProvider serves DELETE /console/gateway/providers/{configID}.
 //
 // It carries no body, so there is nothing to rewrite and nothing to force. The
 // route is still pinned to the public project, which is what stops a `configID`

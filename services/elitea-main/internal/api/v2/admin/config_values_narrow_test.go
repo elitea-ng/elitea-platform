@@ -32,7 +32,7 @@ import (
 )
 
 const (
-	configSchemasPath     = "/api/v2/admin/plugin_config_schemas/administration"
+	configSchemasPath     = "/api/v2/console/plugin_config_schemas/console"
 	configValuesPath      = "/api/v2/admin/plugin_config_values/administration/"
 	configSuggestionsPath = "/api/v2/admin/plugin_config_suggestions/administration/"
 	configTestToken       = "config-sections-token"
@@ -224,11 +224,11 @@ func TestAGuardrailsManagerSavesTheGuardrailsSection(t *testing.T) {
 		})
 	})
 	router.With(handler.RequireConfigurationAccess).
-		Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
+		Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
 	router.With(handler.RequireConfigurationAccess).
-		Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+		Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
-	const guardrails = "/admin/plugin_config_values/administration/guardrails"
+	const guardrails = "/console/plugin_config_values/console/guardrails"
 	saved := configDo(t, router, http.MethodPut, guardrails,
 		map[string]any{"values": map[string]any{"blocked_toolkits": []any{"shell"}}})
 	if saved.Code != http.StatusOK {
@@ -243,7 +243,7 @@ func TestAGuardrailsManagerSavesTheGuardrailsSection(t *testing.T) {
 		if method == http.MethodPut {
 			body = map[string]any{"values": map[string]any{"enabled": true}}
 		}
-		if got := configDo(t, router, method, "/admin/plugin_config_values/administration/maintenance", body); got.Code != http.StatusForbidden {
+		if got := configDo(t, router, method, "/console/plugin_config_values/console/maintenance", body); got.Code != http.StatusForbidden {
 			t.Errorf("%s maintenance = %d, want 403 (body %s)", method, got.Code, got.Body.String())
 		}
 	}

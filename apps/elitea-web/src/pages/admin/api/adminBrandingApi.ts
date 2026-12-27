@@ -1,6 +1,6 @@
 /**
  * REST client for the admin Branding page (ADR-0024 WP4) —
- * `/api/v2/admin/branding/administration` and `/api/v2/admin/branding/assets/{kind}`.
+ * `/api/v2/console/branding/console` and `/api/v2/console/branding/assets/{kind}`.
  *
  * Generated, unlike the other files in this directory: `v2.yaml` describes
  * these four operations, so the fetchers come from `shared/api/generated/
@@ -59,7 +59,7 @@ export function brandingFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /admin/branding/administration`. */
+/** `GET /console/branding/console`. */
 export function useBrandingSettings(): UseQueryResult<BrandingSettings, Error> {
   return useQuery({
     queryKey: getGetBrandingSettingsQueryKey(),
@@ -74,7 +74,7 @@ export function useBrandingSettings(): UseQueryResult<BrandingSettings, Error> {
   });
 }
 
-/** `PUT /admin/branding/administration` with the FULL `values` object. */
+/** `PUT /console/branding/console` with the FULL `values` object. */
 export function useSaveBrandingSettings(): UseMutationResult<
   BrandingSettings,
   Error,
@@ -98,7 +98,7 @@ export function useSaveBrandingSettings(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/branding/administration`: the server deletes every row of
+ * `DELETE /console/branding/console`: the server deletes every row of
  * the section, so every key inherits again — the keys this page never
  * renders (a package import's `scheme_tokens`, the sender fields, any key
  * added later) included (issue 1057). It answers the re-read state, as the
@@ -108,7 +108,7 @@ export function useResetBrandingSettings(): UseMutationResult<BrandingSettings, 
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (reason: AdminReason): Promise<BrandingSettings> => {
-      const response = await resetBrandingSettings(reasonHeaders('DELETE /api/v2/admin/branding/administration', reason));
+      const response = await resetBrandingSettings(reasonHeaders('DELETE /api/v2/console/branding/console', reason));
       if (response.status !== 200) throw new Error(`branding reset answered ${response.status}`);
       return response.data;
     },
@@ -124,7 +124,7 @@ export interface BrandingUpload {
   readonly file: File;
 }
 
-/** `POST /admin/branding/assets/{kind}` — one multipart `file` part. */
+/** `POST /console/branding/assets/{kind}` — one multipart `file` part. */
 export function useUploadBrandingAsset(): UseMutationResult<BrandingAsset, Error, BrandingUpload> {
   return useMutation({
     mutationFn: async ({ kind, file }: BrandingUpload): Promise<BrandingAsset> => {

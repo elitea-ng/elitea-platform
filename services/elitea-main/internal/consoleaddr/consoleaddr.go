@@ -16,7 +16,7 @@ import "strings"
 const (
 	// UIBase is where elitea-main serves the console build, without a
 	// trailing slash. A deep link is UIBase + "/" + page.
-	UIBase = "/admin/app"
+	UIBase = "/console"
 
 	// APIVersion is the prefix of the whole API.
 	APIVersion = "/api/v2"

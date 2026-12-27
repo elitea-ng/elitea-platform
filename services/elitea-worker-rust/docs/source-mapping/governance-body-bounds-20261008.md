@@ -5,7 +5,7 @@ Branch `fix/governance-body-bounds`, base `origin/main` (`fcf86c31`). Component:
 
 ## Problem
 
-`POST/PUT /api/v2/admin/gateway/governance` and `POST /api/v2/admin/gateway/governance/validate-cel`
+`POST/PUT /api/v2/console/gateway/governance` and `POST /api/v2/console/gateway/governance/validate-cel`
 decoded request bodies with `json.NewDecoder(r.Body).Decode` and no size limit. The routes sit behind the
 platform `administration` permission (`internal/api/router.go:2640`), so the caller is an authenticated
 administrator, but an unbounded decode still lets one request allocate without limit on a Main replica.
@@ -163,7 +163,7 @@ no response mocks.
      dialog stays open showing the same message, and no row is written.
   4. Restored the short predicate and pressed **Save**: 200; the list shows `govbb-route` (`routing_rule`,
      all projects, enabled).
-  5. **Reload** of `/admin/app/governance`: the row is still listed. The list API returns id
+  5. **Reload** of `/console/governance`: the row is still listed. The list API returns id
      `c36e9d2e-ee35-413a-b120-782087abbab0` with the same predicate and target.
 - Same-origin requests with the signed-in session, against the same stack:
   - a 307,226-byte validate-cel body → **413** `{"error":"request body too large"}`;

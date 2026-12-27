@@ -357,7 +357,7 @@ func (h *Handler) StatusProject(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// StatusAdmin serves GET /tracing/status/administration — legacy status.py's
+// StatusAdmin serves GET /tracing/status/console — legacy status.py's
 // AdminAPI (models.admin.tracing.view).
 func (h *Handler) StatusAdmin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{

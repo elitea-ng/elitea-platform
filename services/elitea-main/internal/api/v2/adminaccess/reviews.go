@@ -3,10 +3,10 @@ package adminaccess
 // The review after use (ADR-0059 decision 5, "Review after use"; story
 // R2.9a, issue 2523):
 //
-//	GET  /api/v2/admin/access/elevations/{elevationID}/review  the review: the elevation, its reviewers, its changes, the attestation
-//	POST /api/v2/admin/access/elevations/{elevationID}/review  the attestation: an outcome and a note
-//	GET  /api/v2/admin/access/reverts                          the revert list (platform administrators)
-//	POST /api/v2/admin/access/reverts/{itemID}/handled         mark a revert entry handled
+//	GET  /api/v2/console/access/elevations/{elevationID}/review  the review: the elevation, its reviewers, its changes, the attestation
+//	POST /api/v2/console/access/elevations/{elevationID}/review  the attestation: an outcome and a note
+//	GET  /api/v2/console/access/reverts                          the revert list (platform administrators)
+//	POST /api/v2/console/access/reverts/{itemID}/handled         mark a revert entry handled
 //
 // Only a browser session reaches a gate (RequireElevationCredential): a
 // personal access token, a native session, a run token and a sealed session

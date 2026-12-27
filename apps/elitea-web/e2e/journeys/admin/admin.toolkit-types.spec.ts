@@ -48,11 +48,11 @@ const PROJECT_ID = DEFAULT_PROJECT_ID;
 /** A project this persona is NOT reading below. It exists only to prove a grant is scoped. */
 const OTHER_PROJECT_ID = testGuid(90200);
 
-const POLICY_URL = `/api/v2/admin/toolkit_types/administration/${SUBJECT}`;
+const POLICY_URL = `/api/v2/console/toolkit_types/console/${SUBJECT}`;
 const CATALOGUE_URL = `/api/v2/elitea_core/toolkits/prompt_lib/${PROJECT_ID}`;
 
 async function openToolkitTypes(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/toolkits', {
+  const response = await page.goto(BASE_URL + '/console/toolkits', {
     waitUntil: 'domcontentloaded',
   });
   expect(response?.status(), 'the admin SPA must serve the toolkits route, not 404').toBeLessThan(

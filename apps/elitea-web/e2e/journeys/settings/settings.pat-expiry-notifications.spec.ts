@@ -8,7 +8,7 @@
  * (`internal/runtimecomposition/pat_expiry_sweep.go`), the same plane the
  * bucket-retention notices run on. A journey cannot wait for a cadence, so it
  * drives the SAME notifier through the operator route that exists for exactly
- * this reason — `POST /admin/background_jobs/administration/
+ * this reason — `POST /console/background_jobs/console/
  * pat_expiry_notices:run`, on the Tasks surface, behind the same
  * `runtime.plugins` gate that surface already carries. It is not a test-only
  * back door: an operator diagnosing "my users were never warned" has no other
@@ -96,7 +96,7 @@ async function runExpiryPass(within: string): Promise<{ examined: number; produc
   const admin = await apiRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   try {
     const response = await admin.post(
-      `${API_BASE}/admin/background_jobs/administration/pat_expiry_notices:run?within=${within}`,
+      `${API_BASE}/console/background_jobs/console/pat_expiry_notices:run?within=${within}`,
     );
     expect(response.status(), `run the expiry pass: ${await response.text()}`).toBe(200);
     return (await response.json()) as { examined: number; produced: number; skipped: number };

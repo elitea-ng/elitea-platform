@@ -46,11 +46,11 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
+const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/console/console';
 const REGISTER_ENDPOINT = `/api/v2/elitea_core/register_descriptor/${DEFAULT_PROJECT_ID}`;
 
 async function openServiceDescriptors(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/service-descriptors', {
+  const response = await page.goto(BASE_URL + '/console/service-descriptors', {
     waitUntil: 'domcontentloaded',
   });
   expect(
@@ -371,11 +371,11 @@ adminTest('J35e: the Configuration section points at the page, not at a refusal'
   // The two used to state the SAME sentence, because both refused. Now the page
   // answers, so a section still carrying the refusal would tell an operator this
   // deployment has no descriptor store while the page it points at lists one.
-  await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   // The list has no row for it any more (#4788): the old anchor opens the page.
   const list = page.getByRole('navigation', { name: 'Configuration sections' });
   await expect(list).toBeVisible({ timeout: 20_000 });
   await expect(list.getByText(/Service Descriptors/)).toHaveCount(0);
-  await page.goto(BASE_URL + '/admin/app/configuration?section=service_descriptors', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/admin/app/service-descriptors', { timeout: 20_000 });
+  await page.goto(BASE_URL + '/console/configuration?section=service_descriptors', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/service-descriptors', { timeout: 20_000 });
 });

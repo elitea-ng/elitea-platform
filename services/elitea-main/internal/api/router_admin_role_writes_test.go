@@ -2,11 +2,11 @@ package api
 
 // The three role-definition writes under /admin/roles (gap G9).
 //
-// WHY THIS FILE EXISTS AT ALL. The writes take `/admin/roles/{scope}/{mode}`
-// while the two listings beside them take `/admin/roles/{mode}/{projectID}`,
+// WHY THIS FILE EXISTS AT ALL. The writes take `/console/roles/{scope}/{mode}`
+// while the two listings beside them take `/console/roles/{mode}/{projectID}`,
 // and one of the listings is registered with a STATIC first segment,
-// `/admin/roles/administration/{projectID}`. Whether a POST to
-// `/admin/roles/administration/default` reaches the write handler or 404s is a
+// `/console/roles/console/{projectID}`. Whether a POST to
+// `/console/roles/console/default` reaches the write handler or 404s is a
 // property of chi's trie: two param nodes with different names are siblings,
 // and a static node is preferred over both — but only for the METHODS it
 // carries. The static node here carries GET alone, so the three writes fall
@@ -40,13 +40,13 @@ func TestAdminRoleWriteRoutesAreRegisteredBesideTheListings(t *testing.T) {
 	got := walkRoutes(t, newAdminRoleWriteRouter(t))
 
 	for _, required := range []string{
-		"POST /api/v2/admin/roles/{scope}/{mode}",
-		"PUT /api/v2/admin/roles/{scope}/{mode}",
-		"DELETE /api/v2/admin/roles/{scope}/{mode}",
+		"POST /api/v2/console/roles/{scope}/{mode}",
+		"PUT /api/v2/console/roles/{scope}/{mode}",
+		"DELETE /api/v2/console/roles/{scope}/{mode}",
 		// Unchanged by this unit. A write registered on the static
 		// `administration` node would have had to move one of these.
-		"GET /api/v2/admin/roles/{mode}/{projectID}",
-		"GET /api/v2/admin/roles/administration/{projectID}",
+		"GET /api/v2/console/roles/{mode}/{projectID}",
+		"GET /api/v2/console/roles/console/{projectID}",
 	} {
 		if _, ok := got[required]; !ok {
 			t.Errorf("%s is not registered", required)
@@ -66,12 +66,12 @@ func TestAdminRoleWriteRoutesResolve(t *testing.T) {
 	router := newAdminRoleWriteRouter(t)
 
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v2/admin/roles/administration/default"},
-		{http.MethodPut, "/api/v2/admin/roles/administration/default"},
-		{http.MethodDelete, "/api/v2/admin/roles/administration/default"},
-		{http.MethodPost, "/api/v2/admin/roles/public/default"},
-		{http.MethodPut, "/api/v2/admin/roles/support/default"},
-		{http.MethodGet, "/api/v2/admin/roles/administration/41"},
+		{http.MethodPost, "/api/v2/console/roles/console/default"},
+		{http.MethodPut, "/api/v2/console/roles/console/default"},
+		{http.MethodDelete, "/api/v2/console/roles/console/default"},
+		{http.MethodPost, "/api/v2/console/roles/public/default"},
+		{http.MethodPut, "/api/v2/console/roles/support/default"},
+		{http.MethodGet, "/api/v2/console/roles/console/41"},
 	} {
 		status := serveStatus(t, router, probe.method, probe.path)
 		if status == http.StatusNotFound {
@@ -96,9 +96,9 @@ func TestAdminRoleWritesRefuseACallerWithNoCentralRole(t *testing.T) {
 	router := newAdminRoleWriteRouter(t)
 
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v2/admin/roles/administration/default"},
-		{http.MethodPut, "/api/v2/admin/roles/administration/default"},
-		{http.MethodDelete, "/api/v2/admin/roles/administration/default"},
+		{http.MethodPost, "/api/v2/console/roles/console/default"},
+		{http.MethodPut, "/api/v2/console/roles/console/default"},
+		{http.MethodDelete, "/api/v2/console/roles/console/default"},
 	} {
 		switch status := serveStatus(t, router, probe.method, probe.path); status {
 		case http.StatusForbidden:

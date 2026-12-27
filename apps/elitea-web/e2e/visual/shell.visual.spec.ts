@@ -104,7 +104,7 @@ test.describe('administrator', () => {
 
   test('@visual shell-account-menu-admin', async ({ page }) => {
     await openAccountMenuOnChat(page);
-    // Gated by GET /api/v2/auth/permissions/administration, so it lands after the menu.
+    // Gated by GET /api/v2/auth/permissions/console, so it lands after the menu.
     await expect(page.getByTestId('shell-account-admin-portal')).toBeVisible({ timeout: 10_000 });
     await shoot(page, 'shell-account-menu-admin');
   });

@@ -1,6 +1,6 @@
 package gateway
 
-// llm_proxy_logs.go — the request log, `GET /api/v2/admin/gateway/logs`.
+// llm_proxy_logs.go — the request log, `GET /api/v2/console/gateway/logs`.
 //
 // ## The question this answers and the usage report cannot
 //

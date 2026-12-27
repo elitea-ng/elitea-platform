@@ -53,7 +53,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   test.setTimeout(240_000);
   project = await createScratchProject('persona_project_admin');
   const projectId = project.id;
-  const membersUrl = `${API_BASE}/admin/users/administration/${projectId}?limit=200&offset=0`;
+  const membersUrl = `${API_BASE}/console/users/console/${projectId}?limit=200&offset=0`;
   const memberEmails = async (): Promise<string[]> => {
     const listed = await page.request.get(membersUrl);
     expect(listed.status(), await listed.text()).toBe(200);
@@ -66,7 +66,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   expect(await memberEmails()).not.toContain(NEW_MEMBER);
 
   /* ── Home ──────────────────────────────────────────────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
   for (const view of ['people_projects', 'models_spend']) {
     await expect(page.getByTestId(`admin-home-view-${view}`)).toBeVisible();
@@ -105,7 +105,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   await expect(add).toBeEnabled({ timeout: 20_000 });
   const [added] = await Promise.all([
     page.waitForResponse(
-      (r) => r.url().includes(`/admin/users/administration/${projectId}`) && r.request().method() === 'POST',
+      (r) => r.url().includes(`/console/users/console/${projectId}`) && r.request().method() === 'POST',
     ),
     add.click(),
   ]);
@@ -117,7 +117,7 @@ test('the project administrator adds a member and changes a guarded setting of a
   expect(await memberEmails(), 'adding someone else never adds the persona').not.toContain(PERSONA_EMAIL);
 
   /* ── the guarded setting ───────────────────────────────────────────── */
-  const switchUrl = `${API_BASE}/admin/project_cloud_executor/administration/${projectId}`;
+  const switchUrl = `${API_BASE}/console/project_cloud_executor/console/${projectId}`;
   const before = await page.request.get(switchUrl);
   expect(before.status(), await before.text()).toBe(200);
   expect(((await before.json()) as { explicit: boolean | null }).explicit, 'a new project follows the default').toBeNull();
@@ -144,5 +144,5 @@ test('the project administrator adds a member and changes a guarded setting of a
 
   /* ── the refusal ───────────────────────────────────────────────────── */
   await expectTypedUrlRefused(page, '/configuration', 'configuration', 'Platform administrator');
-  await expectForbidden(page.request, 'GET', `${API_BASE}/admin/plugin_config_values/administration/credential_review`);
+  await expectForbidden(page.request, 'GET', `${API_BASE}/console/plugin_config_values/console/credential_review`);
 });

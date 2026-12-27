@@ -7,14 +7,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /admin/users/default/{projectId} (userList)",
+      "title": "Endpoint GET /console/users/default/{projectId} (userList)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:18-65"
       ],
       "acceptance": [
         "GIVEN the user performs the user list operation",
         "WHEN the client issues the request",
-        "THEN it targets GET /admin/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets GET /console/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
         "AND the response payload drives the same visible data as in the baseline, with error responses surfaced as an error state instead of a blank screen"
       ],
       "verify": {
@@ -35,14 +35,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /admin/roles/default/{projectId} (roleList)",
+      "title": "Endpoint GET /console/roles/default/{projectId} (roleList)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:66-96"
       ],
       "acceptance": [
         "GIVEN the user performs the role list operation",
         "WHEN the client issues the request",
-        "THEN it targets GET /admin/roles/default/{projectId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets GET /console/roles/default/{projectId} with the same parameters, body shape and semantics as the baseline",
         "AND the response payload drives the same visible data as in the baseline, with error responses surfaced as an error state instead of a blank screen"
       ],
       "verify": {
@@ -63,14 +63,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint POST /admin/users/default/{projectId} (userCreate)",
+      "title": "Endpoint POST /console/users/default/{projectId} (userCreate)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:97-106"
       ],
       "acceptance": [
         "GIVEN the user performs the user create operation",
         "WHEN the client issues the request",
-        "THEN it targets POST /admin/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets POST /console/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
         "AND on success the affected lists and detail views reflect the change without a manual refresh, while failures surface an error state"
       ],
       "verify": {
@@ -91,14 +91,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint PUT /admin/users/default/{projectId} (userUpdate)",
+      "title": "Endpoint PUT /console/users/default/{projectId} (userUpdate)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:107-116"
       ],
       "acceptance": [
         "GIVEN the user performs the user update operation",
         "WHEN the client issues the request",
-        "THEN it targets PUT /admin/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets PUT /console/users/default/{projectId} with the same parameters, body shape and semantics as the baseline",
         "AND on success the affected lists and detail views reflect the change without a manual refresh, while failures surface an error state"
       ],
       "verify": {
@@ -119,14 +119,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint DELETE /admin/users/default/{projectId}?id[]={expr} (userDelete) [dynamic path template]",
+      "title": "Endpoint DELETE /console/users/default/{projectId}?id[]={expr} (userDelete) [dynamic path template]",
       "source": [
         "apps/elitea-ui/src/api/admin.js:117-125"
       ],
       "acceptance": [
         "GIVEN the user performs the user delete operation",
         "WHEN the client issues the request",
-        "THEN it targets DELETE /admin/users/default/{projectId}?id[]={expr} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets DELETE /console/users/default/{projectId}?id[]={expr} with the same parameters, body shape and semantics as the baseline",
         "AND on success the affected lists and detail views reflect the change without a manual refresh, while failures surface an error state"
       ],
       "verify": {
@@ -147,14 +147,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint GET /admin/moderation_status/default/{projectId}/{entityId} (moderationStatus)",
+      "title": "Endpoint GET /console/moderation_status/default/{projectId}/{entityId} (moderationStatus)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:126-134"
       ],
       "acceptance": [
         "GIVEN the user performs the moderation status operation",
         "WHEN the client issues the request",
-        "THEN it targets GET /admin/moderation_status/default/{projectId}/{entityId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets GET /console/moderation_status/default/{projectId}/{entityId} with the same parameters, body shape and semantics as the baseline",
         "AND the response payload drives the same visible data as in the baseline, with error responses surfaced as an error state instead of a blank screen"
       ],
       "verify": {
@@ -175,14 +175,14 @@
       "domain": "admin",
       "kind": "integration",
       "priority": "must",
-      "title": "Endpoint POST /admin/moderation_status/default/{projectId}/{entityId} (createModerationRequest)",
+      "title": "Endpoint POST /console/moderation_status/default/{projectId}/{entityId} (createModerationRequest)",
       "source": [
         "apps/elitea-ui/src/api/admin.js:135-145"
       ],
       "acceptance": [
         "GIVEN the user performs the create moderation request operation",
         "WHEN the client issues the request",
-        "THEN it targets POST /admin/moderation_status/default/{projectId}/{entityId} with the same parameters, body shape and semantics as the baseline",
+        "THEN it targets POST /console/moderation_status/default/{projectId}/{entityId} with the same parameters, body shape and semantics as the baseline",
         "AND on success the affected lists and detail views reflect the change without a manual refresh, while failures surface an error state"
       ],
       "verify": {

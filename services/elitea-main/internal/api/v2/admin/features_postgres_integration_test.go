@@ -312,7 +312,7 @@ func TestAnUnavailableFieldInAnAvailableSectionIsRefusedByName(t *testing.T) {
 // relative to the reference, which reads as a page that lost a feature.
 func TestTheUnavailableFieldIsStillDECLARED(t *testing.T) {
 	_, router := newConfigEnvironment(t)
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	var schema struct {
 		Sections []struct {
 			ID     string `json:"id"`
@@ -399,7 +399,7 @@ func TestResourcesStillServesTheHelpCenterAcrossPageMoves(t *testing.T) {
 		t.Fatalf("save = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 
-	public := configDo(t, router, http.MethodGet, "/admin/plugin_config_values/prompt_lib/resources", nil)
+	public := configDo(t, router, http.MethodGet, "/console/plugin_config_values/prompt_lib/resources", nil)
 	if public.Code != http.StatusOK {
 		t.Fatalf("public read = %d (body %s)", public.Code, public.Body.String())
 	}

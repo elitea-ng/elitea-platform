@@ -29,7 +29,7 @@ import (
 type Config struct {
 	StaticDir     string // path to admin_ui/static/dist
 	ViteServerURL string // e.g. "/api/v2"
-	BasePath      string // e.g. "/admin/app"
+	BasePath      string // e.g. "/console"
 	SecretKey     string // session cookie HMAC key
 	// PreviousSecretKeys verify (never sign) a legacy session cookie signed
 	// before the sso_session key rotated (internal/keys, issue 2972).
@@ -119,7 +119,7 @@ type adminUIConfig struct {
 	//
 	// The flat permission list that used to ride beside it is gone (ADR-0059
 	// decision 6, R4.9, issue 2623): what the console shows comes from the
-	// capability document (GET /api/v2/admin/console), which the server
+	// capability document (GET /api/v2/console/capabilities), which the server
 	// computes from the registry the gates use, and nothing else.
 	Access string `json:"access"`
 }
@@ -192,7 +192,7 @@ func (h *Handler) ServeSPA(w http.ResponseWriter, r *http.Request) {
 	// DEFECT this replaces: the handler wrote a fixed list of 37 admin
 	// permissions, plus roles ["super_admin"], for EVERY caller whose cookie
 	// passed the HMAC and exp check. A rank-and-file user who opened
-	// /admin/app therefore saw the whole admin console. Every destructive
+	// /console therefore saw the whole admin console. Every destructive
 	// control stayed visible and enabled. Each click ended in a
 	// server-side 403.
 	// A suspended user with an unexpired cookie saw the same, because

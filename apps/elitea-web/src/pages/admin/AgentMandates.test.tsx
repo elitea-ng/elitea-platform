@@ -74,7 +74,7 @@ describe('AdminAgentMandates', () => {
     expect(writes).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path).toBe(`/api/v2/admin/mandates/${MANDATE_ID}:${action}`);
+    expect(writes[0]?.path).toBe(`/api/v2/console/mandates/${MANDATE_ID}:${action}`);
   });
 
   it('offers only Revoke on an expired mandate', async () => {

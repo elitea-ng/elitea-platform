@@ -1,7 +1,7 @@
 /**
  * The console capability document (ADR-0059 decision 6, R3.1b, issue 2611).
  *
- * `GET /admin/console` names the areas and items the caller can open, the
+ * `GET /console/capabilities` names the areas and items the caller can open, the
  * level of each, the actions the caller holds (the controls narrower than
  * their item, R4.9), the caller's administration roles and the active
  * elevation.

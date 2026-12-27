@@ -314,7 +314,7 @@ func TestRevokingTheDeviceRemovesItsAssemblerKey(t *testing.T) {
 		}},
 		{"the admin route", domain.ReasonAdmin, func(s *stack, alice objectids.UserID, laptop tokenResponse) {
 			admin := s.exchange(s.signIn(alice, "alice.revoke@example.test"))
-			if status, body := s.bearer(http.MethodDelete, "/api/v2/admin/native_devices/administration/"+laptop.DeviceID, admin.AccessToken); status != http.StatusNoContent {
+			if status, body := s.bearer(http.MethodDelete, "/api/v2/console/native_devices/console/"+laptop.DeviceID, admin.AccessToken); status != http.StatusNoContent {
 				s.t.Fatalf("admin revoke = %d %s", status, body)
 			}
 		}},

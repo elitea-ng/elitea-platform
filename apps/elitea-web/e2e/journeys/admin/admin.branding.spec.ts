@@ -37,7 +37,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
 const API = `${BASE_URL}/api/v2`;
-const BRANDING_URL = `${API}/admin/branding/administration`;
+const BRANDING_URL = `${API}/console/branding/console`;
 const ASSET_PATH_PREFIX = '/api/v2/branding/assets/logo-full/';
 
 function probeName(projectName: string): string {
@@ -73,7 +73,7 @@ async function writeValues(page: Page, values: Record<string, unknown>): Promise
 }
 
 async function openBranding(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/branding', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/branding', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the branding route, not 404').toBeLessThan(400);
   // The form mounts only once the settings query resolved.
   await expect(page.getByRole('textbox', { name: 'Product name' })).toBeVisible({ timeout: 20_000 });
@@ -203,7 +203,7 @@ adminTest('J38d: the exported branding package imports back clean as a dry run',
   await expect(page.getByTestId('branding-package-versions')).toBeVisible();
   await checkA11y(page);
 
-  const exported = await page.request.get(`${API}/admin/branding/package/administration`);
+  const exported = await page.request.get(`${API}/console/branding/package/console`);
   expect(exported.status(), 'the export must be authorised for the admin persona').toBe(200);
   expect(exported.headers()['content-type']).toContain('application/zip');
   expect(exported.headers()['content-disposition']).toMatch(/attachment; filename=".+-branding\.zip"/);
@@ -212,7 +212,7 @@ adminTest('J38d: the exported branding package imports back clean as a dry run',
   // A zip starts with the local-file-header signature.
   expect(zip.subarray(0, 2).toString('latin1')).toBe('PK');
 
-  const checked = await page.request.post(`${API}/admin/branding/package/administration?dry_run=true`, {
+  const checked = await page.request.post(`${API}/console/branding/package/console?dry_run=true`, {
     multipart: { file: { name: 'roundtrip-branding.zip', mimeType: 'application/zip', buffer: zip } },
   });
   expect(checked.status(), `the dry run answered ${checked.status()}: ${await checked.text()}`).toBe(200);
@@ -230,7 +230,7 @@ adminTest('J38d: the exported branding package imports back clean as a dry run',
   expect(report.manifest?.product).toBeTruthy();
 
   // Nothing changed: the dry run kept no version, so the list is unchanged in kind.
-  const versions = await page.request.get(`${API}/admin/branding/package/administration/versions`);
+  const versions = await page.request.get(`${API}/console/branding/package/console/versions`);
   expect(versions.status()).toBe(200);
   expect(Array.isArray(((await versions.json()) as { versions: unknown[] }).versions)).toBe(true);
 });
@@ -263,7 +263,7 @@ async function uploadAsset(
   mimeType: string,
   buffer: Buffer,
 ): Promise<string> {
-  const response = await page.request.post(`${API}/admin/branding/assets/${kind}`, {
+  const response = await page.request.post(`${API}/console/branding/assets/${kind}`, {
     multipart: { file: { name, mimeType, buffer } },
   });
   const text = await response.text();
@@ -417,7 +417,7 @@ adminTest(
         // navigation's own `load` first closes the window: a no-op when
         // there is nothing pending, the fix when there is.
         await page.waitForLoadState('load').catch(() => {});
-        await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+        await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
         const adminMark = page.getByTestId('admin-nav').getByTestId('brand-logo-mark').first();
         await expect(adminMark).toBeVisible({ timeout: 20_000 });
         await expect(adminMark).toHaveAttribute('src', logoMark);
@@ -440,7 +440,7 @@ adminTest(
         // operator reviews them: the branding package renders both through
         // the production renderers (`browserauth.RenderLoginPreview`, the
         // mail composer) under the pack that is live right now.
-        const exported = await page.request.get(`${API}/admin/branding/package/administration`);
+        const exported = await page.request.get(`${API}/console/branding/package/console`);
         expect(exported.status(), 'the export must be authorised for the admin persona').toBe(200);
         const zip = await JSZip.loadAsync(await exported.body());
 
@@ -475,7 +475,7 @@ adminTest(
         // The send path answers truthfully for what it can do. A stack
         // without a relay refuses with 503 and says so; one with a relay sends
         // and names the recipient. Either way nothing pretends.
-        const sent = await page.request.post(`${API}/admin/branding/test_email/administration`, {
+        const sent = await page.request.post(`${API}/console/branding/test_email/console`, {
           data: { to: supportEmail },
         });
         const sentBody = (await sent.json()) as { sent?: boolean; to?: string; error?: string };
@@ -497,15 +497,15 @@ adminTest(
 );
 
 adminTest('J38c: the Configuration page has no row for Branding, and the old address opens the page', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status()).toBeLessThan(400);
   const sections = page.getByRole('navigation', { name: 'Configuration sections' });
   await expect(sections).toBeVisible({ timeout: 20_000 });
   // One editor, in one place: Configuration lists no row that leaves it (#4788).
   await expect(sections.getByRole('link')).toHaveCount(0);
   await expect(sections.getByRole('button', { name: /Branding/ })).toHaveCount(0);
-  await page.goto(BASE_URL + '/admin/app/configuration?section=branding', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/admin/app/branding', { timeout: 20_000 });
+  await page.goto(BASE_URL + '/console/configuration?section=branding', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/branding', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Branding' })).toBeVisible({ timeout: 20_000 });
   await checkA11y(page);
 });

@@ -47,7 +47,7 @@ function serve(plan: AgentPlan, after: AgentPlan | { readonly status: number; re
 }
 
 async function mount(): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EXAMPLE.id}`);
+  window.history.replaceState(null, '', `/console/plans/${EXAMPLE.id}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

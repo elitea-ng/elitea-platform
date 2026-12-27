@@ -69,7 +69,7 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/42", nil))
+		http.MethodPut, "/api/v2/console/user_suspend/console/42", nil))
 	router.ServeHTTP(response, request)
 
 	if response.Code != http.StatusForbidden {
@@ -84,7 +84,7 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 	if event.EventType != "api" {
 		t.Errorf("event_type = %q, want api", event.EventType)
 	}
-	const wantRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
+	const wantRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
 	if event.HTTPRoute != wantRoute {
 		t.Errorf("http_route = %q, want %q", event.HTTPRoute, wantRoute)
 	}

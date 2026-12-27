@@ -9,7 +9,7 @@
  * supported alternative and keeps the admin bundle's route set out of the main
  * app's generated tree.
  *
- * `basepath` is `/admin/app`, matching `vite.config.ts`'s `base` and the Go
+ * `basepath` is `/console`, matching `vite.config.ts`'s `base` and the Go
  * adminui handler's `BasePath` — the handler serves this SPA at that prefix and
  * rewrites its asset URLs to match.
  *
@@ -51,7 +51,7 @@ import { CircuitBreakerMoved } from './CircuitBreakerMoved';
 import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
 import { securitySignalsRoute } from './securityRoutes'; // Security signals and its tabs (ADR-0058 E5.3)
 
-const ADMIN_BASE_PATH = '/admin/app';
+const ADMIN_BASE_PATH = '/console';
 
 /**
  * The fallback the `<Outlet/>` shows while a page chunk loads. Same shape as
@@ -220,7 +220,7 @@ const toolkitTypesRoute = pageRoute('/toolkits', AdminToolkitTypes);
 
 /**
  * Admin › Model limits and rules (#218). The Configuration page's Model limits and rules
- * section has always pointed the operator at `/admin/gateway/governance` — an
+ * section has always pointed the operator at `/console/gateway/governance` — an
  * elitea-main REST route with no screen behind it in this SPA. This is that
  * screen; the REST path is unchanged and is what the page calls.
  */

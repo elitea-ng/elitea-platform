@@ -79,7 +79,7 @@ func TestSelfRemovalIsRefusedOnTheUsersRoute(t *testing.T) {
 	expectRoles(t, env, escalationAdmin, "admin")
 }
 
-// POST /admin/modes/administration: empty_role holds nothing, so the subset
+// POST /console/modes/console: empty_role holds nothing, so the subset
 // rule would let it through; the not-yourself rule refuses it.
 func TestSelfAssignmentIsRefusedOnTheModesRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)
@@ -89,7 +89,7 @@ func TestSelfAssignmentIsRefusedOnTheModesRoute(t *testing.T) {
 	expectRoles(t, env, escalationModes, "modes_operator")
 }
 
-// DELETE /admin/modes/administration: the caller holds every permission of
+// DELETE /console/modes/console: the caller holds every permission of
 // its own role, so only the not-yourself rule refuses it.
 func TestSelfRemovalIsRefusedOnTheModesRoute(t *testing.T) {
 	env := newEscalationEnvironment(t)

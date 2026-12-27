@@ -32,7 +32,7 @@ export function CredentialRevokeDialog({ row, onClose }: CredentialRevokeDialogP
   return (
     <AdminDangerousActionDialog
       open
-      action="POST /api/v2/admin/credential_inventory/revoke"
+      action="POST /api/v2/console/credential_inventory/revoke"
       title={t('pages.admin.credentialInventory.revokeTitle', 'Revoke credential')}
       change={t(
         'pages.admin.credentialInventory.revokeBody',

@@ -40,7 +40,7 @@ main:
 - **`json_array`** is required: the intake reads a bare array of log objects, not the `envelope` object. The batch id travels in the `X-Elitea-Batch-Id` header.
 - **`maxBatchBytes`** keeps each call at 1 MiB, below the intake's limit on an uncompressed request; check your site's current limit.
 - Each event is one log. Its fields are the envelope's, so `signal.type` is the log attribute `@signal.type`.
-- **An administrator sink.** The intake host serves every Datadog customer, so an entry of `main.auditExport.allowedTargets[]` for it must pin the fingerprint of the API key (`elitea-main audit-export fingerprint`), and a wildcard on `datadoghq.com` or `datadoghq.eu` is refused. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+- **An administrator sink.** The intake host serves every Datadog customer, so an entry of `main.auditExport.allowedTargets[]` for it must pin the fingerprint of the API key (`elitea-main audit-export fingerprint`), and a wildcard on `datadoghq.com` or `datadoghq.eu` is refused. See [Allowed sink targets](/console/audit-trail#allowed-sink-targets).
 
 ## OTLP through the Datadog Agent
 

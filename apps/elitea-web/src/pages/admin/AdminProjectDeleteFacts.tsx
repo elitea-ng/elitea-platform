@@ -9,7 +9,7 @@
  *
  * ## What is being destroyed
  *
- * `DELETE /projects/project/administration/{id}` runs the provisioning pipeline
+ * `DELETE /projects/project/console/{id}` runs the provisioning pipeline
  * in reverse and ends with `DROP SCHEMA p_<id> CASCADE`. That takes every
  * prompt, agent, conversation, artifact, datasource and audit row belonging to
  * the tenant. There is no soft-delete behind it, no retention window and no

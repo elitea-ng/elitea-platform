@@ -31,7 +31,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const agenticPath = "/admin/plugin_config_values/administration/agentic_administration"
+const agenticPath = "/console/plugin_config_values/console/agentic_administration"
 
 func agenticEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	t.Helper()

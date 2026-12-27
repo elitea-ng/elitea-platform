@@ -36,7 +36,7 @@ them to work.
 
 | Client | Where |
 |---|---|
-| Web | Served by every deployment at `/app/`; the admin console at `/admin/app/` |
+| Web | Served by every deployment at `/app/`; the admin console at `/console/` |
 | Desktop (macOS) | A Tauri app with a local agent loop. Builds are attached to [releases](https://github.com/elitea-ng/elitea-platform/releases) |
 | Mobile (iOS, Android) | An Expo app that connects to a deployment by QR code (`apps/elitea-mobile`) |
 

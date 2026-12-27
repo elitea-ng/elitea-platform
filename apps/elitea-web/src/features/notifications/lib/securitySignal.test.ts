@@ -18,17 +18,17 @@ describe('the target of a security_signal row', () => {
   // E5.4a (issue 2406) routes one signal's page: a bell row opens the signal.
   it('opens the signal in this build', () => {
     expect(SECURITY_SIGNALS_CONSOLE).toMatchObject({ available: true, detail: true });
-    expect(securitySignalTarget(central)).toEqual({ kind: 'console', href: `/admin/app/security/signals/${SIGNAL}` });
+    expect(securitySignalTarget(central)).toEqual({ kind: 'console', href: `/console/security/signals/${SIGNAL}` });
   });
 
   it('opens the Overview for a signal while the detail is not routed', () => {
     const overviewOnly = { ...SECURITY_SIGNALS_CONSOLE, available: true, detail: false };
-    expect(securitySignalTarget(central, overviewOnly)).toEqual({ kind: 'console', href: '/admin/app/security/signals' });
+    expect(securitySignalTarget(central, overviewOnly)).toEqual({ kind: 'console', href: '/console/security/signals' });
   });
 
   it('opens the signal, or the list for the notice, once the page is routed', () => {
-    expect(securitySignalTarget(central, routed)).toEqual({ kind: 'console', href: `/admin/app/security/signals/${SIGNAL}` });
-    expect(securitySignalTarget({ kind: 'more_signals', linkScope: 'central', link: '/security/signals?scope=central' }, routed)).toEqual({ kind: 'console', href: '/admin/app/security/signals' });
+    expect(securitySignalTarget(central, routed)).toEqual({ kind: 'console', href: `/console/security/signals/${SIGNAL}` });
+    expect(securitySignalTarget({ kind: 'more_signals', linkScope: 'central', link: '/security/signals?scope=central' }, routed)).toEqual({ kind: 'console', href: '/console/security/signals' });
   });
 
   it('never links a project user, a missing link or an id that is not a UUID', () => {

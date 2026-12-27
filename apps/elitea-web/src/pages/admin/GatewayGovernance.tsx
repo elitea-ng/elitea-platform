@@ -6,7 +6,7 @@
  *
  * The admin Configuration page has an Model limits and rules section, and that section
  * is unavailable. Its `unavailable_reason` has always pointed the operator at
- * `/admin/gateway/governance` — which was an elitea-main REST route with no
+ * `/console/gateway/governance` — which was an elitea-main REST route with no
  * screen behind it in this SPA. So the pointer led nowhere, and the definitions
  * it led to were not enforced either: the gateway had never read the table.
  *

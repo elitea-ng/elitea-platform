@@ -872,7 +872,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "mcp-prebuilt-admin",
-    route: "/admin/app/toolkits/settings",
+    route: "/console/toolkits/settings",
     viewport: DEFAULT_VIEWPORT,
     // The MCP Servers section is a setting of the Toolkits page (#4788): the
     // Settings tab shows it under its title, with no click needed.
@@ -880,7 +880,7 @@ export const shots: readonly Shot[] = [
     persona: "admin",
     notes:
       "Admin Toolkits page, Settings tab, MCP Servers section. Seed one " +
-      "prebuilt entry first via PUT /admin/mcp_prebuilt_servers/administration/{key}.",
+      "prebuilt entry first via PUT /console/mcp_prebuilt_servers/console/{key}.",
   },
   {
     id: "deepwiki-browser",
@@ -907,7 +907,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-overview-nav",
-    route: "/admin/app",
+    route: "/console",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -915,21 +915,21 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-users-table",
-    route: "/admin/app/users",
+    route: "/console/users",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "Fixture users 90001/90002 visible with row-action menu open.",
   },
   {
     id: "admin-roles-matrix",
-    route: "/admin/app/roles",
+    route: "/console/roles",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "Central scope tab; permission matrix visible.",
   },
   {
     id: "admin-projects-table",
-    route: "/admin/app/projects",
+    route: "/console/projects",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "Fixture projects 90001 (active) and 90002 (suspended).",
@@ -938,7 +938,7 @@ export const shots: readonly Shot[] = [
     id: "admin-auth-provider",
     // People and access › Identity providers, a page of its own since
     // ADR-0059 R3.6 (issue 2537); it used to be a Configuration section.
-    route: "/admin/app/identity-providers",
+    route: "/console/identity-providers",
     viewport: DEFAULT_VIEWPORT,
     mask: ["client-secret-field", "certificate-field"],
     persona: "admin",
@@ -948,7 +948,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-llm-proxy-models",
-    route: "/admin/app/models/providers",
+    route: "/console/models/providers",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -957,21 +957,21 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-budgets-table",
-    route: "/admin/app/budgets",
+    route: "/console/budgets",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "One budget for project 1, dialog open.",
   },
   {
     id: "admin-governance-table",
-    route: "/admin/app/governance",
+    route: "/console/governance",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "One governance rule seeded.",
   },
   {
     id: "admin-configuration-banner",
-    route: "/admin/app/configuration",
+    route: "/console/configuration",
     viewport: DEFAULT_VIEWPORT,
     actions: [{ type: "click", selector: 'text="Banner"' }],
     persona: "admin",
@@ -984,14 +984,14 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-branding-preview",
-    route: "/admin/app/branding",
+    route: "/console/branding",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "Default brand pack; preview panel visible.",
   },
   {
     id: "admin-secrets-table",
-    route: "/admin/app/secrets",
+    route: "/console/secrets",
     viewport: DEFAULT_VIEWPORT,
     mask: ["secret-value-column"],
     persona: "admin",
@@ -999,14 +999,14 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-schedules-table",
-    route: "/admin/app/schedules",
+    route: "/console/schedules",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "The routines table on the Schedules page; mask the Last run and Next run cells (wall-clock times).",
   },
   {
     id: "admin-tasks-table",
-    route: "/admin/app/tasks",
+    route: "/console/tasks",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -1014,14 +1014,14 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-app-requests-queue",
-    route: "/admin/app/app-requests",
+    route: "/console/app-requests",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes: "One pending app request from the member persona.",
   },
   {
     id: "admin-toolkit-types-table",
-    route: "/admin/app/toolkits",
+    route: "/console/toolkits",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
@@ -1029,7 +1029,7 @@ export const shots: readonly Shot[] = [
   },
   {
     id: "admin-audit-heatmap",
-    route: "/admin/app/audit",
+    route: "/console/audit",
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:

@@ -3,7 +3,7 @@ title: "Splunk"
 description: "Send audit evidence and security signals to Splunk Enterprise or Splunk Cloud Platform through the HTTP Event Collector, with the guarantee of each and one saved search per main signal type."
 ---
 
-This recipe sends the export to the Splunk HTTP Event Collector (HEC) with a webhook sink of format `splunk_hec`. The two Splunk products need different settings, because only Splunk Enterprise offers the indexer acknowledgement to a sender like Elitea. Pick the section of your product. The format itself is described in [Splunk HTTP Event Collector](/admin/audit-trail#splunk-http-event-collector).
+This recipe sends the export to the Splunk HTTP Event Collector (HEC) with a webhook sink of format `splunk_hec`. The two Splunk products need different settings, because only Splunk Enterprise offers the indexer acknowledgement to a sender like Elitea. Pick the section of your product. The format itself is described in [Splunk HTTP Event Collector](/console/audit-trail#splunk-http-event-collector).
 
 The settings blocks on this page are tested: CI loads each one as a sink entry, sends test events to a HEC mock with them and finds the events there. A block that stops working with the release fails the build.
 
@@ -60,7 +60,7 @@ Quote `"off"`: unquoted, YAML 1.1 readers such as Helm's read it as the boolean 
 
 **What this guarantees.** The position moves when HEC answered 200. Delivery is at least once to the HEC endpoint. A loss inside Splunk after the 200 is not visible to Elitea. Every event carries a `delivery_seq` that is monotonic per sink, and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent: the [gap search](#find-a-gap-and-duplicates) below, or the verifier script of [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints), finds a loss from them.
 
-**An administrator sink on Splunk Cloud Platform.** `splunkcloud.com` serves every Splunk Cloud customer, so an entry of `main.auditExport.allowedTargets[]` for your stack's HEC host must pin the fingerprint of the token (`elitea-main audit-export fingerprint`), and a wildcard on `splunkcloud.com` is refused. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+**An administrator sink on Splunk Cloud Platform.** `splunkcloud.com` serves every Splunk Cloud customer, so an entry of `main.auditExport.allowedTargets[]` for your stack's HEC host must pin the fingerprint of the token (`elitea-main audit-export fingerprint`), and a wildcard on `splunkcloud.com` is refused. See [Allowed sink targets](/console/audit-trail#allowed-sink-targets).
 
 ## Saved searches
 

@@ -39,9 +39,9 @@ import (
 const (
 	databaseURLEnv  = "ELITEA_TEST_DATABASE_URL"
 	bootstrapSchema = "../../infra/db/migrations/001_initial.sql"
-	budgetRoute     = "/api/v2/admin/gateway/budget-alerts"
-	removeRoute     = "/api/v2/admin/gateway/platform_models/{configID}"
-	providerRoute   = "/api/v2/admin/gateway/providers"
+	budgetRoute     = "/api/v2/console/gateway/budget-alerts"
+	removeRoute     = "/api/v2/console/gateway/platform_models/{configID}"
+	providerRoute   = "/api/v2/console/gateway/providers"
 	stepKind        = "test_effect"
 	targetName      = "Team Blue"
 	testTool        = "plan_test_tool"

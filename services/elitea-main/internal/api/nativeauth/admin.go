@@ -28,9 +28,9 @@ import (
 // `configuration.native_clients` in the administration mode (coordinator
 // decision 6, granted by shared 0141).
 //
-//	GET    /api/v2/admin/native_clients/administration
-//	PUT    /api/v2/admin/native_clients/administration/{client_id}
-//	DELETE /api/v2/admin/native_clients/administration/{client_id}
+//	GET    /api/v2/console/native_clients/console
+//	PUT    /api/v2/console/native_clients/console/{client_id}
+//	DELETE /api/v2/console/native_clients/console/{client_id}
 
 // AdminClientRow is one row of the admin list.
 type AdminClientRow struct {

@@ -6,10 +6,10 @@ import "testing"
 // use today. A change of them is the rename of the console and must come with
 // the rest of it (epic 4671), never alone.
 func TestAddressesAreWhatShippedClientsExpect(t *testing.T) {
-	if UIBase != "/admin/app" || APIPrefix != "/api/v2/admin" || APIVersion != "/api/v2" || APIGroup != "/admin" {
+	if UIBase != "/console" || APIPrefix != "/api/v2/admin" || APIVersion != "/api/v2" || APIGroup != "/admin" {
 		t.Fatalf("addresses changed: %q %q", UIBase, APIPrefix)
 	}
-	if got := UIPath("/plans/7"); got != "/admin/app/plans/7" {
+	if got := UIPath("/plans/7"); got != "/console/plans/7" {
 		t.Fatalf("UIPath = %q", got)
 	}
 }
@@ -23,7 +23,7 @@ func TestInAPIEndsAtASegment(t *testing.T) {
 		"/api/v2/elitea_core/admin": false,
 		"":                          false,
 		"/api/v2/admin/":            true,
-		"/admin/app/":               false,
+		"/console/":               false,
 	} {
 		if got := InAPI(pattern); got != want {
 			t.Errorf("InAPI(%q) = %v, want %v", pattern, got, want)

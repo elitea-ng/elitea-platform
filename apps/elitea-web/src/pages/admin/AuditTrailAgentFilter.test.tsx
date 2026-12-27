@@ -92,7 +92,7 @@ describe('Admin › Audit Trail › the work of an agent', () => {
       expect(details).toHaveTextContent(text);
     }
     expect(details).not.toHaveTextContent('Approval');
-    expect(within(details).getByTestId('audit-agent-plan')).toHaveAttribute('href', '/admin/app/plans/plan-1');
+    expect(within(details).getByTestId('audit-agent-plan')).toHaveAttribute('href', '/console/plans/plan-1');
   });
 
   it('names an approval and a way in it does not know', () => {

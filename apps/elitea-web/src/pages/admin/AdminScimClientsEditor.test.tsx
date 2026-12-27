@@ -361,7 +361,7 @@ describe("Admin › Authentication › SCIM clients", () => {
       await screen.findByTestId("admin-scim-client-reveal-secret"),
     ).toHaveValue(BEARER_SECRET);
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_clients/administration/c1/rotate",
+      "/console/scim_clients/console/c1/rotate",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
@@ -382,7 +382,7 @@ describe("Admin › Authentication › SCIM clients", () => {
     });
     expect(writes()[0]?.method).toBe("POST");
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_clients/administration/c2/revoke",
+      "/console/scim_clients/console/c2/revoke",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "offboarding" });
   });
@@ -399,7 +399,7 @@ describe("Admin › Authentication › SCIM clients", () => {
       expect(writes()).toHaveLength(1);
     });
     expect(writes()[0]?.method).toBe("DELETE");
-    expect(writes()[0]?.url).toContain("/admin/scim_clients/administration/c1");
+    expect(writes()[0]?.url).toContain("/console/scim_clients/console/c1");
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });
 

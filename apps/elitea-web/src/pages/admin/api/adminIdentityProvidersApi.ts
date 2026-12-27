@@ -11,9 +11,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/identity_providers.go`.
  *
- *   GET    /admin/identity_providers/administration
- *   PUT    /admin/identity_providers/administration/{key}
- *   DELETE /admin/identity_providers/administration/{key}
+ *   GET    /console/identity_providers/console
+ *   PUT    /console/identity_providers/console/{key}
+ *   DELETE /console/identity_providers/console/{key}
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -118,7 +118,7 @@ const adminIdentityProviderKeys = {
   list: () => ['admin', 'identityProviders', 'list'] as const,
 };
 
-/** `GET /admin/identity_providers/administration`. */
+/** `GET /console/identity_providers/console`. */
 export function useAdminIdentityProviders(): UseQueryResult<
   readonly AdminIdentityProvider[],
   Error
@@ -166,7 +166,7 @@ function previousIssuerOf(body: SavedProviderBody): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/** `PUT /admin/identity_providers/administration/{key}`. */
+/** `PUT /console/identity_providers/console/{key}`. */
 export function useSaveAdminIdentityProvider(): UseMutationResult<
   AdminIdentityProviderSaveResult,
   Error,
@@ -181,7 +181,7 @@ export function useSaveAdminIdentityProvider(): UseMutationResult<
         kind: draft.kind,
         display_name: draft.displayName,
         enabled: draft.enabled,
-        ...reasonFields('PUT /api/v2/admin/identity_providers/administration/{key} trust', reason),
+        ...reasonFields('PUT /api/v2/console/identity_providers/console/{key} trust', reason),
       };
       // Exactly one document is sent, and it is the one the kind names. Sending
       // both would ask the server to store a definition of one protocol
@@ -209,7 +209,7 @@ export function useSaveAdminIdentityProvider(): UseMutationResult<
   });
 }
 
-/** `DELETE /admin/identity_providers/administration/{key}`. */
+/** `DELETE /console/identity_providers/console/{key}`. */
 export function useDeleteAdminIdentityProvider(): UseMutationResult<
   void,
   Error,
@@ -220,7 +220,7 @@ export function useDeleteAdminIdentityProvider(): UseMutationResult<
     mutationFn: async ({ key, reason }) => {
       await eliteaFetch<unknown>(providerUrl(key), {
         method: 'DELETE',
-        ...reasonHeaders('DELETE /api/v2/admin/identity_providers/administration/{key}', reason),
+        ...reasonHeaders('DELETE /api/v2/console/identity_providers/console/{key}', reason),
       });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminIdentityProviderKeys.all }),
@@ -250,7 +250,7 @@ function rebindSourceFields(source: RebindSource): Record<string, unknown> {
   return { from_issuer: source.issuer };
 }
 
-/** `POST /admin/identity_providers/administration/{key}/rebind`: a super admin's re-bind (critical, with a reason). */
+/** `POST /console/identity_providers/console/{key}/rebind`: a super admin's re-bind (critical, with a reason). */
 export function useRebindAdminIdentityProvider(): UseMutationResult<
   AdminIdentityRebindResult,
   Error,
@@ -261,7 +261,7 @@ export function useRebindAdminIdentityProvider(): UseMutationResult<
     mutationFn: async ({ key, source, reason }) => {
       const body = {
         ...rebindSourceFields(source),
-        ...reasonFields('POST /api/v2/admin/identity_providers/administration/{key}/rebind', reason),
+        ...reasonFields('POST /api/v2/console/identity_providers/console/{key}/rebind', reason),
       };
       const done = unwrapBody(
         await eliteaFetch<unknown>(`${providerUrl(key)}/rebind`, {

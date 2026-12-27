@@ -2,7 +2,7 @@
 // of "which version is this" data a running elitea-main process can answer
 // honestly without reaching into another process or another repository.
 //
-// It exists for issue #892. `GET /admin/system_info/prompt_lib`
+// It exists for issue #892. `GET /console/system_info/prompt_lib`
 // (internal/api/v2/admin/handler.go) used to answer 501 unconditionally
 // because this service had no build-version plumbing at all: the
 // Containerfile declared `ARG VERSION=dev` and never used it, so there was

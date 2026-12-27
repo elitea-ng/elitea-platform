@@ -3688,7 +3688,7 @@ export interface components {
              * @description True when `percent_used` has reached `warning_pct` — the
              *     soft-alert threshold this scope resolves, which is the
              *     project's own value, else the platform value an operator set
-             *     through `PUT /admin/gateway/budget-alerts`, else 80.
+             *     through `PUT /console/gateway/budget-alerts`, else 80.
              *
              *     The server answers it rather than each client deriving it, so a
              *     warning banner and the percentage beside it cannot disagree,
@@ -5771,7 +5771,7 @@ export interface components {
             redirect_uri?: string;
             /** @description The current refresh token (refresh_token grant). */
             refresh_token?: string;
-            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
+            /** @description RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/console`, `{origin}/app/{project}/mcp` (the project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target. */
             resource?: string;
         };
         /** @description A native token pair. Both tokens are opaque. NOTE(W2): internal/api/nativeauth/token.go:242 (`writeGrant`). */

@@ -25,7 +25,7 @@ import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './_
 import { AdminTasks } from './Tasks';
 
 const BASE = '/api/v2';
-const JOBS_URL = `${BASE}/admin/background_jobs/administration`;
+const JOBS_URL = `${BASE}/console/background_jobs/console`;
 
 function runtimeJob(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {

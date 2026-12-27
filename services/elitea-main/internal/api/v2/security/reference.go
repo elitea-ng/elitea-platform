@@ -3,7 +3,7 @@ package security
 // The notice reference lookup (ADR-0058 decisions 4 and 10, story E5.2b,
 // issue 2668):
 //
-//	GET /api/v2/admin/security_signals/references/{reference}
+//	GET /api/v2/console/security_signals/references/{reference}
 //	    any partition; central security.signals.view
 //	GET /api/v2/elitea_core/security_signals/prompt_lib/{projectID}/references/{reference}
 //	    the path project only; security.signals.project.view

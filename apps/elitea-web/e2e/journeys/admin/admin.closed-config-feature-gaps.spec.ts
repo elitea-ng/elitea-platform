@@ -32,7 +32,7 @@ adminTest('J-config-gap: Service Descriptors has no search field', async ({ page
     '#5896: product gap — Admin > Configuration > Service Descriptors renders no search input (ServiceDescriptors.tsx doc comment: "The search box is still absent")',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/service-descriptors`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/service-descriptors`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByPlaceholder(/search/i)).toBeVisible({ timeout: 2_000 });
 });
@@ -44,7 +44,7 @@ adminTest('J-config-gap: Agent Publishing has no restore-to-defaults action for 
     '#5892: product gap — no "restore to built-in defaults" icon/action exists for the Publish Validation Rules field in either Agent Publishing or Skill Publishing on Admin > Configuration',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/agent-policies`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/agent-policies`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Agent rules' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: /restore to built-in defaults/i })).toBeVisible({
     timeout: 2_000,
@@ -58,7 +58,7 @@ adminTest('J-config-gap: MCP Servers has no category name or grouping configurat
     '#5942: product gap — Admin > Configuration > MCP Servers has no configurable category name and no Elitea/EPAM/Other sub-grouping for MCP toolkits',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/toolkits/settings`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/toolkits/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Toolkit settings' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByLabel(/category name/i)).toBeVisible({ timeout: 2_000 });
 });
@@ -70,7 +70,7 @@ adminTest('J-config-gap: MCP Servers has no configurable Elitea Internal MCP pre
     '#5772: product gap — Admin > Configuration > MCP Servers has no way to add a preconfigured "Elitea Internal MCP" ({project_id}-templated URL, personal_token auth) reachable from every project\'s Toolkits > MCP',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/toolkits/settings`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/toolkits/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Toolkit settings' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: /add elitea internal mcp/i })).toBeVisible({ timeout: 2_000 });
 });
@@ -82,7 +82,7 @@ adminTest('J-config-gap: Surveys feature does not exist', async ({ page }) => {
     '#5936: product gap — no Surveys section exists under Admin > Configuration, no in-app survey widget, and no Reports menu; this platform has no Surveys feature at all',
   );
 
-  await page.goto(`${BASE_URL}/admin/app/configuration`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/configuration`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: /surveys/i })).toBeVisible({ timeout: 2_000 });
 });

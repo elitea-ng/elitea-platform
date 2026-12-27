@@ -38,7 +38,7 @@ function serveDocument(document: Record<string, unknown>): void {
 }
 
 async function mountAdmin(path: string): Promise<ReturnType<typeof createAdminRouter>> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -120,7 +120,7 @@ describe('the seven gateway tabs as routes', () => {
     const user = userEvent.setup();
     await mountAdmin('/models/usage');
     await user.click(await screen.findByTestId('admin-usage-tab-status'));
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/status'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/status'));
     expect(await screen.findByTestId('admin-llm-status-page')).toBeInTheDocument();
     expect(screen.getByTestId('admin-nav-item-usage')).toHaveAttribute('aria-current', 'page');
   }, testTimeout(30_000));
@@ -143,13 +143,13 @@ describe('the old Configuration anchors', () => {
 
   it('redirects /configuration#llm_proxy/usage to the Usage page', async () => {
     await mountAdmin('/configuration#llm_proxy/usage');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/usage'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/usage'));
     expect(await screen.findByTestId('admin-llm-usage-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
   it('redirects /configuration#llm_proxy to Providers and models', async () => {
     await mountAdmin('/configuration#llm_proxy');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/providers'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/providers'));
     expect(await screen.findByTestId('admin-llm-providers-page')).toBeInTheDocument();
   }, testTimeout(30_000));
 
@@ -171,7 +171,7 @@ describe('the old Configuration anchors', () => {
       ),
     );
     await mountAdmin('/configuration#llm_proxy');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/models/providers'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/models/providers'));
     expect(screen.queryByTestId('llm-proxy-tabs')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 

@@ -114,7 +114,7 @@ describe('the evidence link', () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(reads).toHaveLength(1));
     expect(reads[0]).toEqual({
-      url: '/admin/evidence_references/administration/resolve',
+      url: '/console/evidence_references/console/resolve',
       query: '',
       body: { reference: REFERENCE, reason_code: 'incident_investigation' },
     });

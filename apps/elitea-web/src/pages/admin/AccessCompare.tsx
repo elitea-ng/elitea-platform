@@ -1,7 +1,7 @@
 /**
  * Access › Compare (ADR-0059 decision 6 and decision 8; R3.9c, issue 2616):
  * two administration roles side by side, from
- * `GET /admin/access/role-definitions/compare`: each console item either
+ * `GET /console/access/role-definitions/compare`: each console item either
  * role opens with each role's level, then the permissions both hold and the
  * ones only one of them holds. The page computes none of it.
  */

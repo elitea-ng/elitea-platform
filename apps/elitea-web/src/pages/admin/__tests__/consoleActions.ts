@@ -23,7 +23,7 @@ export function consoleGolden(role: string): AdminConsoleDocument {
 }
 
 /**
- * Serves `GET /admin/console` as `base` (the super_admin document unless
+ * Serves `GET /console/capabilities` as `base` (the super_admin document unless
  * given), with exactly `actions`.
  */
 export function serveConsoleActions(

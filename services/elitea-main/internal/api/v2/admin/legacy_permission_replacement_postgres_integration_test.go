@@ -108,7 +108,7 @@ type legacyReport struct {
 
 func readLegacyReport(t *testing.T, router chi.Router) legacyReport {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/access/legacy_permissions", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/access/legacy_permissions", nil)
 	expectStatus(t, recorder, http.StatusOK)
 	var report legacyReport
 	if err := json.Unmarshal(recorder.Body.Bytes(), &report); err != nil {
@@ -138,7 +138,7 @@ func TestLegacyReplacementRemovesTheBroadNameAndAddsExactlyTheProposedSet(t *tes
 		t.Fatalf("posture before = %+v, want a warn naming %s", before, legacyFixtureRole)
 	}
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil)
 	expectStatus(t, recorder, http.StatusOK)
 
 	// Exactly the proposed set: the legacy name gone, the held name kept,
@@ -161,7 +161,7 @@ func TestLegacyReplacementRemovesTheBroadNameAndAddsExactlyTheProposedSet(t *tes
 
 	// A second run has nothing to replace.
 	expectStatus(t, adminDo(t, router, http.MethodPost,
-		"/admin/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil), http.StatusConflict)
+		"/console/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil), http.StatusConflict)
 }
 
 func TestLegacyReplacementRefusesACallerWhoLacksAProposedPermission(t *testing.T) {
@@ -169,7 +169,7 @@ func TestLegacyReplacementRefusesACallerWhoLacksAProposedPermission(t *testing.T
 	router := legacyRouter(env, legacyOperator)
 	before := grantsSQL(t, env.pool, "administration", legacyFixtureRole)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil)
+	recorder := adminDo(t, router, http.MethodPost, "/console/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil)
 	expectRefusal(t, recorder, adminaccess.CodePermissionNotHeld)
 	var body struct {
 		Permissions []string `json:"permissions"`
@@ -185,7 +185,7 @@ func TestLegacyReplacementRefusesACallerWhoLacksAProposedPermission(t *testing.T
 	}
 
 	// The caller's own role is locked to the caller.
-	expectRefusal(t, adminDo(t, router, http.MethodPost, "/admin/access/legacy_permissions/legacy_operator/replace", nil),
+	expectRefusal(t, adminDo(t, router, http.MethodPost, "/console/access/legacy_permissions/legacy_operator/replace", nil),
 		adminaccess.CodeOwnRoleLocked)
 }
 
@@ -200,11 +200,11 @@ func TestLegacyReplacementLeavesABuiltInRoleAlone(t *testing.T) {
 		}
 	}
 	before := grantsSQL(t, env.pool, "administration", legacyFixtureRole)
-	expectRefusal(t, adminDo(t, router, http.MethodPost, "/admin/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil),
+	expectRefusal(t, adminDo(t, router, http.MethodPost, "/console/access/legacy_permissions/"+legacyFixtureRole+"/replace", nil),
 		adminaccess.CodeSetLocked)
 	if got := grantsSQL(t, env.pool, "administration", legacyFixtureRole); !slices.Equal(got, before) {
 		t.Fatalf("built-in role moved: %v, was %v", got, before)
 	}
-	expectStatus(t, adminDo(t, router, http.MethodPost, "/admin/access/legacy_permissions/nobody/replace", nil),
+	expectStatus(t, adminDo(t, router, http.MethodPost, "/console/access/legacy_permissions/nobody/replace", nil),
 		http.StatusNotFound)
 }

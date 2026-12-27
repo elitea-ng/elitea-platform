@@ -115,7 +115,7 @@ describe('ConfigurationDelegationStatus', () => {
   it('shows the pending count, the way to the queue and the report window next to the Delegation settings', () => {
     render(<ConfigurationDelegationStatus status={{ pending: 3, legacy: 2, stale: 1, report_window_days: 14 }} />);
     expect(screen.getByTestId('admin-delegation-pending')).toHaveTextContent('4 delegations await review (2 from the migration');
-    expect(screen.getByTestId('admin-delegation-review-link')).toHaveAttribute('href', '/admin/app/delegation-review');
+    expect(screen.getByTestId('admin-delegation-review-link')).toHaveAttribute('href', '/console/delegation-review');
     expect(screen.getByTestId('admin-delegation-window')).toHaveTextContent('about 14 days');
   });
 

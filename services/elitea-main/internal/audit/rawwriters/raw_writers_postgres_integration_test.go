@@ -96,7 +96,7 @@ func TestEveryRawWriterRowGetsATraceIdentityAndTheChainVerifies(t *testing.T) {
 	// 2. The entitlement export, 3. the access review export (api).
 	entitlements := repos.NewEntitlements(pool)
 	if err := entitlements.RecordExport(ctx, repos.EntitlementExportAudit{
-		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/admin/entitlements/export",
+		UserID: objectids.UserIDFromTestNumber(1), Actor: "admin@example.com", Format: "csv", Rows: 3, Route: "/api/v2/console/entitlements/export",
 	}); err != nil {
 		t.Fatalf("entitlement export: %v", err)
 	}

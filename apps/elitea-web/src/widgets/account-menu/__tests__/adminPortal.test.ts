@@ -23,8 +23,8 @@ describe('holdsAdministrationPermission — who sees "Admin portal"', () => {
 
 describe('adminPortalUrl', () => {
   it('is the console path on this origin, or on the given deployment', () => {
-    expect(adminPortalUrl()).toBe('/admin/app/');
-    expect(adminPortalUrl('')).toBe('/admin/app/');
+    expect(adminPortalUrl()).toBe('/console/');
+    expect(adminPortalUrl('')).toBe('/console/');
     expect(adminPortalUrl('https://elitea.example')).toBe('https://elitea.example/admin/app/');
     expect(adminPortalUrl('https://elitea.example/')).toBe('https://elitea.example/admin/app/');
   });

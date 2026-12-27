@@ -76,7 +76,7 @@ type EmailSettingsResolver interface {
 }
 
 // WithEmailSettings supplies the store and the resolver behind
-// `/admin/email/administration`.
+// `/console/email/console`.
 func WithEmailSettings(store EmailSettingsStore, resolver EmailSettingsResolver) Option {
 	return func(h *Handler) {
 		// A nil interface is not stored, so an unwired composition root leaves
@@ -148,7 +148,7 @@ type emailSettingsView struct {
 	Saved  bool   `json:"saved,omitempty"`
 }
 
-// EmailSettingsRead serves `GET /admin/email/administration`.
+// EmailSettingsRead serves `GET /console/email/console`.
 func (h *Handler) EmailSettingsRead(w http.ResponseWriter, r *http.Request) {
 	if !h.emailSettingsReady(w) {
 		return
@@ -156,7 +156,7 @@ func (h *Handler) EmailSettingsRead(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.emailSettingsView(r, false))
 }
 
-// EmailSettingsSave serves `PUT /admin/email/administration`.
+// EmailSettingsSave serves `PUT /console/email/console`.
 //
 // It RE-READS after the write instead of echoing the request. A write that
 // silently failed must look different from one that landed, and the response
@@ -244,7 +244,7 @@ func writeEmailSettingsError(w http.ResponseWriter, err error) {
 	})
 }
 
-// EmailTestSend serves `POST /admin/email/test/administration`.
+// EmailTestSend serves `POST /console/email/test/console`.
 //
 // It is the SAME send as the Branding page's test button, on this page's own
 // permission. Two routes rather than one shared route because the permissions

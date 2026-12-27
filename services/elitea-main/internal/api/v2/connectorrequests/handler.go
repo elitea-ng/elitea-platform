@@ -9,10 +9,10 @@
 //	     a new request, draft or submitted (models.applications.tools.create)
 //	POST /connector_requests/prompt_lib/{projectID}/{requestID}/{submit|withdraw}
 //	     the requester's moves (models.applications.tools.create)
-//	GET  /admin/connector_requests[/{requestID}]   every request (connector.approve)
-//	POST /admin/connector_requests/{requestID}/{approve|reject}            (connector.approve)
-//	GET  /admin/connector_inventory           connectors in use without approval (connector.approve)
-//	POST /admin/connector_inventory/requests  requests for them               (connector.approve)
+//	GET  /console/connector_requests[/{requestID}]   every request (connector.approve)
+//	POST /console/connector_requests/{requestID}/{approve|reject}            (connector.approve)
+//	GET  /console/connector_inventory           connectors in use without approval (connector.approve)
+//	POST /console/connector_inventory/requests  requests for them               (connector.approve)
 //
 // The router applies the route permissions. A handler with no store answers
 // 503.

@@ -35,7 +35,7 @@ interface AdminUiConfigWindow {
 }
 
 async function mountAdmin(path: string): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -129,23 +129,23 @@ function serveSections(...sections: readonly unknown[]): void {
 
 describe('the old Configuration addresses open the new place of the setting (issue 4788)', () => {
   const OLD = [
-    ['/configuration#llm_proxy', '/admin/app/models/providers', ''],
-    ['/configuration#session_policy', '/admin/app/access', '?tab=settings'],
-    ['/configuration?section=entitlement_export', '/admin/app/access', '?tab=settings'],
-    ['/configuration#guardrails', '/admin/app/agent-policies', ''],
-    ['/configuration#mcp_servers', '/admin/app/toolkits/settings', ''],
-    ['/configuration#web_search', '/admin/app/models/web-providers', ''],
-    ['/configuration#circuit_breaker', '/admin/app/agent-policies', ''],
-    ['/configuration#security_signals', '/admin/app/security/signals/settings', ''],
-    ['/configuration#email', '/admin/app/email', ''],
-    ['/configuration#auth', '/admin/app/identity-providers', ''],
+    ['/configuration#llm_proxy', '/console/models/providers', ''],
+    ['/configuration#session_policy', '/console/access', '?tab=settings'],
+    ['/configuration?section=entitlement_export', '/console/access', '?tab=settings'],
+    ['/configuration#guardrails', '/console/agent-policies', ''],
+    ['/configuration#mcp_servers', '/console/toolkits/settings', ''],
+    ['/configuration#web_search', '/console/models/web-providers', ''],
+    ['/configuration#circuit_breaker', '/console/agent-policies', ''],
+    ['/configuration#security_signals', '/console/security/signals/settings', ''],
+    ['/configuration#email', '/console/email', ''],
+    ['/configuration#auth', '/console/identity-providers', ''],
   ] as const;
 
   for (const [from, pathname, search] of OLD) {
     it(`sends ${from} to ${pathname}${search}`, async () => {
       serveSections(section('resources', 'Resources'));
       await mountAdmin('/features');
-      window.history.replaceState(null, '', `/admin/app${from}`);
+      window.history.replaceState(null, '', `/console${from}`);
       window.dispatchEvent(new PopStateEvent('popstate'));
       await vi.waitFor(() => expect(window.location.pathname).toBe(pathname));
       expect(window.location.search).toBe(search);
@@ -156,7 +156,7 @@ describe('the old Configuration addresses open the new place of the setting (iss
     serveSections(section('maintenance', 'Maintenance'));
     await mountAdmin('/configuration#maintenance');
     expect(await screen.findByTestId('admin-section-maintenance')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/admin/app/configuration');
+    expect(window.location.pathname).toBe('/console/configuration');
   }, testTimeout(30_000));
 });
 
@@ -235,7 +235,7 @@ describe('Access', () => {
       ),
     );
     await mountAdmin('/roles');
-    await vi.waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe('/admin/app/access?tab=matrix'));
+    await vi.waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe('/console/access?tab=matrix'));
     expect(await screen.findByTestId('admin-roles-matrix')).toBeInTheDocument();
     expect(screen.getByTestId('admin-access-tab-matrix')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('admin-nav-item-access')).toHaveAttribute('aria-current', 'page');

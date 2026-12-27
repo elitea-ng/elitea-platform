@@ -13,7 +13,7 @@ import (
 // 4133). Admission refuses a `token: never` entry for those callers, so a
 // change of one of these entries is a change of who can switch the mode.
 func TestEveryModeActionIsForAPersonAtTheConsoleOnly(t *testing.T) {
-	const prefix = "/api/v2/admin/credential_governance"
+	const prefix = "/api/v2/console/credential_governance"
 	seen := 0
 	for _, entry := range adminaccess.ActionTable().Entries() {
 		if entry.Method != http.MethodPost || !strings.HasPrefix(entry.Pattern, prefix) {

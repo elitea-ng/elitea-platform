@@ -40,7 +40,7 @@ function serveOnly(keep: readonly string[]): void {
 }
 
 function mountAdmin(path: string): void {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -86,7 +86,7 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
         await screen.findByTestId(`admin-${strip}-tab-${first[1]}`, undefined, { timeout: 15_000 });
         expect(screen.queryByTestId(`admin-${strip}-tab-${second[1]}`)).toBeNull();
         expect(screen.queryByTestId('admin-item-denied')).toBeNull();
-        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/admin/app${first[0]}`);
+        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/console${first[0]}`);
       },
       testTimeout(30_000),
     );
@@ -101,7 +101,7 @@ for (const { name, strip, first, second, navItem } of STRIPS) {
           first[2],
         );
         // The nav link goes to the tab this caller may open, never to a denied page.
-        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/admin/app${second[0]}`);
+        expect(screen.getByTestId(`admin-nav-item-${navItem}`)).toHaveAttribute('href', `/console${second[0]}`);
       },
       testTimeout(30_000),
     );

@@ -224,7 +224,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
   const onSave = useCallback(() => {
     if (!rows) return;
     ask({
-      action: 'PUT /api/v2/admin/permissions/{scope}/{mode}',
+      action: 'PUT /api/v2/console/permissions/{scope}/{mode}',
       title: t('pages.admin.roles.confirm.saveTitle', 'Save the permission matrix'),
       change: t(
         'pages.admin.roles.confirm.saveBody',
@@ -249,7 +249,7 @@ export function useAdminRolesPage(): AdminRolesPageState {
 
   const onApply = useCallback(() => {
     ask({
-      action: 'POST /api/v2/admin/permissions/{scope}/{mode}',
+      action: 'POST /api/v2/console/permissions/{scope}/{mode}',
       title: t('pages.admin.roles.confirm.applyTitle', 'Apply the matrix to every project'),
       change: t(
         'pages.admin.roles.confirm.applyBody',

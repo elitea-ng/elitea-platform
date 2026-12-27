@@ -33,7 +33,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.personas.admin });
 
-const SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/credential_review`;
+const SECTION_URL = `${API_BASE}/console/plugin_config_values/console/credential_review`;
 const FIELD = 'Stale after';
 /** The section's code default (`platformconfig.DefaultStaleAfterDays`). */
 const DEFAULT_STALE_AFTER_DAYS = 90;
@@ -44,7 +44,7 @@ test('the platform administrator reaches Home and changes an Agent rules section
   test.setTimeout(180_000);
 
   /* ── Home ──────────────────────────────────────────────────────────── */
-  await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 30_000 });
   for (const view of VIEWS) await expect(page.getByTestId(`admin-home-view-${view}`)).toBeVisible();
 
@@ -93,7 +93,7 @@ test('the platform administrator reaches Home and changes an Agent rules section
 });
 
 test('the platform administrator is refused the trust half of identity providers', async ({ page }) => {
-  await page.goto(`${BASE_URL}/admin/app/identity-providers`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/identity-providers`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-identity-trust-notice')).toContainText('A global administrator', {
     timeout: 30_000,
   });
@@ -101,7 +101,7 @@ test('the platform administrator is refused the trust half of identity providers
   await expectForbidden(
     page.request,
     'POST',
-    `${API_BASE}/admin/identity_providers/administration/e2e-persona-absent/rebind`,
+    `${API_BASE}/console/identity_providers/console/e2e-persona-absent/rebind`,
     {},
   );
 });

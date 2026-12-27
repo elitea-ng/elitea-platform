@@ -56,7 +56,7 @@ func TestAuthUsersDeleteClearsThePersonsClientTelemetryWindow(t *testing.T) {
 	eraser := securitysignal.NewEraser(securitysignal.ErasureConfig{Telemetry: window})
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(eraser)), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": victim}}}
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 

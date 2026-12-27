@@ -168,16 +168,16 @@ const FEATURE_SECTION_IDS = [
  * Toolkits, the publishing rules sit on Agent rules, and the others stay in the Configuration list.
  */
 const SETTING_PAGES: Record<string, { path: string; id: string; tab?: string }> = {
-  'MCP settings': { path: '/admin/app/toolkits/settings', id: 'mcp_configuration' },
-  'Agent publishing': { path: '/admin/app/agent-policies', id: 'agent_publishing', tab: 'content' },
-  'Skill publishing': { path: '/admin/app/agent-policies', id: 'skill_publishing', tab: 'content' },
-  'Support assistant': { path: '/admin/app/configuration', id: 'support_assistant' },
-  'Voice features': { path: '/admin/app/configuration', id: 'voice_features' },
-  'Help center': { path: '/admin/app/configuration', id: 'resources' },
+  'MCP settings': { path: '/console/toolkits/settings', id: 'mcp_configuration' },
+  'Agent publishing': { path: '/console/agent-policies', id: 'agent_publishing', tab: 'content' },
+  'Skill publishing': { path: '/console/agent-policies', id: 'skill_publishing', tab: 'content' },
+  'Support assistant': { path: '/console/configuration', id: 'support_assistant' },
+  'Voice features': { path: '/console/configuration', id: 'voice_features' },
+  'Help center': { path: '/console/configuration', id: 'resources' },
 };
 
 async function openFeatures(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/toolkits/settings', {
+  const response = await page.goto(BASE_URL + '/console/toolkits/settings', {
     waitUntil: 'domcontentloaded',
   });
   expect(response?.status(), 'the admin SPA must serve the toolkit settings route, not 404').toBeLessThan(
@@ -196,7 +196,7 @@ async function openSection(page: Page, name: string): Promise<void> {
   if (new URL(page.url()).pathname !== place.path) {
     await page.goto(BASE_URL + place.path + (place.tab === undefined ? '' : `?tab=${place.tab}`), { waitUntil: 'domcontentloaded' });
   }
-  if (place.path === '/admin/app/configuration') {
+  if (place.path === '/console/configuration') {
     await page.getByRole('button', { name: new RegExp(name, 'i') }).click();
   }
   await expect(page.getByTestId(`admin-section-${place.id}`)).toBeVisible({ timeout: 20_000 });
@@ -223,7 +223,7 @@ async function putValues(
   return page.evaluate(
     async ([sectionId, payload]) => {
       const response = await fetch(
-        `/api/v2/admin/plugin_config_values/administration/${String(sectionId)}`,
+        `/api/v2/console/plugin_config_values/console/${String(sectionId)}`,
         {
           method: 'PUT',
           credentials: 'include',
@@ -396,7 +396,7 @@ adminTest.afterEach(async ({}, testInfo) => {
   });
   try {
     for (const { section, values } of PLATFORM_DEFAULTS) {
-      await api.put(`/api/v2/admin/plugin_config_values/administration/${section}`, {
+      await api.put(`/api/v2/console/plugin_config_values/console/${section}`, {
         data: { values },
       });
     }
@@ -437,7 +437,7 @@ adminTest(
      * section as unavailable.
      */
     const withheldIds = await page.evaluate(async () => {
-      const response = await fetch('/api/v2/admin/plugin_config_schemas/administration', {
+      const response = await fetch('/api/v2/console/plugin_config_schemas/console', {
         credentials: 'include',
       });
       const body = (await response.json()) as {
@@ -505,7 +505,7 @@ adminTest(
         const [saved] = await Promise.all([
           page.waitForResponse(
             (r) =>
-              r.url().includes('/admin/plugin_config_values/administration/mcp_configuration') &&
+              r.url().includes('/console/plugin_config_values/console/mcp_configuration') &&
               r.request().method() === 'PUT',
           ),
           saveOf(page, 'mcp_configuration').click(),
@@ -702,7 +702,7 @@ adminTest(
         const [saved] = await Promise.all([
           page.waitForResponse(
             (r) =>
-              r.url().includes('/admin/plugin_config_values/administration/voice_features') &&
+              r.url().includes('/console/plugin_config_values/console/voice_features') &&
               r.request().method() === 'PUT',
           ),
           (async () => {
@@ -851,7 +851,7 @@ adminTest(
  * the CONFIGURATION page now, not Features.
  */
 async function openConfigurationForResources(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
   await expect(page.getByRole('button', { name: /Help center/i })).toBeVisible({ timeout: 20_000 });
 }
@@ -923,7 +923,7 @@ adminTest.describe('the Help Center round trip', () => {
       const [saved] = await Promise.all([
         page.waitForResponse(
           (r) =>
-            r.url().includes('/admin/plugin_config_values/administration/resources') &&
+            r.url().includes('/console/plugin_config_values/console/resources') &&
             r.request().method() === 'PUT',
         ),
         page.getByRole('button', { name: /^Save/ }).click(),
@@ -1001,7 +1001,7 @@ adminTest.describe('the Help Center round trip', () => {
       const [saved] = await Promise.all([
         page.waitForResponse(
           (r) =>
-            r.url().includes('/admin/plugin_config_values/administration/resources') &&
+            r.url().includes('/console/plugin_config_values/console/resources') &&
             r.request().method() === 'PUT',
         ),
         page.getByRole('button', { name: /^Save/ }).click(),
@@ -1040,7 +1040,7 @@ adminTest(
      * stand one in, so zero is reported rather than passed over in silence.
      */
     const withheld = await page.evaluate(async (featureIds) => {
-      const response = await fetch('/api/v2/admin/plugin_config_schemas/administration', {
+      const response = await fetch('/api/v2/console/plugin_config_schemas/console', {
         credentials: 'include',
       });
       const body = (await response.json()) as {

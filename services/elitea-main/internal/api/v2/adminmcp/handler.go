@@ -1,5 +1,5 @@
 // Package adminmcp is the administration MCP endpoint (ADR-0064, issues 3810
-// and 3811): `POST /mcp/admin`, a stateless MCP server through which an agent
+// and 3811): `POST /mcp/console`, a stateless MCP server through which an agent
 // client acts for one administrator, within that person's own permissions.
 //
 // It is a security boundary, and it fails closed. A request passes these checks

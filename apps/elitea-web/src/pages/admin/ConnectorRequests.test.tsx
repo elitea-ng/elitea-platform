@@ -152,7 +152,7 @@ describe('AdminConnectorRequests', () => {
     await user.click(await screen.findByTestId('connector-request-approve-00000005-0000-4000-8001-000000000000'));
     await user.click(screen.getByTestId('connector-request-confirm'));
     await waitFor(() => expect(decisions).toHaveLength(1));
-    expect(decisions[0]).toEqual({ path: '/api/v2/admin/connector_requests/00000005-0000-4000-8001-000000000000/approve', body: {} });
+    expect(decisions[0]).toEqual({ path: '/api/v2/console/connector_requests/00000005-0000-4000-8001-000000000000/approve', body: {} });
   });
 
   it('needs a reason to reject and shows the server’s refusal', async () => {

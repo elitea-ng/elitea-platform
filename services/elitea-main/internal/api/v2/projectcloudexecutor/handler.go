@@ -5,7 +5,7 @@
 //	GET|PUT /api/v2/elitea_core/project_cloud_executor/prompt_lib/{projectID}
 //	        the project settings page; read with models.project_context.view,
 //	        write with models.project_settings.edit (the project admin's)
-//	GET|PUT /api/v2/admin/project_cloud_executor/administration/{projectID}
+//	GET|PUT /api/v2/console/project_cloud_executor/console/{projectID}
 //	        the admin Projects page, for any project; read with
 //	        projects.projects.projects.view, write with
 //	        projects.projects.projects.edit (central, administration mode)

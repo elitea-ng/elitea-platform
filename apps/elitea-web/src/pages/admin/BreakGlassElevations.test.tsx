@@ -74,7 +74,7 @@ function serveLedger(reads: string[]): void {
 }
 
 async function mountBreakGlass(): Promise<void> {
-  window.history.replaceState(null, '', '/admin/app/security/break-glass');
+  window.history.replaceState(null, '', '/console/security/break-glass');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

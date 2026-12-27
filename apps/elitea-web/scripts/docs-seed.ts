@@ -134,7 +134,7 @@ interface Cli {
    * into the default project is not what the caller wants (a shared standalone stack
    * this script does not own). The project is looked up by name first
    * (idempotent, like every other entity below) and created via
-   * `POST /projects/project/administration` if missing, with `--admin-email`
+   * `POST /projects/project/console` if missing, with `--admin-email`
    * as the project's own admin so that persona's ordinary "seeded" storage
    * state (auth.setup.ts pins member/admin to "Default Project", NOT this
    * one) still works for every route this script's entities need — the
@@ -407,7 +407,7 @@ async function resolveOwnUserId(
  * route the app's own project switcher reads
  * (`GET /projects/project/default/1` — the literal "1" is a query subject,
  * not a scope, see that route's own doc), and created via
- * `POST /projects/project/administration` otherwise — central-permission
+ * `POST /projects/project/console` otherwise — central-permission
  * gated, so `adminRequest` (not `request`) is required.
  *
  * `adminEmail` becomes the new project's own project-admin
@@ -428,14 +428,14 @@ async function getOrCreateProject(
   // Unit W4c: this USED to list `/projects/project/default/1` — the same
   // route the app's own project switcher reads — which is scoped to
   // projects the calling admin is a MEMBER of (`ListCurrentUserProjects`).
-  // `POST /projects/project/administration` makes `adminEmail` the new
+  // `POST /projects/project/console` makes `adminEmail` the new
   // project's admin, NOT the identity behind `adminRequest`, so that admin
   // is never a member of a project this function just created — every
   // rerun against a long-lived stack therefore found nothing and created
   // ANOTHER project of the same name. Measured live: three "docs-shots"
   // projects (ids 8, 9, 10) exist on the shared `elitea-standalone` stack
   // from three separate runs, none of them reused.
-  // `GET /admin/projects/{mode}?search=` (`internal/api/v2/admin/
+  // `GET /console/projects/{mode}?search=` (`internal/api/v2/admin/
   // projects.go`) is unfiltered by membership — it is the admin Projects
   // table's own backing route — so it sees a project this identity was
   // never added to. `search` is a substring match server-side, so the
@@ -451,7 +451,7 @@ async function getOrCreateProject(
   const rows = await listRows(
     adminRequest,
     baseUrl,
-    `/admin/projects/administration?search=${encodeURIComponent(name)}`,
+    `/console/projects/console?search=${encodeURIComponent(name)}`,
   );
   const matches = rows.filter((row) => (row as { name?: unknown }).name === name);
   if (matches.length > 0) {
@@ -460,7 +460,7 @@ async function getOrCreateProject(
   }
   const created = requireOk(
     `create project ${name}`,
-    await api(adminRequest, baseUrl, "POST", "/projects/project/administration", {
+    await api(adminRequest, baseUrl, "POST", "/projects/project/console", {
       name,
       project_admin_email: adminEmail,
     }),
@@ -950,7 +950,7 @@ async function ensureMcpPrebuilt(
     adminRequest,
     baseUrl,
     "PUT",
-    `/admin/mcp_prebuilt_servers/administration/${key}`,
+    `/console/mcp_prebuilt_servers/console/${key}`,
     {
       key,
       display_name: "GitHub (docs seed)",

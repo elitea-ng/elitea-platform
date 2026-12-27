@@ -3,11 +3,11 @@ package security
 // The notification routes API (ADR-0058 decision 8 and decision 9, story
 // E5.6d, issue 2673): who is told about which signals, on which channels.
 //
-//	GET    /api/v2/admin/security_signal_routes              security.signals.view
-//	POST   /api/v2/admin/security_signal_routes              security.signals.manage
-//	GET    /api/v2/admin/security_signal_routes/{route_id}   security.signals.view
-//	PUT    /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
-//	DELETE /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
+//	GET    /api/v2/console/security_signal_routes              security.signals.view
+//	POST   /api/v2/console/security_signal_routes              security.signals.manage
+//	GET    /api/v2/console/security_signal_routes/{route_id}   security.signals.view
+//	PUT    /api/v2/console/security_signal_routes/{route_id}   security.signals.manage
+//	DELETE /api/v2/console/security_signal_routes/{route_id}   security.signals.manage
 //
 // The writes are `deny` under a break-glass elevation (decision 8 rule 7;
 // the administration action table). Each write commits with a

@@ -31,7 +31,7 @@ const LEE = { user_id: '00000021-0000-4000-8001-000000000000', name: 'Lee Ops', 
 
 let holderRoles: string[] = ['security_auditor'];
 
-/** A built-in role as `GET /admin/access/roles` answers it, given by no group. */
+/** A built-in role as `GET /console/access/roles` answers it, given by no group. */
 function heldRole(name: string) {
   return { name, built_in: true, marker: 'declared', managed_by: [], also_direct: false };
 }
@@ -152,14 +152,14 @@ describe('Access › Administrators', () => {
         truncated: true,
         actions: 5000,
         oldest_action: '2026-11-20T08:00:00Z',
-        outside: [{ method: 'PUT', route: '/api/v2/admin/identity_providers/administration/{key}', action: 'PUT', permissions: ['identity.sso.settings.manage'], count: 1 }],
+        outside: [{ method: 'PUT', route: '/api/v2/console/identity_providers/console/{key}', action: 'PUT', permissions: ['identity.sso.settings.manage'], count: 1 }],
         unknown: [{ method: 'POST', route: '/api/v2/admin/legacy_route', action: 'POST', permissions: [], count: 2 }],
       }),
     );
     await mountAdmin('/access');
     const line = await screen.findByTestId(`admin-access-suggestion-${CALLER}`);
     expect(line).toHaveTextContent('not covered by a narrow role');
-    expect(line).toHaveTextContent('PUT /api/v2/admin/identity_providers/administration/{key}');
+    expect(line).toHaveTextContent('PUT /api/v2/console/identity_providers/console/{key}');
     expect(line).toHaveTextContent('Based on the latest 5000 actions only, since 2026-11-20.');
     expect(line).toHaveTextContent('Not matched to a permission: POST /api/v2/admin/legacy_route.');
   }, T);
@@ -237,7 +237,7 @@ describe('Access › Break-glass link card', () => {
     setActions(['access_read', 'access_review_export', 'break_glass_manage']);
     await mountAdmin('/access');
     const link = await screen.findByTestId('admin-access-break-glass-link');
-    expect(link).toHaveAttribute('href', '/admin/app/security/break-glass');
+    expect(link).toHaveAttribute('href', '/console/security/break-glass');
     expect(screen.queryByTestId('admin-access-tab-break-glass')).toBeNull();
     expect(screen.queryByTestId('admin-access-break-glass-account')).toBeNull();
     expect(reads).toBe(0);
@@ -253,7 +253,7 @@ describe('Access › Break-glass link card', () => {
   it('opens the old tab address on the Break-glass page, for a holder', async () => {
     setActions(['access_read', 'access_review_export', 'break_glass_manage']);
     await mountAdmin('/access?tab=break-glass');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/break-glass'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/security/break-glass'));
   }, T);
 
   it('falls back to the first tab at the old tab address for a caller without the permission', async () => {

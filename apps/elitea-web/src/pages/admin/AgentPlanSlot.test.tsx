@@ -50,7 +50,7 @@ function serve(first: AgentPlanSlotPage, write: () => Response): void {
 }
 
 async function mount(): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EMPTY.plan_id}/slots/0`);
+  window.history.replaceState(null, '', `/console/plans/${EMPTY.plan_id}/slots/0`);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

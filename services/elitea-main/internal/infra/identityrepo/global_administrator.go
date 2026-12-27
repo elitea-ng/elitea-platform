@@ -76,7 +76,7 @@ func initialAdministrationRoleDue(
 	slog.WarnContext(ctx,
 		"identity.initial_global_admins entry ignored: the deployment already has a global administrator, "+
 			"and the list applies only while there is none. An existing administrator assigns the role "+
-			"(the admin console, or POST /api/v2/admin/auth_users/administration); "+
+			"(the admin console, or POST /api/v2/console/auth_users/console); "+
 			"`elitea-main admin-role grant` covers a deployment with none",
 		"entry_shape", entryShape, "user_id", userID)
 	return false, nil

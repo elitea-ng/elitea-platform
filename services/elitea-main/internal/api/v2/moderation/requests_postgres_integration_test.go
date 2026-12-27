@@ -77,8 +77,8 @@ type requestListing struct {
 const statusPendingLiteral = "pending"
 
 const (
-	queueURL    = "/admin/moderation_statuses/administration"
-	decisionURL = "/admin/moderation_status/administration"
+	queueURL    = "/console/moderation_statuses/console"
+	decisionURL = "/console/moderation_status/console"
 )
 
 // moderationRouter mounts all five routes exactly as internal/api/router.go
@@ -99,9 +99,9 @@ func moderationRouter(handler *moderation.Handler, principal auth.User) chi.Rout
 	})
 	router.Get(queueURL, handler.AdministrationRequests)
 	router.Put(decisionURL, handler.AdministrationRequestUpdate)
-	router.Get("/admin/moderation_status/{mode}/{projectID}/{entityID}", handler.Requests)
-	router.Post("/admin/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestCreate)
-	router.Delete("/admin/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestDelete)
+	router.Get("/console/moderation_status/{mode}/{projectID}/{entityID}", handler.Requests)
+	router.Post("/console/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestCreate)
+	router.Delete("/console/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestDelete)
 	return router
 }
 
@@ -144,7 +144,7 @@ func readQueue(t *testing.T, router chi.Router, query string) requestListing {
 }
 
 func entityURL(projectID int, entityID string) string {
-	return fmt.Sprintf("/admin/moderation_status/default/%s/%s", objectids.ProjectIDFromTestNumber(uint64(projectID)), entityID)
+	return fmt.Sprintf("/console/moderation_status/default/%s/%s", objectids.ProjectIDFromTestNumber(uint64(projectID)), entityID)
 }
 
 // requestSQL bypasses the read handlers entirely. A re-read through GET proves

@@ -23,11 +23,11 @@ test.use({ storageState: STORAGE_STATE.admin });
 test('#4406: product gap — the admin tab title changes per section (Users vs Access)', async ({ page }) => {
   test.fail(true, '#4406: product gap — document.title is a static "Elitea Admin" on every admin route; no per-section title wiring exists in src/entries/admin');
 
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   const usersTitle = await page.title();
 
   // The old Roles page is the Matrix tab of Access since issue 2615.
-  await page.goto(BASE_URL + '/admin/app/access', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/access', { waitUntil: 'domcontentloaded' });
   const accessTitle = await page.title();
 
   expect(accessTitle, 'the tab title should reflect the current admin section').not.toBe(usersTitle);

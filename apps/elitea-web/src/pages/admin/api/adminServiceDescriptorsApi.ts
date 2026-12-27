@@ -68,7 +68,7 @@ const ADMIN_MODE = 'administration';
 const DESCRIPTORS_URL = `/elitea_core/admin/${ADMIN_MODE}`;
 
 /**
- * One row of the legacy `GET /elitea_core/admin/administration`.
+ * One row of the legacy `GET /elitea_core/console/console`.
  *
  * `healthy` IS THREE-STATE, and the `| null` is the whole point of it.
  *
@@ -159,7 +159,7 @@ const adminServiceDescriptorKeys = {
 };
 
 /**
- * `GET /elitea_core/admin/administration`.
+ * `GET /elitea_core/console/console`.
  *
  * Answers 200 from storage where migration 0107 has been applied, and 501 —
  * with the server's own sentence, which the page renders — where it has not.

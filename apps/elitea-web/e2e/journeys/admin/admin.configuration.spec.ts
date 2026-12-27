@@ -29,7 +29,7 @@
  * **Model limits and rules is unavailable for a CHANGED REASON, not a changed status.**
  * It used to be withheld because nothing enforced it. #218 made the gateway
  * read and enforce `gateway.governance_config`, so the section now points at
- * `/admin/app/governance` and says the definitions take effect. It stays
+ * `/console/governance` and says the definitions take effect. It stays
  * unavailable HERE because a governance corpus is a list of scoped rows and
  * this page is a flat form over one value document.
  *
@@ -50,7 +50,7 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 adminTest.describe.configure({ mode: 'serial' });
 
 async function openConfiguration(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', {
+  const response = await page.goto(BASE_URL + '/console/configuration', {
     waitUntil: 'domcontentloaded',
   });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
@@ -65,7 +65,7 @@ async function openConfiguration(page: Page): Promise<void> {
  * of the LLM gateway editor that was a section of this page.
  */
 async function openGatewayPage(page: Page, path: string): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app' + path, { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console' + path, { waitUntil: 'domcontentloaded' });
   expect(response?.status(), `the admin SPA must serve ${path}, not 404`).toBeLessThan(400);
   await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 20_000 });
 }
@@ -121,7 +121,7 @@ adminTest('J34: the list marks what this deployment cannot configure', async ({ 
 });
 
 adminTest('J34a: Guardrails offers a real form on Agent rules, including its two tool maps', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/agent-policies?tab=runtime', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/agent-policies?tab=runtime', { waitUntil: 'domcontentloaded' });
   const form = page.getByTestId('admin-section-guardrails');
   await expect(form).toBeVisible({ timeout: 20_000 });
 
@@ -150,7 +150,7 @@ adminTest('J34c: an unavailable section refuses its write rather than discarding
   // Forged: the page offers no control at all for this section, which is the
   // point — the refusal must be the SERVER's, not the absence of a button.
   const status = await page.evaluate(async () => {
-    const response = await fetch('/api/v2/admin/plugin_config_values/administration/auth', {
+    const response = await fetch('/api/v2/console/plugin_config_values/console/auth', {
       method: 'PUT',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -162,8 +162,8 @@ adminTest('J34c: an unavailable section refuses its write rather than discarding
 });
 
 adminTest('J34f: the old Authentication anchor opens the Identity providers page, and SCIM has its own', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/configuration?section=auth', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/admin/app/identity-providers', { timeout: 20_000 });
+  await page.goto(BASE_URL + '/console/configuration?section=auth', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/identity-providers', { timeout: 20_000 });
 
   // The editor's own control, so this proves the page MOUNTED. The provider
   // read is authorised and answered: this stack federates its logins through
@@ -211,9 +211,9 @@ adminTest('J34d: each setting of the former Features page is on the page of its 
 });
 
 adminTest('J34d2: /features redirects to Configuration, and Agent rules has its own page', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/features', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the old Features address').toBeLessThan(400);
-  await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/console/configuration', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Configuration' })).toBeVisible({ timeout: 20_000 });
 
   await clickNavItem(page, 'agent-policies');
@@ -234,7 +234,7 @@ adminTest('J34d2: /features redirects to Configuration, and Agent rules has its 
 });
 
 adminTest('J34e: the MCP Servers section renders its editor on the Toolkits Settings tab, not a refusal', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/toolkits/settings', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/toolkits/settings', { waitUntil: 'domcontentloaded' });
 
   // The editor's own control, so this proves the dedicated surface MOUNTED —
   // not merely that the refusal notice is absent, which a blank pane would also
@@ -260,14 +260,14 @@ adminTest('J34g: the old LLM Proxy anchor opens the Models and spend pages', asy
 
   // Under the six areas (ADR-0059 R3.5a, issue 2535) the editor's tabs are
   // pages of Models and spend, and the old address opens the first.
-  await page.goto(BASE_URL + '/admin/app/configuration?section=llm_proxy', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/admin/app/models/providers', { timeout: 20_000 });
+  await page.goto(BASE_URL + '/console/configuration?section=llm_proxy', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/models/providers', { timeout: 20_000 });
   await expect(page.getByRole('heading', { level: 1, name: 'Providers and models' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-nav-item-providers-models')).toHaveAttribute('aria-current', 'page');
 
   // A bookmark of one tab of the old editor opens that tab's page.
-  await page.goto(BASE_URL + '/admin/app/configuration#llm_proxy/status', { waitUntil: 'domcontentloaded' });
-  await page.waitForURL((url) => url.pathname === '/admin/app/models/status', { timeout: 20_000 });
+  await page.goto(BASE_URL + '/console/configuration#llm_proxy/status', { waitUntil: 'domcontentloaded' });
+  await page.waitForURL((url) => url.pathname === '/console/models/status', { timeout: 20_000 });
   await expect(page.getByTestId('admin-usage-tab-status')).toHaveAttribute('aria-selected', 'true');
 
   // The status panel reaches the gateway through elitea-main. On a stack with no
@@ -288,15 +288,15 @@ adminTest('J34g: the old LLM Proxy anchor opens the Models and spend pages', asy
 
 adminTest('J34p: the settings moved by #4788 open on their new page from the old address', async ({ page }) => {
   const MOVED: [string, string][] = [
-    ['guardrails', '/admin/app/agent-policies'],
-    ['web_search', '/admin/app/models/web-providers'],
-    ['circuit_breaker', '/admin/app/agent-policies'],
-    ['session_policy', '/admin/app/access'],
-    ['security_signals', '/admin/app/security/signals/settings'],
-    ['mcp_servers', '/admin/app/toolkits/settings'],
+    ['guardrails', '/console/agent-policies'],
+    ['web_search', '/console/models/web-providers'],
+    ['circuit_breaker', '/console/agent-policies'],
+    ['session_policy', '/console/access'],
+    ['security_signals', '/console/security/signals/settings'],
+    ['mcp_servers', '/console/toolkits/settings'],
   ];
   for (const [id, path] of MOVED) {
-    await page.goto(BASE_URL + `/admin/app/configuration?section=${id}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + `/console/configuration?section=${id}`, { waitUntil: 'domcontentloaded' });
     await page.waitForURL((url) => url.pathname === path, { timeout: 20_000 });
     await expect(page.getByTestId('admin-nav')).toBeVisible();
   }
@@ -324,11 +324,11 @@ adminTest('J34h: the LLM Proxy model catalogue is authorised and answers', async
 });
 
 adminTest('J34o: the platform default model card reads its route', async ({ page }) => {
-  // #6826. The card reads GET /admin/gateway/default_model. The read itself is
+  // #6826. The card reads GET /console/gateway/default_model. The read itself is
   // the positive terminal state: the error Alert is absent while the read is in
   // flight, so its absence alone would read a 403 or 500 as success.
   const read = page.waitForResponse((response) =>
-    new URL(response.url()).pathname.endsWith('/admin/gateway/default_model'),
+    new URL(response.url()).pathname.endsWith('/console/gateway/default_model'),
   );
   await openGatewayPage(page, '/models/providers');
   expect((await read).status()).toBe(200);

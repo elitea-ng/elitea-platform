@@ -2,7 +2,7 @@ package eliteacore
 
 // The admin.access.changed events of the central project-member routes
 // (ADR-0059 R1.5 follow-up, issue 2994). A membership written through the
-// administration routes of /admin/users/administration/{projectID} (invite,
+// administration routes of /console/users/console/{projectID} (invite,
 // role change, removal) is a project_membership event in the write's own
 // transaction, with the facts R1.6 rates it by: a failed append fails the
 // write. The project-gated `{mode}` routes are a member's own project

@@ -2148,7 +2148,7 @@ export type administrationPermissionListResponse =
   | administrationPermissionListResponseError;
 
 export const getAdministrationPermissionListUrl = () => {
-  return `/auth/permissions/administration`;
+  return `/auth/permissions/console`;
 };
 
 /**
@@ -2174,7 +2174,7 @@ export const administrationPermissionList = async (
 };
 
 export const getAdministrationPermissionListQueryKey = () => {
-  return [`/auth/permissions/administration`] as const;
+  return [`/auth/permissions/console`] as const;
 };
 
 export const getAdministrationPermissionListQueryOptions = <

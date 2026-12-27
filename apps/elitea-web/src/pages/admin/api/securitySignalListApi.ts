@@ -4,8 +4,8 @@
  * Every call goes through the GENERATED fetchers.
  *
  * Central (no `projectId`):
- *   GET /admin/security_signals               security.signals.view
- *   GET /admin/security_signals/{signal_id}
+ *   GET /console/security_signals               security.signals.view
+ *   GET /console/security_signals/{signal_id}
  * One project (`projectId` set; the project view, E5.11, issue 2413):
  *   GET /elitea_core/security_signals/prompt_lib/{project_id}
  *   GET /elitea_core/security_signals/prompt_lib/{project_id}/{signal_id}

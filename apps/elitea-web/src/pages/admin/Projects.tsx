@@ -16,7 +16,7 @@
  *    this unit but was mounted on NO ROUTE; A14 routes and hardens it, gated on
  *    `projects.projects.projects.edit` and covered by write-then-re-read tests.
  *  - **add project admin** and **change a member's role** — real. Both reach
- *    `POST`/`PUT /admin/users/administration/{projectID}`, which answered 501
+ *    `POST`/`PUT /console/users/console/{projectID}`, which answered 501
  *    before this unit because the handler treated `administration` as a
  *    project-less scope; the project id is in that path, so it is not.
  *  - **create project** and **delete project** — real, and the last two to

@@ -116,7 +116,7 @@ const adminToolkitTypeKeys = {
   list: () => ['admin', 'toolkit-types', 'list'] as const,
 };
 
-/** `GET /admin/toolkit_types/administration`. */
+/** `GET /console/toolkit_types/console`. */
 export function useAdminToolkitTypes(
   options: { enabled?: boolean } = {},
 ): UseQueryResult<AdminToolkitTypeListing, Error> {
@@ -156,7 +156,7 @@ function projectUrl(type: string, projectId: ProjectId): string {
   return `${typeUrl(type)}/projects/${projectId}`;
 }
 
-/** `PUT /admin/toolkit_types/administration/{type}`. */
+/** `PUT /console/toolkit_types/console/{type}`. */
 export function useSaveToolkitTypePolicy(): UseMutationResult<void, Error, SaveToolkitTypePolicy> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -178,7 +178,7 @@ export interface SaveToolkitTypeGrant {
   readonly reason: string;
 }
 
-/** `PUT /admin/toolkit_types/administration/{type}/projects/{projectID}`. */
+/** `PUT /console/toolkit_types/console/{type}/projects/{projectID}`. */
 export function useSaveToolkitTypeGrant(): UseMutationResult<void, Error, SaveToolkitTypeGrant> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -198,7 +198,7 @@ export interface RevokeToolkitTypeGrant {
   readonly projectId: ProjectId;
 }
 
-/** `DELETE /admin/toolkit_types/administration/{type}/projects/{projectID}`. */
+/** `DELETE /console/toolkit_types/console/{type}/projects/{projectID}`. */
 export function useRevokeToolkitTypeGrant(): UseMutationResult<void, Error, RevokeToolkitTypeGrant> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -216,7 +216,7 @@ interface BulkToolkitTypePolicy {
 }
 
 /**
- * `POST /admin/toolkit_types/administration/bulk`.
+ * `POST /console/toolkit_types/console/bulk`.
  *
  * The server answers 400 when NOTHING landed, so a bulk apply that changed
  * nothing surfaces as a failure rather than as a silent success.

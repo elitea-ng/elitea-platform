@@ -2,8 +2,8 @@
  * Hardcoded fallback configurations for resource cards.
  *
  * KEY DECISION #2 (issue #26): the Go endpoints
- * `GET /admin/system_info/prompt_lib` and
- * `GET /admin/plugin_config_values/prompt_lib/resources` exist but lack
+ * `GET /console/system_info/prompt_lib` and
+ * `GET /console/plugin_config_values/prompt_lib/resources` exist but lack
  * OpenAPI specs in the new app. **Render page using these hardcoded
  * defaults — do NOT fake network calls.** Document the gap above.
  *

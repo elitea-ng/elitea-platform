@@ -105,12 +105,12 @@ func TestAGuardrailWriteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T
 	pool, elevation, _ := criticalFixture(t)
 	caller := criticalCaller(elevation, auditAppender(t))
 	const (
-		create = "POST /api/v2/admin/gateway/governance guardrail"
-		update = "PUT /api/v2/admin/gateway/governance/{id} guardrail"
-		remove = "DELETE /api/v2/admin/gateway/governance/{id} guardrail"
+		create = "POST /api/v2/console/gateway/governance guardrail"
+		update = "PUT /api/v2/console/gateway/governance/{id} guardrail"
+		remove = "DELETE /api/v2/console/gateway/governance/{id} guardrail"
 	)
 
-	w := governanceAs(t, pool, caller, http.MethodPost, "/api/v2/admin/gateway/governance",
+	w := governanceAs(t, pool, caller, http.MethodPost, "/api/v2/console/gateway/governance",
 		strings.Replace(governanceGuardrail, "%s", "g1", 1))
 	if w.Code != http.StatusOK {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
@@ -126,13 +126,13 @@ func TestAGuardrailWriteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T
 	// An update that turns another kind into a guardrail is a guardrail
 	// write, and so is one of a stored guardrail into another kind.
 	other := seedGovernanceRow(t, pool, "rate_limit", "turned")
-	w = governanceAs(t, pool, caller, http.MethodPut, "/api/v2/admin/gateway/governance/"+other,
+	w = governanceAs(t, pool, caller, http.MethodPut, "/api/v2/console/gateway/governance/"+other,
 		strings.Replace(governanceGuardrail, "%s", "g2", 1))
 	if w.Code != http.StatusOK {
 		t.Fatalf("update: %d %s", w.Code, w.Body)
 	}
 	stored := seedGovernanceRow(t, pool, "guardrail", "stored")
-	w = governanceAs(t, pool, caller, http.MethodPut, "/api/v2/admin/gateway/governance/"+stored, governanceRateLimit)
+	w = governanceAs(t, pool, caller, http.MethodPut, "/api/v2/console/gateway/governance/"+stored, governanceRateLimit)
 	if w.Code != http.StatusOK {
 		t.Fatalf("update of a stored guardrail: %d %s", w.Code, w.Body)
 	}
@@ -141,7 +141,7 @@ func TestAGuardrailWriteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T
 	}
 
 	deleted := seedGovernanceRow(t, pool, "guardrail", "deleted")
-	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/"+deleted, "")
+	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/console/gateway/governance/"+deleted, "")
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", w.Code, w.Body)
 	}
@@ -153,7 +153,7 @@ func TestAGuardrailWriteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T
 	}
 
 	// A row of another kind is no critical change: nothing is announced.
-	w = governanceAs(t, pool, caller, http.MethodPost, "/api/v2/admin/gateway/governance",
+	w = governanceAs(t, pool, caller, http.MethodPost, "/api/v2/console/gateway/governance",
 		strings.Replace(governanceRateLimit, `"name":"r"`, `"name":"r2"`, 1))
 	if w.Code != http.StatusOK {
 		t.Fatalf("create of a rate limit: %d %s", w.Code, w.Body)
@@ -163,7 +163,7 @@ func TestAGuardrailWriteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T
 	}
 	// A write that matches no row is the same 404 as without an elevation.
 	w = governanceAs(t, pool, caller, http.MethodDelete,
-		"/api/v2/admin/gateway/governance/00000000-0000-4000-8000-000000000000", "")
+		"/api/v2/console/gateway/governance/00000000-0000-4000-8000-000000000000", "")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("delete of no row: %d %s", w.Code, w.Body)
 	}
@@ -177,15 +177,15 @@ func TestAGuardrailWriteWhoseAnnouncementFailsIsRolledBack(t *testing.T) {
 
 	for name, send := range map[string]func() *httptest.ResponseRecorder{
 		"create": func() *httptest.ResponseRecorder {
-			return governanceAs(t, pool, caller, http.MethodPost, "/api/v2/admin/gateway/governance",
+			return governanceAs(t, pool, caller, http.MethodPost, "/api/v2/console/gateway/governance",
 				strings.Replace(governanceGuardrail, "%s", "new", 1))
 		},
 		"update": func() *httptest.ResponseRecorder {
-			return governanceAs(t, pool, caller, http.MethodPut, "/api/v2/admin/gateway/governance/"+stored,
+			return governanceAs(t, pool, caller, http.MethodPut, "/api/v2/console/gateway/governance/"+stored,
 				governanceRateLimit)
 		},
 		"delete": func() *httptest.ResponseRecorder {
-			return governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/"+stored, "")
+			return governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/console/gateway/governance/"+stored, "")
 		},
 	} {
 		if w := send(); w.Code != http.StatusInternalServerError {
@@ -209,12 +209,12 @@ func TestAnotherSpellingOfAGuardrailIDIsStillAnnounced(t *testing.T) {
 	pool, elevation, _ := criticalFixture(t)
 	caller := criticalCaller(elevation, auditAppender(t))
 	const (
-		update = "PUT /api/v2/admin/gateway/governance/{id} guardrail"
-		remove = "DELETE /api/v2/admin/gateway/governance/{id} guardrail"
+		update = "PUT /api/v2/console/gateway/governance/{id} guardrail"
+		remove = "DELETE /api/v2/console/gateway/governance/{id} guardrail"
 	)
 
 	upper := strings.ToUpper(seedGovernanceRow(t, pool, "guardrail", "upper"))
-	w := governanceAs(t, pool, caller, http.MethodPut, "/api/v2/admin/gateway/governance/"+upper, governanceRateLimit)
+	w := governanceAs(t, pool, caller, http.MethodPut, "/api/v2/console/gateway/governance/"+upper, governanceRateLimit)
 	if w.Code != http.StatusOK {
 		t.Fatalf("update by the upper-case id: %d %s", w.Code, w.Body)
 	}
@@ -223,7 +223,7 @@ func TestAnotherSpellingOfAGuardrailIDIsStillAnnounced(t *testing.T) {
 	}
 
 	bare := strings.ReplaceAll(seedGovernanceRow(t, pool, "guardrail", "bare"), "-", "")
-	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/"+bare, "")
+	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/console/gateway/governance/"+bare, "")
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("delete by the unhyphenated id: %d %s", w.Code, w.Body)
 	}
@@ -232,7 +232,7 @@ func TestAnotherSpellingOfAGuardrailIDIsStillAnnounced(t *testing.T) {
 	}
 
 	// An id that is no uuid matches no row: the same 404 as a miss.
-	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/admin/gateway/governance/not-a-uuid", "")
+	w = governanceAs(t, pool, caller, http.MethodDelete, "/api/v2/console/gateway/governance/not-a-uuid", "")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("delete by a malformed id: %d %s", w.Code, w.Body)
 	}

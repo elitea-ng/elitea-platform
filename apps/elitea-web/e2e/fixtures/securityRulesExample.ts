@@ -1,5 +1,5 @@
 /**
- * The rules the visual spec serves on `GET /admin/security_signal_rules`
+ * The rules the visual spec serves on `GET /console/security_signal_rules`
  * (ADR-0058 E5.13c, issue 2675), from the `v2.yaml` examples: the one rule of
  * the `SecuritySignalRuleList` example (`derived.admin_membership_spread`,
  * on its defaults) and the `SecuritySignalRule` example

@@ -4,10 +4,10 @@
 // # The defect it closes
 //
 // Before this package, only the ASSIGNMENT of `super_admin` was guarded. The
-// role matrix save (`PUT /admin/permissions/{scope}/{mode}`) had no check
+// role matrix save (`PUT /console/permissions/{scope}/{mode}`) had no check
 // against the caller's own set, so a holder of the administration `admin` role
 // could add `admin.auth.users.super_admin` to `admin` and become a global
-// administrator in one request. `POST|DELETE /admin/modes/administration`
+// administrator in one request. `POST|DELETE /console/modes/console`
 // assigned any role in the mode. Two ADR-0059 reviews (A-2, B-1) found it.
 //
 // # The rule, per plane

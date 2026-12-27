@@ -1,6 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's **Usage** tab —
- * `GET /api/v2/admin/gateway/usage`.
+ * `GET /api/v2/console/gateway/usage`.
  *
  * ## What this restores
  *
@@ -30,7 +30,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 import type { UsageWindow } from './usageWindow';
 import { keepWhilePaging } from './keepWhilePaging';
 
-const USAGE_URL = '/admin/gateway/usage';
+const USAGE_URL = '/console/gateway/usage';
 
 /** The three breakdowns. Each pages on its own, with its name as the parameter prefix. */
 const LLM_USAGE_SECTIONS = ['models', 'projects', 'members'] as const;
@@ -103,7 +103,7 @@ export interface LlmUsageSlice {
 }
 
 /**
- * `GET /admin/gateway/usage`'s body.
+ * `GET /console/gateway/usage`'s body.
  *
  * Five error fields, not one, and that is the shape rather than an accident.
  * Each section is its own statement on the server, and a section that FAILED
@@ -244,7 +244,7 @@ function normaliseUsage(
   };
 }
 
-/** `GET /admin/gateway/usage?window=`, with the page of each breakdown. */
+/** `GET /console/gateway/usage?window=`, with the page of each breakdown. */
 export function useAdminLlmUsage(
   usageWindow: UsageWindow,
   offsets: LlmUsageOffsets,

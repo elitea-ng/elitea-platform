@@ -96,7 +96,7 @@ describe('AdminAgentIdentities', () => {
     expect(writes).toEqual([]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:approve`);
+    expect(writes[0]?.path).toBe(`/api/v2/console/agent_identities/${BINDING_ID}:approve`);
     await waitFor(() => expect(screen.queryByTestId('agent-identities-confirm')).toBeNull());
   });
 
@@ -127,7 +127,7 @@ describe('AdminAgentIdentities', () => {
     dialog = await screen.findByTestId('agent-identities-confirm');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Revoke' }));
     expect(await screen.findByTestId('agent-identities-confirm-error')).toHaveTextContent('the binding is already revoked');
-    expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:revoke`);
+    expect(writes[0]?.path).toBe(`/api/v2/console/agent_identities/${BINDING_ID}:revoke`);
   });
 
   it('offers no action on a revoked identity, and Suspend on an active one', async () => {
@@ -152,7 +152,7 @@ describe('AdminAgentIdentities', () => {
     const dialog = await screen.findByTestId('agent-identities-confirm');
     expect(dialog).toHaveTextContent('a different administrator must approve it');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Re-pin' }));
-    await waitFor(() => expect(writes[0]?.path).toBe(`/api/v2/admin/agent_identities/${BINDING_ID}:repin`));
+    await waitFor(() => expect(writes[0]?.path).toBe(`/api/v2/console/agent_identities/${BINDING_ID}:repin`));
   });
 
   it('proposes an identity from the form, and holds the button until the form is valid', async () => {

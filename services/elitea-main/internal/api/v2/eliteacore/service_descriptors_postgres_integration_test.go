@@ -50,7 +50,7 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 const (
-	descriptorListingPath  = "/api/v2/elitea_core/admin/administration"
+	descriptorListingPath  = "/api/v2/elitea_core/console/console"
 	descriptorRegisterPath = "/api/v2/elitea_core/register_descriptor/00000000-0000-0000-0000-000000000017"
 )
 
@@ -401,9 +401,9 @@ func TestConfigurationSectionDefersToTheDescriptorsPage(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Get("/admin/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
+	router.Get("/console/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
 
-	recorder := descriptorDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := descriptorDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("schemas status = %d, want 200", recorder.Code)
 	}

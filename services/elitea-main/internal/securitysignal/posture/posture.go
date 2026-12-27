@@ -1,7 +1,7 @@
 // Package posture is the security signal posture (ADR-0058 decisions 3 and
 // 9): one list of the conditions under which the platform detects, records
 // or alerts less than it should. The route GET
-// /api/v2/admin/security_signals/posture (E5.18, issue 2678) serves it to the
+// /api/v2/console/security_signals/posture (E5.18, issue 2678) serves it to the
 // console's posture card (E5.3, #2405); start-up logs it. Nothing else
 // computes a signal posture.
 //

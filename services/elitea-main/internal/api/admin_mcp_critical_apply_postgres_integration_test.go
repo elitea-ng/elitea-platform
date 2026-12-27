@@ -149,7 +149,7 @@ func TestTheRouteOpensACriticalEntryOnlyForTheApprovalOfItsOwnStep(t *testing.T)
 	j.criticalInClient(true)
 	planID := j.criticalPlan()
 	proof, user := j.consumed(planID)
-	const provider = "/api/v2/admin/gateway/providers"
+	const provider = "/api/v2/console/gateway/providers"
 	refused := func(status int, body string) bool {
 		return status == http.StatusForbidden && strings.Contains(body, adminaccess.CodeTokenCriticalAction)
 	}
@@ -161,7 +161,7 @@ func TestTheRouteOpensACriticalEntryOnlyForTheApprovalOfItsOwnStep(t *testing.T)
 	for _, other := range []struct{ method, pattern string }{
 		{http.MethodPut, provider},
 		{http.MethodPost, "/api/v2/admin/gateway/model-prices"},
-		{http.MethodPost, "/api/v2/admin/gateway/providers/{configID}/check"},
+		{http.MethodPost, "/api/v2/console/gateway/providers/{configID}/check"},
 	} {
 		ctx := auth.ContextWithInProcessApproval(t.Context(), proof, other.method, other.pattern)
 		if status, body := j.callRoute(ctx, user, http.MethodPost, provider, providerBody); !refused(status, body) {
@@ -210,7 +210,7 @@ func TestTheApprovalNeverOpensAConsoleOnlyEntry(t *testing.T) {
 	j := newJourney(t)
 	j.criticalInClient(true)
 	proof, user := j.consumed(j.criticalPlan())
-	const pattern = "/api/v2/admin/permissions/{scope}/{mode}"
+	const pattern = "/api/v2/console/permissions/{scope}/{mode}"
 	found := false
 	for _, entry := range adminaccess.ActionTable().Entries() {
 		if entry.Method == http.MethodPut && entry.Pattern == pattern && entry.ConsoleOnly {
@@ -224,7 +224,7 @@ func TestTheApprovalNeverOpensAConsoleOnlyEntry(t *testing.T) {
 		auth.ContextWithInProcessApproval(t.Context(), proof, http.MethodPut, pattern),
 		t.Context(),
 	} {
-		request := httptest.NewRequestWithContext(auth.ContextWithInProcessPrincipal(ctx, user), http.MethodPut, "/api/v2/admin/permissions/x/y", strings.NewReader(`{}`))
+		request := httptest.NewRequestWithContext(auth.ContextWithInProcessPrincipal(ctx, user), http.MethodPut, "/api/v2/console/permissions/x/y", strings.NewReader(`{}`))
 		request.Header.Set("Content-Type", "application/json")
 		recorder := httptest.NewRecorder()
 		j.router.ServeHTTP(recorder, request)
@@ -242,7 +242,7 @@ func TestTheApprovalNeverOpensAConsoleOnlyEntry(t *testing.T) {
 func TestANetworkRequestCannotCarryTheApproval(t *testing.T) {
 	j := newJourney(t)
 	for _, header := range []string{"X-Elitea-Plan-Approval", "X-Elitea-In-Process-Approval", "X-Elitea-Approval-Consumed"} {
-		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v2/admin/gateway/providers", strings.NewReader(providerBody))
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v2/console/gateway/providers", strings.NewReader(providerBody))
 		request.Header.Set("Authorization", "Bearer "+j.token)
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set(header, "true")
@@ -282,8 +282,8 @@ func TestAnApprovalOpensNothingWhileCriticalInClientIsOff(t *testing.T) {
 func TestTheHandlerDecidesForAStepOnARouteWithSeveralEntries(t *testing.T) {
 	j := newJourney(t)
 	j.criticalInClient(true)
-	const pattern = "/api/v2/admin/identity_providers/administration/{key}"
-	const path = "/api/v2/admin/identity_providers/administration/route_sso"
+	const pattern = "/api/v2/console/identity_providers/console/{key}"
+	const path = "/api/v2/console/identity_providers/console/route_sso"
 	save := func(name, issuer string, enabled bool) map[string]any {
 		return map[string]any{"kind": "oidc", "display_name": name, "enabled": enabled,
 			"oidc": map[string]any{"issuer": issuer, "client_id": "route-client", "redirect_uri": "https://app.example.org/callback"}}

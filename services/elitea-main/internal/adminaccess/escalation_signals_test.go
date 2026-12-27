@@ -39,7 +39,7 @@ func writeWithSink(t *testing.T, refusal *adminaccess.Refusal) (*sinkRecorder, *
 	sink := &sinkRecorder{}
 	ctx := accesssignal.WithSink(context.Background(), sink)
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()})
-	req := httptest.NewRequest(http.MethodPut, "/api/v2/admin/permissions/administration/administration", nil).WithContext(ctx)
+	req := httptest.NewRequest(http.MethodPut, "/api/v2/console/permissions/console/console", nil).WithContext(ctx)
 	rec := httptest.NewRecorder()
 	adminaccess.Write(rec, req, refusal)
 	return sink, rec

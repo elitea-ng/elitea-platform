@@ -2,7 +2,7 @@ package eliteacore
 
 // The Audit Trail export (ADR-0058 decision 9, story E5.17, issue #2419):
 //
-//	GET /elitea_core/audit_export/administration?format=csv|json&<filters>
+//	GET /elitea_core/audit_export/console?format=csv|json&<filters>
 //
 // It hands over exactly the rows the Audit Trail's span listing shows for the
 // same filters (audit_query.go: the same parsed auditFilters, the same bound
@@ -129,7 +129,7 @@ type auditExportRecord struct {
 	Filters   string
 }
 
-// AuditExport serves `GET /elitea_core/audit_export/administration`.
+// AuditExport serves `GET /elitea_core/audit_export/console`.
 func (h *Handler) AuditExport(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	format := query.Get("format")

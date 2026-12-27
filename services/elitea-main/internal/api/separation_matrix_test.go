@@ -695,12 +695,12 @@ func TestSeparationMatrixPendingRowsNameAnOwningIssue(t *testing.T) {
 		t.Errorf("pendingIssues is %v; R0.9b (#2587) pinned every pending row", pendingIssues)
 	}
 	fixture, err := parseMatrix(separationMatrixHeader +
-		"pending #2587 write POST /api/v2/admin/roles/{scope}/{mode} -\n")
+		"pending #2587 write POST /api/v2/console/roles/{scope}/{mode} -\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if failures := pendingFailures(fixture, pendingIssues); len(failures) != 1 ||
-		!strings.HasPrefix(failures[0], "POST /api/v2/admin/roles/{scope}/{mode} - is pending on #2587") {
+		!strings.HasPrefix(failures[0], "POST /api/v2/console/roles/{scope}/{mode} - is pending on #2587") {
 		t.Errorf("got %q, want one failure naming the row pending on #2587", failures)
 	}
 	for _, failure := range pendingFailures(readSeparationMatrix(t), pendingIssues) {
@@ -796,7 +796,7 @@ func TestSeparationMatrixLLMManagerIsRefusedOutsideModelsAndSpend(t *testing.T) 
 			"/microsoft_oauth_apps", "section auth"},
 		"role":              {"/admin/roles/", "/admin/permissions/", "/admin/modes/", "/user_project_permissions/"},
 		"user":              {"/auth_users/", "/user_suspend/", "/user_invite/", "/invites_bulk/", "/admin/users/"},
-		"agent registry":    {"/agent_identities", "/external_agent_identities", "/admin/mandates", "/mandate_attachments/"},
+		"agent registry":    {"/agent_identities", "/external_agent_identities", "/console/mandates", "/mandate_attachments/"},
 		"delegation review": {"/delegation_review", "section delegation"},
 		"worker egress":     {"/worker_egress", "section worker_egress"},
 		"kill switch":       {"/execution_suspensions"},
@@ -834,7 +834,7 @@ func TestSeparationMatrixProjectAdministratorIsRefusedOnPlatformAndLLMWrites(t *
 // evidenceReferencePattern is the central evidence reference read (ADR-0058
 // E7.1b, issue 2682): a POST that writes nothing but the read's audit, the
 // Security auditor's one way to stored step content.
-const evidenceReferencePattern = "/api/v2/admin/evidence_references/administration/resolve"
+const evidenceReferencePattern = "/api/v2/console/evidence_references/console/resolve"
 
 // isOwnRecord reports whether the action table marks the route as one on the
 // caller's own record (adminaccess.Action.OwnRecord).

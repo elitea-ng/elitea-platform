@@ -23,7 +23,7 @@ type centralAssignment struct {
 }
 
 // assignCentralRoles is the one write of central roles that both assignment
-// routes call (set_admin_role and POST /admin/modes/administration).
+// routes call (set_admin_role and POST /console/modes/console).
 //
 // The caller under an elevation (ADR-0059 decision 5; story R2.12a): the
 // administration roles it gives are provisional, rows of

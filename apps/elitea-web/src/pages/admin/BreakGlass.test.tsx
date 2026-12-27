@@ -23,7 +23,7 @@ import { consoleGolden } from './__tests__/consoleActions';
 import { serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
 import { createAdminRouter } from './router';
 
-const BASE = '/api/v2/admin/access/elevations';
+const BASE = '/api/v2/console/access/elevations';
 
 function elevation(overrides: Partial<Elevation>): Elevation {
   return {
@@ -299,7 +299,7 @@ describe('the start step', () => {
     return {
       visited,
       assign: (url) => void visited.push(url),
-      currentPath: () => '/admin/app/security/break-glass',
+      currentPath: () => '/console/security/break-glass',
     };
   }
 
@@ -367,7 +367,7 @@ describe('the page of one request', () => {
   const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
   async function mountRequestPage(id: string): Promise<void> {
-    window.history.replaceState(null, '', `/admin/app/break-glass/requests/${id}`);
+    window.history.replaceState(null, '', `/console/break-glass/requests/${id}`);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={client}>

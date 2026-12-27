@@ -3,7 +3,7 @@ package security
 // Re-identification of a pseudonym with a stated reason (ADR-0058 section 7
 // and decision 8, story E7.3, issue 2431):
 //
-//	POST /api/v2/admin/security_signals/administration/reidentify
+//	POST /api/v2/console/security_signals/console/reidentify
 //	     {signal_id, role, reason_code, hold_id?}
 //	     central security.signals.reidentify (administration mode)
 //

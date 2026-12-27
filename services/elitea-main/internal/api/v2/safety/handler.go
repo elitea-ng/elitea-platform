@@ -1,8 +1,8 @@
 // Package safety serves the kill switch (ADR-0041 decision 1, issue #1493)
 // on two browser-facing surfaces that share one handler:
 //
-//	GET|POST /api/v2/admin/execution_suspensions
-//	POST     /api/v2/admin/execution_suspensions/{suspension_id}:resume
+//	GET|POST /api/v2/console/execution_suspensions
+//	POST     /api/v2/console/execution_suspensions/{suspension_id}:resume
 //	         the admin console, every scope; central safety.suspend
 //	         (administration mode)
 //	GET|POST /api/v2/elitea_core/execution_suspensions/prompt_lib/{projectID}

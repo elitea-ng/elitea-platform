@@ -7,7 +7,7 @@ package adminmcp
 //     why calls are refused during one. It is the one call an elevated person
 //     may make.
 //   - capabilities: the console capability document, unchanged: the function
-//     that writes GET /api/v2/admin/console builds it.
+//     that writes GET /api/v2/console/capabilities builds it.
 //   - explain_refusal: for a request id, the refusal code and what would allow
 //     it, from the audit row. It reads only the caller's own rows, unless the
 //     caller holds models.admin.audit_trail.view. It names roles, never
@@ -43,7 +43,7 @@ const (
 
 // ConsoleRoute is the REST route the capabilities tool stands for in the audit
 // row.
-const ConsoleRoute = "/api/v2/admin/console"
+const ConsoleRoute = "/api/v2/console/capabilities"
 
 // RefusalRow is the audit row of a refused request.
 type RefusalRow struct {
@@ -139,7 +139,7 @@ func (d HandDeps) capabilities() Tool {
 	return Tool{
 		Name: ToolCapabilities, Title: "Console capabilities",
 		Description: "The console capability document of this person: the areas and items they can open, at read or write, " +
-			"their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+			"their administration roles and their actions. It is the document of GET /api/v2/console/capabilities, unchanged.",
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false}`),
 		OutputSchema: json.RawMessage(`{"type":"object","properties":{"areas":{"type":"array"},` +
 			`"actions":{"type":"array","items":{"type":"string"}},"roles":{"type":"array"},"elevation":{}},"required":["areas"]}`),

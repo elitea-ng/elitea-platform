@@ -58,7 +58,7 @@ function ConfirmDialog({ plan, open, onClose }: DecisionProps) {
   return (
     <AdminDangerousActionDialog
       open={open}
-      action="POST /api/v2/admin/plans/{planID}/confirm"
+      action="POST /api/v2/console/plans/{planID}/confirm"
       title={t('pages.admin.agentPlan.confirm.title', 'Confirm the plan')}
       change={plan.summary}
       reach={reachOf(plan)}
@@ -80,7 +80,7 @@ function ApplyDialog({ plan, open, onClose }: DecisionProps) {
   return (
     <AdminDangerousActionDialog
       open={open}
-      action="POST /api/v2/admin/plans/{planID}/apply"
+      action="POST /api/v2/console/plans/{planID}/apply"
       title={t('pages.admin.agentPlan.apply.title', 'Apply the plan')}
       change={plan.summary}
       reach={reachOf(plan)}

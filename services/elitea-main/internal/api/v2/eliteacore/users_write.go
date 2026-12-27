@@ -3,7 +3,7 @@ package eliteacore
 // Project-membership WRITES (#130).
 //
 // Until this file existed, router.go mounted GET/POST/PUT/DELETE of
-// /api/v2/admin/users/{mode}/{projectID} all onto `Handler.Users`, which does
+// /api/v2/console/users/{mode}/{projectID} all onto `Handler.Users`, which does
 // no method branching whatsoever: every verb ran the listing SELECT and
 // answered 200 with the member list. Invite, Edit role and Remove therefore
 // all reported success in the UI and changed nothing — strictly worse than a
@@ -29,7 +29,7 @@ package eliteacore
 // `administration` mode used to answer 501 here, on the reasoning that it
 // "addresses the GLOBAL (project-less) scope in the legacy runtime". That is
 // true of the admin panel's OTHER routes and false of this one:
-// `/admin/users/{mode}/{projectID}` carries the project id in its own path, and
+// `/console/users/{mode}/{projectID}` carries the project id in its own path, and
 // the legacy users.py declares BOTH url_params (`<int:project_id>` and
 // `<string:mode>/<int:project_id>`) with `mode_handlers` mapping `default` and
 // `administration` to the same body. So there is no global scope to confuse it
@@ -237,7 +237,7 @@ func InviteAddress(raw string) (string, bool) {
 	return address, validEmail(address)
 }
 
-// UsersCreate implements POST /api/v2/admin/users/{mode}/{projectID} —
+// UsersCreate implements POST /api/v2/console/users/{mode}/{projectID} —
 // "invite users by email with these roles".
 //
 // Per legacy parity an address with no auth_core__user row is CREATED here
@@ -252,7 +252,7 @@ func (h *Handler) UsersCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdministrationUsersCreate implements
-// POST /api/v2/admin/users/administration/{projectID} — the admin Projects
+// POST /api/v2/console/users/console/{projectID} — the admin Projects
 // page's "Manage project member" dialog. It states its mode because the route
 // carries `administration` as a static segment; see requestWriteMode.
 func (h *Handler) AdministrationUsersCreate(w http.ResponseWriter, r *http.Request) {
@@ -536,7 +536,7 @@ func (req usersUpdateRequest) userIDs() ([]objectids.UserID, error) {
 	return ids, nil
 }
 
-// UsersUpdate implements PUT /api/v2/admin/users/{mode}/{projectID} — "these
+// UsersUpdate implements PUT /api/v2/console/users/{mode}/{projectID} — "these
 // users now hold exactly these roles in this project". Replacement, not merge:
 // the legacy update_project_user_roles deletes the user's rows for the project
 // before inserting the new set, and the Edit-roles dialog is a checkbox list
@@ -555,7 +555,7 @@ func (h *Handler) UsersUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdministrationUsersUpdate implements
-// PUT /api/v2/admin/users/administration/{projectID} — the role change the
+// PUT /api/v2/console/users/console/{projectID} — the role change the
 // same member dialog submits. It states its mode; see requestWriteMode.
 func (h *Handler) AdministrationUsersUpdate(w http.ResponseWriter, r *http.Request) {
 	h.usersUpdate(w, r, userWriteModeAdministration)
@@ -744,7 +744,7 @@ WHERE binding.token_id = token.id
   AND binding.project_id = $1
   AND token.user_id = ANY($2)`
 
-// UsersDelete implements DELETE /api/v2/admin/users/{mode}/{projectID} —
+// UsersDelete implements DELETE /api/v2/console/users/{mode}/{projectID} —
 // remove the users from THIS project. Parity with the legacy
 // remove_users_from_project: it clears the project role rows only. The
 // auth_core__user row survives, because the person may be a member of other
@@ -764,7 +764,7 @@ func (h *Handler) UsersDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 // AdministrationUsersDelete implements
-// DELETE /api/v2/admin/users/administration/{projectID} — the Remove of the
+// DELETE /api/v2/console/users/console/{projectID} — the Remove of the
 // admin Projects page's member dialog (ADR-0059 R0.6a). Its gate is central
 // (projects.members.manage, or configuration.users.users.delete), because the
 // update refuses an empty role set and the `{mode}` DELETE needs a membership

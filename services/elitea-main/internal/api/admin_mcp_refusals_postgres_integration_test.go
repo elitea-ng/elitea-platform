@@ -38,12 +38,12 @@ import (
 
 const (
 	adminMCPOrigin       = "https://elitea.example.test"
-	adminMCPPath         = "/mcp/admin"
+	adminMCPPath         = "/mcp/console"
 	adminMCPResource     = adminMCPOrigin + adminMCPPath
 	adminMCPClientID     = "test.agent.client"
 	adminMCPAppClientID  = "dev.elitea.app"
 	adminMCPHostedOrigin = "https://agent.example.test"
-	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/admin"
+	adminMCPResourceMeta = "/.well-known/oauth-protected-resource/mcp/console"
 	adminMCPServerMeta   = "/.well-known/oauth-authorization-server"
 )
 
@@ -573,8 +573,8 @@ func TestAnAdminMCPTokenIsRefusedOnEveryOtherRoute(t *testing.T) {
 	for _, target := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v2/social/author"},
 		{http.MethodGet, "/api/v2/auth/native/devices"},
-		{http.MethodGet, "/api/v2/admin/console"},
-		{http.MethodGet, "/api/v2/admin/native_clients/administration"},
+		{http.MethodGet, "/api/v2/console/capabilities"},
+		{http.MethodGet, "/api/v2/console/native_clients/console"},
 		{http.MethodGet, "/api/v2/projects/project/default"},
 		{http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp"},
 	} {

@@ -1,7 +1,7 @@
 package admin_test
 
 // The central listing of tokens with administration access (ADR-0059 R1.3a,
-// issue 2507): GET /admin/access/tokens, behind access.roles.view like the
+// issue 2507): GET /console/access/tokens, behind access.roles.view like the
 // other Access reads, with no secret in the answer.
 
 import (

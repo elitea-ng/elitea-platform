@@ -76,7 +76,7 @@ func TestRemovingAUserFromAProjectJournalsTheirMemoryCleanupInTheSameTransaction
 	userID := memberUserID(t, readMembers(t, router), leaving)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -95,7 +95,7 @@ func TestAMembershipRemovalIsRefusedAndRolledBackWhenItsMemoryCleanupCannotBeJou
 	userID := memberUserID(t, readMembers(t, router), member)
 
 	recorder := usersWriteDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
+		fmt.Sprintf("/console/users/default/%s?id%%5B%%5D=%s", usersWriteProjectID, userID), nil)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("DELETE status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -114,7 +114,7 @@ func TestAChangeOfRolesIsNotALeaveAndJournalsNothing(t *testing.T) {
 	userID := memberUserID(t, readMembers(t, router), edited)
 
 	recorder := usersWriteDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+		fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"userId": userID, "roles": []string{"admin"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d (body %s)", recorder.Code, recorder.Body.String())

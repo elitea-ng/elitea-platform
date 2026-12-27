@@ -127,7 +127,7 @@ type Response struct {
 func (r Response) Active() bool { return r.EndedAt == nil }
 
 // ManualStart is an operator's throttle from a signal (POST
-// /api/v2/admin/security_signals/{signal_id}/actions/throttle_user).
+// /api/v2/console/security_signals/{signal_id}/actions/throttle_user).
 type ManualStart struct {
 	// SignalEventID is the signal the operator acted on.
 	SignalEventID string

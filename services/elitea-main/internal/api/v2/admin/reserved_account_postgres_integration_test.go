@@ -43,7 +43,7 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 	}
 
 	for _, role := range []string{"admin", "super_admin", "editor"} {
-		recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+		recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 			map[string]any{"action": "set_admin_role", "user_id": id, "role_name": role})
 		if recorder.Code != http.StatusForbidden ||
 			!strings.Contains(recorder.Body.String(), adminaccess.CodeReservedAccount) {
@@ -65,7 +65,7 @@ func TestTheReservedAccountIsNotListedAndTakesNoRole(t *testing.T) {
 			return rec.Code, rec.Body.String()
 		},
 		"delete": func() (int, string) {
-			rec := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration",
+			rec := adminDo(t, router, http.MethodPost, "/console/auth_users/console",
 				map[string]any{"action": "delete", "users": []map[string]any{{"id": id}}})
 			return rec.Code, rec.Body.String()
 		},

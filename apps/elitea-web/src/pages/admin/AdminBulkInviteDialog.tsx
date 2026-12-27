@@ -246,7 +246,7 @@ function AdminBulkInviteForm({ onClose }: { readonly onClose: () => void }) {
   const handleSubmit = () => {
     if (!canSubmit) return;
     confirm.ask({
-      action: 'POST /api/v2/admin/invites_bulk/administration',
+      action: 'POST /api/v2/console/invites_bulk/console',
       title: t('pages.admin.users.bulkInvite.confirmTitle', 'Invite in bulk'),
       change: t(
         'pages.admin.users.bulkInvite.confirmBody',

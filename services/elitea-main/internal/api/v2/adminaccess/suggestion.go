@@ -3,7 +3,7 @@ package adminaccess
 // Which narrow role would cover an administrator's recent actions (ADR-0059
 // decision 4, "What is not automatic"; story R3.16, issue 2620):
 //
-//	GET /api/v2/admin/access/roles/{user_id}/suggestion
+//	GET /api/v2/console/access/roles/{user_id}/suggestion
 //
 // From the person's administration-mode audit rows of the last 90 days, the
 // permissions those actions needed and the smallest set of built-in narrow
@@ -116,7 +116,7 @@ type suggestionBody struct {
 	Unknown       []suggestedActionBody `json:"unknown"`
 }
 
-// Suggest serves GET /admin/access/roles/{user_id}/suggestion.
+// Suggest serves GET /console/access/roles/{user_id}/suggestion.
 func (h *SuggestionHandler) Suggest(w http.ResponseWriter, r *http.Request) {
 	userID, parsed := objectids.Param[objectids.UserID](chi.URLParam(r, "user_id"))
 	if !parsed {

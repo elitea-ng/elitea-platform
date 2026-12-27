@@ -50,7 +50,7 @@ function serve(plan: AgentPlan, after: Record<string, unknown> | AgentPlan = { u
 }
 
 async function mount(search = ''): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/plans/${EXAMPLE.id}${search}`);
+  window.history.replaceState(null, '', `/console/plans/${EXAMPLE.id}${search}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>

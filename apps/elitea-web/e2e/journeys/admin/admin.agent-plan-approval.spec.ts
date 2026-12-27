@@ -21,7 +21,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 const PLAN_ID = 'pl_0123456789abcdef0123456789abcdef';
 const FLOW = '0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11';
-const PAGE = `/admin/app/plans/${PLAN_ID}`;
+const PAGE = `/console/plans/${PLAN_ID}`;
 
 type Status = 'none' | 'requested' | 'approved';
 
@@ -66,15 +66,15 @@ test('agent plan approval: opening approves nothing; the sign-in and one press a
   await signInThroughOidc(page, 'e2e-admin@autotest.local');
   let status: Status = 'none';
   const writes: { path: string; body: unknown }[] = [];
-  await page.route(`**/api/v2/admin/plans/${PLAN_ID}`, (route) => route.fulfill({ json: plan(status) }));
-  await page.route(`**/api/v2/admin/plans/${PLAN_ID}/approval`, (route) => {
+  await page.route(`**/api/v2/console/plans/${PLAN_ID}`, (route) => route.fulfill({ json: plan(status) }));
+  await page.route(`**/api/v2/console/plans/${PLAN_ID}/approval`, (route) => {
     writes.push({ path: 'approval', body: route.request().postDataJSON() });
     status = 'requested';
     // The mock identity provider of the stack signs the person in again at Main's own sign-in;
     // the journey stands on the return it ends with.
     return route.fulfill({ json: { url: `${PAGE}?fresh_flow=${FLOW}`, flow: FLOW, expires_at: new Date(Date.now() + 600_000).toISOString() } });
   });
-  await page.route(`**/api/v2/admin/plans/${PLAN_ID}/approval/complete`, (route) => {
+  await page.route(`**/api/v2/console/plans/${PLAN_ID}/approval/complete`, (route) => {
     writes.push({ path: 'approval/complete', body: route.request().postDataJSON() });
     status = 'approved';
     return route.fulfill({ json: plan('approved') });

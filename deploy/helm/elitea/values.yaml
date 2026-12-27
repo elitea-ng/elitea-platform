@@ -6793,7 +6793,7 @@ llmGateway:
     LLM_REALTIME_BUDGET_RECHECK_SEC: "15"
     # How often the gateway re-reads the authored governance definitions from
     # gateway.governance_config (issue #218). It is the bound on how long an
-    # operator waits between saving a definition on /admin/gateway/governance and
+    # operator waits between saving a definition on /console/gateway/governance and
     # this gateway enforcing it.
     #
     # There is NO event-driven reload. The poll is the only path, on purpose: a

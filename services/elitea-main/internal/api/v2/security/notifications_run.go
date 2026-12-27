@@ -3,7 +3,7 @@ package security
 // Admin › Tasks: run the security signal notification pass now (ADR-0058
 // E5.6b, issue 2671).
 //
-//	POST /api/v2/admin/background_jobs/administration/security_signal_notifications:run
+//	POST /api/v2/console/background_jobs/console/security_signal_notifications:run
 //
 // The delivery engine (securitysignal/notify, dispatch.go) runs every five
 // seconds in every replica, one replica at a time. An operator diagnosing

@@ -283,7 +283,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(screen.getByTestId('microsoft-app-save'));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('PUT');
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}$`));
     expect(recorded[0]!.body).not.toHaveProperty('secret');
   });
 
@@ -338,7 +338,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     await user.click(await screen.findByRole('switch', { name: 'Enable Company Microsoft' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('POST');
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}/disable$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}/disable$`));
   });
 
   it('runs a Test and reports each check in words, never Entra text', async () => {
@@ -352,7 +352,7 @@ describe('AdminMicrosoftAppsEditor', { timeout: testTimeout(20_000) }, () => {
     expect(within(panel).getByTestId('microsoft-app-check-authority')).toHaveTextContent('could not reach login.microsoftonline.com');
     expect(within(panel).getByTestId('microsoft-app-check-client_id')).toBeVisible();
     expect(within(panel).getByText(/Consent cannot be tested without a person/)).toBeVisible();
-    expect(recorded[0]!.url).toMatch(new RegExp(`/admin/microsoft_oauth_apps/${APP_ID}/test$`));
+    expect(recorded[0]!.url).toMatch(new RegExp(`/console/microsoft_oauth_apps/${APP_ID}/test$`));
   });
 
   it('writes the Custom app switch to the settings route', async () => {

@@ -48,7 +48,7 @@ interface BudgetState {
 
 async function projectIdByName(page: Page, name: string): Promise<string> {
   const listing = await page.request.get(
-    `${BASE_URL}/api/v2/admin/projects/administration?search=${name}&limit=20&offset=0`,
+    `${BASE_URL}/api/v2/console/projects/console?search=${name}&limit=20&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
   const rows = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows;
@@ -57,7 +57,7 @@ async function projectIdByName(page: Page, name: string): Promise<string> {
   return project?.id ?? '';
 }
 
-/** `PUT /elitea_core/project_budget/administration/{id}/budget` — the admin write. */
+/** `PUT /elitea_core/project_budget/console/{id}/budget` — the admin write. */
 async function setBudget(page: Page, projectId: string, limit: number, threshold: number) {
   const response = await page.request.put(
     `${BASE_URL}/api/v2/elitea_core/project_budget/administration/${projectId}/budget`,

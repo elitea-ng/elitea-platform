@@ -82,7 +82,7 @@ adminTest.use({ storageState: STORAGE_STATE.admin });
 const PUBLISH_AUTHOR_ID = testGuid(90500);
 const UNKNOWN_PROJECT_ID = testGuid(990004);
 
-const SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/agent_publishing`;
+const SECTION_URL = `${API_BASE}/console/plugin_config_values/console/agent_publishing`;
 
 async function putAgentPublishing(
   request: APIRequestContext,
@@ -131,7 +131,7 @@ async function attemptPublish(
 
 async function openFeatures(page: Page): Promise<void> {
   // Agent Publishing is a setting of the Agent rules page (#4788).
-  const response = await page.goto(BASE_URL + '/admin/app/agent-policies?tab=content', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/agent-policies?tab=content', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the Agent rules route, not 404').toBeLessThan(400);
   await expect(page.getByTestId('admin-section-agent_publishing').getByRole('switch', { name: 'Block publishing' })).toBeVisible({ timeout: 15_000 });
 }

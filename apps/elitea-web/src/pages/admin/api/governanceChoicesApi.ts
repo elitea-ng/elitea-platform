@@ -5,7 +5,7 @@
  * search text, and a row is an id, a name and one short word. No setting and
  * no credential reaches the console through them.
  *
- * Projects, agents and versions come from `GET /admin/agent_identities/choices`
+ * Projects, agents and versions come from `GET /console/agent_identities/choices`
  * (any read permission of the identity and mandate pages); toolkits from
  * `GET /projects/{id}/credential_grants/toolkits` (the grant page's own
  * permission, resolved in that project). The server decides every call.

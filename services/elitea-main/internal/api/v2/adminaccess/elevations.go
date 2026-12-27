@@ -4,12 +4,12 @@ package adminaccess
 // decision 6, the failure states, decision 7, the credentials table; story
 // R2.2b, issue 2596):
 //
-//	POST /api/v2/admin/access/elevations                       request
-//	POST /api/v2/admin/access/elevations/{elevationID}/approve approve
-//	POST /api/v2/admin/access/elevations/{elevationID}/deny    deny
-//	GET  /api/v2/admin/access/elevations/mine                  the caller's own request (Home)
-//	GET  /api/v2/admin/access/elevations/pending               the approval queue
-//	GET  /api/v2/admin/access/elevations                       the history
+//	POST /api/v2/console/access/elevations                       request
+//	POST /api/v2/console/access/elevations/{elevationID}/approve approve
+//	POST /api/v2/console/access/elevations/{elevationID}/deny    deny
+//	GET  /api/v2/console/access/elevations/mine                  the caller's own request (Home)
+//	GET  /api/v2/console/access/elevations/pending               the approval queue
+//	GET  /api/v2/console/access/elevations                       the history
 //
 // The start and the end are R2.2c (issue 2597, start.go). The rules of the ledger (registry.RequestElevation,
 // registry.AnswerElevationRequest) are checked in the transaction; this file

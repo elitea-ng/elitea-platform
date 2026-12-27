@@ -7,7 +7,7 @@
  * Until the admin Configuration port (issue #200) this hook made no network call
  * at all. The comment it carried was accurate about the SYMPTOM and wrong about
  * the cause: it read as an OpenAPI/orval gap, when in fact the endpoint behind it
- * did not work. `GET /admin/plugin_config_values/prompt_lib/resources` had a
+ * did not work. `GET /console/plugin_config_values/prompt_lib/resources` had a
  * route and answered 200 — with `max_file_size`, `max_context_length`,
  * `streaming_enabled` and a dozen other chat and upload limits, under no `values`
  * wrapper. It was a handler answering a different question than the page asked,
@@ -32,7 +32,7 @@
  * ## `components` — issue #892, closed
  *
  * The per-component version list in `ResourceVersionInfo`'s tooltip used to be
- * permanently empty. Its source, `GET /admin/system_info/prompt_lib`, answered
+ * permanently empty. Its source, `GET /console/system_info/prompt_lib`, answered
  * 501 in every deployment: in the legacy runtime that route reports the
  * versions of six named plugins, collected from the instances that announced
  * themselves on the Arbiter bus in the last 60 seconds, and this service loads

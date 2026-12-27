@@ -25,7 +25,7 @@ import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/admin
 // Removing a reason is how a section becomes live — and it is only correct to
 // remove one once something in this platform READS the values. `resources` is
 // the section that passes that test: apps/elitea-web's Help Center reads it back
-// through `GET /admin/plugin_config_values/prompt_lib/resources`.
+// through `GET /console/plugin_config_values/prompt_lib/resources`.
 
 const (
 	// extraUIConfigUnavailable used to cover the `extra_ui_config.*` sections
@@ -41,7 +41,7 @@ const (
 
 	// governanceElsewhereUnavailable — the LLM-governance fields are NOT saved
 	// through this endpoint even in the reference: elitea-main has its own CRUD
-	// at `/admin/gateway/governance` writing `gateway.governance_config`, and
+	// at `/console/gateway/governance` writing `gateway.governance_config`, and
 	// the SPA's page for it is `pages/admin/GatewayGovernance.tsx`.
 	//
 	// The reason this section is unavailable has CHANGED, and the change is the
@@ -138,7 +138,7 @@ const (
 	// What HAS changed is that the values now have somewhere to go and
 	// something that reads them. `elitea_auth.identity_providers` (shared
 	// migration 0095) holds one typed revision per provider, the admin surface
-	// at `/admin/identity_providers/administration` authors it, and the browser
+	// at `/console/identity_providers/console` authors it, and the browser
 	// login path resolves the enabled definition on every login.
 	//
 	// FORM USERS ARE NOT PART OF THAT, and this says so. The form provider's
@@ -184,7 +184,7 @@ const (
 
 	// microsoftAppsElsewhereUnavailable — the Default app registry holds a
 	// client secret per app, sealed in the platform database and never returned,
-	// so it is served by its own routes (/admin/microsoft_oauth_apps) and not by
+	// so it is served by its own routes (/console/microsoft_oauth_apps) and not by
 	// the plugin-config value endpoints.
 	microsoftAppsElsewhereUnavailable = "Microsoft apps are registered on their own page " +
 		"(Admin › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
@@ -1221,7 +1221,7 @@ func authSection() map[string]any {
 		// Declaring them here would describe controls this page cannot serve,
 		// which is the "renders as a working control and is not one" failure
 		// rejectUnavailableField exists to stop. The typed editor at
-		// `/admin/identity_providers/administration` collects the real
+		// `/console/identity_providers/console` collects the real
 		// equivalents, and it collects more of them than these five could
 		// express.
 		"fields": []map[string]any{},
@@ -1405,7 +1405,7 @@ func resourcesSection() map[string]any {
 		// inference it disagrees with.
 		//
 		// Nothing about the Help Center's own read changes: it calls
-		// `GET /admin/plugin_config_values/prompt_lib/resources`, which is a
+		// `GET /console/plugin_config_values/prompt_lib/resources`, which is a
 		// separate route with no notion of which admin page authored the row.
 		"title":          "Help Center",
 		"description":    "Configure the resource cards shown on the environment-wide Help Center page.",
@@ -1505,7 +1505,7 @@ func dedicatedBannerSection() map[string]any {
 //
 // LIVE: every field is read by `internal/platformconfig.LoadBranding` through
 // `internal/api/v2/branding`'s resolver on the next bootstrap.js request. The
-// typed Branding routes (`/admin/branding/administration`, branding.go) edit
+// typed Branding routes (`/console/branding/console`, branding.go) edit
 // the same rows with the same rules and add the layer/effective-pack view the
 // dedicated admin page needs; this section is the same editor without the
 // preview, so an operator can rebrand from the Configuration page today.
@@ -1569,7 +1569,7 @@ func brandingSection() map[string]any {
 				"type":  "array",
 				"title": "Self-hosted font faces",
 				"description": "Up to two uploaded WOFF2 faces the app declares as @font-face: " +
-					"[{family, url, weight?, style?}]. url is the path an upload to /admin/branding/assets/font returned.",
+					"[{family, url, weight?, style?}]. url is the path an upload to /console/branding/assets/font returned.",
 				"section": "branding",
 				"default": []any{},
 				"items":   map[string]any{"type": "object"},

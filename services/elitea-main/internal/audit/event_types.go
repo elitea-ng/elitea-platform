@@ -20,7 +20,7 @@ import (
 //     SystemEventTypes (internal/api/v2/eliteacore/audit_query.go): the
 //     system tab is the system types, the user tab is EVERY OTHER type, so a type added without a tab, or a legacy type
 //     stored by an earlier writer (socketio, rpc, llm), still shows;
-//   - the web reads the list from GET /api/v2/admin/audit/event_types
+//   - the web reads the list from GET /api/v2/console/audit/event_types
 //     (ADR-0058 E10.8, issue 3646), which answers Vocabulary: EventTypes and
 //     the LegacyEventTypes the user tab keeps showing;
 //   - the trail's reads refuse an event_type filter outside that answer
@@ -108,7 +108,7 @@ func FilterableEventType(name string) bool {
 	return KnownEventType(name) || slices.Contains(LegacyEventTypes, name)
 }
 
-// VocabularyEntry is one type as GET /api/v2/admin/audit/event_types answers
+// VocabularyEntry is one type as GET /api/v2/console/audit/event_types answers
 // it: its tab, the web's translation key for its name, and whether it is a
 // legacy type no writer of this service emits.
 type VocabularyEntry struct {

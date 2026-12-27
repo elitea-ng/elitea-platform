@@ -26,7 +26,7 @@ Once a day the platform computes, for each agent, over the last 30 days:
 - thumbs up and down on its answers;
 - when it was last used, and its certification state.
 
-A **guardrail hit** is a verdict of the LLM gateway's guardrails, on a request of one of the agent's runs, where a detector acted on the request or stopped it: the outcome is `flagged`, `warned`, `masked`, `blocked` or `error_closed` (a detector failed and its fail mode refused the request). A `pass` and an `error_open` (a detector failed and the request went on) changed nothing and are not hits. These are the same verdicts the [evaluation figures](/admin/enterprise-controls/content-controls#evidence) count as guardrail events. Until this release, `warned` and `error_closed` verdicts were not counted, so an agent with such verdicts shows more hits from this release on, and the `probation_failed` condition (3 hits) and any rule on `guardrail_hits_30d` can match it sooner.
+A **guardrail hit** is a verdict of the LLM gateway's guardrails, on a request of one of the agent's runs, where a detector acted on the request or stopped it: the outcome is `flagged`, `warned`, `masked`, `blocked` or `error_closed` (a detector failed and its fail mode refused the request). A `pass` and an `error_open` (a detector failed and the request went on) changed nothing and are not hits. These are the same verdicts the [evaluation figures](/console/enterprise-controls/content-controls#evidence) count as guardrail events. Until this release, `warned` and `error_closed` verdicts were not counted, so an agent with such verdicts shows more hits from this release on, and the `probation_failed` condition (3 hits) and any rule on `guardrail_hits_30d` can match it sooner.
 
 The tab shows the latest scorecard and the failure-rate trend. Scorecards are kept for 400 days. The daily job pauses during a maintenance window.
 
@@ -182,4 +182,4 @@ Each step writes one `ai.elitea.security.v1.agent.workforce.changed` event, with
 
 The Marketplace proposals of a workforce manager name their kind in the event's reasons. `agent.workforce.proposed` carries `kind:hire_listing` (with `listing:`, `version:` and `mode:`) for a hire proposal and `kind:feedback_report` (with `stage:`, `listing:` and `agent:`) for a drafted report. `agent.workforce.approved` and `.rejected` repeat the `kind:` of the proposal they settle. A report published by the `agents.workforce.auto_feedback` policy writes `agent.workforce.policy_applied` with the actor `policy:auto_feedback`, `kind:feedback_report`, the `feedback:` id and the `approver:` who turned the policy on.
 
-An automatic hire copies the listing's avatar the way a person's hire does, reading the files as the person who turned the policy on. See [Audit trail](/admin/audit-trail/).
+An automatic hire copies the listing's avatar the way a person's hire does, reading the files as the person who turned the policy on. See [Audit trail](/console/audit-trail/).

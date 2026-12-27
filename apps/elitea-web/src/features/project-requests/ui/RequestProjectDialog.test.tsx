@@ -16,8 +16,8 @@ import { server } from '@/test/setup';
 import { RequestProjectDialog } from './RequestProjectDialog';
 
 const BASE = '/api/v2';
-const MINE_PATH = `${BASE}/admin/moderation_status/project_requests/mine`;
-const CREATE_PATH = `${BASE}/admin/moderation_status/project_request`;
+const MINE_PATH = `${BASE}/console/moderation_status/project_requests/mine`;
+const CREATE_PATH = `${BASE}/console/moderation_status/project_request`;
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });

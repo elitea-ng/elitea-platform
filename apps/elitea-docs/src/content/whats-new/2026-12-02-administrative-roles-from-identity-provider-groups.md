@@ -9,4 +9,4 @@ The binding dialog of the **SCIM** page can now give an administration role, for
 - The save goes through the critical-action dialog with a reason. An administration binding can now be edited.
 - The Administrators tab of Access names the group and the binding of a role that a group gives, and disables its removal. **Grant directly** keeps the role when the person leaves the group.
 
-See [Bind a group in the console](/admin/authentication#bind-a-group-in-the-console).
+See [Bind a group in the console](/console/authentication#bind-a-group-in-the-console).

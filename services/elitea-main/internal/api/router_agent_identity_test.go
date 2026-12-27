@@ -41,18 +41,18 @@ func (unusedAgentIdentityService) TransitionMandate(context.Context, string, man
 }
 
 var agentIdentityRoutes = []string{
-	"GET /api/v2/admin/agent_identities",
-	"GET /api/v2/admin/agent_identities/choices",
-	"POST /api/v2/admin/agent_identities",
-	"POST /api/v2/admin/agent_identities/{id}:approve",
-	"POST /api/v2/admin/agent_identities/{id}:suspend",
-	"POST /api/v2/admin/agent_identities/{id}:revoke",
-	"POST /api/v2/admin/agent_identities/{id}:repin",
-	"GET /api/v2/admin/mandates",
-	"POST /api/v2/admin/mandates",
-	"POST /api/v2/admin/mandates/{id}:approve",
-	"POST /api/v2/admin/mandates/{id}:suspend",
-	"POST /api/v2/admin/mandates/{id}:revoke",
+	"GET /api/v2/console/agent_identities",
+	"GET /api/v2/console/agent_identities/choices",
+	"POST /api/v2/console/agent_identities",
+	"POST /api/v2/console/agent_identities/{id}:approve",
+	"POST /api/v2/console/agent_identities/{id}:suspend",
+	"POST /api/v2/console/agent_identities/{id}:revoke",
+	"POST /api/v2/console/agent_identities/{id}:repin",
+	"GET /api/v2/console/mandates",
+	"POST /api/v2/console/mandates",
+	"POST /api/v2/console/mandates/{id}:approve",
+	"POST /api/v2/console/mandates/{id}:suspend",
+	"POST /api/v2/console/mandates/{id}:revoke",
 }
 
 func newAgentIdentityRouter(t *testing.T, admin *v2agentidentity.Handler) chi.Router {
@@ -77,12 +77,12 @@ func TestAgentIdentityRoutesAreUnmountedWhenTheDependencyIsNil(t *testing.T) {
 	}
 	unknown := serveStatus(t, router, http.MethodGet, "/api/v2/admin/no_such_surface_1112")
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/admin/agent_identities"},
-		{http.MethodGet, "/api/v2/admin/agent_identities/choices?kind=project"},
-		{http.MethodPost, "/api/v2/admin/agent_identities"},
-		{http.MethodPost, "/api/v2/admin/agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
-		{http.MethodGet, "/api/v2/admin/mandates"},
-		{http.MethodPost, "/api/v2/admin/mandates/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:revoke"},
+		{http.MethodGet, "/api/v2/console/agent_identities"},
+		{http.MethodGet, "/api/v2/console/agent_identities/choices?kind=project"},
+		{http.MethodPost, "/api/v2/console/agent_identities"},
+		{http.MethodPost, "/api/v2/console/agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:approve"},
+		{http.MethodGet, "/api/v2/console/mandates"},
+		{http.MethodPost, "/api/v2/console/mandates/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:revoke"},
 	} {
 		if got := serveStatus(t, router, probe.method, probe.path); got != unknown {
 			t.Errorf("flag off: %s %s = %d, an unknown route answers %d", probe.method, probe.path, got, unknown)
@@ -105,21 +105,21 @@ func TestAgentIdentityRoutesAreMountedAndGatedWhenTheDependencyIsSet(t *testing.
 			t.Errorf("%s is not mounted", route)
 		}
 	}
-	got := serveStatus(t, router, http.MethodGet, "/api/v2/admin/agent_identities")
+	got := serveStatus(t, router, http.MethodGet, "/api/v2/console/agent_identities")
 	if got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
-		t.Errorf("GET /admin/agent_identities without a grant = %d, want a gate refusal", got)
+		t.Errorf("GET /console/agent_identities without a grant = %d, want a gate refusal", got)
 	}
 }
 
 var externalAgentIdentityRoutes = []string{
-	"GET /api/v2/admin/external_agent_identities",
-	"POST /api/v2/admin/external_agent_identities",
-	"GET /api/v2/admin/external_agent_identities/drift",
-	"POST /api/v2/admin/external_agent_identities/{id}:provision",
-	"POST /api/v2/admin/external_agent_identities/{id}:activate",
-	"POST /api/v2/admin/external_agent_identities/{id}:suspend",
-	"POST /api/v2/admin/external_agent_identities/{id}:resume",
-	"POST /api/v2/admin/external_agent_identities/{id}:retire",
+	"GET /api/v2/console/external_agent_identities",
+	"POST /api/v2/console/external_agent_identities",
+	"GET /api/v2/console/external_agent_identities/drift",
+	"POST /api/v2/console/external_agent_identities/{id}:provision",
+	"POST /api/v2/console/external_agent_identities/{id}:activate",
+	"POST /api/v2/console/external_agent_identities/{id}:suspend",
+	"POST /api/v2/console/external_agent_identities/{id}:resume",
+	"POST /api/v2/console/external_agent_identities/{id}:retire",
 }
 
 // unusedExternalService is never reached, like unusedAgentIdentityService.
@@ -163,11 +163,11 @@ func TestExternalAgentIdentityRoutesFollowTheDependency(t *testing.T) {
 	}
 	unknown := serveStatus(t, off, http.MethodGet, "/api/v2/admin/no_such_surface_1151")
 	for _, probe := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/admin/external_agent_identities"},
-		{http.MethodPost, "/api/v2/admin/external_agent_identities"},
-		{http.MethodGet, "/api/v2/admin/external_agent_identities/drift"},
-		{http.MethodPost, "/api/v2/admin/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:activate"},
-		{http.MethodPost, "/api/v2/admin/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:retire"},
+		{http.MethodGet, "/api/v2/console/external_agent_identities"},
+		{http.MethodPost, "/api/v2/console/external_agent_identities"},
+		{http.MethodGet, "/api/v2/console/external_agent_identities/drift"},
+		{http.MethodPost, "/api/v2/console/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:activate"},
+		{http.MethodPost, "/api/v2/console/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:retire"},
 	} {
 		if got := serveStatus(t, off, probe.method, probe.path); got != unknown {
 			t.Errorf("flag off: %s %s = %d, an unknown route answers %d", probe.method, probe.path, got, unknown)
@@ -188,7 +188,7 @@ func TestExternalAgentIdentityRoutesFollowTheDependency(t *testing.T) {
 			t.Errorf("%s is not mounted", route)
 		}
 	}
-	got := serveStatus(t, on, http.MethodPost, "/api/v2/admin/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:activate")
+	got := serveStatus(t, on, http.MethodPost, "/api/v2/console/external_agent_identities/0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f11:activate")
 	if got == http.StatusNotFound || got == http.StatusOK || got == http.StatusInternalServerError {
 		t.Errorf("activate without a grant = %d, want a gate refusal", got)
 	}

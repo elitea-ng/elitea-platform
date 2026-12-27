@@ -1,7 +1,7 @@
 // Package entitlements serves the admin entitlement export (ADR-0044
 // decision 5, issue 1501):
 //
-//	GET /api/v2/admin/entitlements?format=csv|json
+//	GET /api/v2/console/entitlements?format=csv|json
 //
 // behind entitlements.export in the administration mode (the router applies
 // it). CSV is streamed from one database snapshot, every matching row; JSON
@@ -107,7 +107,7 @@ func userFilter(raw string) (objectids.UserID, bool) {
 
 var errNotRecorded = errors.New("entitlements: the export could not be recorded")
 
-// Export answers GET /admin/entitlements.
+// Export answers GET /console/entitlements.
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the entitlement export is not available on this deployment")

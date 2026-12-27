@@ -3,8 +3,8 @@ package adminaccess
 // What each administration role can do (ADR-0059 decision 8, "Reading it";
 // story R3.9a, issue 2540):
 //
-//	GET /api/v2/admin/access/role-definitions
-//	GET /api/v2/admin/access/role-definitions/compare?a=&b=
+//	GET /api/v2/console/access/role-definitions
+//	GET /api/v2/console/access/role-definitions/compare?a=&b=
 //
 // The first answers every administration role as areas, each item at `read`
 // or `write` (registry.ConsoleAccess applied to the role's set), its seed
@@ -170,7 +170,7 @@ func code(refusal *registry.Refusal) string {
 	return refusal.Code
 }
 
-/* ── GET /admin/access/role-definitions ────────────────────────────────── */
+/* ── GET /console/access/role-definitions ────────────────────────────────── */
 
 // List answers every administration role.
 func (h *RoleDefinitionsHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -198,7 +198,7 @@ func (h *RoleDefinitionsHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, body)
 }
 
-/* ── GET /admin/access/role-definitions/compare ────────────────────────── */
+/* ── GET /console/access/role-definitions/compare ────────────────────────── */
 
 // Compare answers two roles side by side.
 func (h *RoleDefinitionsHandler) Compare(w http.ResponseWriter, r *http.Request) {

@@ -3,7 +3,7 @@
  *
  * The root route used to render a bare `<Outlet/>`. Every one of unit A14's ten
  * pages worked by URL and none of them was linked from anywhere, so an operator
- * who opened `/admin/app/` saw Users and had no way to reach the other nine.
+ * who opened `/console/` saw Users and had no way to reach the other nine.
  * This is the component that makes the route tree navigable.
  *
  * `<main>` is a real landmark wrapping the `<Outlet/>`, which the pages'

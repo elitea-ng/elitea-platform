@@ -6,7 +6,7 @@ package runtimecomposition
 // notification says, how it is deduped — lives in
 // internal/application/patexpiry and internal/infra/db/repos/
 // pat_expiry_notification.go. The same notifier is reachable from
-// `POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run`,
+// `POST /api/v2/console/background_jobs/console/pat_expiry_notices:run`,
 // deliberately, so that an operator's run-now and the scheduler's tick cannot
 // be two different behaviours (admin/pat_expiry_notices.go's header).
 //

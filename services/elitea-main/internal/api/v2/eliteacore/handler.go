@@ -279,7 +279,7 @@ func eventEmitterPresent(emitter EventEmitter) bool {
 // It is deliberately NOT the stronger claim "enforcement is on". Enforcement
 // additionally needs GATEWAY_NATS_URL, and the gateway reports that itself
 // through `GET /governance/status`, proxied at
-// `GET /api/v2/admin/gateway/status`. Folding that into this flag would make an
+// `GET /api/v2/console/gateway/status`. Folding that into this flag would make an
 // unreachable gateway hide a Usage tab whose accumulator history is still
 // perfectly readable from PostgreSQL — a network fault silently removing a
 // screenful of real data. The admin Budgets page reads the status route
@@ -2753,7 +2753,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 // `adoption` as two hardcoded zeroes and returned no pagination at all. The
 // real listing is internal/api/v2/eliteacore/admin_published_agents.go, which
 // reads the public project the way the legacy original does and is registered
-// on `GET /elitea_core/admin_published_agents/administration`.
+// on `GET /elitea_core/published_agents/console`.
 
 func (h *Handler) TrendingAuthors(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, []any{})

@@ -1,6 +1,6 @@
 package admin
 
-// `GET /admin/plugin_config_suggestions/administration/{key}`.
+// `GET /console/plugin_config_suggestions/console/{key}`.
 
 import (
 	"encoding/json"
@@ -45,7 +45,7 @@ func (stub *toolkitRegistryStub) ToolkitToolNames(toolkitType string) ([]string,
 
 func suggestionsRouter(handler *Handler) *chi.Mux {
 	router := chi.NewRouter()
-	router.Get("/admin/plugin_config_suggestions/{mode}/{key}", handler.PluginConfigSuggestions)
+	router.Get("/console/plugin_config_suggestions/{mode}/{key}", handler.PluginConfigSuggestions)
 	return router
 }
 
@@ -78,7 +78,7 @@ func registryHandler() *Handler {
 // and `data.labels`, so the field asking for suggestions got `undefined`.
 func TestSuggestionsAnswerTheWrappedShape(t *testing.T) {
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_names")
+		"/console/plugin_config_suggestions/console/toolkit_names")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
@@ -96,13 +96,13 @@ func TestSuggestionsAnswerTheWrappedShape(t *testing.T) {
 
 func TestToolkitToolSuggestionsNeedTheirToolkit(t *testing.T) {
 	recorder, _ := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools")
+		"/console/plugin_config_suggestions/console/toolkit_tools")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d", recorder.Code)
 	}
 
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=github")
+		"/console/plugin_config_suggestions/console/toolkit_tools?toolkit=github")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -118,7 +118,7 @@ func TestToolkitToolSuggestionsNeedTheirToolkit(t *testing.T) {
 // render a row the operator had already saved.
 func TestAnUnknownToolkitAnswersAnEmptyListNotAnError(t *testing.T) {
 	recorder, body := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/toolkit_tools?toolkit=not_a_toolkit")
+		"/console/plugin_config_suggestions/console/toolkit_tools?toolkit=not_a_toolkit")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status=%d", recorder.Code)
 	}
@@ -161,7 +161,7 @@ func TestAnUnknownSuggestionSourceIsRefused(t *testing.T) {
 	// 400, not an empty list: an unknown source is a caller bug, and answering
 	// "no suggestions" would hide a typo in a field's schema.
 	recorder, _ := suggestionsGet(t, registryHandler(),
-		"/admin/plugin_config_suggestions/administration/not_a_source")
+		"/console/plugin_config_suggestions/console/not_a_source")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d", recorder.Code)
 	}

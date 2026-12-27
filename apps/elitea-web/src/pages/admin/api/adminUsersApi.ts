@@ -3,12 +3,12 @@
  *
  * This is the admin twin of `pages/settings/Users.tsx`'s project-scoped
  * membership API, and it is a DIFFERENT backend surface: `/admin/users/…`
- * lists the members of one project, `/admin/auth_users/administration` lists
+ * lists the members of one project, `/console/auth_users/console` lists
  * every `auth_core__user` row in the deployment. They share no endpoint, no
  * row shape and no query key.
  *
  * GENERATED underneath since ADR-0059 R0.8b (issue 2574): `v2.yaml` now
- * describes `GET` and `POST /admin/auth_users/{mode}` (`listAdminAuthUsers`,
+ * describes `GET` and `POST /console/auth_users/{mode}` (`listAdminAuthUsers`,
  * `adminAuthUsersAction`), so the listing and both writes call the orval
  * functions, and the web mocks are the contract's examples. This module keeps
  * its exported names, so the page compiles unchanged, and holds what
@@ -49,7 +49,7 @@ const ADMIN_MODE = 'administration';
 export type AdminUserType = 'platform' | 'system';
 
 /**
- * One row of `GET /admin/auth_users/administration`.
+ * One row of `GET /console/auth_users/console`.
  *
  * `suspended` is a BOOLEAN, and there is no `status` column: `auth_core__user`
  * has (id, email, name, last_login, suspended) and nothing else. The reference
@@ -131,7 +131,7 @@ function readCounts(response: unknown): AdminUsersPage['counts'] {
 }
 
 /**
- * One page of `GET /admin/auth_users/administration`, without a hook.
+ * One page of `GET /console/auth_users/console`, without a hook.
  *
  * Exported because the export control (see `useAdminUsersPage`) has to walk
  * EVERY page imperatively on click; going through `useQuery` there would mean
@@ -144,7 +144,7 @@ export async function fetchAdminUsersPage(params: AdminUsersQueryParams): Promis
   return { rows, total, counts: readCounts(response) };
 }
 
-/** `GET /admin/auth_users/administration` — one page of the global user list. */
+/** `GET /console/auth_users/console` — one page of the global user list. */
 export function useAdminUsers(
   params: AdminUsersQueryParams,
   options: { enabled?: boolean } = {},
@@ -173,7 +173,7 @@ export function useDeleteAdminUsers(): UseMutationResult<
       postAdminUsersAction({
         action: 'delete',
         users: userIds.map((id) => ({ id })),
-        ...reasonFields('POST /api/v2/admin/auth_users/{mode} delete', reason),
+        ...reasonFields('POST /api/v2/console/auth_users/{mode} delete', reason),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminUsersKeys.all }),
   });
@@ -205,14 +205,14 @@ export function useSetAdminRoles(): UseMutationResult<
         ...(directRoleNames === undefined || directRoleNames.length === 0
           ? {}
           : { direct_role_names: [...directRoleNames] }),
-        ...reasonFields('POST /api/v2/admin/auth_users/{mode} set_admin_role', reason),
+        ...reasonFields('POST /api/v2/console/auth_users/{mode} set_admin_role', reason),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminUsersKeys.all }),
   });
 }
 
 /**
- * `PUT /admin/user_suspend/administration/{id}` — toggles the suspended flag.
+ * `PUT /console/user_suspend/console/{id}` — toggles the suspended flag.
  * A suspend is dangerous and carries the reason; an unsuspend does not.
  */
 export function useSuspendAdminUser(): UseMutationResult<
@@ -224,7 +224,7 @@ export function useSuspendAdminUser(): UseMutationResult<
   return useMutation({
     mutationFn: async ({ userId, suspended, reason }) => {
       const marked =
-        reason === undefined ? {} : reasonFields('PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend', reason);
+        reason === undefined ? {} : reasonFields('PUT /api/v2/console/user_suspend/{mode}/{userID} suspend', reason);
       await eliteaFetch<unknown>(`/admin/user_suspend/${ADMIN_MODE}/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

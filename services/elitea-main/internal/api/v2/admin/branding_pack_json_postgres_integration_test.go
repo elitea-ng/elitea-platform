@@ -38,7 +38,7 @@ func TestBranding_SaveMovesPackJSONAndDiscoveryWithBootstrap(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Put("/admin/branding/administration", handler.BrandingSave)
+	router.Put("/console/branding/console", handler.BrandingSave)
 	brand := v2branding.NewHandler(v2branding.Config{Resolver: resolver, PublicOrigin: origin})
 	router.Get("/api/v2/branding/bootstrap.js", brand.Bootstrap)
 	router.Get(v2branding.PackJSONPath, brand.PackJSON)
@@ -83,7 +83,7 @@ func TestBranding_SaveMovesPackJSONAndDiscoveryWithBootstrap(t *testing.T) {
 		t.Fatalf("fresh install: discovery brand_pack_url = %q, want %q", before.packURL, want)
 	}
 
-	rec := configDo(t, router, http.MethodPut, "/admin/branding/administration", map[string]any{
+	rec := configDo(t, router, http.MethodPut, "/console/branding/console", map[string]any{
 		"values": map[string]any{platformconfig.KeyBrandingProductName: "Acme AI"},
 	})
 	if rec.Code != http.StatusOK {

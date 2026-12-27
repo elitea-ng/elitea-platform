@@ -1,7 +1,7 @@
 package admin
 
 // The ADMIN cross-project bulk membership invite —
-// `POST /admin/invites_bulk/administration`.
+// `POST /console/invites_bulk/console`.
 //
 // ## What it replaces
 //
@@ -173,7 +173,7 @@ type userTarget struct {
 	isSystem bool
 }
 
-// BulkInviteMembers serves `POST /admin/invites_bulk/administration`.
+// BulkInviteMembers serves `POST /console/invites_bulk/console`.
 func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})

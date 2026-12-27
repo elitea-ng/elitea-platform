@@ -125,7 +125,7 @@ function HoldersTable({ state }: { readonly state: AccessAdministratorsState }):
 function changeDialog(pending: PendingRoleChange) {
   if (pending.directRole !== undefined) {
     return {
-      action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role' as const,
+      action: 'POST /api/v2/console/auth_users/{mode} set_admin_role' as const,
       title: t('pages.admin.access.managed.dialogTitle', 'Grant a group role directly'),
       change: t(
         'pages.admin.access.managed.dialogChange',
@@ -137,7 +137,7 @@ function changeDialog(pending: PendingRoleChange) {
     };
   }
   return {
-    action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role' as const,
+    action: 'POST /api/v2/console/auth_users/{mode} set_admin_role' as const,
     title: t('pages.admin.users.dangerous.rolesTitle', 'Change administration roles'),
     change: t(
       'pages.admin.users.dangerous.rolesChange',

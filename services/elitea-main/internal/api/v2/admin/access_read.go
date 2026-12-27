@@ -11,7 +11,7 @@ package admin
 // a list of administrators by name is a target list for phishing, so the
 // names are shown only here, to a holder of that permission.
 //
-//   - GET /admin/access/roles lists the holders of administration roles and
+//   - GET /console/access/roles lists the holders of administration roles and
 //     nobody else: no pagination over every user, no search over
 //     non-administrators. It is NOT the user directory.
 
@@ -61,7 +61,7 @@ type accessRoleHolder struct {
 // accessPageMaxLimit bounds one page of the paged Access reads.
 const accessPageMaxLimit = 200
 
-// AccessRoles serves `GET /admin/access/roles`.
+// AccessRoles serves `GET /console/access/roles`.
 func (h *Handler) AccessRoles(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")

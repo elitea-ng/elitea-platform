@@ -59,7 +59,7 @@ function bindingDialog(
   const reach = { count: 1, unit: "projects" } as const;
   if (pending.kind === "delete") {
     return {
-      action: "DELETE /api/v2/admin/scim_group_bindings/administration/{id}",
+      action: "DELETE /api/v2/console/scim_group_bindings/console/{id}",
       title: t("pages.admin.scimGroups.delete.title", "Remove group binding"),
       change: t(
         "pages.admin.scimGroups.delete.body",
@@ -76,8 +76,8 @@ function bindingDialog(
   return {
     action:
       draft.id === undefined
-        ? "POST /api/v2/admin/scim_group_bindings/administration"
-        : "PUT /api/v2/admin/scim_group_bindings/administration/{id}",
+        ? "POST /api/v2/console/scim_group_bindings/console"
+        : "PUT /api/v2/console/scim_group_bindings/console/{id}",
     title: t("pages.admin.scimGroups.saveConfirm.title", "Save group binding"),
     change: administration
       ? t(

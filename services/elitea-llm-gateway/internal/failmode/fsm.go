@@ -137,7 +137,7 @@ type Snapshot struct {
 	// before invoking Decide so the per-project policy is always honoured.
 	NatsFailMode FailMode
 	// SoftAlertsDisabled carries the platform-wide soft-alert switch an operator
-	// sets through PUT /admin/gateway/budget-alerts, read from the global
+	// sets through PUT /console/gateway/budget-alerts, read from the global
 	// gateway.governance_config row by the snapshot query (issue #322).
 	//
 	// The field is NEGATIVE on purpose. A Snapshot built without it — every unit

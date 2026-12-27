@@ -27,7 +27,7 @@ import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { ClientHealthCard } from './ClientHealthCard';
 import { quietReason } from './clientHealthModel';
 
-const ROUTE = '/admin/security_signals/client_health';
+const ROUTE = '/console/security_signals/client_health';
 
 /** The client health requests MSW saw. */
 function countHealthRequests(): { readonly count: () => number } {

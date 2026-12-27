@@ -33,7 +33,7 @@ A key is `toolkit/tool`. The toolkit part is the toolkit's name in the agent, or
 
 `tool_limits` maps a key to the most calls of the tool in one turn, from 1 to 10000. When several keys match a tool, the lowest limit applies. The platform's **Maximum Calls of One Tool** applies too, to every toolkit tool, even one the agent does not name; the platform's own tools (the planner, sub-agents, attachments) are not capped by it. The call past the limit does not run. The model gets the error `tool_limit_reached` and can go on without the tool.
 
-The limit counts the calls of one turn. A run cap ([Run caps](/admin/enterprise-controls/runtime-safety#run-caps)) still bounds the whole run.
+The limit counts the calls of one turn. A run cap ([Run caps](/console/enterprise-controls/runtime-safety#run-caps)) still bounds the whole run.
 
 ## Tools with nobody present
 
@@ -61,6 +61,6 @@ Each run freezes the root agent's envelope and the platform's ceilings when it s
 
 ## Related
 
-- [Agent tools (admin)](/admin/enterprise-controls/runtime-safety#agent-tools)
+- [Agent tools (admin)](/console/enterprise-controls/runtime-safety#agent-tools)
 - [What an agent sees of a conversation](/how-tos/agents-pipelines/agent-context-view/)
 - [Sub-agent profiles, briefs and lanes](/how-tos/agents-pipelines/sub-agent-profiles/)

@@ -62,7 +62,7 @@ export function useConfirmAgentPlan(planId: string) {
       await confirmAgentPlan(planId, {
         digest,
         typed_name: typedName,
-        ...reasonFields('POST /api/v2/admin/plans/{planID}/confirm', reason),
+        ...reasonFields('POST /api/v2/console/plans/{planID}/confirm', reason),
       }),
       200,
     ),
@@ -75,7 +75,7 @@ export function useApplyAgentPlan(planId: string) {
       await applyAgentPlan(planId, {
         digest,
         typed_name: typedName,
-        ...reasonFields('POST /api/v2/admin/plans/{planID}/apply', reason),
+        ...reasonFields('POST /api/v2/console/plans/{planID}/apply', reason),
       }),
       200,
     ),
@@ -94,7 +94,7 @@ export function useStartAgentPlanApproval(planId: string) {
         await startAgentPlanApproval(planId, {
           digest,
           typed_name: typedName,
-          ...reasonFields('POST /api/v2/admin/plans/{planID}/approval', reason),
+          ...reasonFields('POST /api/v2/console/plans/{planID}/approval', reason),
         }),
         200,
       );

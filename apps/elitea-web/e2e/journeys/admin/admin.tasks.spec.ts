@@ -35,7 +35,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const TASKS_URL = `${BASE_URL}/admin/app/tasks`;
+const TASKS_URL = `${BASE_URL}/console/tasks`;
 
 /** Open the page and wait for the listing to have settled. */
 async function openTasks(page: Page): Promise<void> {
@@ -69,7 +69,7 @@ adminTest.describe('Admin › Tasks', () => {
 
     const listing = page.waitForResponse(
       (response) =>
-        response.url().includes('/api/v2/admin/background_jobs/administration')
+        response.url().includes('/api/v2/console/background_jobs/console')
         && response.url().includes('kind=schedule'),
       { timeout: 20_000 },
     );
@@ -93,7 +93,7 @@ adminTest.describe('Admin › Tasks', () => {
     expect(projectId, 'the admin persona must have a selected project').not.toBeNull();
 
     const listing = await request.get(
-      `/api/v2/admin/background_jobs/administration?status=SUCCEEDED&limit=1`,
+      `/api/v2/console/background_jobs/console?status=SUCCEEDED&limit=1`,
     );
     expect(listing.status(), await listing.text()).toBe(200);
     const body = (await listing.json()) as {
@@ -115,7 +115,7 @@ adminTest.describe('Admin › Tasks', () => {
 
   adminTest('the cancel route refuses a job that has already settled', async ({ request }) => {
     const listing = await request.get(
-      `/api/v2/admin/background_jobs/administration?status=SUCCEEDED&limit=1`,
+      `/api/v2/console/background_jobs/console?status=SUCCEEDED&limit=1`,
     );
     expect(listing.status()).toBe(200);
     const body = (await listing.json()) as { rows: Array<{ task_id: string; kind: string }> };
@@ -129,14 +129,14 @@ adminTest.describe('Admin › Tasks', () => {
     // found" would send them looking for it, and 200 would claim a stop that
     // did not happen.
     const refused = await request.post(
-      `/api/v2/admin/background_jobs/administration/${settled?.kind}/${settled?.task_id}:cancel`,
+      `/api/v2/console/background_jobs/console/${settled?.kind}/${settled?.task_id}:cancel`,
     );
     expect(refused.status(), await refused.text()).toBe(409);
   });
 
   adminTest('a scheduled occurrence names the control that does change something', async ({ request }) => {
     const refused = await request.post(
-      '/api/v2/admin/background_jobs/administration/schedule/anything:cancel',
+      '/api/v2/console/background_jobs/console/schedule/anything:cancel',
     );
     expect(refused.status(), await refused.text()).toBe(409);
     expect(await refused.text()).toContain('Schedules');
@@ -147,7 +147,7 @@ adminTest.describe('Admin › Tasks', () => {
     // administration role at all, so this is the gate, not a UI decision.
     const context = await browser.newContext({ storageState: STORAGE_STATE.member });
     const response = await context.request.get(
-      '/api/v2/admin/background_jobs/administration',
+      '/api/v2/console/background_jobs/console',
     );
     expect(response.status()).toBe(403);
     await context.close();

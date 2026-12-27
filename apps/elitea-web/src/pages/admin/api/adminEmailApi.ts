@@ -10,9 +10,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/email.go`.
  *
- *   GET  /admin/email/administration
- *   PUT  /admin/email/administration
- *   POST /admin/email/test/administration
+ *   GET  /console/email/console
+ *   PUT  /console/email/console
+ *   POST /console/email/test/console
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -144,7 +144,7 @@ function withDefaults(body: Partial<AdminEmailState> | undefined): AdminEmailSta
   return { ...DEFAULT_STATE, ...stated };
 }
 
-/** `GET /admin/email/administration`. */
+/** `GET /console/email/console`. */
 export function useAdminEmailSettings(): UseQueryResult<AdminEmailState, Error> {
   return useQuery({
     queryKey: adminEmailKeys.state(),
@@ -170,7 +170,7 @@ export interface AdminEmailDraft {
   readonly password: string | undefined;
 }
 
-/** `PUT /admin/email/administration`. */
+/** `PUT /console/email/console`. */
 export function useSaveAdminEmailSettings(): UseMutationResult<AdminEmailState, Error, AdminEmailDraft> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -203,7 +203,7 @@ export function useSaveAdminEmailSettings(): UseMutationResult<AdminEmailState, 
 }
 
 /**
- * `POST /admin/email/test/administration`.
+ * `POST /console/email/test/console`.
  *
  * The message goes through the same resolution as every other one, so this
  * verifies the SETTINGS rather than the process's environment: pressing it

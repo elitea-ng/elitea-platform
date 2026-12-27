@@ -2,7 +2,7 @@
  * The console capability document's client (ADR-0059 R3.1b, issue 2611):
  * the selectors, the 403 refetch and the focus refetch.
  *
- * The document comes from the `v2.yaml` example of `GET /admin/console`
+ * The document comes from the `v2.yaml` example of `GET /console/capabilities`
  * (orval's generated mock), never a hand-written fixture.
  *
  * The 403 test drives a real admin save (`createExecutionSuspension`, the

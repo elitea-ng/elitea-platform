@@ -252,7 +252,7 @@ describe('Admin › Projects', () => {
     expect(request.method).toBe('PUT-suspend');
     // The id is in the PATH, mirroring the legacy
     // `project_suspend/<mode>/<project_id>`.
-    expect(request.url).toContain('/admin/project_suspend/administration/00000041-0000-4000-8001-000000000000');
+    expect(request.url).toContain('/console/project_suspend/console/00000041-0000-4000-8001-000000000000');
     expect(request.body).toEqual({ suspended: true });
   });
 
@@ -265,7 +265,7 @@ describe('Admin › Projects', () => {
 
     await waitFor(() => expect(writes()).toHaveLength(1));
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/project_suspend/administration/00000042-0000-4000-8001-000000000000');
+    expect(writes()[0]!.url).toContain('/console/project_suspend/console/00000042-0000-4000-8001-000000000000');
   });
 
   it('reports a refused suspend instead of leaving the row unchanged and silent', async () => {
@@ -298,7 +298,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-create');
-      expect(writes()[0]!.url).toContain('/projects/project/administration');
+      expect(writes()[0]!.url).toContain('/projects/project/console');
       // Owner and role are server-side facts. A body carrying either would be a
       // privilege decision made in a form — the server ignores both, and this
       // asserts the client does not try.
@@ -495,8 +495,8 @@ describe('Admin › Projects', () => {
       // One request per project: there is no batch route.
       await waitFor(() => expect(writes()).toHaveLength(2));
       expect(writes().map((entry) => entry.method)).toEqual(['DELETE-project', 'DELETE-project']);
-      expect(writes()[0]!.url).toContain('/projects/project/administration/00000041-0000-4000-8001-000000000000');
-      expect(writes()[1]!.url).toContain('/projects/project/administration/00000042-0000-4000-8001-000000000000');
+      expect(writes()[0]!.url).toContain('/projects/project/console/00000041-0000-4000-8001-000000000000');
+      expect(writes()[1]!.url).toContain('/projects/project/console/00000042-0000-4000-8001-000000000000');
       // A critical action (ADR-0059 R3.8b): the reason code travels in the
       // DELETE's header on every request of the loop.
       expect(writes().map((entry) => entry.body)).toEqual([{ reasonCode: 'incident' }, { reasonCode: 'incident' }]);
@@ -677,7 +677,7 @@ describe('Admin › Projects', () => {
       await user.click(screen.getAllByRole('button', { name: /^Manage project member:/ })[0]!);
 
       await waitFor(() =>
-        expect(recorded.some((entry) => entry.url.includes('/admin/roles/administration/00000041-0000-4000-8001-000000000000'))).toBe(
+        expect(recorded.some((entry) => entry.url.includes('/console/roles/console/00000041-0000-4000-8001-000000000000'))).toBe(
           true,
         ),
       );
@@ -699,7 +699,7 @@ describe('Admin › Projects', () => {
 
       await waitFor(() => expect(writes()).toHaveLength(1));
       expect(writes()[0]!.method).toBe('POST-member');
-      expect(writes()[0]!.url).toContain('/admin/users/administration/00000041-0000-4000-8001-000000000000');
+      expect(writes()[0]!.url).toContain('/console/users/console/00000041-0000-4000-8001-000000000000');
       expect(writes()[0]!.body).toEqual({ emails: ['new@example.com'], roles: ['admin'] });
     });
 

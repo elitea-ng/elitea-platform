@@ -328,7 +328,7 @@ func TestProjectSecretsModeDispatchSurvivesTheGate(t *testing.T) {
 	}
 	// Every project permission does not buy the administration surface.
 	if code := do(t, projectOnly, http.MethodGet,
-		"/secrets/secrets/administration", nil).Code; code != http.StatusForbidden {
+		"/secrets/secrets/console", nil).Code; code != http.StatusForbidden {
 		t.Errorf("GET administration with only project permissions status = %d, want 403", code)
 	}
 	// And the administration permission does not buy the project surface.
@@ -338,7 +338,7 @@ func TestProjectSecretsModeDispatchSurvivesTheGate(t *testing.T) {
 		t.Errorf("GET the project listing with only the admin view permission status = %d, want 403", code)
 	}
 	if code := do(t, adminOnly, http.MethodGet,
-		"/secrets/secrets/administration", nil).Code; code != http.StatusOK {
+		"/secrets/secrets/console", nil).Code; code != http.StatusOK {
 		t.Errorf("GET administration with the admin view permission status = %d, want 200", code)
 	}
 }

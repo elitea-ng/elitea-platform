@@ -1,7 +1,7 @@
 package admin
 
 // The admin console's PERSONAL/TEAM project permission editor —
-// `/admin/user_project_permissions/administration`.
+// `/console/user_project_permissions/console`.
 //
 // It is the same matrix roles.go serves, addressed differently. roles.go edits
 // ONE named scope (the central matrix, or the public/support project). This
@@ -77,7 +77,7 @@ const (
 /* ── read ──────────────────────────────────────────────────────────────── */
 
 // UserProjectPermissions serves
-// `GET /admin/user_project_permissions/administration`.
+// `GET /console/user_project_permissions/console`.
 //
 // Default body: `{"<role>": ["<permission>", …], …}`, sorted. With
 // `?old_format` it is the matrix `{total, rows:[{name, <role>: bool, …}]}` —
@@ -141,7 +141,7 @@ func (h *Handler) UserProjectPermissions(w http.ResponseWriter, r *http.Request)
 /* ── write ─────────────────────────────────────────────────────────────── */
 
 // UserProjectPermissionsSave serves
-// `PUT /admin/user_project_permissions/administration`.
+// `PUT /console/user_project_permissions/console`.
 func (h *Handler) UserProjectPermissionsSave(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})

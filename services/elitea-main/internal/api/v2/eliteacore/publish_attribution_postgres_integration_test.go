@@ -223,7 +223,7 @@ SELECT author_id FROM p_00000000000000000000000000000002.application_versions WH
 // has been admitted.
 func publishAttributionRouter(handler *eliteacore.Handler) chi.Router {
 	router := catalogMirrorRouter(handler)
-	router.Get("/elitea_core/admin_published_agents/administration", handler.AdminPublishedAgents)
+	router.Get("/elitea_core/published_agents/console", handler.AdminPublishedAgents)
 	return router
 }
 
@@ -268,7 +268,7 @@ func publishedByOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema
 func publishAttributionDashboard(t *testing.T, router chi.Router) []map[string]any {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet,
-		"/elitea_core/admin_published_agents/administration", nil)
+		"/elitea_core/published_agents/console", nil)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

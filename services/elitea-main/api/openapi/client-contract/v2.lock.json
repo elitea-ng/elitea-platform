@@ -4217,7 +4217,7 @@
         }
       }
     },
-    "GET /admin/security_signals/{signal_id}": {
+    "GET /console/security_signals/{signal_id}": {
       "operation_id": "getSecuritySignal",
       "parameters": {
         "header:x-client-version": {

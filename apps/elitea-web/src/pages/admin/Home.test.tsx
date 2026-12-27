@@ -67,7 +67,7 @@ function serveDocument(document: ConsoleDocument): void {
 let mounted: ReturnType<typeof createAdminRouter> | undefined;
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   mounted = router;
   const queryClient = new QueryClient({
@@ -230,12 +230,12 @@ describe('Admin › Home', () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/models/providers');
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/console/models/providers');
     cleanup();
     rememberPageOfWorkView('models_spend', 'budgets-alerts');
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/admin/app/budgets');
+    expect(screen.getByTestId('admin-home-view-link-models_spend')).toHaveAttribute('href', '/console/budgets');
     window.sessionStorage.clear();
   }, testTimeout(30_000));
 

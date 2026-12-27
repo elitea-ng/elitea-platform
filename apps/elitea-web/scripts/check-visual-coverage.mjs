@@ -126,7 +126,7 @@ const EXEMPT = new Map([
   //
   // `useResourcesConfig` used to make no request at all, because the endpoint
   // behind it returned chat and upload limits rather than resource links. It
-  // now reads `GET /admin/plugin_config_values/prompt_lib/resources`, which
+  // now reads `GET /console/plugin_config_values/prompt_lib/resources`, which
   // serves the section an administrator edits on Admin > Configuration >
   // Resources, and journey 36g asserts that round trip end to end.
   //
@@ -158,25 +158,25 @@ const EXEMPT = new Map([
   // area, which is the whole page. What WOULD unblock it is a fixture at a fixed
   // absolute timestamp — journey 29's frozen clock is half of that already —
   // read through a deterministic range.
-  ['/admin/app/audit', 'not snapshotted — the route is wired and renders real seeded data (journey 29 covers it), but its default screen is entirely wall-clock-derived: second-resolution timestamps, two date fields showing today, and a heatmap whose bucket geometry and per-cell alpha depend on where the seeded rows fall in the range. WHICH day is no longer part of it — #214 pinned one timezone for browser and seed and froze journey 29 to the seeded day — but the rows still land at whatever minute the seed ran, so a baseline could only ever match the stack that produced it. Unblocking it needs a fixed-timestamp fixture, not a mask.'],
+  ['/console/audit', 'not snapshotted — the route is wired and renders real seeded data (journey 29 covers it), but its default screen is entirely wall-clock-derived: second-resolution timestamps, two date fields showing today, and a heatmap whose bucket geometry and per-cell alpha depend on where the seeded rows fall in the range. WHICH day is no longer part of it — #214 pinned one timezone for browser and seed and froze journey 29 to the seeded day — but the rows still land at whatever minute the seed ran, so a baseline could only ever match the stack that produced it. Unblocking it needs a fixed-timestamp fixture, not a mask.'],
   // Issue 1495 (ADR-0042 decision 4). New in the change that added it; the
   // baseline is regenerated through the ci-web-e2e workflow_dispatch, never
   // locally, so the page enters exempt and leaves when that run lands.
-  ['/admin/app/retention', 'not snapshotted yet — new page (issue 1495). The policy table renders the seeded defaults from shared migration 0195, so the screen is deterministic; add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/retention', 'not snapshotted yet — new page (issue 1495). The policy table renders the seeded defaults from shared migration 0195, so the screen is deterministic; add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   // Issue 1497 (ADR-0040 decision 1). New in the change that added it, like
   // retention above: the baseline comes from a ci-web-e2e workflow_dispatch.
-  ['/admin/app/agent-registry', 'not snapshotted yet — new page (issue 1497). The table lists the seeded agents with their backfilled tier, so pin it with a landmark on agent-registry-table, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/agent-registry', 'not snapshotted yet — new page (issue 1497). The table lists the seeded agents with their backfilled tier, so pin it with a landmark on agent-registry-table, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   // Issue 4133 (ADR-0039). The three governed agent pages. The test stack runs
   // with credential governance off, so the identities and the mandates show the
   // "not enabled" notice there and the grants ask for a project.
-  ['/admin/app/agent-governance', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with credential-governance-failure as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
-  ['/admin/app/agent-identities', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-identities-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
-  ['/admin/app/credential-grants', 'not snapshotted yet — new page (issue 4133). It asks for a project first; add a spec to admin.visual.spec.ts with credential-grants-choose-project as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
-  ['/admin/app/agent-mandates', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-mandates-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/agent-governance', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with credential-governance-failure as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/agent-identities', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-identities-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/credential-grants', 'not snapshotted yet — new page (issue 4133). It asks for a project first; add a spec to admin.visual.spec.ts with credential-grants-choose-project as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/console/agent-mandates', 'not snapshotted yet — new page (issue 4133). With credential governance off the page shows its notice; add a spec to admin.visual.spec.ts with agent-mandates-off as the landmark and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
   // Issue 1501 (ADR-0044 decision 5). Needs a fixed-timestamp fixture, not
   // only a baseline: see the reason.
-  ['/admin/app/credential-inventory', 'not snapshotted yet — new page (issue 1501). Its last-use and staleness columns depend on when the stack seeded its tokens, so pin it with a landmark and a fixed-timestamp fixture, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
-  ['/help-center', 'not snapshotted — needs seeded resource links, NOT a missing backend. `useResourcesConfig` reads GET /admin/plugin_config_values/prompt_lib/resources, which the admin port (#200) made serve real values; the section is authored on Admin › Features and journey 36g asserts the round trip. This stack configures none, so a baseline would still pin an unconfigured screen; seed a fixed set of links and it is coverable. Measured meanwhile, its stalled and loaded renders are byte-identical, so it will need only a mount guard, not a data landmark.'],
+  ['/console/credential-inventory', 'not snapshotted yet — new page (issue 1501). Its last-use and staleness columns depend on when the stack seeded its tokens, so pin it with a landmark and a fixed-timestamp fixture, add a spec to admin.visual.spec.ts and regenerate the baseline through ci-web-e2e workflow_dispatch to remove this entry.'],
+  ['/help-center', 'not snapshotted — needs seeded resource links, NOT a missing backend. `useResourcesConfig` reads GET /console/plugin_config_values/prompt_lib/resources, which the admin port (#200) made serve real values; the section is authored on Admin › Features and journey 36g asserts the round trip. This stack configures none, so a baseline would still pin an unconfigured screen; seed a fixed set of links and it is coverable. Measured meanwhile, its stalled and loaded renders are byte-identical, so it will need only a mount guard, not a data landmark.'],
 ]);
 
 const wired = shots.filter((s) => s.wiringStatus === 'wired');

@@ -16,7 +16,7 @@ type invalidationSpy struct{ calls int }
 
 func (s *invalidationSpy) Invalidate() { s.calls++ }
 
-const nativePolicyPath = "/admin/plugin_config_values/administration/native_client_policy"
+const nativePolicyPath = "/console/plugin_config_values/console/native_client_policy"
 
 // TestNativeClientPolicySaveReachesTheReader — a valid save lands, drops the
 // shared cache, and the reader the three consumers use returns it.

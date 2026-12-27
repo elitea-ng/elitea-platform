@@ -1148,8 +1148,8 @@ export const getListProjectBudgetsUrl = (params?: ListProjectBudgetsParams) => {
   const stringifiedParams = normalizedParams.toString();
 
   return stringifiedParams.length > 0
-    ? `/elitea_core/project_budgets/administration?${stringifiedParams}`
-    : `/elitea_core/project_budgets/administration`;
+    ? `/elitea_core/project_budgets/console?${stringifiedParams}`
+    : `/elitea_core/project_budgets/console`;
 };
 
 /**
@@ -1184,7 +1184,7 @@ export const getListProjectBudgetsQueryKey = (
   params?: ListProjectBudgetsParams,
 ) => {
   return [
-    `/elitea_core/project_budgets/administration`,
+    `/elitea_core/project_budgets/console`,
     ...(params ? [params] : []),
   ] as const;
 };
@@ -2632,7 +2632,7 @@ export type listMemberBudgetsAdminResponse =
   listMemberBudgetsAdminResponseSuccess | listMemberBudgetsAdminResponseError;
 
 export const getListMemberBudgetsAdminUrl = (projectId: string) => {
-  return `/elitea_core/user_budgets/administration/${projectId}`;
+  return `/elitea_core/user_budgets/console/${projectId}`;
 };
 
 /**
@@ -2652,7 +2652,7 @@ export const listMemberBudgetsAdmin = async (
 };
 
 export const getListMemberBudgetsAdminQueryKey = (projectId: string) => {
-  return [`/elitea_core/user_budgets/administration/${projectId}`] as const;
+  return [`/elitea_core/user_budgets/console/${projectId}`] as const;
 };
 
 export const getListMemberBudgetsAdminQueryOptions = <

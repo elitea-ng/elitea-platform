@@ -259,7 +259,7 @@ function ConfirmModelDelete({
   return (
     <AdminDangerousActionDialog
       open
-      action="DELETE /api/v2/admin/gateway/platform_models/{configID}"
+      action="DELETE /api/v2/console/gateway/platform_models/{configID}"
       title={t('pages.admin.platformModels.confirm.deleteTitle', 'Delete the platform model')}
       change={t(
         'pages.admin.platformModels.confirmDelete',

@@ -309,7 +309,7 @@ func centralRoute(
 	router := chi.NewRouter()
 	router.With(middleware.RequireCentralPermissions(
 		resolver, auth.PermissionModeAdministration, required...,
-	)).Post("/admin/auth_users/{mode}", func(w http.ResponseWriter, r *http.Request) {
+	)).Post("/console/auth_users/{mode}", func(w http.ResponseWriter, r *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusOK)
 	})
@@ -317,7 +317,7 @@ func centralRoute(
 }
 
 func centralRequest(router chi.Router, principal *auth.User) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/admin/auth_users/administration", nil)
+	req := httptest.NewRequest(http.MethodPost, "/console/auth_users/console", nil)
 	if principal != nil {
 		req = req.WithContext(auth.ContextWithUser(req.Context(), *principal))
 	}

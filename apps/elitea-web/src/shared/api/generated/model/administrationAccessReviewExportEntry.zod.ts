@@ -82,7 +82,7 @@ export const AdministrationAccessReviewExportEntry = zod
       ),
   })
   .describe(
-    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /admin/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.\n",
+    "NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /console/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.\n",
   );
 
 export type AdministrationAccessReviewExportEntry = zod.input<

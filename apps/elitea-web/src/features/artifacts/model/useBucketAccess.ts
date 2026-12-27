@@ -93,7 +93,7 @@ export function useBucketAccessMutations(
  * The project members the picker can name.
  *
  * The SAME source Settings › Users reads (`useUserList` over
- * `/api/v2/admin/users/default/{projectID}`), so the two screens cannot
+ * `/api/v2/console/users/default/{projectID}`), so the two screens cannot
  * disagree about who is in the project. `unwrapListPage` takes the envelope or
  * the body, which is what keeps this from resolving to an empty picker on a
  * 200 (#132).

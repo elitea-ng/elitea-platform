@@ -3,7 +3,7 @@
  *
  * ## The question this panel answers
  *
- * An operator authors a governance definition on `/admin/app/governance` and
+ * An operator authors a governance definition on `/console/governance` and
  * then has to know whether the gateway is enforcing it. The governance table
  * cannot tell them: it says what was WRITTEN. This panel says what the gateway
  * HOLDS, and the difference between the two is the whole reason it exists —

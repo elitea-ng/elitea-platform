@@ -90,7 +90,7 @@ describe('Models and pricing and the command palette', () => {
       expect(last?.get('offset')).toBe('0');
       expect(last?.get('provider') ?? '').toBe('');
     });
-    expect(window.location.pathname).toBe('/admin/app/models/pricing');
+    expect(window.location.pathname).toBe('/console/models/pricing');
     expect(window.location.search).toBe('?q=gpt-0');
   }, T);
 

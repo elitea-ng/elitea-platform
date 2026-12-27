@@ -4,10 +4,10 @@ package security
 // 2416 and E5.14b issue 2676): the throttles and approval escalations a
 // rule or an operator started.
 //
-//	GET  /api/v2/admin/security_signal_responses
+//	GET  /api/v2/console/security_signal_responses
 //	     the active responses and those that ended in the last seven days
 //	     (?state=active for the active ones only)
-//	POST /api/v2/admin/security_signal_responses/{response_id}:end
+//	POST /api/v2/console/security_signal_responses/{response_id}:end
 //	     end one early; a second end is 409
 //
 // Both are central: security.signals.review in the administration mode;

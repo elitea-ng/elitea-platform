@@ -152,7 +152,7 @@ function KillSwitchPage(props: AdminKillSwitchProps): ReactNode {
             return;
           }
           confirm.ask({
-            action: 'POST /api/v2/admin/execution_suspensions platform',
+            action: 'POST /api/v2/console/execution_suspensions platform',
             title: t('pages.admin.killSwitch.platformTitle', 'Stop the whole platform'),
             change: t(
               'pages.admin.killSwitch.platformWarningBody',

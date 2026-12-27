@@ -115,7 +115,7 @@ describe('Throttle user in the signal drawer', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
       method: 'POST',
-      path: `/admin/security_signals/${SIGNAL.signal_id}/actions/throttle_user`,
+      path: `/console/security_signals/${SIGNAL.signal_id}/actions/throttle_user`,
       body: { reason_code: 'confirmed_abuse', duration_seconds: 14400, requests_per_min: 2 },
     });
     expect(await screen.findByTestId('security-signal-throttle-done')).toBeInTheDocument();
@@ -140,7 +140,7 @@ describe('a rule’s response bindings', () => {
     const stored = TUNED.override!;
     expect(sent[0]).toEqual({
       method: 'PUT',
-      path: `/admin/security_signal_rules/${TUNED.rule_id}`,
+      path: `/console/security_signal_rules/${TUNED.rule_id}`,
       body: {
         enabled: stored.enabled,
         threshold: stored.threshold,
@@ -205,7 +205,7 @@ describe('the Responses tab', () => {
     expect(screen.getByTestId('admin-security-signals-tab-responses')).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(within(row).getByTestId(`security-response-end-${ACTIVE.id}`));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'POST', path: `/admin/security_signal_responses/${ACTIVE.id}:end` });
+    expect(sent[0]).toMatchObject({ method: 'POST', path: `/console/security_signal_responses/${ACTIVE.id}:end` });
   }, testTimeout(30_000));
 
   it('shows a caller without the review action no End now', async () => {

@@ -133,7 +133,7 @@ func refOf(d SignalDetail) string {
 func TestADetailCarriesAReferenceForAnEvidenceReader(t *testing.T) {
 	w := newRefWorld(t)
 	w.central.held = true
-	d := w.detail(t, "/admin/security_signals/"+w.row.EventID)
+	d := w.detail(t, "/console/security_signals/"+w.row.EventID)
 	ref, err := securitysignal.ReferenceCodec{Keys: w.signer}.Verify(refOf(d), refNow)
 	if err != nil {
 		t.Fatalf("the detail's reference does not verify: %v (%+v)", err, d.Signal.Evidence)
@@ -153,7 +153,7 @@ func TestADetailCarriesAReferenceForAnEvidenceReader(t *testing.T) {
 // and the stored ref is never passed through.
 func TestAViewOnlyCallerGetsNoReference(t *testing.T) {
 	w := newRefWorld(t)
-	for _, path := range []string{"/admin/security_signals/", "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"} {
+	for _, path := range []string{"/console/security_signals/", "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"} {
 		d := w.detail(t, path+w.row.EventID)
 		if refOf(d) != "" {
 			t.Fatalf("%s: a view-only caller got a reference", path)
@@ -182,7 +182,7 @@ func TestEachSurfaceChecksItsOwnScope(t *testing.T) {
 	if refOf(w.detail(t, "/elitea_core/security_signals/prompt_lib/00000000-0000-0000-0000-000000000007/"+w.row.EventID)) == "" {
 		t.Fatal("a project evidence reader got no reference on the project surface")
 	}
-	if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) != "" {
+	if refOf(w.detail(t, "/console/security_signals/"+w.row.EventID)) != "" {
 		t.Fatal("a project evidence reader got a reference on the central surface")
 	}
 }
@@ -194,33 +194,33 @@ func TestNoReferenceWithoutAStoredStepOrAKey(t *testing.T) {
 	direct := record(t, 42, 7, securitysignal.Canonical{Signal: noStep})
 	w := newRefWorld(t, direct)
 	w.central.held = true
-	if refOf(w.detail(t, "/admin/security_signals/"+direct.EventID)) != "" {
+	if refOf(w.detail(t, "/console/security_signals/"+direct.EventID)) != "" {
 		t.Fatal("a signal with no step got a reference")
 	}
 	for _, status := range []securitysignal.StepContentStatus{
 		securitysignal.StepContentEmpty, securitysignal.StepContentNotStored, securitysignal.StepContentAbsent,
 	} {
 		w.steps.status = status
-		if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) != "" {
+		if refOf(w.detail(t, "/console/security_signals/"+w.row.EventID)) != "" {
 			t.Fatalf("status %s got a reference", status)
 		}
 	}
 	w.steps.status, w.steps.err = securitysignal.StepContentStored, errors.New("down")
-	if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) != "" {
+	if refOf(w.detail(t, "/console/security_signals/"+w.row.EventID)) != "" {
 		t.Fatal("a failed status read got a reference")
 	}
 	w.steps.err, w.central.err = nil, errors.New("resolver down")
-	if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) != "" {
+	if refOf(w.detail(t, "/console/security_signals/"+w.row.EventID)) != "" {
 		t.Fatal("a failed permission check got a reference")
 	}
 
 	keyless := NewHandler(&fakeStore{records: []Record{w.row}}).WithEvidenceReferences(EvidenceReferences{
 		Steps: w.steps, CentralRead: func(*http.Request, string) (bool, error) { return true, nil },
 	})
-	if refOf(decodeBody[SignalDetail](t, get(t, router(keyless), "/admin/security_signals/"+w.row.EventID))) != "" {
+	if refOf(decodeBody[SignalDetail](t, get(t, router(keyless), "/console/security_signals/"+w.row.EventID))) != "" {
 		t.Fatal("a handler with no signing key minted a reference")
 	}
-	if refOf(decodeBody[SignalDetail](t, get(t, router(NewHandler(&fakeStore{records: []Record{w.row}})), "/admin/security_signals/"+w.row.EventID))) != "" {
+	if refOf(decodeBody[SignalDetail](t, get(t, router(NewHandler(&fakeStore{records: []Record{w.row}})), "/console/security_signals/"+w.row.EventID))) != "" {
 		t.Fatal("a handler without references passed the stored ref through")
 	}
 }
@@ -231,7 +231,7 @@ func TestExpiredContentIsReferencedForTheConsole(t *testing.T) {
 	w := newRefWorld(t)
 	w.central.held = true
 	w.steps.status = securitysignal.StepContentExpired
-	if refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID)) == "" {
+	if refOf(w.detail(t, "/console/security_signals/"+w.row.EventID)) == "" {
 		t.Fatal("expired content got no reference")
 	}
 }
@@ -246,12 +246,12 @@ func TestTheReferenceIsNeverLogged(t *testing.T) {
 
 	w := newRefWorld(t)
 	w.central.held = true
-	token := refOf(w.detail(t, "/admin/security_signals/"+w.row.EventID))
+	token := refOf(w.detail(t, "/console/security_signals/"+w.row.EventID))
 	if token == "" {
 		t.Fatal("no reference minted")
 	}
 	w.steps.err = errors.New("down")
-	w.detail(t, "/admin/security_signals/"+w.row.EventID)
+	w.detail(t, "/console/security_signals/"+w.row.EventID)
 	payload, _, _ := strings.Cut(token, ".")
 	if strings.Contains(logs.String(), payload) {
 		t.Fatalf("a log line holds the reference: %s", logs.String())

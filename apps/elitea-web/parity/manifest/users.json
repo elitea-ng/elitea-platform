@@ -198,7 +198,7 @@
       "acceptance": [
         "GIVEN the settings-users screen is displayed with the relevant entity available",
         "WHEN the user activates the control wired to user create",
-        "THEN a POST request to /admin/users/default/{projectId} is dispatched",
+        "THEN a POST request to /console/users/default/{projectId} is dispatched",
         "AND the visible outcome matches the baseline: success updates the view, failure surfaces an error without losing user input"
       ],
       "verify": {

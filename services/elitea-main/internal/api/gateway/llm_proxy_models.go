@@ -1,6 +1,6 @@
 package gateway
 
-// llm_proxy_models.go — the admin model catalogue, `/api/v2/admin/gateway/models`.
+// llm_proxy_models.go — the admin model catalogue, `/api/v2/console/gateway/models`.
 //
 // ## What this table is, and why an admin needs to see it
 //

@@ -1,7 +1,7 @@
 /**
  * Admin › Branding — the asset uploaders (ADR-0024 WP4).
  *
- * Each control uploads ONE file to `POST /admin/branding/assets/{kind}` and
+ * Each control uploads ONE file to `POST /console/branding/assets/{kind}` and
  * writes the path the server answered into the draft; nothing is stored
  * until the operator saves. The server sniffs the bytes, caps the size per
  * kind and refuses an SVG that could script or fetch, and its reason is shown

@@ -74,8 +74,8 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 
 	t.Run("only LLM routes", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/gateway/providers", 201, 1, true)
-		seedAuditRow(t, pool, person, "DELETE", "/api/v2/admin/gateway/providers/{configID}", 204, 10, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/gateway/providers", 201, 1, true)
+		seedAuditRow(t, pool, person, "DELETE", "/api/v2/console/gateway/providers/{configID}", 204, 10, true)
 		// Not counted: a refusal, a row outside the period, a row that did
 		// not resolve the administration mode.
 		seedAuditRow(t, pool, person, "PUT", registry.IdentityProviderSavePattern, 403, 1, true)
@@ -90,7 +90,7 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 
 	t.Run("an identity provider edit too", func(t *testing.T) {
 		person, _ := seedAccount(t, pool, registry.RoleAdmin)
-		seedAuditRow(t, pool, person, "POST", "/api/v2/admin/gateway/providers", 201, 1, true)
+		seedAuditRow(t, pool, person, "POST", "/api/v2/console/gateway/providers", 201, 1, true)
 		seedAuditRow(t, pool, person, "PUT", registry.IdentityProviderSavePattern, 200, 2, true)
 		got := readSuggestion(t, pool, auditor, person)
 		if got.State != registry.SuggestionNotCovered || len(got.Roles) != 0 {
@@ -116,8 +116,8 @@ func TestTheSuggestionReadsTheRecentAdministrationRows(t *testing.T) {
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.audit_events
     (timestamp, user_guid, event_type, action, http_method, http_route, status_code, acting_roles)
-SELECT now() - make_interval(secs => n), $1, 'api', 'POST /api/v2/admin/gateway/providers',
-       'POST', '/api/v2/admin/gateway/providers', 201, ARRAY['admin']
+SELECT now() - make_interval(secs => n), $1, 'api', 'POST /api/v2/console/gateway/providers',
+       'POST', '/api/v2/console/gateway/providers', 201, ARRAY['admin']
 FROM generate_series(1, 5001) AS n`, person); err != nil {
 			t.Fatal(err)
 		}

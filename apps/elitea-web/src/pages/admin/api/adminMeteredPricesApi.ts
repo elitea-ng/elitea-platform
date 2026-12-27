@@ -1,5 +1,5 @@
 /**
- * `/admin/gateway/metered-prices` — the price list of metered tool operations
+ * `/console/gateway/metered-prices` — the price list of metered tool operations
  * (#1238): one USD price per unit (request, credit or page) for each
  * (provider, operation), read by the gateway before it admits a web search,
  * a web fetch or a host lookup. An operation with no row is refused, so free
@@ -19,7 +19,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 
 import type { MeteredUnit } from '../meteredToolLabels';
 
-const METERED_PRICES_URL = '/admin/gateway/metered-prices';
+const METERED_PRICES_URL = '/console/gateway/metered-prices';
 
 export interface MeteredPriceRow {
   readonly provider: string;
@@ -72,7 +72,7 @@ export function useAdminMeteredPrices(): UseQueryResult<readonly MeteredPriceRow
   });
 }
 
-/** `PUT /admin/gateway/metered-prices` — the body carries the identity, the unit and the price only. */
+/** `PUT /console/gateway/metered-prices` — the body carries the identity, the unit and the price only. */
 export function useSaveAdminMeteredPrice(): UseMutationResult<void, Error, MeteredPriceDraft> {
   const queryClient = useQueryClient();
   return useMutation({

@@ -633,7 +633,7 @@ WHERE agent_binding_id = $1::uuid AND toolkit_id = $2 AND tenant_project_id = $3
 
 // StagedReference is one reference to stage: from an existing toolkit
 // configuration by migrate-references, or from scratch by the admin API
-// (POST /api/v2/admin/credential_references, #1482). Both write it the same
+// (POST /api/v2/console/credential_references, #1482). Both write it the same
 // way, through StageReference.
 type StagedReference struct {
 	// ID is the new reference's id. Empty: StageReference draws one from

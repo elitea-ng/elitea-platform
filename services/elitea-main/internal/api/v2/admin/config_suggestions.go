@@ -1,6 +1,6 @@
 package admin
 
-// `GET /admin/plugin_config_suggestions/administration/{key}` — the choices the
+// `GET /console/plugin_config_suggestions/console/{key}` — the choices the
 // Configuration form offers for a field that declares an `enum_source`.
 //
 // # Why this stopped being a 501

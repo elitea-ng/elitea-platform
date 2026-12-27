@@ -1,9 +1,9 @@
 // Package auditchain serves the administration of the audit export chains
 // (ADR-0058 section 6 "Export sinks", re-anchor; story E4.15a, issue 2571):
 //
-//	GET  /api/v2/admin/audit_export/chain_state
+//	GET  /api/v2/console/audit_export/chain_state
 //	    the open and re-anchored chain breaks, and unverifiable positions
-//	POST /api/v2/admin/audit_export/chain_reanchor
+//	POST /api/v2/console/audit_export/chain_reanchor
 //	    acknowledge the open break of one stream partition at a position
 //	    between the break and the chain head, with a stated reason
 //

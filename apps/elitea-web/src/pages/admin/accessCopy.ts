@@ -2,7 +2,7 @@
  * The words of the Access page (R3.6, R3.9a; issues 2537 and 2540): the
  * label of a console item a role opens, a role's seed status, and the reason
  * a role cannot be assigned, keyed on the server's refusal code. The server
- * decides each of these (`GET /admin/access/role-definitions`); this module
+ * decides each of these (`GET /console/access/role-definitions`); this module
  * only names them.
  */
 import { t } from '@/shared/i18n';

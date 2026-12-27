@@ -35,7 +35,7 @@ A notice contains no content from the run. It tells you only how the run ended. 
 
 ### Security alerts
 
-If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open Settings › Notifications. The row of that notification is marked and scrolled into view when it is on the page that loads first; if it is not on that page, nothing is marked. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/admin/enterprise-controls/security-signals#notification-routes).
+If you receive security signal notifications, and a notification route for security signals lists web push, the same switch also brings a browser notice for each of these signals. The notice says only that a security signal arrived and how severe it is (for example, **High security signal**). It does not say what happened, where, or who was involved. Select the notice to open Settings › Notifications. The row of that notification is marked and scrolled into view when it is on the page that loads first; if it is not on that page, nothing is marked. A notice of `high` or `critical` severity is sent as urgent, so the browser shows it sooner. Your administrator decides which routes use web push; see [Notification routes](/console/enterprise-controls/security-signals#notification-routes).
 
 Elitea does not show the switch in these cases:
 
@@ -45,7 +45,7 @@ Elitea does not show the switch in these cases:
 
 If your browser blocks notifications from Elitea, the switch is off and you cannot change it. Allow notifications for this site in the site settings of your browser, then come back to the page.
 
-Administrators: see [Features and configuration](/admin/features-and-configuration). The install sends to the push service of each browser. Your network must allow these hosts: `fcm.googleapis.com` (Chrome, Edge on Android), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari), and `*.notify.windows.com` (Edge on Windows).
+Administrators: see [Features and configuration](/console/features-and-configuration). The install sends to the push service of each browser. Your network must allow these hosts: `fcm.googleapis.com` (Chrome, Edge on Android), `updates.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari), and `*.notify.windows.com` (Edge on Windows).
 
 ## Notifications Center
 
@@ -84,7 +84,7 @@ In the mobile app, tap a security signal notification to open the signal. The sc
 
 ## How long notifications are kept
 
-Unread notifications stay until you delete them. A notification you have read is deleted automatically after 90 days by default; your administrator can change the number of days or keep read notifications forever. When an administrator deletes your account, your notifications are deleted with it, and other people's mention notifications no longer name you as the sender. A legal hold can keep notifications longer than this (see [Notification retention](/admin/enterprise-controls/audit-evidence-and-retention#notification-retention)).
+Unread notifications stay until you delete them. A notification you have read is deleted automatically after 90 days by default; your administrator can change the number of days or keep read notifications forever. When an administrator deletes your account, your notifications are deleted with it, and other people's mention notifications no longer name you as the sender. A legal hold can keep notifications longer than this (see [Notification retention](/console/enterprise-controls/audit-evidence-and-retention#notification-retention)).
 
 ## Troubleshooting
 

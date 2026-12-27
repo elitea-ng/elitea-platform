@@ -1,6 +1,6 @@
 /**
  * The suggestion pickers of the Configuration fields (`GET
- * /admin/plugin_config_suggestions/administration/{source}`), split out of
+ * /console/plugin_config_suggestions/console/{source}`), split out of
  * `./adminConfigurationApi.ts` for the file-size gate.
  */
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +11,7 @@ import { unwrapBody } from '@/shared/api/unwrap';
 const ADMIN_MODE = 'administration';
 
 /**
- * `GET /admin/plugin_config_suggestions/administration/{source}`.
+ * `GET /console/plugin_config_suggestions/console/{source}`.
  *
  * The pickers behind the Guardrails fields. The endpoint answers
  * `{values, labels}`; only `values` is read here, because for both toolkit

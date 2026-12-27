@@ -20,7 +20,7 @@ func TestStoredModeIsThePermissionMode(t *testing.T) {
 // consoleaddr; today that changes no answer for any value: the known one, the
 // other modes, an unknown word, the empty string and a missing reader.
 func TestSurfaceDecidesByTheURLModeValue(t *testing.T) {
-	const pattern = "/api/v2/admin/maintenance/{mode}"
+	const pattern = "/api/v2/console/maintenance/{mode}"
 	for _, tc := range []struct {
 		value string
 		on    bool

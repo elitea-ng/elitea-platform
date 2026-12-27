@@ -233,7 +233,7 @@ func TestEveryServerSideSessionPlaneReachesTheResolverWithItsReference(t *testin
 			if err != nil {
 				t.Fatalf("Create: %v", err)
 			}
-			if status := serveWithSessionCookie(t, router, "/api/v2/auth/permissions/administration", value); status != http.StatusOK {
+			if status := serveWithSessionCookie(t, router, "/api/v2/auth/permissions/console", value); status != http.StatusOK {
 				t.Fatalf("status %d", status)
 			}
 			if len(seen) == 0 {

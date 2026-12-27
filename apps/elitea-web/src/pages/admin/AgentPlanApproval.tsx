@@ -71,7 +71,7 @@ function StartDialog({ plan, open, onClose }: { readonly plan: AgentPlan; readon
   return (
     <AdminDangerousActionDialog
       open={open}
-      action="POST /api/v2/admin/plans/{planID}/approval"
+      action="POST /api/v2/console/plans/{planID}/approval"
       title={t('pages.admin.agentPlan.approval.dialogTitle', 'Approve the plan for its client')}
       change={plan.summary}
       reach={reachOf(plan)}

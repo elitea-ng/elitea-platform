@@ -22,7 +22,7 @@ func TestCloudExecutorSectionShowsTheEncryptionAnswer(t *testing.T) {
 		handler := NewHandler(nil, WithCloudExecutorEncryption(status),
 			WithPermissionResolver(fixedResolver{adminaccess.ConfigurationNativeClients}))
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+		req := httptest.NewRequest(http.MethodGet, "/console/plugin_config_schemas/console", nil)
 		req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String()}))
 		handler.PluginConfigSchemas(rec, req)
 		var body struct {

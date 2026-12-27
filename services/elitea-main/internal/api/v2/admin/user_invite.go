@@ -1,9 +1,9 @@
 package admin
 
-// The admin GLOBAL invite — `POST /admin/user_invite/administration`.
+// The admin GLOBAL invite — `POST /console/user_invite/console`.
 //
 // This is the platform-level counterpart of the project invite that already
-// exists (`POST /admin/users/{mode}/{projectID}`,
+// exists (`POST /console/users/{mode}/{projectID}`,
 // internal/api/v2/eliteacore/users_write.go): it creates a platform user record
 // for an address that has never logged in, with no project and no role, so the
 // admin console can then place them.
@@ -65,7 +65,7 @@ const reservedInviteDomain = "@centry.user"
 const inviteRecordExists = "The platform user record exists, so the address can be granted roles " +
 	"now and is resolved by email on first login."
 
-// UserInvite serves `POST /admin/user_invite/administration`.
+// UserInvite serves `POST /console/user_invite/console`.
 func (h *Handler) UserInvite(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})

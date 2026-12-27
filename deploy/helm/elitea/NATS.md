@@ -302,7 +302,7 @@ only its own event types from each:
 | provider tokens | `elitea.events.project.<id>.provider_tokens` | MAIN | elitea-main only (the replica that holds the invocation's token stream, issue #3975) | `provider_token`, `provider_token_end` (relayed only to each frame's audience: the user who invoked the provider tool) |
 | gateway | `gateway.events.project.<id>.events` | GATEWAY, imported into MAIN | elitea-llm-gateway only | `budget.soft_alert` |
 
-The security signal stream route (`GET /api/v2/admin/security_signals/stream`,
+The security signal stream route (`GET /api/v2/console/security_signals/stream`,
 ADR-0058 E5.12) reads one more subject, `elitea.events.security.signals` in
 MAIN: elitea-main publishes there each signal after it commits (ids and enums
 only), and each replica subscribes once and relays a frame only to a viewer who

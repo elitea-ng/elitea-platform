@@ -148,7 +148,7 @@ describe('AdminServiceDescriptors', () => {
 
     expect(recorded).toHaveLength(1);
     expect(recorded[0]?.method).toBe('GET');
-    expect(recorded[0]?.url).toContain('/elitea_core/admin/administration');
+    expect(recorded[0]?.url).toContain('/elitea_core/console/console');
     // The reference client also declares a delete. This page must not have one.
     expect(recorded.some((entry) => entry.method !== 'GET')).toBe(false);
   });

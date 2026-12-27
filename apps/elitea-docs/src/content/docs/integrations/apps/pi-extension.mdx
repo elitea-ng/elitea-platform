@@ -24,7 +24,7 @@ The redirect URI has no port: the extension picks a free local port for each sig
 
 The sign-in of a Pi user has the project permissions of that user, and no more. It cannot use the administration pages, also when the user is an administrator. When you or the user revoke the device, the server refuses its next request.
 
-To find the model calls of one Pi session, open **Models and spend › Logs**. A call that carries a session label shows it as **Client session**. See [Logs](/admin/llm-proxy#read-status-usage-logs-and-alerts). An extension version that does not send the label shows no line.
+To find the model calls of one Pi session, open **Models and spend › Logs**. A call that carries a session label shows it as **Client session**. See [Logs](/console/llm-proxy#read-status-usage-logs-and-alerts). An extension version that does not send the label shows no line.
 
 ## Install and sign in
 
@@ -117,7 +117,7 @@ The project is chosen in this order: a project you switched to in this session, 
 
 Each model call to Elitea carries a label for the Pi session in the header `X-Elitea-Client-Session`. The label is the random id that Pi gives to a session. It has no path, user name, project name or repository name. If you name a session with `pi --session-id`, the label is a random id and not your text. Pi itself also sends its session id in other fields of a model call, to every provider. Do not put personal data in a session name.
 
-An administrator sees the label as **Client session** in **Models and spend › Logs**, next to the user and the project of the call. It shows which session caused a spike. It changes no permission and no budget, and the model provider does not get it. Extension versions before 0.3.1 do not send it. See [LLM proxy](/admin/llm-proxy#read-status-usage-logs-and-alerts).
+An administrator sees the label as **Client session** in **Models and spend › Logs**, next to the user and the project of the call. It shows which session caused a spike. It changes no permission and no budget, and the model provider does not get it. Extension versions before 0.3.1 do not send it. See [LLM proxy](/console/llm-proxy#read-status-usage-logs-and-alerts).
 
 ## Commands
 

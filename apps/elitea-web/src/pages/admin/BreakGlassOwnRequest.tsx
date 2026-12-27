@@ -3,7 +3,7 @@
  * issue 2541): the request form, the request that waits for an answer, the
  * start step of an approved one, and the elevation that runs.
  *
- * It reads the caller's latest request (`GET /admin/access/elevations/mine`)
+ * It reads the caller's latest request (`GET /console/access/elevations/mine`)
  * and shows the step that request is at. A denied or expired request shows
  * its outcome above a new form. Home (R3.3b, `./HomeBreakGlass`) shows the
  * same steps, with a link to this page in place of the form.

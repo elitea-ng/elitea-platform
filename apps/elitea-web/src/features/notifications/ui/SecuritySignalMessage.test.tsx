@@ -54,7 +54,7 @@ describe('the bell row of a security_signal notification', () => {
     const link = screen.getByRole('link', { name: 'Open the signal' });
     // One signal's page is routed (E5.4a, issue 2406).
     expect(SECURITY_SIGNALS_CONSOLE.detail).toBe(true);
-    expect(link).toHaveAttribute('href', `/admin/app/security/signals/${SIGNAL}`);
+    expect(link).toHaveAttribute('href', `/console/security/signals/${SIGNAL}`);
     fireEvent.click(link);
     expect(close).toHaveBeenCalledTimes(1);
   });

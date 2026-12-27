@@ -2,11 +2,11 @@ package moderation
 
 // The admin App Requests surface, plus the product-side path that FILLS it.
 //
-//	GET  /admin/moderation_statuses/administration            — the request queue
-//	PUT  /admin/moderation_status/administration              — approve / reject
-//	GET    /admin/moderation_status/{mode}/{projectID}/{entityID} — my own requests
-//	POST   /admin/moderation_status/{mode}/{projectID}/{entityID} — raise a request
-//	DELETE /admin/moderation_status/{mode}/{projectID}/{entityID} — withdraw mine
+//	GET  /console/moderation_statuses/console            — the request queue
+//	PUT  /console/moderation_status/console              — approve / reject
+//	GET    /console/moderation_status/{mode}/{projectID}/{entityID} — my own requests
+//	POST   /console/moderation_status/{mode}/{projectID}/{entityID} — raise a request
+//	DELETE /console/moderation_status/{mode}/{projectID}/{entityID} — withdraw mine
 //
 // ## What these rows ARE
 //
@@ -37,12 +37,12 @@ package moderation
 //     `_ *http.Request` stub returning a fixed `{"rows":[],"total":0}`. The
 //     admin queue was permanently empty and could not be told apart from a
 //     platform nobody has ever asked anything of.
-//   - `PUT /admin/moderation_status/administration` had no route at all. There
+//   - `PUT /console/moderation_status/console` had no route at all. There
 //     was no way to approve or reject anything.
 //   - `admin.Handler.ModerationStatusSingle` was a second copy of the same stub,
 //     mounted on NO route — dead code with no caller, the shape #126/#129/#134/
 //     #136/#138/#149 keep producing.
-//   - `GET|POST /admin/moderation_status/{mode}/{projectID}/{entityID}` answered
+//   - `GET|POST /console/moderation_status/{mode}/{projectID}/{entityID}` answered
 //     `{"status":"approved"}`. Unconditionally, to every caller, for every
 //     entity, whether or not a request had ever been made — and the POST created
 //     nothing. That is a gate that always says yes: the product asks "has this
@@ -231,7 +231,7 @@ type queueParams struct {
 	sortOrder string
 }
 
-// AdministrationRequests serves `GET /admin/moderation_statuses/administration`.
+// AdministrationRequests serves `GET /console/moderation_statuses/console`.
 //
 // Registered on a STATIC `administration` segment, so there is no `{mode}` to
 // read and this handler states its mode by existing — the trap #207's tests
@@ -382,7 +382,7 @@ type requestDecisionBody struct {
 	Description      *string              `json:"description"`
 }
 
-// AdministrationRequestUpdate serves `PUT /admin/moderation_status/administration`.
+// AdministrationRequestUpdate serves `PUT /console/moderation_status/console`.
 //
 // The id travels in the BODY, not the path — the legacy shape, and what the
 // existing admin_ui client sends.
@@ -667,7 +667,7 @@ VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
 
 /* ── the project-scoped pair ────────────────────────────────────────────── */
 
-// Requests serves `GET /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// Requests serves `GET /console/moderation_status/{mode}/{projectID}/{entityID}`.
 //
 // "What have I asked for, for this entity" — scoped to the caller in SQL, which
 // is where the legacy runtime scopes it too. The mode segment selects nothing:
@@ -723,7 +723,7 @@ type requestCreateBody struct {
 	Meta        json.RawMessage   `json:"meta"`
 }
 
-// RequestCreate serves `POST /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// RequestCreate serves `POST /console/moderation_status/{mode}/{projectID}/{entityID}`.
 func (h *Handler) RequestCreate(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeModerationError(w, http.StatusServiceUnavailable, "database unavailable")
@@ -818,7 +818,7 @@ func createFields(body requestCreateBody) (issueType, description string, err er
 	return issueType, description, nil
 }
 
-// RequestDelete serves `DELETE /admin/moderation_status/{mode}/{projectID}/{entityID}`.
+// RequestDelete serves `DELETE /console/moderation_status/{mode}/{projectID}/{entityID}`.
 //
 // "Withdraw what I asked for." The caller removes their OWN requests for one
 // catalogue entry in one project, together with the decision notifications that

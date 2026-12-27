@@ -334,7 +334,7 @@ type RouterConfig struct {
 	// recent window are E9.1c.
 	ClientTelemetrySink v2telemetry.Sink
 	// ClientHealth reads the aggregates of the client telemetry recent
-	// window for GET /api/v2/admin/security_signals/client_health (ADR-0058
+	// window for GET /api/v2/console/security_signals/client_health (ADR-0058
 	// E9.12, issue 2704). Nil answers 503.
 	ClientHealth v2telemetry.HealthStore
 	// CSPSignals is the request-path signal buffer that the public CSP
@@ -531,7 +531,7 @@ type RouterConfig struct {
 	// credential fallback fails closed instead of reading raw tenant JSON.
 	DelegatedAuthToolkitSettings v2core.DelegatedAuthToolkitSettingsResolver
 	// ToolkitRegistry enumerates built-in toolkit types and their tools for
-	// `GET /admin/plugin_config_suggestions/administration/{key}`, which is what
+	// `GET /console/plugin_config_suggestions/console/{key}`, which is what
 	// populates the guardrail fields' pickers on the admin Configuration page.
 	// It is the same digest-pinned snapshot as ToolkitArgumentSchemas, declared
 	// separately because it answers a different question and because a handler
@@ -772,7 +772,7 @@ type RouterConfig struct {
 	// cleanup before it answers 202 (zero: v2projects.DefaultDeleteBudget).
 	ProjectDeleteBudget time.Duration
 	// PlatformModelDefaults is the platform default model service (#6826). It
-	// backs /api/v2/admin/gateway/default_model, the default_usage count a
+	// backs /api/v2/console/gateway/default_model, the default_usage count a
 	// platform-model delete reads, the release of stored defaults after a
 	// model delete, and the seed that gives a new project the platform
 	// default. It is built from the Configurations runtime in main.go.
@@ -2545,7 +2545,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	}
 	// The configurations handler, built ONCE and mounted twice: on
 	// /api/v2/configurations for the project-scoped compatibility surface, and
-	// on /api/v2/admin/gateway/providers for the platform-wide provider surface
+	// on /api/v2/console/gateway/providers for the platform-wide provider surface
 	// (internal/api/v2/configurations/global_providers.go).
 	//
 	// One construction, so the vault sealer, the provider admission and the
@@ -2699,7 +2699,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		RunTokenAuthenticate: apimw.Auth(withRunTokens(runTokenScope(cfg.RunTokens, runtoken.AudienceArtifacts, artifactRouteProject))),
 	})
 	// The plans agents make: written by the MCP endpoint, confirmed and applied on
-	// the plan pages of the console (/admin/plans/{planID} below).
+	// the plan pages of the console (/console/plans/{planID} below).
 	var adminPlans *plans.Service
 	if cfg.NativeClients != nil && cfg.NativeStore != nil {
 		adminPlans = mountAdminMCP(r, cfg, auditRecorder, clientVersionGate, permissionResolver, brandProductName(brandingResolver))
@@ -3000,7 +3000,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	}
 	// The entitlement export (ADR-0044 decision 5, #1501): the read-only
 	// SCIM tree at /api/v2/scim/v2/entitlements and the admin CSV/JSON at
-	// /api/v2/admin/entitlements read the same store. Interface variables
+	// /api/v2/console/entitlements read the same store. Interface variables
 	// stay nil without a pool so both answer 503 rather than panic.
 	var (
 		scimEntitlements   scimapi.EntitlementSource
@@ -3800,7 +3800,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				r.With(requireSCIMBindingsView).
 					Get("/scim_group_bindings/administration", adminHandler.SCIMGroupBindingList)
 				// The roles a project REALLY has, for the binding editor's role
-				// control. `/admin/roles/{mode}/{projectID}` answers a hardcoded
+				// control. `/console/roles/{mode}/{projectID}` answers a hardcoded
 				// admin/editor/viewer for a project with no role rows, which
 				// would make this control offer a role the save then refuses.
 				//
@@ -4535,13 +4535,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				//
 				//   `{mode}` resolves in DEFAULT mode. It serves the project
 				//   settings Members page, which the web app calls as
-				//   `/admin/users/default/{projectID}`. legacyrbac answers a
+				//   `/console/users/default/{projectID}`. legacyrbac answers a
 				//   default-mode gate purely from the caller's membership OF
 				//   THAT PROJECT, which is what this page means.
 				//
 				//   `administration` is a STATIC segment resolved CENTRALLY. It
 				//   serves the admin panel's project member dialog and activity
-				//   drawer, which call `/admin/users/administration/{projectID}`
+				//   drawer, which call `/console/users/console/{projectID}`
 				//   (apps/elitea-web/src/pages/admin/api/adminProjectsApi.ts).
 				//   An operator acting on projects they are not a member of
 				//   scores zero in default mode, so the default-mode gate alone
@@ -4627,8 +4627,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// declares `configuration.roles.roles.view` on the same handler
 				// (legacy/plugins/admin/api/v2/roles.py, ProjectAPI.get), and
 				// two callers reach it in two modes — the project settings page
-				// as `/admin/roles/default/{projectID}` and the admin panel's
-				// member dialog as `/admin/roles/administration/{projectID}`
+				// as `/console/roles/default/{projectID}` and the admin panel's
+				// member dialog as `/console/roles/console/{projectID}`
 				// (apps/elitea-web/src/pages/admin/ProjectMemberDialog.tsx).
 				//
 				// The two role listings do NOT get the same holders. The legacy

@@ -220,7 +220,7 @@ describe('AccountMenu', () => {
     mount('web');
     await user.click(screen.getByTestId('shell-account'));
     const portal = await screen.findByTestId('shell-account-admin-portal');
-    expect(portal).toHaveAttribute('href', '/admin/app/');
+    expect(portal).toHaveAttribute('href', '/console/');
     expect(portal).toHaveTextContent('Admin portal');
   });
 
@@ -233,7 +233,7 @@ describe('AccountMenu', () => {
     const portal = await screen.findByTestId('shell-account-admin-portal');
     expect(portal).not.toHaveAttribute('href');
     await user.click(portal);
-    expect(open).toHaveBeenCalledWith('/admin/app/', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('/console/', '_blank', 'noopener');
   });
 
   describe('IT support line (ADR-0052 W6.2)', () => {

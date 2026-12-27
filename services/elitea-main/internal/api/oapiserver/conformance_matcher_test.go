@@ -15,7 +15,7 @@ package oapiserver_test
 //   Probe (e) / F2: chi.Walk reports the nested Mount("/") of the
 //     budget-alert routes (internal/api/router.go:284 +
 //     internal/api/gateway/budget_alerts.go:93-94) as the pattern
-//     /api/v2/admin/gateway/*/budget-alerts. Before the fix the mid-pattern
+//     /api/v2/console/gateway/*/budget-alerts. Before the fix the mid-pattern
 //     "*" was treated as a tail-swallow, so a bogus `GET
 //     /admin/gateway/zz_bogus` matched by discarding "budget-alerts".
 //     normalizeSegments now collapses non-trailing "*" (the runtime path has
@@ -69,7 +69,7 @@ func TestMatcherProbeD_CompatShimDoesNotResolveBogusOps(t *testing.T) {
 }
 
 // TestMatcherProbeE_MidPatternWildcardDoesNotSwallow encodes verifier probe
-// (e): the walked mount artifact /api/v2/admin/gateway/*/budget-alerts must
+// (e): the walked mount artifact /api/v2/console/gateway/*/budget-alerts must
 // not let arbitrary /admin/gateway/... paths resolve, while the real
 // runtime shape (zero segments at the "*") must still resolve.
 func TestMatcherProbeE_MidPatternWildcardDoesNotSwallow(t *testing.T) {
@@ -91,8 +91,8 @@ func TestMatcherProbeE_MidPatternWildcardDoesNotSwallow(t *testing.T) {
 	// Positive control: the collapsed pattern must keep matching the shape
 	// the router actually serves (Mount(\"/\") => zero segments at \"*\").
 	for _, probe := range []struct{ method, path string }{
-		{"GET", "/api/v2/admin/gateway/budget-alerts"},
-		{"PUT", "/api/v2/admin/gateway/budget-alerts"},
+		{"GET", "/api/v2/console/gateway/budget-alerts"},
+		{"PUT", "/api/v2/console/gateway/budget-alerts"},
 	} {
 		if !routes.Resolves(probe.method, probe.path) {
 			t.Errorf("legitimate path %s %s no longer resolves — the mid-pattern collapse is over-aggressive", probe.method, probe.path)

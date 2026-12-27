@@ -32,7 +32,7 @@ test('agent plan: the person reads it, nobody else finds it, Discard ends it', a
   const plan = planned.result?.structuredContent ?? {};
   const planId = String(plan['plan_id']);
   expect(planId).toMatch(/^pl_[0-9a-f]{32}$/);
-  expect(plan['console_url']).toBe(`${BASE_URL}/admin/app/plans/${planId}`);
+  expect(plan['console_url']).toBe(`${BASE_URL}/console/plans/${planId}`);
 
   /* ── the page ───────────────────────────────────────────────────────── */
   const writes: string[] = [];
@@ -53,7 +53,7 @@ test('agent plan: the person reads it, nobody else finds it, Discard ends it', a
   /* ── another administrator ──────────────────────────────────────────── */
   const other = await browser.newContext({ storageState: STORAGE_STATE.personas.llm_manager });
   try {
-    const refused = await other.request.get(`${API_BASE}/admin/plans/${planId}`);
+    const refused = await other.request.get(`${API_BASE}/console/plans/${planId}`);
     expect(refused.status(), 'the plan of another person').toBe(404);
   } finally {
     await other.close();
@@ -106,13 +106,13 @@ for (const { level, path, button, after } of [
     await signInThroughOidc(page, 'e2e-admin@autotest.local');
     let sent: unknown;
     let plan = stubPlan(level);
-    await page.route(`**/api/v2/admin/plans/${STUB_ID}`, (route) => route.fulfill({ json: plan }));
-    await page.route(`**/api/v2/admin/plans/${STUB_ID}/${path}`, (route) => {
+    await page.route(`**/api/v2/console/plans/${STUB_ID}`, (route) => route.fulfill({ json: plan }));
+    await page.route(`**/api/v2/console/plans/${STUB_ID}/${path}`, (route) => {
       sent = route.request().postDataJSON();
       plan = stubPlan(level, after);
       return route.fulfill({ json: plan });
     });
-    await page.goto(`${BASE_URL}/admin/app/plans/${STUB_ID}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/plans/${STUB_ID}`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: button }).click();
     await expect(page.getByTestId('admin-dangerous-reach')).toContainText('3');
     await expect(page.getByTestId('admin-dangerous-confirm')).toBeDisabled();
@@ -126,11 +126,11 @@ for (const { level, path, button, after } of [
 test('agent plan: the secret of a step is entered on its page and never shown', async ({ page }) => {
   await signInThroughOidc(page, 'e2e-admin@autotest.local');
   const secret = 'e2e-slot-value';
-  const slotUrl = `**/api/v2/admin/plans/${STUB_ID}/slots/0`;
+  const slotUrl = `**/api/v2/console/plans/${STUB_ID}/slots/0`;
   const empty = { step: 0, label: 'API key', filled: false, reference: false, takes_reference: true, fingerprint: '', changed_at: null as string | null };
   let slot = empty;
   let sent: unknown;
-  await page.route(`**/api/v2/admin/plans/${STUB_ID}`, (route) =>
+  await page.route(`**/api/v2/console/plans/${STUB_ID}`, (route) =>
     route.fulfill({ json: stubPlan('critical', slot.filled ? { slots: [slot] } : { slots: [slot], state: 'pending_slots', decision: 'fill' }) }),
   );
   await page.route(slotUrl, (route) => {
@@ -151,7 +151,7 @@ test('agent plan: the secret of a step is entered on its page and never shown', 
       },
     });
   });
-  await page.goto(`${BASE_URL}/admin/app/plans/${STUB_ID}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/plans/${STUB_ID}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('agent-plan-decide')).toHaveCount(0);
   await page.getByTestId('agent-plan-slot-0').getByRole('link').click();
   await expect(page.getByTestId('agent-slot-value')).toHaveAttribute('type', 'password');

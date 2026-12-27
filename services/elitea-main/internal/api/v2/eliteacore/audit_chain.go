@@ -2,7 +2,7 @@ package eliteacore
 
 // The audit trail's chain verification (ADR-0042 decision 3, issue #1499):
 //
-//	GET /elitea_core/audit_chain_verify/administration?from=&limit=
+//	GET /elitea_core/audit_chain_verify/console?from=&limit=
 //
 // Shared migration 0206 hash-chains centry.audit_events; this route walks the
 // chain from the retention prune anchor (or from `from`) and answers whether
@@ -55,7 +55,7 @@ type auditChainReport struct {
 	AcknowledgedBreaks []chainlink.AcknowledgedBreak `json:"acknowledged_breaks,omitempty"`
 }
 
-// AuditChainVerify serves `GET /elitea_core/audit_chain_verify/administration`.
+// AuditChainVerify serves `GET /elitea_core/audit_chain_verify/console`.
 func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	var from, limit int64

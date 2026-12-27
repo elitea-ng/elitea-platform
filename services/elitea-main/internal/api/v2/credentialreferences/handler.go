@@ -1,17 +1,17 @@
 // Package credentialreferences serves the credential reference admin API
 // and the agent toolkit bindings (ADR-0039, issue #1124):
 //
-//	GET    /api/v2/admin/credential_references?project_id=N
-//	POST   /api/v2/admin/credential_references                 {"project_id", "provider_type", "target_identity", "class", "backend", "locator", "generation"}
-//	GET    /api/v2/admin/credential_references/{id}
-//	POST   /api/v2/admin/credential_references/{id}:activate   {}
-//	POST   /api/v2/admin/credential_references/{id}:retire     {}
-//	POST   /api/v2/admin/credential_references/{id}:rotate     {"material"}
-//	POST   /api/v2/admin/credential_references/{id}:cancel_rotation {}
-//	POST   /api/v2/admin/credential_references/{id}:attach     {"project_id", "toolkit_id"}
-//	POST   /api/v2/admin/credential_references/{id}:detach     {"project_id", "toolkit_id"}
-//	PUT    /api/v2/admin/agent_identities/{id}/toolkits/{toolkit_id}  {"project_id"}
-//	DELETE /api/v2/admin/agent_identities/{id}/toolkits/{toolkit_id}  {"project_id"}
+//	GET    /api/v2/console/credential_references?project_id=N
+//	POST   /api/v2/console/credential_references                 {"project_id", "provider_type", "target_identity", "class", "backend", "locator", "generation"}
+//	GET    /api/v2/console/credential_references/{id}
+//	POST   /api/v2/console/credential_references/{id}:activate   {}
+//	POST   /api/v2/console/credential_references/{id}:retire     {}
+//	POST   /api/v2/console/credential_references/{id}:rotate     {"material"}
+//	POST   /api/v2/console/credential_references/{id}:cancel_rotation {}
+//	POST   /api/v2/console/credential_references/{id}:attach     {"project_id", "toolkit_id"}
+//	POST   /api/v2/console/credential_references/{id}:detach     {"project_id", "toolkit_id"}
+//	PUT    /api/v2/console/agent_identities/{id}/toolkits/{toolkit_id}  {"project_id"}
+//	DELETE /api/v2/console/agent_identities/{id}/toolkits/{toolkit_id}  {"project_id"}
 //
 // router.go mounts these only when RouterConfig.CredentialReferencesAdmin is
 // set, which the composition root does only with credential governance on.
@@ -150,7 +150,7 @@ func pendingOf(r repos.CredentialReferenceRecord) *rotationView {
 	return rotationOf(r.Rotation)
 }
 
-// List serves GET /admin/credential_references.
+// List serves GET /console/credential_references.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	if query.Get("project_id") == "" {
@@ -195,7 +195,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"rows": views})
 }
 
-// Get serves GET /admin/credential_references/{id}.
+// Get serves GET /console/credential_references/{id}.
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	rec, err := h.store.Get(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
@@ -329,7 +329,7 @@ func pinTarget(w http.ResponseWriter, r *http.Request) (repos.ToolkitAttachment,
 	return repos.ToolkitAttachment{ProjectID: body.ProjectID, ToolkitID: toolkitID}, true
 }
 
-// PinToolkit serves PUT /admin/agent_identities/{id}/toolkits/{toolkitID}:
+// PinToolkit serves PUT /console/agent_identities/{id}/toolkits/{toolkitID}:
 // it binds the toolkit to the agent binding at its current stored digest.
 func (h *Handler) PinToolkit(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
@@ -351,7 +351,7 @@ func (h *Handler) PinToolkit(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// UnpinToolkit serves DELETE /admin/agent_identities/{id}/toolkits/{toolkitID}.
+// UnpinToolkit serves DELETE /console/agent_identities/{id}/toolkits/{toolkitID}.
 func (h *Handler) UnpinToolkit(w http.ResponseWriter, r *http.Request) {
 	who, ok := actor(w, r)
 	if !ok {

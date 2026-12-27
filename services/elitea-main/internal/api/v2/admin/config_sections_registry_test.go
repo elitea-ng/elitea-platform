@@ -18,7 +18,7 @@ import (
 // page the section points at rather than a name that narrows the legacy
 // path, each with the reason.
 var pointerReadHalves = map[string]string{
-	"service_descriptors": "a fieldless pointer to /admin/app/service-descriptors, whose listing is gated on " +
+	"service_descriptors": "a fieldless pointer to /console/service-descriptors, whose listing is gated on " +
 		"runtime.airun.serviceproviders; configuration.service_descriptors is granted by no migration, so " +
 		"without this every administrator would lose the pointer from the filtered list",
 	"llm_proxy": "a fieldless pointer to the gateway editor, whose routes open on llm.catalogue.view and the " +

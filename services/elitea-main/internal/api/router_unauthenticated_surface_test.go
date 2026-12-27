@@ -90,10 +90,10 @@ var publicByDesign = map[string]string{
 	// The administration MCP endpoint's discovery (ADR-0064, issue 3811). An
 	// agent client reads both before it holds a token. They carry URLs and
 	// scope names only, and answer 404 while agentic administration is off,
-	// which is the default. The endpoint itself, /mcp/admin, is NOT listed: it
+	// which is the default. The endpoint itself, /mcp/console, is NOT listed: it
 	// authenticates on its own.
 	"/.well-known/oauth-protected-resource/llm":       "the model endpoint's RFC 9728 metadata: URLs and scope names only; 404 until the endpoint accepts these sign-ins.",
-	"/.well-known/oauth-protected-resource/mcp/admin": "the administration MCP endpoint's RFC 9728 metadata: URLs and scope names only.",
+	"/.well-known/oauth-protected-resource/mcp/console": "the administration MCP endpoint's RFC 9728 metadata: URLs and scope names only.",
 	"/.well-known/oauth-authorization-server":         "the RFC 8414 metadata of the native authorization server: URLs and scope names only.",
 
 	// The served API documentation (S251). These three are the static v2.yaml
@@ -139,7 +139,7 @@ var publicByDesign = map[string]string{
 var publicPrefixes = []struct{ prefix, reason string }{
 	{"/auth/", "the login surface itself. A caller here has no session yet — that is what it is for. `/auth` alone (the edge check) is not under this prefix."},
 	{"/api/v2/branding", "the brand pack a browser loads BEFORE it has a session, so the login page can be branded."},
-	{"/admin/app", "the admin SPA's static assets. A <script src> carries no credential; the page's data calls are gated."},
+	{"/console", "the admin SPA's static assets. A <script src> carries no credential; the page's data calls are gated."},
 }
 
 var pathParameter = regexp.MustCompile(`\{[^}]*\}`)

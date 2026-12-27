@@ -76,7 +76,7 @@ describe('AccessLegacyPermissions', () => {
     await confirmReplacement('plugin_operator');
 
     await expect.poll(() => seen).toEqual({
-      path: '/api/v2/admin/access/legacy_permissions/plugin_operator/replace',
+      path: '/api/v2/console/access/legacy_permissions/plugin_operator/replace',
       code: 'correction',
     });
     expect(screen.queryByTestId('admin-access-legacy-replace-error')).not.toBeInTheDocument();

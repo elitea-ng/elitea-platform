@@ -61,7 +61,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 	failing := adminUsersRouter(admin.NewHandler(pool,
 		admin.WithSignalEraser(&recordingEraser{}), admin.WithRouteRecipientEraser(failingRouteEraser{})),
 		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
-	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
+	if recorder := adminDo(t, failing, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if got := routeUsers(t, pool, alone); len(got) != 1 || got[0] != victim {
@@ -71,7 +71,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 	router := adminUsersRouter(admin.NewHandler(pool,
 		admin.WithSignalEraser(&recordingEraser{}), admin.WithRouteRecipientEraser(notify.RecipientEraser{})),
 		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if got := routeUsers(t, pool, both); len(got) != 1 || got[0] != other {

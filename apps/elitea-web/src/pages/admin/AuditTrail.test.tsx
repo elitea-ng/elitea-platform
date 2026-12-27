@@ -114,7 +114,7 @@ describe('Admin › Audit Trail', () => {
     window.history.replaceState(
       null,
       '',
-      '/admin/app/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=00000007-0000-4000-8001-000000000000&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
+      '/console/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=00000007-0000-4000-8001-000000000000&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
     );
     try {
       renderAdminRoute(<AdminAuditTrail />);

@@ -227,7 +227,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await screen.findByText("Platform Team");
 
     expect(recorded[0]?.url).toContain(
-      "/admin/scim_group_bindings/administration",
+      "/console/scim_group_bindings/console",
     );
   });
 
@@ -276,7 +276,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     expect(writes()[1]?.body).toMatchObject({ reason_code: "correction" });
     expect(writes()[1]?.method).toBe("PUT");
     expect(writes()[1]?.url).toContain(
-      "/admin/scim_group_bindings/administration/7",
+      "/console/scim_group_bindings/console/7",
     );
   });
 
@@ -325,7 +325,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     });
     expect(writes()[0]?.method).toBe("DELETE");
     expect(writes()[0]?.url).toContain(
-      "/admin/scim_group_bindings/administration/7",
+      "/console/scim_group_bindings/console/7",
     );
     expect(writes()[0]?.body).toEqual({ reasonCode: "incident" });
   });

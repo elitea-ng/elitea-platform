@@ -131,7 +131,7 @@ func handCall(name, arguments string) (string, map[string]string) {
 	return body, headers
 }
 
-// The `capabilities` tool answers the document of GET /api/v2/admin/console,
+// The `capabilities` tool answers the document of GET /api/v2/console/capabilities,
 // byte for byte, for the same caller.
 func TestCapabilitiesEqualsTheConsoleDocumentOfTheSameCaller(t *testing.T) {
 	r := newHandRig()

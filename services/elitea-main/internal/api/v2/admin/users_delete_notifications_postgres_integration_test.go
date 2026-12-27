@@ -91,7 +91,7 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": victim}}}
 	failing := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{fail: errors.New("erasure failed")})),
 		&auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
-	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
+	if recorder := adminDo(t, failing, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if got := notificationCount(t, pool, `user_id = $1`, victim); got != 2 {
@@ -99,7 +99,7 @@ func TestAuthUsersDeleteRemovesTheUsersNotifications(t *testing.T) {
 	}
 
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if got := notificationCount(t, pool, `user_id = $1`, victim); got != 0 {
@@ -149,7 +149,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
 
 	router := adminUsersRouter(admin.NewHandler(pool, admin.WithSignalEraser(&recordingEraser{})), &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})
 	body := map[string]any{"action": "delete", "users": []map[string]any{{"id": held}, {"id": projectHeld}}}
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
+	if recorder := adminDo(t, router, http.MethodPost, "/console/auth_users/console", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if got := notificationCount(t, pool, `user_id = $1`, held); got != 1 {

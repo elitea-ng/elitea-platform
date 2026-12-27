@@ -9,4 +9,4 @@ Where Form sign-in is enabled and an identity provider is configured, the Form p
 - A new break-glass setting, **Refuse Form administration**, removes the administration permissions of Form sessions while single sign-on serves sign-ins. People keep their project access. It is off by default, and switching it off needs a standing `super_admin`.
 - The access posture list recommends the setting once a sealed break-glass credential of the level `super_admin` exists.
 
-Main selects the sign-in plane when it starts: with single sign-on started, the Form sign-in page is not served, and the setting applies to Form sessions issued before that restart. A deployment with Form sign-in only is not affected. See [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on).
+Main selects the sign-in plane when it starts: with single sign-on started, the Form sign-in page is not served, and the setting applies to Form sessions issued before that restart. A deployment with Form sign-in only is not affected. See [Form sign-in beside single sign-on](/console/break-glass#form-sign-in-beside-single-sign-on).

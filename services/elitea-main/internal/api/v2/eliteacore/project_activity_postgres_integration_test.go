@@ -56,7 +56,7 @@ func projectActivityRouter(handler *eliteacore.Handler) chi.Router {
 
 func readProjectActivity(t *testing.T, router chi.Router, query string) projectActivityBody {
 	t.Helper()
-	recorder := auditGet(t, router, "/elitea_core/project_user_activity/administration?"+withSeedWindow(query))
+	recorder := auditGet(t, router, "/elitea_core/project_user_activity/console?"+withSeedWindow(query))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET project_user_activity status = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -274,7 +274,7 @@ func TestProjectUserActivityRejectsAMissingOrBadProjectID(t *testing.T) {
 	router := projectActivityRouter(eliteacore.NewHandler(pool))
 
 	for _, query := range []string{"", "project_id="} {
-		recorder := auditGet(t, router, "/elitea_core/project_user_activity/administration?"+query)
+		recorder := auditGet(t, router, "/elitea_core/project_user_activity/console?"+query)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("query %q status = %d, want 400", query, recorder.Code)
 		}

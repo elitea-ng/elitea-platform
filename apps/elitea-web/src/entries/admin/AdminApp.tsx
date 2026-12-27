@@ -1,7 +1,7 @@
 /**
  * The admin bundle's composition root (smoke finding: a non-admin who opened
- * `/admin/app` saw the whole console shell rendered around an empty sidebar —
- * `router.tsx` mounted the route tree unconditionally, so `/admin/app/` and
+ * `/console` saw the whole console shell rendered around an empty sidebar —
+ * `router.tsx` mounted the route tree unconditionally, so `/console/` and
  * every one of its eleven pages rendered for anyone the Go handler served the
  * SPA to, which is anyone at all: `adminui.Handler.ServeSPA` sits on the root
  * mux with no auth middleware in front of it — see `services/elitea-main/

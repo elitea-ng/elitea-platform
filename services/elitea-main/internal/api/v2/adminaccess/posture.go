@@ -3,7 +3,7 @@ package adminaccess
 // The access posture (ADR-0059 decision 8, "Posture"; story R2.14a, issue
 // 2528):
 //
-//	GET /api/v2/admin/access/posture
+//	GET /api/v2/console/access/posture
 //
 // The checks of registry.PostureChecks, each with its id, severity, state,
 // text key, English text and facts, and the counts by severity of the

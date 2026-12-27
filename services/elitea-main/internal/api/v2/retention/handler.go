@@ -1,13 +1,13 @@
 // Package retention serves the admin Data retention and Legal holds pages
 // (ADR-0042 decision 4, issue #1495):
 //
-//	GET    /api/v2/admin/retention/policies
-//	PUT    /api/v2/admin/retention/policies/{dataClass}
-//	PUT    /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}
-//	DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}
-//	GET    /api/v2/admin/legal_holds
-//	POST   /api/v2/admin/legal_holds
-//	POST   /api/v2/admin/legal_holds/{id}/release
+//	GET    /api/v2/console/retention/policies
+//	PUT    /api/v2/console/retention/policies/{dataClass}
+//	PUT    /api/v2/console/retention/policies/{dataClass}/projects/{projectID}
+//	DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID}
+//	GET    /api/v2/console/legal_holds
+//	POST   /api/v2/console/legal_holds
+//	POST   /api/v2/console/legal_holds/{id}/release
 //
 // Policy routes need `retention.manage`, hold routes `legal_hold.manage`
 // (administration mode, shared 0195). Every write is under /api/v2/admin/, so

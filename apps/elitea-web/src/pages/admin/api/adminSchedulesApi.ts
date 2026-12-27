@@ -21,9 +21,9 @@ import {
 import { EliteaApiError, eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapListPage } from '@/shared/api/unwrap';
 
-const ROUTINES_URL = '/admin/platform_routines/administration';
+const ROUTINES_URL = '/console/platform_routines/console';
 
-/** One row of `GET /admin/platform_routines/administration`. */
+/** One row of `GET /console/platform_routines/console`. */
 export interface AdminRoutineRow {
   readonly id: string;
   /** `main` runs on elitea-main's scheduler, `scheduler` in elitea-scheduler. */
@@ -74,7 +74,7 @@ export function scheduleFailureReason(error: unknown): string | undefined {
   return typeof reason === 'string' && reason !== '' ? reason : undefined;
 }
 
-/** `GET /admin/platform_routines/administration` - every routine, unpaginated. */
+/** `GET /console/platform_routines/console` - every routine, unpaginated. */
 export function useAdminRoutines(): UseQueryResult<AdminRoutineRow[], Error> {
   return useQuery({
     queryKey: adminSchedulesKeys.list(),
@@ -95,7 +95,7 @@ export interface AdminRoutineUpdate {
   readonly schedule?: string;
 }
 
-/** `PUT /admin/platform_routines/administration/{id}`. */
+/** `PUT /console/platform_routines/console/{id}`. */
 export function useUpdateAdminRoutine(): UseMutationResult<void, Error, AdminRoutineUpdate> {
   const queryClient = useQueryClient();
   return useMutation({

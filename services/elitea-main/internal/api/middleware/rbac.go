@@ -160,7 +160,7 @@ func HoldsMembershipPermission(
 //
 // RequireResolvedPermissions cannot express this: its extractor demands a
 // non-empty `{projectID}` URL param, and the admin-panel routes
-// (`/admin/auth_users/{mode}`, `/admin/user_suspend/{mode}/{userID}`, …) have
+// (`/console/auth_users/{mode}`, `/console/user_suspend/{mode}/{userID}`, …) have
 // no project in their path. Before unit A14 that meant admin-panel writes had
 // no route-level gate available at all.
 func RequireCentralPermissions(

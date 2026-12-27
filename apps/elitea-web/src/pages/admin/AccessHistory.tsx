@@ -3,7 +3,7 @@
  * decision 4; R3.17, issue 2621).
  *
  * Role changes, break-glass elevations and writes by a central permission in
- * one list, newest first, from `GET /admin/access/history`. The security
+ * one list, newest first, from `GET /console/access/history`. The security
  * auditor reads it through `access.roles.view`. The page writes nothing, so it
  * has no view-only notice: there is no control a role could unlock.
  *

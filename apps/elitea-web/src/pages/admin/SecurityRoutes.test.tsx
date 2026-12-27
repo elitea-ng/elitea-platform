@@ -141,7 +141,7 @@ describe('the notification routes editor', () => {
     expect(within(dialog).queryByTestId('security-route-weakening')).toBeNull();
     fireEvent.click(confirmOf(dialog, 'Save route'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'PUT', path: `/admin/security_signal_routes/${DEFAULT.id}` });
+    expect(sent[0]).toMatchObject({ method: 'PUT', path: `/console/security_signal_routes/${DEFAULT.id}` });
     expect(sent[0]!.body).toMatchObject({ min_severity: 'medium', channels: ['bell', 'email', 'web_push'] });
   }, testTimeout(30_000));
 
@@ -167,7 +167,7 @@ describe('the notification routes editor', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
       method: 'POST',
-      path: '/admin/security_signal_routes',
+      path: '/console/security_signal_routes',
       body: {
         name: 'Access on call',
         enabled: true,
@@ -200,7 +200,7 @@ describe('the notification routes editor', () => {
     expect(confirm).toHaveTextContent('route_removed');
     fireEvent.click(confirmOf(confirm, 'Delete'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/admin/security_signal_routes/00000007-0000-4000-8001-000000000000' });
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: '/console/security_signal_routes/00000007-0000-4000-8001-000000000000' });
   }, testTimeout(30_000));
 
   it('shows a reader the routes without a control', async () => {

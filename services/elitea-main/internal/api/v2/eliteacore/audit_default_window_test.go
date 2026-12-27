@@ -69,9 +69,9 @@ func TestAuditReadsStateTheirWindow(t *testing.T) {
 		return body.DateFrom, body.DateTo
 	}
 	for _, target := range []string{
-		"/elitea_core/audit/administration",
-		"/elitea_core/audit_traces/administration",
-		"/elitea_core/project_user_activity/administration?project_id=3",
+		"/elitea_core/audit/console",
+		"/elitea_core/audit_traces/console",
+		"/elitea_core/project_user_activity/console?project_id=3",
 	} {
 		from, to := read(t, target)
 		if from == nil || to == nil || to.Sub(*from) != auditDefaultWindow {

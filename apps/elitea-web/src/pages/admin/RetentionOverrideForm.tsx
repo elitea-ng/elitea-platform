@@ -112,7 +112,7 @@ export function OverrideForm({
     const draft = { dataClass, projectId: parsedProject, maxAgeDays: parsedMax };
     ask({
       ...retentionRequest(dataClass, parsedProject),
-      action: 'PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten',
+      action: 'PUT /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten',
       run: (reason) =>
         setOverride.mutate(
           { draft, reason },

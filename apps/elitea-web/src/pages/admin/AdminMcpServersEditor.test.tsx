@@ -155,7 +155,7 @@ describe('Admin › MCP Servers catalogue', () => {
     renderAdminRoute(<AdminMcpServersEditor />);
     await screen.findByText('GitHub Copilot');
 
-    expect(recorded[0]?.url).toContain('/admin/mcp_prebuilt_servers/administration');
+    expect(recorded[0]?.url).toContain('/console/mcp_prebuilt_servers/console');
   });
 
   it('OMITS client_secret when the operator did not touch it', async () => {

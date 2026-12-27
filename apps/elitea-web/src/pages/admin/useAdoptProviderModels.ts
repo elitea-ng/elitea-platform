@@ -164,7 +164,7 @@ function listingFailure(error: unknown): string | undefined {
  * failed are reported by name so the operator can see which.
  *
  * The write is the SAME one the manual "Add a platform model" dialog makes —
- * `POST /admin/gateway/platform_models` — so the server stays the one place
+ * `POST /console/gateway/platform_models` — so the server stays the one place
  * that derives a model's section, validates its credential link and runs
  * admission. Each create invalidates the platform-model listing, which is what
  * keeps the table under this dialog truthful while the adoption runs.

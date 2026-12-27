@@ -220,7 +220,7 @@ func TestATokenIsAcceptedOnlyAtTheResourceItNames(t *testing.T) {
 			t.Errorf("a validator with no resource accepted the token of %s", owner)
 		}
 		// None of them is the token of an application.
-		for _, path := range []string{"/api/v2/whoami", "/api/v2/gated", nativeapi.DevicesPath, "/api/v2/admin/native_devices/administration"} {
+		for _, path := range []string{"/api/v2/whoami", "/api/v2/gated", nativeapi.DevicesPath, "/api/v2/console/native_devices/console"} {
 			response := s.do(http.MethodGet, path, nil, withHeader("Authorization", "Bearer "+token))
 			if response.Code != http.StatusForbidden {
 				t.Errorf("the token of %s on %s = %d %s", owner, path, response.Code, response.Body.String())

@@ -4,10 +4,10 @@ package security
 // 2415): the correlation rules with their code defaults, the values in
 // effect and the last fire, and the administrator's override of one rule.
 //
-//	GET  /api/v2/admin/security_signal_rules                  security.signals.view
-//	PUT  /api/v2/admin/security_signal_rules/{rule_id}        security.signals.manage
-//	POST /api/v2/admin/security_signal_rules/{rule_id}/reset  security.signals.manage
-//	POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run security.signals.manage (dry_run.go)
+//	GET  /api/v2/console/security_signal_rules                  security.signals.view
+//	PUT  /api/v2/console/security_signal_rules/{rule_id}        security.signals.manage
+//	POST /api/v2/console/security_signal_rules/{rule_id}/reset  security.signals.manage
+//	POST /api/v2/console/security_signal_rules/{rule_id}:dry_run security.signals.manage (dry_run.go)
 //
 // There is no delete route for any rule: rules are defined in code and a
 // reset removes the override only. The two writes are `deny` under a

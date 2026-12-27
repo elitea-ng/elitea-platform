@@ -23,7 +23,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 	prepareUsersWriteFixture(t, pool)
 	signaltest.Install(t)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 
 	// The actor (user 1) is a member of the project: its invite raises none.
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,

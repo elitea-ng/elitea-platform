@@ -245,7 +245,7 @@ function BrandingPage() {
 
       <AdminDangerousActionDialog
         open={state.resetOpen}
-        action="DELETE /api/v2/admin/branding/administration"
+        action="DELETE /api/v2/console/branding/console"
         title={t('pages.admin.branding.reset.title', 'Reset branding to defaults?')}
         change={t(
           'pages.admin.branding.reset.body',

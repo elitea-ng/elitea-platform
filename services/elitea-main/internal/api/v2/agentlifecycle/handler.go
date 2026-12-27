@@ -15,7 +15,7 @@
 //	GET  /agent_attestations/prompt_lib/{projectID}
 //	POST /agent_attestations/prompt_lib/{projectID}
 //	POST /agent_attestations/prompt_lib/{projectID}/{attestationID}/revoke
-//	GET  /admin/agent_registry   the cross-project registry, JSON or CSV
+//	GET  /console/agent_registry   the cross-project registry, JSON or CSV
 //
 // The router applies the route permissions. The governance role
 // (models.applications.governance) is resolved per request for the

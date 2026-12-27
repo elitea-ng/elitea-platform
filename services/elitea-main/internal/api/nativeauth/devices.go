@@ -28,8 +28,8 @@ import (
 // Admin routes, gated on `admin.auth.users` (the permission that already gates
 // user suspension and SCIM clients), always mounted:
 //
-//	GET    /api/v2/admin/native_devices/administration?user_id=&client_id=&state=&limit=&offset=
-//	DELETE /api/v2/admin/native_devices/administration/{deviceID}
+//	GET    /api/v2/console/native_devices/console?user_id=&client_id=&state=&limit=&offset=
+//	DELETE /api/v2/console/native_devices/console/{deviceID}
 
 // DevicesPath is the user device list.
 const DevicesPath = BasePath + "/devices"

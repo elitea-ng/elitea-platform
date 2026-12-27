@@ -246,7 +246,7 @@ describe('AdminToolkitTypes decisions', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('PUT');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/github');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/github');
     expect(writes[0]!.body).toEqual({
       availability: 'disabled',
       reason: 'the worker image does not carry it',
@@ -327,7 +327,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('PUT');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000009-0000-4000-8001-000000000000');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/sql/projects/00000009-0000-4000-8001-000000000000');
     expect(writes[0]!.body).toEqual({
       availability: 'enabled',
       reason: 'the second client bought it',
@@ -338,7 +338,7 @@ describe('AdminToolkitTypes project exceptions', () => {
       expect(writes).toHaveLength(2);
     });
     expect(writes[1]!.method).toBe('DELETE');
-    expect(writes[1]!.url).toContain('/admin/toolkit_types/administration/sql/projects/00000007-0000-4000-8001-000000000000');
+    expect(writes[1]!.url).toContain('/console/toolkit_types/console/sql/projects/00000007-0000-4000-8001-000000000000');
   });
 
   it('refuses an exception with no project id and reports a refused write', async () => {
@@ -397,7 +397,7 @@ describe('AdminToolkitTypes bulk apply', () => {
       expect(writes).toHaveLength(1);
     });
     expect(writes[0]!.method).toBe('POST');
-    expect(writes[0]!.url).toContain('/admin/toolkit_types/administration/bulk');
+    expect(writes[0]!.url).toContain('/console/toolkit_types/console/bulk');
     expect(writes[0]!.body).toEqual({
       types: ['sql'],
       availability: 'disabled',

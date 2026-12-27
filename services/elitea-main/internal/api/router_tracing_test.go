@@ -21,7 +21,7 @@ import (
 // internal/api/v2/tracing's own handler tests inject a stub middleware
 // directly into Routes() and never touch this construction, so nothing
 // previously asserted that router.go actually resolves "runtime.plugins" in
-// PermissionModeAdministration before GET /api/v2/tracing/status/administration
+// PermissionModeAdministration before GET /api/v2/tracing/status/console
 // reaches its handler. A future edit could change the permission string, flip
 // the mode, or drop the .Group/requireTracingAdminStatus wrapping entirely —
 // every existing test would still pass.
@@ -43,7 +43,7 @@ func TestRouterRegistersTracingRoutes(t *testing.T) {
 		"POST /api/v2/tracing/otlp/prompt_lib",
 		"POST /api/v2/tracing/otlp/prompt_lib/{projectID}",
 		"GET /api/v2/tracing/status/prompt_lib/{projectID}",
-		"GET /api/v2/tracing/status/administration",
+		"GET /api/v2/tracing/status/console",
 	} {
 		if _, ok := got[required]; !ok {
 			t.Errorf("%s is not registered", required)
@@ -58,18 +58,18 @@ func TestRouterRegistersTracingRoutes(t *testing.T) {
 func TestTracingAdminStatusIsGatedOnTheRouter(t *testing.T) {
 	router := newTracingTestRouter(t)
 
-	status := serveStatus(t, router, http.MethodGet, "/api/v2/tracing/status/administration")
+	status := serveStatus(t, router, http.MethodGet, "/api/v2/tracing/status/console")
 	switch status {
 	case http.StatusForbidden:
 		// The gate ran and refused, which is what a caller holding no
 		// "runtime.plugins" grant must get.
 	case http.StatusOK:
-		t.Error("GET /api/v2/tracing/status/administration reached the handler for a caller with no permissions; " +
+		t.Error("GET /api/v2/tracing/status/console reached the handler for a caller with no permissions; " +
 			"the route lost its runtime.plugins gate")
 	case http.StatusNotFound:
-		t.Error("GET /api/v2/tracing/status/administration is not routed at all")
+		t.Error("GET /api/v2/tracing/status/console is not routed at all")
 	default:
-		t.Errorf("GET /api/v2/tracing/status/administration status = %d, want 403", status)
+		t.Errorf("GET /api/v2/tracing/status/console status = %d, want 403", status)
 	}
 }
 
@@ -86,7 +86,7 @@ func TestTracingAdminStatusGateIsNotVacuous(t *testing.T) {
 	// 403, so it cannot be used as the "ungated" control here. Use the
 	// deliberately ungated help-center read the service-descriptors test
 	// above also relies on.
-	if status := serveStatus(t, router, http.MethodGet, "/api/v2/admin/system_info/prompt_lib"); status == http.StatusForbidden {
+	if status := serveStatus(t, router, http.MethodGet, "/api/v2/console/system_info/prompt_lib"); status == http.StatusForbidden {
 		t.Fatal("the deliberately ungated help-center read also answered 403; " +
 			"the gate assertion above cannot distinguish a gate from a dead router")
 	}

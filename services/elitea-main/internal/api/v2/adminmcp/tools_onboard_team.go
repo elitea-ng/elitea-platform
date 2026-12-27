@@ -66,7 +66,7 @@ const (
 // The routes of the tool, as the action table lists them.
 const (
 	createProjectRoute = "/api/v2/projects/project/{mode}"
-	projectMemberRoute = "/api/v2/admin/users/administration/{projectID}"
+	projectMemberRoute = "/api/v2/console/users/console/{projectID}"
 )
 
 const (

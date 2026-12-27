@@ -30,7 +30,7 @@ import { useResetBrandingSettings } from './api/adminBrandingApi';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
 
-const RESET = 'DELETE /api/v2/admin/branding/administration' as const;
+const RESET = 'DELETE /api/v2/console/branding/console' as const;
 
 function StaticDialog({
   reach = { count: 3, unit: 'projects' },
@@ -218,7 +218,7 @@ describe('AdminDangerousActionDialog — locked, empty target, kept text', () =>
   it("keeps the request's own reason whole and cuts the dialog's text to the route's bound", () => {
     const own = 'x'.repeat(700);
     const fields = reasonFieldsKeepText(
-      'POST /api/v2/admin/execution_suspensions platform',
+      'POST /api/v2/console/execution_suspensions platform',
       { code: 'incident', text: 'y'.repeat(400) },
       own,
       1024,
@@ -227,7 +227,7 @@ describe('AdminDangerousActionDialog — locked, empty target, kept text', () =>
     expect(fields.reason.startsWith(`${own}\n`)).toBe(true);
     expect(reasonBytes(fields.reason)).toBe(1024);
     const full = reasonFieldsKeepText(
-      'POST /api/v2/admin/execution_suspensions platform',
+      'POST /api/v2/console/execution_suspensions platform',
       { code: 'incident', text: 'short' },
       'x'.repeat(1024),
       1024,

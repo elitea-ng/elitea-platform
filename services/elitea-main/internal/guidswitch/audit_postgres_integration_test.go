@@ -409,10 +409,10 @@ func TestTheVerifyRouteWalksBothAdminChainsAfterTheSwitch(t *testing.T) {
 	exec(t, pool, `INSERT INTO centry.audit_events (event_type, action) VALUES ('api', 'GET /later')`)
 
 	router := chi.NewRouter()
-	router.Get("/elitea_core/audit_chain_verify/administration", eliteacore.NewHandler(pool).AuditChainVerify)
+	router.Get("/elitea_core/audit_chain_verify/console", eliteacore.NewHandler(pool).AuditChainVerify)
 	verify := func() (int, map[string]any) {
 		recorder := httptest.NewRecorder()
-		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/audit_chain_verify/administration", nil))
+		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/audit_chain_verify/console", nil))
 		var body map[string]any
 		require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
 		return recorder.Code, body

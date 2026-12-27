@@ -117,7 +117,7 @@ func TestAReadRunsTheRealRouteAsThePersonAndAnswersAProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.getter.routes) != 1 || r.getter.routes[0] != "/api/v2/admin/access/role-definitions" {
+	if len(r.getter.routes) != 1 || r.getter.routes[0] != "/api/v2/console/access/role-definitions" {
 		t.Fatalf("routes = %v", r.getter.routes)
 	}
 	if r.getter.users[0].CredentialKind != auth.CredentialKindMCP || r.getter.users[0].ID != "00000000-0000-0000-0000-000000000007" {
@@ -129,7 +129,7 @@ func TestAReadRunsTheRealRouteAsThePersonAndAnswersAProjection(t *testing.T) {
 		t.Fatalf("answer = %s", raw)
 	}
 	// One audit row, with the view and the route of the REST call.
-	if len(r.audit.events) != 1 || r.audit.events[0].Tool != "read_access" || r.audit.events[0].HTTPRoute != "/api/v2/admin/access/role-definitions" {
+	if len(r.audit.events) != 1 || r.audit.events[0].Tool != "read_access" || r.audit.events[0].HTTPRoute != "/api/v2/console/access/role-definitions" {
 		t.Fatalf("audit = %+v", r.audit.events)
 	}
 }

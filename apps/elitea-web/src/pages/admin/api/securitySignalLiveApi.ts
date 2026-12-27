@@ -1,7 +1,7 @@
 /**
  * The live feed of the signal list (ADR-0058 section 4, E5.12, issue 2414):
  *
- *   GET /admin/security_signals/stream   text/event-stream
+ *   GET /console/security_signals/stream   text/event-stream
  *                                        security.signals.view, or
  *                                        security.signals.project.view in a project
  *
@@ -73,7 +73,7 @@ function parseSecuritySignalFrame(data: string): SecuritySignalStreamFrameOutput
 function useStreamUrl(): string | null {
   const config = getConfig();
   const serverUrl = config.status === 'ok' ? config.config.vite_server_url : null;
-  return useMemo(() => (serverUrl ? `${serverUrl}/admin/security_signals/stream` : null), [serverUrl]);
+  return useMemo(() => (serverUrl ? `${serverUrl}/console/security_signals/stream` : null), [serverUrl]);
 }
 
 /** The start of the calendar day after `day` (`yyyy-mm-dd`), in the viewer's time zone. */

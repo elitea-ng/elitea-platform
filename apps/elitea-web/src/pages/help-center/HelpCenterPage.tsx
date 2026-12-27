@@ -47,7 +47,7 @@ export interface ResourceLink {
  * to, see that config entry's own comment).
  *
  * An EMPTY array counts as "not configured", not as "admin explicitly wants
- * zero links": `GET /admin/plugin_config_values/prompt_lib/resources`
+ * zero links": `GET /console/plugin_config_values/prompt_lib/resources`
  * answers every card's `linksKey` as `[]` on a fresh deployment (confirmed
  * live) — this section carries no separate "touched vs. never touched"
  * signal, so an empty array IS what "unconfigured" looks like on the wire,

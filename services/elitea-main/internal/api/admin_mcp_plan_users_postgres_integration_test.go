@@ -102,7 +102,7 @@ func TestJourneyTheLastAdministratorIsRefusedAtPlanAndByTheRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply, err := newRouterCaller(j.router).Call(t.Context(), adminmcp.RouteCall{
-		User: user, Method: http.MethodPut, Route: "/api/v2/admin/user_suspend/{mode}/{userID}",
+		User: user, Method: http.MethodPut, Route: "/api/v2/console/user_suspend/{mode}/{userID}",
 		Path: map[string]string{"mode": "administration", "userID": j.person.String()}, Body: []byte(`{"suspended":true}`),
 		Reason: adminaccess.ReasonInput{Code: "other", Text: "an end to end test"},
 	})

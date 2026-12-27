@@ -111,7 +111,7 @@ function serveQueues(): void {
 }
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -175,7 +175,7 @@ describe('the caller’s own request on Home', () => {
     const own = await screen.findByTestId('admin-home-own-request', undefined, { timeout: 10_000 });
     const link = await within(own).findByTestId('admin-home-request-elevation');
     expect(link).toHaveTextContent('Request elevation');
-    expect(link).toHaveAttribute('href', '/admin/app/security/break-glass');
+    expect(link).toHaveAttribute('href', '/console/security/break-glass');
   }, testTimeout(30_000));
 
   it('shows a pending request with the time left and the roles that can approve it', async () => {

@@ -9,7 +9,7 @@
  *     `['admin','editor','viewer']`. elitea-main rejects a role the project
  *     does not define (`resolveProjectRoleIDs` reports it as unknown and the
  *     write is a 400), so a hardcoded list can offer an option guaranteed to
- *     fail. This reads `GET /admin/roles/administration/{projectID}`.
+ *     fail. This reads `GET /console/roles/console/{projectID}`.
  *  2. **A failure is a failure.** The reference inspects `result[0].status`
  *     on a RESOLVED promise, so a rejected invite still ran the success path's
  *     cache invalidation and reported nothing useful. Here the server's 400 is

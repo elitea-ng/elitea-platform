@@ -416,7 +416,7 @@ func TestACorruptDataColumnDoesNotBreakTheWholeListing(t *testing.T) {
 // TestANeverUpdatedRowDoesNotBreakTheWholeListing is the F1 regression.
 //
 // MEASURED, through the admin panel: creating a platform provider answered 201,
-// and every subsequent GET /admin/gateway/providers answered 500 "list failed"
+// and every subsequent GET /console/gateway/providers answered 500 "list failed"
 // — for every operator, permanently, until someone touched the row in SQL. The
 // server log said
 //
@@ -476,7 +476,7 @@ func TestANonStringSecretIsNotStringifiedOnItsWayOut(t *testing.T) {
 
 // TestTheMountedSurfaceAnswersThePathsTheClientCalls.
 //
-// The admin client calls `/admin/gateway/providers` with NO trailing slash,
+// The admin client calls `/console/gateway/providers` with NO trailing slash,
 // while the router's pinned pattern is `/providers/` — chi's Mount registers
 // both, but that is a property of chi rather than of anything in this file, and
 // a future refactor from Mount to Route would change it silently. A 404 here

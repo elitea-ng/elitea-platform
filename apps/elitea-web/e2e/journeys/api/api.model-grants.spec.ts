@@ -66,8 +66,8 @@ import type { APIRequestContext, APIResponse } from '@playwright/test';
 test.use({ storageState: STORAGE_STATE.admin });
 
 /** The admin facade that authors platform providers and platform models. */
-const PROVIDERS_URL = `${API_BASE}/admin/gateway/providers`;
-const MODELS_URL = `${API_BASE}/admin/gateway/platform_models`;
+const PROVIDERS_URL = `${API_BASE}/console/gateway/providers`;
+const MODELS_URL = `${API_BASE}/console/gateway/platform_models`;
 
 /** A name no other worker, engine or run can collide with. */
 function autotestName(tag: string): string {

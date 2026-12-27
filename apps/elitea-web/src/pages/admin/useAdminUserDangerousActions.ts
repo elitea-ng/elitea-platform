@@ -40,7 +40,7 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
   switch (pending.kind) {
     case 'delete':
       return {
-        action: 'POST /api/v2/admin/auth_users/{mode} delete',
+        action: 'POST /api/v2/console/auth_users/{mode} delete',
         title: t('pages.admin.users.deleteModal.title', 'Delete confirmation'),
         change: t(
           'pages.admin.users.dangerous.deleteChange',
@@ -55,7 +55,7 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
       };
     case 'roles':
       return {
-        action: 'POST /api/v2/admin/auth_users/{mode} set_admin_role',
+        action: 'POST /api/v2/console/auth_users/{mode} set_admin_role',
         title: t('pages.admin.users.dangerous.rolesTitle', 'Change administration roles'),
         change: t(
           'pages.admin.users.dangerous.rolesChange',
@@ -68,7 +68,7 @@ function dialogFor(pending: PendingUserAction, rows: readonly AdminUserRow[]): A
       };
     case 'suspend':
       return {
-        action: 'PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend',
+        action: 'PUT /api/v2/console/user_suspend/{mode}/{userID} suspend',
         title: t('pages.admin.users.dangerous.suspendTitle', 'Suspend user'),
         change: t(
           'pages.admin.users.dangerous.suspendChange',

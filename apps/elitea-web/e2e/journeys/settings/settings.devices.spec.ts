@@ -23,7 +23,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { API_BASE } from '../../fixtures/api';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
-const CLIENTS_URL = `${API_BASE}/admin/native_clients/administration`;
+const CLIENTS_URL = `${API_BASE}/console/native_clients/console`;
 const DEVICES_URL = `${API_BASE}/auth/native/devices`;
 const DEVICES_PAGE = `${BASE_URL}/app/settings/devices`;
 const REDIRECT_URI = 'http://127.0.0.1/callback';

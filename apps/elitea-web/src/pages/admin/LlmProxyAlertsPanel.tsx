@@ -1,7 +1,7 @@
 /**
  * Admin › Configuration › LLM Proxy — budget alerting.
  *
- * The global soft-alert control. `GET|PUT /admin/gateway/budget-alerts` have
+ * The global soft-alert control. `GET|PUT /console/gateway/budget-alerts` have
  * existed since #322 with nothing calling them, so this setting has been
  * server-only: changeable with curl and invisible on every screen.
  *

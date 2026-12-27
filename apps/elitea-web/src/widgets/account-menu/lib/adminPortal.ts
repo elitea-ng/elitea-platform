@@ -2,7 +2,7 @@
  * The admin portal: who is offered the link and where it goes.
  *
  * "Admin" means the caller holds at least one administration-mode
- * permission (`GET /auth/permissions/administration`). It is the same rule
+ * permission (`GET /auth/permissions/console`). It is the same rule
  * the admin console's boot gate applies to the list its handler injects
  * (`entries/admin/AdminApp.tsx`), so the link shows for exactly the people
  * the console lets in. It is presentation only: every admin route checks its
@@ -10,7 +10,7 @@
  */
 
 /** The admin console's base (vite.config.ts's admin mode, the Go adminui handler's mount). */
-const ADMIN_PORTAL_PATH = '/admin/app/';
+const ADMIN_PORTAL_PATH = '/console/';
 
 interface PermissionRow {
   readonly name?: string | null;

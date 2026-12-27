@@ -20,7 +20,7 @@
  *
  * No budget decision reads this ledger and nothing on this screen writes. The
  * counters that ENFORCE budgets are `gateway.llm_budget_accumulators`, authored
- * on `/admin/app/governance`; summing the two together would double-count, and
+ * on `/console/governance`; summing the two together would double-count, and
  * this panel never presents one as the other.
  *
  * ## Why each section carries its own failure

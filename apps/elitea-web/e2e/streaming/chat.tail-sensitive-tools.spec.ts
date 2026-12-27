@@ -876,14 +876,14 @@ test('the guardrails configuration is stored platform-wide and reads back unchan
   // section is not something an ordinary member can read back, let alone save.
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE.admin });
   const refusedForMember = await page.request.get(
-    `${BASE_URL}/api/v2/admin/plugin_config_values/administration/guardrails`,
+    `${BASE_URL}/api/v2/console/plugin_config_values/console/guardrails`,
   );
   expect(
     refusedForMember.status(),
     'the guardrails section must not be readable by a non-administrator',
   ).toBe(403);
 
-  const stored = await admin.get(`${BASE_URL}/api/v2/admin/plugin_config_values/administration/guardrails`);
+  const stored = await admin.get(`${BASE_URL}/api/v2/console/plugin_config_values/console/guardrails`);
   expect(
     stored.status(),
     'the guardrails section must be readable by the Platform Administrator that saved it',

@@ -67,7 +67,7 @@ func choiceRouter(t *testing.T, reads Choices, permissions ...string) http.Handl
 const (
 	choiceProject = "00000000-0000-4000-8000-000000000007"
 	choiceAgent   = "00000000-0000-4000-8000-000000000003"
-	choicesPath   = "/api/v2/admin/agent_identities/choices"
+	choicesPath   = "/api/v2/console/agent_identities/choices"
 )
 
 // Each of the four page permissions opens it; a project member's ordinary

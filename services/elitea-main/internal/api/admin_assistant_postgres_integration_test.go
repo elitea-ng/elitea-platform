@@ -250,7 +250,7 @@ func TestTheGrantCredentialIsRefusedOnEveryRouteOfTheRouter(t *testing.T) {
 	turn := newAssistantTurn(t)
 	credential := turn.issue()
 	for _, route := range []struct{ method, path string }{
-		{http.MethodGet, "/api/v2/admin/auth_users/administration"},
+		{http.MethodGet, "/api/v2/console/auth_users/console"},
 		{http.MethodPost, adminMCPPath},
 		{http.MethodGet, "/api/v2/mcp/probe"},
 		{http.MethodGet, "/healthz"},

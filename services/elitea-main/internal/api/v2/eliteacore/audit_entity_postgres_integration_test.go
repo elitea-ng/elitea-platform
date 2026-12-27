@@ -37,7 +37,7 @@ VALUES ($1, 'api', $2, $3, $4, $5, false)`,
 	}
 	listing := decodeOK[struct {
 		Rows []entityRow `json:"rows"`
-	}](t, auditGet(t, router, "/elitea_core/audit/administration?"+withSeedWindow("limit=50")), "GET audit")
+	}](t, auditGet(t, router, "/elitea_core/audit/console?"+withSeedWindow("limit=50")), "GET audit")
 	text := func(value *string) string {
 		if value == nil {
 			return "<none>"

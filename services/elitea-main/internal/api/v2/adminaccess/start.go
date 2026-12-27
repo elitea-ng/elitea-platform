@@ -3,8 +3,8 @@ package adminaccess
 // The start and the end of an elevation (ADR-0059 decision 5, "Path 1"
 // steps 4 to 6; story R2.2c, issue 2597):
 //
-//	POST /api/v2/admin/access/elevations/{elevationID}/start  start an approved request
-//	POST /api/v2/admin/access/elevations/{elevationID}/end    end an active elevation early
+//	POST /api/v2/console/access/elevations/{elevationID}/start  start an approved request
+//	POST /api/v2/console/access/elevations/{elevationID}/end    end an active elevation early
 //
 // The rules of the ledger (registry.StartApprovedElevation,
 // registry.EndElevationEarly) are checked in the transaction. This file adds

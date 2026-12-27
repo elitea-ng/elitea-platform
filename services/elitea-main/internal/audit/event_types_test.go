@@ -184,7 +184,7 @@ func serviceSourcesIn(t *testing.T, dir string) []sourceFile {
 }
 
 // TestVocabularyAnswersEveryTypeAndTheLegacyOnes — the Audit Trail page lists
-// its type filter from GET /api/v2/admin/audit/event_types (ADR-0058 E10.8,
+// its type filter from GET /api/v2/console/audit/event_types (ADR-0058 E10.8,
 // issue 3646), which answers Vocabulary. Every member of EventTypes is there,
 // in order, with its tab and not legacy; then the legacy types, on the user
 // tab, marked legacy. Every entry has a label key in the web's namespace.

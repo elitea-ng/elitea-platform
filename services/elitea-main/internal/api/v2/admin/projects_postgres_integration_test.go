@@ -3,7 +3,7 @@ package admin_test
 // Unit A14 acceptance for the admin Projects surface (issue #200).
 //
 // The defect class here is NOT "the endpoint answers the wrong status".
-// `GET /admin/projects/{mode}` already answered 200 with a `rows` array before
+// `GET /console/projects/{mode}` already answered 200 with a `rows` array before
 // this unit — it just ignored every filter the page sends and omitted three of
 // the five columns it renders. A "does it 200?" test passes that straight
 // through, and so does a test that only counts rows. Every case below asserts
@@ -87,14 +87,14 @@ type adminProjectListing struct {
 // composition of gate and handler).
 func adminProjectsRouter(handler *admin.Handler) chi.Router {
 	router := chi.NewRouter()
-	router.Get("/admin/projects/{mode}", handler.Projects)
-	router.Put("/admin/project_suspend/{mode}/{projectID}", handler.ProjectSuspend)
+	router.Get("/console/projects/{mode}", handler.Projects)
+	router.Put("/console/project_suspend/{mode}/{projectID}", handler.ProjectSuspend)
 	return router
 }
 
 func readProjects(t *testing.T, router chi.Router, query string) adminProjectListing {
 	t.Helper()
-	target := "/admin/projects/administration?limit=100&offset=0"
+	target := "/console/projects/console?limit=100&offset=0"
 	if query != "" {
 		target += "&" + query
 	}
@@ -462,7 +462,7 @@ FROM generate_series(1, 10);`); err != nil {
 	seen := map[objectids.ProjectID]int{}
 	for offset := 0; offset < 10; offset += 3 {
 		recorder := adminDo(t, router, http.MethodGet,
-			fmt.Sprintf("/admin/projects/administration?limit=3&offset=%d&sort_by=name", offset), nil)
+			fmt.Sprintf("/console/projects/console?limit=3&offset=%d&sort_by=name", offset), nil)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("page at offset %d: status %d", offset, recorder.Code)
 		}
@@ -520,7 +520,7 @@ func TestProjectsReportAFailedListingAsAnError(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodGet,
-		"/admin/projects/administration?limit=100&offset=0", nil)
+		"/console/projects/console?limit=100&offset=0", nil)
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("GET with a broken table status = %d, want 500 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -545,7 +545,7 @@ func TestProjectSuspendWritesAndTheListingReportsIt(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
+		fmt.Sprintf("/console/project_suspend/console/%s", id),
 		map[string]any{"suspended": true})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT suspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -576,7 +576,7 @@ func TestProjectSuspendUnsuspends(t *testing.T) {
 	}
 
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
+		fmt.Sprintf("/console/project_suspend/console/%s", id),
 		map[string]any{"suspended": false})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT unsuspend status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -601,7 +601,7 @@ func TestProjectSuspendRequiresTheSuspendedField(t *testing.T) {
 
 	id := projectID(t, pool, "a14-team-beta")
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%s", id), map[string]any{})
+		fmt.Sprintf("/console/project_suspend/console/%s", id), map[string]any{})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("PUT without `suspended` status = %d, want 400", recorder.Code)
 	}
@@ -656,7 +656,7 @@ func TestProjectSuspendRejectsANonAdministrationMode(t *testing.T) {
 
 	id := projectID(t, pool, "a14-team-alpha")
 	recorder := adminDo(t, router, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/default/%s", id), map[string]any{"suspended": true})
+		fmt.Sprintf("/console/project_suspend/default/%s", id), map[string]any{"suspended": true})
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("PUT in default mode status = %d, want 404", recorder.Code)
 	}
@@ -686,10 +686,10 @@ func gatedProjectsRouter(
 	})
 	router.With(apimw.RequireCentralPermissions(
 		resolver, auth.PermissionModeAdministration, "projects.projects.projects.view",
-	)).Get("/admin/projects/{mode}", handler.Projects)
+	)).Get("/console/projects/{mode}", handler.Projects)
 	router.With(apimw.RequireCentralPermissions(
 		resolver, auth.PermissionModeAdministration, "projects.projects.projects.edit",
-	)).Put("/admin/project_suspend/{mode}/{projectID}", handler.ProjectSuspend)
+	)).Put("/console/project_suspend/{mode}/{projectID}", handler.ProjectSuspend)
 	return router
 }
 
@@ -705,7 +705,7 @@ func TestProjectSuspendIsRefusedWithoutTheEditPermission(t *testing.T) {
 	gated := gatedProjectsRouter(handler, grantingResolver("projects.projects.projects.view"), principal)
 
 	recorder := adminDo(t, gated, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
+		fmt.Sprintf("/console/project_suspend/console/%s", id),
 		map[string]any{"suspended": true})
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT suspend without the edit permission status = %d, want 403", recorder.Code)
@@ -719,7 +719,7 @@ func TestProjectSuspendIsRefusedWithoutTheEditPermission(t *testing.T) {
 	allowed := gatedProjectsRouter(handler,
 		grantingResolver("projects.projects.projects.view", "projects.projects.projects.edit"), principal)
 	if recorder := adminDo(t, allowed, http.MethodPut,
-		fmt.Sprintf("/admin/project_suspend/administration/%s", id),
+		fmt.Sprintf("/console/project_suspend/console/%s", id),
 		map[string]any{"suspended": true}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT suspend WITH the edit permission status = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -739,13 +739,13 @@ func TestProjectsListingIsRefusedWithoutTheViewPermission(t *testing.T) {
 	// tenant, so the listing itself is the sensitive part.
 	gated := gatedProjectsRouter(handler, grantingResolver("projects.projects.projects.edit"), principal)
 	if recorder := adminDo(t, gated, http.MethodGet,
-		"/admin/projects/administration?limit=100&offset=0", nil); recorder.Code != http.StatusForbidden {
+		"/console/projects/console?limit=100&offset=0", nil); recorder.Code != http.StatusForbidden {
 		t.Fatalf("GET projects without the view permission status = %d, want 403", recorder.Code)
 	}
 
 	allowed := gatedProjectsRouter(handler, grantingResolver("projects.projects.projects.view"), principal)
 	if recorder := adminDo(t, allowed, http.MethodGet,
-		"/admin/projects/administration?limit=100&offset=0", nil); recorder.Code != http.StatusOK {
+		"/console/projects/console?limit=100&offset=0", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("GET projects WITH the view permission status = %d, want 200", recorder.Code)
 	}
 }

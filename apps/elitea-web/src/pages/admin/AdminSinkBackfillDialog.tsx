@@ -1,6 +1,6 @@
 /**
  * Backfill one administrator sink (ADR-0058 E4.1b, the console form of
- * E4.17 issue 2666): `POST /admin/audit_export/sinks/{sink_id}/backfill`
+ * E4.17 issue 2666): `POST /console/audit_export/sinks/{sink_id}/backfill`
  * moves every position of the sink back to the first event at or after the
  * start, so the receiver gets that history again.
  *

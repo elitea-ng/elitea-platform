@@ -2,7 +2,7 @@ package adminaccess
 
 // The console item table of ADR-0059 decision 6 (story R3.1a): the six areas,
 // the items of each and the permissions that open each item. The capability
-// document (GET /api/v2/admin/console, internal/api/v2/adminaccess) is
+// document (GET /api/v2/console/capabilities, internal/api/v2/adminaccess) is
 // computed from this table and the permission table, and from nothing else.
 //
 // # What an item maps
@@ -22,7 +22,7 @@ package adminaccess
 // Security signals and Project settings are in the table from the start with
 // Available false, and the document leaves them out. The story that ships the
 // page sets Available. The item
-// route (GET /api/v2/admin/console/items/{item_id}) answers for them already,
+// route (GET /api/v2/console/capabilities/items/{item_id}) answers for them already,
 // so the access-denied page can name the roles that will open them.
 //
 // # The Configuration page today
@@ -181,7 +181,7 @@ var consoleItems = []ConsoleItem{
 	// issue 2412) adds the names its own reads accept.
 	consoleItem("security-signals", AreaSecurity, SecuritySignalsView),
 	consoleItem("audit-trail", AreaSecurity, ModelsAdminAuditTrailView),
-	// GET /admin/access/history, gated like GET /admin/access/roles (R3.17).
+	// GET /console/access/history, gated like GET /console/access/roles (R3.17).
 	consoleItem("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),
 	// Any access.breakglass.* name opens it (decision 6, the state table).
 	// The request, approval and start page and the request e-mail's page

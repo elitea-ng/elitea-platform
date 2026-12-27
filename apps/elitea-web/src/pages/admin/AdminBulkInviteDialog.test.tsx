@@ -49,7 +49,7 @@ const PROJECTS_BODY = {
   counts: { team: 2, personal: 0 },
 };
 
-/** The plain array `/admin/roles/administration/{id}` answers. */
+/** The plain array `/console/roles/console/{id}` answers. */
 const ROLES_BODY = [
   { id: '00000001-0000-4000-8001-000000000000', name: 'admin' },
   { id: '00000002-0000-4000-8001-000000000000', name: 'editor' },

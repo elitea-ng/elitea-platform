@@ -2,7 +2,7 @@
  * Data layer for the Microsoft Default app registry (ADR-0057 decisions 5 and 11;
  * epic 2254 story S1b).
  *
- * Wire contract: `services/elitea-main/internal/api/v2/admin/microsoft_oauth_apps.go`,
+ * Wire contract: `services/elitea-main/internal/api/v2/console/microsoft_oauth_apps.go`,
  * described in `v2.yaml` (operations `listMicrosoftApps`, `createMicrosoftApp`,
  * `updateMicrosoftApp`, `disableMicrosoftApp`, `enableMicrosoftApp`,
  * `testMicrosoftApp`, `saveMicrosoftAppSettings`). Every call goes through the
@@ -37,7 +37,7 @@ import type {
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-/** `GET /admin/microsoft_oauth_apps`: the apps, the settings and the Entra checklist. */
+/** `GET /console/microsoft_oauth_apps`: the apps, the settings and the Entra checklist. */
 export function useAdminMicrosoftApps(): UseQueryResult<MicrosoftAppList, Error> {
   return useQuery({
     queryKey: getListMicrosoftAppsQueryKey(),
@@ -57,7 +57,7 @@ export interface MicrosoftAppSave {
   readonly body: MicrosoftAppRequest;
 }
 
-/** `POST` or `PUT /admin/microsoft_oauth_apps[/{id}]`. */
+/** `POST` or `PUT /console/microsoft_oauth_apps[/{id}]`. */
 export function useSaveMicrosoftApp(): UseMutationResult<MicrosoftApp, Error, MicrosoftAppSave> {
   const invalidate = useInvalidateMicrosoftApps();
   return useMutation({
@@ -75,7 +75,7 @@ export interface MicrosoftAppEnabledChange {
   readonly enabled: boolean;
 }
 
-/** `POST /admin/microsoft_oauth_apps/{id}/enable` or `/disable`. */
+/** `POST /console/microsoft_oauth_apps/{id}/enable` or `/disable`. */
 export function useSetMicrosoftAppEnabled(): UseMutationResult<MicrosoftApp, Error, MicrosoftAppEnabledChange> {
   const invalidate = useInvalidateMicrosoftApps();
   return useMutation({
@@ -87,14 +87,14 @@ export function useSetMicrosoftAppEnabled(): UseMutationResult<MicrosoftApp, Err
   });
 }
 
-/** `POST /admin/microsoft_oauth_apps/{id}/test`. A read of Entra's metadata, no write. */
+/** `POST /console/microsoft_oauth_apps/{id}/test`. A read of Entra's metadata, no write. */
 export function useTestMicrosoftApp(): UseMutationResult<MicrosoftAppTestResult, Error, string> {
   return useMutation({
     mutationFn: async (id: string) => unwrapBody(await testMicrosoftApp(encodeURIComponent(id))) as MicrosoftAppTestResult,
   });
 }
 
-/** `PUT /admin/microsoft_oauth_apps/settings`: allow or refuse Custom app mode. */
+/** `PUT /console/microsoft_oauth_apps/settings`: allow or refuse Custom app mode. */
 export function useSaveMicrosoftAppSettings(): UseMutationResult<unknown, Error, boolean> {
   const invalidate = useInvalidateMicrosoftApps();
   return useMutation({

@@ -40,7 +40,7 @@
  * all. `resourcesSection` dropped that `page` key — a section with none
  * defaults to Configuration (`useAdminConfigurationPage.ts`'s own doc
  * comment) — so `openHelpCenter` below now navigates to
- * `/admin/app/configuration`, not `/admin/app/features`; every write/read
+ * `/console/configuration`, not `/console/features`; every write/read
  * mechanism in this file is unchanged (same admin PUT/GET section id,
  * same public `/help-center` route with no notion of which admin page
  * authored the row).
@@ -53,7 +53,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const SECTION_URL = `${API_BASE}/admin/plugin_config_values/administration/resources`;
+const SECTION_URL = `${API_BASE}/console/plugin_config_values/console/resources`;
 const RUN_ID = `${AUTOTEST_PREFIX}rc_${Date.now()}`;
 
 /** The six card blocks `resourcesSection()` (`config_schemas.go`) declares — one more than the manual case's five: Interactive Tours joined the set after ELITEA-0030 was authored. */
@@ -98,7 +98,7 @@ async function restoreOwnedFields(request: APIRequestContext): Promise<void> {
 async function openHelpCenter(page: Page): Promise<void> {
   // A2 (ELITEA-0032): Configuration, not Features — see this file's own
   // header for the section's page-placement history.
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
   await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
   await page.getByRole('button', { name: /Help center/ }).click();
@@ -241,7 +241,7 @@ adminTest(
  * it does not need `withPlatformFlagLock`.
  */
 adminTest('ELITEA-0032: Help center appears on Configuration, after Banner and Maintenance', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the configuration route, not 404').toBeLessThan(400);
   await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
 
@@ -253,14 +253,14 @@ adminTest('ELITEA-0032: Help center appears on Configuration, after Banner and M
 
   // The old Features address redirects here (#4201): one page holds every
   // section, so Help Center is offered exactly once, never aliased onto two.
-  const featuresResponse = await page.goto(BASE_URL + '/admin/app/features', { waitUntil: 'domcontentloaded' });
+  const featuresResponse = await page.goto(BASE_URL + '/console/features', { waitUntil: 'domcontentloaded' });
   expect(featuresResponse?.status()).toBeLessThan(400);
-  await page.waitForURL((url) => url.pathname === '/admin/app/configuration', { timeout: 20_000 });
+  await page.waitForURL((url) => url.pathname === '/console/configuration', { timeout: 20_000 });
   await expect(page.getByRole('button', { name: /Help center/ })).toHaveCount(1);
 
   // Before Banner, in the Configuration SIDEBAR'S OWN rendered order — not
   // just both present, which page placement alone would not distinguish.
-  await page.goto(BASE_URL + '/admin/app/configuration', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/configuration', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: /^Banner/ })).toBeVisible({ timeout: 20_000 });
   const sidebarButtons = page.getByRole('navigation').getByRole('button');
   const labels = await sidebarButtons.allTextContents();

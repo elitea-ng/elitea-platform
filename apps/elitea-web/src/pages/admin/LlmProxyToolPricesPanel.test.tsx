@@ -1,6 +1,6 @@
 /**
  * The Tools pricing tab (#1238): the metered operations' per-unit prices,
- * saved through PUT /admin/gateway/metered-prices.
+ * saved through PUT /console/gateway/metered-prices.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';

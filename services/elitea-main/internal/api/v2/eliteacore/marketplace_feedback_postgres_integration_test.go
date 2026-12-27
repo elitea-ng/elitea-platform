@@ -124,7 +124,7 @@ func (f *feedbackFixture) router(userID objectids.UserID) chi.Router {
 	router.Post("/elitea_core/marketplace_feedback/prompt_lib/{projectID}/{listingID}", f.handler.MarketplaceFeedbackReview)
 	router.Post("/elitea_core/marketplace_feedback_report/prompt_lib/{projectID}/{listingID}", f.handler.MarketplaceFeedbackReport)
 	router.Post("/elitea_core/marketplace_feedback_action/prompt_lib/{projectID}/{listingID}/{feedbackID}", f.handler.MarketplaceFeedbackAction)
-	router.Get("/elitea_core/admin_published_agents/administration", f.handler.AdminPublishedAgents)
+	router.Get("/elitea_core/published_agents/console", f.handler.AdminPublishedAgents)
 	return router
 }
 
@@ -621,7 +621,7 @@ func TestSignalsAndAdoptionCounters(t *testing.T) {
 		t.Fatalf("signals with no hire = %+v (%v), want live zeroes and no rates", set.Listing, err)
 	}
 	adoption := func() map[string]any {
-		status, body := f.do(f.router(moderatorUser), http.MethodGet, "/elitea_core/admin_published_agents/administration", nil)
+		status, body := f.do(f.router(moderatorUser), http.MethodGet, "/elitea_core/published_agents/console", nil)
 		if status != http.StatusOK {
 			t.Fatalf("admin published agents = %d %v", status, body)
 		}

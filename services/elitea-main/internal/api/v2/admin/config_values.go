@@ -2,9 +2,9 @@ package admin
 
 // The admin Configuration page's read/write surface — unit A14, issue #200.
 //
-//	GET  /admin/plugin_config_values/administration/{section}  — current values
-//	PUT  /admin/plugin_config_values/administration/{section}  — save them
-//	GET  /admin/plugin_config_values/prompt_lib/resources      — the one public section
+//	GET  /console/plugin_config_values/console/{section}  — current values
+//	PUT  /console/plugin_config_values/console/{section}  — save them
+//	GET  /console/plugin_config_values/prompt_lib/resources      — the one public section
 //
 // ## What the legacy page configured, and why almost none of it survives
 //
@@ -153,7 +153,7 @@ type configFieldMeta struct {
 }
 
 // AdministrationPluginConfigValues serves
-// `GET /admin/plugin_config_values/administration/{plugin}`.
+// `GET /console/plugin_config_values/console/{plugin}`.
 //
 // `{plugin}` is the legacy name for what is really the SECTION id; the
 // reference client sends the section id there and this preserves that.
@@ -192,7 +192,7 @@ func (h *Handler) AdministrationPluginConfigValues(w http.ResponseWriter, r *htt
 }
 
 // PromptLibResourcesValues serves
-// `GET /admin/plugin_config_values/prompt_lib/resources` — the Help Center's own
+// `GET /console/plugin_config_values/prompt_lib/resources` — the Help Center's own
 // read, for any authenticated user.
 //
 // The legacy runtime exposes exactly one section this way (`_PUBLIC_SECTIONS =
@@ -222,7 +222,7 @@ type configSaveBody struct {
 }
 
 // AdministrationPluginConfigValuesSave serves
-// `PUT /admin/plugin_config_values/administration/{plugin}`.
+// `PUT /console/plugin_config_values/console/{plugin}`.
 func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r *http.Request) {
 	section, ok := h.resolveWritableSection(w, r, true)
 	if !ok {

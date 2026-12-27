@@ -1700,7 +1700,7 @@ export type getTracingStatusAdminResponse =
   getTracingStatusAdminResponseSuccess | getTracingStatusAdminResponseError;
 
 export const getGetTracingStatusAdminUrl = () => {
-  return `/tracing/status/administration`;
+  return `/tracing/status/console`;
 };
 
 /**
@@ -1720,7 +1720,7 @@ export const getTracingStatusAdmin = async (
 };
 
 export const getGetTracingStatusAdminQueryKey = () => {
-  return [`/tracing/status/administration`] as const;
+  return [`/tracing/status/console`] as const;
 };
 
 export const getGetTracingStatusAdminQueryOptions = <

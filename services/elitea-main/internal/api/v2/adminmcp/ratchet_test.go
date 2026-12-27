@@ -184,7 +184,7 @@ func TestReachedRoutesAreDerivedFromTheTools(t *testing.T) {
 	}
 	// A tool that names a route that is not METHOD /api/v2/... is refused.
 	bad := testTool("bad", "admin:platform:read", func(context.Context, auth.User, json.RawMessage) (any, error) { return nil, nil })
-	bad.Reaches = []string{"/api/v2/admin/console"}
+	bad.Reaches = []string{"/api/v2/console/capabilities"}
 	if _, err := NewTools(bad); err == nil {
 		t.Error("a reached route without its method was accepted")
 	}

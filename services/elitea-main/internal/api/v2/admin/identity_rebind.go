@@ -1,6 +1,6 @@
 package admin
 
-// `POST /admin/identity_providers/administration/{key}/rebind`: move the
+// `POST /console/identity_providers/console/{key}/rebind`: move the
 // accounts linked under one provider and issuer onto a provider's CURRENT
 // issuer (issue 2558).
 //

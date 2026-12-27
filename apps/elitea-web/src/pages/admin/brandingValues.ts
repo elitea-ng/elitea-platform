@@ -2,7 +2,7 @@
  * The `branding` section's value model, as the admin Branding page edits it
  * (ADR-0024 WP4).
  *
- * `GET /admin/branding/administration` answers `values` as an open record: the
+ * `GET /console/branding/console` answers `values` as an open record: the
  * section's declared keys with stored values overlaid on the schema defaults,
  * where an EMPTY STRING or 0 means "inherit from the layer below" (the mounted
  * file pack, else the product default). This module gives that record a type,

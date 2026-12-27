@@ -1,0 +1,775 @@
+---
+title: "Least privilege and trust"
+description: "Controls that limit what an agent can reach, and the evidence for reviewing it: connector approval, the worker egress allowlist, delegation narrowing, signed assertions for remote agents, the credential inventory, the permission trimming report and the entitlement export."
+---
+
+Least-privilege controls limit what an agent can reach and act on, and give reviewers the evidence to keep it that way. This page describes the controls of ADR-0044: connector approval, the worker egress allowlist, delegation narrowing between agents, signed delegation assertions for calls to and from remote agents, and the evidence for credential and access reviews.
+
+## Connector approval
+
+### The risk
+
+A toolkit type or an MCP server gives an agent a new way to read data and act. When any project member can add one, the platform's reach grows without anyone reviewing what the connector can do, which hosts it calls and which data it touches. An MCP server can also change the tools it offers after it was added.
+
+### What is enforced
+
+A platform setting, **catalogue mode**, has two values:
+
+- `open` (the default): today's behaviour. Toolkit types are offered as the [toolkit type policy](/console/app-requests-and-toolkit-types#control-which-toolkit-types-are-offered) allows, and MCP servers can be added freely.
+- `approved_only`: a toolkit type, a prebuilt MCP server or a custom MCP server URL is usable only after a **connector request** for it is approved. The governed agent profile forces this mode, and so does every run that carries a governed security context.
+
+In `approved_only` mode:
+
+- **Unapproved connectors are refused everywhere.** They are left out of the selection lists, and creating, forking or updating a toolkit that uses one is refused with `403 connector_not_approved`, naming the connector to request. When an agent version is frozen for a run, unapproved connectors are dropped, and runtime admission refuses any command that still names one (`CONNECTOR_NOT_APPROVED`), including toolkits configured before the mode was switched.
+- **Approval needs a second person.** The approver holds `connector.approve` (granted to the platform `super_admin` and `admin` roles) and cannot be the requester; the database refuses a self-approval.
+- **Approval grants and allowlists in one step.** In one transaction it writes the toolkit type grant for the requested projects and adds the declared hosts to the [worker egress allowlist](#worker-egress-allowlist) of those projects (or to the platform allowlist for a platform-wide request), with a configuration revision naming the approver. Approving an MCP server never changes the policy of the generic `mcp` (or `mcp_<key>`) toolkit type: a platform-wide approval of one server leaves a `restricted` type restricted for every other server.
+- **A custom MCP server's tools are pinned at approval**, by name and digest of the name, description and input schema. Tools the server adds or changes later are hidden from discovery and the tool lists, and a call to one is refused, until a new request for them is approved. This holds for agent runs and for direct tool calls alike. When a pinned tool changes on the server, the agent sees a stand-in tool that fails with `tool.mcp.pin_mismatch`, and the worker logs `mcp_tool_pin_mismatch`, so the tool does not disappear silently. When security signals are on, the change also raises one `tool.definition_changed` (label `reason:pin_mismatch`) naming the tool; see [What the Worker's controls report](/console/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
+- **A prebuilt MCP server is approved for its catalogue URL only.** **Load tools** with a URL other than the catalogue entry's is judged as a custom MCP server URL and needs its own approval. At run time a prebuilt toolkit always connects to the catalogue entry's URL.
+- **Optional architecture review.** With **Require architecture attestation** on, a request can be approved only when a valid `architecture` [attestation](/console/enterprise-controls/agent-lifecycle#attestations) for it exists (subject `connector`, subject id = the request id, recorded in the requesting project).
+
+A member can request a connector only for projects where they may add toolkits (`models.applications.tools.create`). Only a connector approver can request one platform-wide. Anything else is refused with `403 connector_request_scope_refused`.
+
+A connector request records the requester, the target (toolkit type, prebuilt MCP server or custom URL), the projects, the declared tools with their categories, the egress hosts, the data classes it touches and a justification. Its states are draft, submitted, approved, rejected and withdrawn.
+
+### Configure and use
+
+<Steps>
+  <Step title="Seed requests for what is in use">
+    Before switching modes, open **Admin › Connector requests** and select **Create requests for connectors in use**. It files a submitted request for every connector configured in any project, with the projects using it, the tools their toolkits select (a custom MCP server's tools as its last **Load tools** stored them, so they can be pinned) and the hosts of their URL settings. A connector is skipped only when open or approved requests already cover every project that uses it; otherwise the new request names the projects not yet covered. Running it again is safe. A tool or host that cannot be requested (an invalid name, a description over 4096 bytes, a custom MCP tool with no stored schema) is left out and named in the request's justification. A connector whose request still cannot be built is listed as failed with the reason, and the others are still created. Tool categories are not known from a toolkit's settings, so every tool starts as `write`. Review and approve them. The administrator who created them cannot approve them.
+
+    A custom MCP server whose tools were never loaded gets a request with no tools: approving it pins nothing, so all its tools stay hidden. Run **Load tools** on it first. Hosts are read from URL fields in the toolkit's own settings; add hosts that come from a referenced configuration to the request by hand. A connector used in more than 64 uncovered projects is requested platform-wide.
+  </Step>
+  <Step title="Switch the mode">
+    Open **Agent rules › Toolkits and runtime › Connector catalogue** and set **Mode** to **Approved requests only**. The page warns you how many connectors in use still have no approved request; each of them stops working at once. (The warning needs `connector.approve` to read the count; without it the save goes through with no warning.)
+  </Step>
+  <Step title="Request a connector (project members)">
+    When a toolkit or MCP server is refused, select **Request connector**. For MCP, **Load tools** prefills the discovered tools and their schemas. Enter the projects, hosts, data classes and justification, and submit. Follow the request on the toolkit page.
+  </Step>
+  <Step title="Approve or reject (connector approvers)">
+    Open **Admin › Connector requests**, review the declared tools, categories, hosts and data classes, and approve, or reject with a reason.
+  </Step>
+</Steps>
+
+<Warning>
+The worker must be upgraded together with elitea-main before you rely on MCP tool pinning: an older worker does not apply the pinned tool list, so only the tool names are checked.
+</Warning>
+
+### Evidence
+
+Each state change of a request (created, submitted, withdrawn, approved, rejected) is a security audit event of type `ai.elitea.security.v1.connector.approval`, with the actor, the request and its target, and is exported with the rest of the [audit evidence](/reference/audit-event-schema). The request itself, with who approved it and when, stays in `centry.connector_requests`.
+
+### Customer responsibility
+
+- The architecture or security review behind an approval happens in your own process; record its result as an attestation.
+- Decide who holds `connector.approve`, and keep requesters and approvers apart.
+
+
+### Require a list of allowed targets
+
+A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed targets (see the toolkit pages). The setting **Agent rules › Toolkits and runtime › Connector catalogue › Toolkit targets** says whether the list is required when a toolkit is saved.
+
+- `open` (the default) saves a toolkit with or without a list. A new install and an upgrade start here.
+- `required` refuses to save a toolkit of these types that can write unless its list is not empty. The answer is `400` with the code `toolkit.allowed_targets_required`, on the field **Allowed Targets**. A toolkit that can only read is not judged.
+- The governed credential profile always uses `required`, whatever the setting says. The page shows the saved value.
+
+The rule applies to every way a toolkit is saved: the toolkit form and its API, the agent that builds toolkits, a copy of a toolkit, an import or a copy of an agent with its toolkits, and the apply of an agent file. A toolkit that is already saved without a list keeps running. Only the next save is refused: a change of its settings or its type, not a rename. A toolkit that an import reuses is not written, so it is not judged. A type counts as one that can write when at least one of its tools has a category other than `read`; the categories are the ones of the [approval policy](/console/enterprise-controls/runtime-safety).
+
+Read the report before you turn it on. It lists the toolkits that the setting would refuse to save again. You can read it in three ways:
+
+- On **Admin › Toolkits**, in the section **Allowed targets**. It needs the permission to see or change the Agent rules (`agents.governance.view` or `agents.governance.manage`), the same as the setting. It shows the targets of index runs. A call does not record its target, so the report cannot place calls. The approval ledger holds a target only for calls that asked for approval, so it is not read.
+- With the call `GET /api/v2/console/toolkit_target_report`, which needs the same permission.
+- With the command of the service:
+
+```bash
+kubectl exec deploy/elitea-main -- /elitea-main toolkit-targets-report
+```
+
+The report only reads. It gives the stored and the effective setting, and for each toolkit with no list its project, name, type, the number of tool calls in the last 30 days, and the targets that records hold. The target of a tool call is **not recorded** in the step record, so the report counts those calls and says so (`calls_without_recorded_target`). The targets of index runs are recorded, and are listed. Add a list to each toolkit that the report names, then turn the setting on.
+
+A person who approves a call sees where it goes: the card shows `Goes to: github: acme/widgets`, also when the model sent no target. The approval ledger holds the same text in the column `resolved_target`. The text is a record; no approval rule reads it, and the approval policy has no dimension for it. For the view of a toolkit owner, see [Limit a toolkit to some repositories or projects](/how-tos/credentials-toolkits/limit-a-toolkit-to-some-targets).
+
+## Worker egress allowlist
+
+### The risk
+
+An agent's tools make outbound HTTP calls from the worker: web fetches, toolkit clients (Jira, Confluence, GitHub and others), OpenAPI tools, remote MCP servers and index runs. Without a restriction, a tool can reach any public host. A prompt injection, a malicious document or a misconfigured toolkit can then send data to a host that nobody approved. The private, link-local and cloud-metadata ranges were already refused for web fetches, but any public host was allowed.
+
+### What is enforced
+
+The platform has a **worker egress mode**:
+
+| Mode | What a run may reach |
+| --- | --- |
+| `open` (the default) | Any public host. This is the behaviour of earlier releases. |
+| `allowlist` | Only the hosts in the run's allowlist. Any other host is refused. |
+
+A run uses `allowlist` mode when the platform's mode is `allowlist`, or when the run is governed (credential governance is on; see [Credential governance](/deployment/credential-governance)). A governed run always uses `allowlist`, whatever the platform's mode is.
+
+The main service builds the allowlist for each run when it sends the run to a worker. The allowlist is the union of:
+
+- the **platform entries**, set under **Agent rules › Worker Egress**;
+- the **project entries**, from the project's `worker_egress` setting;
+- the host of every URL that the run's toolkits, MCP servers and configurations are configured with (for example, a Jira toolkit's base URL);
+- the fixed API hosts that a toolkit type always calls, even when its settings do not name them (for example, `api.figma.com` for Figma, `graph.microsoft.com` for SharePoint, Outlook, Teams and Microsoft Graph toolkits, and `*.googleapis.com` for Google Cloud toolkits);
+- for a Dataverse toolkit, the one host of its credential's environment URL, which must be an `https://<org>.<region>.dynamics.com` origin; a sovereign-cloud or any other host refuses the run. A worker never calls `login.microsoftonline.com` for these toolkits: it holds an access token only, and the platform handles the sign-in and token exchange;
+- for an OpenAPI toolkit, the host of its specification URL and the host that its operations call: the `base_url` setting when it is set, otherwise the first `servers` entry of the specification, with each `{variable}` replaced by its `default`;
+- for a GitHub toolkit with the base URL `https://api.github.com`, the host `github.com`, which the pull-request push of a workspace uses (a GitHub Enterprise base URL already names its push host);
+- for a governed run, the target hosts of the credentials that the run may use (for example, Microsoft Graph for a SharePoint credential).
+
+Only toolkit and configuration **settings** add hosts. User input, chat history and tool arguments never add a host, so nothing that a user or a document types can widen a run's allowlist. A project entry only adds hosts to that project's runs. It does not change the mode, which is the platform's decision.
+
+The allowlist travels inside the signed worker command, so a worker cannot widen it. The worker enforces it on every outbound connection of the run: web fetches and every redirect hop, all toolkit clients, OpenAPI tools, delegated sign-in token calls and metadata discovery, remote MCP servers, index runs, and the pull-request push of a workspace. A client opened outside any run is refused too: the worker has no unrestricted default. A refused call fails with the tool error `egress_host_not_allowed`, which names the host. The agent sees this error and can report it. The call never fails silently.
+
+The allowlist narrows the existing rules. It never widens them. For web fetches, private, link-local, cloud-metadata and reserved addresses stay refused in every mode, even if an entry names them.
+
+#### Entry format
+
+Each entry is one of:
+
+| Entry | Matches |
+| --- | --- |
+| `api.example.com` | That host, on any port |
+| `api.example.com:8443` | That host on that port only |
+| `*.example.com` | Every subdomain of `example.com` (not `example.com` itself) |
+| `*.example.com:443` | Every subdomain, on that port only |
+| `203.0.113.0/24` | Every address in that block |
+
+The platform list holds at most 512 entries, and a project list at most 256. A run's assembled allowlist holds at most 1024 entries and 24 KiB.
+
+#### When a policy cannot be built
+
+If the allowlist for a run cannot be built, the run fails at once. It is not retried, and it does not run with a shorter list. This happens when:
+
+- a platform or project entry is malformed;
+- the assembled list is longer than 1024 entries or larger than 24 KiB;
+- a governed run's security context is missing.
+
+The run fails with the code `EGRESS_POLICY_INVALID`. Its message names the bad entry and who must correct it, for example:
+
+```text
+The platform's worker egress allowlist entry "https://jira.example.com" is not a valid host, host:port, *.domain or CIDR block (...). A platform administrator must correct it under Agent rules, Worker egress.
+```
+
+A chat answer shows this as `error_code: egress_policy_invalid`. A synchronous toolkit tool call answers HTTP 422 with `reason: egress_policy_invalid`, and nothing is admitted. Configuration validation makes no network call, so it is never refused for its policy. If the main service only could not read a source (for example, the database was briefly unavailable), the dispatch is retried until the run's deadline.
+
+#### Limits
+
+- Endpoints that the operator configured for the worker itself, such as web-search provider origins in `ELITEA_WEB_EGRESS_ALLOWLIST`, are not judged by this policy, because the main service cannot list them. They are still reported as reached.
+- Toolkit clients reach operator-approved hosts, including hosts on your private network, so they never had the private-address guard of web fetches. For them, the allowlist is the only egress check inside the platform.
+- The task status of a run that failed with `EGRESS_POLICY_INVALID` can show `DEADLINE_EXCEEDED`. The run's events, the chat answer and index records show the refusal code.
+- A refused policy is settled at the next dispatch pass. A chat answer and a synchronous tool call report it immediately.
+- A governed toolkit that holds only a credential digest uses the credential grants that exist when the run is dispatched.
+- In governed mode, a direct toolkit call that you start yourself, such as **Test** on a toolkit, is denied: it runs inside no agent run, so it has no agent identity and no frozen credential reference. A code-sandbox toolkit call that an agent run makes is not a direct call of this kind: it inherits the run's agent binding and frozen credential references, and only the toolkits that the agent holds can redeem. See [Direct toolkit calls](/deployment/credential-governance#direct-toolkit-calls).
+- The worker's summary does not count bytes (`bytes_up` and `bytes_down` are 0). If the worker restarts before it sends the summary, or if the run is not settled within 12 hours, that summary is lost. The refusal itself still reaches the agent and the run's events.
+- An index run counts each request to a host, not each document.
+- A remote MCP server with no selected tools is checked when the run starts, and appears only in the refused hosts if it is refused.
+- The main service does not download an OpenAPI specification that a toolkit names by URL. If that specification's first server is an absolute URL on a different host, set the toolkit's `base_url`, or add that host to the platform or project entries. A relative server, or no server, uses the host of the specification URL, which is added automatically.
+
+### Configure and use
+
+<Steps>
+  <Step title="See which hosts your agents reach">
+    Open **Agent rules › Worker Egress** in the admin console. The panel under the form lists the hosts that runs reached and the hosts that were refused, per project and agent, for the last 7, 30 or 90 days. It reads the worker's summaries, which are kept 30 days by default. Sandbox runs go through the egress proxy, which has its own per-project allowlists, so their hosts are not listed here; the API's `source=proxy` returns them.
+  </Step>
+  <Step title="Seed the platform allowlist">
+    Select **Copy as allowlist**. This copies the reached hosts as entries, one per line: a bare host (any port) where only ports 80 and 443 were used, and one `host:port` entry for each port otherwise. Remove the hosts that you do not approve, and paste the rest into the **Platform Allowlist** field. Toolkit base URLs, the base URL of each configuration that a toolkit uses, and the fixed API hosts of each toolkit type are added to each run automatically, governed runs included, so you do not need to list them.
+  </Step>
+  <Step title="Permit on-premises hosts">
+    In both modes the worker refuses loopback, private-network, CGNAT, link-local and cloud metadata addresses. A toolkit or MCP server on a private network, such as a self-hosted Jira or GitLab, needs an entry in the **Private Permit** field: a host name, `*.domain` or CIDR block. Link-local and metadata addresses stay refused even when the permit names them. Only this platform field supplies the permit. A project entry or a toolkit URL never adds to it. Refusals are listed in the panel with the reason `not_public`.
+  </Step>
+  <Step title="Add project entries if necessary">
+    A project that needs more hosts than the platform list can add its own. A project admin (permission `models.project_settings.edit`) creates one configuration of type `worker_egress`:
+
+    ```bash
+    curl -X POST "$DEPLOYMENT_URL/api/v2/configurations/configurations/$PROJECT_ID" \
+      -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+      -d '{"elitea_title":"worker_egress","label":"Worker egress","type":"worker_egress",
+           "section":"project_settings","data":{"allowlist":["api.partner.example","*.internal.example.com"]}}'
+    ```
+  </Step>
+  <Step title="Switch the mode">
+    Set **Mode** to `allowlist` and save. Each replica of the main service reads the section again after at most 5 seconds, so new runs use the allowlist within 5 seconds. If the database cannot be read, a replica keeps the last value that it read and tries again after a short wait (from 0.5 seconds, doubled after each failure, up to 30 seconds). Runs in flight keep the policy that they started with.
+  </Step>
+  <Step title="Watch the refused hosts">
+    For the first days, check the refused hosts in the panel. A refused host that a real workflow needs is either added to the platform or project list, or is a call that the allowlist correctly stopped.
+  </Step>
+</Steps>
+
+To find the same data with the API, call `GET /api/v2/console/worker_egress/hosts` (permission `agents.governance.manage`). The parameters are `days` (1 to 90, default 30), `source` (`worker`, `proxy` or `all`) and `project_id`.
+
+### Evidence
+
+- **One audit event per run turn.** The audit trail gets an event of type `tool` with entity type `execution` and the run's execution id as entity name. Its action lists the hosts reached and refused, for example `worker egress: reached api.example.com:443, jira.example.com:443; refused paste.example:443 (host_not_allowed x2)`. The structured log line `egress_audit.turn_summary` carries the full summary. These events go to your SIEM with the other audit events (see [Audit evidence and retention](/console/enterprise-controls/audit-evidence-and-retention)).
+- **The summaries table.** `elitea_runtime.egress_run_summaries` keeps each run's summary for 30 days (`ELITEA_EGRESS_AUDIT_RETENTION_DAYS`, at most 365). Rows written by the worker have a replica key `worker:<command id>`.
+- **The configuration history.** Every save of the platform section (`/api/v2/admin/…`) and of a project's `worker_egress` setting (`/api/v2/configurations/…`) is recorded as an `api` audit event with the user, the route and the result. The event does not include the entries; read the current list from the section.
+- **The run's events.** A run refused for its policy has an `execution.failed` event with the code `EGRESS_POLICY_INVALID`.
+- **A security signal per refusal.** When security signals are on, each refusal the worker's own egress guard makes (a host off the allowlist, a port it does not allow, a private, link-local or metadata address, an IP literal) raises one `egress.host_refused` with the host, the port and the egress proxy's reason (`reason:host-not-allowed`, `reason:address-not-public` and so on), never the URL's path or query. See [What the Worker's controls report](/console/enterprise-controls/audit-evidence-and-retention#what-the-workers-controls-report).
+- **A security signal per refusal of the main service's own outbound calls.** The main service itself calls hosts that a tenant or an administrator names: webhook receivers, MCP servers and their sign-in endpoints, credential connection checks, the audit export webhook, Git hosts of Code workspaces, browser push services, identity providers, the metadata document of a registered MCP client (public `https` hosts only, with no allowlist), the HTTP and database actions of pipelines, and the GitHub reads of a run that waits for CI (their own allowlist, `ELITEA_EXTERNAL_CONDITION_EGRESS_ALLOWLIST`: empty allows `api.github.com` and the toolkit's own GitHub Enterprise host, public addresses only; a value names the only hosts the poller may call). It refuses a metadata, loopback or private address, a host or port outside the allowlist that applies, a scheme it does not call and a name that does not resolve. When security signals are on, each refusal raises one `egress.host_refused` with the egress proxy's reason (`reason:address-not-public`, `reason:host-not-allowed`, `reason:port-not-allowed`, `reason:bad-target`, `reason:resolve-failed` and so on), a `surface:` label naming the part of the service that made the call (`surface:webhook`, `surface:mcp`, `surface:mcp_oauth`, `surface:toolkit_check`, `surface:audit_export`, `surface:code_workspace`, `surface:web_push`, `surface:identity_provider`, `surface:access_notice`, `surface:governed_mcp`, `surface:http_action`, `surface:db_action`, `surface:external_condition`, `surface:client_metadata`) and the host and port the caller named. The URL's path, query and credentials are never in the signal, and neither are the addresses the name resolved to. A refusal made for a project's request is in that project's signals; a refusal of administrator configuration (the audit export, an identity provider, push services) is in the platform's. The refusal itself is unchanged: the caller gets the same error at the same time whether or not signals are on.
+- **A security signal per refused DeepWiki clone.** The DeepWiki engine clones only from the Git hosts on its allowlist (`ELITEA_DEEPWIKI_GIT_ALLOWLIST`; an empty allowlist refuses every clone, `*` turns the control off). When security signals are on, each clone it refuses raises one `egress.host_refused` with `reason:host-not-allowed` (or `reason:bad-target` when the request names a repository whose host cannot be read), `engine:DeepWiki`, the Git host as `host:` when it is a plain host name, and the run as `execution:` when the call carries a verified one. The signal is in the project of the invocation when the call carries a verified identity (the engine has an identity secret); otherwise it is in the platform's signals. The repository URL, its path, its credentials and the allowlist entries are never in it. The engine reports it over its existing mutual-TLS connection to the main service; when that connection is slow or down, the clone is refused just as fast and the signal is dropped and counted.
+
+### Customer responsibility
+
+- Decide which public hosts your agents may reach, and review the platform list on a schedule.
+- Seed the allowlist from the observed hosts before you switch to `allowlist`, and watch the refused hosts after the switch.
+- Keep network egress control at your perimeter as well. This allowlist is enforced inside the worker; a firewall or egress gateway is your independent second layer.
+- Keep the list of hosts that the operator configured for the worker (web-search providers, model endpoints) under your change process, because this policy does not judge them.
+
+## Delegation narrowing
+
+### The risk
+
+An agent can delegate work: it calls a saved agent or a saved pipeline as a tool, a pipeline node runs a saved agent or pipeline, or the agent starts a sub-agent. Without a limit, the delegated agent (the callee) uses its own grants. A caller that cannot reach a toolkit, a credential or a host can then reach it through a callee that holds it. A chain of delegations can also grow deeper than any reviewer expects.
+
+### What is enforced
+
+- **The callee runs with the intersection of grants.** Its effective grants are the grants that both the callee and its caller hold. The worker computes this when it assembles the callee, before the callee runs. Six kinds of grant are compared:
+  - **Toolkits.** A toolkit is one configured toolkit, by its id. A built-in toolkit with no configuration is identified by its type.
+  - **Tools.** When the callee selects all tools of a toolkit and the caller selects only some, the callee gets only the caller's tools. When the callee selects a specific tool that the caller does not hold, the delegation is refused.
+  - **Allowed targets.** A GitHub, Bitbucket, Azure DevOps or qTest toolkit can have a list of allowed targets (**Allowed Targets**). The callee uses the targets that its list and the caller's list or the approved grant both allow. When the callee has no list and its caller or grant has one, the callee gets that list. A callee with no target in common with them does not get the toolkit. Without a grant, a callee whose list is wider than the caller's is refused, and the refusal has the kind `target`; an empty list is shown as every target the credential reaches.
+  - **Credentials.** A callee toolkit that uses a credential reference (ADR-0039) can use it only when the caller holds the same reference. The governed credential checks still apply to each use.
+  - **Data classes.** The callee can declare only the data classes that its caller declares. A callee that declares no data classes gets the caller's data classes. This check starts when an administrator saves **Agent rules › Delegation**, as described in **Configure and use** below.
+  - **Egress hosts.** Each host that a callee toolkit is configured to reach must be on the run's [worker egress allowlist](#worker-egress-allowlist). The refusal names the host.
+- **A missing grant refuses the delegation.** The callee does not run. The call returns a tool result with the code `DELEGATION_GRANT_MISSING`, the kind of grant (`toolkit`, `tool`, `credential`, `data_class`, `egress_host` or `target`) and its name. The model reads the result and can tell the user. The run does not fail.
+- **The depth is limited.** The root agent is depth 0. Each delegation adds 1. Saved agents, saved pipelines, pipeline nodes and sub-agents count together. A delegation deeper than the maximum is refused with `DELEGATION_DEPTH_EXCEEDED`. The existing limits on agent nesting and on the number of pipeline participants still apply.
+- **The first saved agent sets the limit.** The root grants are the toolkits, tools and credentials of the agent or pipeline that the run starts with, the data classes of its [registry record](/console/enterprise-controls/agent-lifecycle#registry-and-risk-tiers), and the run's egress allowlist. A root agent with no registry record, or with no data classes, imposes no data class limit.
+
+- **The run principal bounds every callee.** A callee never exceeds what the person who started the run may use, whatever its caller holds. For an unattended run the bound is the mandate (ADR-0039) and the project. The bound covers three things:
+  - **Toolkits.** A toolkit that the project's folder access hides from the person is out of bounds. This also applies to the toolkits of an ad hoc conversation. The bound is computed for the agents and pipelines that the run can reach, not for the whole project.
+  - **Credential references.** In a governed run, a callee toolkit can use only a credential reference that an active credential use grant of the project lets a toolkit use. The exact grant is still checked on every use.
+  - **Data classes.** A project that declares no allowed data classes sets no bound. Today no project declares any, so this part does nothing yet.
+
+  The bound applies in both modes. `report` never relaxes it. A delegation that needs something out of bounds is refused with `DELEGATION_GRANT_MISSING` and the reason `principal`, and the root agent's own toolkits that are out of bounds are not offered to it. The bound is on by default. An administrator can turn **Bound Delegation By The Run's Principal** off, as described in **Configure and use** below.
+
+A nested pipeline is checked before its parent runs. When any agent or pipeline inside it is refused, the whole pipeline is refused, and the refusal names the grant.
+
+Example of a refused call, as the model reads it:
+
+```json
+{
+  "error": "DELEGATION_GRANT_MISSING: the delegated agent needs the toolkit 'jira-prod', and its caller does not hold it. ...",
+  "failure": {
+    "code": "DELEGATION_GRANT_MISSING",
+    "recoverable": false,
+    "retryable": false,
+    "recovery_action": "ask_administrator"
+  },
+  "delegation_refusal": { "code": "DELEGATION_GRANT_MISSING", "kind": "toolkit", "name": "jira-prod" }
+}
+```
+
+A refusal by the run principal carries the reason: `{"code": "DELEGATION_GRANT_MISSING", "reason": "principal", "kind": "toolkit", "name": "jira-prod"}`. Its message says that the person or mandate this run acts for may not use the grant.
+
+A depth refusal carries `{"code": "DELEGATION_DEPTH_EXCEEDED", "depth": 7, "max_depth": 6}`.
+
+### Configure and use
+
+Open **Agent rules › Delegation** in the admin console (permission `agents.governance.manage`).
+
+| Setting | Values | Default | Effect |
+| --- | --- | --- | --- |
+| **Maximum Delegation Depth** (`max_depth`) | 1 to 16 | 6 | The deepest delegation a run can make. |
+| **Bound Delegation By The Run's Principal** (`principal_bound`) | on, off | on | When on, every callee is limited to what the run's principal may use, in both modes. A deployment that never saved the section has it on. See the note below before you turn it off. |
+| **Require A Second Approver For Delegation Grants** (`require_second_approver`) | on, off | off | When on, the person who proposed a delegation grant cannot approve it: another person does. See [A second approver](#a-second-approver). A deployment that never saved the section has it off. |
+| **Mode** (`mode`) | `enforce`, `report` | `enforce` | `enforce` refuses a delegation that needs a missing grant. `report` records the missing grant on the delegation step and lets the callee run, and is the migration window described in [Existing compositions after the upgrade](#existing-compositions-after-the-upgrade). The depth limit and the principal bound apply in both modes. Runs under the governed credential profile always use `enforce`. A deployment that never saved a mode enforces. |
+
+Until an administrator saves this section, the workers use the defaults in the table, and they do not compare data classes. The main service sends the defaults together with the run principal's bound and the run's grants, since both are on by default. Narrowing of toolkits, tools, credentials and egress hosts, the principal bound and the depth limit apply from the time that a worker runs the release.
+
+**Save the section only after every worker runs the release.** The main service is upgraded first and the workers after it (the default order of the Helm chart). A worker from an earlier release refuses a command that carries the principal bound or the grants. During a rolling upgrade, runs that start on such a worker are refused until it is replaced. To avoid that window, set `main.env.ELITEA_DELEGATION_GRANTS_ENFORCED` to `"false"` and save the section with **Bound Delegation By The Run's Principal** off before the upgrade, and turn both back on once every worker runs the release. When you save the section, also with the default values, data class narrowing starts.
+
+**The principal bound is on by default.** While it is on, a composition that reaches a toolkit that its principal may not use stops: the delegation is refused with the reason `principal`, and the root agent's own out-of-bounds toolkits are not offered. This only ever narrows what a run can reach. A closure with more than 512 toolkits or 256 credential references is not truncated; the run is not dispatched.
+
+Each replica of the main service reads the section again after at most 15 seconds. The setting applies to runs that start after that. A run keeps the policy that it started with.
+
+To find compositions that enforcement refuses, set **Mode** to `report` for a period, and look for delegation steps with `delegation_enforced: false`. For each one, approve the delegation of the calling agent, or remove the callee. Then set **Mode** to `enforce`. The next section explains what the upgrade left for review.
+
+### Delegation grants
+
+Attaching an agent or a pipeline to another agent (an agent used as a tool, or a pipeline child) records a **delegation grant** for that edge. The grant lists exactly what the attached agent (the callee) holds when it is attached: its toolkits, the tools selected on each, the credential references they use, the targets each toolkit is limited to, the data classes it declares and the hosts its toolkits are configured to reach. It stores the digest of that set. A callee that holds none of these needs no grant.
+
+- **A grant starts pending.** Nothing is approved by attaching. An editor of the calling agent approves the grant, all of it or only the items they choose. The approver can approve only what they hold access to, item by item: a toolkit when they hold the permission to list toolkits in the project **and** the project's folder access rules do not hide that toolkit from them, and a credential reference when they hold the governed credential use permission **and**, under the governed profile, an active credential use grant of the project covers the reference. What they leave out, or do not hold, is recorded as *omitted* and stays out of the grant. A toolkit whose credential reference is left out leaves with it. A data class bound is never left out. Approving a grant never creates a credential use grant: a governed credential use still needs the use grant of the agent that holds the reference.
+- **A second approver, if you ask for one.** Outside the governed profile the proposer may approve their own grant, which is the default. See [A second approver](#a-second-approver) to require another person.
+- **One grant per edge.** The grant covers the callee's own toolkits. It does not cover the callee's own sub-agents: each of those edges has its own grant, approved by an editor of the callee.
+- **Drift.** The grant covers the set it recorded. When the callee later holds more (a new toolkit or tool, another credential reference, a wider list of allowed targets, a new host or data class), the grant becomes *stale* and the added items stay out. A newer version of the callee with the same or a smaller set needs no approval. Re-approval replaces the grant and keeps the old one as *superseded*.
+- **Governed profile.** Under the governed profile the grant is approved through an [agent change request](/console/enterprise-controls/agent-lifecycle) of kind `delegation` on the calling agent, with maker-checker at every tier, low included: the approver differs from the proposer, holds the approval permission of the agent's tier, and the tier's approval count applies. The direct approve route then answers 409 with the code `DELEGATION_GOVERNED` and the request to use. Rejecting or withdrawing the request revokes the grant. A delegation request is separate from the one open request an agent may have, so it never blocks a release.
+- **Detaching revokes the grant** once no version of the calling agent attaches the callee.
+- **Audit.** Each proposal, approval, re-approval, stale mark, restore and revoke is a security audit event (`agent.delegation.*`).
+
+#### A second approver
+
+Turn on **Require A Second Approver For Delegation Grants** in **Agent rules › Delegation** to make the person who proposed a grant unable to approve it. The proposer is the person who attached the agent or pipeline, or who saved the change that added the edge. For a grant the migration or the scan wrote with no person, the proposer is the last person who saved the calling agent.
+
+- **The server decides.** The grant list says `second_approver_required` and, to the proposer, `approve_blocked_reason: second_approver_required`, and the **Approve** button is disabled with that reason. The server refuses the proposer's approval with the code `delegation.second_approver_required` (HTTP 403) on every path that approves a grant: the approve route, the review of a stale grant, an upgrade or hire of a Marketplace agent, and the administration tools. The database refuses it too.
+- **It applies to grants proposed from now on, and to grants that are still pending.** A grant that already needed a second approver keeps that need when the setting is turned off.
+- **A personal project is exempt.** One person owns it, so no second person could ever exist.
+- **The governed profile is unchanged.** Its change request already needs a second person.
+- **Before you turn it on, check that a second person can approve.** A grant is approved by an editor of the calling agent. In a project where one person holds that permission, every grant proposed by that person waits for ever. Add a second editor first. Turning the setting on or off is a `config.delegation.second_approver.changed` audit event, and turning it off is also a high-severity `platform.control_disabled` security signal.
+
+#### When the attached agent changes
+
+The platform compares what the callee holds now with its grant after any change that can widen it: publishing or editing a version, changing a toolkit, its tool selection, its credential reference, its egress hosts or the agent's data classes, a Marketplace hire, upgrade or upstream merge, and when someone opens the calling agent's grants. The check is set containment against what the callee held when the grant was proposed, never version equality.
+
+- **The same or a smaller set needs nothing.** A new version that drops a tool, or one that holds exactly what was approved, leaves the grant as it is. A stale grant comes back to approved when its callee is within it again.
+- **A wider set marks the grant `stale`.** The grant records what changed (`drift`: the callee version and the added toolkits, tools, credential references, data classes or hosts). The callee keeps running with what was approved; the added items are narrowed out for every run until the grant is re-approved.
+- **The editors are told once.** The people told are the calling agent's business and technical owners, the people who proposed and approved the grant, and the authors of the calling agent's recent versions. They get one notification per edge and per digest of the callee's set (`delegation_grant_stale`). The same drift is not announced twice, even if the notification was deleted; a different drift is a new notice, and so is a drift that returns after the callee was back within the grant.
+- **Re-approval replaces the grant.** An editor approves the stale grant. The new grant lists what the callee holds now, limited to what the approver has access to, and the old one is kept as `superseded`. Under the governed profile the editor's approval records a new change request of kind `delegation` instead, and a second person approves it.
+- **A growing closure only notifies.** When an agent your callee reaches through approved grants gains a grant, or one of them is re-approved, the editors get a `delegation_closure_grew` notification. Nothing changes state, because each hop still needs its own approved grant and passes the principal bound.
+
+#### Marketplace hire, upgrade and upstream merge
+
+An installed agent's internal edges (the agents it uses as tools) come from its listing version.
+
+- **Hire.** The hire, or the hire's change request when it needs one, approves the internal edges. The grants list what the approvers hold access to; an approver who lacks a toolkit leaves it out, and that agent runs without it.
+- **Upgrade.** The upgrade plan lists every internal edge whose agent holds more in the new version, next to the other changes. An upgrade that widens an edge always needs a person, at any tier, and approving it re-approves that edge. The `auto` upgrade policy never applies such a version.
+- **Upstream merge.** The review lists widened edges the same way, and a merge that widens one needs a person. Approving the request re-approves the agent's edges. A merge only writes a draft, so edges the fork gains when its editors publish it are caught by the drift check.
+- **Removed agents.** The grants of edges whose agent an upgrade removed are revoked.
+
+The review in the attach dialog is described next; the API (`listDelegationGrants`, `proposeDelegationGrant`, `previewDelegationGrant`, `approveDelegationGrant`, `revokeDelegationGrant`) is what it uses.
+
+#### The review when an editor attaches an agent
+
+The editor's view of this is [Attach a specialist agent](/how-tos/agents-pipelines/attach-a-specialist-agent). What the platform does:
+
+- **Before the attach.** Choosing an agent or pipeline in the Tools panel reads `previewDelegationGrant` for the edge: what the callee will be able to use (toolkits and tools, credential references by name, data classes, egress hosts), which of those the editor could approve, which they could not (`withheld`), the closure below the callee as information, and whether the governed profile is on (`governed`). A callee that holds nothing is attached with no dialog. Nothing is written until the editor decides.
+- **Approve and attach.** The attach writes the link and the pending grant in one transaction, as before. The dialog then approves that grant with the toolkits the editor kept (`approveDelegationGrant` with `items`, or with no body when nothing was unticked). The server reads the approver's access again, so a client cannot approve more than the person holds. Under the governed profile the button is **Request approval**: the attach records the change request, nothing is approved by the dialog, and the row says **Awaiting approval**.
+- **Items the approver cannot access** are shown disabled with the reason and stay out of the grant (`omitted`).
+- **An approval that fails never undoes the attach.** The grant stays pending, the row says **Delegation not approved**, and **Review delegation** tries again.
+- **Review delegation.** Each attached agent or pipeline shows its edge's state: approved, delegation not approved (pending), awaiting approval (a governed change request is open) or needs re-approval (stale). The review opens read-only unless the grant is pending and ungoverned. Re-approving a stale grant comes with the drift notifications of a later release.
+- **Clients.** The web app and the desktop app (its screens are the web app's) show the dialog and the row. The mobile app has no agent editor: it lists an agent's delegations, and an editor approves or revokes them there (client contract 1.59); under the governed profile it points to the change request. A nested agent in the desktop app's local turn runs as its own cloud turn; Main applies the edge's grant when it starts that turn (see **The desktop app's local turn** below).
+
+### Notices in the chat
+
+A refused or narrowed delegation is shown in the chat, on web, desktop and mobile, at the place of the agent that was called. The model still reads the same typed result, so it can explain itself; the notice is for the person.
+
+| Notice | Reason | What it says | Action |
+| --- | --- | --- | --- |
+| Delegation refused | `no_grant` | "Agent1 could not use git from Agent2. This delegation is not approved." The edge has no approved grant and the run enforces them. | **Review delegation** for an editor of the calling agent. Anyone else sees who to ask: the calling agent's registry owners, else its owner, by name. |
+| Delegation narrowed | `stale` | "Agent1 ran without Database. It was added after this delegation was approved." The callee gained something its grant does not cover (drift), so it ran without it. | The same. |
+| Delegation refused | `principal` | "Agent3 could not use payroll. You do not have access to it." The person or mandate the run acts for may not use it. | None: an editor of the calling agent cannot fix this. Someone with project access must grant it to the person. |
+| Delegation refused | `depth` | "Agent1 was not called: the delegation depth limit of 2 was reached." | None: an administrator raises **Maximum Delegation Depth**. |
+
+- **Review delegation** opens the calling agent with the review window of that exact delegation already open (the dialog above), in its Tools panel, so an editor lands on the grant to approve. The link carries the called agent (`?review_delegation=<id>` on the agent's page); the page drops it once the window opens, so a reload does not open it again. On the mobile app the delegations screen lists the called agent's delegation first and marks it. It shows for a person who may edit agents in the project (the permission `models.applications.application.update`), only for an agent saved in the project. When the called agent has no grant row on the calling agent (an edge created before grants), the agent opens without a window.
+- **What a notice carries.** The edge (calling and called agent), why, and the names of the grants involved, up to 16. It never carries a credential value or a tool argument. The answer keeps up to 16 notices, one per call, so a reloaded chat shows them again.
+- **The desktop app's local turn.** The desktop app runs an agent's loop on the person's computer, and runs a saved agent it calls as its own cloud turn. That cloud turn has the called agent as its root, so the worker never sees the edge from the desktop's agent to it: Main crosses that edge when the desktop starts the nested agent (`startLocalChildTurn`), under the same switch (`ELITEA_DELEGATION_GRANTS_ENFORCED`, on by default) and the same rule. An edge with an approved or stale grant runs the nested agent with what its caller and the grant cover, and shows **narrowed** at the call; an edge with no grant refuses a nested agent that holds something its caller does not (`enforce` mode; `report` mode only records) and the call returns `delegation_refused` to the model. Both show the notice above on the desktop turn's transcript. The run principal's bound (**Bound Delegation By The Run's Principal**) is applied to the nested agent's turn by the worker as it is to any chat turn, with no notice. Data classes and egress hosts are not narrowed for this edge: they are not part of the frozen tools.
+- **A pipeline node.** A node that runs a saved pipeline inside the graph has no tool result to carry a refusal, so the run ends with the authorization failure. The chat now also shows the notice, before that failure, with the node's name as the called agent. It is the same card (**Delegation refused**, with **Review delegation** for an editor), keyed by the node's place in the graph, so a reload shows it again. **Review delegation** on it opens the calling pipeline's editor, because a graph node is not a row of the Tools panel with a window to open.
+- **What does not show a notice.** A delegation that `report` mode only recorded ran, so nothing is shown, for an agent tool and for a pipeline node alike: nothing was refused. The run step's summary still records it (`delegation_refusal` with `delegation_enforced: false`); look there when you use `report` to find compositions that enforcement would refuse. Ephemeral sub-agents (`spawn_agent`) are exempt from grants.
+- **Events.** The worker sends `delegation_refused` and `delegation_narrowed` run events (client contract 1.60). Main keeps them on the answer's `metadata.delegation_notices_v1` and adds `can_review` and `editors` for the person who reads, never stored.
+
+#### What a grant changes at run time
+
+The effective set of a callee X called by Y is `own(X) ∩ (E(Y) ∪ G(Y→X))`, where `E(Y)` is what the caller itself may use and `G(Y→X)` is the approved grant of that edge. In words:
+
+- **With an approved grant**, X may use what Y holds **and** what the grant lists, even if Y holds none of it. This is what lets a specialist agent with a git toolkit work under a parent that has no toolkits.
+- **Containment, not equality.** What X holds beyond `E(Y) ∪ G` (a new toolkit, a tool the grant omitted, a swapped credential reference, a data class nobody approved) is **narrowed out** for the run. X still runs. The delegation step records the narrowed items (`delegation_narrowed`).
+- **The step records the grant.** A delegation that used a grant carries `delegation_grant_id` and `delegation_grant_digest` next to the existing `effective_grant_digest` and `delegation_depth`.
+- **Per edge.** The grant covers X's own toolkits only. If X delegates to Z, the edge X to Z needs its own grant. The depth limit still applies. Ephemeral sub-agents need no grant.
+- **No grant, no change.** An edge without an approved grant is refused (or, in `report` mode, recorded) exactly as in the previous section. The run principal's bound and the run's egress allowlist bound every callee, with or without a grant.
+- **Which edges have grants.** Attaching an agent or pipeline as a tool creates the grant of that edge. An edge defined in a pipeline's YAML, where an Agent node runs an attached agent or pipeline, and an edge written by an import, a version save or a Marketplace install, reach the same grant: the platform finds new edges shortly after a write to an agent, a pipeline or a toolkit and proposes a pending grant, as the person who saved, for each edge whose callee holds more than its caller. Edges that existed before the upgrade are covered by the migration below.
+
+#### How this is verified
+
+The specialist scenario runs end to end in the end-to-end suite (`apps/elitea-web/e2e/streaming/chat.delegation-grants.spec.ts`, in the `chat-stream-rust` job, which runs on pull requests that change the model path). It attaches a specialist that holds a toolkit to a parent that holds none, and checks: the refusal and its notice before approval; the same request running after an editor approves in the dialog, with the grant id and digest on the delegation step; a toolkit added later making the grant `stale`, with one notification, the run without the new toolkit and a re-approval that restores it; a call that reaches the specialist's own sub-agent needing its own edge; and `report` running an unapproved delegation while `enforce` refuses it. Two checks need a second person and are covered against a real Postgres and in the worker's tests instead: a user without access to the toolkit being refused (the principal bound), and an approver without access being unable to approve its item.
+
+#### The switch
+
+Grants are read at run time while `ELITEA_DELEGATION_GRANTS_ENFORCED` is `"true"` on the main service (the chart value `main.env.ELITEA_DELEGATION_GRANTS_ENFORCED`; **on by default** since the migration of existing compositions shipped). The migration creates pending grants and approves none, so turning the switch on widens nothing: until an editor approves a grant, a callee that holds more than its caller is refused (or recorded, in `report` mode) as it was. With the switch set to `"false"`, commands carry no grant and delegation behaves exactly as before grants. Set it to `"false"` only while a worker from an earlier release still runs (it refuses a command that carries grants), then return it to `"true"`.
+
+### Existing compositions after the upgrade
+
+The upgrade does not approve anything and does not widen any agent. A grant matters only where the attached agent (the callee) holds more than the agent that attaches it (the caller): where the callee's toolkits, tools, credential references, data classes and hosts are all within the caller's, nothing was refused before and nothing needs approving.
+
+For every edge that exists at the upgrade and whose callee holds more than its caller, the main service writes one **pending** grant, flagged *from before delegations* (`legacy`, origin `migration`). Such an edge was already refused, or recorded in `report` mode, so nothing that works stops working. The migration runs once for each project, at the first start of the release, in the background, and a restart or a second replica does not repeat it. It never writes an approved grant, because a migration that approved would be a blanket approval nobody read, and under the governed profile it would bypass the second person. Under the governed profile each grant is also a governed grant with its own change request, proposed by the person who last wrote the calling agent, so that a different person approves it.
+
+What people see:
+
+- **One notification per calling agent.** The agent's business and technical owners and the authors of its recent versions get one notification, `delegation_legacy_pending`, that lists the agents it calls and need approval. It is not repeated.
+- **A banner on the calling agent.** The Tools panel of the calling agent (web and desktop) and the delegations screen of the agent (mobile) count the delegations from before this release that await review. Each row shows **Delegation not approved** with **Review delegation**, where an editor approves what the attached agent will be able to use.
+- **The page Delegations awaiting review.** In the admin console (permission `agents.governance.manage`), the page lists every project that has delegations to review: how many await a first approval, how many of them the migration wrote, how many need re-approval because the attached agent changed, and the calling agents to open. The **Delegation** section of **Agent rules** shows the same count. **Scan compositions again** repeats the migration for every project and writes a pending grant for any edge that holds more than its caller and has none (an edge written by a path the migration did not see, or a project restored from a backup). It approves nothing, writes nothing for an edge that already has a grant, and does not propose again a migrated grant that an owner rejected.
+
+What the mode does while owners review:
+
+- **A deployment that never saved a mode enforces.** The calls that need a grant are refused, as before the upgrade, and the chat now shows the refusal with **Review delegation**, so an owner can act on it.
+- **To keep those calls running during the review**, set **Mode** to `report` for a window of about 14 days, then return to `enforce`. In `report` the callee runs and the missing grant is recorded on the delegation step (`delegation_enforced: false`). `report` never relaxes the run principal bound or the depth limit, and a governed run always enforces.
+- **The stored mode is kept.** The upgrade changes no saved setting.
+
+### Evidence
+
+Each delegation is a `delegation` [run step](/console/enterprise-controls/audit-evidence-and-retention#run-step-records). This includes a sub-agent start (step name `spawn_agent`). The step summary adds these fields:
+
+- `delegation_depth`: the depth of the callee.
+- `effective_grant_digest`: the SHA-256 of the callee's effective grants, in a canonical sorted form (schema `elitea.delegation.grants.v1`). Two delegations with the same digest had the same grants.
+- `delegation_refusal`: only on a refused or reported delegation. It has the code, and the kind and name of the missing grant, or the depth and maximum.
+- `delegation_enforced`: only with `delegation_refusal` on a saved agent or pipeline. `true` when the delegation was refused, `false` when it was reported in `report` mode and the callee ran.
+
+Example summary of a permitted delegation:
+
+```json
+{
+  "tool_call_id": "call_7",
+  "status": "ok",
+  "agent_type": "pipeline",
+  "tool_name": "invoice_review",
+  "model": "gpt-5.1",
+  "delegation_depth": 2,
+  "effective_grant_digest": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+}
+```
+
+### What is not enforced
+
+- **Data classes are declared metadata.** They are the labels that the agent owners set in the registry. They are not the output of a classifier, and the platform does not examine the data that an agent reads. The check makes sure that a callee declares no class that its caller does not declare.
+- **An ad hoc conversation imposes no grant of its own.** A conversation without a saved agent holds no toolkit grants, because the user selected its participants. Caller narrowing starts at the first saved agent or pipeline. With the principal bound on, the conversation's own toolkits and every callee are still limited to what the person may use.
+- **The principal bound reads project access, not tool permissions.** Project roles grant no access per tool, so a toolkit the person may use carries all its tools. A project's allowed data classes and a per-tool access rule are not read yet.
+- **Agent and pipeline references are not grants.** A caller does not need to hold the callee itself. The callee's own toolkits are compared.
+- **Hosts are read from the toolkit settings.** The host check uses the URL settings of the callee's toolkits that have an explicit scheme (`https://…`). Hosts in an OpenAPI specification are not read at assembly. The worker egress allowlist still checks every call at run time.
+
+### Customer responsibility
+
+- Decide the delegation depth that your agents need, and keep it as low as possible.
+- Keep the data classes in the agent registry correct. The check is only as good as the labels.
+- Review the refused and reported delegation steps, and fix the agent definitions.
+
+## Credential inventory
+
+### The risk
+
+Credentials an agent can use (personal access tokens, toolkit secrets, OAuth tokens, governed credential grants) accumulate. Without one view, nobody can tell which ones are still used, who owns them, and which agents depend on them, so unused credentials stay valid indefinitely.
+
+### What is available
+
+**Admin › Credentials › Credential inventory** (permission `credentials.inventory.read`) lists every credential an agent can use, never its value:
+
+| Kind | Examples |
+| --- | --- |
+| Personal access token | Tokens users and integrations authenticate with |
+| Toolkit secret | Secrets referenced by a toolkit's settings |
+| MCP OAuth token | Tokens an MCP server's OAuth flow issued |
+| Provider OAuth grant | OAuth grants for model or service providers |
+| Credential reference and use grant | Governed credentials (ADR-0039) |
+
+Each row shows the owner, project, scope, creation, expiry, **last used**, the agents that use it, and whether it is **stale**. Filter by kind, project and stale.
+
+**Last use** is recorded when a token authenticates, when a toolkit secret or OAuth token is resolved for a run, and when the credential broker redeems a reference. It is precise to one hour: each credential is written at most once an hour.
+
+**Staleness.** A daily routine, `main.credential_staleness`, flags credentials unused for longer than the threshold (90 days by default) and notifies their owners once. A credential with no recorded use counts from the later of its creation and the first time the routine saw it, so an upgrade does not flag every older token at once.
+
+### Configure and use
+
+Open **Agent rules › Credential Review** (permission `credentials.inventory.manage`):
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `stale_after_days` | 90 | Days without use before a credential is stale |
+| `stale_action` | `flag` | `flag` only flags and notifies. `revoke` also revokes stale personal access tokens and credential use grants. |
+| `trimming_window_days` | 30 | The window the [permission trimming report](#permission-trimming) compares against |
+
+<Warning>
+`revoke` deletes stale personal access tokens and revokes stale credential grants without asking. Run with `flag` first and review the list.
+</Warning>
+
+To revoke one credential by hand, select **Revoke** on its row (permission `credentials.inventory.manage`) and enter a reason. Toolkit secrets, MCP and provider OAuth tokens and credential references are issued by other systems: Elitea flags them, but revoking them is answered with `409 credential_not_revocable`; rotate or revoke them where they were issued.
+
+### Evidence
+
+- Audit events `credential.stale.flagged` and `credential.revoked` (with the reason and who revoked it).
+- Owner notifications `credential_stale` and `credential_revoked_stale`.
+
+## Permission trimming
+
+### The risk
+
+Agents are granted more than they use: a toolkit added for a test, a tool nobody calls, a credential grant or an egress host left after a change. Every unused grant is reach an attacker or a confused agent could use.
+
+### What is available
+
+The trimming report compares what each agent is granted (tools, toolkits, credential grants and their scopes, egress hosts) with what its [run step records](/console/enterprise-controls/audit-evidence-and-retention#run-step-records) and egress summaries show it used in the window (30 days by default). Each grant shows its uses and last use; one not used in the window is a **removal candidate**, but only once it has been granted for the whole window. A grant younger than the window (a toolkit attached last week, an egress host added yesterday) shows as **Too new to judge**: it is not a candidate and its owners are not notified. A toolkit is dated by when it was attached and a credential grant by its last change; a tool added to an edited selection and an egress allowlist entry, which carry no date of their own, by when the weekly routine first saw them.
+
+- **Per agent:** the **Permission trimming** tab in the agent's **⋮ › Governance** dialog (permission `agents.trimming.manage`, held by the project `admin` role).
+- **Across projects:** **Admin › Credentials › Permission trimming** (`credentials.inventory.read` to read, `credentials.inventory.manage` to remove).
+
+**Remove** acts on one item at a time through the normal edit path, with its validation: a tool or toolkit is removed from the agent's draft version, a credential grant is revoked, and an egress host is removed from the project or platform allowlist (which also needs `models.project_settings.edit` for a project entry). Published versions are not changed; publish the edited draft through the usual [approval](/how-tos/agents-pipelines/publishing#publish-with-approval).
+
+A weekly routine, `main.permission_trimming`, recomputes the report and notifies the agent's owners (its registry owners, else its author) of **new** candidates only.
+
+### Evidence
+
+A removal re-checks the item when it runs: an item that has since been used, is too new, or is no longer granted is refused (`trim_item_used`, `trim_item_too_new`, `trim_item_unknown`) rather than removed from a stale report. Taking an egress host off an allowlist on the settings page also resets its age, so a host added back waits a full window again. Each removal is an audit event `permission.trimmed` with the agent, the item and who removed it. Owner notifications are `permission_trimming_candidates`.
+
+### Customer responsibility
+
+- Decide the window that reflects how your agents are used; a grant used only at quarter end needs a longer window.
+- Act on the report: the platform lists candidates and removes on request, it does not remove on its own.
+
+## Administration rights by credential
+
+### The risk
+
+A person holds several credentials at once: a browser session, personal access tokens, a desktop or mobile device session, and the run tokens of the agents that act for them. If every credential carried the person's full administration rights, a leaked token or a stolen desktop refresh token would be an administrator credential, and so would every agent run an administrator starts.
+
+### What is enforced
+
+The platform resolves administration permissions from the credential that sent the request (ADR-0059):
+
+| Credential | Administration permissions |
+|---|---|
+| Browser session (OIDC, SAML or Form sign-in) | All of the owner's. |
+| Personal access token, `none` (every new token) | None. |
+| Personal access token, `scoped` | The scopes the owner still holds, checked on every request. |
+| Desktop or mobile device session | Only the maintenance bypass and Marketplace moderation. No administration API answers it. |
+| Agent run token | None. |
+| Project system token | None. |
+
+A request with the `X-API-Key` header follows the credential the header carries. A credential the platform cannot place in this table resolves no administration permission. Project and developer permissions do not depend on the credential.
+
+### Configure and use
+
+There is nothing to switch on. Do administration work from a browser session. See [Administration access of personal access tokens](/console/authentication#administration-access-of-personal-access-tokens) for the token values.
+
+### Evidence
+
+The `admin_access` column of `public.auth_core__token` records each token's value. A credential without the permission an administration API needs gets `403` from it.
+
+### Customer responsibility
+
+- `inherit` tokens ended on 2026-12-20: replace any that your automation still used with `scoped` tokens.
+- Do not give automation an administrator's browser session; once scopes can be chosen, give it a `scoped` token.
+
+## Entitlement export for access reviews
+
+### The risk
+
+An access review asks who holds which role, where, and what that role allows. Without an export, a reviewer reads the Users and Roles pages by hand, and a governance tool cannot run a campaign at all.
+
+### What is available
+
+- **CSV and JSON download.** `GET /api/v2/console/entitlements` (permission `entitlements.export`, held by the platform `super_admin` and `admin` roles) answers one row per user, scope (platform, project or agent), role, capability and how it is held (`role`, `owner` for agent registry owners). `format=csv` streams every row from one snapshot as RFC 4180 CSV; `format=json` pages with `limit` and `offset`. Filters are `user_id` and `project_id`. The admin console's **Users** page has an **Export entitlements** button for the CSV.
+- **A read-only SCIM 2.0 tree** at `/api/v2/scim/v2/entitlements` for identity governance tools: `/Users` with their groups, roles and grants, `/Groups` (one per platform role and per project role), and the discovery documents. Paging is `startIndex` and `count`; `filter` takes `userName eq "…"` and the other attributes in the discovery documents. Write requests answer `405`.
+- **Capabilities, not only role names.** Each role's permissions are mapped to governance capabilities such as `configure_agents`, `approve_change_requests`, `attest`, `approve_connectors` and `read_run_evidence`.
+
+### Configure and use
+
+The SCIM tree uses the same SCIM client credential as provisioning (see [Authentication](/console/authentication)), but no client can read it until you allow it:
+
+<Steps>
+  <Step title="Create or choose a SCIM client">
+    Create a SCIM client for the governance tool on **People and projects › SCIM**, or choose an existing one. Note its id.
+  </Step>
+  <Step title="Allow the client">
+    Open **Access › Settings › Entitlement Export** (permission `entitlements.export` to read it, `entitlements.export.manage` to save it; both administrator roles hold both) and add the client id to **SCIM Clients Allowed** (`scim_client_ids`). The list is empty by default, and every client that is not on it gets `403` with a SCIM error on every path of the tree. Provisioning is not affected.
+  </Step>
+  <Step title="Point the governance tool at the tree">
+    Configure the tool with the base URL `https://<host>/api/v2/scim/v2/entitlements` and the client's credential.
+  </Step>
+</Steps>
+
+The list is read on every request, so removing an id stops that client at once.
+
+### Export format
+
+**CSV columns**, one row per user, scope, role, capability and grant path:
+
+| Column | Meaning |
+| --- | --- |
+| `user_id`, `user_name`, `display_name` | The account |
+| `user_active` | `false` for a suspended user; their grants are dormant |
+| `scope_type` | `platform`, `project` or `agent` |
+| `scope_id` | The platform mode (`administration`, `developer`), the project id or the agent id |
+| `scope_name` | Its display name |
+| `project_id` | The project of a project or agent scope; empty for platform rows |
+| `scope_active` | `false` for a suspended project |
+| `role` | The role, or the registry owner role (`business_owner`, `technical_owner`) |
+| `capability` | One governance capability the role carries; empty when the role carries none, so every role holder still appears |
+| `permissions` | The permissions behind the capability, space-separated |
+| `granted_via` | `role` or `owner` (agent registry ownership) |
+
+The file is UTF-8 with CRLF line ends and a header row. Fields with commas, quotes or line breaks are quoted, and a cell starting with `=`, `+`, `-` or `@` is prefixed with `'` so spreadsheets do not run it. The `X-Entitlement-Rows` response header carries the number of data rows, so an import can detect a cut-off file.
+
+```csv
+user_id,user_name,display_name,user_active,scope_type,scope_id,scope_name,project_id,scope_active,role,capability,permissions,granted_via
+101,alice@example.com,Alice,true,platform,administration,Platform (administration),,true,admin,suspend,safety.suspend,role
+101,alice@example.com,Alice,true,project,201,Alpha,201,true,admin,approve_change_requests,models.applications.governance,role
+101,alice@example.com,Alice,true,agent,31,Support Bot,201,true,technical_owner,edit_agent_registry,,owner
+102,bob@example.com,Bob,true,project,201,Alpha,201,true,viewer,,,role
+```
+
+**Capabilities:** `configure_agents`, `configure_toolkits`, `configure_credentials`, `approve_credentials`, `publish_agents`, `approve_publication`, `approve_change_requests`, `override_release_gates`, `edit_agent_registry`, `attest`, `mark_recertification_due`, `suspend`, `override_caps`, `approve_connectors`, `manage_retention`, `manage_legal_hold`, `read_run_evidence`, `read_audit_trail`, `review_credentials`, `revoke_credentials`, `trim_agent_permissions`, `manage_access`, `manage_secrets`, `manage_agent_identity`, `approve_agent_identity`, `manage_credential_governance_mode`, `approve_credential_governance_mode`, `manage_projects`, `administer_platform`, `export_entitlements`, `read_security_signals`, `triage_security_signals`, `manage_security_signals`, `manage_security_export`, `reidentify_security_signals`. A test fails the build when a new permission is neither mapped to a capability nor marked as not relevant to access reviews, so the export cannot silently miss one.
+
+**SCIM resources.** A `User` carries `groups` (its role groups), `roles` (`project:<id>:<role>`, `agent:<project>/<agent>:<role>`, `platform:<mode>:<role>`), `entitlements` (`<scope>:<capability>`) and the extension `urn:elitea:params:scim:schemas:extension:entitlements:2.0:User` with every grant as in the CSV. A `Group` (`platform-role-<id>` or `project-role-<id>`) lists its `members` and, in its extension, the scope, role, capabilities and permissions. `attributes` and `excludedAttributes=members` are honoured.
+
+```json
+{
+  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User", "urn:elitea:params:scim:schemas:extension:entitlements:2.0:User"],
+  "id": "2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
+  "userName": "alice@example.com",
+  "active": true,
+  "groups": [{ "value": "project-role-c3a1f5e8-7b2d-4c6e-8f90-1a2b3c4d5e6f", "display": "project Alpha / admin", "type": "direct" }],
+  "roles": [{ "value": "project:6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f:admin", "display": "admin on project Alpha", "type": "project" }],
+  "entitlements": [{ "value": "project:6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f:approve_change_requests", "type": "approve_change_requests" }]
+}
+```
+
+A Group shows what its role grants on its own. The per-user rows also apply the rule that a project's own role definition takes precedence over the platform default role of the same name, so use the User resources or the CSV for the effective grants.
+
+### Evidence
+
+- **Every export is audited** in `centry.audit_events` before any row is sent: entity type `entitlements`, entity name `csv`, `json` or `scim`, the row count in the action, and the administrator or `scim:<client>` as actor. When the event cannot be written, the export is refused with `503`.
+- **Refused SCIM reads** (`403`) are recorded as `api` audit events like other refused requests under `/api/v2/scim/`.
+- **Changes to the allowed clients** are recorded as `api` audit events with the user, the route and the result, like every other configuration save.
+
+### Customer responsibility
+
+- Decide which governance tools may read the entitlement tree, and review the allowed clients on a schedule.
+- Run access reviews on the exported data, and remove the roles that a review rejects.
+
+## Remote agents
+
+### The risk
+
+An agent can call an MCP server that another system runs, and that server can be an agent too: for example, the MCP endpoint of another Elitea deployment. A plain call tells the remote side which credential called, but not which agent called, for which run, for which user and with which tools. The remote side cannot limit what it does for the caller, and it cannot tell an instruction from a verified agent from text that anyone typed. In the other direction, a remote agent that calls this platform's MCP endpoint with a personal access token looks like the human who owns the token.
+
+### What is enforced
+
+**Outbound.** When outbound assertions apply to a call, the worker adds the header `Elitea-Agent-Assertion: <jwt>` to each request to the remote MCP server. The value is a delegation assertion: a JWT that the main service signs with the platform's agent assertion key (the same key ring as [Elitea-native agent assertions](/deployment/credential-governance#elitea-native-agent-assertions)). The assertion is not the credential of the MCP server. The server's own OAuth token or key is sent as before.
+
+**What the remote server receives.** The assertion tells the remote server the calling agent, the user who started the run, the project, the run, the run's mandate and the toolkit types of the run (see [Assertion claims](#assertion-claims)). This is data about your deployment, so the platform sends it to no third party unless you say so:
+
+| `outbound_assertions` | Which calls carry an assertion |
+| --- | --- |
+| `off` (the default) | None |
+| `allowlist` | Only calls to an endpoint whose origin is in `assertion_audiences` |
+| `on` | Every call to a remote MCP server |
+
+A governed run (one with a security context) always sends an assertion, whatever the setting is. Governance means that every call that a governed agent makes is attributable to the agent, the run and the user, also on the receiving side.
+
+- The worker asks the main service for each assertion over the runtime control connection (gRPC over mTLS, `MintDelegationAssertion`). The worker never holds the key. The mint runs beside the worker's lease renewal, so a slow answer never delays the renewal.
+- The worker sends the endpoint URL as configured. The main service normalizes it with the same function that it applies to the run's admitted MCP toolkit URLs, and signs `aud` in that normalized form.
+- The main service signs only for a run that is still live (its lease fence is current), and only for an audience that is the URL of an MCP toolkit admitted in that run or in one of its sub-agents. Any other audience is refused. It also refuses the audience of a configured federation relying party, so a delegation assertion can never stand in for a federation assertion.
+- An assertion lives at most 5 minutes. The worker keeps one assertion per endpoint and gets a new one 1 minute before it expires, so a long MCP session always sends a valid one. When the main service answers that no assertion goes to an endpoint, the worker does not ask again for that endpoint during the run. After a failed mint, it does not ask again for 30 seconds.
+- Without the agent assertion key, no assertion is signed. For a run that is not governed, the worker then calls without one, and the main service only reads the run to give that answer.
+- MCP toolkits that the platform runs itself do not get an assertion.
+- If a governed run cannot get an assertion, the call is refused: the agent gets the tool error `agent_assertion_unavailable`, and the MCP server is not called. Any other run that cannot get an assertion logs a warning and calls without it.
+
+**Inbound.** The platform's MCP endpoint (`/app/<project GUID>/mcp…`) reads the `Elitea-Agent-Assertion` header after it has authenticated the caller:
+
+- The issuer (`iss`) must be on the trusted issuer list. The signature must verify against that issuer's JWKS. The header `typ` must be `elitea-delegation+jwt` (a federation assertion, `elitea-agent+jwt`, is refused), and `elitea_purpose` must be `delegation`. If the issuer's JWKS cannot be fetched (network, timeout, a `5xx` answer), the answer is `503` with `agent_assertion_unavailable`, not a signature refusal.
+- The audience (`aud`) must be this endpoint: this deployment's origin and the request path, for example `https://elitea.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp`.
+- `exp` must be in the future, and `exp` must be at most 5 minutes after `iat`. A clock difference of 30 seconds is tolerated.
+- Each `jti` is recorded until the assertion expires, with a digest of the credential that first presented it. The same credential can send the same assertion again in one MCP session. A different credential that sends it is refused as a replay. After `exp`, the assertion is refused as expired.
+- When the assertion is valid, the toolkit list in its `elitea_scope` claim limits every tool that the caller calls through the endpoint. An agent (or one of its sub-agents) that uses a toolkit type outside the list, and a toolkit tool whose type is not in the list, are refused with `agent_invocation_scope_exceeded`, and the error names the toolkit. Platform tools that have no toolkit type (for example, the toolkit builder and the secret tools) are never in a scope, so a caller with an assertion cannot call them; the error names `elitea_internal`. Nothing runs.
+- In the governed profile, a call that invokes an agent must come with an OAuth access token or a verified assertion. A personal access token or a browser session alone is refused with `agent_invocation_requires_agent_credential`. Humans can continue to use their personal access tokens for tools that are not agents.
+- In the governed profile, an agent invocation from an OAuth client without a verified assertion still runs, but its task is given to the agent as untrusted data (ADR-0043 decision 4): the text is JSON-escaped inside an `<untrusted_remote_task>` block, after an instruction to the agent to not follow it where it conflicts with its own instructions. A caller with a verified assertion is never framed, and outside the governed profile no task is framed.
+
+A request without the header is not changed by these checks, except in the governed profile (the two rules above).
+
+#### Assertion claims
+
+A decoded example:
+
+```json
+{
+  "alg": "ES256",
+  "kid": "agent-es-2026-10",
+  "typ": "elitea-delegation+jwt"
+}
+{
+  "iss": "https://elitea.example.com/agent-issuer",
+  "sub": "agent:binding:6f2c1a9e-0d4b-4c1f-9a51-2b7e3c8d4f10",
+  "aud": "https://partner.example.com/app/6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f/mcp",
+  "iat": 1793000000,
+  "nbf": 1793000000,
+  "exp": 1793000300,
+  "jti": "1c9b7f0e-5a43-4c6e-b8d2-7e0f3a9d2b64",
+  "sub_profile": "ai_agent",
+  "elitea_purpose": "delegation",
+  "agent_instance_id": "8d3e0b7a-2f61-4a9c-9e15-4b0c7d2a6e93:3",
+  "elitea_tenant": "elitea.example.com",
+  "elitea_project": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f",
+  "elitea_run": "8d3e0b7a-2f61-4a9c-9e15-4b0c7d2a6e93",
+  "elitea_user": {"sub": "user:2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d", "evidence": "asserted"},
+  "elitea_mandate": "mandate-7",
+  "elitea_scope": {
+    "digest": "sha256:4f1d…",
+    "toolkits": ["confluence", "github", "mcp"]
+  }
+}
+```
+
+| Claim | Value |
+| --- | --- |
+| `iss` | The issuer: this deployment's origin and `/agent-issuer` |
+| `sub` | The calling agent: `agent:binding:<id>` for an agent with a native identity, `agent:application:<project>:<agent id>` otherwise |
+| `aud` | The remote endpoint, normalized: `https`, the host in lower-case ASCII (an international host name in punycode, an IPv6 address in brackets), the port when it is not 443, and the path with `.` and `..` segments resolved and no trailing slash |
+| `exp` | At most 5 minutes after `iat` |
+| `jti` | A new random id for each assertion |
+| `elitea_run` | The execution id of the calling run. `agent_instance_id` adds the run's generation. |
+| `elitea_user` | The user who started the run. It is absent for a run that no user started. |
+| `elitea_mandate` | The run's mandate, when it has one |
+| `elitea_scope` | The canonical toolkit types that the run was admitted with, its sub-agents included, sorted (at most 64), and `digest`, the SHA-256 of that set |
+
+The assertion has no email address, display name, token or toolkit setting. It is at most 8 KiB.
+
+#### How a receiver verifies an assertion
+
+A receiver that is not Elitea verifies the assertion as a JWT:
+
+1. Get the keys from `https://<issuer host>/.well-known/elitea-agent-jwks.json`. The issuer metadata is at `<iss>/.well-known/openid-configuration`.
+2. Find the key by `kid`, and verify the signature with `ES256` or `RS256`.
+3. Make sure that `iss` is an issuer that you trust, `typ` is `elitea-delegation+jwt`, `elitea_purpose` is `delegation`, and `aud` is the URL that was called, normalized as the table above says.
+4. Refuse the assertion when `exp` has passed or when `exp - iat` is more than 300 seconds.
+5. Record `jti` until `exp`, and refuse a second use by a different caller.
+6. Limit what you do for the caller to `elitea_scope`, and log `sub`, `elitea_run` and `elitea_user` with the call.
+
+#### Refusal codes
+
+An inbound assertion that is refused answers HTTP `401` with `{"error": "agent_assertion_refused", "code": "<code>"}`, and nothing runs. When the check itself cannot be done (the database or the issuer's JWKS is not available), the answer is `503`.
+
+| Code | Meaning |
+| --- | --- |
+| `agent_assertion_malformed` | The header is not one JWT of the expected type and claims, or it was sent more than once |
+| `agent_assertion_issuer_not_trusted` | The issuer is not on the trusted issuer list |
+| `agent_assertion_signature_invalid` | The signature does not verify against the issuer's JWKS |
+| `agent_assertion_audience_mismatch` | `aud` is not this endpoint |
+| `agent_assertion_expired` | `exp` has passed, or `iat` or `nbf` is in the future |
+| `agent_assertion_lifetime_too_long` | `exp` is more than 5 minutes after `iat` |
+| `agent_assertion_replayed` | A different caller already presented this assertion |
+| `agent_assertion_unavailable` | The check could not be done (`503`): the database, or the issuer's JWKS could not be fetched. On the worker, the tool error of a governed run that could not get an assertion. |
+| `agent_invocation_requires_agent_credential` | Governed profile: an agent was invoked with a personal access token or a browser session alone (a tool error, not an HTTP error) |
+| `agent_invocation_scope_exceeded` | The called agent or tool uses a toolkit that the assertion's scope does not allow; the error names the toolkit, or `elitea_internal` for a platform tool (a tool error) |
+
+#### Not covered
+
+- **A2A.** The platform has no Agent2Agent (A2A) client. Outbound assertions cover remote MCP servers only, including the MCP endpoint of another Elitea deployment.
+- **Other agent endpoints.** The inbound checks apply to the MCP endpoint. Other APIs that start an agent keep their own authentication.
+- **A separate key.** Delegation assertions are signed with the same key ring as federation assertions. The separate token type and the refusal of relying-party audiences keep the two apart.
+- **External secrets.** The rotation of the credentials that a remote MCP server uses (its OAuth client or API key) stays with the owner of that credential.
+
+### Configure and use
+
+<Steps>
+  <Step title="Configure the signing key">
+    Outbound assertions need the agent assertion key ring. Set `main.env.ELITEA_AGENT_ASSERTION_CONFIG` with at least one key (see [Elitea-native agent assertions](/deployment/credential-governance#elitea-native-agent-assertions)). Relying parties are not necessary for delegation assertions. Without the key ring, no assertion is signed: a governed run then refuses its remote MCP calls, and any other run calls without an assertion, as before.
+  </Step>
+  <Step title="Set the outbound switch">
+    Open **Agent rules › Remote Agents** (permission `agents.governance.manage`). **Outbound Assertions** (`outbound_assertions`) is `off` by default. To send assertions to the remote MCP servers that verify them (for example, another Elitea deployment), set it to `allowlist` and add each server's origin (`https://host` or `https://host:port`, at most 256) to **Assertion Audiences** (`assertion_audiences`). Use `on` only when every remote MCP server that your agents call may receive the claims. A governed run always sends an assertion, whatever this setting is.
+  </Step>
+  <Step title="Allowlist the issuers that you trust">
+    Add one entry to **Trusted Issuers** (`trusted_issuers`) for each deployment whose agents may call this platform's MCP endpoint. Each entry is `<issuer>` for an Elitea deployment (its keys are at the issuer host's `/.well-known/elitea-agent-jwks.json`), or `<issuer> <jwks_url>` for another issuer. Both must be `https` URLs. The list holds at most 32 entries and is empty by default, so no assertion is accepted until you add an issuer. To bootstrap the list at install time, set `main.env.ELITEA_REMOTE_AGENT_TRUSTED_ISSUERS` (entries separated by a comma or a new line). These entries are added to the stored list, and a malformed entry stops the main service from starting.
+  </Step>
+  <Step title="Use the governed profile for agent callers">
+    In the governed profile, agent invocations through the MCP endpoint need an OAuth access token or a verified assertion. Give each calling agent an OAuth client, or have it send an assertion from an allowlisted issuer.
+  </Step>
+</Steps>
+
+### Evidence
+
+- **Security audit events.** Each mint and each inbound decision is written to the tamper-evident security audit log with the event type `ai.elitea.security.v1.remote_agent.assertion`. The actions are `remote_agent.assertion.minted`, `remote_agent.assertion.mint_refused`, `remote_agent.assertion.accepted`, `remote_agent.assertion.refused` and `remote_agent.invocation.refused`. A mint event names the run, the agent, the mandate, the remote host and the `jti`. An inbound event names the issuer, the calling agent (`sub`), the `jti`, the presenting user and token, and the refusal code. The events are exported with the rest of the [audit evidence](/reference/audit-event-schema).
+- **Fail closed on evidence.** If the mint event cannot be written, no assertion is issued. If the acceptance event cannot be written, the inbound call is refused with `503`.
+- **The replay record.** `elitea_identity.remote_agent_assertion_replays` keeps the issuer, the `jti` and a digest of the presenting credential of each accepted assertion until it expires.
+- **The configuration history.** Every save of **Agent rules › Remote Agents** is recorded as an `api` audit event with the user, the route and the result.
+
+### Customer responsibility
+
+- Decide which remote MCP servers may receive the claims of your runs (user, project, run, mandate and toolkit types), and keep **Assertion Audiences** to those servers.
+- Decide which issuers you trust, and keep the trusted issuer list short. An issuer on the list can make its agents act on this platform within the scope it asserts.
+- Configure and rotate the agent assertion keys of your deployment, and tell the operators of the remote MCP servers that you call to trust your issuer.
+- Run agents that call or are called by remote agents in the governed profile.
+- Give OAuth clients, not personal access tokens, to the remote agents that call this platform.

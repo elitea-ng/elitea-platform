@@ -31,7 +31,7 @@ afterEach(() => {
 describe('useUserParticipants', () => {
   it('narrows the rows it holds by name and e-mail while the server answers', async () => {
     server.use(
-      http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, () =>
+      http.get(`${BASE}/console/users/default/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           rows: [
             { id: '1', email: 'alice@example.com', name: 'Alice', roles: [] },
@@ -58,7 +58,7 @@ describe('useUserParticipants', () => {
     const members = Array.from({ length: count }, (_, i) => ({ id: String(i + 1), email: `person${i + 1}@example.test`, name: i === 0 ? '' : `Person ${i + 1}`, roles: [] }));
     const asked: string[] = [];
     server.use(
-      http.get(`${BASE}/admin/users/default/00000007-0000-4000-8001-000000000000`, ({ request }) => {
+      http.get(`${BASE}/console/users/default/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         const params = new URL(request.url).searchParams;
         asked.push(params.toString());
         const search = params.get('search') ?? '';

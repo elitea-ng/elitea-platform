@@ -178,7 +178,7 @@ describe('Admin › Projects › activity drawer', () => {
     await waitFor(() =>
       expect(
         auditUrls().some(
-          (url) => url.includes('/elitea_core/audit/administration') && url.includes('project_id=00000041-0000-4000-8001-000000000000'),
+          (url) => url.includes('/elitea_core/audit/console') && url.includes('project_id=00000041-0000-4000-8001-000000000000'),
         ),
       ).toBe(true),
     );

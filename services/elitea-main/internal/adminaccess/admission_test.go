@@ -17,7 +17,7 @@ import (
 
 // Entries the cases use: one with no danger, one dangerous, two critical.
 var (
-	plainRoute    = route(http.MethodPut, "/api/v2/admin/gateway/default_model", "")
+	plainRoute    = route(http.MethodPut, "/api/v2/console/gateway/default_model", "")
 	dangerousUser = route(http.MethodPost, adminaccess.AuthUsersActionPattern, "delete")
 	criticalUser  = route(http.MethodPost, adminaccess.AuthUsersActionPattern, "set_admin_role")
 	criticalProj  = route(http.MethodDelete, "/api/v2/projects/project/{mode}/{projectID}", "")
@@ -506,7 +506,7 @@ func TestAPlanOfACriticalStepIsAdmittedWithTheReadScope(t *testing.T) {
 // the other gates.
 func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T) {
 	ctx := context.Background()
-	entry := adminaccess.Action{Method: http.MethodGet, Pattern: "/mcp/admin"}
+	entry := adminaccess.Action{Method: http.MethodGet, Pattern: "/mcp/console"}
 	request := func(principal auth.User) adminaccess.AdmissionRequest {
 		return adminaccess.AdmissionRequest{
 			Entries: []adminaccess.Action{entry}, Principal: principal,
@@ -531,7 +531,7 @@ func TestAnEntryWithNoPermissionIsOpenToAnMCPSessionThatHoldsAScope(t *testing.T
 		t.Fatalf("a foreign scope: %q", refusal)
 	}
 	apply := request(scoped)
-	apply.Entries = []adminaccess.Action{{Method: http.MethodPost, Pattern: "/mcp/admin"}}
+	apply.Entries = []adminaccess.Action{{Method: http.MethodPost, Pattern: "/mcp/console"}}
 	if refusal := refusalCode(adminaccess.Admit(ctx, apply)); refusal != adminaccess.CodeScopeMissing {
 		t.Fatalf("an apply with a read scope: %q", refusal)
 	}

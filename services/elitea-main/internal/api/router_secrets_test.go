@@ -33,11 +33,11 @@ var secretsRoutes = []struct {
 	{http.MethodDelete, "/api/v2/secrets/secret/default/{projectID}/{name}"},
 	{http.MethodPost, "/api/v2/secrets/hide/default/{projectID}/{name}"},
 	// The global vault is one per platform: its routes name no project.
-	{http.MethodGet, "/api/v2/secrets/secrets/administration"},
-	{http.MethodGet, "/api/v2/secrets/secret/administration/{name}"},
-	{http.MethodPost, "/api/v2/secrets/secret/administration/{name}"},
-	{http.MethodPut, "/api/v2/secrets/secret/administration/{name}"},
-	{http.MethodDelete, "/api/v2/secrets/secret/administration/{name}"},
+	{http.MethodGet, "/api/v2/secrets/secrets/console"},
+	{http.MethodGet, "/api/v2/secrets/secret/console/{name}"},
+	{http.MethodPost, "/api/v2/secrets/secret/console/{name}"},
+	{http.MethodPut, "/api/v2/secrets/secret/console/{name}"},
+	{http.MethodDelete, "/api/v2/secrets/secret/console/{name}"},
 	// The mode-less show route the legacy runtime also serves and elitea-sdk is the sole
 	// caller of (elitea_sdk/runtime/clients/client.py:108 builds
 	// {api_v2}/secrets/secret/{project_id} and appends /{name}).
@@ -220,24 +220,24 @@ func TestSecretsModeDispatch(t *testing.T) {
 			// a 500 from the nil pool the handler would otherwise reach. That
 			// is the property worth pinning: the gate runs before the handler.
 			name: "administration is routed and gated", method: http.MethodGet,
-			path: "/api/v2/secrets/secrets/administration",
+			path: "/api/v2/secrets/secrets/console",
 			want: http.StatusForbidden, body: "insufficient permissions",
 		},
 		{
 			name: "administration create is routed and gated", method: http.MethodPost,
-			path: "/api/v2/secrets/secret/administration/probe",
+			path: "/api/v2/secrets/secret/console/probe",
 			want: http.StatusForbidden, body: "insufficient permissions",
 		},
 		{
 			// The global vault belongs to no project, so its address has no
 			// place for one: the placeholder that was needed there is gone.
 			name: "a project in an administration address is no route", method: http.MethodGet,
-			path: "/api/v2/secrets/secrets/administration/00000000-0000-0000-0000-000000000000",
+			path: "/api/v2/secrets/secrets/console/00000000-0000-0000-0000-000000000000",
 			want: http.StatusNotFound,
 		},
 		{
 			name: "administration has no create of many secrets", method: http.MethodPost,
-			path: "/api/v2/secrets/secrets/administration",
+			path: "/api/v2/secrets/secrets/console",
 			want: http.StatusMethodNotAllowed,
 		},
 		{

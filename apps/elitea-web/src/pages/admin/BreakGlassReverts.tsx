@@ -6,7 +6,7 @@
  * marks the entry handled here.
  *
  * Two places show it: the review of the elevation (its own entries, in the
- * review) and the Break-glass page (every entry, `GET /admin/access/reverts`,
+ * review) and the Break-glass page (every entry, `GET /console/access/reverts`,
  * for a holder of `access.breakglass.manage`). Mark handled is shown to a
  * holder of that permission; the server refuses it to anyone else and under
  * an elevation.

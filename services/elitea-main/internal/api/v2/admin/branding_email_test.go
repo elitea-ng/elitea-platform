@@ -40,8 +40,8 @@ func (f *fakeMailer) SendInvitation(_ context.Context, invitation appmailer.Invi
 
 func postTestEmail(handler *admin.Handler, body string) *httptest.ResponseRecorder {
 	router := chi.NewRouter()
-	router.Post("/admin/branding/test_email/administration", handler.BrandingTestEmail)
-	req := httptest.NewRequest(http.MethodPost, "/admin/branding/test_email/administration", bytes.NewBufferString(body))
+	router.Post("/console/branding/test_email/console", handler.BrandingTestEmail)
+	req := httptest.NewRequest(http.MethodPost, "/console/branding/test_email/console", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

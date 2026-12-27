@@ -5,7 +5,7 @@
  *
  * The one place the console shows the reserved account
  * `break-glass@centry.user`, which the Users page hides. Its only source is
- * the sealed credential list, `GET /admin/access/sealed_credentials`: the
+ * the sealed credential list, `GET /console/access/sealed_credentials`: the
  * account is the bound user of an unbound credential, and the first unbound
  * credential creates it. That route is for a holder of
  * `access.breakglass.manage`, so the page mounts this section for that

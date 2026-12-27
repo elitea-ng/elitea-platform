@@ -3,7 +3,7 @@ package security
 // The security signal posture route (ADR-0058 decision 9, story E5.18,
 // issue 2678):
 //
-//	GET /api/v2/admin/security_signals/posture   security.signals.view
+//	GET /api/v2/console/security_signals/posture   security.signals.view
 //
 // It answers the conditions under which the platform detects, records or
 // alerts less than it should (package posture), for the console's posture
@@ -55,7 +55,7 @@ func NewPostureHandler(reader PostureReader) *PostureHandler {
 	return &PostureHandler{reader: reader}
 }
 
-// AdminPosture answers GET /admin/security_signals/posture.
+// AdminPosture answers GET /console/security_signals/posture.
 func (h *PostureHandler) AdminPosture(w http.ResponseWriter, r *http.Request) {
 	if h == nil || h.reader == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the security signal posture is not available")

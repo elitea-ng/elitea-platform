@@ -40,7 +40,7 @@ const SEEDED_PROBE = 'e2e.roles.probe';
 const PROBE_GROUP = 'e2e.roles';
 
 async function openRoles(page: Page): Promise<void> {
-  const response = await page.goto(BASE_URL + '/admin/app/roles', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/roles', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA must serve the roles route, not 404').toBeLessThan(400);
   // The matrix is the Matrix tab of Access since R3.9b (issue 2615); the old address opens it.
   await expect(page).toHaveURL(/\/admin\/app\/access\?tab=matrix$/, { timeout: 20_000 });
@@ -69,7 +69,7 @@ async function openRoles(page: Page): Promise<void> {
  */
 async function reloadMatrix(page: Page): Promise<Record<string, unknown>[]> {
   const response = await page.request.get(
-    `${BASE_URL}/api/v2/admin/permissions/administration/administration`,
+    `${BASE_URL}/api/v2/console/permissions/console/console`,
   );
   expect(response.status(), await response.text()).toBe(200);
   const rows = ((await response.json()) as { rows: Record<string, unknown>[] }).rows;
@@ -126,7 +126,7 @@ adminTest('J30: the matrix lists database-only permissions and separates its tab
   const [standardListing] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/permissions/administration/default') && r.request().method() === 'GET',
+        r.url().includes('/console/permissions/console/default') && r.request().method() === 'GET',
     ),
     page.getByRole('tab', { name: 'Standard Roles' }).click(),
   ]);
@@ -150,7 +150,7 @@ adminTest('J30b: granting a permission survives a reload, and revoking it takes 
   const [saved] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/permissions/administration/administration') &&
+        r.url().includes('/console/permissions/console/console') &&
         r.request().method() === 'PUT',
     ),
     page
@@ -175,7 +175,7 @@ adminTest('J30b: granting a permission survives a reload, and revoking it takes 
   const [reverted] = await Promise.all([
     page.waitForResponse(
       (r) =>
-        r.url().includes('/admin/permissions/administration/administration') &&
+        r.url().includes('/console/permissions/console/console') &&
         r.request().method() === 'PUT',
     ),
     page
@@ -198,11 +198,11 @@ adminTest('J30b: granting a permission survives a reload, and revoking it takes 
 });
 
 adminTest('J30c: Access lists the administrators with their roles, and each role as console pages', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/access', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto(BASE_URL + '/console/access', { waitUntil: 'domcontentloaded' });
   expect(response?.status()).toBeLessThan(400);
 
   // From the SERVER: the admin persona holds an administration role, so the
-  // holders listing (GET /admin/access/roles) has its row, with its roles in
+  // holders listing (GET /console/access/roles) has its row, with its roles in
   // the same picker the Users page uses.
   await expect(page.getByTestId('admin-access-tab-administrators')).toHaveAttribute('aria-selected', 'true');
   const persona = page.getByRole('row').filter({ hasText: 'e2e-admin@autotest.local' });

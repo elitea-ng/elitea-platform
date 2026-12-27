@@ -48,7 +48,7 @@ func TestADatabaseFailureIsNeverReportedAsAnEmptyProject(t *testing.T) {
 		want   int
 	}{
 		{"list", http.MethodGet, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
-		{"list mode twin", http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
+		{"list mode twin", http.MethodGet, "/api/v2/configurations/configurations/console/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		{"models", http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		{"types", http.MethodGet, "/api/v2/configurations/types/00000000-0000-0000-0000-000000000007", http.StatusInternalServerError},
 		// A failed delete is not an absent row.

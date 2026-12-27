@@ -2,7 +2,7 @@
  * Access › Tokens (ADR-0059 decision 7; R1.3a and R3.9c, issues 2507 and
  * 2616): every personal access token that carries administration access,
  * `scoped`, with its owner, its scopes, when it expires and when it was last
- * used. Read from `GET /admin/access/tokens`. The value `inherit` ended with
+ * used. Read from `GET /console/access/tokens`. The value `inherit` ended with
  * ADR-0059 R4.2: a row a stale server still sends as `inherit` holds nothing
  * and is shown as "None" with no scopes.
  *

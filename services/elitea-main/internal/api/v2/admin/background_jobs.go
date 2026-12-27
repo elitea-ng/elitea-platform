@@ -113,7 +113,7 @@ func parsePositiveInt(raw string) (int, bool) {
 	return value, true
 }
 
-// BackgroundJobs serves GET /api/v2/admin/background_jobs/administration.
+// BackgroundJobs serves GET /api/v2/console/background_jobs/console.
 func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 	if h.backgroundJobs == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
@@ -177,7 +177,7 @@ func (h *Handler) BackgroundJobs(w http.ResponseWriter, r *http.Request) {
 }
 
 // CancelBackgroundJob serves
-// POST /api/v2/admin/background_jobs/administration/{kind}/{jobID}:cancel.
+// POST /api/v2/console/background_jobs/console/{kind}/{jobID}:cancel.
 //
 // It DELEGATES per kind rather than writing one UPDATE that covers all of
 // them: a runtime job stops by its durable desired state, an evaluation run

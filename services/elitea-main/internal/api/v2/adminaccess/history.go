@@ -4,7 +4,7 @@ package adminaccess
 // decision 8, "Grant history" and "Reading it"; stories R0.10b and R3.17,
 // issues 2588 and 2621):
 //
-//	GET /api/v2/admin/access/history
+//	GET /api/v2/console/access/history
 //
 // One list, newest first, of four kinds of entry: a role assigned or removed
 // (elitea_auth.admin_role_grants), an elevation (the ledger), a central

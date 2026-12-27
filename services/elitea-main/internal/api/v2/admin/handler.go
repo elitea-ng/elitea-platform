@@ -52,7 +52,7 @@ type Handler struct {
 	suggestions ToolkitRegistrySource
 
 	// maintenanceState reads the maintenance window in place of pool for
-	// GET /admin/maintenance/{mode} (WithMaintenanceState); nil reads pool.
+	// GET /console/maintenance/{mode} (WithMaintenanceState); nil reads pool.
 	maintenanceState func(context.Context) (platformconfig.Maintenance, error)
 
 	// The brand-pack resolver the Branding surface reads and invalidates
@@ -242,7 +242,7 @@ func WithPermissionResolver(resolver auth.PermissionResolver) Option {
 }
 
 // WithToolkitRegistry supplies the toolkit registry behind
-// `GET /admin/plugin_config_suggestions/{mode}/{key}` — see config_suggestions.go.
+// `GET /console/plugin_config_suggestions/{mode}/{key}` — see config_suggestions.go.
 // Unassigned, the two toolkit sources report that this deployment cannot
 // enumerate them, rather than answering an empty list.
 func WithToolkitRegistry(source ToolkitRegistrySource) Option {
@@ -273,8 +273,8 @@ func NewHandler(pool *pgxpool.Pool, options ...Option) *Handler {
 	return handler
 }
 
-// SystemInfo answers `GET /admin/system_info/{mode}` and its ungated
-// `GET /admin/system_info/prompt_lib` sibling (issue #892, option (a) of the
+// SystemInfo answers `GET /console/system_info/{mode}` and its ungated
+// `GET /console/system_info/prompt_lib` sibling (issue #892, option (a) of the
 // two the issue named).
 //
 // # Why this used to be a permanent 501
@@ -412,7 +412,7 @@ func (h *Handler) PluginConfigSchemas(w http.ResponseWriter, r *http.Request) {
 // all. Unit A14 replaces them with a real read and a real write over
 // `centry.moderation_state` — see internal/api/v2/moderation/requests.go.
 
-// Maintenance reports the resolved maintenance state, `GET /admin/maintenance/{mode}`.
+// Maintenance reports the resolved maintenance state, `GET /console/maintenance/{mode}`.
 //
 // # History, because both previous answers were wrong in different ways
 //

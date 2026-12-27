@@ -327,7 +327,7 @@ func TestEveryDeniedActionIsRestrictedUnderAnElevation(t *testing.T) {
 // included; a standing holder of access.breakglass.manage is not restricted.
 func TestAnElevatedSessionCannotReadTheSealedCredentialList(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/access/sealed_credentials"
+	const path = "/api/v2/console/access/sealed_credentials"
 	for name, scenario := range map[string]elevationScenario{
 		"approved admin": approvedAdmin, "approved super_admin": approvedSuperAdmin,
 		"sealed admin": sealedAdmin, "sealed super_admin": sealedSuperAdmin,
@@ -348,9 +348,9 @@ func TestAnElevatedSessionCannotReadTheSealedCredentialList(t *testing.T) {
 func TestAnElevatedSessionCannotCreateOrChangeASCIMGroupBinding(t *testing.T) {
 	router := newElevationRouter(t)
 	for _, route := range []struct{ method, path string }{
-		{http.MethodPost, "/api/v2/admin/scim_group_bindings/administration"},
-		{http.MethodPut, "/api/v2/admin/scim_group_bindings/administration/4"},
-		{http.MethodDelete, "/api/v2/admin/scim_group_bindings/administration/4"},
+		{http.MethodPost, "/api/v2/console/scim_group_bindings/console"},
+		{http.MethodPut, "/api/v2/console/scim_group_bindings/console/4"},
+		{http.MethodDelete, "/api/v2/console/scim_group_bindings/console/4"},
 	} {
 		body := `{"group":"engineering","role":"admin"}`
 		if answer := router.send(t, approvedSuperAdmin, route.method, route.path, body); !answer.restricted() {
@@ -398,7 +398,7 @@ func TestSealedActionsOpenOnlyToTheSealedSuperAdminElevation(t *testing.T) {
 // same request without an elevation is not flagged.
 func TestAFlaggedActionIsAdmittedAndMarkedForTheReview(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/user_suspend/administration/5"
+	const path = "/api/v2/console/user_suspend/console/5"
 	elevated := router.send(t, approvedAdmin, http.MethodPut, path, `{"suspended":true}`)
 	if elevated.restricted() || !elevated.flagged {
 		t.Fatalf("an elevated suspend: %d %s, flagged %v; want admitted and flagged", elevated.status, elevated.body, elevated.flagged)
@@ -455,7 +455,7 @@ func TestTheStandingSetIsNotRestricted(t *testing.T) {
 // written.
 func TestAnElevationCannotShortenARetentionPolicy(t *testing.T) {
 	router := newElevationRouter(t)
-	const path = "/api/v2/admin/retention/policies/conversation"
+	const path = "/api/v2/console/retention/policies/conversation"
 	body := func(maxDays int) string {
 		return `{"min_age_days":0,"max_age_days":` + itoa(maxDays) + `,"allow_project_override":false}`
 	}

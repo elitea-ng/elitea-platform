@@ -7,7 +7,7 @@
  * own defects show are worth asserting:
  *
  *  1. Rows actually render from the measured `{rows,total,counts}` body — the
- *     one shape `/admin/auth_users/administration` returns.
+ *     one shape `/console/auth_users/console` returns.
  *  2. Every enabled control REACHES THE SERVER with the body the legacy API
  *     defined, and every control with no server behind it is disabled with a
  *     stated reason. A control that renders but sends nothing is exactly the
@@ -49,7 +49,7 @@ interface RecordedRequest {
 let recorded: RecordedRequest[] = [];
 
 /**
- * The central matrix (`GET /admin/permissions/administration/administration`)
+ * The central matrix (`GET /console/permissions/console/console`)
  * on a fresh database with one custom role: `editor` and `viewer` hold
  * nothing, `system` is the legacy role a seed row marks `unassignable`, and
  * `e2e_ops` is a custom role with one permission.
@@ -176,7 +176,7 @@ describe('Admin › Users', () => {
     expect(request.method).toBe('PUT');
     // The id is in the PATH, mirroring the legacy
     // `user_suspend/<mode>/<user_id>`.
-    expect(request.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000011');
+    expect(request.url).toContain('/console/user_suspend/console/00000000-0000-4000-8000-001000000011');
     expect(request.body).toEqual({ suspended: true, reason_code: 'offboarding', reason: 'ticket 42' });
   });
 
@@ -192,7 +192,7 @@ describe('Admin › Users', () => {
     // against a field that does not exist, so it could only ever send `true` —
     // its unsuspend control was incapable of unsuspending anyone.
     expect(writes()[0]!.body).toEqual({ suspended: false });
-    expect(writes()[0]!.url).toContain('/admin/user_suspend/administration/00000000-0000-4000-8000-001000000012');
+    expect(writes()[0]!.url).toContain('/console/user_suspend/console/00000000-0000-4000-8000-001000000012');
   });
 
   // ADR-0059 decision 5: the reserved break-glass account is shown on Access
@@ -222,7 +222,7 @@ describe('Admin › Users', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('admin-users-access-link')).toHaveAttribute(
       'href',
-      '/admin/app/access?tab=administrators',
+      '/console/access?tab=administrators',
     );
   });
 

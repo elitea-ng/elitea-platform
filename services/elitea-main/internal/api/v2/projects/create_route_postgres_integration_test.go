@@ -411,12 +411,12 @@ func newOnboardingEnvironment(ctx context.Context, t *testing.T, pool *pgxpool.P
 	return environment
 }
 
-// createProject drives POST /projects/project/administration and returns the
+// createProject drives POST /projects/project/console and returns the
 // new project id. It fails the test on any status other than 201, and reports
 // the per-step body, which is where a provisioning failure names its step.
 func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T, body map[string]any) objectids.ProjectID {
 	t.Helper()
-	recorder := e.do(ctx, t, http.MethodPost, "/projects/project/administration", body)
+	recorder := e.do(ctx, t, http.MethodPost, "/projects/project/console", body)
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create status = %d, want 201; body = %s", recorder.Code, recorder.Body.String())
 	}
@@ -443,7 +443,7 @@ func (e *onboardingEnvironment) createProject(ctx context.Context, t *testing.T,
 
 func (e *onboardingEnvironment) deleteProject(ctx context.Context, t *testing.T, projectID objectids.ProjectID) {
 	t.Helper()
-	path := fmt.Sprintf("/projects/project/administration/%s", projectID)
+	path := fmt.Sprintf("/projects/project/console/%s", projectID)
 	recorder := e.do(ctx, t, http.MethodDelete, path, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("delete status = %d, want 200; body = %s", recorder.Code, recorder.Body.String())

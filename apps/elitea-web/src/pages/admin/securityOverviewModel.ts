@@ -1,6 +1,6 @@
 /**
  * The numbers of the Security signals overview (ADR-0058 decision 9, E5.3,
- * issue 2405), computed from `GET /admin/security_signals/aggregates`. Pure
+ * issue 2405), computed from `GET /console/security_signals/aggregates`. Pure
  * functions, so the page renders what they return and a table test pins
  * them.
  *

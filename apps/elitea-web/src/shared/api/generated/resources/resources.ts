@@ -107,7 +107,7 @@ export type getResourcesConfigValuesResponse =
   | getResourcesConfigValuesResponseError;
 
 export const getGetResourcesConfigValuesUrl = () => {
-  return `/admin/plugin_config_values/prompt_lib/resources`;
+  return `/console/plugin_config_values/prompt_lib/resources`;
 };
 
 /**
@@ -145,7 +145,7 @@ export const getResourcesConfigValues = async (
 };
 
 export const getGetResourcesConfigValuesQueryKey = () => {
-  return [`/admin/plugin_config_values/prompt_lib/resources`] as const;
+  return [`/console/plugin_config_values/prompt_lib/resources`] as const;
 };
 
 export const getGetResourcesConfigValuesQueryOptions = <

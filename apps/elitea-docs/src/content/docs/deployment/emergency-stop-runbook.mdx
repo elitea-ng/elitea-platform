@@ -3,7 +3,7 @@ title: "Emergency stop runbook"
 description: "How to stop one agent, a toolkit type, a project or the whole platform during an incident, check that the stop took effect, and resume. Covers who can stop and resume each scope, the 10-second stop target and the daily self-test."
 ---
 
-This runbook is the operator procedure for the kill switch. [Runtime safety](/admin/enterprise-controls/runtime-safety#suspension-and-kill-switch) explains what a suspension does. This page says what to do, in what order, and what to check. The commands assume an administrator's personal API token in `$TOKEN` and the platform URL in `$ELITEA` (for example `https://elitea.example.com`).
+This runbook is the operator procedure for the kill switch. [Runtime safety](/console/enterprise-controls/runtime-safety#suspension-and-kill-switch) explains what a suspension does. This page says what to do, in what order, and what to check. The commands assume an administrator's personal API token in `$TOKEN` and the platform URL in `$ELITEA` (for example `https://elitea.example.com`).
 
 ## Who can stop and resume
 
@@ -22,7 +22,7 @@ All of them need the permission `safety.suspend`. The resume rule is chosen when
 
 For a platform stop, use `two_person` unless only one administrator is available.
 
-The [agent circuit breaker](/admin/enterprise-controls/runtime-safety#agent-circuit-breaker) also stops agents by itself. Its suspensions have the source `breaker`, and the agent's risk tier sets their resume rule. A `two_person` stop that the breaker made needs two different platform administrators: the first **Resume** records an approval (HTTP 202) and the suspension stays active; a second administrator resumes it.
+The [agent circuit breaker](/console/enterprise-controls/runtime-safety#agent-circuit-breaker) also stops agents by itself. Its suspensions have the source `breaker`, and the agent's risk tier sets their resume rule. A `two_person` stop that the breaker made needs two different platform administrators: the first **Resume** records an approval (HTTP 202) and the suspension stays active; a second administrator resumes it.
 
 ## Choose the scope
 
@@ -50,7 +50,7 @@ curl -sS -X POST "$ELITEA/api/v2/elitea_core/execution_suspensions/prompt_lib/6f
 For the whole platform:
 
 ```bash
-curl -sS -X POST "$ELITEA/api/v2/admin/execution_suspensions" \
+curl -sS -X POST "$ELITEA/api/v2/console/execution_suspensions" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"scope":"platform","reason":"INC-42","resume_requires":"two_person","confirm":"STOP"}'
 ```
@@ -78,7 +78,7 @@ Do not resume until the cause is removed: the agent's configuration is corrected
 In the UI: select **Resume agent** on the agent's page, or **Resume** on the row in **Admin › Kill switch**. With the API:
 
 ```bash
-curl -sS -X POST "$ELITEA/api/v2/admin/execution_suspensions/12:resume" \
+curl -sS -X POST "$ELITEA/api/v2/console/execution_suspensions/12:resume" \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"reason":"INC-42 closed: agent prompt fixed"}'
 ```

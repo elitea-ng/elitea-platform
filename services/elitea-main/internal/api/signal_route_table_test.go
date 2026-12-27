@@ -48,12 +48,12 @@ func TestSignalRouteTemplatesAreTheProductionRouterPatterns(t *testing.T) {
 		t.Fatal("chi.Walk found no route")
 	}
 	for _, s := range []string{
-		"/api/v2/admin/gateway/models/42",
-		"/api/v2/admin/gateway/models/{id}/../../x",
-		"/api/v2/admin/gateway/models/{id}|x",
-		"/api/v2/admin/gateway/models/{id}\nsrc=1",
-		"/api/v2/admin/gateway/models/{id}?q=1",
-		"https://example.com/api/v2/admin/gateway/models/{id}",
+		"/api/v2/console/gateway/models/42",
+		"/api/v2/console/gateway/models/{id}/../../x",
+		"/api/v2/console/gateway/models/{id}|x",
+		"/api/v2/console/gateway/models/{id}\nsrc=1",
+		"/api/v2/console/gateway/models/{id}?q=1",
+		"https://example.com/api/v2/console/gateway/models/{id}",
 		"/api/v2/does-not-exist",
 	} {
 		if _, ok := table.Template(s); ok {

@@ -690,7 +690,7 @@ async function publishedAgentsDashboard(
   request: APIRequestContext,
 ): Promise<readonly Record<string, unknown>[]> {
   const response = await request.get(
-    `${API_BASE}/elitea_core/admin_published_agents/administration`,
+    `${API_BASE}/elitea_core/published_agents/console`,
     { params: { page_size: 100 } },
   );
   expect(response.status(), await refusal(response)).toBe(200);

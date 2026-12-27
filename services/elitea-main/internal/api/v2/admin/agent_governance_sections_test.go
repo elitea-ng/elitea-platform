@@ -90,9 +90,9 @@ func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 		})
 	})
 	router.With(handler.RequireConfigurationAccess).
-		Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
+		Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
 	router.With(handler.RequireConfigurationAccess).
-		Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
+		Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
 
 	const remoteAgents = "/admin/plugin_config_values/administration/" + platformconfig.SectionRemoteAgents
 	saved := configDo(t, router, http.MethodPut, remoteAgents, map[string]any{"values": map[string]any{
@@ -105,7 +105,7 @@ func TestAnAgentGovernanceManagerSavesItsSection(t *testing.T) {
 	if read.Code != http.StatusOK || !strings.Contains(read.Body.String(), `"`+string(platformconfig.OutboundAssertionsOn)+`"`) {
 		t.Fatalf("GET remote_agents = %d %s, want 200 with the saved value", read.Code, read.Body.String())
 	}
-	refused := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/guardrails",
+	refused := configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/guardrails",
 		map[string]any{"values": map[string]any{"blocked_toolkits": []any{"shell"}}})
 	if refused.Code != http.StatusForbidden {
 		t.Errorf("PUT guardrails = %d, want 403 (body %s)", refused.Code, refused.Body.String())

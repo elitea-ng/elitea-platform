@@ -4,10 +4,10 @@ Status: `complete` for the Web defect. No Main, Worker or contract change.
 
 ## Defect and business behaviour
 
-On `/admin/app/configuration` → Guardrails, a global admin clicking
+On `/console/configuration` → Guardrails, a global admin clicking
 **Add toolkit — Sensitive Action Tools** or **Add toolkit — Blocked Tools** got
 no row, so neither policy could be extended from the page. The backend was
-correct: `PUT /api/v2/admin/plugin_config_values/administration/guardrails`
+correct: `PUT /api/v2/console/plugin_config_values/console/guardrails`
 stored and returned `sensitive_tools = {mcp: ["echo"]}`.
 
 Behaviour kept from the current platform (the legacy runtime's `admin_ui` Guardrails form): an

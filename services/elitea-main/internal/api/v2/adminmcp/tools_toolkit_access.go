@@ -62,11 +62,11 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	toolkitTypeRoute      = "/api/v2/admin/toolkit_types/administration/{type}"
-	toolkitTypeGrantRoute = "/api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}"
-	mcpServerRoute        = "/api/v2/admin/mcp_prebuilt_servers/administration/{key}"
-	connectorApproveRoute = "/api/v2/admin/connector_requests/{requestID}/approve"
-	connectorRejectRoute  = "/api/v2/admin/connector_requests/{requestID}/reject"
+	toolkitTypeRoute      = "/api/v2/console/toolkit_types/console/{type}"
+	toolkitTypeGrantRoute = "/api/v2/console/toolkit_types/console/{type}/projects/{projectID}"
+	mcpServerRoute        = "/api/v2/console/mcp_prebuilt_servers/console/{key}"
+	connectorApproveRoute = "/api/v2/console/connector_requests/{requestID}/approve"
+	connectorRejectRoute  = "/api/v2/console/connector_requests/{requestID}/reject"
 )
 
 const (

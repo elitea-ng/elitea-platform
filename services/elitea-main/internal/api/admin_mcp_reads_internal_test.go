@@ -37,8 +37,8 @@ func TestTheGetterRefusesARouteThatIsNotInTheCatalogue(t *testing.T) {
 	root := &recordingRoot{}
 	getter := routerGetter{root: root, catalogue: catalogue}
 	for _, route := range []string{
-		"/api/v2/admin/gateway/logs", "/api/v2/admin/security_signals/stream", "/api/v2/admin/access/sealed_credentials",
-		"/api/v2/admin/users/administration/1", "/api/v2/admin/access/roles/../tokens", "", "/mcp/admin",
+		"/api/v2/console/gateway/logs", "/api/v2/console/security_signals/stream", "/api/v2/console/access/sealed_credentials",
+		"/api/v2/console/users/console/1", "/api/v2/console/access/roles/../tokens", "", "/mcp/console",
 	} {
 		if _, err := getter.Get(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}, route, nil, nil); !errors.Is(err, errRouteNotInCatalogue) {
 			t.Errorf("%q: err = %v", route, err)
@@ -54,13 +54,13 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 	root := &recordingRoot{}
 	getter := routerGetter{root: root, catalogue: catalogue}
 	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindMCP}
-	reply, err := getter.Get(context.Background(), user, "/api/v2/admin/access/roles/{user_id}/suggestion",
+	reply, err := getter.Get(context.Background(), user, "/api/v2/console/access/roles/{user_id}/suggestion",
 		map[string]string{"user_id": "00000000-0000-0000-0000-000000000012"}, url.Values{"x": {"a b&c=d"}})
 	if err != nil || reply.Status != http.StatusOK || string(reply.Body) != `{}` {
 		t.Fatalf("reply = %+v, err = %v", reply, err)
 	}
 	request := root.requests[0]
-	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/admin/access/roles/00000000-0000-0000-0000-000000000012/suggestion" ||
+	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/console/access/roles/00000000-0000-0000-0000-000000000012/suggestion" ||
 		request.URL.Query().Get("x") != "a b&c=d" || request.Header.Get("Authorization") != "" || request.Header.Get("Cookie") != "" {
 		t.Fatalf("request = %+v", request)
 	}
@@ -69,7 +69,7 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 		t.Fatalf("principal = %+v, %v", person, ok)
 	}
 	// A value that would climb out of its segment stays one segment.
-	if _, err := getter.Get(context.Background(), user, "/api/v2/admin/access/roles/{user_id}/suggestion",
+	if _, err := getter.Get(context.Background(), user, "/api/v2/console/access/roles/{user_id}/suggestion",
 		map[string]string{"user_id": "../../tokens"}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 		t.Fatalf("the path climbed: %s", got)
 	}
 	// A route with a parameter nobody bound is refused.
-	if _, err := getter.Get(context.Background(), user, "/api/v2/admin/access/roles/{user_id}/suggestion", nil, nil); !errors.Is(err, errRouteNotInCatalogue) {
+	if _, err := getter.Get(context.Background(), user, "/api/v2/console/access/roles/{user_id}/suggestion", nil, nil); !errors.Is(err, errRouteNotInCatalogue) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -93,7 +93,7 @@ func TestTheGetterBoundsTheAnswer(t *testing.T) {
 		}
 	}}
 	_, err := routerGetter{root: root, catalogue: catalogue}.Get(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"},
-		"/api/v2/admin/access/posture", nil, nil)
+		"/api/v2/console/access/posture", nil, nil)
 	if !errors.Is(err, errReadTooLarge) {
 		t.Fatalf("err = %v", err)
 	}

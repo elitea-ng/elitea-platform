@@ -384,7 +384,7 @@ function mainAppPlugins(basePlugins: PluginOption[]): PluginOption[] {
  * Six build targets (spec §7.4, ADR-0029), selected via `vite build --mode <target>`:
  *
  *  - (default)      main SPA        base './' (contract C4), outDir dist/app
- *  - admin          admin module    base '/admin/app/' so the Go adminui handler's
+ *  - admin          admin module    base '/console/' so the Go adminui handler's
  *                                   marker substitution and asset serving keep
  *                                   working unchanged (contract C15), dist/admin
  *  - maintenance    self-contained  vite-plugin-singlefile inlines everything into
@@ -462,15 +462,15 @@ function configFor(mode: string): UserConfig {
   if (mode === 'admin') {
     return {
       root: resolvePath('./src/entries/admin'),
-      base: '/admin/app/',
+      base: '/console/',
       // Copied verbatim into dist/admin. Holds `assets/scheme-init.js` and
       // `assets/favicon.svg` (ADR-0024 WP3): the Go adminui handler serves
-      // exactly one directory from disk, `/admin/app/assets/*`, and its CSP
+      // exactly one directory from disk, `/console/assets/*`, and its CSP
       // admits no second inline script, so the first-paint scheme script
       // has to be a same-origin FILE under that directory.
       publicDir: resolvePath('./src/entries/admin/public'),
       // The default pack's fontFaces are `./brand/fonts/*.woff2`. The console
-      // resolves them against its base (`/admin/app/brand/fonts/…`, see
+      // resolves them against its base (`/console/brand/fonts/…`, see
       // shared/brand/fontFaces.ts) and the adminui handler serves `/brand/*`
       // from dist/admin/brand, so the typefaces are copied there rather than
       // into a second publicDir copy.

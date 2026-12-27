@@ -1,5 +1,5 @@
 /**
- * Journey: a non-admin who opens `/admin/app` sees a 403, not the console
+ * Journey: a non-admin who opens `/console` sees a 403, not the console
  * (smoke finding — the admin router used to mount unconditionally:
  * `services/elitea-main/internal/api/adminui/handler.go`'s `ServeSPA` sits on
  * the root mux with no auth middleware, so it served the SPA shell to anyone,
@@ -19,8 +19,8 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 memberTest.use({ storageState: STORAGE_STATE.member });
 
-memberTest('a non-admin opening /admin/app sees the 403, and the router never mounts', async ({ page }) => {
-  const response = await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+memberTest('a non-admin opening /console sees the 403, and the router never mounts', async ({ page }) => {
+  const response = await page.goto(BASE_URL + '/console/', { waitUntil: 'domcontentloaded' });
   expect(response?.status(), 'the admin SPA is still served at its root — the gate is client-side').toBeLessThan(
     400,
   );
@@ -36,7 +36,7 @@ memberTest('a non-admin opening /admin/app sees the 403, and the router never mo
 
   // A typed deep link is refused the same way, not just the landing page —
   // the gate sits above the route tree, not inside one route of it.
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-access-denied')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('admin-nav')).toHaveCount(0);
 

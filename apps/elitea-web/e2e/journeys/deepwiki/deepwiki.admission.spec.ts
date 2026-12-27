@@ -24,7 +24,7 @@ import { SEEDED } from './helpers';
  */
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
-const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/admin/administration';
+const DESCRIPTORS_ENDPOINT = '/api/v2/elitea_core/console/console';
 
 /** The register/revoke route: POST and DELETE on the same path (router.go). */
 const REGISTER_ENDPOINT = (projectId: string) => `/api/v2/elitea_core/register_descriptor/${projectId}`;
@@ -78,7 +78,7 @@ interface DescriptorRow {
 }
 
 adminTest('DWIKI-013: the facade registered the provider at boot, and the admin sees it healthy', async ({ page }) => {
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   // The facade probes on an interval; the first probe runs at its boot, so
@@ -156,7 +156,7 @@ adminTest('DWIKI-013b: revoking the provider refuses invokes, and re-registering
     return answer.body.rows ?? [];
   };
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   // The registration is filed under the PUBLIC project, not the caller's, so
@@ -299,7 +299,7 @@ adminTest('DWIKI-013c: the admin activates the provider through the page, and de
   const wikisRow = async (): Promise<DescriptorRow | undefined> =>
     (await listing()).find((row) => row.provider_name === 'wikis');
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: 'Service Descriptors' })).toBeVisible({ timeout: 20_000 });
 
   let before: DescriptorRow | undefined;
@@ -398,7 +398,7 @@ adminTest('DWIKI-013c-enforce: under ELITEA_PROVIDER_ADMISSION=enforce an inacti
   );
   adminTest.setTimeout(180_000);
 
-  await page.goto(BASE_URL + '/admin/app/service-descriptors', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/service-descriptors', { waitUntil: 'domcontentloaded' });
   // The page must SAY it is enforcing. Under this posture `inactive` means
   // refused, and an operator who cannot see the posture cannot read the status
   // column correctly.

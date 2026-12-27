@@ -47,7 +47,7 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver(adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage))), &principal)
-	const target = "/admin/plugin_config_values/administration/markdown_images"
+	const target = "/console/plugin_config_values/console/markdown_images"
 	save := func(values map[string]any) int {
 		t.Helper()
 		return configDo(t, router, http.MethodPut, target, map[string]any{"values": values}).Code

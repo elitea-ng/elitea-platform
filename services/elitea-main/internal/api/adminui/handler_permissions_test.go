@@ -76,9 +76,9 @@ func serveAdminIndex(t *testing.T, cfg Config, cookie string) adminUIConfig {
 	}
 	cfg.StaticDir = dir
 	cfg.SecretKey = testSecret
-	cfg.BasePath = "/admin/app"
+	cfg.BasePath = "/console"
 
-	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console", nil)
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: "elitea_session", Value: cookie})
 	}

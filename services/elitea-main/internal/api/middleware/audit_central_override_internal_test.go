@@ -19,7 +19,7 @@ func TestCentralOverrideIsKeptOnlyOnASuccessfulWrite(t *testing.T) {
 	} {
 		ctx, slot := audit.ContextWithAnnotationSlot(context.Background())
 		audit.Annotate(ctx, audit.Annotation{CentralOverride: true})
-		request := httptest.NewRequest(http.MethodPut, "/api/v2/admin/users/administration/7", nil).WithContext(ctx)
+		request := httptest.NewRequest(http.MethodPut, "/api/v2/console/users/console/7", nil).WithContext(ctx)
 		if got := buildEvent(request, status, 0, slot).CentralOverride; got != want {
 			t.Errorf("status %d: central_override = %v, want %v", status, got, want)
 		}

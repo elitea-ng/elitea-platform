@@ -1,8 +1,8 @@
 // Package adminaccess serves the console capability document (ADR-0059
 // decision 6, story R3.1a):
 //
-//	GET /api/v2/admin/console
-//	GET /api/v2/admin/console/items/{item_id}
+//	GET /api/v2/console/capabilities
+//	GET /api/v2/console/capabilities/items/{item_id}
 //
 // The first answers, for the caller, the areas and items of the console they
 // can open, each at `read` or `write`, their administration roles and their
@@ -214,7 +214,7 @@ func role(r Role) roleBody {
 	return body
 }
 
-/* ── GET /admin/console ────────────────────────────────────────────────── */
+/* ── GET /console/capabilities ────────────────────────────────────────────────── */
 
 // Console answers the capability document of the caller.
 func (h *Handler) Console(w http.ResponseWriter, r *http.Request) {
@@ -338,7 +338,7 @@ func (e *DocumentError) Error() string {
 
 func (e *DocumentError) Unwrap() error { return e.Cause }
 
-/* ── GET /admin/console/items/{item_id} ────────────────────────────────── */
+/* ── GET /console/capabilities/items/{item_id} ────────────────────────────────── */
 
 // Item answers one item and the roles that grant it.
 func (h *Handler) Item(w http.ResponseWriter, r *http.Request) {

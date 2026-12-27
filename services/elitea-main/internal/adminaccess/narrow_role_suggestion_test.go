@@ -23,8 +23,8 @@ func TestNarrowRolesExcludeTheAdministratorRoles(t *testing.T) {
 
 func TestLLMActionsAreCoveredByTheLLMManager(t *testing.T) {
 	got := SuggestNarrowRoles([]RecordedAction{
-		{Method: "POST", Route: "/api/v2/admin/gateway/providers", Action: "POST /api/v2/admin/gateway/providers", Count: 3},
-		{Method: "DELETE", Route: "/api/v2/admin/gateway/providers/{configID}", Count: 1},
+		{Method: "POST", Route: "/api/v2/console/gateway/providers", Action: "POST /api/v2/console/gateway/providers", Count: 3},
+		{Method: "DELETE", Route: "/api/v2/console/gateway/providers/{configID}", Count: 1},
 	})
 	if got.State != SuggestionCovered {
 		t.Fatalf("state = %q, want covered (%+v)", got.State, got)
@@ -39,8 +39,8 @@ func TestLLMActionsAreCoveredByTheLLMManager(t *testing.T) {
 
 func TestTwoAreasNeedTwoNarrowRoles(t *testing.T) {
 	got := SuggestNarrowRoles([]RecordedAction{
-		{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 1},
-		{Method: "POST", Route: "/api/v2/admin/users/administration/{projectID}", Count: 1},
+		{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 1},
+		{Method: "POST", Route: "/api/v2/console/users/console/{projectID}", Count: 1},
 	})
 	want := []string{RoleLLMManager, RoleProjectAdministrator}
 	if got.State != SuggestionCovered || !slices.Equal(roleNames(got.Roles), want) {
@@ -50,7 +50,7 @@ func TestTwoAreasNeedTwoNarrowRoles(t *testing.T) {
 
 func TestAnIdentityProviderEditIsOutsideEveryNarrowRole(t *testing.T) {
 	got := SuggestNarrowRoles([]RecordedAction{
-		{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 2},
+		{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 2},
 		{Method: "PUT", Route: IdentityProviderSavePattern, Action: "PUT " + IdentityProviderSavePattern, Count: 1},
 	})
 	if got.State != SuggestionNotCovered {
@@ -72,7 +72,7 @@ func TestAnActionWithNoEntryIsUnknownAndCounted(t *testing.T) {
 		t.Fatalf("got %+v, want unresolved with the action listed", got)
 	}
 	mixed := SuggestNarrowRoles([]RecordedAction{
-		{Method: "POST", Route: "/api/v2/admin/gateway/providers", Count: 1},
+		{Method: "POST", Route: "/api/v2/console/gateway/providers", Count: 1},
 		{Method: "POST", Route: "/api/v2/admin/no_such_route", Count: 1},
 	})
 	if mixed.State != SuggestionCovered || len(mixed.Unknown) != 1 || mixed.Actions != 2 {

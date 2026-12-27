@@ -13,7 +13,7 @@
  * The Users page disables nothing for the caller's own permissions: the
  * server refuses a role the caller may not give or take, and the page shows
  * why. The Access page (R3.9b, issue 2615) passes `refusals`, the server's
- * own answer from `GET /admin/access/role-definitions`: a refused role is
+ * own answer from `GET /console/access/role-definitions`: a refused role is
  * shown disabled with the reason, ticked or not, so it can be neither given
  * nor taken here. Nothing in this component decides a refusal.
  */

@@ -47,7 +47,7 @@ function change(overrides: Partial<ElevationReviewChange>): ElevationReviewChang
     user_id: '00000012-0000-4000-8001-000000000000',
     action: 'projects.project.update',
     method: 'PUT',
-    route: '/api/v2/admin/projects/administration/{projectID}',
+    route: '/api/v2/console/projects/console/{projectID}',
     status: 200,
     entity_type: null,
     entity_id: null,
@@ -58,7 +58,7 @@ function change(overrides: Partial<ElevationReviewChange>): ElevationReviewChang
 }
 
 async function mountReview(): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app/break-glass/reviews/${ID}`);
+  window.history.replaceState(null, '', `/console/break-glass/reviews/${ID}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -143,7 +143,7 @@ describe('the review screen', () => {
             id: 1,
             action: 'identity_provider.update',
             at: '2026-11-25T10:20:00Z',
-            route: '/api/v2/admin/identity_providers/administration/{key}',
+            route: '/api/v2/console/identity_providers/console/{key}',
             flagged: true,
           }),
         ],

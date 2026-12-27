@@ -4,8 +4,8 @@ package adminmcp
 // reactivate and remove people.
 //
 // Every step is a call of the console's own route as the person of the plan:
-// the suspension of a person is PUT /admin/user_suspend/{mode}/{userID}, the
-// removal is the `delete` action of POST /admin/auth_users/{mode}. The routes
+// the suspension of a person is PUT /console/user_suspend/{mode}/{userID}, the
+// removal is the `delete` action of POST /console/auth_users/{mode}. The routes
 // decide what they have always decided: the last administrator is never
 // suspended or removed (409 last_administrator), the reserved break-glass
 // account is never touched, an elevated session suspends nobody who can approve
@@ -65,8 +65,8 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	userSuspendRoute = "/api/v2/admin/user_suspend/{mode}/{userID}"
-	authUsersRoute   = "/api/v2/admin/auth_users/{mode}"
+	userSuspendRoute = "/api/v2/console/user_suspend/{mode}/{userID}"
+	authUsersRoute   = "/api/v2/console/auth_users/{mode}"
 )
 
 const (

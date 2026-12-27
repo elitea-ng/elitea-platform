@@ -66,10 +66,10 @@ func serveAdminPage(t *testing.T, staticDir, email string) *httptest.ResponseRec
 	handler := NewHandler(Config{
 		StaticDir:     staticDir,
 		ViteServerURL: "/api/v2",
-		BasePath:      "/admin/app",
+		BasePath:      "/console",
 		SecretKey:     cspTestSecret,
 	})
-	req := httptest.NewRequest(http.MethodGet, "/admin/app/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/console/", nil)
 	if email != "" {
 		req.AddCookie(&http.Cookie{Name: "elitea_session", Value: cspTestSessionCookie(t, email)})
 	}

@@ -2080,7 +2080,7 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
         user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
-        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        route: "/api/v2/console/gateway/providers/administration/{providerID}",
         status: 200,
         entity_type: "provider",
         entity_id: "00000000-0000-4000-8000-010000000007",
@@ -2093,7 +2093,7 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
         user_id: "00000000-0000-4000-8000-001000000012",
         action: "platform.setting.update",
         method: "PUT",
-        route: "/api/v2/admin/plugin_config_values/administration/{plugin}",
+        route: "/api/v2/console/plugin_config_values/console/{plugin}",
         status: 200,
         entity_type: null,
         entity_id: null,
@@ -2233,7 +2233,7 @@ export const getListElevationRevertsResponseMock = (): ElevationRevertList => ({
         user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
-        route: "/api/v2/admin/gateway/providers/administration/{providerID}",
+        route: "/api/v2/console/gateway/providers/administration/{providerID}",
         status: 200,
         entity_type: "provider",
         entity_id: "00000000-0000-4000-8000-010000000007",
@@ -7272,7 +7272,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       event_type: "legal_hold",
       action: "legal_hold.create",
       http_method: "POST",
-      http_route: "/api/v2/admin/legal_holds",
+      http_route: "/api/v2/console/legal_holds",
       status_code: 201,
       duration_ms: 18.4,
       is_error: false,
@@ -7328,7 +7328,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       event_type: "legal_hold",
       action: "legal_hold.release",
       http_method: "POST",
-      http_route: "/api/v2/admin/legal_holds/{id}/release",
+      http_route: "/api/v2/console/legal_holds/{id}/release",
       status_code: 404,
       duration_ms: 4.2,
       is_error: true,
@@ -7680,7 +7680,7 @@ export const getVerifyAuditChainResponseMock = (): AuditChainVerification => ({
 
 export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
   faker.helpers.arrayElement([
-    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,\n",
+    "id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply\n48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/console/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,\n",
     [
       {
         id: 48207,
@@ -7691,7 +7691,7 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
         event_type: "legal_hold",
         action: "legal_hold.create",
         http_method: "POST",
-        http_route: "/api/v2/admin/legal_holds",
+        http_route: "/api/v2/console/legal_holds",
         status_code: 201,
         duration_ms: 18.4,
         is_error: false,

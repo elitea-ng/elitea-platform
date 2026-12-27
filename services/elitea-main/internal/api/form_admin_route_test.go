@@ -22,7 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const formAdminRoute = "/api/v2/admin/auth_users/administration"
+const formAdminRoute = "/api/v2/console/auth_users/console"
 
 type formAdminDeployment struct {
 	pool   *pgxpool.Pool

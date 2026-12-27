@@ -133,7 +133,7 @@ only renders it):
 | `mcp_servers` | → `managed_surface: mcp_prebuilt_servers` | Done, no work |
 | `llm_proxy` | → `managed_surface: llm_proxy` | Done, no work |
 | `auth` | → `managed_surface: identity_providers` | Done, no work |
-| `governance` | authored at `/admin/gateway/governance` | Done, no work |
+| `governance` | authored at `/console/gateway/governance` | Done, no work |
 | `agent_publishing.validation_rules`, `skill_publishing.validation_rules` | field-level; validation is deterministic here | Correctly withheld |
 
 Missing admin surfaces (new work, not ports):

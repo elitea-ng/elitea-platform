@@ -86,9 +86,9 @@ func configuredResolution() emailsettings.Resolution {
 
 func emailRouter(handler *admin.Handler) chi.Router {
 	router := chi.NewRouter()
-	router.Get("/admin/email/administration", handler.EmailSettingsRead)
-	router.Put("/admin/email/administration", handler.EmailSettingsSave)
-	router.Post("/admin/email/test/administration", handler.EmailTestSend)
+	router.Get("/console/email/console", handler.EmailSettingsRead)
+	router.Put("/console/email/console", handler.EmailSettingsSave)
+	router.Post("/console/email/test/console", handler.EmailTestSend)
 	return router
 }
 
@@ -111,7 +111,7 @@ func TestEmailSettingsRead(t *testing.T) {
 	t.Run("reports the layers and never the password", func(t *testing.T) {
 		rec := callEmail(
 			emailHandler(&fakeEmailStore{ready: true}, configuredResolution()),
-			http.MethodGet, "/admin/email/administration", "",
+			http.MethodGet, "/console/email/console", "",
 		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
@@ -166,7 +166,7 @@ func TestEmailSettingsRead(t *testing.T) {
 
 		rec := callEmail(
 			emailHandler(&fakeEmailStore{ready: true}, resolution),
-			http.MethodGet, "/admin/email/administration", "",
+			http.MethodGet, "/console/email/console", "",
 		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
@@ -204,7 +204,7 @@ func TestEmailSettingsRead(t *testing.T) {
 				&fakeEmailStore{ready: false}, configuredResolution()),
 			"nil halves": admin.NewHandler(nil, admin.WithEmailSettings(nil, nil)),
 		} {
-			rec := callEmail(handler, http.MethodGet, "/admin/email/administration", "")
+			rec := callEmail(handler, http.MethodGet, "/console/email/console", "")
 			if rec.Code != http.StatusServiceUnavailable {
 				t.Errorf("%s: status %d body %s", name, rec.Code, rec.Body.String())
 			}
@@ -216,7 +216,7 @@ func TestEmailSettingsSave(t *testing.T) {
 	t.Run("an omitted password leaves the sealed one alone", func(t *testing.T) {
 		store := &fakeEmailStore{ready: true}
 		rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-			"/admin/email/administration",
+			"/console/email/console",
 			`{"host":"smtp.acme.example","port":587,"tls":"starttls","from":"noreply@acme.example",
 			  "public_base_url":"https://ai.acme.example"}`)
 		if rec.Code != http.StatusOK {
@@ -241,7 +241,7 @@ func TestEmailSettingsSave(t *testing.T) {
 		} {
 			store := &fakeEmailStore{ready: true}
 			rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-				"/admin/email/administration", body)
+				"/console/email/console", body)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 			}
@@ -263,7 +263,7 @@ func TestEmailSettingsSave(t *testing.T) {
 			Field: "port", Reason: "the port must be between 1 and 65535",
 		}}
 		rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-			"/admin/email/administration", `{"host":"h","port":70000,"password":"`+fixturePassword+`"}`)
+			"/console/email/console", `{"host":"h","port":70000,"password":"`+fixturePassword+`"}`)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 		}
@@ -280,7 +280,7 @@ func TestEmailSettingsSave(t *testing.T) {
 		// typed, and there is nothing wrong with what they typed.
 		store := &fakeEmailStore{ready: true, err: errors.New("connection refused")}
 		rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-			"/admin/email/administration", `{"host":"smtp.acme.example","port":587}`)
+			"/console/email/console", `{"host":"smtp.acme.example","port":587}`)
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
 		}
@@ -301,7 +301,7 @@ func TestEmailSettingsSave(t *testing.T) {
 		} {
 			store := &fakeEmailStore{ready: true}
 			rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-				"/admin/email/administration", body)
+				"/console/email/console", body)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("%s: status %d body %s", name, rec.Code, rec.Body.String())
 			}
@@ -324,7 +324,7 @@ func TestEmailSettingsSave(t *testing.T) {
 		resolution.PasswordSource = emailsettings.SourceEnvironment
 		store := &fakeEmailStore{ready: true}
 		rec := callEmail(emailHandler(store, resolution), http.MethodPut,
-			"/admin/email/administration", `{"host":"smtp.elsewhere.example"}`)
+			"/console/email/console", `{"host":"smtp.elsewhere.example"}`)
 		if rec.Code != http.StatusBadRequest || len(store.saves) != 0 {
 			t.Fatalf("status %d saves %d body %s", rec.Code, len(store.saves), rec.Body.String())
 		}
@@ -335,7 +335,7 @@ func TestEmailSettingsSave(t *testing.T) {
 			store := &fakeEmailStore{ready: true}
 			body := `{"host":"smtp.elsewhere.example","port":587,"password":"` + password + `"}`
 			rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-				"/admin/email/administration", body)
+				"/console/email/console", body)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("password %q: status %d body %s", password, rec.Code, rec.Body.String())
 			}
@@ -348,7 +348,7 @@ func TestEmailSettingsSave(t *testing.T) {
 	t.Run("pinning the value the environment supplies is not a move", func(t *testing.T) {
 		store := &fakeEmailStore{ready: true}
 		rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-			"/admin/email/administration",
+			"/console/email/console",
 			`{"host":"SMTP.acme.example ","port":587,"tls":"starttls","username":"relay-user"}`)
 		if rec.Code != http.StatusOK || len(store.saves) != 1 {
 			t.Fatalf("status %d saves %d body %s", rec.Code, len(store.saves), rec.Body.String())
@@ -361,7 +361,7 @@ func TestEmailSettingsSave(t *testing.T) {
 		resolution.PasswordSource = emailsettings.SourceUnset
 		store := &fakeEmailStore{ready: true}
 		rec := callEmail(emailHandler(store, resolution), http.MethodPut,
-			"/admin/email/administration", `{"host":"smtp.elsewhere.example"}`)
+			"/console/email/console", `{"host":"smtp.elsewhere.example"}`)
 		if rec.Code != http.StatusOK || len(store.saves) != 1 {
 			t.Fatalf("status %d saves %d body %s", rec.Code, len(store.saves), rec.Body.String())
 		}
@@ -370,7 +370,7 @@ func TestEmailSettingsSave(t *testing.T) {
 	t.Run("an invalid body writes nothing", func(t *testing.T) {
 		store := &fakeEmailStore{ready: true}
 		rec := callEmail(emailHandler(store, configuredResolution()), http.MethodPut,
-			"/admin/email/administration", "not json")
+			"/console/email/console", "not json")
 		if rec.Code != http.StatusBadRequest || len(store.saves) != 0 {
 			t.Fatalf("status %d saves %d", rec.Code, len(store.saves))
 		}
@@ -381,7 +381,7 @@ func TestEmailTestSend(t *testing.T) {
 	t.Run("sends through the same composer as every other message", func(t *testing.T) {
 		mail := &fakeMailer{configured: true}
 		handler := emailHandler(&fakeEmailStore{ready: true}, configuredResolution(), admin.WithMailer(mail))
-		rec := callEmail(handler, http.MethodPost, "/admin/email/test/administration", `{"to":"ops@acme.example"}`)
+		rec := callEmail(handler, http.MethodPost, "/console/email/test/console", `{"to":"ops@acme.example"}`)
 		if rec.Code != http.StatusOK || len(mail.sent) != 1 || mail.sent[0] != "ops@acme.example" {
 			t.Fatalf("status %d sent %v body %s", rec.Code, mail.sent, rec.Body.String())
 		}
@@ -396,7 +396,7 @@ func TestEmailTestSend(t *testing.T) {
 			Reason:     "a sender address is required before e-mail can be sent: set From on Admin › E-mail, or EMAIL_FROM",
 		}
 		handler := emailHandler(&fakeEmailStore{ready: true}, resolution, admin.WithMailer(&fakeMailer{configured: false}))
-		rec := callEmail(handler, http.MethodPost, "/admin/email/test/administration", `{"to":"ops@acme.example"}`)
+		rec := callEmail(handler, http.MethodPost, "/console/email/test/console", `{"to":"ops@acme.example"}`)
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status %d", rec.Code)
 		}

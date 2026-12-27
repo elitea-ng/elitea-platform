@@ -1,6 +1,6 @@
 package admin_test
 
-// #255 acceptance for `/admin/user_project_permissions/administration`.
+// #255 acceptance for `/console/user_project_permissions/console`.
 //
 // This endpoint writes across EVERY personal project (or every shared project)
 // at once, so the failure it must not have is a save that lands on the project
@@ -38,8 +38,8 @@ func userProjectPermissionsRouter(handler *admin.Handler) chi.Router {
 				auth.ContextWithUser(r.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()})))
 		})
 	})
-	router.Get("/admin/user_project_permissions/administration", handler.UserProjectPermissions)
-	router.Put("/admin/user_project_permissions/administration", handler.UserProjectPermissionsSave)
+	router.Get("/console/user_project_permissions/console", handler.UserProjectPermissions)
+	router.Put("/console/user_project_permissions/console", handler.UserProjectPermissionsSave)
 	return router
 }
 
@@ -86,7 +86,7 @@ func newUserProjectPermissionsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Rout
 
 func readRoleMap(t *testing.T, router chi.Router) map[string][]string {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/user_project_permissions/administration", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/user_project_permissions/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -146,7 +146,7 @@ func TestUserProjectPermissionsOldFormatReturnsTheMatrix(t *testing.T) {
 	_, router := newUserProjectPermissionsEnvironment(t)
 
 	recorder := adminDo(t, router, http.MethodGet,
-		"/admin/user_project_permissions/administration?old_format", nil)
+		"/console/user_project_permissions/console?old_format", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET ?old_format status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -171,7 +171,7 @@ func TestUserProjectPermissionsSaveReachesEveryPersonalProject(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration",
+		"/console/user_project_permissions/console",
 		map[string][]string{
 			"admin":  {"models.alpha.view", "models.beta.view"},
 			"editor": {"models.alpha.view"},
@@ -215,7 +215,7 @@ func TestUserProjectPermissionsSaveAcceptsTheMatrixBody(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration",
+		"/console/user_project_permissions/console",
 		[]map[string]any{
 			{"name": "models.alpha.view", "admin": true, "editor": false, "viewer": false},
 			{"name": "models.gamma.delete", "admin": false, "editor": false, "viewer": false},
@@ -250,7 +250,7 @@ func TestUserProjectPermissionsSaveRejectsUnknownNamesAndWritesNothing(t *testin
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
 			recorder := adminDo(t, router, http.MethodPut,
-				"/admin/user_project_permissions/administration", body)
+				"/console/user_project_permissions/console", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -266,7 +266,7 @@ func TestUserProjectPermissionsSaveCreatesRolesOnRequest(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration?create_role_if_not_exist",
+		"/console/user_project_permissions/console?create_role_if_not_exist",
 		map[string][]string{"wizard": {"models.alpha.view"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -284,7 +284,7 @@ func TestUserProjectPermissionsSaveAppendsTheRoleToExistingMembers(t *testing.T)
 	pool, router := newUserProjectPermissionsEnvironment(t)
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration?append_user_role",
+		"/console/user_project_permissions/console?append_user_role",
 		map[string][]string{"editor": {"models.alpha.view"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -324,7 +324,7 @@ func TestUserProjectPermissionsSaveTargetsTeamProjectsOnRequest(t *testing.T) {
 	personalBefore := storedProjectGrants(t, pool, personalProjectID, "admin")
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration?team_projects&create_role_if_not_exist",
+		"/console/user_project_permissions/console?team_projects&create_role_if_not_exist",
 		map[string][]string{"admin": {"models.beta.edit"}})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -360,21 +360,21 @@ func TestUserProjectPermissionsRoundTripsItsOwnBody(t *testing.T) {
 		t.Fatalf("the GET body carries no system role, so this test proves nothing: %v", roleMap)
 	}
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration", roleMap)
+		"/console/user_project_permissions/console", roleMap)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("PUT of the GET's own role map = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
 
 	matrixRecorder := adminDo(t, router, http.MethodGet,
-		"/admin/user_project_permissions/administration?old_format", nil)
+		"/console/user_project_permissions/console?old_format", nil)
 	var matrix permissionMatrixBody
 	decodeJSONBody(t, matrixRecorder.Body.Bytes(), &matrix)
 	if _, ok := matrix.row("models.gamma.delete"); !ok {
 		t.Fatal("the matrix is missing a row the fixture grants")
 	}
 	if recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration", matrix.Rows); recorder.Code != http.StatusOK {
+		"/console/user_project_permissions/console", matrix.Rows); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT of the GET's own matrix = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
 	}
@@ -407,7 +407,7 @@ func TestUserProjectPermissionsSaveRefusesARolePartOfTheEstateLacks(t *testing.T
 	before := storedProjectGrants(t, pool, personalProjectID, "editor")
 
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration",
+		"/console/user_project_permissions/console",
 		map[string][]string{"editor": {"models.alpha.view"}})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("PUT status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
@@ -419,7 +419,7 @@ func TestUserProjectPermissionsSaveRefusesARolePartOfTheEstateLacks(t *testing.T
 	// …and `?create_role_if_not_exist` is the documented way through, so the
 	// refusal is a prompt rather than a dead end.
 	if allowed := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration?create_role_if_not_exist",
+		"/console/user_project_permissions/console?create_role_if_not_exist",
 		map[string][]string{"editor": {"models.alpha.view"}}); allowed.Code != http.StatusOK {
 		t.Fatalf("PUT with ?create_role_if_not_exist = %d, want 200 (body %s)",
 			allowed.Code, allowed.Body.String())
@@ -442,7 +442,7 @@ func TestUserProjectPermissionsPartialMatrixRevokesOnlyItsOwnRows(t *testing.T) 
 	// The fixture's admin role holds models.gamma.delete, which the submitted
 	// row set does not mention.
 	recorder := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration",
+		"/console/user_project_permissions/console",
 		[]map[string]any{
 			{"name": "models.alpha.view", "admin": true},
 		})
@@ -459,7 +459,7 @@ func TestUserProjectPermissionsPartialMatrixRevokesOnlyItsOwnRows(t *testing.T) 
 	// submitted list IS the role's permission set, which is what the reference's
 	// delete-then-insert means and what the estate-wide editor sends.
 	if replace := adminDo(t, router, http.MethodPut,
-		"/admin/user_project_permissions/administration",
+		"/console/user_project_permissions/console",
 		map[string][]string{"admin": {"models.alpha.view"}}); replace.Code != http.StatusOK {
 		t.Fatalf("role-map PUT status = %d, want 200 (body %s)", replace.Code, replace.Body.String())
 	}
@@ -473,7 +473,7 @@ func TestUserProjectPermissionsPartialMatrixRevokesOnlyItsOwnRows(t *testing.T) 
 // A role that already holds one keeps it through a save that names it.
 func TestUserProjectPermissionsSaveRefusesANewLegacyGrant(t *testing.T) {
 	pool, router := newUserProjectPermissionsEnvironment(t)
-	const path = "/admin/user_project_permissions/administration"
+	const path = "/console/user_project_permissions/console"
 	for _, legacy := range []string{"runtime.plugins", "configuration.governance"} {
 		t.Run(legacy, func(t *testing.T) {
 			before := storedProjectGrants(t, pool, personalProjectID, "editor")

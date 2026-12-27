@@ -5,7 +5,7 @@ package configurations_test
 // The dialog never reads a secret back, so on an edit an untouched secret
 // field is OMITTED from `data` ("blank = keep"). The compatibility Update's
 // partial semantics are per top-level column: a present `data` is written
-// whole. Through /admin/gateway/providers that erased the sealed
+// whole. Through /console/gateway/providers that erased the sealed
 // `{{secret.NAME}}` reference of every key the operator did not retype — an
 // endpoint fix silently turned a working platform credential into one with no
 // key. These tests read the ROW, not the status code: the 200 was never the
@@ -45,9 +45,9 @@ func adminProviderDo(
 // returns its id.
 func createAdminProvider(t *testing.T, router chi.Router, body map[string]any) objectids.ConfigurationID {
 	t.Helper()
-	recorder := adminProviderDo(t, router, http.MethodPost, "/api/v2/admin/gateway/providers", body)
+	recorder := adminProviderDo(t, router, http.MethodPost, "/api/v2/console/gateway/providers", body)
 	if recorder.Code != http.StatusCreated && recorder.Code != http.StatusOK {
-		t.Fatalf("POST /admin/gateway/providers = %d: %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("POST /console/gateway/providers = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	var created map[string]any
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
@@ -102,7 +102,7 @@ func TestAnAdminProviderEditThatOmitsTheKeyKeepsTheSealedReference(t *testing.T)
 	before := sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"elitea_title": "autotest_platform_dial",
 			"type":         "ai_dial",
 			"data": map[string]any{
@@ -141,7 +141,7 @@ func TestAnAdminProviderEditWithANewKeyReplacesIt(t *testing.T) {
 	before := sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"type": "open_ai",
 			"data": map[string]any{"api_key": "sk-new", "api_base": "https://api.openai.com/v1"},
 		})
@@ -173,7 +173,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityStillClearsTheStoredKey(t *testi
 	sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base":  "https://dial.autotest.invalid",
@@ -220,7 +220,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityClearsAStoredKeyOfAnyForm(t *tes
 	}
 
 	typed := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base": "https://dial.autotest.invalid", "auth_mode": "workload_identity",
@@ -232,7 +232,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityClearsAStoredKeyOfAnyForm(t *tes
 	}
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{"api_base": "https://dial.autotest.invalid", "auth_mode": "workload_identity"},
 		})
@@ -263,7 +263,7 @@ func TestAnAdminProviderSwitchBackToKeyDropsTheTokenAudience(t *testing.T) {
 		},
 	})
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
+		fmt.Sprintf("/api/v2/console/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base": "https://dial.autotest.invalid", "auth_mode": "key", "api_key": "dial-key",

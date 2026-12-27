@@ -179,11 +179,11 @@ func TestEveryReadToolCallWritesExactlyOneAuditRowWithNoBody(t *testing.T) {
 		}
 	}
 	whoami, capabilities, missing, invalid := rows[0], rows[1], rows[2], rows[3]
-	if d, _ := steprunner.ParseReadDetail(whoami.EntityName); d.View != "identity" || d.Count != 1 || whoami.Status != 200 || whoami.Route != "/mcp/admin" {
+	if d, _ := steprunner.ParseReadDetail(whoami.EntityName); d.View != "identity" || d.Count != 1 || whoami.Status != 200 || whoami.Route != "/mcp/console" {
 		t.Fatalf("whoami row = %+v", whoami)
 	}
 	if d, _ := steprunner.ParseReadDetail(capabilities.EntityName); d.View != "console" || d.Count < 1 ||
-		capabilities.Route != "/api/v2/admin/console" {
+		capabilities.Route != "/api/v2/console/capabilities" {
 		t.Fatalf("capabilities row = %+v", capabilities)
 	}
 	if !missing.IsError || missing.Status != http.StatusNotFound || !invalid.IsError || invalid.Status != http.StatusBadRequest {

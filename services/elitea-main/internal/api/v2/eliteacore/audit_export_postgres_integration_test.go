@@ -27,7 +27,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const exportPath = "/elitea_core/audit_export/administration"
+const exportPath = "/elitea_core/audit_export/console"
 
 func exportRouter(handler *eliteacore.Handler) chi.Router {
 	router := auditRouter(handler)
@@ -177,7 +177,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200,
 		} else if via == "" && len(actions) != 5 {
 			t.Errorf("no filter lists %d rows, want 5", len(actions))
 		}
-		traces := auditGet(t, router, "/elitea_core/audit_traces/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
+		traces := auditGet(t, router, "/elitea_core/audit_traces/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via="+via)
 		wantTraces := map[string]string{"mcp": `"total":1`, "assistant": `"total":1`, "any_agent": `"total":2`, "": `"total":4`}[via]
 		if !strings.Contains(traces.Body.String(), wantTraces) {
 			t.Errorf("via=%q traces = %s, want %s", via, traces.Body.String(), wantTraces)
@@ -190,7 +190,7 @@ VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200,
 		}
 	}
 
-	body := auditGet(t, router, "/elitea_core/audit/administration?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
+	body := auditGet(t, router, "/elitea_core/audit/console?date_from=2026-03-01T00:00:00Z&date_to=2026-04-01T00:00:00Z&via=mcp").Body.String()
 	for _, field := range []string{`"via":"mcp"`, `"mcp_client":"=Claude Code"`, `"tool":"plan_set_budget"`, `"plan_id":"plan-1"`,
 		`"approval_id":"approval-1"`, `"critical_apply":"console"`} {
 		if !strings.Contains(body, field) {

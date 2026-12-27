@@ -65,7 +65,7 @@ export type ProjectType = 'team' | 'personal';
 export type ProjectStatus = 'active' | 'suspended' | 'failed';
 
 /**
- * One row of `GET /admin/projects/administration`.
+ * One row of `GET /console/projects/console`.
  *
  * Every field is one the server actually sends — checked against
  * `internal/api/v2/admin/projects.go` and against `centry.project`'s columns in
@@ -142,7 +142,7 @@ function buildListUrl(params: AdminProjectsQueryParams): string {
   if (params.projectType) query.set('project_type', params.projectType);
   if (params.sortBy) query.set('sort_by', params.sortBy);
   if (params.sortOrder) query.set('sort_order', params.sortOrder);
-  return `/admin/projects/${ADMIN_MODE}?${query.toString()}`;
+  return `/console/projects/${ADMIN_MODE}?${query.toString()}`;
 }
 
 /**
@@ -167,7 +167,7 @@ function readCounts(response: unknown): AdminProjectsPage['counts'] {
 }
 
 /**
- * One page of `GET /admin/projects/administration`, without a hook.
+ * One page of `GET /console/projects/console`, without a hook.
  *
  * Exported because the export control (see `useAdminProjectsPage`) has to walk
  * EVERY page imperatively on click; going through `useQuery` there would mean
@@ -182,7 +182,7 @@ export async function fetchAdminProjectsPage(
   return { rows, total, counts: readCounts(response) };
 }
 
-/** `GET /admin/projects/administration` — one page of the project list. */
+/** `GET /console/projects/console` — one page of the project list. */
 export function useAdminProjects(
   params: AdminProjectsQueryParams,
   options: { enabled?: boolean } = {},
@@ -196,7 +196,7 @@ export function useAdminProjects(
 }
 
 /**
- * `PUT /admin/project_suspend/administration/{id}` — toggles the flag.
+ * `PUT /console/project_suspend/console/{id}` — toggles the flag.
  *
  * The handler behind this existed in elitea-main before unit A14 but was
  * mounted on no route at all, so this control had nothing to reach.
@@ -228,7 +228,7 @@ export interface ProjectRole {
 }
 
 /**
- * One row of `GET /admin/users/administration/{projectID}`.
+ * One row of `GET /console/users/console/{projectID}`.
  *
  * `id` is a STRING here — `internal/api/v2/eliteacore/handler.go`'s member
  * listing formats it with `%d` into a string, unlike the projects listing's
@@ -243,7 +243,7 @@ export interface ProjectMemberRow {
 }
 
 /**
- * `GET /admin/users/administration/{projectID}` — this project's members.
+ * `GET /console/users/console/{projectID}` — this project's members.
  *
  * `projectId` is a plain `number`, not `number | null`. Every caller mounts
  * only once a project is chosen (the dialog and the drawer both render their
@@ -264,7 +264,7 @@ export function useProjectMembers(projectId: ProjectId): UseQueryResult<ProjectM
 }
 
 /**
- * `GET /admin/roles/administration/{projectID}` — the roles THIS project defines.
+ * `GET /console/roles/console/{projectID}` — the roles THIS project defines.
  *
  * The reference dialog hardcodes `['admin','editor','viewer']`. The server
  * rejects a role the project does not define (`resolveProjectRoleIDs` returns
@@ -288,7 +288,7 @@ export function useProjectRoles(projectId: ProjectId): UseQueryResult<ProjectRol
 }
 
 /**
- * `POST /admin/users/administration/{projectID}` — invite an address into the
+ * `POST /console/users/console/{projectID}` — invite an address into the
  * project with the given role.
  *
  * The server answers 400 with a per-address result array when any address
@@ -316,7 +316,7 @@ export function useAddProjectMember(): UseMutationResult<
 }
 
 /**
- * `PUT /admin/users/administration/{projectID}` — REPLACE an existing member's
+ * `PUT /console/users/console/{projectID}` — REPLACE an existing member's
  * roles. Replacement, not merge: the server deletes the member's rows for the
  * project before inserting the new set.
  */
@@ -339,7 +339,7 @@ export function useUpdateProjectMemberRole(): UseMutationResult<
 }
 
 /**
- * `DELETE /admin/users/administration/{projectID}` — remove a member from the
+ * `DELETE /console/users/console/{projectID}` — remove a member from the
  * project (ADR-0059 R0.6a, issue 2495). The account survives. GENERATED,
  * unlike its neighbours: `v2.yaml` describes this operation
  * (`administrationUserDelete`), so a drift is a codegen diff.
@@ -361,7 +361,7 @@ export function useRemoveProjectMember(): UseMutationResult<
 /* ── activity ──────────────────────────────────────────────────────────── */
 
 /**
- * `listProjectUserActivity` (`GET /elitea_core/project_user_activity/administration`):
+ * `listProjectUserActivity` (`GET /elitea_core/project_user_activity/console`):
  * per-user event counts for one project. GENERATED: the operation, its
  * parameters and its row type come from `v2.yaml` (ADR-0058 E10.5a), so a
  * field the server stops sending is a codegen diff, not a blank square.

@@ -1,7 +1,7 @@
 /**
  * Access › Roles (ADR-0059 decision 6 and decision 8; R3.9a and R3.9c,
  * issues 2540 and 2616): what each administration role can do, read from
- * `GET /admin/access/role-definitions`: the console items its set opens, each
+ * `GET /console/access/role-definitions`: the console items its set opens, each
  * at read or write, its seed status (built-in, kept as found, never
  * assigned, custom) and whether its set is locked, its permission count, and
  * whether the caller may give it to another person. All of it is the

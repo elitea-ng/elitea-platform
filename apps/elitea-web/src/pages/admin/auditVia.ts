@@ -18,7 +18,7 @@ export function isAuditViaFilter(value: string): value is AuditViaFilter {
  * tests mount no router. The page opens for the plan's own person only.
  */
 export function agentPlanHref(planId: string): string {
-  return `/admin/app/plans/${encodeURIComponent(planId)}`;
+  return `/console/plans/${encodeURIComponent(planId)}`;
 }
 
 /** The word for a `via` value; one this page does not know shows as sent. */

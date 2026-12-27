@@ -130,7 +130,7 @@ export function useProposeCredentialGovernanceChange() {
       body(
         await proposeCredentialGovernanceChange(
           request,
-          reasonHeaders('POST /api/v2/admin/credential_governance/changes', reason),
+          reasonHeaders('POST /api/v2/console/credential_governance/changes', reason),
         ),
         'proposeCredentialGovernanceChange',
       ),
@@ -160,7 +160,7 @@ export function useDecideCredentialGovernanceChange() {
             await confirmCredentialGovernanceChange(
               id,
               acknowledged === undefined ? {} : { acknowledged_would_deny_count: acknowledged },
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:confirm', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:confirm', reason),
             ),
             'confirmCredentialGovernanceChange',
           );
@@ -168,7 +168,7 @@ export function useDecideCredentialGovernanceChange() {
           return body(
             await declineCredentialGovernanceChange(
               id,
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:decline', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:decline', reason),
             ),
             'declineCredentialGovernanceChange',
           );
@@ -176,7 +176,7 @@ export function useDecideCredentialGovernanceChange() {
           return body(
             await cancelCredentialGovernanceChange(
               id,
-              reasonHeaders('POST /api/v2/admin/credential_governance/changes/{id}:cancel', reason),
+              reasonHeaders('POST /api/v2/console/credential_governance/changes/{id}:cancel', reason),
             ),
             'cancelCredentialGovernanceChange',
           );

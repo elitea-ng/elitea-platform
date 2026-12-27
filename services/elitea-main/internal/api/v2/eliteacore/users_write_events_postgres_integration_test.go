@@ -2,7 +2,7 @@ package eliteacore_test
 
 // The project_membership events of the central member routes (ADR-0059 R1.5
 // follow-up, issue 2994): an invite, a role change and a removal through
-// /admin/users/administration/{projectID} each append one chained event per
+// /console/users/console/{projectID} each append one chained event per
 // membership they change, in the write's transaction, with the facts R1.6
 // rates it by. The project-gated `{mode}` routes append none, and a failed
 // append fails the write.
@@ -94,12 +94,12 @@ func TestTheCentralMemberRoutesAppendOneMembershipEventPerChange(t *testing.T) {
 	pool := newUsersWritePostgresPool(t)
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{})))
-	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 	const invited = "e2e-central-invited@autotest.local"
 	const member = "e2e-member@autotest.local"
 
 	// The project-gated route is a member's own administration: no event.
-	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/admin/users/default/%s", usersWriteProjectID),
+	if recorder := usersWriteDo(t, router, http.MethodPost, fmt.Sprintf("/console/users/default/%s", usersWriteProjectID),
 		map[string]any{"emails": []string{"e2e-default-route@autotest.local"}, "roles": []string{"viewer"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("default-mode invite = %d: %s", recorder.Code, recorder.Body.String())
 	}
@@ -171,7 +171,7 @@ func TestAFailedAppendFailsTheCentralMemberWrite(t *testing.T) {
 	prepareUsersWriteFixture(t, pool)
 	router := usersWriteRouter(eliteacore.NewHandler(pool, eliteacore.WithPermissionResolver(superAdminCaller{}),
 		eliteacore.WithAccessAuditAppender(securityaudit.FailingAppender{Err: errors.New("injected append failure")})))
-	central := fmt.Sprintf("/admin/users/administration/%s", usersWriteProjectID)
+	central := fmt.Sprintf("/console/users/console/%s", usersWriteProjectID)
 	const member = "e2e-member@autotest.local"
 	memberID := accountID(t, pool, member)
 

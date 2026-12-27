@@ -64,7 +64,7 @@ func gatedDeleteRouter(
 	})
 	router.With(apimw.RequireResolvedPermissions(
 		resolver, auth.PermissionModeDefault, "admin.moderation.create",
-	)).Delete("/admin/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestDelete)
+	)).Delete("/console/moderation_status/{mode}/{projectID}/{entityID}", handler.RequestDelete)
 	return router
 }
 
@@ -208,7 +208,7 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 
 	graceRouter := moderationRouter(handler, grace)
 	for _, mode := range []string{"default", "administration"} {
-		target := fmt.Sprintf("/admin/moderation_status/%s/00000000-0000-0000-0000-000000000001/wikis_Wikis", mode)
+		target := fmt.Sprintf("/console/moderation_status/%s/00000000-0000-0000-0000-000000000001/wikis_Wikis", mode)
 		recorder := moderationDo(t, graceRouter, http.MethodDelete, target, nil)
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("grace deleting ada's row on mode %q = %d, want 404 (body %s)",
@@ -223,7 +223,7 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 	// three columns, and this proves all three are applied rather than one.
 	adaRouter := moderationRouter(handler, ada)
 	recorder := moderationDo(t, adaRouter, http.MethodDelete,
-		"/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis", nil)
+		"/console/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("ada withdrawing her own row = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -250,7 +250,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
-	const target = "/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
+	const target = "/console/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
 
 	refused := gatedDeleteRouter(handler, grantingResolverForUser(objectids.UserIDFromTestNumber(4001), "admin.moderation.view"), principal)
 	if recorder := moderationDo(t, refused, http.MethodDelete, target, nil); recorder.Code != http.StatusForbidden {

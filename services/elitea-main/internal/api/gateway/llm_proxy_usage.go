@@ -1,7 +1,7 @@
 package gateway
 
 // llm_proxy_usage.go — the platform-wide usage report,
-// `GET /api/v2/admin/gateway/usage`.
+// `GET /api/v2/console/gateway/usage`.
 //
 // ## What this is, and which LiteLLM screen it replaces
 //

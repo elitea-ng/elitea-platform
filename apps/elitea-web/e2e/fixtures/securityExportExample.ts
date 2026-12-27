@@ -1,5 +1,5 @@
 /**
- * The sinks the visual spec serves on `GET /admin/audit_export/sinks`
+ * The sinks the visual spec serves on `GET /console/audit_export/sinks`
  * (ADR-0058 E5.10, issue 2412), built from the `v2.yaml` examples: the
  * `AuditExportSink` example (an administrator sink paused for a refused
  * credential) and the one sink of the `AuditExportSinkList` example (an

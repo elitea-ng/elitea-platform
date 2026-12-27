@@ -399,7 +399,7 @@ func TestAdmissionParityOverEveryDeclaredEntry(t *testing.T) {
 				path: adminaccess.ElevationPathApproved}, reason)
 			switch entry.Elevation {
 			case adminaccess.ElevationDeny:
-				if (entry.Pattern == adminaccess.ConfigurationValuesPattern || entry.Pattern == "/api/v2/admin/email/administration") && !entry.OwnRecord {
+				if (entry.Pattern == adminaccess.ConfigurationValuesPattern || entry.Pattern == "/api/v2/console/email/console") && !entry.OwnRecord {
 					// A deny entry of a section, or the e-mail save, bars the permission an elevation grants, not a
 					// standing holder (adminaccess.DecideElevation): REST admits the
 					// standing holder, as it does for an entry that allows one.

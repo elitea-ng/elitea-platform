@@ -1,6 +1,6 @@
 /**
  * REST client for the admin LLM Proxy section's **Logs** tab —
- * `GET /api/v2/admin/gateway/logs`.
+ * `GET /api/v2/console/gateway/logs`.
  *
  * ## The question the Usage tab cannot answer
  *
@@ -44,7 +44,7 @@ import type { UsageWindow } from './usageWindow';
 import { keepWhilePaging } from './keepWhilePaging';
 import type { ProjectId } from '@elitea/client-core/ids';
 
-const LOGS_URL = '/admin/gateway/logs';
+const LOGS_URL = '/console/gateway/logs';
 
 export interface LlmRequestLogRow {
   /** A string because the id is a BIGSERIAL. */
@@ -129,7 +129,7 @@ function normaliseLogPage(body: LlmLogPage | undefined, window: UsageWindow): Ll
 }
 
 /**
- * `GET /admin/gateway/logs` — one page.
+ * `GET /console/gateway/logs` — one page.
  *
  * A log is read during an incident, so the first page refetches on an interval.
  * A later page does not: each new request would move the rows under the reader.

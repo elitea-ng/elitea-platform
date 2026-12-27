@@ -24,7 +24,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-const SINKS = `${API_BASE}/admin/audit_export/sinks`;
+const SINKS = `${API_BASE}/console/audit_export/sinks`;
 /**
  * The local receiver: the one host of the stack's sink target allowlist
  * (deploy/e2e-audit-export/allowed-targets.json). Plain http needs the
@@ -72,7 +72,7 @@ test('an administrator creates, edits, backfills and deletes an export sink, and
   });
 
   try {
-    await page.goto(`${BASE_URL}/admin/app/security/signals/export`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/security/signals/export`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('security-export')).toBeVisible({ timeout: 30_000 });
 
     /* ── create ────────────────────────────────────────────────────────── */

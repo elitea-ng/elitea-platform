@@ -9,7 +9,7 @@ package admin
 //     group still takes it away;
 //   - `direct_role_names` grants it directly (a second source): it then
 //     survives the group;
-//   - GET /admin/access/roles names the binding and the second source;
+//   - GET /console/access/roles names the binding and the second source;
 //   - the bindable role listing answers the seed rule and the caller rule.
 
 import (
@@ -50,8 +50,8 @@ func (h consoleHarness) call(principalID objectids.UserID, method, target string
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/auth_users/{mode}", h.handler.AuthUsersAction)
-	router.Get("/admin/access/roles", h.handler.AccessRoles)
+	router.Post("/console/auth_users/{mode}", h.handler.AuthUsersAction)
+	router.Get("/console/access/roles", h.handler.AccessRoles)
 	router.Get("/admin"+SCIMGroupBindingAdministrationRolesPath, h.handler.SCIMGroupBindingAdministrationRoles)
 	var encoded []byte
 	if body != nil {
@@ -98,12 +98,12 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 
 	// An unrelated change of the neutral member's set: project_administrator
 	// goes, the group role is only kept.
-	status, body := h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+	status, body := h.call(h.root, http.MethodPost, "/console/auth_users/console", map[string]any{
 		"action": "set_admin_role", "user_id": neutral, "role_names": []string{"llm_manager"},
 	})
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	// The direct member: the same set, and llm_manager granted directly.
-	status, body = h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+	status, body = h.call(h.root, http.MethodPost, "/console/auth_users/console", map[string]any{
 		"action": "set_admin_role", "user_id": direct, "role_names": []string{"llm_manager", "project_administrator"},
 		"direct_role_names": []string{"llm_manager"},
 	})
@@ -140,7 +140,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 
 	// The Access listing names the binding, and the second source of the
 	// direct member only.
-	status, body = h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
+	status, body = h.call(h.root, http.MethodGet, "/console/access/roles", nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	roleOf := func(user objectids.UserID, name string) map[string]any {
 		for _, row := range body["rows"].([]any) {
@@ -182,7 +182,7 @@ func TestDirectRoleNamesMustBeInTheSet(t *testing.T) {
 	h := consoleHarness{t: t, handler: NewHandler(pool, WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))}
 	h.root = seedConsoleAccount(t, ctx, h, "r44b-root2@corp.example", "super_admin")
 	person := seedConsoleAccount(t, ctx, h, "r44b-person@corp.example", "llm_manager")
-	status, body := h.call(h.root, http.MethodPost, "/admin/auth_users/administration", map[string]any{
+	status, body := h.call(h.root, http.MethodPost, "/console/auth_users/console", map[string]any{
 		"action": "set_admin_role", "user_id": person, "role_names": []string{"llm_manager"},
 		"direct_role_names": []string{"security_auditor"},
 	})
@@ -270,14 +270,14 @@ func TestAnElevationCannotGrantAGroupRoleDirectly(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), principal)))
 		})
 	})
-	router.Post("/admin/auth_users/{mode}", handler.AuthUsersAction)
+	router.Post("/console/auth_users/{mode}", handler.AuthUsersAction)
 	encoded, err := json.Marshal(map[string]any{
 		"action": "set_admin_role", "user_id": person, "role_names": []string{"llm_manager"},
 		"direct_role_names": []string{"llm_manager"},
 	})
 	require.NoError(t, err)
 	recorder := httptest.NewRecorder()
-	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/admin/auth_users/administration", bytes.NewReader(encoded)))
+	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/console/auth_users/console", bytes.NewReader(encoded)))
 	require.Equal(t, http.StatusForbidden, recorder.Code, recorder.Body.String())
 	require.Contains(t, recorder.Body.String(), adminaccess.CodeElevationRestricted)
 
@@ -349,7 +349,7 @@ func TestARoleWithNoHistoryReadsAsDirect(t *testing.T) {
 	var scimRows int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.admin_role_grants
 		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted'`, older).Scan(&scimRows))
-	status, body := h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
+	status, body := h.call(h.root, http.MethodGet, "/console/access/roles", nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	var alsoDirect any
 	for _, row := range body["rows"].([]any) {

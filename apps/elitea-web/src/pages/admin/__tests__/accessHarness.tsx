@@ -56,7 +56,7 @@ export function setActions(actions: readonly AdminConsoleAction[], userId?: stri
  * cache between mounts), and `settled` the test id it waits for.
  */
 export async function mountAdmin(path: string, gcTime = 0, settled = 'admin-nav'): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false } },

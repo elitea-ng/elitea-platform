@@ -6,7 +6,7 @@
  * personas") and signed in by `e2e/auth.setup.ts`, one storage state each
  * (`STORAGE_STATE.personas`). This smoke test is what proves the seed and the
  * setup did their part before any persona journey relies on them: each
- * state is a live session, `GET /api/v2/admin/console` answers 200, and the
+ * state is a live session, `GET /api/v2/console/capabilities` answers 200, and the
  * document names exactly the persona's built-in role. The areas each role
  * opens are the server's golden tests (internal/api/v2/adminaccess/testdata);
  * here only that every persona opens one area at least (the emergency
@@ -44,7 +44,7 @@ for (const persona of ADMIN_PERSONAS) {
       const info = await context.get(`${BASE_URL}/auth/info`);
       expect(await info.json(), `${persona.email} must be signed in`).toMatchObject({ authenticated: true });
 
-      const response = await context.get(`${API_BASE}/admin/console`);
+      const response = await context.get(`${API_BASE}/console/capabilities`);
       expect(response.status(), await response.text()).toBe(200);
       const document = (await response.json()) as ConsoleDocument;
 
@@ -117,7 +117,7 @@ for (const persona of ADMIN_PERSONAS) {
     const context = await browser.newContext({ storageState: STORAGE_STATE.personas[persona.role] });
     try {
       const page = await context.newPage();
-      await page.goto(`${BASE_URL}/admin/app/`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE_URL}/console/`, { waitUntil: 'domcontentloaded' });
       const nav = page.getByTestId('admin-nav');
       await expect(nav).toBeVisible({ timeout: 30_000 });
 
@@ -131,7 +131,7 @@ for (const persona of ADMIN_PERSONAS) {
 
       // One refusal by typed URL, for every role that Users is not open to.
       if (persona.role === 'super_admin' || persona.role === 'admin') return;
-      await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE_URL}/console/users`, { waitUntil: 'domcontentloaded' });
       const denied = page.getByTestId('admin-item-denied');
       await expect(denied).toHaveAttribute('data-item-id', 'users', { timeout: 20_000 });
       await expect(page.getByTestId('admin-item-denied-roles')).toContainText('Platform administrator', {

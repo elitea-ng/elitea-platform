@@ -1,6 +1,6 @@
 /**
  * The numbers and the words of the Client health card (ADR-0058 §12,
- * E9.12, issue 2704), from `GET /admin/security_signals/client_health`.
+ * E9.12, issue 2704), from `GET /console/security_signals/client_health`.
  * Pure functions, so the card renders what they return and a table test
  * pins them.
  *

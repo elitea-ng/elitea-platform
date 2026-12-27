@@ -59,10 +59,10 @@ func (f *fakePackages) Load(context.Context, string) ([]byte, error) {
 
 func packageRouter(handler *admin.Handler) chi.Router {
 	r := chi.NewRouter()
-	r.Get("/admin/branding/package/administration", handler.BrandingPackageExport)
-	r.Post("/admin/branding/package/administration", handler.BrandingPackageImport)
-	r.Get("/admin/branding/package/administration/versions", handler.BrandingPackageVersions)
-	r.Post("/admin/branding/package/administration/versions/{digest}/restore", handler.BrandingPackageRestore)
+	r.Get("/console/branding/package/console", handler.BrandingPackageExport)
+	r.Post("/console/branding/package/console", handler.BrandingPackageImport)
+	r.Get("/console/branding/package/console/versions", handler.BrandingPackageVersions)
+	r.Post("/console/branding/package/console/versions/{digest}/restore", handler.BrandingPackageRestore)
 	return r
 }
 
@@ -83,12 +83,12 @@ func TestNativeBrandingPackageRoundTrip(t *testing.T) {
 	packages := brandpackage.New(nil, brandpackage.Previews{App: preview}, "test")
 	router := packageRouter(admin.NewHandler(nil, admin.WithBrandingPackages(packages)))
 	exported := httptest.NewRecorder()
-	router.ServeHTTP(exported, httptest.NewRequest(http.MethodGet, "/admin/branding/package/administration", nil))
+	router.ServeHTTP(exported, httptest.NewRequest(http.MethodGet, "/console/branding/package/console", nil))
 	if exported.Code != http.StatusOK {
 		t.Fatalf("export status %d: %s", exported.Code, exported.Body.String())
 	}
 	checked := httptest.NewRecorder()
-	router.ServeHTTP(checked, multipartZip(t, "/admin/branding/package/administration?dry_run=true", exported.Body.Bytes()))
+	router.ServeHTTP(checked, multipartZip(t, "/console/branding/package/console?dry_run=true", exported.Body.Bytes()))
 	if checked.Code != http.StatusOK {
 		t.Fatalf("dry-run status %d: %s", checked.Code, checked.Body.String())
 	}
@@ -122,7 +122,7 @@ func TestBrandingPackageRoutes(t *testing.T) {
 	}
 
 	t.Run("export streams a zip download", func(t *testing.T) {
-		rec := serve(httptest.NewRequest(http.MethodGet, "/admin/branding/package/administration", nil))
+		rec := serve(httptest.NewRequest(http.MethodGet, "/console/branding/package/console", nil))
 		if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" ||
 			!strings.Contains(rec.Header().Get("Content-Disposition"), `filename="acme-branding.zip"`) ||
 			!bytes.Equal(rec.Body.Bytes(), fake.exported) {
@@ -131,7 +131,7 @@ func TestBrandingPackageRoutes(t *testing.T) {
 	})
 
 	t.Run("dry run reports the diff and stores nothing", func(t *testing.T) {
-		rec := serve(multipartZip(t, "/admin/branding/package/administration?dry_run=true", fake.exported))
+		rec := serve(multipartZip(t, "/console/branding/package/console?dry_run=true", fake.exported))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
@@ -164,21 +164,21 @@ func TestBrandingPackageRoutes(t *testing.T) {
 		refusing := &fakePackages{problems: []brandpackage.Problem{{Entry: "assets/logo-full.svg", Reason: "the SVG contains a <script> element"}}}
 		r := packageRouter(admin.NewHandler(nil, admin.WithBrandingPackages(refusing)))
 		rec := httptest.NewRecorder()
-		r.ServeHTTP(rec, multipartZip(t, "/admin/branding/package/administration", []byte("PK\x03\x04x")))
+		r.ServeHTTP(rec, multipartZip(t, "/console/branding/package/console", []byte("PK\x03\x04x")))
 		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "assets/logo-full.svg") || !strings.Contains(rec.Body.String(), "ignored entry") {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("apply without a database answers 503 after the checks", func(t *testing.T) {
-		rec := serve(multipartZip(t, "/admin/branding/package/administration", fake.exported))
+		rec := serve(multipartZip(t, "/console/branding/package/console", fake.exported))
 		if rec.Code != http.StatusServiceUnavailable {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
 	})
 
 	t.Run("missing file part is 400", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/admin/branding/package/administration", strings.NewReader("{}"))
+		req := httptest.NewRequest(http.MethodPost, "/console/branding/package/console", strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
 		if rec := serve(req); rec.Code != http.StatusBadRequest && rec.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("status %d", rec.Code)
@@ -187,16 +187,16 @@ func TestBrandingPackageRoutes(t *testing.T) {
 
 	t.Run("versions list and restore guards", func(t *testing.T) {
 		fake.versions = []brandpackage.Version{{Digest: strings.Repeat("cd", 32), Product: "Old"}}
-		rec := serve(httptest.NewRequest(http.MethodGet, "/admin/branding/package/administration/versions", nil))
+		rec := serve(httptest.NewRequest(http.MethodGet, "/console/branding/package/console/versions", nil))
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"product":"Old"`) {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
-		rec = serve(httptest.NewRequest(http.MethodPost, "/admin/branding/package/administration/versions/not-a-digest/restore", nil))
+		rec = serve(httptest.NewRequest(http.MethodPost, "/console/branding/package/console/versions/not-a-digest/restore", nil))
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("bad digest: status %d", rec.Code)
 		}
 		fake.loadErr = errors.New("gone")
-		rec = serve(httptest.NewRequest(http.MethodPost, "/admin/branding/package/administration/versions/"+strings.Repeat("cd", 32)+"/restore", nil))
+		rec = serve(httptest.NewRequest(http.MethodPost, "/console/branding/package/console/versions/"+strings.Repeat("cd", 32)+"/restore", nil))
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("unknown version: status %d", rec.Code)
 		}
@@ -205,9 +205,9 @@ func TestBrandingPackageRoutes(t *testing.T) {
 	t.Run("503 without a package service", func(t *testing.T) {
 		bare := packageRouter(admin.NewHandler(nil))
 		for _, req := range []*http.Request{
-			httptest.NewRequest(http.MethodGet, "/admin/branding/package/administration", nil),
-			multipartZip(t, "/admin/branding/package/administration", []byte("x")),
-			httptest.NewRequest(http.MethodGet, "/admin/branding/package/administration/versions", nil),
+			httptest.NewRequest(http.MethodGet, "/console/branding/package/console", nil),
+			multipartZip(t, "/console/branding/package/console", []byte("x")),
+			httptest.NewRequest(http.MethodGet, "/console/branding/package/console/versions", nil),
 		} {
 			rec := httptest.NewRecorder()
 			bare.ServeHTTP(rec, req)
@@ -241,7 +241,7 @@ func TestBrandingPackageImport_PackageFromBeforeTheRoleIds(t *testing.T) {
 	fake := &fakePackages{exported: []byte("PK\x03\x04zip-bytes"), pack: pack}
 	router := packageRouter(admin.NewHandler(nil, admin.WithBrandingPackages(fake)))
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, multipartZip(t, "/admin/branding/package/administration?dry_run=true", fake.exported))
+	router.ServeHTTP(rec, multipartZip(t, "/console/branding/package/console?dry_run=true", fake.exported))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

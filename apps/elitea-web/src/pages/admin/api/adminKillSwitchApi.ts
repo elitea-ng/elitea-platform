@@ -50,7 +50,7 @@ export function useCreateAdminSuspension() {
             : {
                 ...body,
                 ...reasonFieldsKeepText(
-                  'POST /api/v2/admin/execution_suspensions platform',
+                  'POST /api/v2/console/execution_suspensions platform',
                   reason,
                   body.reason,
                   SUSPENSION_REASON_MAX_BYTES,

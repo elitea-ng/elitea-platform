@@ -1,8 +1,8 @@
 // Self-service "request a project" (issue #871).
 //
-//	POST /admin/moderation_status/project_request        — file a request
-//	GET  /admin/moderation_status/project_requests/mine   — my own requests
-//	PUT  /admin/moderation_status/administration           — approve/reject
+//	POST /console/moderation_status/project_request        — file a request
+//	GET  /console/moderation_status/project_requests/mine   — my own requests
+//	PUT  /console/moderation_status/console           — approve/reject
 //	                                                          (requests.go,
 //	                                                          branches here
 //	                                                          on issue_type)
@@ -48,7 +48,7 @@
 // ordinary decision changes only `status` and sends a notification. A
 // Project Request breaks that pattern on purpose: the issue asks for
 // approval to actually create the project, with the requester as its admin,
-// through the SAME pipeline `POST /projects/project/administration` uses
+// through the SAME pipeline `POST /projects/project/console` uses
 // (`projectprovisioning.Provisioner.Provision`) — vault, tenant schema,
 // membership, the lot. decideProjectRequest is where that happens, gated on
 // the row still being `pending` under a row lock so two concurrent
@@ -167,7 +167,7 @@ func projectRequestFields(body projectRequestCreateBody) (name, description stri
 	return name, description, nil
 }
 
-// CreateProjectRequest serves `POST /admin/moderation_status/project_request`.
+// CreateProjectRequest serves `POST /console/moderation_status/project_request`.
 //
 // Gated on nothing beyond the platform's own authentication middleware
 // (internal/api/router.go mounts this route with no permission wrapper): the
@@ -229,7 +229,7 @@ RETURNING id, user_id, project_id, issue_type, COALESCE(entity_id, ''), descript
 	writeModerationJSON(w, http.StatusCreated, row)
 }
 
-// MyProjectRequests serves `GET /admin/moderation_status/project_requests/mine`.
+// MyProjectRequests serves `GET /console/moderation_status/project_requests/mine`.
 //
 // "What have I asked for" — every Project Request row the caller has ever
 // filed, across every project_id it happens to carry (the four existing

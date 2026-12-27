@@ -3,8 +3,8 @@ package budgets
 // Project budgets.
 //
 //	GET  /elitea_core/project_budget/{mode}/{project_id}/budget   ← project_budget.py
-//	PUT  /elitea_core/project_budget/administration/{project_id}/budget
-//	GET  /elitea_core/project_budgets/administration              ← project_budgets.py
+//	PUT  /elitea_core/project_budget/console/{project_id}/budget
+//	GET  /elitea_core/project_budgets/console              ← project_budgets.py
 //
 // The PUT is the only write in this package that reaches enforcement: it sets
 // gateway.project_budget.is_unlimited and hard_limit_usd, which the gateway's
@@ -202,7 +202,7 @@ LEFT JOIN gateway.llm_budget_accumulators AS accrued
 // and as the literal in the gateway's own snapshot query
 // (failmode/store.go defaultSoftAlertPctSQL). It is a FALLBACK now rather than
 // a default: since #322 the platform threshold an operator sets through
-// PUT /admin/gateway/budget-alerts is consulted first, and migration 0084 made
+// PUT /console/gateway/budget-alerts is consulted first, and migration 0084 made
 // gateway.project_budget.soft_alert_pct nullable so "this project authored no
 // threshold" is representable and that platform value has something to apply
 // to. Before that the column was NOT NULL DEFAULT 80 and the global default

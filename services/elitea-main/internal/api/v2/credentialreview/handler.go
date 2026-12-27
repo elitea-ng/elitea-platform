@@ -1,10 +1,10 @@
 // Package credentialreview serves the evidence for credential and access
 // review (ADR-0044 decision 5, #1501):
 //
-//	GET  /admin/credential_inventory            the inventory (credentials.inventory.read)
-//	POST /admin/credential_inventory/revoke     revoke a PAT or use grant (credentials.inventory.manage)
-//	GET  /admin/permission_trimming             the report across projects (credentials.inventory.read)
-//	POST /admin/permission_trimming/remove      remove one item (credentials.inventory.manage)
+//	GET  /console/credential_inventory            the inventory (credentials.inventory.read)
+//	POST /console/credential_inventory/revoke     revoke a PAT or use grant (credentials.inventory.manage)
+//	GET  /console/permission_trimming             the report across projects (credentials.inventory.read)
+//	POST /console/permission_trimming/remove      remove one item (credentials.inventory.manage)
 //	GET  /elitea_core/permission_trimming/prompt_lib/{projectID}         the project's report (agents.trimming.manage)
 //	POST /elitea_core/permission_trimming/prompt_lib/{projectID}/remove  remove one item (agents.trimming.manage;
 //	     a project egress entry also needs models.project_settings.edit, the configuration route's gate)
@@ -206,7 +206,7 @@ type InventoryList struct {
 	StaleAction    string `json:"stale_action"`
 }
 
-// Inventory answers GET /admin/credential_inventory.
+// Inventory answers GET /console/credential_inventory.
 func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -259,7 +259,7 @@ type RevokeBody struct {
 	Reason       string `json:"reason"`
 }
 
-// Revoke answers POST /admin/credential_inventory/revoke.
+// Revoke answers POST /console/credential_inventory/revoke.
 func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -299,7 +299,7 @@ func trimmingFilter(w http.ResponseWriter, r *http.Request) (repos.TrimmingFilte
 	return filter, true
 }
 
-// AdminTrimming answers GET /admin/permission_trimming.
+// AdminTrimming answers GET /console/permission_trimming.
 func (h *Handler) AdminTrimming(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return
@@ -394,7 +394,7 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request, request repos.R
 	writeJSON(w, http.StatusOK, result)
 }
 
-// AdminRemove answers POST /admin/permission_trimming/remove.
+// AdminRemove answers POST /console/permission_trimming/remove.
 func (h *Handler) AdminRemove(w http.ResponseWriter, r *http.Request) {
 	if h.unavailable(w) {
 		return

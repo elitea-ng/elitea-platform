@@ -10600,7 +10600,7 @@ type AdministrationAccessHistoryEntry struct {
 	union json.RawMessage
 }
 
-// AdministrationAccessReviewExportEntry NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /admin/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.
+// AdministrationAccessReviewExportEntry NOTE(W2): internal/api/v2/adminaccess/history_sources.go (accessReviewEntry) — one run of the access review export (`GET /console/entitlements/access_review`), read from the admin audit row the export writes (centry.audit_events with entity type `access_review`). `format` is null and `sets` empty for a row whose text this server cannot read.
 type AdministrationAccessReviewExportEntry struct {
 	// ActingRoles The standing administration roles of the person who ran it.
 	ActingRoles []string          `json:"acting_roles"`
@@ -15138,7 +15138,7 @@ type BudgetState struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -20142,7 +20142,7 @@ type GeneratedConversationName struct {
 	Renamed bool `json:"renamed"`
 }
 
-// GlobalUserInviteRefusal The 400 of POST /admin/user_invite/administration (internal/api/v2/admin/user_invite.go).
+// GlobalUserInviteRefusal The 400 of POST /console/user_invite/console (internal/api/v2/admin/user_invite.go).
 type GlobalUserInviteRefusal struct {
 	// Code `reserved_account`: the address is in the reserved system-identity domain `@centry.user`. Absent on every other 400.
 	Code  *string `json:"code,omitempty"`
@@ -22908,7 +22908,7 @@ type MemberBudget struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -23012,7 +23012,7 @@ type MemberBudgetRow struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -23604,7 +23604,7 @@ type MicrosoftLoginStartRequest struct {
 
 // ModeRoleAssignRequest NOTE(W2): internal/api/v2/admin/modes.go:117-126.
 type ModeRoleAssignRequest struct {
-	// Mode Any mode except `default`: default-mode roles are project membership and are written through /admin/users/{mode}/{project_id}.
+	// Mode Any mode except `default`: default-mode roles are project membership and are written through /console/users/{mode}/{project_id}.
 	Mode string `json:"mode"`
 
 	// Reason Why the change is made (ADR-0059 R3.8a). Recorded on the admin audit row only; the server takes it out of the body before the handler reads it.
@@ -24300,7 +24300,7 @@ type NativeTokenRequest struct {
 	// RefreshToken The current refresh token (refresh_token grant).
 	RefreshToken *string `json:"refresh_token,omitempty"`
 
-	// Resource RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` (the project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target.
+	// Resource RFC 8707. Required from a client of the kind `mcp`, on both grants: the audience the person approved, which is one of the three resources of this deployment, `{origin}/mcp/console`, `{origin}/app/{project}/mcp` (the project id) and `{origin}/llm`. It is compared in its canonical form (scheme and host in lower case, no default port, no trailing slash, unreserved characters unescaped), so a trailing slash or a different case of the host names the same resource. A URI with a dot segment, an escaped separator, a query, a fragment or user information names none. A refresh keeps the resource of its session: it cannot move to another resource or project. A client of the kind `app` must not send it. Any other value, or one that is not the approved one, is invalid_target.
 	Resource *string `json:"resource,omitempty"`
 }
 
@@ -25640,7 +25640,7 @@ type ProjectBudget struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -25765,7 +25765,7 @@ type ProjectBudgetRow struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -29938,7 +29938,7 @@ type UsageReport struct {
 	// WarningActive True when `percent_used` has reached `warning_pct` — the
 	// soft-alert threshold this scope resolves, which is the
 	// project's own value, else the platform value an operator set
-	// through `PUT /admin/gateway/budget-alerts`, else 80.
+	// through `PUT /console/gateway/budget-alerts`, else 80.
 	//
 	// The server answers it rather than each client deriving it, so a
 	// warning banner and the percentage beside it cannot disagree,
@@ -32011,7 +32011,7 @@ type AuthorizeNativeClientParams struct {
 	// ClientVersion Up to 32 characters of letters, digits and . + -
 	ClientVersion *string `form:"client_version,omitempty" json:"client_version,omitempty"`
 
-	// Resource RFC 8707: the address of the protected resource, one of `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` and `{origin}/llm`, compared in its canonical form. Anything else is invalid_target. Required for an `mcp` client, refused from an `app` client.
+	// Resource RFC 8707: the address of the protected resource, one of `{origin}/mcp/console`, `{origin}/app/{project}/mcp` and `{origin}/llm`, compared in its canonical form. Anything else is invalid_target. Required for an `mcp` client, refused from an `app` client.
 	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
 
 	// Scope Space-separated permissions an `mcp` client asks for. The person decides what is granted.
@@ -50398,565 +50398,565 @@ type ServerInterface interface {
 	// (GET /.well-known/elitea-client)
 	GetClientDiscovery(w http.ResponseWriter, r *http.Request)
 	// The history of elevation requests and elevations
-	// (GET /admin/access/elevations)
+	// (GET /console/access/elevations)
 	ListElevations(w http.ResponseWriter, r *http.Request, params ListElevationsParams)
 	// Ask for a break-glass elevation
-	// (POST /admin/access/elevations)
+	// (POST /console/access/elevations)
 	CreateElevationRequest(w http.ResponseWriter, r *http.Request)
 	// The caller's latest elevation request
-	// (GET /admin/access/elevations/mine)
+	// (GET /console/access/elevations/mine)
 	GetOwnElevationRequest(w http.ResponseWriter, r *http.Request)
 	// The requests waiting for an answer
-	// (GET /admin/access/elevations/pending)
+	// (GET /console/access/elevations/pending)
 	ListPendingElevationRequests(w http.ResponseWriter, r *http.Request)
 	// Acknowledge an elevation nobody could review
-	// (POST /admin/access/elevations/{elevationID}/acknowledge)
+	// (POST /console/access/elevations/{elevationID}/acknowledge)
 	AcknowledgeElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// Approve an elevation request
-	// (POST /admin/access/elevations/{elevationID}/approve)
+	// (POST /console/access/elevations/{elevationID}/approve)
 	ApproveElevationRequest(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// Deny an elevation request
-	// (POST /admin/access/elevations/{elevationID}/deny)
+	// (POST /console/access/elevations/{elevationID}/deny)
 	DenyElevationRequest(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// End an active elevation early
-	// (POST /admin/access/elevations/{elevationID}/end)
+	// (POST /console/access/elevations/{elevationID}/end)
 	EndElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// The review of one elevation
-	// (GET /admin/access/elevations/{elevationID}/review)
+	// (GET /console/access/elevations/{elevationID}/review)
 	GetElevationReview(w http.ResponseWriter, r *http.Request, elevationID ElevationID, params GetElevationReviewParams)
 	// Record the review of an elevation
-	// (POST /admin/access/elevations/{elevationID}/review)
+	// (POST /console/access/elevations/{elevationID}/review)
 	ReviewElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// Start an approved elevation
-	// (POST /admin/access/elevations/{elevationID}/start)
+	// (POST /console/access/elevations/{elevationID}/start)
 	StartElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID)
 	// Read the access history
-	// (GET /admin/access/history)
+	// (GET /console/access/history)
 	ListAdministrationRoleHistory(w http.ResponseWriter, r *http.Request, params ListAdministrationRoleHistoryParams)
 	// The custom roles that hold a legacy permission
-	// (GET /admin/access/legacy_permissions)
+	// (GET /console/access/legacy_permissions)
 	ListLegacyPermissionRoles(w http.ResponseWriter, r *http.Request)
 	// Replace the legacy permissions of one custom role
-	// (POST /admin/access/legacy_permissions/{role}/replace)
+	// (POST /console/access/legacy_permissions/{role}/replace)
 	ReplaceLegacyPermissions(w http.ResponseWriter, r *http.Request, role string, params ReplaceLegacyPermissionsParams)
 	// The access posture checks
-	// (GET /admin/access/posture)
+	// (GET /console/access/posture)
 	GetAccessPosture(w http.ResponseWriter, r *http.Request)
 	// The revert list
-	// (GET /admin/access/reverts)
+	// (GET /console/access/reverts)
 	ListElevationReverts(w http.ResponseWriter, r *http.Request, params ListElevationRevertsParams)
 	// Mark a revert entry handled
-	// (POST /admin/access/reverts/{itemID}/handled)
+	// (POST /console/access/reverts/{itemID}/handled)
 	MarkElevationRevertHandled(w http.ResponseWriter, r *http.Request, itemID openapi_types.UUID)
 	// Every administration role, as areas, and who may assign it
-	// (GET /admin/access/role-definitions)
+	// (GET /console/access/role-definitions)
 	GetAccessRoleDefinitions(w http.ResponseWriter, r *http.Request)
 	// Two administration roles side by side
-	// (GET /admin/access/role-definitions/compare)
+	// (GET /console/access/role-definitions/compare)
 	CompareAccessRoleDefinitions(w http.ResponseWriter, r *http.Request, params CompareAccessRoleDefinitionsParams)
 	// List the holders of administration roles
-	// (GET /admin/access/roles)
+	// (GET /console/access/roles)
 	ListAdministrationRoleHolders(w http.ResponseWriter, r *http.Request)
 	// Which narrow role would cover a person's recent actions
-	// (GET /admin/access/roles/{user_id}/suggestion)
+	// (GET /console/access/roles/{user_id}/suggestion)
 	GetAdministratorRoleSuggestion(w http.ResponseWriter, r *http.Request, userId objectids.Ref[objectids.UserID])
 	// List the sealed break-glass credentials, metadata only
-	// (GET /admin/access/sealed_credentials)
+	// (GET /console/access/sealed_credentials)
 	ListSealedCredentials(w http.ResponseWriter, r *http.Request)
 	// List the personal access tokens with administration access
-	// (GET /admin/access/tokens)
+	// (GET /console/access/tokens)
 	ListAdministrationAccessTokens(w http.ResponseWriter, r *http.Request, params ListAdministrationAccessTokensParams)
 	// List agent identity bindings
-	// (GET /admin/agent_identities)
+	// (GET /console/agent_identities)
 	ListAgentIdentityBindings(w http.ResponseWriter, r *http.Request, params ListAgentIdentityBindingsParams)
 	// Propose an agent identity binding
-	// (POST /admin/agent_identities)
+	// (POST /console/agent_identities)
 	CreateAgentIdentityBinding(w http.ResponseWriter, r *http.Request)
 	// Choose a project, an agent or a version by name
-	// (GET /admin/agent_identities/choices)
+	// (GET /console/agent_identities/choices)
 	ListGovernanceChoices(w http.ResponseWriter, r *http.Request, params ListGovernanceChoicesParams)
 	// The definition digest of an agent version
-	// (GET /admin/agent_identities/definition_digest)
+	// (GET /console/agent_identities/definition_digest)
 	GetAgentDefinitionDigest(w http.ResponseWriter, r *http.Request, params GetAgentDefinitionDigestParams)
 	// Remove an agent toolkit binding
-	// (DELETE /admin/agent_identities/{id}/toolkits/{toolkit_id})
+	// (DELETE /console/agent_identities/{id}/toolkits/{toolkit_id})
 	UnpinAgentToolkit(w http.ResponseWriter, r *http.Request, id string, toolkitId objectids.Ref[objectids.ToolkitID], params UnpinAgentToolkitParams)
 	// Bind a toolkit to an agent binding at its current digest
-	// (PUT /admin/agent_identities/{id}/toolkits/{toolkit_id})
+	// (PUT /console/agent_identities/{id}/toolkits/{toolkit_id})
 	PinAgentToolkit(w http.ResponseWriter, r *http.Request, id string, toolkitId objectids.Ref[objectids.ToolkitID])
 	// Approve, or reactivate, an agent identity binding
-	// (POST /admin/agent_identities/{id}:approve)
+	// (POST /console/agent_identities/{id}:approve)
 	ApproveAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string)
 	// Re-pin a binding to its version's computed definition digest
-	// (POST /admin/agent_identities/{id}:repin)
+	// (POST /console/agent_identities/{id}:repin)
 	RepinAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string)
 	// Revoke an agent identity binding for good
-	// (POST /admin/agent_identities/{id}:revoke)
+	// (POST /console/agent_identities/{id}:revoke)
 	RevokeAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string)
 	// Suspend an active agent identity binding
-	// (POST /admin/agent_identities/{id}:suspend)
+	// (POST /console/agent_identities/{id}:suspend)
 	SuspendAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string)
 	// List the agent registry across projects
-	// (GET /admin/agent_registry)
+	// (GET /console/agent_registry)
 	ListAdminAgentRegistry(w http.ResponseWriter, r *http.Request, params ListAdminAgentRegistryParams)
 	// List the Audit Trail event types and their tabs
-	// (GET /admin/audit/event_types)
+	// (GET /console/audit/event_types)
 	ListAuditEventTypes(w http.ResponseWriter, r *http.Request)
 	// Re-anchor an audit export chain after a break
-	// (POST /admin/audit_export/chain_reanchor)
+	// (POST /console/audit_export/chain_reanchor)
 	ReanchorAuditChain(w http.ResponseWriter, r *http.Request)
 	// List the audit export chain breaks
-	// (GET /admin/audit_export/chain_state)
+	// (GET /console/audit_export/chain_state)
 	ListAuditChainState(w http.ResponseWriter, r *http.Request)
 	// Read the administrator sink settings
-	// (GET /admin/audit_export/settings)
+	// (GET /console/audit_export/settings)
 	GetAuditExportSinkSettings(w http.ResponseWriter, r *http.Request)
 	// List the audit export sinks
-	// (GET /admin/audit_export/sinks)
+	// (GET /console/audit_export/sinks)
 	ListAuditExportSinks(w http.ResponseWriter, r *http.Request)
 	// Create an administrator export sink
-	// (POST /admin/audit_export/sinks)
+	// (POST /console/audit_export/sinks)
 	CreateAuditExportSink(w http.ResponseWriter, r *http.Request)
 	// Delete an administrator export sink
-	// (DELETE /admin/audit_export/sinks/{sink_id})
+	// (DELETE /console/audit_export/sinks/{sink_id})
 	DeleteAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// Read one audit export sink
-	// (GET /admin/audit_export/sinks/{sink_id})
+	// (GET /console/audit_export/sinks/{sink_id})
 	GetAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// Change an administrator export sink
-	// (PUT /admin/audit_export/sinks/{sink_id})
+	// (PUT /console/audit_export/sinks/{sink_id})
 	UpdateAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// Re-send the history of an export sink from a start
-	// (POST /admin/audit_export/sinks/{sink_id}/backfill)
+	// (POST /console/audit_export/sinks/{sink_id}/backfill)
 	BackfillAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// Send the dead letters of an export sink again
-	// (POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive)
+	// (POST /console/audit_export/sinks/{sink_id}/dead_letters/redrive)
 	RedriveAuditExportSinkDeadLetters(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// Send a test event to an export sink
-	// (POST /admin/audit_export/sinks/{sink_id}/test)
+	// (POST /console/audit_export/sinks/{sink_id}/test)
 	TestAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID)
 	// List every user account of the deployment
-	// (GET /admin/auth_users/{mode})
+	// (GET /console/auth_users/{mode})
 	ListAdminAuthUsers(w http.ResponseWriter, r *http.Request, mode string, params ListAdminAuthUsersParams)
 	// Delete users, or set a user's administration roles
-	// (POST /admin/auth_users/{mode})
+	// (POST /console/auth_users/{mode})
 	AdminAuthUsersAction(w http.ResponseWriter, r *http.Request, mode string, params AdminAuthUsersActionParams)
 	// List the platform's background jobs
-	// (GET /admin/background_jobs/administration)
+	// (GET /console/background_jobs/console)
 	ListBackgroundJobs(w http.ResponseWriter, r *http.Request, params ListBackgroundJobsParams)
 	// Stop one background job
-	// (POST /admin/background_jobs/administration/{kind}/{jobID}:cancel)
+	// (POST /console/background_jobs/console/{kind}/{jobID}:cancel)
 	CancelBackgroundJob(w http.ResponseWriter, r *http.Request, kind string, jobID string, params CancelBackgroundJobParams)
 	// Reset the brand pack's database layer
-	// (DELETE /admin/branding/administration)
+	// (DELETE /console/branding/console)
 	ResetBrandingSettings(w http.ResponseWriter, r *http.Request, params ResetBrandingSettingsParams)
 	// Read the brand pack's database layer and the effective pack
-	// (GET /admin/branding/administration)
+	// (GET /console/branding/console)
 	GetBrandingSettings(w http.ResponseWriter, r *http.Request)
 	// Write the brand pack's database layer
-	// (PUT /admin/branding/administration)
+	// (PUT /console/branding/console)
 	SaveBrandingSettings(w http.ResponseWriter, r *http.Request)
 	// Upload one brand asset (logo, mark, favicon, login art, e-mail logo, font)
-	// (POST /admin/branding/assets/{kind})
+	// (POST /console/branding/assets/{kind})
 	UploadBrandingAsset(w http.ResponseWriter, r *http.Request, kind UploadBrandingAssetParamsKind)
 	// Download the current brand as a branding package (zip)
-	// (GET /admin/branding/package/administration)
+	// (GET /console/branding/package/console)
 	ExportBrandingPackage(w http.ResponseWriter, r *http.Request)
 	// Import a branding package, with a dry run
-	// (POST /admin/branding/package/administration)
+	// (POST /console/branding/package/console)
 	ImportBrandingPackage(w http.ResponseWriter, r *http.Request, params ImportBrandingPackageParams)
 	// List the kept branding packages, newest first
-	// (GET /admin/branding/package/administration/versions)
+	// (GET /console/branding/package/console/versions)
 	ListBrandingPackageVersions(w http.ResponseWriter, r *http.Request)
 	// Re-import a kept branding package
-	// (POST /admin/branding/package/administration/versions/{digest}/restore)
+	// (POST /console/branding/package/console/versions/{digest}/restore)
 	RestoreBrandingPackageVersion(w http.ResponseWriter, r *http.Request, digest string)
 	// Send one branded test e-mail
-	// (POST /admin/branding/test_email/administration)
+	// (POST /console/branding/test_email/console)
 	SendBrandingTestEmail(w http.ResponseWriter, r *http.Request)
 	// Count the connectors in use without an approved request
-	// (GET /admin/connector_inventory)
+	// (GET /console/connector_inventory)
 	GetConnectorInventory(w http.ResponseWriter, r *http.Request)
 	// Create requests for the connectors in use
-	// (POST /admin/connector_inventory/requests)
+	// (POST /console/connector_inventory/requests)
 	CreateConnectorInventoryRequests(w http.ResponseWriter, r *http.Request)
 	// List the connector requests of every project
-	// (GET /admin/connector_requests)
+	// (GET /console/connector_requests)
 	ListAdminConnectorRequests(w http.ResponseWriter, r *http.Request, params ListAdminConnectorRequestsParams)
 	// Read a connector request
-	// (GET /admin/connector_requests/{request_id})
+	// (GET /console/connector_requests/{request_id})
 	GetAdminConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId)
 	// Approve a connector request
-	// (POST /admin/connector_requests/{request_id}/approve)
+	// (POST /console/connector_requests/{request_id}/approve)
 	ApproveConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId)
 	// Reject a connector request
-	// (POST /admin/connector_requests/{request_id}/reject)
+	// (POST /console/connector_requests/{request_id}/reject)
 	RejectConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId)
 	// Read the console capability document of the caller
-	// (GET /admin/console)
+	// (GET /console/capabilities)
 	GetAdminConsoleDocument(w http.ResponseWriter, r *http.Request)
 	// Read one console item and the roles that grant it
-	// (GET /admin/console/items/{item_id})
+	// (GET /console/capabilities/items/{item_id})
 	GetAdminConsoleItem(w http.ResponseWriter, r *http.Request, itemId string)
 	// The runtime mode of credential governance
-	// (GET /admin/credential_governance)
+	// (GET /console/credential_governance)
 	GetCredentialGovernance(w http.ResponseWriter, r *http.Request)
 	// The history of the mode, newest first
-	// (GET /admin/credential_governance/changes)
+	// (GET /console/credential_governance/changes)
 	ListCredentialGovernanceChanges(w http.ResponseWriter, r *http.Request, params ListCredentialGovernanceChangesParams)
 	// Propose a change of the mode
-	// (POST /admin/credential_governance/changes)
+	// (POST /console/credential_governance/changes)
 	ProposeCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, params ProposeCredentialGovernanceChangeParams)
 	// Cancel a waiting change of the mode
-	// (POST /admin/credential_governance/changes/{id}:cancel)
+	// (POST /console/credential_governance/changes/{id}:cancel)
 	CancelCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params CancelCredentialGovernanceChangeParams)
 	// Confirm a waiting change of the mode
-	// (POST /admin/credential_governance/changes/{id}:confirm)
+	// (POST /console/credential_governance/changes/{id}:confirm)
 	ConfirmCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params ConfirmCredentialGovernanceChangeParams)
 	// Decline a waiting change of the mode
-	// (POST /admin/credential_governance/changes/{id}:decline)
+	// (POST /console/credential_governance/changes/{id}:decline)
 	DeclineCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params DeclineCredentialGovernanceChangeParams)
 	// The checks of a move to a target mode
-	// (GET /admin/credential_governance/preflight)
+	// (GET /console/credential_governance/preflight)
 	GetCredentialGovernancePreflight(w http.ResponseWriter, r *http.Request, params GetCredentialGovernancePreflightParams)
 	// What Enforce would have refused, seen in Audit only
-	// (GET /admin/credential_governance/would_deny)
+	// (GET /console/credential_governance/would_deny)
 	ListCredentialGovernanceWouldDeny(w http.ResponseWriter, r *http.Request, params ListCredentialGovernanceWouldDenyParams)
 	// List every credential an agent can use
-	// (GET /admin/credential_inventory)
+	// (GET /console/credential_inventory)
 	ListCredentialInventory(w http.ResponseWriter, r *http.Request, params ListCredentialInventoryParams)
 	// Revoke a personal access token or a credential use grant
-	// (POST /admin/credential_inventory/revoke)
+	// (POST /console/credential_inventory/revoke)
 	RevokeInventoryCredential(w http.ResponseWriter, r *http.Request, params RevokeInventoryCredentialParams)
 	// List a project's credential references
-	// (GET /admin/credential_references)
+	// (GET /console/credential_references)
 	ListCredentialReferences(w http.ResponseWriter, r *http.Request, params ListCredentialReferencesParams)
 	// Create a staged credential reference
-	// (POST /admin/credential_references)
+	// (POST /console/credential_references)
 	CreateCredentialReference(w http.ResponseWriter, r *http.Request)
 	// Read a credential reference
-	// (GET /admin/credential_references/{id})
+	// (GET /console/credential_references/{id})
 	GetCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// Activate a staged credential reference
-	// (POST /admin/credential_references/{id}:activate)
+	// (POST /console/credential_references/{id}:activate)
 	ActivateCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// Attach a credential reference to a toolkit
-	// (POST /admin/credential_references/{id}:attach)
+	// (POST /console/credential_references/{id}:attach)
 	AttachCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// Cancel the pending secret rotation of a credential reference
-	// (POST /admin/credential_references/{id}:cancel_rotation)
+	// (POST /console/credential_references/{id}:cancel_rotation)
 	CancelCredentialReferenceRotation(w http.ResponseWriter, r *http.Request, id string)
 	// Detach a credential reference from a toolkit
-	// (POST /admin/credential_references/{id}:detach)
+	// (POST /console/credential_references/{id}:detach)
 	DetachCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// Retire a credential reference
-	// (POST /admin/credential_references/{id}:retire)
+	// (POST /console/credential_references/{id}:retire)
 	RetireCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// Rotate the secret of an active credential reference
-	// (POST /admin/credential_references/{id}:rotate)
+	// (POST /console/credential_references/{id}:rotate)
 	RotateCredentialReference(w http.ResponseWriter, r *http.Request, id string)
 	// List the delegations that await review, per project
-	// (GET /admin/delegation_review)
+	// (GET /console/delegation_review)
 	GetDelegationReview(w http.ResponseWriter, r *http.Request)
 	// Scan the compositions again for delegations that need a grant
-	// (POST /admin/delegation_review/scan)
+	// (POST /console/delegation_review/scan)
 	ScanDelegationReview(w http.ResponseWriter, r *http.Request)
 	// Export who holds which role and governance capability
-	// (GET /admin/entitlements)
+	// (GET /console/entitlements)
 	ExportEntitlements(w http.ResponseWriter, r *http.Request, params ExportEntitlementsParams)
 	// Export the administration access of a period for an access review
-	// (GET /admin/entitlements/access_review)
+	// (GET /console/entitlements/access_review)
 	ExportAccessReview(w http.ResponseWriter, r *http.Request, params ExportAccessReviewParams)
 	// Follow an evidence reference of any signal you may view, with a reason
-	// (POST /admin/evidence_references/administration/resolve)
+	// (POST /console/evidence_references/console/resolve)
 	ResolveCentralEvidenceReference(w http.ResponseWriter, r *http.Request)
 	// List execution suspensions (kill switch)
-	// (GET /admin/execution_suspensions)
+	// (GET /console/execution_suspensions)
 	ListExecutionSuspensions(w http.ResponseWriter, r *http.Request, params ListExecutionSuspensionsParams)
 	// Suspend execution of an agent, a project, a toolkit type or the platform
-	// (POST /admin/execution_suspensions)
+	// (POST /console/execution_suspensions)
 	CreateExecutionSuspension(w http.ResponseWriter, r *http.Request, params CreateExecutionSuspensionParams)
 	// Resume a suspension
-	// (POST /admin/execution_suspensions/{suspension_id}:resume)
+	// (POST /console/execution_suspensions/{suspension_id}:resume)
 	ResumeExecutionSuspension(w http.ResponseWriter, r *http.Request, suspensionId objectids.Ref[objectids.ObjectID])
 	// List external agent identities
-	// (GET /admin/external_agent_identities)
+	// (GET /console/external_agent_identities)
 	ListExternalAgentIdentities(w http.ResponseWriter, r *http.Request, params ListExternalAgentIdentitiesParams)
 	// Create an external agent identity record
-	// (POST /admin/external_agent_identities)
+	// (POST /console/external_agent_identities)
 	CreateExternalAgentIdentity(w http.ResponseWriter, r *http.Request)
 	// List open external agent identity drift findings
-	// (GET /admin/external_agent_identities/drift)
+	// (GET /console/external_agent_identities/drift)
 	ListExternalAgentIdentityDriftFindings(w http.ResponseWriter, r *http.Request, params ListExternalAgentIdentityDriftFindingsParams)
 	// Activate an external agent identity
-	// (POST /admin/external_agent_identities/{id}:activate)
+	// (POST /console/external_agent_identities/{id}:activate)
 	ActivateExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string)
 	// Create the provider object of an external agent identity
-	// (POST /admin/external_agent_identities/{id}:provision)
+	// (POST /console/external_agent_identities/{id}:provision)
 	ProvisionExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string)
 	// Resume a suspended external agent identity
-	// (POST /admin/external_agent_identities/{id}:resume)
+	// (POST /console/external_agent_identities/{id}:resume)
 	ResumeExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string)
 	// Retire an external agent identity
-	// (POST /admin/external_agent_identities/{id}:retire)
+	// (POST /console/external_agent_identities/{id}:retire)
 	RetireExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string)
 	// Suspend an external agent identity
-	// (POST /admin/external_agent_identities/{id}:suspend)
+	// (POST /console/external_agent_identities/{id}:suspend)
 	SuspendExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string)
 	// Add many users to many projects with one role
-	// (POST /admin/invites_bulk/administration)
+	// (POST /console/invites_bulk/console)
 	BulkInviteMembers(w http.ResponseWriter, r *http.Request, params BulkInviteMembersParams)
 	// List legal holds
-	// (GET /admin/legal_holds)
+	// (GET /console/legal_holds)
 	ListLegalHolds(w http.ResponseWriter, r *http.Request, params ListLegalHoldsParams)
 	// Place a legal hold
-	// (POST /admin/legal_holds)
+	// (POST /console/legal_holds)
 	CreateLegalHold(w http.ResponseWriter, r *http.Request)
 	// Release a legal hold
-	// (POST /admin/legal_holds/{id}/release)
+	// (POST /console/legal_holds/{id}/release)
 	ReleaseLegalHold(w http.ResponseWriter, r *http.Request, id objectids.Ref[objectids.ObjectID], params ReleaseLegalHoldParams)
 	// Detach the mandate from an index schedule
-	// (DELETE /admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
+	// (DELETE /console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
 	DetachIndexScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], toolkitId objectids.Ref[objectids.ToolkitID], indexName string)
 	// Attach a mandate to an index schedule
-	// (PUT /admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
+	// (PUT /console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
 	AttachIndexScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], toolkitId objectids.Ref[objectids.ToolkitID], indexName string)
 	// Detach the mandate from a pipeline schedule
-	// (DELETE /admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
+	// (DELETE /console/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
 	DetachPipelineScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], versionId objectids.Ref[objectids.ApplicationVersionID])
 	// Attach a mandate to a pipeline schedule
-	// (PUT /admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
+	// (PUT /console/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
 	AttachPipelineScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], versionId objectids.Ref[objectids.ApplicationVersionID])
 	// List mandates
-	// (GET /admin/mandates)
+	// (GET /console/mandates)
 	ListMandates(w http.ResponseWriter, r *http.Request, params ListMandatesParams)
 	// Issue a mandate
-	// (POST /admin/mandates)
+	// (POST /console/mandates)
 	CreateMandate(w http.ResponseWriter, r *http.Request)
 	// Approve, or reactivate, a mandate
-	// (POST /admin/mandates/{id}:approve)
+	// (POST /console/mandates/{id}:approve)
 	ApproveMandate(w http.ResponseWriter, r *http.Request, id string)
 	// Revoke a mandate for good
-	// (POST /admin/mandates/{id}:revoke)
+	// (POST /console/mandates/{id}:revoke)
 	RevokeMandate(w http.ResponseWriter, r *http.Request, id string)
 	// Suspend an active mandate
-	// (POST /admin/mandates/{id}:suspend)
+	// (POST /console/mandates/{id}:suspend)
 	SuspendMandate(w http.ResponseWriter, r *http.Request, id string)
 	// List the registered Microsoft apps, the settings and the Entra checklist
-	// (GET /admin/microsoft_oauth_apps)
+	// (GET /console/microsoft_oauth_apps)
 	ListMicrosoftApps(w http.ResponseWriter, r *http.Request)
 	// Register a Microsoft app
-	// (POST /admin/microsoft_oauth_apps)
+	// (POST /console/microsoft_oauth_apps)
 	CreateMicrosoftApp(w http.ResponseWriter, r *http.Request)
 	// Allow or refuse Custom app mode
-	// (PUT /admin/microsoft_oauth_apps/settings)
+	// (PUT /console/microsoft_oauth_apps/settings)
 	SaveMicrosoftAppSettings(w http.ResponseWriter, r *http.Request)
 	// Replace a Microsoft app
-	// (PUT /admin/microsoft_oauth_apps/{app_id})
+	// (PUT /console/microsoft_oauth_apps/{app_id})
 	UpdateMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID)
 	// Disable a Microsoft app
-	// (POST /admin/microsoft_oauth_apps/{app_id}/disable)
+	// (POST /console/microsoft_oauth_apps/{app_id}/disable)
 	DisableMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID)
 	// Enable a Microsoft app
-	// (POST /admin/microsoft_oauth_apps/{app_id}/enable)
+	// (POST /console/microsoft_oauth_apps/{app_id}/enable)
 	EnableMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID)
 	// Test a Microsoft app
-	// (POST /admin/microsoft_oauth_apps/{app_id}/test)
+	// (POST /console/microsoft_oauth_apps/{app_id}/test)
 	TestMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID)
 	// List the caller's own moderation requests for an entity
-	// (GET /admin/moderation_status/default/{project_id}/{entity_id})
+	// (GET /console/moderation_status/default/{project_id}/{entity_id})
 	ModerationStatus(w http.ResponseWriter, r *http.Request, projectId ProjectId, entityId string, params ModerationStatusParams)
 	// File a moderation request for an entity
-	// (POST /admin/moderation_status/default/{project_id}/{entity_id})
+	// (POST /console/moderation_status/default/{project_id}/{entity_id})
 	CreateModerationRequest(w http.ResponseWriter, r *http.Request, projectId ProjectId, entityId string)
 	// Request a new project
-	// (POST /admin/moderation_status/project_request)
+	// (POST /console/moderation_status/project_request)
 	CreateProjectRequest(w http.ResponseWriter, r *http.Request)
 	// List the caller's own project requests
-	// (GET /admin/moderation_status/project_requests/mine)
+	// (GET /console/moderation_status/project_requests/mine)
 	ListMyProjectRequests(w http.ResponseWriter, r *http.Request)
 	// Remove a user from a role in a mode
-	// (DELETE /admin/modes/administration)
+	// (DELETE /console/modes/console)
 	RemoveUserModeRole(w http.ResponseWriter, r *http.Request, params RemoveUserModeRoleParams)
 	// List every central role assignment, across all modes
-	// (GET /admin/modes/administration)
+	// (GET /console/modes/console)
 	ListUserModeRoles(w http.ResponseWriter, r *http.Request)
 	// Give a user one more role in a mode
-	// (POST /admin/modes/administration)
+	// (POST /console/modes/console)
 	AssignUserModeRole(w http.ResponseWriter, r *http.Request, params AssignUserModeRoleParams)
 	// List registered native clients
-	// (GET /admin/native_clients/administration)
+	// (GET /console/native_clients/console)
 	ListNativeClients(w http.ResponseWriter, r *http.Request)
 	// Remove a native client's database row
-	// (DELETE /admin/native_clients/administration/{client_id})
+	// (DELETE /console/native_clients/console/{client_id})
 	DeleteNativeClient(w http.ResponseWriter, r *http.Request, clientId string)
 	// Register or update a native client
-	// (PUT /admin/native_clients/administration/{client_id})
+	// (PUT /console/native_clients/console/{client_id})
 	SaveNativeClient(w http.ResponseWriter, r *http.Request, clientId string, params SaveNativeClientParams)
 	// List native devices across users
-	// (GET /admin/native_devices/administration)
+	// (GET /console/native_devices/console)
 	ListNativeDevicesAdministration(w http.ResponseWriter, r *http.Request, params ListNativeDevicesAdministrationParams)
 	// Revoke any user's native device
-	// (DELETE /admin/native_devices/administration/{device_id})
+	// (DELETE /console/native_devices/console/{device_id})
 	RevokeNativeDeviceAdministration(w http.ResponseWriter, r *http.Request, deviceId openapi_types.UUID)
 	// Report granted permissions against their use across projects
-	// (GET /admin/permission_trimming)
+	// (GET /console/permission_trimming)
 	ListAdminPermissionTrimming(w http.ResponseWriter, r *http.Request, params ListAdminPermissionTrimmingParams)
 	// Remove one unused permission
-	// (POST /admin/permission_trimming/remove)
+	// (POST /console/permission_trimming/remove)
 	RemoveAdminPermissionTrimmingItem(w http.ResponseWriter, r *http.Request)
 	// Read a plan an agent made for the caller
-	// (GET /admin/plans/{planID})
+	// (GET /console/plans/{planID})
 	GetAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID)
 	// Apply a critical plan in the console
-	// (POST /admin/plans/{planID}/apply)
+	// (POST /console/plans/{planID}/apply)
 	ApplyAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID, params ApplyAgentPlanParams)
 	// Ask to approve a critical plan, and sign in again
-	// (POST /admin/plans/{planID}/approval)
+	// (POST /console/plans/{planID}/approval)
 	StartAgentPlanApproval(w http.ResponseWriter, r *http.Request, planID PlanID, params StartAgentPlanApprovalParams)
 	// Approve a critical plan after the new sign-in
-	// (POST /admin/plans/{planID}/approval/complete)
+	// (POST /console/plans/{planID}/approval/complete)
 	CompleteAgentPlanApproval(w http.ResponseWriter, r *http.Request, planID PlanID)
 	// Confirm a plan, so that its client may apply it
-	// (POST /admin/plans/{planID}/confirm)
+	// (POST /console/plans/{planID}/confirm)
 	ConfirmAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID, params ConfirmAgentPlanParams)
 	// Discard a plan an agent made for the caller
-	// (POST /admin/plans/{planID}/discard)
+	// (POST /console/plans/{planID}/discard)
 	DiscardAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID)
 	// Delete the secret entered for a step of a plan
-	// (DELETE /admin/plans/{planID}/slots/{step})
+	// (DELETE /console/plans/{planID}/slots/{step})
 	EmptyAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep)
 	// Read the credential slot of a step of a plan
-	// (GET /admin/plans/{planID}/slots/{step})
+	// (GET /console/plans/{planID}/slots/{step})
 	GetAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep)
 	// Enter the secret a step of a plan waits for
-	// (PUT /admin/plans/{planID}/slots/{step})
+	// (PUT /console/plans/{planID}/slots/{step})
 	FillAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep)
 	// List the platform's recurring routines
-	// (GET /admin/platform_routines/administration)
+	// (GET /console/platform_routines/console)
 	ListPlatformRoutines(w http.ResponseWriter, r *http.Request)
 	// Switch a routine on or off, or change its schedule
-	// (PUT /admin/platform_routines/administration/{id})
+	// (PUT /console/platform_routines/console/{id})
 	UpdatePlatformRoutine(w http.ResponseWriter, r *http.Request, id string)
 	// Read the Help Center's administrator-owned links and version label
-	// (GET /admin/plugin_config_values/prompt_lib/resources)
+	// (GET /console/plugin_config_values/prompt_lib/resources)
 	GetResourcesConfigValues(w http.ResponseWriter, r *http.Request)
 	// Read a project's Send to cloud switch
-	// (GET /admin/project_cloud_executor/administration/{project_id})
+	// (GET /console/project_cloud_executor/console/{project_id})
 	GetAdminProjectCloudExecutor(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Turn a project's Send to cloud on or off, or back to the default
-	// (PUT /admin/project_cloud_executor/administration/{project_id})
+	// (PUT /console/project_cloud_executor/console/{project_id})
 	SetAdminProjectCloudExecutor(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// List the retention policy of every data class
-	// (GET /admin/retention/policies)
+	// (GET /console/retention/policies)
 	ListRetentionPolicies(w http.ResponseWriter, r *http.Request)
 	// Set the platform bounds of one data class
-	// (PUT /admin/retention/policies/{data_class})
+	// (PUT /console/retention/policies/{data_class})
 	SetPlatformRetentionPolicy(w http.ResponseWriter, r *http.Request, dataClass string, params SetPlatformRetentionPolicyParams)
 	// Remove a project's override
-	// (DELETE /admin/retention/policies/{data_class}/projects/{project_id})
+	// (DELETE /console/retention/policies/{data_class}/projects/{project_id})
 	DeleteProjectRetentionOverride(w http.ResponseWriter, r *http.Request, dataClass string, projectId objectids.Ref[objectids.ProjectID], params DeleteProjectRetentionOverrideParams)
 	// Set a project's own maximum age for one data class
-	// (PUT /admin/retention/policies/{data_class}/projects/{project_id})
+	// (PUT /console/retention/policies/{data_class}/projects/{project_id})
 	SetProjectRetentionOverride(w http.ResponseWriter, r *http.Request, dataClass string, projectId objectids.Ref[objectids.ProjectID], params SetProjectRetentionOverrideParams)
 	// List roles for a project
-	// (GET /admin/roles/default/{project_id})
+	// (GET /console/roles/default/{project_id})
 	RoleList(w http.ResponseWriter, r *http.Request, projectId ProjectId, params RoleListParams)
 	// List the security signal responses that restrict a person
-	// (GET /admin/security_signal_responses)
+	// (GET /console/security_signal_responses)
 	ListSecuritySignalResponses(w http.ResponseWriter, r *http.Request, params ListSecuritySignalResponsesParams)
 	// End a security signal response early
-	// (POST /admin/security_signal_responses/{response_id}:end)
+	// (POST /console/security_signal_responses/{response_id}:end)
 	EndSecuritySignalResponse(w http.ResponseWriter, r *http.Request, responseId objectids.Ref[objectids.ObjectID])
 	// List the security signal notification routes
-	// (GET /admin/security_signal_routes)
+	// (GET /console/security_signal_routes)
 	ListSecuritySignalRoutes(w http.ResponseWriter, r *http.Request)
 	// Create a security signal notification route
-	// (POST /admin/security_signal_routes)
+	// (POST /console/security_signal_routes)
 	CreateSecuritySignalRoute(w http.ResponseWriter, r *http.Request)
 	// Delete one security signal notification route
-	// (DELETE /admin/security_signal_routes/{route_id})
+	// (DELETE /console/security_signal_routes/{route_id})
 	DeleteSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID])
 	// Read one security signal notification route
-	// (GET /admin/security_signal_routes/{route_id})
+	// (GET /console/security_signal_routes/{route_id})
 	GetSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID])
 	// Replace one security signal notification route
-	// (PUT /admin/security_signal_routes/{route_id})
+	// (PUT /console/security_signal_routes/{route_id})
 	UpdateSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID])
 	// List the security signal correlation rules
-	// (GET /admin/security_signal_rules)
+	// (GET /console/security_signal_rules)
 	ListSecuritySignalRules(w http.ResponseWriter, r *http.Request)
 	// Tune one security signal rule
-	// (PUT /admin/security_signal_rules/{rule_id})
+	// (PUT /console/security_signal_rules/{rule_id})
 	UpdateSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId)
 	// Reset one security signal rule to its code defaults
-	// (POST /admin/security_signal_rules/{rule_id}/reset)
+	// (POST /console/security_signal_rules/{rule_id}/reset)
 	ResetSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId)
 	// Replay a draft of one security signal rule over the stored signals
-	// (POST /admin/security_signal_rules/{rule_id}:dry_run)
+	// (POST /console/security_signal_rules/{rule_id}:dry_run)
 	DryRunSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId)
 	// List security signals of every project
-	// (GET /admin/security_signals)
+	// (GET /console/security_signals)
 	ListSecuritySignals(w http.ResponseWriter, r *http.Request, params ListSecuritySignalsParams)
 	// Resolve the person behind a pseudonym of a signal, with a stated reason
-	// (POST /admin/security_signals/administration/reidentify)
+	// (POST /console/security_signals/console/reidentify)
 	ReidentifySecuritySignalSubject(w http.ResponseWriter, r *http.Request)
 	// Count the security signals of every project
-	// (GET /admin/security_signals/aggregates)
+	// (GET /console/security_signals/aggregates)
 	GetSecuritySignalAggregates(w http.ResponseWriter, r *http.Request, params GetSecuritySignalAggregatesParams)
 	// Read the client error report aggregates
-	// (GET /admin/security_signals/client_health)
+	// (GET /console/security_signals/client_health)
 	GetClientHealth(w http.ResponseWriter, r *http.Request)
 	// Read the security signal posture
-	// (GET /admin/security_signals/posture)
+	// (GET /console/security_signals/posture)
 	GetSecuritySignalPosture(w http.ResponseWriter, r *http.Request)
 	// Resolve a blocked notice reference in any project
-	// (GET /admin/security_signals/references/{reference})
+	// (GET /console/security_signals/references/{reference})
 	ResolveSecuritySignalReference(w http.ResponseWriter, r *http.Request, reference SecuritySignalReference)
 	// New security signals, as Server-Sent Events
-	// (GET /admin/security_signals/stream)
+	// (GET /console/security_signals/stream)
 	StreamSecuritySignals(w http.ResponseWriter, r *http.Request)
 	// Read one security signal of any project
-	// (GET /admin/security_signals/{signal_id})
+	// (GET /console/security_signals/{signal_id})
 	GetSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId, params GetSecuritySignalParams)
 	// Run a response action on one security signal
-	// (POST /admin/security_signals/{signal_id}/actions/{action})
+	// (POST /console/security_signals/{signal_id}/actions/{action})
 	ActOnSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId, action SecuritySignalAction)
 	// Set the triage state of one security signal
-	// (PUT /admin/security_signals/{signal_id}/review)
+	// (PUT /console/security_signals/{signal_id}/review)
 	ReviewSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId)
 	// Report this service's own component versions
-	// (GET /admin/system_info/prompt_lib)
+	// (GET /console/system_info/prompt_lib)
 	GetSystemInfo(w http.ResponseWriter, r *http.Request)
 	// The toolkits the setting toolkit_target_scope would refuse
-	// (GET /admin/toolkit_target_report)
+	// (GET /console/toolkit_target_report)
 	GetToolkitTargetReport(w http.ResponseWriter, r *http.Request)
 	// Create a platform user record for an address
-	// (POST /admin/user_invite/administration)
+	// (POST /console/user_invite/console)
 	InviteUserGlobally(w http.ResponseWriter, r *http.Request)
 	// Read the permission matrix personal projects grant
-	// (GET /admin/user_project_permissions/administration)
+	// (GET /console/user_project_permissions/console)
 	GetUserProjectPermissions(w http.ResponseWriter, r *http.Request, params GetUserProjectPermissionsParams)
 	// Apply a permission matrix across every personal or team project
-	// (PUT /admin/user_project_permissions/administration)
+	// (PUT /console/user_project_permissions/console)
 	UpdateUserProjectPermissions(w http.ResponseWriter, r *http.Request, params UpdateUserProjectPermissionsParams)
 	// Remove one or more users from any project
-	// (DELETE /admin/users/administration/{project_id})
+	// (DELETE /console/users/console/{project_id})
 	AdministrationUserDelete(w http.ResponseWriter, r *http.Request, projectId ProjectId, params AdministrationUserDeleteParams)
 	// Remove one or more users from a project
-	// (DELETE /admin/users/default/{project_id})
+	// (DELETE /console/users/default/{project_id})
 	UserDelete(w http.ResponseWriter, r *http.Request, projectId ProjectId, params UserDeleteParams)
 	// List users for a project
-	// (GET /admin/users/default/{project_id})
+	// (GET /console/users/default/{project_id})
 	UserList(w http.ResponseWriter, r *http.Request, projectId ProjectId, params UserListParams)
 	// Invite users into a project by email
-	// (POST /admin/users/default/{project_id})
+	// (POST /console/users/default/{project_id})
 	UserCreate(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Replace the project roles of one or more users
-	// (PUT /admin/users/default/{project_id})
+	// (PUT /console/users/default/{project_id})
 	UserUpdate(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// List the public hosts runs reached and were refused
-	// (GET /admin/worker_egress/hosts)
+	// (GET /console/worker_egress/hosts)
 	ListWorkerEgressHosts(w http.ResponseWriter, r *http.Request, params ListWorkerEgressHostsParams)
 	// Download one avatar pack media file
 	// (GET /agent_media/{project_id}/{file})
@@ -51046,7 +51046,7 @@ type ServerInterface interface {
 	// (POST /auth/native/token)
 	ExchangeNativeToken(w http.ResponseWriter, r *http.Request, params ExchangeNativeTokenParams)
 	// List the caller's administration-mode permissions
-	// (GET /auth/permissions/administration)
+	// (GET /auth/permissions/console)
 	AdministrationPermissionList(w http.ResponseWriter, r *http.Request)
 	// List permissions for a project (authenticated)
 	// (GET /auth/permissions/prompt_lib/{project_id})
@@ -51130,7 +51130,7 @@ type ServerInterface interface {
 	// (POST /deepwiki/tools/{project_id}/{toolkit_name}/{tool_name}/invoke)
 	InvokeDeepWikiTool(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], toolkitName string, toolName string)
 	// List the agents this deployment has published
-	// (GET /elitea_core/admin_published_agents/administration)
+	// (GET /elitea_core/published_agents/console)
 	ListAdminPublishedAgents(w http.ResponseWriter, r *http.Request, params ListAdminPublishedAgentsParams)
 	// List the attestations of a project
 	// (GET /elitea_core/agent_attestations/prompt_lib/{project_id})
@@ -51370,22 +51370,22 @@ type ServerInterface interface {
 	// (GET /elitea_core/attachments/prompt_lib/{project_id}/{conversation_id}/{name})
 	DownloadConversationAttachment(w http.ResponseWriter, r *http.Request, projectId ProjectId, conversationId objectids.Ref[objectids.ConversationID], name string, params DownloadConversationAttachmentParams)
 	// List Audit Trail rows one by one
-	// (GET /elitea_core/audit/administration)
+	// (GET /elitea_core/audit/console)
 	ListAuditSpans(w http.ResponseWriter, r *http.Request, params ListAuditSpansParams)
 	// Verify the audit trail's hash chain
-	// (GET /elitea_core/audit_chain_verify/administration)
+	// (GET /elitea_core/audit_chain_verify/console)
 	VerifyAuditChain(w http.ResponseWriter, r *http.Request, params VerifyAuditChainParams)
 	// Export the filtered Audit Trail rows
-	// (GET /elitea_core/audit_export/administration)
+	// (GET /elitea_core/audit_export/console)
 	ExportAuditTrail(w http.ResponseWriter, r *http.Request, params ExportAuditTrailParams)
 	// Count Audit Trail rows by time and duration band
-	// (GET /elitea_core/audit_heatmap/administration)
+	// (GET /elitea_core/audit_heatmap/console)
 	GetAuditSpanHeatmap(w http.ResponseWriter, r *http.Request, params GetAuditSpanHeatmapParams)
 	// Count Audit Trail traces by time and duration band
-	// (GET /elitea_core/audit_trace_heatmap/administration)
+	// (GET /elitea_core/audit_trace_heatmap/console)
 	GetAuditTraceHeatmap(w http.ResponseWriter, r *http.Request, params GetAuditTraceHeatmapParams)
 	// List Audit Trail traces
-	// (GET /elitea_core/audit_traces/administration)
+	// (GET /elitea_core/audit_traces/console)
 	ListAuditTraces(w http.ResponseWriter, r *http.Request, params ListAuditTracesParams)
 	// Get an author's public profile and activity counts
 	// (GET /elitea_core/author/prompt_lib/{author_id})
@@ -51844,19 +51844,19 @@ type ServerInterface interface {
 	// (POST /elitea_core/predict_llm/prompt_lib/{project_id})
 	PredictLLM(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Clear a project's budget back to the platform default (admin)
-	// (DELETE /elitea_core/project_budget/administration/{project_id}/budget)
+	// (DELETE /elitea_core/project_budget/console/{project_id}/budget)
 	ClearProjectBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Any project's budget and current-period spend (admin)
-	// (GET /elitea_core/project_budget/administration/{project_id}/budget)
+	// (GET /elitea_core/project_budget/console/{project_id}/budget)
 	GetProjectBudgetAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Set a project's monthly budget (admin)
-	// (PUT /elitea_core/project_budget/administration/{project_id}/budget)
+	// (PUT /elitea_core/project_budget/console/{project_id}/budget)
 	SetProjectBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// A project's own monthly budget and current-period spend
 	// (GET /elitea_core/project_budget/prompt_lib/{project_id}/budget)
 	GetProjectBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, params GetProjectBudgetParams)
 	// Every project's budget and current-period spend (admin)
-	// (GET /elitea_core/project_budgets/administration)
+	// (GET /elitea_core/project_budgets/console)
 	ListProjectBudgets(w http.ResponseWriter, r *http.Request, params ListProjectBudgetsParams)
 	// Read a project's Send to cloud switch
 	// (GET /elitea_core/project_cloud_executor/prompt_lib/{project_id})
@@ -51889,7 +51889,7 @@ type ServerInterface interface {
 	// (PUT /elitea_core/project_info/prompt_lib/{project_id}/project-info)
 	UpdateProjectInfo(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Count each person's Audit Trail rows in one project
-	// (GET /elitea_core/project_user_activity/administration)
+	// (GET /elitea_core/project_user_activity/console)
 	ListProjectUserActivity(w http.ResponseWriter, r *http.Request, params ListProjectUserActivityParams)
 	// Retrieve a published application by public name and version label
 	// (GET /elitea_core/public_application/prompt_lib/{application_id}/{version_name})
@@ -52201,22 +52201,22 @@ type ServerInterface interface {
 	// (GET /elitea_core/usage/prompt_lib/{project_id}/usage)
 	GetProjectUsage(w http.ResponseWriter, r *http.Request, projectId ProjectId, params GetProjectUsageParams)
 	// Count one person's model calls per day across projects
-	// (GET /elitea_core/user_activity_summary/administration)
+	// (GET /elitea_core/user_activity_summary/console)
 	GetUserActivitySummary(w http.ResponseWriter, r *http.Request, params GetUserActivitySummaryParams)
 	// Clear one member's budget back to the project default (admin)
-	// (DELETE /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+	// (DELETE /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 	ClearMemberBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID])
 	// Any member's budget within any project (admin)
-	// (GET /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+	// (GET /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 	GetMemberBudgetAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID])
 	// Set one member's budget within a project (admin)
-	// (PUT /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+	// (PUT /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 	SetMemberBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID])
 	// One member's budget within a project
 	// (GET /elitea_core/user_budget/prompt_lib/{project_id}/user_budget/{user_id})
 	GetMemberBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID], params GetMemberBudgetParams)
 	// Per-member budgets and spend for any project (admin)
-	// (GET /elitea_core/user_budgets/administration/{project_id})
+	// (GET /elitea_core/user_budgets/console/{project_id})
 	ListMemberBudgetsAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Per-member budgets and spend for a project
 	// (GET /elitea_core/user_budgets/prompt_lib/{project_id})
@@ -52558,16 +52558,16 @@ type ServerInterface interface {
 	// (POST /secrets/hide/default/{projectID}/{name})
 	HideSecret(w http.ResponseWriter, r *http.Request, projectID objectids.Ref[objectids.ProjectID], name string)
 	// Delete a global secret
-	// (DELETE /secrets/secret/administration/{name})
+	// (DELETE /secrets/secret/console/{name})
 	DeleteGlobalSecret(w http.ResponseWriter, r *http.Request, name string)
 	// Read one global secret, including its plaintext value
-	// (GET /secrets/secret/administration/{name})
+	// (GET /secrets/secret/console/{name})
 	ShowGlobalSecret(w http.ResponseWriter, r *http.Request, name string)
 	// Create one global secret
-	// (POST /secrets/secret/administration/{name})
+	// (POST /secrets/secret/console/{name})
 	CreateGlobalSecret(w http.ResponseWriter, r *http.Request, name string)
 	// Rename and/or re-value a global secret
-	// (PUT /secrets/secret/administration/{name})
+	// (PUT /secrets/secret/console/{name})
 	UpdateGlobalSecret(w http.ResponseWriter, r *http.Request, name string)
 	// Delete a project secret
 	// (DELETE /secrets/secret/default/{projectID}/{name})
@@ -52582,7 +52582,7 @@ type ServerInterface interface {
 	// (GET /secrets/secret/{projectID}/{name})
 	ShowSecretWithoutMode(w http.ResponseWriter, r *http.Request, projectID objectids.Ref[objectids.ProjectID], name string)
 	// List the secret names of the global vault
-	// (GET /secrets/secrets/administration)
+	// (GET /secrets/secrets/console)
 	ListGlobalSecrets(w http.ResponseWriter, r *http.Request)
 	// List the secret names of a project
 	// (GET /secrets/secrets/default/{projectID})
@@ -52681,7 +52681,7 @@ type ServerInterface interface {
 	// (POST /tracing/otlp/prompt_lib/{project_id})
 	ProxyOtlpTraces(w http.ResponseWriter, r *http.Request, projectId ProjectId)
 	// Tracing ingest status and configuration (admin)
-	// (GET /tracing/status/administration)
+	// (GET /tracing/status/console)
 	GetTracingStatusAdmin(w http.ResponseWriter, r *http.Request)
 	// Tracing ingest status (project-scoped)
 	// (GET /tracing/status/prompt_lib/{project_id})
@@ -52723,1123 +52723,1123 @@ func (_ Unimplemented) GetClientDiscovery(w http.ResponseWriter, r *http.Request
 }
 
 // The history of elevation requests and elevations
-// (GET /admin/access/elevations)
+// (GET /console/access/elevations)
 func (_ Unimplemented) ListElevations(w http.ResponseWriter, r *http.Request, params ListElevationsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Ask for a break-glass elevation
-// (POST /admin/access/elevations)
+// (POST /console/access/elevations)
 func (_ Unimplemented) CreateElevationRequest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The caller's latest elevation request
-// (GET /admin/access/elevations/mine)
+// (GET /console/access/elevations/mine)
 func (_ Unimplemented) GetOwnElevationRequest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The requests waiting for an answer
-// (GET /admin/access/elevations/pending)
+// (GET /console/access/elevations/pending)
 func (_ Unimplemented) ListPendingElevationRequests(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Acknowledge an elevation nobody could review
-// (POST /admin/access/elevations/{elevationID}/acknowledge)
+// (POST /console/access/elevations/{elevationID}/acknowledge)
 func (_ Unimplemented) AcknowledgeElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Approve an elevation request
-// (POST /admin/access/elevations/{elevationID}/approve)
+// (POST /console/access/elevations/{elevationID}/approve)
 func (_ Unimplemented) ApproveElevationRequest(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Deny an elevation request
-// (POST /admin/access/elevations/{elevationID}/deny)
+// (POST /console/access/elevations/{elevationID}/deny)
 func (_ Unimplemented) DenyElevationRequest(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // End an active elevation early
-// (POST /admin/access/elevations/{elevationID}/end)
+// (POST /console/access/elevations/{elevationID}/end)
 func (_ Unimplemented) EndElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The review of one elevation
-// (GET /admin/access/elevations/{elevationID}/review)
+// (GET /console/access/elevations/{elevationID}/review)
 func (_ Unimplemented) GetElevationReview(w http.ResponseWriter, r *http.Request, elevationID ElevationID, params GetElevationReviewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Record the review of an elevation
-// (POST /admin/access/elevations/{elevationID}/review)
+// (POST /console/access/elevations/{elevationID}/review)
 func (_ Unimplemented) ReviewElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Start an approved elevation
-// (POST /admin/access/elevations/{elevationID}/start)
+// (POST /console/access/elevations/{elevationID}/start)
 func (_ Unimplemented) StartElevation(w http.ResponseWriter, r *http.Request, elevationID ElevationID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the access history
-// (GET /admin/access/history)
+// (GET /console/access/history)
 func (_ Unimplemented) ListAdministrationRoleHistory(w http.ResponseWriter, r *http.Request, params ListAdministrationRoleHistoryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The custom roles that hold a legacy permission
-// (GET /admin/access/legacy_permissions)
+// (GET /console/access/legacy_permissions)
 func (_ Unimplemented) ListLegacyPermissionRoles(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Replace the legacy permissions of one custom role
-// (POST /admin/access/legacy_permissions/{role}/replace)
+// (POST /console/access/legacy_permissions/{role}/replace)
 func (_ Unimplemented) ReplaceLegacyPermissions(w http.ResponseWriter, r *http.Request, role string, params ReplaceLegacyPermissionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The access posture checks
-// (GET /admin/access/posture)
+// (GET /console/access/posture)
 func (_ Unimplemented) GetAccessPosture(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The revert list
-// (GET /admin/access/reverts)
+// (GET /console/access/reverts)
 func (_ Unimplemented) ListElevationReverts(w http.ResponseWriter, r *http.Request, params ListElevationRevertsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Mark a revert entry handled
-// (POST /admin/access/reverts/{itemID}/handled)
+// (POST /console/access/reverts/{itemID}/handled)
 func (_ Unimplemented) MarkElevationRevertHandled(w http.ResponseWriter, r *http.Request, itemID openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Every administration role, as areas, and who may assign it
-// (GET /admin/access/role-definitions)
+// (GET /console/access/role-definitions)
 func (_ Unimplemented) GetAccessRoleDefinitions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Two administration roles side by side
-// (GET /admin/access/role-definitions/compare)
+// (GET /console/access/role-definitions/compare)
 func (_ Unimplemented) CompareAccessRoleDefinitions(w http.ResponseWriter, r *http.Request, params CompareAccessRoleDefinitionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the holders of administration roles
-// (GET /admin/access/roles)
+// (GET /console/access/roles)
 func (_ Unimplemented) ListAdministrationRoleHolders(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Which narrow role would cover a person's recent actions
-// (GET /admin/access/roles/{user_id}/suggestion)
+// (GET /console/access/roles/{user_id}/suggestion)
 func (_ Unimplemented) GetAdministratorRoleSuggestion(w http.ResponseWriter, r *http.Request, userId objectids.Ref[objectids.UserID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the sealed break-glass credentials, metadata only
-// (GET /admin/access/sealed_credentials)
+// (GET /console/access/sealed_credentials)
 func (_ Unimplemented) ListSealedCredentials(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the personal access tokens with administration access
-// (GET /admin/access/tokens)
+// (GET /console/access/tokens)
 func (_ Unimplemented) ListAdministrationAccessTokens(w http.ResponseWriter, r *http.Request, params ListAdministrationAccessTokensParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List agent identity bindings
-// (GET /admin/agent_identities)
+// (GET /console/agent_identities)
 func (_ Unimplemented) ListAgentIdentityBindings(w http.ResponseWriter, r *http.Request, params ListAgentIdentityBindingsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Propose an agent identity binding
-// (POST /admin/agent_identities)
+// (POST /console/agent_identities)
 func (_ Unimplemented) CreateAgentIdentityBinding(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Choose a project, an agent or a version by name
-// (GET /admin/agent_identities/choices)
+// (GET /console/agent_identities/choices)
 func (_ Unimplemented) ListGovernanceChoices(w http.ResponseWriter, r *http.Request, params ListGovernanceChoicesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The definition digest of an agent version
-// (GET /admin/agent_identities/definition_digest)
+// (GET /console/agent_identities/definition_digest)
 func (_ Unimplemented) GetAgentDefinitionDigest(w http.ResponseWriter, r *http.Request, params GetAgentDefinitionDigestParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove an agent toolkit binding
-// (DELETE /admin/agent_identities/{id}/toolkits/{toolkit_id})
+// (DELETE /console/agent_identities/{id}/toolkits/{toolkit_id})
 func (_ Unimplemented) UnpinAgentToolkit(w http.ResponseWriter, r *http.Request, id string, toolkitId objectids.Ref[objectids.ToolkitID], params UnpinAgentToolkitParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Bind a toolkit to an agent binding at its current digest
-// (PUT /admin/agent_identities/{id}/toolkits/{toolkit_id})
+// (PUT /console/agent_identities/{id}/toolkits/{toolkit_id})
 func (_ Unimplemented) PinAgentToolkit(w http.ResponseWriter, r *http.Request, id string, toolkitId objectids.Ref[objectids.ToolkitID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Approve, or reactivate, an agent identity binding
-// (POST /admin/agent_identities/{id}:approve)
+// (POST /console/agent_identities/{id}:approve)
 func (_ Unimplemented) ApproveAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Re-pin a binding to its version's computed definition digest
-// (POST /admin/agent_identities/{id}:repin)
+// (POST /console/agent_identities/{id}:repin)
 func (_ Unimplemented) RepinAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Revoke an agent identity binding for good
-// (POST /admin/agent_identities/{id}:revoke)
+// (POST /console/agent_identities/{id}:revoke)
 func (_ Unimplemented) RevokeAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Suspend an active agent identity binding
-// (POST /admin/agent_identities/{id}:suspend)
+// (POST /console/agent_identities/{id}:suspend)
 func (_ Unimplemented) SuspendAgentIdentityBinding(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the agent registry across projects
-// (GET /admin/agent_registry)
+// (GET /console/agent_registry)
 func (_ Unimplemented) ListAdminAgentRegistry(w http.ResponseWriter, r *http.Request, params ListAdminAgentRegistryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the Audit Trail event types and their tabs
-// (GET /admin/audit/event_types)
+// (GET /console/audit/event_types)
 func (_ Unimplemented) ListAuditEventTypes(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Re-anchor an audit export chain after a break
-// (POST /admin/audit_export/chain_reanchor)
+// (POST /console/audit_export/chain_reanchor)
 func (_ Unimplemented) ReanchorAuditChain(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the audit export chain breaks
-// (GET /admin/audit_export/chain_state)
+// (GET /console/audit_export/chain_state)
 func (_ Unimplemented) ListAuditChainState(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the administrator sink settings
-// (GET /admin/audit_export/settings)
+// (GET /console/audit_export/settings)
 func (_ Unimplemented) GetAuditExportSinkSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the audit export sinks
-// (GET /admin/audit_export/sinks)
+// (GET /console/audit_export/sinks)
 func (_ Unimplemented) ListAuditExportSinks(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create an administrator export sink
-// (POST /admin/audit_export/sinks)
+// (POST /console/audit_export/sinks)
 func (_ Unimplemented) CreateAuditExportSink(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Delete an administrator export sink
-// (DELETE /admin/audit_export/sinks/{sink_id})
+// (DELETE /console/audit_export/sinks/{sink_id})
 func (_ Unimplemented) DeleteAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read one audit export sink
-// (GET /admin/audit_export/sinks/{sink_id})
+// (GET /console/audit_export/sinks/{sink_id})
 func (_ Unimplemented) GetAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Change an administrator export sink
-// (PUT /admin/audit_export/sinks/{sink_id})
+// (PUT /console/audit_export/sinks/{sink_id})
 func (_ Unimplemented) UpdateAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Re-send the history of an export sink from a start
-// (POST /admin/audit_export/sinks/{sink_id}/backfill)
+// (POST /console/audit_export/sinks/{sink_id}/backfill)
 func (_ Unimplemented) BackfillAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Send the dead letters of an export sink again
-// (POST /admin/audit_export/sinks/{sink_id}/dead_letters/redrive)
+// (POST /console/audit_export/sinks/{sink_id}/dead_letters/redrive)
 func (_ Unimplemented) RedriveAuditExportSinkDeadLetters(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Send a test event to an export sink
-// (POST /admin/audit_export/sinks/{sink_id}/test)
+// (POST /console/audit_export/sinks/{sink_id}/test)
 func (_ Unimplemented) TestAuditExportSink(w http.ResponseWriter, r *http.Request, sinkId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List every user account of the deployment
-// (GET /admin/auth_users/{mode})
+// (GET /console/auth_users/{mode})
 func (_ Unimplemented) ListAdminAuthUsers(w http.ResponseWriter, r *http.Request, mode string, params ListAdminAuthUsersParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Delete users, or set a user's administration roles
-// (POST /admin/auth_users/{mode})
+// (POST /console/auth_users/{mode})
 func (_ Unimplemented) AdminAuthUsersAction(w http.ResponseWriter, r *http.Request, mode string, params AdminAuthUsersActionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the platform's background jobs
-// (GET /admin/background_jobs/administration)
+// (GET /console/background_jobs/console)
 func (_ Unimplemented) ListBackgroundJobs(w http.ResponseWriter, r *http.Request, params ListBackgroundJobsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Stop one background job
-// (POST /admin/background_jobs/administration/{kind}/{jobID}:cancel)
+// (POST /console/background_jobs/console/{kind}/{jobID}:cancel)
 func (_ Unimplemented) CancelBackgroundJob(w http.ResponseWriter, r *http.Request, kind string, jobID string, params CancelBackgroundJobParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Reset the brand pack's database layer
-// (DELETE /admin/branding/administration)
+// (DELETE /console/branding/console)
 func (_ Unimplemented) ResetBrandingSettings(w http.ResponseWriter, r *http.Request, params ResetBrandingSettingsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the brand pack's database layer and the effective pack
-// (GET /admin/branding/administration)
+// (GET /console/branding/console)
 func (_ Unimplemented) GetBrandingSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Write the brand pack's database layer
-// (PUT /admin/branding/administration)
+// (PUT /console/branding/console)
 func (_ Unimplemented) SaveBrandingSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Upload one brand asset (logo, mark, favicon, login art, e-mail logo, font)
-// (POST /admin/branding/assets/{kind})
+// (POST /console/branding/assets/{kind})
 func (_ Unimplemented) UploadBrandingAsset(w http.ResponseWriter, r *http.Request, kind UploadBrandingAssetParamsKind) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Download the current brand as a branding package (zip)
-// (GET /admin/branding/package/administration)
+// (GET /console/branding/package/console)
 func (_ Unimplemented) ExportBrandingPackage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Import a branding package, with a dry run
-// (POST /admin/branding/package/administration)
+// (POST /console/branding/package/console)
 func (_ Unimplemented) ImportBrandingPackage(w http.ResponseWriter, r *http.Request, params ImportBrandingPackageParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the kept branding packages, newest first
-// (GET /admin/branding/package/administration/versions)
+// (GET /console/branding/package/console/versions)
 func (_ Unimplemented) ListBrandingPackageVersions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Re-import a kept branding package
-// (POST /admin/branding/package/administration/versions/{digest}/restore)
+// (POST /console/branding/package/console/versions/{digest}/restore)
 func (_ Unimplemented) RestoreBrandingPackageVersion(w http.ResponseWriter, r *http.Request, digest string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Send one branded test e-mail
-// (POST /admin/branding/test_email/administration)
+// (POST /console/branding/test_email/console)
 func (_ Unimplemented) SendBrandingTestEmail(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Count the connectors in use without an approved request
-// (GET /admin/connector_inventory)
+// (GET /console/connector_inventory)
 func (_ Unimplemented) GetConnectorInventory(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create requests for the connectors in use
-// (POST /admin/connector_inventory/requests)
+// (POST /console/connector_inventory/requests)
 func (_ Unimplemented) CreateConnectorInventoryRequests(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the connector requests of every project
-// (GET /admin/connector_requests)
+// (GET /console/connector_requests)
 func (_ Unimplemented) ListAdminConnectorRequests(w http.ResponseWriter, r *http.Request, params ListAdminConnectorRequestsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read a connector request
-// (GET /admin/connector_requests/{request_id})
+// (GET /console/connector_requests/{request_id})
 func (_ Unimplemented) GetAdminConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Approve a connector request
-// (POST /admin/connector_requests/{request_id}/approve)
+// (POST /console/connector_requests/{request_id}/approve)
 func (_ Unimplemented) ApproveConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Reject a connector request
-// (POST /admin/connector_requests/{request_id}/reject)
+// (POST /console/connector_requests/{request_id}/reject)
 func (_ Unimplemented) RejectConnectorRequest(w http.ResponseWriter, r *http.Request, requestId ConnectorRequestId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the console capability document of the caller
-// (GET /admin/console)
+// (GET /console/capabilities)
 func (_ Unimplemented) GetAdminConsoleDocument(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read one console item and the roles that grant it
-// (GET /admin/console/items/{item_id})
+// (GET /console/capabilities/items/{item_id})
 func (_ Unimplemented) GetAdminConsoleItem(w http.ResponseWriter, r *http.Request, itemId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The runtime mode of credential governance
-// (GET /admin/credential_governance)
+// (GET /console/credential_governance)
 func (_ Unimplemented) GetCredentialGovernance(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The history of the mode, newest first
-// (GET /admin/credential_governance/changes)
+// (GET /console/credential_governance/changes)
 func (_ Unimplemented) ListCredentialGovernanceChanges(w http.ResponseWriter, r *http.Request, params ListCredentialGovernanceChangesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Propose a change of the mode
-// (POST /admin/credential_governance/changes)
+// (POST /console/credential_governance/changes)
 func (_ Unimplemented) ProposeCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, params ProposeCredentialGovernanceChangeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Cancel a waiting change of the mode
-// (POST /admin/credential_governance/changes/{id}:cancel)
+// (POST /console/credential_governance/changes/{id}:cancel)
 func (_ Unimplemented) CancelCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params CancelCredentialGovernanceChangeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Confirm a waiting change of the mode
-// (POST /admin/credential_governance/changes/{id}:confirm)
+// (POST /console/credential_governance/changes/{id}:confirm)
 func (_ Unimplemented) ConfirmCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params ConfirmCredentialGovernanceChangeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Decline a waiting change of the mode
-// (POST /admin/credential_governance/changes/{id}:decline)
+// (POST /console/credential_governance/changes/{id}:decline)
 func (_ Unimplemented) DeclineCredentialGovernanceChange(w http.ResponseWriter, r *http.Request, id string, params DeclineCredentialGovernanceChangeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The checks of a move to a target mode
-// (GET /admin/credential_governance/preflight)
+// (GET /console/credential_governance/preflight)
 func (_ Unimplemented) GetCredentialGovernancePreflight(w http.ResponseWriter, r *http.Request, params GetCredentialGovernancePreflightParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // What Enforce would have refused, seen in Audit only
-// (GET /admin/credential_governance/would_deny)
+// (GET /console/credential_governance/would_deny)
 func (_ Unimplemented) ListCredentialGovernanceWouldDeny(w http.ResponseWriter, r *http.Request, params ListCredentialGovernanceWouldDenyParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List every credential an agent can use
-// (GET /admin/credential_inventory)
+// (GET /console/credential_inventory)
 func (_ Unimplemented) ListCredentialInventory(w http.ResponseWriter, r *http.Request, params ListCredentialInventoryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Revoke a personal access token or a credential use grant
-// (POST /admin/credential_inventory/revoke)
+// (POST /console/credential_inventory/revoke)
 func (_ Unimplemented) RevokeInventoryCredential(w http.ResponseWriter, r *http.Request, params RevokeInventoryCredentialParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List a project's credential references
-// (GET /admin/credential_references)
+// (GET /console/credential_references)
 func (_ Unimplemented) ListCredentialReferences(w http.ResponseWriter, r *http.Request, params ListCredentialReferencesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create a staged credential reference
-// (POST /admin/credential_references)
+// (POST /console/credential_references)
 func (_ Unimplemented) CreateCredentialReference(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read a credential reference
-// (GET /admin/credential_references/{id})
+// (GET /console/credential_references/{id})
 func (_ Unimplemented) GetCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Activate a staged credential reference
-// (POST /admin/credential_references/{id}:activate)
+// (POST /console/credential_references/{id}:activate)
 func (_ Unimplemented) ActivateCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Attach a credential reference to a toolkit
-// (POST /admin/credential_references/{id}:attach)
+// (POST /console/credential_references/{id}:attach)
 func (_ Unimplemented) AttachCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Cancel the pending secret rotation of a credential reference
-// (POST /admin/credential_references/{id}:cancel_rotation)
+// (POST /console/credential_references/{id}:cancel_rotation)
 func (_ Unimplemented) CancelCredentialReferenceRotation(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Detach a credential reference from a toolkit
-// (POST /admin/credential_references/{id}:detach)
+// (POST /console/credential_references/{id}:detach)
 func (_ Unimplemented) DetachCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Retire a credential reference
-// (POST /admin/credential_references/{id}:retire)
+// (POST /console/credential_references/{id}:retire)
 func (_ Unimplemented) RetireCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Rotate the secret of an active credential reference
-// (POST /admin/credential_references/{id}:rotate)
+// (POST /console/credential_references/{id}:rotate)
 func (_ Unimplemented) RotateCredentialReference(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the delegations that await review, per project
-// (GET /admin/delegation_review)
+// (GET /console/delegation_review)
 func (_ Unimplemented) GetDelegationReview(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Scan the compositions again for delegations that need a grant
-// (POST /admin/delegation_review/scan)
+// (POST /console/delegation_review/scan)
 func (_ Unimplemented) ScanDelegationReview(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Export who holds which role and governance capability
-// (GET /admin/entitlements)
+// (GET /console/entitlements)
 func (_ Unimplemented) ExportEntitlements(w http.ResponseWriter, r *http.Request, params ExportEntitlementsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Export the administration access of a period for an access review
-// (GET /admin/entitlements/access_review)
+// (GET /console/entitlements/access_review)
 func (_ Unimplemented) ExportAccessReview(w http.ResponseWriter, r *http.Request, params ExportAccessReviewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Follow an evidence reference of any signal you may view, with a reason
-// (POST /admin/evidence_references/administration/resolve)
+// (POST /console/evidence_references/console/resolve)
 func (_ Unimplemented) ResolveCentralEvidenceReference(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List execution suspensions (kill switch)
-// (GET /admin/execution_suspensions)
+// (GET /console/execution_suspensions)
 func (_ Unimplemented) ListExecutionSuspensions(w http.ResponseWriter, r *http.Request, params ListExecutionSuspensionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Suspend execution of an agent, a project, a toolkit type or the platform
-// (POST /admin/execution_suspensions)
+// (POST /console/execution_suspensions)
 func (_ Unimplemented) CreateExecutionSuspension(w http.ResponseWriter, r *http.Request, params CreateExecutionSuspensionParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Resume a suspension
-// (POST /admin/execution_suspensions/{suspension_id}:resume)
+// (POST /console/execution_suspensions/{suspension_id}:resume)
 func (_ Unimplemented) ResumeExecutionSuspension(w http.ResponseWriter, r *http.Request, suspensionId objectids.Ref[objectids.ObjectID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List external agent identities
-// (GET /admin/external_agent_identities)
+// (GET /console/external_agent_identities)
 func (_ Unimplemented) ListExternalAgentIdentities(w http.ResponseWriter, r *http.Request, params ListExternalAgentIdentitiesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create an external agent identity record
-// (POST /admin/external_agent_identities)
+// (POST /console/external_agent_identities)
 func (_ Unimplemented) CreateExternalAgentIdentity(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List open external agent identity drift findings
-// (GET /admin/external_agent_identities/drift)
+// (GET /console/external_agent_identities/drift)
 func (_ Unimplemented) ListExternalAgentIdentityDriftFindings(w http.ResponseWriter, r *http.Request, params ListExternalAgentIdentityDriftFindingsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Activate an external agent identity
-// (POST /admin/external_agent_identities/{id}:activate)
+// (POST /console/external_agent_identities/{id}:activate)
 func (_ Unimplemented) ActivateExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create the provider object of an external agent identity
-// (POST /admin/external_agent_identities/{id}:provision)
+// (POST /console/external_agent_identities/{id}:provision)
 func (_ Unimplemented) ProvisionExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Resume a suspended external agent identity
-// (POST /admin/external_agent_identities/{id}:resume)
+// (POST /console/external_agent_identities/{id}:resume)
 func (_ Unimplemented) ResumeExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Retire an external agent identity
-// (POST /admin/external_agent_identities/{id}:retire)
+// (POST /console/external_agent_identities/{id}:retire)
 func (_ Unimplemented) RetireExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Suspend an external agent identity
-// (POST /admin/external_agent_identities/{id}:suspend)
+// (POST /console/external_agent_identities/{id}:suspend)
 func (_ Unimplemented) SuspendExternalAgentIdentity(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Add many users to many projects with one role
-// (POST /admin/invites_bulk/administration)
+// (POST /console/invites_bulk/console)
 func (_ Unimplemented) BulkInviteMembers(w http.ResponseWriter, r *http.Request, params BulkInviteMembersParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List legal holds
-// (GET /admin/legal_holds)
+// (GET /console/legal_holds)
 func (_ Unimplemented) ListLegalHolds(w http.ResponseWriter, r *http.Request, params ListLegalHoldsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Place a legal hold
-// (POST /admin/legal_holds)
+// (POST /console/legal_holds)
 func (_ Unimplemented) CreateLegalHold(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Release a legal hold
-// (POST /admin/legal_holds/{id}/release)
+// (POST /console/legal_holds/{id}/release)
 func (_ Unimplemented) ReleaseLegalHold(w http.ResponseWriter, r *http.Request, id objectids.Ref[objectids.ObjectID], params ReleaseLegalHoldParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Detach the mandate from an index schedule
-// (DELETE /admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
+// (DELETE /console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
 func (_ Unimplemented) DetachIndexScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], toolkitId objectids.Ref[objectids.ToolkitID], indexName string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Attach a mandate to an index schedule
-// (PUT /admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
+// (PUT /console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name})
 func (_ Unimplemented) AttachIndexScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], toolkitId objectids.Ref[objectids.ToolkitID], indexName string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Detach the mandate from a pipeline schedule
-// (DELETE /admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
+// (DELETE /console/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
 func (_ Unimplemented) DetachPipelineScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], versionId objectids.Ref[objectids.ApplicationVersionID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Attach a mandate to a pipeline schedule
-// (PUT /admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
+// (PUT /console/mandate_attachments/pipeline_schedules/{project_id}/{version_id})
 func (_ Unimplemented) AttachPipelineScheduleMandate(w http.ResponseWriter, r *http.Request, projectId objectids.Ref[objectids.ProjectID], versionId objectids.Ref[objectids.ApplicationVersionID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List mandates
-// (GET /admin/mandates)
+// (GET /console/mandates)
 func (_ Unimplemented) ListMandates(w http.ResponseWriter, r *http.Request, params ListMandatesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Issue a mandate
-// (POST /admin/mandates)
+// (POST /console/mandates)
 func (_ Unimplemented) CreateMandate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Approve, or reactivate, a mandate
-// (POST /admin/mandates/{id}:approve)
+// (POST /console/mandates/{id}:approve)
 func (_ Unimplemented) ApproveMandate(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Revoke a mandate for good
-// (POST /admin/mandates/{id}:revoke)
+// (POST /console/mandates/{id}:revoke)
 func (_ Unimplemented) RevokeMandate(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Suspend an active mandate
-// (POST /admin/mandates/{id}:suspend)
+// (POST /console/mandates/{id}:suspend)
 func (_ Unimplemented) SuspendMandate(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the registered Microsoft apps, the settings and the Entra checklist
-// (GET /admin/microsoft_oauth_apps)
+// (GET /console/microsoft_oauth_apps)
 func (_ Unimplemented) ListMicrosoftApps(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Register a Microsoft app
-// (POST /admin/microsoft_oauth_apps)
+// (POST /console/microsoft_oauth_apps)
 func (_ Unimplemented) CreateMicrosoftApp(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Allow or refuse Custom app mode
-// (PUT /admin/microsoft_oauth_apps/settings)
+// (PUT /console/microsoft_oauth_apps/settings)
 func (_ Unimplemented) SaveMicrosoftAppSettings(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Replace a Microsoft app
-// (PUT /admin/microsoft_oauth_apps/{app_id})
+// (PUT /console/microsoft_oauth_apps/{app_id})
 func (_ Unimplemented) UpdateMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Disable a Microsoft app
-// (POST /admin/microsoft_oauth_apps/{app_id}/disable)
+// (POST /console/microsoft_oauth_apps/{app_id}/disable)
 func (_ Unimplemented) DisableMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Enable a Microsoft app
-// (POST /admin/microsoft_oauth_apps/{app_id}/enable)
+// (POST /console/microsoft_oauth_apps/{app_id}/enable)
 func (_ Unimplemented) EnableMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Test a Microsoft app
-// (POST /admin/microsoft_oauth_apps/{app_id}/test)
+// (POST /console/microsoft_oauth_apps/{app_id}/test)
 func (_ Unimplemented) TestMicrosoftApp(w http.ResponseWriter, r *http.Request, appId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the caller's own moderation requests for an entity
-// (GET /admin/moderation_status/default/{project_id}/{entity_id})
+// (GET /console/moderation_status/default/{project_id}/{entity_id})
 func (_ Unimplemented) ModerationStatus(w http.ResponseWriter, r *http.Request, projectId ProjectId, entityId string, params ModerationStatusParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // File a moderation request for an entity
-// (POST /admin/moderation_status/default/{project_id}/{entity_id})
+// (POST /console/moderation_status/default/{project_id}/{entity_id})
 func (_ Unimplemented) CreateModerationRequest(w http.ResponseWriter, r *http.Request, projectId ProjectId, entityId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Request a new project
-// (POST /admin/moderation_status/project_request)
+// (POST /console/moderation_status/project_request)
 func (_ Unimplemented) CreateProjectRequest(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the caller's own project requests
-// (GET /admin/moderation_status/project_requests/mine)
+// (GET /console/moderation_status/project_requests/mine)
 func (_ Unimplemented) ListMyProjectRequests(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove a user from a role in a mode
-// (DELETE /admin/modes/administration)
+// (DELETE /console/modes/console)
 func (_ Unimplemented) RemoveUserModeRole(w http.ResponseWriter, r *http.Request, params RemoveUserModeRoleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List every central role assignment, across all modes
-// (GET /admin/modes/administration)
+// (GET /console/modes/console)
 func (_ Unimplemented) ListUserModeRoles(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Give a user one more role in a mode
-// (POST /admin/modes/administration)
+// (POST /console/modes/console)
 func (_ Unimplemented) AssignUserModeRole(w http.ResponseWriter, r *http.Request, params AssignUserModeRoleParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List registered native clients
-// (GET /admin/native_clients/administration)
+// (GET /console/native_clients/console)
 func (_ Unimplemented) ListNativeClients(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove a native client's database row
-// (DELETE /admin/native_clients/administration/{client_id})
+// (DELETE /console/native_clients/console/{client_id})
 func (_ Unimplemented) DeleteNativeClient(w http.ResponseWriter, r *http.Request, clientId string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Register or update a native client
-// (PUT /admin/native_clients/administration/{client_id})
+// (PUT /console/native_clients/console/{client_id})
 func (_ Unimplemented) SaveNativeClient(w http.ResponseWriter, r *http.Request, clientId string, params SaveNativeClientParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List native devices across users
-// (GET /admin/native_devices/administration)
+// (GET /console/native_devices/console)
 func (_ Unimplemented) ListNativeDevicesAdministration(w http.ResponseWriter, r *http.Request, params ListNativeDevicesAdministrationParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Revoke any user's native device
-// (DELETE /admin/native_devices/administration/{device_id})
+// (DELETE /console/native_devices/console/{device_id})
 func (_ Unimplemented) RevokeNativeDeviceAdministration(w http.ResponseWriter, r *http.Request, deviceId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Report granted permissions against their use across projects
-// (GET /admin/permission_trimming)
+// (GET /console/permission_trimming)
 func (_ Unimplemented) ListAdminPermissionTrimming(w http.ResponseWriter, r *http.Request, params ListAdminPermissionTrimmingParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove one unused permission
-// (POST /admin/permission_trimming/remove)
+// (POST /console/permission_trimming/remove)
 func (_ Unimplemented) RemoveAdminPermissionTrimmingItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read a plan an agent made for the caller
-// (GET /admin/plans/{planID})
+// (GET /console/plans/{planID})
 func (_ Unimplemented) GetAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Apply a critical plan in the console
-// (POST /admin/plans/{planID}/apply)
+// (POST /console/plans/{planID}/apply)
 func (_ Unimplemented) ApplyAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID, params ApplyAgentPlanParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Ask to approve a critical plan, and sign in again
-// (POST /admin/plans/{planID}/approval)
+// (POST /console/plans/{planID}/approval)
 func (_ Unimplemented) StartAgentPlanApproval(w http.ResponseWriter, r *http.Request, planID PlanID, params StartAgentPlanApprovalParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Approve a critical plan after the new sign-in
-// (POST /admin/plans/{planID}/approval/complete)
+// (POST /console/plans/{planID}/approval/complete)
 func (_ Unimplemented) CompleteAgentPlanApproval(w http.ResponseWriter, r *http.Request, planID PlanID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Confirm a plan, so that its client may apply it
-// (POST /admin/plans/{planID}/confirm)
+// (POST /console/plans/{planID}/confirm)
 func (_ Unimplemented) ConfirmAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID, params ConfirmAgentPlanParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Discard a plan an agent made for the caller
-// (POST /admin/plans/{planID}/discard)
+// (POST /console/plans/{planID}/discard)
 func (_ Unimplemented) DiscardAgentPlan(w http.ResponseWriter, r *http.Request, planID PlanID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Delete the secret entered for a step of a plan
-// (DELETE /admin/plans/{planID}/slots/{step})
+// (DELETE /console/plans/{planID}/slots/{step})
 func (_ Unimplemented) EmptyAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the credential slot of a step of a plan
-// (GET /admin/plans/{planID}/slots/{step})
+// (GET /console/plans/{planID}/slots/{step})
 func (_ Unimplemented) GetAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Enter the secret a step of a plan waits for
-// (PUT /admin/plans/{planID}/slots/{step})
+// (PUT /console/plans/{planID}/slots/{step})
 func (_ Unimplemented) FillAgentPlanSlot(w http.ResponseWriter, r *http.Request, planID PlanID, step PlanStep) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the platform's recurring routines
-// (GET /admin/platform_routines/administration)
+// (GET /console/platform_routines/console)
 func (_ Unimplemented) ListPlatformRoutines(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Switch a routine on or off, or change its schedule
-// (PUT /admin/platform_routines/administration/{id})
+// (PUT /console/platform_routines/console/{id})
 func (_ Unimplemented) UpdatePlatformRoutine(w http.ResponseWriter, r *http.Request, id string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the Help Center's administrator-owned links and version label
-// (GET /admin/plugin_config_values/prompt_lib/resources)
+// (GET /console/plugin_config_values/prompt_lib/resources)
 func (_ Unimplemented) GetResourcesConfigValues(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read a project's Send to cloud switch
-// (GET /admin/project_cloud_executor/administration/{project_id})
+// (GET /console/project_cloud_executor/console/{project_id})
 func (_ Unimplemented) GetAdminProjectCloudExecutor(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Turn a project's Send to cloud on or off, or back to the default
-// (PUT /admin/project_cloud_executor/administration/{project_id})
+// (PUT /console/project_cloud_executor/console/{project_id})
 func (_ Unimplemented) SetAdminProjectCloudExecutor(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the retention policy of every data class
-// (GET /admin/retention/policies)
+// (GET /console/retention/policies)
 func (_ Unimplemented) ListRetentionPolicies(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Set the platform bounds of one data class
-// (PUT /admin/retention/policies/{data_class})
+// (PUT /console/retention/policies/{data_class})
 func (_ Unimplemented) SetPlatformRetentionPolicy(w http.ResponseWriter, r *http.Request, dataClass string, params SetPlatformRetentionPolicyParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove a project's override
-// (DELETE /admin/retention/policies/{data_class}/projects/{project_id})
+// (DELETE /console/retention/policies/{data_class}/projects/{project_id})
 func (_ Unimplemented) DeleteProjectRetentionOverride(w http.ResponseWriter, r *http.Request, dataClass string, projectId objectids.Ref[objectids.ProjectID], params DeleteProjectRetentionOverrideParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Set a project's own maximum age for one data class
-// (PUT /admin/retention/policies/{data_class}/projects/{project_id})
+// (PUT /console/retention/policies/{data_class}/projects/{project_id})
 func (_ Unimplemented) SetProjectRetentionOverride(w http.ResponseWriter, r *http.Request, dataClass string, projectId objectids.Ref[objectids.ProjectID], params SetProjectRetentionOverrideParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List roles for a project
-// (GET /admin/roles/default/{project_id})
+// (GET /console/roles/default/{project_id})
 func (_ Unimplemented) RoleList(w http.ResponseWriter, r *http.Request, projectId ProjectId, params RoleListParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the security signal responses that restrict a person
-// (GET /admin/security_signal_responses)
+// (GET /console/security_signal_responses)
 func (_ Unimplemented) ListSecuritySignalResponses(w http.ResponseWriter, r *http.Request, params ListSecuritySignalResponsesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // End a security signal response early
-// (POST /admin/security_signal_responses/{response_id}:end)
+// (POST /console/security_signal_responses/{response_id}:end)
 func (_ Unimplemented) EndSecuritySignalResponse(w http.ResponseWriter, r *http.Request, responseId objectids.Ref[objectids.ObjectID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the security signal notification routes
-// (GET /admin/security_signal_routes)
+// (GET /console/security_signal_routes)
 func (_ Unimplemented) ListSecuritySignalRoutes(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create a security signal notification route
-// (POST /admin/security_signal_routes)
+// (POST /console/security_signal_routes)
 func (_ Unimplemented) CreateSecuritySignalRoute(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Delete one security signal notification route
-// (DELETE /admin/security_signal_routes/{route_id})
+// (DELETE /console/security_signal_routes/{route_id})
 func (_ Unimplemented) DeleteSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read one security signal notification route
-// (GET /admin/security_signal_routes/{route_id})
+// (GET /console/security_signal_routes/{route_id})
 func (_ Unimplemented) GetSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Replace one security signal notification route
-// (PUT /admin/security_signal_routes/{route_id})
+// (PUT /console/security_signal_routes/{route_id})
 func (_ Unimplemented) UpdateSecuritySignalRoute(w http.ResponseWriter, r *http.Request, routeId objectids.Ref[objectids.ObjectID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the security signal correlation rules
-// (GET /admin/security_signal_rules)
+// (GET /console/security_signal_rules)
 func (_ Unimplemented) ListSecuritySignalRules(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Tune one security signal rule
-// (PUT /admin/security_signal_rules/{rule_id})
+// (PUT /console/security_signal_rules/{rule_id})
 func (_ Unimplemented) UpdateSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Reset one security signal rule to its code defaults
-// (POST /admin/security_signal_rules/{rule_id}/reset)
+// (POST /console/security_signal_rules/{rule_id}/reset)
 func (_ Unimplemented) ResetSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Replay a draft of one security signal rule over the stored signals
-// (POST /admin/security_signal_rules/{rule_id}:dry_run)
+// (POST /console/security_signal_rules/{rule_id}:dry_run)
 func (_ Unimplemented) DryRunSecuritySignalRule(w http.ResponseWriter, r *http.Request, ruleId SecuritySignalRuleId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List security signals of every project
-// (GET /admin/security_signals)
+// (GET /console/security_signals)
 func (_ Unimplemented) ListSecuritySignals(w http.ResponseWriter, r *http.Request, params ListSecuritySignalsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Resolve the person behind a pseudonym of a signal, with a stated reason
-// (POST /admin/security_signals/administration/reidentify)
+// (POST /console/security_signals/console/reidentify)
 func (_ Unimplemented) ReidentifySecuritySignalSubject(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Count the security signals of every project
-// (GET /admin/security_signals/aggregates)
+// (GET /console/security_signals/aggregates)
 func (_ Unimplemented) GetSecuritySignalAggregates(w http.ResponseWriter, r *http.Request, params GetSecuritySignalAggregatesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the client error report aggregates
-// (GET /admin/security_signals/client_health)
+// (GET /console/security_signals/client_health)
 func (_ Unimplemented) GetClientHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the security signal posture
-// (GET /admin/security_signals/posture)
+// (GET /console/security_signals/posture)
 func (_ Unimplemented) GetSecuritySignalPosture(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Resolve a blocked notice reference in any project
-// (GET /admin/security_signals/references/{reference})
+// (GET /console/security_signals/references/{reference})
 func (_ Unimplemented) ResolveSecuritySignalReference(w http.ResponseWriter, r *http.Request, reference SecuritySignalReference) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // New security signals, as Server-Sent Events
-// (GET /admin/security_signals/stream)
+// (GET /console/security_signals/stream)
 func (_ Unimplemented) StreamSecuritySignals(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read one security signal of any project
-// (GET /admin/security_signals/{signal_id})
+// (GET /console/security_signals/{signal_id})
 func (_ Unimplemented) GetSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId, params GetSecuritySignalParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Run a response action on one security signal
-// (POST /admin/security_signals/{signal_id}/actions/{action})
+// (POST /console/security_signals/{signal_id}/actions/{action})
 func (_ Unimplemented) ActOnSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId, action SecuritySignalAction) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Set the triage state of one security signal
-// (PUT /admin/security_signals/{signal_id}/review)
+// (PUT /console/security_signals/{signal_id}/review)
 func (_ Unimplemented) ReviewSecuritySignal(w http.ResponseWriter, r *http.Request, signalId SecuritySignalId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Report this service's own component versions
-// (GET /admin/system_info/prompt_lib)
+// (GET /console/system_info/prompt_lib)
 func (_ Unimplemented) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // The toolkits the setting toolkit_target_scope would refuse
-// (GET /admin/toolkit_target_report)
+// (GET /console/toolkit_target_report)
 func (_ Unimplemented) GetToolkitTargetReport(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create a platform user record for an address
-// (POST /admin/user_invite/administration)
+// (POST /console/user_invite/console)
 func (_ Unimplemented) InviteUserGlobally(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read the permission matrix personal projects grant
-// (GET /admin/user_project_permissions/administration)
+// (GET /console/user_project_permissions/console)
 func (_ Unimplemented) GetUserProjectPermissions(w http.ResponseWriter, r *http.Request, params GetUserProjectPermissionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Apply a permission matrix across every personal or team project
-// (PUT /admin/user_project_permissions/administration)
+// (PUT /console/user_project_permissions/console)
 func (_ Unimplemented) UpdateUserProjectPermissions(w http.ResponseWriter, r *http.Request, params UpdateUserProjectPermissionsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove one or more users from any project
-// (DELETE /admin/users/administration/{project_id})
+// (DELETE /console/users/console/{project_id})
 func (_ Unimplemented) AdministrationUserDelete(w http.ResponseWriter, r *http.Request, projectId ProjectId, params AdministrationUserDeleteParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Remove one or more users from a project
-// (DELETE /admin/users/default/{project_id})
+// (DELETE /console/users/default/{project_id})
 func (_ Unimplemented) UserDelete(w http.ResponseWriter, r *http.Request, projectId ProjectId, params UserDeleteParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List users for a project
-// (GET /admin/users/default/{project_id})
+// (GET /console/users/default/{project_id})
 func (_ Unimplemented) UserList(w http.ResponseWriter, r *http.Request, projectId ProjectId, params UserListParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Invite users into a project by email
-// (POST /admin/users/default/{project_id})
+// (POST /console/users/default/{project_id})
 func (_ Unimplemented) UserCreate(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Replace the project roles of one or more users
-// (PUT /admin/users/default/{project_id})
+// (PUT /console/users/default/{project_id})
 func (_ Unimplemented) UserUpdate(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List the public hosts runs reached and were refused
-// (GET /admin/worker_egress/hosts)
+// (GET /console/worker_egress/hosts)
 func (_ Unimplemented) ListWorkerEgressHosts(w http.ResponseWriter, r *http.Request, params ListWorkerEgressHostsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -54019,7 +54019,7 @@ func (_ Unimplemented) ExchangeNativeToken(w http.ResponseWriter, r *http.Reques
 }
 
 // List the caller's administration-mode permissions
-// (GET /auth/permissions/administration)
+// (GET /auth/permissions/console)
 func (_ Unimplemented) AdministrationPermissionList(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -54187,7 +54187,7 @@ func (_ Unimplemented) InvokeDeepWikiTool(w http.ResponseWriter, r *http.Request
 }
 
 // List the agents this deployment has published
-// (GET /elitea_core/admin_published_agents/administration)
+// (GET /elitea_core/published_agents/console)
 func (_ Unimplemented) ListAdminPublishedAgents(w http.ResponseWriter, r *http.Request, params ListAdminPublishedAgentsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -54667,37 +54667,37 @@ func (_ Unimplemented) DownloadConversationAttachment(w http.ResponseWriter, r *
 }
 
 // List Audit Trail rows one by one
-// (GET /elitea_core/audit/administration)
+// (GET /elitea_core/audit/console)
 func (_ Unimplemented) ListAuditSpans(w http.ResponseWriter, r *http.Request, params ListAuditSpansParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Verify the audit trail's hash chain
-// (GET /elitea_core/audit_chain_verify/administration)
+// (GET /elitea_core/audit_chain_verify/console)
 func (_ Unimplemented) VerifyAuditChain(w http.ResponseWriter, r *http.Request, params VerifyAuditChainParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Export the filtered Audit Trail rows
-// (GET /elitea_core/audit_export/administration)
+// (GET /elitea_core/audit_export/console)
 func (_ Unimplemented) ExportAuditTrail(w http.ResponseWriter, r *http.Request, params ExportAuditTrailParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Count Audit Trail rows by time and duration band
-// (GET /elitea_core/audit_heatmap/administration)
+// (GET /elitea_core/audit_heatmap/console)
 func (_ Unimplemented) GetAuditSpanHeatmap(w http.ResponseWriter, r *http.Request, params GetAuditSpanHeatmapParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Count Audit Trail traces by time and duration band
-// (GET /elitea_core/audit_trace_heatmap/administration)
+// (GET /elitea_core/audit_trace_heatmap/console)
 func (_ Unimplemented) GetAuditTraceHeatmap(w http.ResponseWriter, r *http.Request, params GetAuditTraceHeatmapParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // List Audit Trail traces
-// (GET /elitea_core/audit_traces/administration)
+// (GET /elitea_core/audit_traces/console)
 func (_ Unimplemented) ListAuditTraces(w http.ResponseWriter, r *http.Request, params ListAuditTracesParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -55615,19 +55615,19 @@ func (_ Unimplemented) PredictLLM(w http.ResponseWriter, r *http.Request, projec
 }
 
 // Clear a project's budget back to the platform default (admin)
-// (DELETE /elitea_core/project_budget/administration/{project_id}/budget)
+// (DELETE /elitea_core/project_budget/console/{project_id}/budget)
 func (_ Unimplemented) ClearProjectBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Any project's budget and current-period spend (admin)
-// (GET /elitea_core/project_budget/administration/{project_id}/budget)
+// (GET /elitea_core/project_budget/console/{project_id}/budget)
 func (_ Unimplemented) GetProjectBudgetAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Set a project's monthly budget (admin)
-// (PUT /elitea_core/project_budget/administration/{project_id}/budget)
+// (PUT /elitea_core/project_budget/console/{project_id}/budget)
 func (_ Unimplemented) SetProjectBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -55639,7 +55639,7 @@ func (_ Unimplemented) GetProjectBudget(w http.ResponseWriter, r *http.Request, 
 }
 
 // Every project's budget and current-period spend (admin)
-// (GET /elitea_core/project_budgets/administration)
+// (GET /elitea_core/project_budgets/console)
 func (_ Unimplemented) ListProjectBudgets(w http.ResponseWriter, r *http.Request, params ListProjectBudgetsParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -55705,7 +55705,7 @@ func (_ Unimplemented) UpdateProjectInfo(w http.ResponseWriter, r *http.Request,
 }
 
 // Count each person's Audit Trail rows in one project
-// (GET /elitea_core/project_user_activity/administration)
+// (GET /elitea_core/project_user_activity/console)
 func (_ Unimplemented) ListProjectUserActivity(w http.ResponseWriter, r *http.Request, params ListProjectUserActivityParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -56329,25 +56329,25 @@ func (_ Unimplemented) GetProjectUsage(w http.ResponseWriter, r *http.Request, p
 }
 
 // Count one person's model calls per day across projects
-// (GET /elitea_core/user_activity_summary/administration)
+// (GET /elitea_core/user_activity_summary/console)
 func (_ Unimplemented) GetUserActivitySummary(w http.ResponseWriter, r *http.Request, params GetUserActivitySummaryParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Clear one member's budget back to the project default (admin)
-// (DELETE /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+// (DELETE /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 func (_ Unimplemented) ClearMemberBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Any member's budget within any project (admin)
-// (GET /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+// (GET /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 func (_ Unimplemented) GetMemberBudgetAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Set one member's budget within a project (admin)
-// (PUT /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id})
+// (PUT /elitea_core/user_budget/console/{project_id}/user_budget/{user_id})
 func (_ Unimplemented) SetMemberBudget(w http.ResponseWriter, r *http.Request, projectId ProjectId, userId objectids.Ref[objectids.UserID]) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -56359,7 +56359,7 @@ func (_ Unimplemented) GetMemberBudget(w http.ResponseWriter, r *http.Request, p
 }
 
 // Per-member budgets and spend for any project (admin)
-// (GET /elitea_core/user_budgets/administration/{project_id})
+// (GET /elitea_core/user_budgets/console/{project_id})
 func (_ Unimplemented) ListMemberBudgetsAdmin(w http.ResponseWriter, r *http.Request, projectId ProjectId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -57043,25 +57043,25 @@ func (_ Unimplemented) HideSecret(w http.ResponseWriter, r *http.Request, projec
 }
 
 // Delete a global secret
-// (DELETE /secrets/secret/administration/{name})
+// (DELETE /secrets/secret/console/{name})
 func (_ Unimplemented) DeleteGlobalSecret(w http.ResponseWriter, r *http.Request, name string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Read one global secret, including its plaintext value
-// (GET /secrets/secret/administration/{name})
+// (GET /secrets/secret/console/{name})
 func (_ Unimplemented) ShowGlobalSecret(w http.ResponseWriter, r *http.Request, name string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Create one global secret
-// (POST /secrets/secret/administration/{name})
+// (POST /secrets/secret/console/{name})
 func (_ Unimplemented) CreateGlobalSecret(w http.ResponseWriter, r *http.Request, name string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
 // Rename and/or re-value a global secret
-// (PUT /secrets/secret/administration/{name})
+// (PUT /secrets/secret/console/{name})
 func (_ Unimplemented) UpdateGlobalSecret(w http.ResponseWriter, r *http.Request, name string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -57091,7 +57091,7 @@ func (_ Unimplemented) ShowSecretWithoutMode(w http.ResponseWriter, r *http.Requ
 }
 
 // List the secret names of the global vault
-// (GET /secrets/secrets/administration)
+// (GET /secrets/secrets/console)
 func (_ Unimplemented) ListGlobalSecrets(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -57289,7 +57289,7 @@ func (_ Unimplemented) ProxyOtlpTraces(w http.ResponseWriter, r *http.Request, p
 }
 
 // Tracing ingest status and configuration (admin)
-// (GET /tracing/status/administration)
+// (GET /tracing/status/console)
 func (_ Unimplemented) GetTracingStatusAdmin(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
@@ -100747,565 +100747,565 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/.well-known/elitea-client", wrapper.GetClientDiscovery)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/elevations", wrapper.ListElevations)
+		r.Get(options.BaseURL+"/console/access/elevations", wrapper.ListElevations)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations", wrapper.CreateElevationRequest)
+		r.Post(options.BaseURL+"/console/access/elevations", wrapper.CreateElevationRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/elevations/mine", wrapper.GetOwnElevationRequest)
+		r.Get(options.BaseURL+"/console/access/elevations/mine", wrapper.GetOwnElevationRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/elevations/pending", wrapper.ListPendingElevationRequests)
+		r.Get(options.BaseURL+"/console/access/elevations/pending", wrapper.ListPendingElevationRequests)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/acknowledge", wrapper.AcknowledgeElevation)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/acknowledge", wrapper.AcknowledgeElevation)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/approve", wrapper.ApproveElevationRequest)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/approve", wrapper.ApproveElevationRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/deny", wrapper.DenyElevationRequest)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/deny", wrapper.DenyElevationRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/end", wrapper.EndElevation)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/end", wrapper.EndElevation)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/elevations/{elevationID}/review", wrapper.GetElevationReview)
+		r.Get(options.BaseURL+"/console/access/elevations/{elevationID}/review", wrapper.GetElevationReview)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/review", wrapper.ReviewElevation)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/review", wrapper.ReviewElevation)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/elevations/{elevationID}/start", wrapper.StartElevation)
+		r.Post(options.BaseURL+"/console/access/elevations/{elevationID}/start", wrapper.StartElevation)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/history", wrapper.ListAdministrationRoleHistory)
+		r.Get(options.BaseURL+"/console/access/history", wrapper.ListAdministrationRoleHistory)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/legacy_permissions", wrapper.ListLegacyPermissionRoles)
+		r.Get(options.BaseURL+"/console/access/legacy_permissions", wrapper.ListLegacyPermissionRoles)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/legacy_permissions/{role}/replace", wrapper.ReplaceLegacyPermissions)
+		r.Post(options.BaseURL+"/console/access/legacy_permissions/{role}/replace", wrapper.ReplaceLegacyPermissions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/posture", wrapper.GetAccessPosture)
+		r.Get(options.BaseURL+"/console/access/posture", wrapper.GetAccessPosture)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/reverts", wrapper.ListElevationReverts)
+		r.Get(options.BaseURL+"/console/access/reverts", wrapper.ListElevationReverts)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/access/reverts/{itemID}/handled", wrapper.MarkElevationRevertHandled)
+		r.Post(options.BaseURL+"/console/access/reverts/{itemID}/handled", wrapper.MarkElevationRevertHandled)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/role-definitions", wrapper.GetAccessRoleDefinitions)
+		r.Get(options.BaseURL+"/console/access/role-definitions", wrapper.GetAccessRoleDefinitions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/role-definitions/compare", wrapper.CompareAccessRoleDefinitions)
+		r.Get(options.BaseURL+"/console/access/role-definitions/compare", wrapper.CompareAccessRoleDefinitions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/roles", wrapper.ListAdministrationRoleHolders)
+		r.Get(options.BaseURL+"/console/access/roles", wrapper.ListAdministrationRoleHolders)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/roles/{user_id}/suggestion", wrapper.GetAdministratorRoleSuggestion)
+		r.Get(options.BaseURL+"/console/access/roles/{user_id}/suggestion", wrapper.GetAdministratorRoleSuggestion)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/sealed_credentials", wrapper.ListSealedCredentials)
+		r.Get(options.BaseURL+"/console/access/sealed_credentials", wrapper.ListSealedCredentials)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/access/tokens", wrapper.ListAdministrationAccessTokens)
+		r.Get(options.BaseURL+"/console/access/tokens", wrapper.ListAdministrationAccessTokens)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/agent_identities", wrapper.ListAgentIdentityBindings)
+		r.Get(options.BaseURL+"/console/agent_identities", wrapper.ListAgentIdentityBindings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/agent_identities", wrapper.CreateAgentIdentityBinding)
+		r.Post(options.BaseURL+"/console/agent_identities", wrapper.CreateAgentIdentityBinding)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/agent_identities/choices", wrapper.ListGovernanceChoices)
+		r.Get(options.BaseURL+"/console/agent_identities/choices", wrapper.ListGovernanceChoices)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/agent_identities/definition_digest", wrapper.GetAgentDefinitionDigest)
+		r.Get(options.BaseURL+"/console/agent_identities/definition_digest", wrapper.GetAgentDefinitionDigest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/agent_identities/{id}/toolkits/{toolkit_id}", wrapper.UnpinAgentToolkit)
+		r.Delete(options.BaseURL+"/console/agent_identities/{id}/toolkits/{toolkit_id}", wrapper.UnpinAgentToolkit)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/agent_identities/{id}/toolkits/{toolkit_id}", wrapper.PinAgentToolkit)
+		r.Put(options.BaseURL+"/console/agent_identities/{id}/toolkits/{toolkit_id}", wrapper.PinAgentToolkit)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/agent_identities/{id}:approve", wrapper.ApproveAgentIdentityBinding)
+		r.Post(options.BaseURL+"/console/agent_identities/{id}:approve", wrapper.ApproveAgentIdentityBinding)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/agent_identities/{id}:repin", wrapper.RepinAgentIdentityBinding)
+		r.Post(options.BaseURL+"/console/agent_identities/{id}:repin", wrapper.RepinAgentIdentityBinding)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/agent_identities/{id}:revoke", wrapper.RevokeAgentIdentityBinding)
+		r.Post(options.BaseURL+"/console/agent_identities/{id}:revoke", wrapper.RevokeAgentIdentityBinding)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/agent_identities/{id}:suspend", wrapper.SuspendAgentIdentityBinding)
+		r.Post(options.BaseURL+"/console/agent_identities/{id}:suspend", wrapper.SuspendAgentIdentityBinding)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/agent_registry", wrapper.ListAdminAgentRegistry)
+		r.Get(options.BaseURL+"/console/agent_registry", wrapper.ListAdminAgentRegistry)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/audit/event_types", wrapper.ListAuditEventTypes)
+		r.Get(options.BaseURL+"/console/audit/event_types", wrapper.ListAuditEventTypes)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/audit_export/chain_reanchor", wrapper.ReanchorAuditChain)
+		r.Post(options.BaseURL+"/console/audit_export/chain_reanchor", wrapper.ReanchorAuditChain)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/audit_export/chain_state", wrapper.ListAuditChainState)
+		r.Get(options.BaseURL+"/console/audit_export/chain_state", wrapper.ListAuditChainState)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/audit_export/settings", wrapper.GetAuditExportSinkSettings)
+		r.Get(options.BaseURL+"/console/audit_export/settings", wrapper.GetAuditExportSinkSettings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/audit_export/sinks", wrapper.ListAuditExportSinks)
+		r.Get(options.BaseURL+"/console/audit_export/sinks", wrapper.ListAuditExportSinks)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/audit_export/sinks", wrapper.CreateAuditExportSink)
+		r.Post(options.BaseURL+"/console/audit_export/sinks", wrapper.CreateAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/audit_export/sinks/{sink_id}", wrapper.DeleteAuditExportSink)
+		r.Delete(options.BaseURL+"/console/audit_export/sinks/{sink_id}", wrapper.DeleteAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/audit_export/sinks/{sink_id}", wrapper.GetAuditExportSink)
+		r.Get(options.BaseURL+"/console/audit_export/sinks/{sink_id}", wrapper.GetAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/audit_export/sinks/{sink_id}", wrapper.UpdateAuditExportSink)
+		r.Put(options.BaseURL+"/console/audit_export/sinks/{sink_id}", wrapper.UpdateAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/audit_export/sinks/{sink_id}/backfill", wrapper.BackfillAuditExportSink)
+		r.Post(options.BaseURL+"/console/audit_export/sinks/{sink_id}/backfill", wrapper.BackfillAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/audit_export/sinks/{sink_id}/dead_letters/redrive", wrapper.RedriveAuditExportSinkDeadLetters)
+		r.Post(options.BaseURL+"/console/audit_export/sinks/{sink_id}/dead_letters/redrive", wrapper.RedriveAuditExportSinkDeadLetters)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/audit_export/sinks/{sink_id}/test", wrapper.TestAuditExportSink)
+		r.Post(options.BaseURL+"/console/audit_export/sinks/{sink_id}/test", wrapper.TestAuditExportSink)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/auth_users/{mode}", wrapper.ListAdminAuthUsers)
+		r.Get(options.BaseURL+"/console/auth_users/{mode}", wrapper.ListAdminAuthUsers)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/auth_users/{mode}", wrapper.AdminAuthUsersAction)
+		r.Post(options.BaseURL+"/console/auth_users/{mode}", wrapper.AdminAuthUsersAction)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/background_jobs/administration", wrapper.ListBackgroundJobs)
+		r.Get(options.BaseURL+"/console/background_jobs/console", wrapper.ListBackgroundJobs)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/background_jobs/administration/{kind}/{jobID}:cancel", wrapper.CancelBackgroundJob)
+		r.Post(options.BaseURL+"/console/background_jobs/console/{kind}/{jobID}:cancel", wrapper.CancelBackgroundJob)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/branding/administration", wrapper.ResetBrandingSettings)
+		r.Delete(options.BaseURL+"/console/branding/console", wrapper.ResetBrandingSettings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/branding/administration", wrapper.GetBrandingSettings)
+		r.Get(options.BaseURL+"/console/branding/console", wrapper.GetBrandingSettings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/branding/administration", wrapper.SaveBrandingSettings)
+		r.Put(options.BaseURL+"/console/branding/console", wrapper.SaveBrandingSettings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/branding/assets/{kind}", wrapper.UploadBrandingAsset)
+		r.Post(options.BaseURL+"/console/branding/assets/{kind}", wrapper.UploadBrandingAsset)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/branding/package/administration", wrapper.ExportBrandingPackage)
+		r.Get(options.BaseURL+"/console/branding/package/console", wrapper.ExportBrandingPackage)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/branding/package/administration", wrapper.ImportBrandingPackage)
+		r.Post(options.BaseURL+"/console/branding/package/console", wrapper.ImportBrandingPackage)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/branding/package/administration/versions", wrapper.ListBrandingPackageVersions)
+		r.Get(options.BaseURL+"/console/branding/package/console/versions", wrapper.ListBrandingPackageVersions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/branding/package/administration/versions/{digest}/restore", wrapper.RestoreBrandingPackageVersion)
+		r.Post(options.BaseURL+"/console/branding/package/console/versions/{digest}/restore", wrapper.RestoreBrandingPackageVersion)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/branding/test_email/administration", wrapper.SendBrandingTestEmail)
+		r.Post(options.BaseURL+"/console/branding/test_email/console", wrapper.SendBrandingTestEmail)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/connector_inventory", wrapper.GetConnectorInventory)
+		r.Get(options.BaseURL+"/console/connector_inventory", wrapper.GetConnectorInventory)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/connector_inventory/requests", wrapper.CreateConnectorInventoryRequests)
+		r.Post(options.BaseURL+"/console/connector_inventory/requests", wrapper.CreateConnectorInventoryRequests)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/connector_requests", wrapper.ListAdminConnectorRequests)
+		r.Get(options.BaseURL+"/console/connector_requests", wrapper.ListAdminConnectorRequests)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/connector_requests/{request_id}", wrapper.GetAdminConnectorRequest)
+		r.Get(options.BaseURL+"/console/connector_requests/{request_id}", wrapper.GetAdminConnectorRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/connector_requests/{request_id}/approve", wrapper.ApproveConnectorRequest)
+		r.Post(options.BaseURL+"/console/connector_requests/{request_id}/approve", wrapper.ApproveConnectorRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/connector_requests/{request_id}/reject", wrapper.RejectConnectorRequest)
+		r.Post(options.BaseURL+"/console/connector_requests/{request_id}/reject", wrapper.RejectConnectorRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/console", wrapper.GetAdminConsoleDocument)
+		r.Get(options.BaseURL+"/console/capabilities", wrapper.GetAdminConsoleDocument)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/console/items/{item_id}", wrapper.GetAdminConsoleItem)
+		r.Get(options.BaseURL+"/console/capabilities/items/{item_id}", wrapper.GetAdminConsoleItem)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_governance", wrapper.GetCredentialGovernance)
+		r.Get(options.BaseURL+"/console/credential_governance", wrapper.GetCredentialGovernance)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_governance/changes", wrapper.ListCredentialGovernanceChanges)
+		r.Get(options.BaseURL+"/console/credential_governance/changes", wrapper.ListCredentialGovernanceChanges)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_governance/changes", wrapper.ProposeCredentialGovernanceChange)
+		r.Post(options.BaseURL+"/console/credential_governance/changes", wrapper.ProposeCredentialGovernanceChange)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_governance/changes/{id}:cancel", wrapper.CancelCredentialGovernanceChange)
+		r.Post(options.BaseURL+"/console/credential_governance/changes/{id}:cancel", wrapper.CancelCredentialGovernanceChange)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_governance/changes/{id}:confirm", wrapper.ConfirmCredentialGovernanceChange)
+		r.Post(options.BaseURL+"/console/credential_governance/changes/{id}:confirm", wrapper.ConfirmCredentialGovernanceChange)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_governance/changes/{id}:decline", wrapper.DeclineCredentialGovernanceChange)
+		r.Post(options.BaseURL+"/console/credential_governance/changes/{id}:decline", wrapper.DeclineCredentialGovernanceChange)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_governance/preflight", wrapper.GetCredentialGovernancePreflight)
+		r.Get(options.BaseURL+"/console/credential_governance/preflight", wrapper.GetCredentialGovernancePreflight)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_governance/would_deny", wrapper.ListCredentialGovernanceWouldDeny)
+		r.Get(options.BaseURL+"/console/credential_governance/would_deny", wrapper.ListCredentialGovernanceWouldDeny)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_inventory", wrapper.ListCredentialInventory)
+		r.Get(options.BaseURL+"/console/credential_inventory", wrapper.ListCredentialInventory)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_inventory/revoke", wrapper.RevokeInventoryCredential)
+		r.Post(options.BaseURL+"/console/credential_inventory/revoke", wrapper.RevokeInventoryCredential)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_references", wrapper.ListCredentialReferences)
+		r.Get(options.BaseURL+"/console/credential_references", wrapper.ListCredentialReferences)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references", wrapper.CreateCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references", wrapper.CreateCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/credential_references/{id}", wrapper.GetCredentialReference)
+		r.Get(options.BaseURL+"/console/credential_references/{id}", wrapper.GetCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:activate", wrapper.ActivateCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:activate", wrapper.ActivateCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:attach", wrapper.AttachCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:attach", wrapper.AttachCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:cancel_rotation", wrapper.CancelCredentialReferenceRotation)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:cancel_rotation", wrapper.CancelCredentialReferenceRotation)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:detach", wrapper.DetachCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:detach", wrapper.DetachCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:retire", wrapper.RetireCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:retire", wrapper.RetireCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/credential_references/{id}:rotate", wrapper.RotateCredentialReference)
+		r.Post(options.BaseURL+"/console/credential_references/{id}:rotate", wrapper.RotateCredentialReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/delegation_review", wrapper.GetDelegationReview)
+		r.Get(options.BaseURL+"/console/delegation_review", wrapper.GetDelegationReview)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/delegation_review/scan", wrapper.ScanDelegationReview)
+		r.Post(options.BaseURL+"/console/delegation_review/scan", wrapper.ScanDelegationReview)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/entitlements", wrapper.ExportEntitlements)
+		r.Get(options.BaseURL+"/console/entitlements", wrapper.ExportEntitlements)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/entitlements/access_review", wrapper.ExportAccessReview)
+		r.Get(options.BaseURL+"/console/entitlements/access_review", wrapper.ExportAccessReview)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/evidence_references/administration/resolve", wrapper.ResolveCentralEvidenceReference)
+		r.Post(options.BaseURL+"/console/evidence_references/console/resolve", wrapper.ResolveCentralEvidenceReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/execution_suspensions", wrapper.ListExecutionSuspensions)
+		r.Get(options.BaseURL+"/console/execution_suspensions", wrapper.ListExecutionSuspensions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/execution_suspensions", wrapper.CreateExecutionSuspension)
+		r.Post(options.BaseURL+"/console/execution_suspensions", wrapper.CreateExecutionSuspension)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/execution_suspensions/{suspension_id}:resume", wrapper.ResumeExecutionSuspension)
+		r.Post(options.BaseURL+"/console/execution_suspensions/{suspension_id}:resume", wrapper.ResumeExecutionSuspension)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/external_agent_identities", wrapper.ListExternalAgentIdentities)
+		r.Get(options.BaseURL+"/console/external_agent_identities", wrapper.ListExternalAgentIdentities)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities", wrapper.CreateExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities", wrapper.CreateExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/external_agent_identities/drift", wrapper.ListExternalAgentIdentityDriftFindings)
+		r.Get(options.BaseURL+"/console/external_agent_identities/drift", wrapper.ListExternalAgentIdentityDriftFindings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities/{id}:activate", wrapper.ActivateExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities/{id}:activate", wrapper.ActivateExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities/{id}:provision", wrapper.ProvisionExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities/{id}:provision", wrapper.ProvisionExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities/{id}:resume", wrapper.ResumeExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities/{id}:resume", wrapper.ResumeExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities/{id}:retire", wrapper.RetireExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities/{id}:retire", wrapper.RetireExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/external_agent_identities/{id}:suspend", wrapper.SuspendExternalAgentIdentity)
+		r.Post(options.BaseURL+"/console/external_agent_identities/{id}:suspend", wrapper.SuspendExternalAgentIdentity)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/invites_bulk/administration", wrapper.BulkInviteMembers)
+		r.Post(options.BaseURL+"/console/invites_bulk/console", wrapper.BulkInviteMembers)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/legal_holds", wrapper.ListLegalHolds)
+		r.Get(options.BaseURL+"/console/legal_holds", wrapper.ListLegalHolds)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/legal_holds", wrapper.CreateLegalHold)
+		r.Post(options.BaseURL+"/console/legal_holds", wrapper.CreateLegalHold)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/legal_holds/{id}/release", wrapper.ReleaseLegalHold)
+		r.Post(options.BaseURL+"/console/legal_holds/{id}/release", wrapper.ReleaseLegalHold)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}", wrapper.DetachIndexScheduleMandate)
+		r.Delete(options.BaseURL+"/console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}", wrapper.DetachIndexScheduleMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}", wrapper.AttachIndexScheduleMandate)
+		r.Put(options.BaseURL+"/console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}", wrapper.AttachIndexScheduleMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id}", wrapper.DetachPipelineScheduleMandate)
+		r.Delete(options.BaseURL+"/console/mandate_attachments/pipeline_schedules/{project_id}/{version_id}", wrapper.DetachPipelineScheduleMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id}", wrapper.AttachPipelineScheduleMandate)
+		r.Put(options.BaseURL+"/console/mandate_attachments/pipeline_schedules/{project_id}/{version_id}", wrapper.AttachPipelineScheduleMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/mandates", wrapper.ListMandates)
+		r.Get(options.BaseURL+"/console/mandates", wrapper.ListMandates)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/mandates", wrapper.CreateMandate)
+		r.Post(options.BaseURL+"/console/mandates", wrapper.CreateMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/mandates/{id}:approve", wrapper.ApproveMandate)
+		r.Post(options.BaseURL+"/console/mandates/{id}:approve", wrapper.ApproveMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/mandates/{id}:revoke", wrapper.RevokeMandate)
+		r.Post(options.BaseURL+"/console/mandates/{id}:revoke", wrapper.RevokeMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/mandates/{id}:suspend", wrapper.SuspendMandate)
+		r.Post(options.BaseURL+"/console/mandates/{id}:suspend", wrapper.SuspendMandate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/microsoft_oauth_apps", wrapper.ListMicrosoftApps)
+		r.Get(options.BaseURL+"/console/microsoft_oauth_apps", wrapper.ListMicrosoftApps)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/microsoft_oauth_apps", wrapper.CreateMicrosoftApp)
+		r.Post(options.BaseURL+"/console/microsoft_oauth_apps", wrapper.CreateMicrosoftApp)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/microsoft_oauth_apps/settings", wrapper.SaveMicrosoftAppSettings)
+		r.Put(options.BaseURL+"/console/microsoft_oauth_apps/settings", wrapper.SaveMicrosoftAppSettings)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/microsoft_oauth_apps/{app_id}", wrapper.UpdateMicrosoftApp)
+		r.Put(options.BaseURL+"/console/microsoft_oauth_apps/{app_id}", wrapper.UpdateMicrosoftApp)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/microsoft_oauth_apps/{app_id}/disable", wrapper.DisableMicrosoftApp)
+		r.Post(options.BaseURL+"/console/microsoft_oauth_apps/{app_id}/disable", wrapper.DisableMicrosoftApp)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/microsoft_oauth_apps/{app_id}/enable", wrapper.EnableMicrosoftApp)
+		r.Post(options.BaseURL+"/console/microsoft_oauth_apps/{app_id}/enable", wrapper.EnableMicrosoftApp)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/microsoft_oauth_apps/{app_id}/test", wrapper.TestMicrosoftApp)
+		r.Post(options.BaseURL+"/console/microsoft_oauth_apps/{app_id}/test", wrapper.TestMicrosoftApp)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/moderation_status/default/{project_id}/{entity_id}", wrapper.ModerationStatus)
+		r.Get(options.BaseURL+"/console/moderation_status/default/{project_id}/{entity_id}", wrapper.ModerationStatus)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/moderation_status/default/{project_id}/{entity_id}", wrapper.CreateModerationRequest)
+		r.Post(options.BaseURL+"/console/moderation_status/default/{project_id}/{entity_id}", wrapper.CreateModerationRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/moderation_status/project_request", wrapper.CreateProjectRequest)
+		r.Post(options.BaseURL+"/console/moderation_status/project_request", wrapper.CreateProjectRequest)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/moderation_status/project_requests/mine", wrapper.ListMyProjectRequests)
+		r.Get(options.BaseURL+"/console/moderation_status/project_requests/mine", wrapper.ListMyProjectRequests)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/modes/administration", wrapper.RemoveUserModeRole)
+		r.Delete(options.BaseURL+"/console/modes/console", wrapper.RemoveUserModeRole)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/modes/administration", wrapper.ListUserModeRoles)
+		r.Get(options.BaseURL+"/console/modes/console", wrapper.ListUserModeRoles)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/modes/administration", wrapper.AssignUserModeRole)
+		r.Post(options.BaseURL+"/console/modes/console", wrapper.AssignUserModeRole)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/native_clients/administration", wrapper.ListNativeClients)
+		r.Get(options.BaseURL+"/console/native_clients/console", wrapper.ListNativeClients)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/native_clients/administration/{client_id}", wrapper.DeleteNativeClient)
+		r.Delete(options.BaseURL+"/console/native_clients/console/{client_id}", wrapper.DeleteNativeClient)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/native_clients/administration/{client_id}", wrapper.SaveNativeClient)
+		r.Put(options.BaseURL+"/console/native_clients/console/{client_id}", wrapper.SaveNativeClient)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/native_devices/administration", wrapper.ListNativeDevicesAdministration)
+		r.Get(options.BaseURL+"/console/native_devices/console", wrapper.ListNativeDevicesAdministration)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/native_devices/administration/{device_id}", wrapper.RevokeNativeDeviceAdministration)
+		r.Delete(options.BaseURL+"/console/native_devices/console/{device_id}", wrapper.RevokeNativeDeviceAdministration)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/permission_trimming", wrapper.ListAdminPermissionTrimming)
+		r.Get(options.BaseURL+"/console/permission_trimming", wrapper.ListAdminPermissionTrimming)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/permission_trimming/remove", wrapper.RemoveAdminPermissionTrimmingItem)
+		r.Post(options.BaseURL+"/console/permission_trimming/remove", wrapper.RemoveAdminPermissionTrimmingItem)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/plans/{planID}", wrapper.GetAgentPlan)
+		r.Get(options.BaseURL+"/console/plans/{planID}", wrapper.GetAgentPlan)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/plans/{planID}/apply", wrapper.ApplyAgentPlan)
+		r.Post(options.BaseURL+"/console/plans/{planID}/apply", wrapper.ApplyAgentPlan)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/plans/{planID}/approval", wrapper.StartAgentPlanApproval)
+		r.Post(options.BaseURL+"/console/plans/{planID}/approval", wrapper.StartAgentPlanApproval)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/plans/{planID}/approval/complete", wrapper.CompleteAgentPlanApproval)
+		r.Post(options.BaseURL+"/console/plans/{planID}/approval/complete", wrapper.CompleteAgentPlanApproval)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/plans/{planID}/confirm", wrapper.ConfirmAgentPlan)
+		r.Post(options.BaseURL+"/console/plans/{planID}/confirm", wrapper.ConfirmAgentPlan)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/plans/{planID}/discard", wrapper.DiscardAgentPlan)
+		r.Post(options.BaseURL+"/console/plans/{planID}/discard", wrapper.DiscardAgentPlan)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/plans/{planID}/slots/{step}", wrapper.EmptyAgentPlanSlot)
+		r.Delete(options.BaseURL+"/console/plans/{planID}/slots/{step}", wrapper.EmptyAgentPlanSlot)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/plans/{planID}/slots/{step}", wrapper.GetAgentPlanSlot)
+		r.Get(options.BaseURL+"/console/plans/{planID}/slots/{step}", wrapper.GetAgentPlanSlot)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/plans/{planID}/slots/{step}", wrapper.FillAgentPlanSlot)
+		r.Put(options.BaseURL+"/console/plans/{planID}/slots/{step}", wrapper.FillAgentPlanSlot)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/platform_routines/administration", wrapper.ListPlatformRoutines)
+		r.Get(options.BaseURL+"/console/platform_routines/console", wrapper.ListPlatformRoutines)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/platform_routines/administration/{id}", wrapper.UpdatePlatformRoutine)
+		r.Put(options.BaseURL+"/console/platform_routines/console/{id}", wrapper.UpdatePlatformRoutine)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/plugin_config_values/prompt_lib/resources", wrapper.GetResourcesConfigValues)
+		r.Get(options.BaseURL+"/console/plugin_config_values/prompt_lib/resources", wrapper.GetResourcesConfigValues)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/project_cloud_executor/administration/{project_id}", wrapper.GetAdminProjectCloudExecutor)
+		r.Get(options.BaseURL+"/console/project_cloud_executor/console/{project_id}", wrapper.GetAdminProjectCloudExecutor)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/project_cloud_executor/administration/{project_id}", wrapper.SetAdminProjectCloudExecutor)
+		r.Put(options.BaseURL+"/console/project_cloud_executor/console/{project_id}", wrapper.SetAdminProjectCloudExecutor)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/retention/policies", wrapper.ListRetentionPolicies)
+		r.Get(options.BaseURL+"/console/retention/policies", wrapper.ListRetentionPolicies)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/retention/policies/{data_class}", wrapper.SetPlatformRetentionPolicy)
+		r.Put(options.BaseURL+"/console/retention/policies/{data_class}", wrapper.SetPlatformRetentionPolicy)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/retention/policies/{data_class}/projects/{project_id}", wrapper.DeleteProjectRetentionOverride)
+		r.Delete(options.BaseURL+"/console/retention/policies/{data_class}/projects/{project_id}", wrapper.DeleteProjectRetentionOverride)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/retention/policies/{data_class}/projects/{project_id}", wrapper.SetProjectRetentionOverride)
+		r.Put(options.BaseURL+"/console/retention/policies/{data_class}/projects/{project_id}", wrapper.SetProjectRetentionOverride)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/roles/default/{project_id}", wrapper.RoleList)
+		r.Get(options.BaseURL+"/console/roles/default/{project_id}", wrapper.RoleList)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signal_responses", wrapper.ListSecuritySignalResponses)
+		r.Get(options.BaseURL+"/console/security_signal_responses", wrapper.ListSecuritySignalResponses)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signal_responses/{response_id}:end", wrapper.EndSecuritySignalResponse)
+		r.Post(options.BaseURL+"/console/security_signal_responses/{response_id}:end", wrapper.EndSecuritySignalResponse)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signal_routes", wrapper.ListSecuritySignalRoutes)
+		r.Get(options.BaseURL+"/console/security_signal_routes", wrapper.ListSecuritySignalRoutes)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signal_routes", wrapper.CreateSecuritySignalRoute)
+		r.Post(options.BaseURL+"/console/security_signal_routes", wrapper.CreateSecuritySignalRoute)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/security_signal_routes/{route_id}", wrapper.DeleteSecuritySignalRoute)
+		r.Delete(options.BaseURL+"/console/security_signal_routes/{route_id}", wrapper.DeleteSecuritySignalRoute)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signal_routes/{route_id}", wrapper.GetSecuritySignalRoute)
+		r.Get(options.BaseURL+"/console/security_signal_routes/{route_id}", wrapper.GetSecuritySignalRoute)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/security_signal_routes/{route_id}", wrapper.UpdateSecuritySignalRoute)
+		r.Put(options.BaseURL+"/console/security_signal_routes/{route_id}", wrapper.UpdateSecuritySignalRoute)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signal_rules", wrapper.ListSecuritySignalRules)
+		r.Get(options.BaseURL+"/console/security_signal_rules", wrapper.ListSecuritySignalRules)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/security_signal_rules/{rule_id}", wrapper.UpdateSecuritySignalRule)
+		r.Put(options.BaseURL+"/console/security_signal_rules/{rule_id}", wrapper.UpdateSecuritySignalRule)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signal_rules/{rule_id}/reset", wrapper.ResetSecuritySignalRule)
+		r.Post(options.BaseURL+"/console/security_signal_rules/{rule_id}/reset", wrapper.ResetSecuritySignalRule)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signal_rules/{rule_id}:dry_run", wrapper.DryRunSecuritySignalRule)
+		r.Post(options.BaseURL+"/console/security_signal_rules/{rule_id}:dry_run", wrapper.DryRunSecuritySignalRule)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals", wrapper.ListSecuritySignals)
+		r.Get(options.BaseURL+"/console/security_signals", wrapper.ListSecuritySignals)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signals/administration/reidentify", wrapper.ReidentifySecuritySignalSubject)
+		r.Post(options.BaseURL+"/console/security_signals/console/reidentify", wrapper.ReidentifySecuritySignalSubject)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/aggregates", wrapper.GetSecuritySignalAggregates)
+		r.Get(options.BaseURL+"/console/security_signals/aggregates", wrapper.GetSecuritySignalAggregates)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/client_health", wrapper.GetClientHealth)
+		r.Get(options.BaseURL+"/console/security_signals/client_health", wrapper.GetClientHealth)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/posture", wrapper.GetSecuritySignalPosture)
+		r.Get(options.BaseURL+"/console/security_signals/posture", wrapper.GetSecuritySignalPosture)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/references/{reference}", wrapper.ResolveSecuritySignalReference)
+		r.Get(options.BaseURL+"/console/security_signals/references/{reference}", wrapper.ResolveSecuritySignalReference)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/stream", wrapper.StreamSecuritySignals)
+		r.Get(options.BaseURL+"/console/security_signals/stream", wrapper.StreamSecuritySignals)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/security_signals/{signal_id}", wrapper.GetSecuritySignal)
+		r.Get(options.BaseURL+"/console/security_signals/{signal_id}", wrapper.GetSecuritySignal)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/security_signals/{signal_id}/actions/{action}", wrapper.ActOnSecuritySignal)
+		r.Post(options.BaseURL+"/console/security_signals/{signal_id}/actions/{action}", wrapper.ActOnSecuritySignal)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/security_signals/{signal_id}/review", wrapper.ReviewSecuritySignal)
+		r.Put(options.BaseURL+"/console/security_signals/{signal_id}/review", wrapper.ReviewSecuritySignal)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/system_info/prompt_lib", wrapper.GetSystemInfo)
+		r.Get(options.BaseURL+"/console/system_info/prompt_lib", wrapper.GetSystemInfo)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/toolkit_target_report", wrapper.GetToolkitTargetReport)
+		r.Get(options.BaseURL+"/console/toolkit_target_report", wrapper.GetToolkitTargetReport)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/user_invite/administration", wrapper.InviteUserGlobally)
+		r.Post(options.BaseURL+"/console/user_invite/console", wrapper.InviteUserGlobally)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/user_project_permissions/administration", wrapper.GetUserProjectPermissions)
+		r.Get(options.BaseURL+"/console/user_project_permissions/console", wrapper.GetUserProjectPermissions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/user_project_permissions/administration", wrapper.UpdateUserProjectPermissions)
+		r.Put(options.BaseURL+"/console/user_project_permissions/console", wrapper.UpdateUserProjectPermissions)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/users/administration/{project_id}", wrapper.AdministrationUserDelete)
+		r.Delete(options.BaseURL+"/console/users/console/{project_id}", wrapper.AdministrationUserDelete)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/admin/users/default/{project_id}", wrapper.UserDelete)
+		r.Delete(options.BaseURL+"/console/users/default/{project_id}", wrapper.UserDelete)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/users/default/{project_id}", wrapper.UserList)
+		r.Get(options.BaseURL+"/console/users/default/{project_id}", wrapper.UserList)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/admin/users/default/{project_id}", wrapper.UserCreate)
+		r.Post(options.BaseURL+"/console/users/default/{project_id}", wrapper.UserCreate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/admin/users/default/{project_id}", wrapper.UserUpdate)
+		r.Put(options.BaseURL+"/console/users/default/{project_id}", wrapper.UserUpdate)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/admin/worker_egress/hosts", wrapper.ListWorkerEgressHosts)
+		r.Get(options.BaseURL+"/console/worker_egress/hosts", wrapper.ListWorkerEgressHosts)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/agent_media/{project_id}/{file}", wrapper.GetAgentMedia)
@@ -101395,7 +101395,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/auth/native/token", wrapper.ExchangeNativeToken)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/auth/permissions/administration", wrapper.AdministrationPermissionList)
+		r.Get(options.BaseURL+"/auth/permissions/console", wrapper.AdministrationPermissionList)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/auth/permissions/prompt_lib/{project_id}", wrapper.PermissionList)
@@ -101479,7 +101479,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/deepwiki/tools/{project_id}/{toolkit_name}/{tool_name}/invoke", wrapper.InvokeDeepWikiTool)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/admin_published_agents/administration", wrapper.ListAdminPublishedAgents)
+		r.Get(options.BaseURL+"/elitea_core/published_agents/console", wrapper.ListAdminPublishedAgents)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/agent_attestations/prompt_lib/{project_id}", wrapper.ListAgentAttestations)
@@ -101719,22 +101719,22 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/elitea_core/attachments/prompt_lib/{project_id}/{conversation_id}/{name}", wrapper.DownloadConversationAttachment)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit/administration", wrapper.ListAuditSpans)
+		r.Get(options.BaseURL+"/elitea_core/audit/console", wrapper.ListAuditSpans)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit_chain_verify/administration", wrapper.VerifyAuditChain)
+		r.Get(options.BaseURL+"/elitea_core/audit_chain_verify/console", wrapper.VerifyAuditChain)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit_export/administration", wrapper.ExportAuditTrail)
+		r.Get(options.BaseURL+"/elitea_core/audit_export/console", wrapper.ExportAuditTrail)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit_heatmap/administration", wrapper.GetAuditSpanHeatmap)
+		r.Get(options.BaseURL+"/elitea_core/audit_heatmap/console", wrapper.GetAuditSpanHeatmap)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit_trace_heatmap/administration", wrapper.GetAuditTraceHeatmap)
+		r.Get(options.BaseURL+"/elitea_core/audit_trace_heatmap/console", wrapper.GetAuditTraceHeatmap)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/audit_traces/administration", wrapper.ListAuditTraces)
+		r.Get(options.BaseURL+"/elitea_core/audit_traces/console", wrapper.ListAuditTraces)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/author/prompt_lib/{author_id}", wrapper.GetAuthorDetail)
@@ -102193,19 +102193,19 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/elitea_core/predict_llm/prompt_lib/{project_id}", wrapper.PredictLLM)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/elitea_core/project_budget/administration/{project_id}/budget", wrapper.ClearProjectBudget)
+		r.Delete(options.BaseURL+"/elitea_core/project_budget/console/{project_id}/budget", wrapper.ClearProjectBudget)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/project_budget/administration/{project_id}/budget", wrapper.GetProjectBudgetAdmin)
+		r.Get(options.BaseURL+"/elitea_core/project_budget/console/{project_id}/budget", wrapper.GetProjectBudgetAdmin)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/elitea_core/project_budget/administration/{project_id}/budget", wrapper.SetProjectBudget)
+		r.Put(options.BaseURL+"/elitea_core/project_budget/console/{project_id}/budget", wrapper.SetProjectBudget)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/project_budget/prompt_lib/{project_id}/budget", wrapper.GetProjectBudget)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/project_budgets/administration", wrapper.ListProjectBudgets)
+		r.Get(options.BaseURL+"/elitea_core/project_budgets/console", wrapper.ListProjectBudgets)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/project_cloud_executor/prompt_lib/{project_id}", wrapper.GetProjectCloudExecutor)
@@ -102238,7 +102238,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/elitea_core/project_info/prompt_lib/{project_id}/project-info", wrapper.UpdateProjectInfo)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/project_user_activity/administration", wrapper.ListProjectUserActivity)
+		r.Get(options.BaseURL+"/elitea_core/project_user_activity/console", wrapper.ListProjectUserActivity)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/public_application/prompt_lib/{application_id}/{version_name}", wrapper.GetPublicApplication)
@@ -102550,22 +102550,22 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/elitea_core/usage/prompt_lib/{project_id}/usage", wrapper.GetProjectUsage)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/user_activity_summary/administration", wrapper.GetUserActivitySummary)
+		r.Get(options.BaseURL+"/elitea_core/user_activity_summary/console", wrapper.GetUserActivitySummary)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/elitea_core/user_budget/administration/{project_id}/user_budget/{user_id}", wrapper.ClearMemberBudget)
+		r.Delete(options.BaseURL+"/elitea_core/user_budget/console/{project_id}/user_budget/{user_id}", wrapper.ClearMemberBudget)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/user_budget/administration/{project_id}/user_budget/{user_id}", wrapper.GetMemberBudgetAdmin)
+		r.Get(options.BaseURL+"/elitea_core/user_budget/console/{project_id}/user_budget/{user_id}", wrapper.GetMemberBudgetAdmin)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/elitea_core/user_budget/administration/{project_id}/user_budget/{user_id}", wrapper.SetMemberBudget)
+		r.Put(options.BaseURL+"/elitea_core/user_budget/console/{project_id}/user_budget/{user_id}", wrapper.SetMemberBudget)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/user_budget/prompt_lib/{project_id}/user_budget/{user_id}", wrapper.GetMemberBudget)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/elitea_core/user_budgets/administration/{project_id}", wrapper.ListMemberBudgetsAdmin)
+		r.Get(options.BaseURL+"/elitea_core/user_budgets/console/{project_id}", wrapper.ListMemberBudgetsAdmin)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/elitea_core/user_budgets/prompt_lib/{project_id}", wrapper.ListMemberBudgets)
@@ -102907,16 +102907,16 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/secrets/hide/default/{projectID}/{name}", wrapper.HideSecret)
 	})
 	r.Group(func(r chi.Router) {
-		r.Delete(options.BaseURL+"/secrets/secret/administration/{name}", wrapper.DeleteGlobalSecret)
+		r.Delete(options.BaseURL+"/secrets/secret/console/{name}", wrapper.DeleteGlobalSecret)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/secrets/secret/administration/{name}", wrapper.ShowGlobalSecret)
+		r.Get(options.BaseURL+"/secrets/secret/console/{name}", wrapper.ShowGlobalSecret)
 	})
 	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/secrets/secret/administration/{name}", wrapper.CreateGlobalSecret)
+		r.Post(options.BaseURL+"/secrets/secret/console/{name}", wrapper.CreateGlobalSecret)
 	})
 	r.Group(func(r chi.Router) {
-		r.Put(options.BaseURL+"/secrets/secret/administration/{name}", wrapper.UpdateGlobalSecret)
+		r.Put(options.BaseURL+"/secrets/secret/console/{name}", wrapper.UpdateGlobalSecret)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/secrets/secret/default/{projectID}/{name}", wrapper.DeleteSecret)
@@ -102931,7 +102931,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/secrets/secret/{projectID}/{name}", wrapper.ShowSecretWithoutMode)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/secrets/secrets/administration", wrapper.ListGlobalSecrets)
+		r.Get(options.BaseURL+"/secrets/secrets/console", wrapper.ListGlobalSecrets)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/secrets/secrets/default/{projectID}", wrapper.ListSecrets)
@@ -103030,7 +103030,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/tracing/otlp/prompt_lib/{project_id}", wrapper.ProxyOtlpTraces)
 	})
 	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/tracing/status/administration", wrapper.GetTracingStatusAdmin)
+		r.Get(options.BaseURL+"/tracing/status/console", wrapper.GetTracingStatusAdmin)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/tracing/status/prompt_lib/{project_id}", wrapper.GetTracingStatusForProject)

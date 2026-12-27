@@ -5,7 +5,7 @@
  *
  * It says three things: the item, the roles that grant it, and whom to ask.
  *
- *  - The roles come from `GET /admin/console/items/{item_id}` (R3.1a), the
+ *  - The roles come from `GET /console/capabilities/items/{item_id}` (R3.1a), the
  *    server's own answer, never a client-side map. They are named by role,
  *    never by person.
  *  - Whom to ask is the deployment's IT support line (ADR-0052,

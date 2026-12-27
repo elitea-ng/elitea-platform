@@ -158,7 +158,7 @@ describe('Admin › Authentication › identity providers', () => {
     renderAdminRoute(<AdminIdentityProvidersEditor />);
     await screen.findByText('Corporate SSO');
 
-    expect(recorded[0]?.url).toContain('/admin/identity_providers/administration');
+    expect(recorded[0]?.url).toContain('/console/identity_providers/console');
   });
 
   it('OMITS secret when the operator did not touch it', async () => {

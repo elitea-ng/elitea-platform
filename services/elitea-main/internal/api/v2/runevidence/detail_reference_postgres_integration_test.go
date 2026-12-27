@@ -62,7 +62,7 @@ func detailAs(t *testing.T, h *security.Handler, userID objectids.UserID, eventI
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/admin"+security.AdminDetailPath, h.AdminDetail)
-	request := httptest.NewRequest(http.MethodGet, "/admin/security_signals/"+eventID, nil)
+	request := httptest.NewRequest(http.MethodGet, "/console/security_signals/"+eventID, nil)
 	id := userID.String()
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 	recorder := httptest.NewRecorder()

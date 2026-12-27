@@ -1,16 +1,16 @@
 /**
- * Snapshot coverage for the ADMIN SPA (`/admin/app/**`) — issue #229.
+ * Snapshot coverage for the ADMIN SPA (`/console/**`) — issue #229.
  *
  * ## Why this file exists
  *
- * `parity/screenshot-index.json` carried no `/admin/app/*` row, and
+ * `parity/screenshot-index.json` carried no `/console/*` row, and
  * `scripts/check-visual-coverage.mjs` enforces only routes the index knows
  * about. So the visual gate could not fail for an admin screen — not "did not",
  * *could not*, for any change, ever. #225 added persistent left-hand navigation
  * to all ten admin pages and altered zero snapshots, with both `Visual
  * regression` and `check-visual-coverage` green.
  *
- * That was defensible while `/admin/app/` was served by the separate `admin_ui`
+ * That was defensible while `/console/` was served by the separate `admin_ui`
  * SPA. It stopped being defensible when #200 ported ten real admin pages into
  * this app and #223 retired the submodule and pinned the published image at
  * `target: final` (which is `FROM e2e`): the admin SPA this bundle builds is the
@@ -22,7 +22,7 @@
  * link and the resolved project name, because the main app's sidebar renders
  * SHORTER while `GET /auth/permissions/...` is in flight. The admin nav has no
  * such hazard: the nav renders nothing until the capability document
- * (`GET /admin/console`) answers, and then every area it opens at once (R4.9,
+ * (`GET /console/capabilities`) answers, and then every area it opens at once (R4.9,
  * issue 2623). `adminShellSettled()` waits for an item of the last area, so a
  * shot never catches the nav before the document.
  *
@@ -216,7 +216,7 @@ interface AdminVisualRoute {
  */
 async function serveNoBackgroundJobs(page: Page): Promise<void> {
   await page.route(
-    (url) => url.pathname.endsWith('/admin/background_jobs/administration'),
+    (url) => url.pathname.endsWith('/console/background_jobs/console'),
     (route) => route.fulfill({ json: { rows: [], total: 0, truncated: false } }),
   );
 }
@@ -234,19 +234,19 @@ function routeMask(page: Page, route: AdminVisualRoute): Locator[] {
  */
 const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
   {
-    // @covers /admin/app/
+    // @covers /console/
     // Home (ADR-0059 R3.3a, issue 2533): the area cards and the queues. The
     // counts follow the rows other specs leave behind, so they are hidden
     // (`admin-screenshot.css`); the cards and their layout are compared.
     name: 'admin-home',
-    path: '/admin/app/',
+    path: '/console/',
     landmark: (page) => page.getByTestId('admin-home-view-platform'),
     light: true,
   },
   {
-    // @covers /admin/app/users
+    // @covers /console/users
     name: 'admin-users',
-    path: '/admin/app/users',
+    path: '/console/users',
     // A seeded row's email, scoped to `<main>`. NOT the DataGrid, its column
     // headers or the tab counts: measured, all three render
     // under a sustained stall (`rows=[]` + `loading` still draws the header row
@@ -260,9 +260,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/roles
+    // @covers /console/roles
     name: 'admin-roles',
-    path: '/admin/app/roles',
+    path: '/console/roles',
     // The permission matrix table. This page has an explicit textual loading
     // branch — `Loading permissions…` renders while the draft `rows` is
     // `undefined` — and the table is mounted only in the resolved branch, so
@@ -272,9 +272,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('table', { name: 'Permission matrix' }),
   },
   {
-    // @covers /admin/app/access
+    // @covers /console/access
     name: 'admin-access',
-    path: '/admin/app/access',
+    path: '/console/access',
     // The Administrators tab (R3.9b): a holder row mounts only once both the
     // holders and the role definitions resolved (the loading branch is a
     // progress bar), and the admin persona always holds a role.
@@ -282,43 +282,43 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/security/access-history
+    // @covers /console/security/access-history
     name: 'admin-access-history',
-    path: '/admin/app/security/access-history',
+    path: '/console/security/access-history',
     // The first read answers with rows or with none; both render only after it.
     // The times are the moment the stack was seeded, so they are masked.
     landmark: (page) => page.getByTestId('access-history-table').or(page.getByTestId('access-history-empty')),
   },
   {
-    // @covers /admin/app/identity-providers
+    // @covers /console/identity-providers
     name: 'admin-identity-providers',
-    path: '/admin/app/identity-providers',
+    path: '/console/identity-providers',
     // The empty state or the table: both render only after the provider read
     // resolved (`!listQuery.isLoading`). This stack authors no provider.
     landmark: (page) =>
       page.getByTestId('admin-identity-providers-empty').or(page.getByTestId('admin-identity-providers-table')),
   },
   {
-    // @covers /admin/app/scim
+    // @covers /console/scim
     name: 'admin-scim',
-    path: '/admin/app/scim',
+    path: '/console/scim',
     // The bindings' empty state renders only after their read resolved, and
     // this stack binds no group; the client list's progress bar is waited out
     // by `noProgressBar`.
     landmark: (page) => page.getByTestId('admin-scim-group-bindings-empty'),
   },
   {
-    // @covers /admin/app/client-applications
+    // @covers /console/client-applications
     name: 'admin-client-applications',
-    path: '/admin/app/client-applications',
+    path: '/console/client-applications',
     // The native registry's table or its empty state, both after the read.
     landmark: (page) =>
       page.getByTestId('admin-native-clients-table').or(page.getByTestId('admin-native-clients-empty')),
   },
   {
-    // @covers /admin/app/projects
+    // @covers /console/projects
     name: 'admin-projects',
-    path: '/admin/app/projects',
+    path: '/console/projects',
     // A seeded project name (`e2e-team-active`, from the admin projects
     // fixture). Same reasoning as Users: this page's DataGrid, tab counts
     // (`Team Projects (0)`) and pagination all render during load.
@@ -329,9 +329,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     mask: (page) => [page.getByTestId('admin-project-id')],
   },
   {
-    // @covers /admin/app/secrets
+    // @covers /console/secrets
     name: 'admin-secrets',
-    path: '/admin/app/secrets',
+    path: '/console/secrets',
     // A seeded key of the GLOBAL vault (`centry.secrets_data`'s `admin` row —
     // the five chat upload limits). This page has no empty-guard at all: the
     // DataGrid is always mounted, so `No secrets found` is its `noRowsLabel`
@@ -344,9 +344,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByText('chat_max_upload_count', { exact: true }),
   },
   {
-    // @covers /admin/app/schedules
+    // @covers /console/schedules
     name: 'admin-schedules',
-    path: '/admin/app/schedules',
+    path: '/console/schedules',
     // The schedules table. Like Roles, this page has a textual loading branch
     // (`Loading schedules…`) and mounts no table until the query resolves.
     //
@@ -358,9 +358,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('table', { name: 'Schedules' }),
   },
   {
-    // @covers /admin/app/tasks
+    // @covers /console/tasks
     name: 'admin-tasks',
-    path: '/admin/app/tasks',
+    path: '/console/tasks',
     // The row COUNT, not the table and not the empty text.
     //
     // The list is served empty (`serveNoBackgroundJobs`), so the table is not
@@ -376,9 +376,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByTestId('admin-tasks-count'),
   },
   {
-    // @covers /admin/app/kill-switch
+    // @covers /console/kill-switch
     name: 'admin-kill-switch',
-    path: '/admin/app/kill-switch',
+    path: '/console/kill-switch',
     // The suspensions table, which is mounted on the empty screen too (its
     // empty row says every run is admitted). The E2E stack seeds no
     // suspension and the daily self-test resumes its own, so the reference is
@@ -386,9 +386,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByTestId('kill-switch-table'),
   },
   {
-    // @covers /admin/app/app-requests
+    // @covers /console/app-requests
     name: 'admin-app-requests',
-    path: '/admin/app/app-requests',
+    path: '/console/app-requests',
     // The seeded pending request's description. The `No app requests` empty
     // state is guarded by `!isLoading` and so would also do — but the seed
     // plants two pending rows, so the populated branch is what this stack
@@ -400,9 +400,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     mask: (page) => [page.getByTestId('project-ref')],
   },
   {
-    // @covers /admin/app/configuration
+    // @covers /console/configuration
     name: 'admin-configuration',
-    path: '/admin/app/configuration',
+    path: '/console/configuration',
     // The Banner section's switch (#4788): the list opens on Banner, the first of the settings
     // people use often. The switch renders only once the section's values have loaded, so it
     // cannot be mistaken for a loading state. The Save bar is not here: it shows with a change.
@@ -410,9 +410,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/features
+    // @covers /console/features
     name: 'admin-features',
-    path: '/admin/app/features',
+    path: '/console/features',
     // Features is merged into Configuration (#4201): the address redirects, so
     // this shot is Configuration reached through it, kept the way `/roles` keeps
     // its shot. The form's Save bar renders only once the first section's
@@ -420,9 +420,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('switch', { name: 'Show banner' }),
   },
   {
-    // @covers /admin/app/agent-policies
+    // @covers /console/agent-policies
     name: 'admin-agent-policies',
-    path: '/admin/app/agent-policies',
+    path: '/console/agent-policies',
     // The Run Caps maximum-run-time field, first section of the first group.
     // It mounts only once the section list AND that section's values have
     // resolved (until then the block reads `Loading configuration…`), so the
@@ -432,58 +432,58 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/agent-policies
+    // @covers /console/agent-policies
     name: 'admin-agent-policies-approvals',
-    path: '/admin/app/agent-policies?tab=approvals',
+    path: '/console/agent-policies?tab=approvals',
     // The categories of the approval policy are checkboxes, not text (#4788).
     landmark: (page) => page.getByRole('checkbox', { name: 'Payment' }).first(),
   },
   {
-    // @covers /admin/app/models/circuit-breaker
+    // @covers /console/models/circuit-breaker
     name: 'admin-circuit-breaker',
-    path: '/admin/app/models/circuit-breaker',
+    path: '/console/models/circuit-breaker',
     // The circuit breaker is one table of rules by risk tier, under Limits (#4788).
     landmark: (page) => page.getByRole('table', { name: 'Limits by risk tier' }),
     inView: true,
     light: true,
   },
   {
-    // @covers /admin/app/access
+    // @covers /console/access
     name: 'admin-access-settings',
-    path: '/admin/app/access?tab=settings',
+    path: '/console/access?tab=settings',
     // The Settings tab of Access (#4788): the session policy form, which renders once the
     // section's values loaded.
     landmark: (page) => page.getByTestId('admin-section-session_policy').getByRole('spinbutton', { name: 'Idle limit' }),
     light: true,
   },
   {
-    // @covers /admin/app/toolkits/settings
+    // @covers /console/toolkits/settings
     name: 'admin-toolkits-settings',
-    path: '/admin/app/toolkits/settings',
+    path: '/console/toolkits/settings',
     // The MCP switch of the Settings tab of Toolkits: it renders once the
     // section's values have loaded.
     landmark: (page) => page.getByRole('switch', { name: 'Enable MCP' }),
     light: true,
   },
   {
-    // @covers /admin/app/models/web-providers
+    // @covers /console/models/web-providers
     name: 'admin-web-providers-settings',
-    path: '/admin/app/models/web-providers',
+    path: '/console/models/web-providers',
     // The Web search policy under the provider keys (#4788): its provider checkboxes.
     landmark: (page) => page.getByTestId('admin-section-web_search').getByRole('checkbox', { name: 'Tavily' }),
     light: true,
   },
   {
-    // @covers /admin/app/security/signals/settings
+    // @covers /console/security/signals/settings
     name: 'admin-security-signal-settings',
-    path: '/admin/app/security/signals/settings',
+    path: '/console/security/signals/settings',
     landmark: (page) => page.getByRole('checkbox', { name: 'Platform' }),
     light: true,
   },
   {
-    // @covers /admin/app/governance
+    // @covers /console/governance
     name: 'admin-governance',
-    path: '/admin/app/governance',
+    path: '/console/governance',
     // The seeded `budget_alert` row's name cell.
     //
     // NOT the DataGrid's no-rows label, which was the first choice and was
@@ -498,9 +498,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('cell', { name: 'global', exact: true }),
   },
   {
-    // @covers /admin/app/branding
+    // @covers /console/branding
     name: 'admin-branding',
-    path: '/admin/app/branding',
+    path: '/console/branding',
     // The product-name input. The page renders its FORM only once the
     // settings query resolved (`state.isLoaded`); during load it shows the
     // heading, the subtitle and a LinearProgress and nothing else, so no
@@ -513,9 +513,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('textbox', { name: 'Product name' }),
   },
   {
-    // @covers /admin/app/email
+    // @covers /console/email
     name: 'admin-email',
-    path: '/admin/app/email',
+    path: '/console/email',
     // The SMTP host input. The page renders its form only once the settings
     // query resolved (`AdminEmailEditor` returns a bare `LinearProgress` while
     // `state.isLoading` or the draft has not been seeded), so no field here can
@@ -529,9 +529,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByRole('textbox', { name: 'SMTP host' }),
   },
   {
-    // @covers /admin/app/budgets
+    // @covers /console/budgets
     name: 'admin-budgets',
-    path: '/admin/app/budgets',
+    path: '/console/budgets',
     // The "Team (N)" tab. Its label carries the per-type COUNT the list query
     // returns, so the tab text settles only once that query resolved; the
     // bare "All" tab renders before any data and would prove nothing. The
@@ -546,45 +546,45 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
    * with either answer a fresh stack can give (a table or its empty text).
    */
   {
-    // @covers /admin/app/models/providers
+    // @covers /console/models/providers
     name: 'admin-llm-providers',
-    path: '/admin/app/models/providers',
+    path: '/console/models/providers',
     landmark: (page) => page.getByTestId('llm-providers-table').or(page.getByTestId('llm-providers-empty')),
     light: true,
   },
   {
-    // @covers /admin/app/models/pricing
+    // @covers /console/models/pricing
     name: 'admin-llm-models-pricing',
-    path: '/admin/app/models/pricing',
+    path: '/console/models/pricing',
     landmark: (page) => page.getByTestId('llm-proxy-models-table').or(page.getByTestId('llm-proxy-models-empty')),
     light: true,
   },
   {
-    // @covers /admin/app/models/tool-prices
+    // @covers /console/models/tool-prices
     name: 'admin-llm-tool-prices',
-    path: '/admin/app/models/tool-prices',
+    path: '/console/models/tool-prices',
     landmark: (page) => page.getByTestId('metered-prices').or(page.getByTestId('metered-prices-empty')),
     light: true,
   },
   {
-    // @covers /admin/app/models/web-providers
+    // @covers /console/models/web-providers
     name: 'admin-web-providers',
-    path: '/admin/app/models/web-providers',
+    path: '/console/models/web-providers',
     // The rows render once the providers read resolved; a fresh stack holds no key.
     landmark: (page) => page.getByTestId('web-provider-row-tavily'),
     light: true,
   },
   {
-    // @covers /admin/app/models/usage
+    // @covers /console/models/usage
     name: 'admin-llm-usage',
-    path: '/admin/app/models/usage',
+    path: '/console/models/usage',
     landmark: (page) => page.getByTestId('llm-proxy-usage-totals'),
     light: true,
   },
   {
-    // @covers /admin/app/models/status
+    // @covers /console/models/status
     name: 'admin-llm-status',
-    path: '/admin/app/models/status',
+    path: '/console/models/status',
     // The loaded snapshot, or the gateway's own answer that it is not there.
     // The snapshot's times are masked (`mask`).
     landmark: (page) =>
@@ -597,24 +597,24 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/models/logs
+    // @covers /console/models/logs
     name: 'admin-llm-logs',
-    path: '/admin/app/models/logs',
+    path: '/console/models/logs',
     landmark: (page) => page.getByTestId('llm-logs-table').or(page.getByTestId('llm-logs-empty')),
     light: true,
   },
   {
-    // @covers /admin/app/budgets/alerts
+    // @covers /console/budgets/alerts
     name: 'admin-budget-alerts',
-    path: '/admin/app/budgets/alerts',
+    path: '/console/budgets/alerts',
     // The save control renders with the loaded settings only.
     landmark: (page) => page.getByTestId('llm-proxy-alerts-save'),
     light: true,
   },
   {
-    // @covers /admin/app/service-descriptors
+    // @covers /console/service-descriptors
     name: 'admin-service-descriptors',
-    path: '/admin/app/service-descriptors',
+    path: '/console/service-descriptors',
     // The GRID, which this page renders only on `query.isSuccess` — during
     // load it shows its title and a `LinearProgress` and nothing else, so the
     // grid cannot be mistaken for a loading state.
@@ -649,9 +649,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
       page.getByRole('table', { name: 'Registered service descriptors' }).getByRole('row').nth(2),
   },
   {
-    // @covers /admin/app/toolkits
+    // @covers /console/toolkits
     name: 'admin-toolkit-types',
-    path: '/admin/app/toolkits',
+    path: '/console/toolkits',
     // The GRID, which this page renders only on `query.isSuccess` - during load
     // it shows its title, its intro paragraph and a `LinearProgress`, so the
     // grid cannot be mistaken for a loading state. The filter row renders in
@@ -668,9 +668,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     light: true,
   },
   {
-    // @covers /admin/app/connector-requests
+    // @covers /console/connector-requests
     name: 'admin-connector-requests',
-    path: '/admin/app/connector-requests',
+    path: '/console/connector-requests',
     // The on-ramp count: it renders only once the connector inventory query
     // resolved (`missing !== undefined`), while the request list's own fetch
     // shows a LinearProgress that `noProgressBar` waits out. The table head
@@ -680,9 +680,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByTestId('connector-inventory-count'),
   },
   {
-    // @covers /admin/app/delegation-review
+    // @covers /console/delegation-review
     name: 'admin-delegation-review',
-    path: '/admin/app/delegation-review',
+    path: '/console/delegation-review',
     // The scan button: it renders on the first paint of the page body, and the
     // summary and the table that follow it are HIDDEN for the screenshot
     // (`admin-screenshot.css`): their counts and their heights follow whatever
@@ -691,9 +691,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     landmark: (page) => page.getByTestId('delegation-review-scan'),
   },
   {
-    // @covers /admin/app/permission-trimming
+    // @covers /console/permission-trimming
     name: 'admin-permission-trimming',
-    path: '/admin/app/permission-trimming',
+    path: '/console/permission-trimming',
     // The table or its empty text: `PermissionTrimmingTable` mounts only when
     // the report resolved, and renders one of the two. The `Use` cells are
     // masked (`adminVolatileRegions`).
@@ -701,9 +701,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
       page.getByTestId('permission-trimming-table').or(page.getByTestId('permission-trimming-empty')),
   },
   {
-    // @covers /admin/app/security/break-glass
+    // @covers /console/security/break-glass
     name: 'admin-break-glass',
-    path: '/admin/app/security/break-glass',
+    path: '/console/security/break-glass',
     // The request form (ADR-0059 R3.10a, issue 2541). The admin persona may
     // ask and asks for nothing, so its own half is the form, which renders
     // only once `GET .../elevations/mine` resolved. The approval queue below
@@ -814,7 +814,7 @@ for (const route of ADMIN_ROUTES.filter((r) => r.light)) {
  * Both on the Users page, whose landmark is already measured above.
  */
 async function openUsers(page: Page): Promise<void> {
-  await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/users', { waitUntil: 'domcontentloaded' });
   await adminShellSettled(page);
   await expect(page.getByRole('main').getByText('e2e-admin@autotest.local').first()).toBeVisible({ timeout: 20_000 });
   await noProgressBar(page);
@@ -863,11 +863,11 @@ test('@visual admin-command-palette', async ({ page }) => {
  * session in both schemes.
  */
 test('@visual admin-break-glass-request', async ({ page }) => {
-  // @covers /admin/app/break-glass/requests/$requestId
+  // @covers /console/break-glass/requests/$requestId
   // An id no request has: the page says the request no longer waits. A
   // waiting request would put a person, a reason and a time left on the
   // screen, which follow the journeys that ran before.
-  await page.goto(BASE_URL + '/admin/app/break-glass/requests/00000000-0000-7000-8000-000000000000', {
+  await page.goto(BASE_URL + '/console/break-glass/requests/00000000-0000-7000-8000-000000000000', {
     waitUntil: 'domcontentloaded',
   });
   await adminShellSettled(page);
@@ -883,7 +883,7 @@ test('@visual admin-break-glass-request', async ({ page }) => {
  */
 async function serveElevatedDocument(page: Page): Promise<void> {
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    (url) => url.pathname.endsWith('/api/v2/console/capabilities'),
     async (route) => {
       const response = await route.fetch();
       const document = (await response.json()) as Record<string, unknown>;
@@ -913,7 +913,7 @@ for (const scheme of ['dark', 'light'] as const) {
     // a mask over a sentence whose width moves with the seconds moved with it.
     await page.clock.setFixedTime(new Date());
     await serveElevatedDocument(page);
-    await page.goto(BASE_URL + '/admin/app/security/break-glass', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/break-glass', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     const banner = page.getByTestId('break-glass-banner');
@@ -941,13 +941,13 @@ for (const scheme of ['dark', 'light'] as const) {
 const REVIEW_EXAMPLE_ID = ELEVATION_REVIEW_EXAMPLE.elevation.id;
 
 test('@visual admin-break-glass-review', async ({ page }) => {
-  // @covers /admin/app/break-glass/reviews/$elevationId
+  // @covers /console/break-glass/reviews/$elevationId
   const review = ELEVATION_REVIEW_EXAMPLE;
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
+    (url) => url.pathname.endsWith(`/api/v2/console/access/elevations/${REVIEW_EXAMPLE_ID}/review`),
     (route) => route.fulfill({ json: review }),
   );
-  await page.goto(BASE_URL + `/admin/app/break-glass/reviews/${REVIEW_EXAMPLE_ID}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + `/console/break-glass/reviews/${REVIEW_EXAMPLE_ID}`, { waitUntil: 'domcontentloaded' });
   await adminShellSettled(page);
   await expect(page.getByTestId('break-glass-review-changes')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('break-glass-review-form')).toBeVisible();
@@ -961,12 +961,12 @@ test('@visual admin-break-glass-review', async ({ page }) => {
  * release makes one that needs a secret.
  */
 test('@visual admin-agent-plan', async ({ page }) => {
-  // @covers /admin/app/plans/$planId
+  // @covers /console/plans/$planId
   await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/plans/${AGENT_PLAN_EXAMPLE.id}`),
+    (url) => url.pathname.endsWith(`/api/v2/console/plans/${AGENT_PLAN_EXAMPLE.id}`),
     (route) => route.fulfill({ json: AGENT_PLAN_EXAMPLE }),
   );
-  await page.goto(BASE_URL + `/admin/app/plans/${AGENT_PLAN_EXAMPLE.id}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + `/console/plans/${AGENT_PLAN_EXAMPLE.id}`, { waitUntil: 'domcontentloaded' });
   await adminShellSettled(page);
   await expect(page.getByTestId('agent-plan-changes')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('agent-plan-decide')).toBeVisible();
@@ -975,13 +975,13 @@ test('@visual admin-agent-plan', async ({ page }) => {
 });
 
 test('@visual admin-agent-plan-slot', async ({ page }) => {
-  // @covers /admin/app/plans/$planId/slots/$step
+  // @covers /console/plans/$planId/slots/$step
   const path = `plans/${AGENT_PLAN_SLOT_EXAMPLE.plan_id}/slots/${String(AGENT_PLAN_SLOT_EXAMPLE.slot.step)}`;
   await page.route(
     (url) => url.pathname.endsWith(`/api/v2/admin/${path}`),
     (route) => route.fulfill({ json: AGENT_PLAN_SLOT_EXAMPLE }),
   );
-  await page.goto(BASE_URL + `/admin/app/${path}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + `/console/${path}`, { waitUntil: 'domcontentloaded' });
   await adminShellSettled(page);
   await expect(page.getByTestId('agent-slot-value')).toBeVisible({ timeout: 20_000 });
   await noProgressBar(page);
@@ -1000,27 +1000,27 @@ test('@visual admin-agent-plan-slot', async ({ page }) => {
  */
 async function serveSecuritySignalExamples(page: Page): Promise<void> {
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/aggregates'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals/aggregates'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_AGGREGATES_EXAMPLE }),
   );
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/posture'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals/posture'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_POSTURE_EXAMPLE }),
   );
   // The Client health card (ADR-0058 E9.12): the stack's window follows the
   // reports of the journeys that ran before.
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/client_health'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals/client_health'),
     (route) => route.fulfill({ json: CLIENT_HEALTH_EXAMPLE }),
   );
 }
 
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-security-signals${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals
-    // @covers /admin/app/security/signals/
+    // @covers /console/security/signals
+    // @covers /console/security/signals/
     await serveSecuritySignalExamples(page);
-    await page.goto(BASE_URL + '/admin/app/security/signals', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     // Both render only after their read answered (the loading state is a bar).
@@ -1049,9 +1049,9 @@ for (const scheme of ['dark', 'light'] as const) {
  */
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-security-client-health${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/
+    // @covers /console/security/signals/
     await serveSecuritySignalExamples(page);
-    await page.goto(BASE_URL + '/admin/app/security/signals', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     const card = page.getByTestId('client-health-card');
@@ -1079,7 +1079,7 @@ for (const scheme of ['dark', 'light'] as const) {
  */
 async function serveSecuritySignalList(page: Page): Promise<void> {
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (url) => url.pathname.endsWith('/api/v2/console/security_signals'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
   );
   await page.route(
@@ -1091,9 +1091,9 @@ async function serveSecuritySignalList(page: Page): Promise<void> {
 for (const scheme of ['dark', 'light'] as const) {
   const suffix = scheme === 'light' ? '-light' : '';
   test(`@visual admin-security-signals-list${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/list
+    // @covers /console/security/signals/list
     await serveSecuritySignalList(page);
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/list', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await expect(page.getByTestId('security-signals-table')).toBeVisible({ timeout: 20_000 });
@@ -1108,7 +1108,7 @@ for (const scheme of ['dark', 'light'] as const) {
   });
 
   test(`@visual admin-security-signal-drawer${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/$signalId
+    // @covers /console/security/signals/$signalId
     // The shell is settled on the list first: the modal drawer hides the
     // rest of the page from the accessibility tree, so with it already open
     // the navigation the shell check reads is not there. Then the drawer
@@ -1116,7 +1116,7 @@ for (const scheme of ['dark', 'light'] as const) {
     // notification route redirects to); the detail route answers the
     // derived example for any signal id.
     await serveSecuritySignalList(page);
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/list', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
@@ -1157,9 +1157,9 @@ const EVIDENCE_SIGNAL = {
 for (const scheme of ['dark', 'light'] as const) {
   const suffix = scheme === 'light' ? '-light' : '';
   test(`@visual admin-security-signal-triage${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/$signalId
+    // @covers /console/security/signals/$signalId
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+      (url) => url.pathname.endsWith('/api/v2/console/security_signals'),
       (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
     );
     await page.route(
@@ -1171,7 +1171,7 @@ for (const scheme of ['dark', 'light'] as const) {
       (url) => url.pathname.includes('/api/v2/auth/permissions/prompt_lib/'),
       (route) => route.fulfill({ json: [] }),
     );
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/list', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
@@ -1199,17 +1199,17 @@ for (const scheme of ['dark', 'light'] as const) {
  */
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-security-rules${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/rules
+    // @covers /console/security/signals/rules
     await serveSecuritySignalExamples(page);
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_rules'),
+      (url) => url.pathname.endsWith('/api/v2/console/security_signal_rules'),
       (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
     );
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_routes'),
+      (url) => url.pathname.endsWith('/api/v2/console/security_signal_routes'),
       (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
     );
-    await page.goto(BASE_URL + '/admin/app/security/signals/rules', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/rules', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
@@ -1236,13 +1236,13 @@ for (const scheme of ['dark', 'light'] as const) {
  */
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-security-responses${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/responses
+    // @covers /console/security/signals/responses
     await serveSecuritySignalExamples(page);
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_responses'),
+      (url) => url.pathname.endsWith('/api/v2/console/security_signal_responses'),
       (route) => route.fulfill({ json: SECURITY_RESPONSES_EXAMPLE }),
     );
-    await page.goto(BASE_URL + '/admin/app/security/signals/responses', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/responses', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await expect(page.getByTestId(`security-response-row-${SECURITY_RESPONSES_EXAMPLE.responses[0]!.id}`)).toBeVisible({ timeout: 20_000 });
@@ -1268,10 +1268,10 @@ for (const scheme of ['dark', 'light'] as const) {
 for (const scheme of ['dark', 'light'] as const) {
   const suffix = scheme === 'light' ? '-light' : '';
   test(`@visual admin-security-signal-reidentify${suffix}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/$signalId
+    // @covers /console/security/signals/$signalId
     await serveSecuritySignalList(page);
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/console'),
+      (url) => url.pathname.endsWith('/api/v2/console/capabilities'),
       async (route) => {
         const response = await route.fetch();
         const document = (await response.json()) as { actions?: string[] };
@@ -1279,7 +1279,7 @@ for (const scheme of ['dark', 'light'] as const) {
       },
     );
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+      (url) => url.pathname.endsWith('/api/v2/console/security_signals/console/reidentify'),
       (route) =>
         route.fulfill({
           headers: { 'Cache-Control': 'no-store' },
@@ -1291,7 +1291,7 @@ for (const scheme of ['dark', 'light'] as const) {
           },
         }),
     );
-    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/list', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
@@ -1332,13 +1332,13 @@ for (const scheme of ['dark', 'light'] as const) {
  */
 for (const scheme of ['dark', 'light'] as const) {
   test(`@visual admin-security-export${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
-    // @covers /admin/app/security/signals/export
+    // @covers /console/security/signals/export
     await serveSecuritySignalExamples(page);
     await page.route(
-      (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+      (url) => url.pathname.endsWith('/api/v2/console/audit_export/sinks'),
       (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
     );
-    await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+    await page.goto(BASE_URL + '/console/security/signals/export', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
     await expect(page.getByTestId('security-export-sink-corp_siem')).toHaveAttribute('data-status', 'paused', {
@@ -1365,14 +1365,14 @@ for (const scheme of ['dark', 'light'] as const) {
  * warning. Nothing is typed: no secret is ever on a baseline.
  */
 test('@visual admin-security-export-sink-dialog', async ({ page }) => {
-  // @covers /admin/app/security/signals/export
+  // @covers /console/security/signals/export
   await serveSecuritySignalExamples(page);
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+    (url) => url.pathname.endsWith('/api/v2/console/audit_export/sinks'),
     (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
   );
   await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/settings'),
+    (url) => url.pathname.endsWith('/api/v2/console/audit_export/settings'),
     (route) =>
       route.fulfill({
         json: {
@@ -1383,7 +1383,7 @@ test('@visual admin-security-export-sink-dialog', async ({ page }) => {
         },
       }),
   );
-  await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+  await page.goto(BASE_URL + '/console/security/signals/export', { waitUntil: 'domcontentloaded' });
   await adminShellSettled(page);
   await page.getByTestId('security-export-add').click({ timeout: 20_000 });
   await expect(page.getByTestId('sink-identity-mixed')).toBeVisible({ timeout: 20_000 });
@@ -1409,13 +1409,13 @@ for (const scheme of ['dark', 'light'] as const) {
 
     test(`@visual admin-home-emergency${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
       await page.route(
-        (url) => url.pathname.endsWith('/api/v2/admin/access/elevations/mine'),
+        (url) => url.pathname.endsWith('/api/v2/console/access/elevations/mine'),
         (route) =>
           route.fulfill({
             json: { request: null, approving_roles: ['admin', 'super_admin'], default_duration_minutes: 60, max_duration_minutes: 240 },
           }),
       );
-      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      await page.goto(BASE_URL + '/console/', { waitUntil: 'domcontentloaded' });
       // The persona's console has one item: its expanded rail shows "Break-glass", not "Home".
       await adminShellSettled(page, 'Break-glass');
       if (scheme === 'light') await useLightScheme(page, 'Break-glass');
@@ -1448,8 +1448,8 @@ for (const persona of PERSONA_HOMES) {
     test.use({ storageState: STORAGE_STATE.personas[persona.role] });
 
     test(`@visual ${persona.shot}`, async ({ page }) => {
-      // @covers /admin/app/
-      await page.goto(BASE_URL + '/admin/app/', { waitUntil: 'domcontentloaded' });
+      // @covers /console/
+      await page.goto(BASE_URL + '/console/', { waitUntil: 'domcontentloaded' });
       await adminShellSettled(page, persona.navLabel);
       await expect(page.getByTestId('admin-home')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId(`admin-home-view-${persona.firstView}`)).toBeVisible({ timeout: 20_000 });
@@ -1532,7 +1532,7 @@ test.describe('short window', () => {
  *
  * ── NOT COVERED, and why ────────────────────────────────────────────────────
  *
- *  - `/admin/app/audit` (Audit Trail). EXEMPT in
+ *  - `/console/audit` (Audit Trail). EXEMPT in
  *    `scripts/check-visual-coverage.mjs`, which prints the reason on every run.
  *    Short version: every visible thing on the screen is a function of the wall
  *    clock at seed time — the `Time` column is second-resolution local time,
@@ -1545,7 +1545,7 @@ test.describe('short window', () => {
  *    the browser and the seed, and journey 29 freezes its clock to the day the
  *    fixture was written on. The MINUTE the seed ran is what still moves.
  *
- *  - The admin INDEX route (`/admin/app/`). It renders `AdminUsers` — the same
+ *  - The admin INDEX route (`/console/`). It renders `AdminUsers` — the same
  *    component, deliberately, rather than redirecting (`router.tsx` explains
  *    why) — so a baseline for it would be a second copy of `admin-users` under
  *    a different name. Journey 37 already asserts that the index marks the

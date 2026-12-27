@@ -8,12 +8,12 @@
  * core, and this client serves the parts of Bifrost's own admin UI that this
  * platform can back with real data:
  *
- *   - **Status** (`GET /admin/gateway/status`) — a read-only proxy of the
+ *   - **Status** (`GET /console/gateway/status`) — a read-only proxy of the
  *     gateway's `GET /governance/status`. It reports what the gateway HOLDS,
  *     which is not what the governance table CONTAINS: a row that was rejected,
  *     a row that is inert, and a snapshot that is stale because refreshes are
  *     failing are each invisible from the authoring side.
- *   - **Model catalogue** (`GET|PUT|DELETE /admin/gateway/models`) — Bifrost's
+ *   - **Model catalogue** (`GET|PUT|DELETE /console/gateway/models`) — Bifrost's
  *     Model Catalog and Pricing Overrides. `gateway.gateway_models` is the cost
  *     basis for every billed request. A model with no row is not refused and,
  *     for a token model, is not free: the gateway falls back to a prefix table
@@ -158,7 +158,7 @@ export interface GatewayStatusBody {
   };
 }
 
-/** What `GET /admin/gateway/status` returns. */
+/** What `GET /console/gateway/status` returns. */
 export interface GatewayStatus {
   /**
    * Whether the gateway answered. It leads the screen because every other
@@ -267,7 +267,7 @@ const llmProxyKeys = {
 };
 
 /**
- * `GET /admin/gateway/status`.
+ * `GET /console/gateway/status`.
  *
  * Refetched on an interval because it is a live report rather than stored data:
  * the gateway re-reads its definitions on its own poll
@@ -312,7 +312,7 @@ function normaliseCatalogue(
   };
 }
 
-/** `GET /admin/gateway/models`; the previous page stays on screen while the next loads. */
+/** `GET /console/gateway/models`; the previous page stays on screen while the next loads. */
 export function useAdminLlmModels(
   usageWindow: UsageWindow,
   search: string,
@@ -347,7 +347,7 @@ export interface LlmModelPriceDraft extends LlmModelPrices {
 }
 
 /**
- * `PUT /admin/gateway/models` — author a price override.
+ * `PUT /console/gateway/models` — author a price override.
  *
  * The body carries ONLY the identity and the prices. The server refuses unknown
  * fields, so sending a whole `LlmModelRow` back (with its id, usage counters and
@@ -369,7 +369,7 @@ export function useSaveAdminLlmModelPrice(): UseMutationResult<void, Error, LlmM
 }
 
 /**
- * `DELETE /admin/gateway/models/{id}` — hand the row back to the price sync.
+ * `DELETE /console/gateway/models/{id}` — hand the row back to the price sync.
  *
  * Named for what it does. The route is DELETE because that is the verb a row
  * editor's remove action sends, but no row is deleted: the stored prices keep

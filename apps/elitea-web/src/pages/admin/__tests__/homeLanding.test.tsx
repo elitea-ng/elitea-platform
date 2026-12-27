@@ -31,7 +31,7 @@ function golden(role: string): Record<string, unknown> {
 }
 
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },

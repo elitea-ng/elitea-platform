@@ -481,7 +481,7 @@ CROSS JOIN (VALUES
     ('projects.projects.projects.view'),
     ('projects.projects.projects.edit'),
     -- The admin Projects page's member dialog posts to
-    -- `/admin/users/administration/{projectID}`, whose administration-mode
+    -- `/console/users/console/{projectID}`, whose administration-mode
     -- routes resolve these two CENTRALLY — a global administrator is not a
     -- member of the project they are acting on, so the default-mode grant
     -- above cannot authorise them.
@@ -814,7 +814,7 @@ WHERE r.id = grant_row.role_id
 -- the difference between the two is a real server-side authorisation
 -- difference and not a UI-visibility one — and since A14 that difference is
 -- visible on the LISTING too, not just on the writes: `GET
--- /admin/auth_users/administration` is gated on `admin.auth.users`, so the
+-- /console/auth_users/console` is gated on `admin.auth.users`, so the
 -- member persona is refused the global user list outright.
 INSERT INTO auth_core__user_role (user_id, role_id)
 SELECT u.id, r.id
@@ -2109,7 +2109,7 @@ SELECT base.ts + seeded.offset_minutes, actor.user_id, actor.user_email, proj.pr
        seeded.action, seeded.http_method, seeded.status_code, seeded.duration_ms,
        seeded.is_error, seeded.trace_id, seeded.span_id, seeded.parent_span_id
 FROM (VALUES
-    (interval '0 minutes',  'api',        'POST /admin/legal_holds/e2e',         'POST', 201::smallint, 25.0, false, 'e2e-trace-alpha', 'e2ealpharoot', NULL),
+    (interval '0 minutes',  'api',        'POST /console/legal_holds/e2e',         'POST', 201::smallint, 25.0, false, 'e2e-trace-alpha', 'e2ealpharoot', NULL),
     (interval '1 minutes',  'legal_hold', 'legal_hold.create/e2e',               NULL,   201::smallint, 4.0,  false, 'e2e-trace-alpha', 'e2ealphac1',   'e2ealpharoot'),
     (interval '2 minutes',  'api',        'PUT /admin/retention/e2e', 'PUT',  403::smallint, 2.0,  true,  'e2e-trace-alpha', 'e2ealphac2',   'e2ealpharoot'),
     (interval '10 minutes', 'session',    'session.start/e2e',                   NULL,   200::smallint, 1.0,  false, 'e2e-trace-beta',  'e2ebetaroot',  NULL)
@@ -2195,7 +2195,7 @@ SELECT greatest(
            date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
        ) + interval '6 minutes',
        u.id, NULL::uuid, 'retention', 'retention.policy.update', 'PUT',
-       '/api/v2/admin/retention/policies/{dataClass}', 200::smallint, 7.5, false,
+       '/api/v2/console/retention/policies/{dataClass}', 200::smallint, 7.5, false,
        'retention_policy', 'security_signal max 4242 days', 'e2e-trace-retention', 'e2eretentionroot', NULL::text
 FROM auth_core__user AS u
 WHERE u.email = 'e2e-admin@autotest.local';
@@ -2556,7 +2556,7 @@ e2e-project-administrator@autotest.local=project_administrator/administration'
     if [ "${PROJECT_PERMS:-0}" -lt 4 ]; then
       echo "ERROR: seed did not grant the admin persona the four administration-mode" >&2
       echo "  project permissions (got ${PROJECT_PERMS:-0} of 4)." >&2
-      echo "  Without them /admin/projects/administration answers 403 and the admin" >&2
+      echo "  Without them /console/projects/console answers 403 and the admin" >&2
       echo "  Projects page renders its load error instead of the table." >&2
       exit 1
     fi

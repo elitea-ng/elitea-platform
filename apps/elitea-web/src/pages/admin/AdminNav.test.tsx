@@ -77,11 +77,11 @@ function setOperator(userName = 'ops@example.com'): void {
  * `createAdminRouter()` builds its own browser history (it takes no options —
  * adding a test-only `history` parameter to production code would be a seam
  * nothing else needs), so the location is staged through jsdom's own history
- * first. `basepath` is `/admin/app`, so the staged URL carries that prefix
+ * first. `basepath` is `/console`, so the staged URL carries that prefix
  * exactly as the served SPA does.
  */
 async function mountAdmin(path = '/users'): Promise<void> {
-  window.history.replaceState(null, '', `/admin/app${path}`);
+  window.history.replaceState(null, '', `/console${path}`);
   const router = createAdminRouter();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
@@ -134,7 +134,7 @@ describe('the rendered navigation', () => {
     await mountAdmin('/users');
     await userEvent.click(navItem('projects'));
     expect(await screen.findByTestId('admin-nav-item-projects')).toHaveAttribute('aria-current', 'page');
-    expect(window.location.pathname).toBe('/admin/app/projects');
+    expect(window.location.pathname).toBe('/console/projects');
   });
 
   it('has one divider, above the footer', async () => {
@@ -447,8 +447,8 @@ describe('user footer', () => {
    * `vite_server_url` (which is what the Go handler injects for a session it
    * did not recognise) must fall back to `/api/v2`, not be used as the base:
    * `''` produces same-origin relative URLs that resolve against the current
-   * PAGE, so `/admin/app/users` would issue its reads against
-   * `/admin/app/admin/auth_users/...`. Four lines to close, so closed here
+   * PAGE, so `/console/users` would issue its reads against
+   * `/console/admin/auth_users/...`. Four lines to close, so closed here
    * rather than left as a note.
    */
   it('falls back to /api/v2 when the handler injected no API base', () => {
@@ -626,7 +626,7 @@ describe('the six labelled areas', () => {
   // the way back to the app and sign out stay.
   it('shows the emergency_access persona no switcher, and Break-glass alone', async () => {
     serveDocument(goldenDocument('emergency_access'));
-    window.history.replaceState(null, '', '/admin/app/projects');
+    window.history.replaceState(null, '', '/console/projects');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
@@ -639,7 +639,7 @@ describe('the six labelled areas', () => {
     expect(screen.queryByTestId('admin-nav-views')).toBeNull();
   }, testTimeout(30_000));
 
-  // The request e-mail links `/admin/app/break-glass/requests/<id>`
+  // The request e-mail links `/console/break-glass/requests/<id>`
   // (`adminaccess.ElevationApprovalPath`): the link opens the request page,
   // under the Break-glass item.
   it('opens the request page at the link of the request e-mail', async () => {
@@ -678,7 +678,7 @@ describe('the six labelled areas', () => {
     serveDocument(goldenDocument('security_auditor'));
     await mountAdmin('/');
     expect(await screen.findByTestId('admin-home')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/admin/app/');
+    expect(window.location.pathname).toBe('/console/');
     expect(screen.queryByTestId('admin-item-denied')).toBeNull();
   }, testTimeout(30_000));
 
@@ -693,7 +693,7 @@ describe('the six labelled areas', () => {
   it('redirects /features to Configuration, replacing the history entry', async () => {
     await mountAdmin('/features');
     expect(await screen.findByTestId('admin-nav-item-configuration')).toHaveAttribute('aria-current', 'page');
-    expect(window.location.pathname).toBe('/admin/app/configuration');
+    expect(window.location.pathname).toBe('/console/configuration');
     expect(screen.queryByTestId('admin-nav-item-features')).toBeNull();
   }, testTimeout(30_000));
 
@@ -744,7 +744,7 @@ describe('the Security area', () => {
     serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
     await mountAdmin('/');
     // Security signals is the area's first item since ADR-0058 E5.3.
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals'));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/console/security/signals'));
     expect(screen.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByTestId('admin-home')).toBeNull();
   }, testTimeout(30_000));
@@ -804,7 +804,7 @@ describe('the Security area', () => {
     await mountAdmin('/security/signals');
     await vi.waitFor(() => expect(securityLabels()).toEqual(SECURITY_LABELS));
     expect(navItem('security-signals')).toHaveAttribute('aria-current', 'page');
-    expect(navItem('security-signals')).toHaveAttribute('href', '/admin/app/security/signals');
+    expect(navItem('security-signals')).toHaveAttribute('href', '/console/security/signals');
     expect(Object.keys(createAdminRouter().routesById)).toEqual(
       expect.arrayContaining(['/security/signals', '/security/signals/', '/security/signals/list', '/security/signals/$signalId']),
     );

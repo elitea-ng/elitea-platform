@@ -45,7 +45,7 @@ function useSavePolicy(
     };
     ask({
       ...retentionRequest(policy.data_class, undefined),
-      action: 'PUT /api/v2/admin/retention/policies/{dataClass} shorten',
+      action: 'PUT /api/v2/console/retention/policies/{dataClass} shorten',
       run: (reason) =>
         save.mutate({ draft, reason }, { onSuccess: onSaved, onError: (error) => onError(errorMessage(error)) }),
     });
@@ -114,7 +114,7 @@ export function RetentionPolicies({ policies }: { readonly policies: readonly Re
               onClick: () =>
                 confirm.ask({
                   ...retentionRequest(policy.data_class, policy.project_id),
-                  action: 'DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID} shorten',
+                  action: 'DELETE /api/v2/console/retention/policies/{dataClass}/projects/{projectID} shorten',
                   run: (reason) =>
                     removeOverride.mutate(
                       { dataClass: policy.data_class, projectId: policy.project_id, reason },

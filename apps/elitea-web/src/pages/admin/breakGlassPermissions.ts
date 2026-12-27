@@ -14,7 +14,7 @@ export const BREAK_GLASS_ACTION = {
 } as const satisfies Record<string, AdminConsoleAction>;
 
 /**
- * The elevation history (`GET /admin/access/elevations`) is an Access read,
+ * The elevation history (`GET /console/access/elevations`) is an Access read,
  * not a break-glass permission. The caller's review queue on the same route
  * (`awaiting_review=true`) also opens on the review permission (issue 3191).
  */

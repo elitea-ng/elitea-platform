@@ -86,10 +86,10 @@ func configRouter(handler *admin.Handler, principal *auth.User) chi.Router {
 			})
 		})
 	}
-	router.Get("/admin/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
-	router.Get("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValues)
-	router.Put("/admin/plugin_config_values/administration/{plugin}", handler.AdministrationPluginConfigValuesSave)
-	router.Get("/admin/plugin_config_values/prompt_lib/resources", handler.PromptLibResourcesValues)
+	router.Get("/console/plugin_config_schemas/{mode}", handler.PluginConfigSchemas)
+	router.Get("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValues)
+	router.Put("/console/plugin_config_values/console/{plugin}", handler.AdministrationPluginConfigValuesSave)
+	router.Get("/console/plugin_config_values/prompt_lib/resources", handler.PromptLibResourcesValues)
 	return router
 }
 
@@ -124,7 +124,7 @@ func decodeConfigBody(t *testing.T, recorder *httptest.ResponseRecorder) configV
 // readResources re-reads through the SAME GET handler the admin page calls.
 func readResources(t *testing.T, router chi.Router) configValuesBody {
 	t.Helper()
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_values/administration/resources", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_values/console/resources", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET resources status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -148,7 +148,7 @@ func storedValueSQL(t *testing.T, pool *pgxpool.Pool, section, key string) (stri
 func saveResources(t *testing.T, router chi.Router, values map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	return configDo(t, router, http.MethodPut,
-		"/admin/plugin_config_values/administration/resources",
+		"/console/plugin_config_values/console/resources",
 		map[string]any{"values": values})
 }
 
@@ -477,7 +477,7 @@ func TestSaveRefusesTheWrongType(t *testing.T) {
 func TestSaveRefusesACredentialSection(t *testing.T) {
 	pool, router := newConfigEnvironment(t)
 	recorder := configDo(t, router, http.MethodPut,
-		"/admin/plugin_config_values/administration/auth",
+		"/console/plugin_config_values/console/auth",
 		map[string]any{"values": map[string]any{"oidc_client_secret": "hunter2"}})
 	if recorder.Code != http.StatusNotImplemented {
 		t.Fatalf("auth PUT status = %d, want 501 (body %s)", recorder.Code, recorder.Body.String())
@@ -574,7 +574,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 	router := configRouter(handler, &principal)
 
 	recorder := configDo(t, router, http.MethodGet,
-		"/admin/plugin_config_values/administration/governance", nil)
+		"/console/plugin_config_values/console/governance", nil)
 	if recorder.Code != http.StatusNotImplemented {
 		t.Fatalf("status = %d, want 501 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -589,7 +589,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 func TestUnknownSectionIs404(t *testing.T) {
 	_, router := newConfigEnvironment(t)
 	recorder := configDo(t, router, http.MethodGet,
-		"/admin/plugin_config_values/administration/not_a_section", nil)
+		"/console/plugin_config_values/console/not_a_section", nil)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", recorder.Code)
 	}
@@ -632,7 +632,7 @@ func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 	router := configRouter(handler, &principal)
 
 	recorder := configDo(t, router, http.MethodGet,
-		"/admin/plugin_config_values/administration/governance", nil)
+		"/console/plugin_config_values/console/governance", nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("governance status = %d, want 403 for a caller without llm.policy.view (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -646,7 +646,7 @@ func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 // with neither fields nor a reason is a blank pane with no explanation.
 func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	_, router := newConfigEnvironment(t)
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}
@@ -684,7 +684,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 	// consumer that justifies it:
 	//
 	//	resources         → apps/elitea-web pages/help-center, through
-	//	                    GET /admin/plugin_config_values/prompt_lib/resources
+	//	                    GET /console/plugin_config_values/prompt_lib/resources
 	//	mcp_configuration → eliteacore PlatformSettings (mcp_enabled,
 	//	                    mcp_in_menu_enabled) and the 403 on the three MCP
 	//	                    proxy/sync routes
@@ -916,7 +916,7 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 // Features page is gone; its sections are ordinary Configuration sections.
 func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	_, router := newConfigEnvironment(t)
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	var schema struct {
 		Sections []struct {
 			ID    string `json:"id"`
@@ -978,7 +978,7 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 // reads the Configuration sidebar top to bottom, so this pins the ORDER too.
 func TestResourcesOrdersBeforeBannerOnConfiguration(t *testing.T) {
 	_, router := newConfigEnvironment(t)
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_schemas/administration", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_schemas/console", nil)
 	var schema struct {
 		Sections []struct {
 			ID    string `json:"id"`
@@ -1036,7 +1036,7 @@ func TestPromptLibResourcesServesWhatTheAdminSaved(t *testing.T) {
 		t.Fatalf("PUT status = %d (%s)", recorder.Code, recorder.Body.String())
 	}
 
-	recorder := configDo(t, router, http.MethodGet, "/admin/plugin_config_values/prompt_lib/resources", nil)
+	recorder := configDo(t, router, http.MethodGet, "/console/plugin_config_values/prompt_lib/resources", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("public GET status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -1149,7 +1149,7 @@ func newConfigPool(t *testing.T) *pgxpool.Pool {
 func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
-	const target = "/admin/plugin_config_values/administration/entitlement_export"
+	const target = "/console/plugin_config_values/console/entitlement_export"
 
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("platform.config.manage"))), &principal)
@@ -1186,7 +1186,7 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 func TestDelegationSectionIsStoredOnlyOnceSaved(t *testing.T) {
 	pool := newConfigPool(t)
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
-	const target = "/admin/plugin_config_values/administration/delegation"
+	const target = "/console/plugin_config_values/console/delegation"
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
 
@@ -1236,7 +1236,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
 	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
-	if recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/worker_egress",
+	if recorder := configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/worker_egress",
 		map[string]any{"values": map[string]any{"allowlist": []any{"kept.example"}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -1304,7 +1304,7 @@ ORDER BY seq`)
 func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) {
 	pool, router, spy := securitySignalsEnvironment(t, true)
 	overrides := []any{"access.authz_denied=high", "access.escalation_refused:rejected:role_self_escalation=critical"}
-	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+	recorder := configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/security_signals",
 		map[string]any{"values": map[string]any{
 			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
 			signalconfig.KeySecuritySignalsContentLevelCeiling: "reference",
@@ -1346,7 +1346,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 	}
 
 	// A second save that changes one key names that key only.
-	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+	recorder = configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/security_signals",
 		map[string]any{"values": map[string]any{
 			signalconfig.KeySecuritySignalsSeverityOverrides:   overrides,
 			signalconfig.KeySecuritySignalsContentLevelCeiling: "excerpt",
@@ -1362,7 +1362,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 	// Lowering one override and removing the other names both, and the
 	// save is marked severity_lowered once (ADR-0058 E0.15a): the
 	// control_disabled reasons follow the override reasons.
-	recorder = configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+	recorder = configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/security_signals",
 		map[string]any{"values": map[string]any{
 			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=info"},
 		}})
@@ -1380,7 +1380,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 // fails, the PUT answers 500, and no value is stored.
 func TestSecuritySignalsSaveRollsBackWhenTheAuditAppendFails(t *testing.T) {
 	pool, router, spy := securitySignalsEnvironment(t, false)
-	recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/security_signals",
+	recorder := configDo(t, router, http.MethodPut, "/console/plugin_config_values/console/security_signals",
 		map[string]any{"values": map[string]any{
 			signalconfig.KeySecuritySignalsSeverityOverrides: []any{"access.authz_denied=high"},
 		}})

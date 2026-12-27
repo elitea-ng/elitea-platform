@@ -34,7 +34,7 @@ import { reasonFields, type AdminReason, type DangerousActionKey } from '../admi
 /** Only `administration` may read or write configuration, server-side as in the legacy API. */
 const ADMIN_MODE = 'administration';
 
-const SCHEMAS_URL = `/admin/plugin_config_schemas/${ADMIN_MODE}`;
+const SCHEMAS_URL = `/console/plugin_config_schemas/${ADMIN_MODE}`;
 
 function sectionValuesUrl(sectionId: string): string {
   return `/admin/plugin_config_values/${ADMIN_MODE}/${encodeURIComponent(sectionId)}`;
@@ -113,7 +113,7 @@ export interface AdminConfigField {
 }
 
 /**
- * One section of `GET /admin/plugin_config_schemas/administration`.
+ * One section of `GET /console/plugin_config_schemas/console`.
  *
  * `unavailable_reason` is the load-bearing member. The server decides which
  * sections this deployment can serve, because that is a fact about the
@@ -252,7 +252,7 @@ export function configFailureStatus(error: unknown): number | undefined {
   return failure.kind === 'http' ? failure.status : undefined;
 }
 
-/** `GET /admin/plugin_config_schemas/administration`. */
+/** `GET /console/plugin_config_schemas/console`. */
 export function useAdminConfigSections(
   options: { enabled?: boolean } = {},
 ): UseQueryResult<readonly AdminConfigSection[], Error> {
@@ -274,7 +274,7 @@ export function useAdminConfigSections(
 }
 
 /**
- * `GET /admin/plugin_config_values/administration/{section}`.
+ * `GET /console/plugin_config_values/console/{section}`.
  *
  * `enabled` is false for a section the server declared unavailable. Fetching it
  * anyway would spend a request to be told 501 — and, worse, would put a failed
@@ -317,16 +317,16 @@ export interface AdminConfigSave {
 
 /** The action table key of a Maintenance save: its marked outcome, turning the mode on. */
 export const MAINTENANCE_ON_ACTION: DangerousActionKey =
-  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} maintenance:on';
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} maintenance:on';
 
 /** The action table keys of a save of the Agentic Administration section that widens it. */
 export const AGENTIC_WIDEN_ACTION: DangerousActionKey =
-  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen';
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen';
 /** The action table key of a save of the Coding clients section that widens it. */
 export const CODING_CLIENTS_WIDEN_ACTION: DangerousActionKey =
-  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} coding_clients:widen';
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} coding_clients:widen';
 export const AGENTIC_WIDEN_CRITICAL_ACTION: DangerousActionKey =
-  'PUT /api/v2/admin/plugin_config_values/administration/{plugin} agentic_administration:widen_critical';
+  'PUT /api/v2/console/plugin_config_values/console/{plugin} agentic_administration:widen_critical';
 
 /** The action a section's reason is given for. */
 function reasonActionOf(sectionId: string): DangerousActionKey {
@@ -341,7 +341,7 @@ function reasonActionOf(sectionId: string): DangerousActionKey {
 }
 
 /**
- * `PUT /admin/plugin_config_values/administration/{section}`.
+ * `PUT /console/plugin_config_values/console/{section}`.
  *
  * Sends only the keys the operator changed. The server applies exactly what it
  * is given and leaves the rest alone, so saving one card cannot blank another —

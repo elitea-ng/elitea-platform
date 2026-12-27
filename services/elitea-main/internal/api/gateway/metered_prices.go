@@ -1,7 +1,7 @@
 package gateway
 
 // metered_prices.go — the admin price list of metered tool operations,
-// `/api/v2/admin/gateway/metered-prices` (#1238).
+// `/api/v2/console/gateway/metered-prices` (#1238).
 //
 // `gateway.metered_operation_prices` (shared migration 0174) prices one
 // (provider, operation) pair — `tavily / web_search` — in one unit: a request,

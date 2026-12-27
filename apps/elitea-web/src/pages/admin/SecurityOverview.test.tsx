@@ -30,7 +30,7 @@ import {
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 import { orderedPostureEntries } from './SecurityPostureCard';
 
-const ACCESS_POSTURE = '/admin/access/posture';
+const ACCESS_POSTURE = '/console/access/posture';
 
 function entry(
   reason: string,

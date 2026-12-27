@@ -84,11 +84,11 @@ func TestAdminUIConfigInjection_CannotBreakOutOfTheScript(t *testing.T) {
 			handler := NewHandler(Config{
 				StaticDir:     dir,
 				ViteServerURL: "/api/v2",
-				BasePath:      "/admin/app",
+				BasePath:      "/console",
 				SecretKey:     secret,
 			})
 
-			req := httptest.NewRequest(http.MethodGet, "/admin/app/", nil)
+			req := httptest.NewRequest(http.MethodGet, "/console/", nil)
 			req.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionCookie(t, tc.email)})
 			rec := httptest.NewRecorder()
 

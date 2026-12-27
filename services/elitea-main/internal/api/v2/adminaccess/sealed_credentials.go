@@ -3,7 +3,7 @@ package adminaccess
 // The sealed credential list for the console (ADR-0059 decision 2, the row
 // `access.breakglass.manage`, and decision 5; story R2.17, issue 2610):
 //
-//	GET /api/v2/admin/access/sealed_credentials
+//	GET /api/v2/console/access/sealed_credentials
 //
 // METADATA ONLY. A row is the credential's id, label, level, the person it
 // is bound to (or the reserved break-glass account), its times, its state and

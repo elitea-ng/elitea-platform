@@ -94,11 +94,11 @@ type Step =
 function decideAction(decision: PendingDecision) {
   switch (decision) {
     case 'confirm':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:confirm' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:confirm' as const;
     case 'decline':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:decline' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:decline' as const;
     case 'cancel':
-      return 'POST /api/v2/admin/credential_governance/changes/{id}:cancel' as const;
+      return 'POST /api/v2/console/credential_governance/changes/{id}:cancel' as const;
   }
 }
 
@@ -153,7 +153,7 @@ function ReasonStep({ step, pending, propose, decide, onClose: close }: ReasonSt
     return (
       <AdminDangerousActionDialog
         open
-        action="POST /api/v2/admin/credential_governance/changes"
+        action="POST /api/v2/console/credential_governance/changes"
         title={t('pages.admin.credentialGovernance.propose.title', 'Propose the change to {{mode}}?', {
           mode: modeLabel(draft.target),
         })}

@@ -179,7 +179,7 @@ describe("Admin › SCIM group bindings › administration role", () => {
 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.method).toBe("PUT");
-    expect(writes[0]?.url).toContain("/admin/scim_group_bindings/administration/8");
+    expect(writes[0]?.url).toContain("/console/scim_group_bindings/console/8");
     expect(writes[0]?.body).toMatchObject({ mode: "administration", role_name: "llm_manager" });
     expect(writes[0]?.body).not.toHaveProperty("project_id");
   });

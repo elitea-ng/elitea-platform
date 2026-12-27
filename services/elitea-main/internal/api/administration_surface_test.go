@@ -31,22 +31,22 @@ import (
 // check against the router; an entry added to silence the test hides a route
 // from the surface.
 var declaredWithoutDecision = map[string]string{
-	"GET /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project's own moderation " +
+	"GET /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project's own moderation " +
 		"requests, gated on admin.moderation.view in the DEFAULT mode against {projectID}; the central " +
 		"queue is GET /moderation_statuses/administration",
-	"POST /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project member files a " +
+	"POST /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member files a " +
 		"moderation request; admin.moderation.create in the DEFAULT mode against {projectID}",
-	"DELETE /api/v2/admin/moderation_status/{mode}/{projectID}/{entityID}": "a project member withdraws " +
+	"DELETE /api/v2/console/moderation_status/{mode}/{projectID}/{entityID}": "a project member withdraws " +
 		"their own request (#544); admin.moderation.create in the DEFAULT mode, rows scoped to the caller",
-	"GET /api/v2/admin/system_info/prompt_lib": "the Help Center's version lookup; " +
+	"GET /api/v2/console/system_info/prompt_lib": "the Help Center's version lookup; " +
 		"open to every signed-in user like the legacy PromptLibAPI (router.go, /admin block)",
-	"GET /api/v2/admin/plugin_config_values/prompt_lib/resources": "the Help Center's one public " +
+	"GET /api/v2/console/plugin_config_values/prompt_lib/resources": "the Help Center's one public " +
 		"Configuration section; open to every signed-in user (router.go, /admin block)",
-	"POST /api/v2/admin/moderation_status/project_request": "self-service project request (#871): " +
+	"POST /api/v2/console/moderation_status/project_request": "self-service project request (#871): " +
 		"any signed-in user may ask; the approval is the gated PUT /moderation_status/administration",
-	"GET /api/v2/admin/moderation_status/project_requests/mine": "the caller's own project " +
+	"GET /api/v2/console/moderation_status/project_requests/mine": "the caller's own project " +
 		"requests (#871); no permission decision",
-	"GET /api/v2/admin/console/items/{item_id}": "a console item and the roles that grant it, by role " +
+	"GET /api/v2/console/capabilities/items/{item_id}": "a console item and the roles that grant it, by role " +
 		"name (ADR-0059 R3.1a); any signed-in user may read it, so it resolves nobody's permissions",
 }
 
@@ -56,13 +56,13 @@ var declaredWithoutDecision = map[string]string{
 // its permission to the registry instead.
 var invisibleChecks = map[string]string{
 	adminsurface.InvisibleKey(
-		adminsurface.Route{Method: http.MethodDelete, Pattern: "/api/v2/admin/scim_group_bindings/administration/{id}"},
+		adminsurface.Route{Method: http.MethodDelete, Pattern: "/api/v2/console/scim_group_bindings/console/{id}"},
 		"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess.ResolveCaller",
 	): "guardBindingWrite compares the caller's set with the role of the STORED binding, which the " +
 		"unconnected pool cannot read, so no grant changes the answer; the rule reads role rows, not a " +
 		"literal, and its one literal (admin.auth.users.super_admin) is seen on the SCIM client routes",
 	adminsurface.InvisibleKey(
-		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/admin/scim_group_bindings/administration/administration_roles"},
+		adminsurface.Route{Method: http.MethodGet, Pattern: "/api/v2/console/scim_group_bindings/console/administration_roles"},
 		"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess.ResolveCaller",
 	): "the bindable-role read refuses only a caller whose own permissions cannot be read (issue 2622), " +
 		"and the unconnected pool never resolves one, so no grant changes the answer; the route gate " +
@@ -80,13 +80,13 @@ func init() {
 	// elevation_restriction_route_test.go drives the refusal under an
 	// elevation.
 	for _, pattern := range []string{
-		"/api/v2/admin/access/elevations",
-		"/api/v2/admin/access/elevations/{elevationID}/approve",
-		"/api/v2/admin/access/elevations/{elevationID}/deny",
-		"/api/v2/admin/access/elevations/{elevationID}/start",
-		"/api/v2/admin/access/elevations/{elevationID}/review",
-		"/api/v2/admin/access/reverts/{itemID}/handled",
-		"/api/v2/admin/access/elevations/{elevationID}/acknowledge",
+		"/api/v2/console/access/elevations",
+		"/api/v2/console/access/elevations/{elevationID}/approve",
+		"/api/v2/console/access/elevations/{elevationID}/deny",
+		"/api/v2/console/access/elevations/{elevationID}/start",
+		"/api/v2/console/access/elevations/{elevationID}/review",
+		"/api/v2/console/access/reverts/{itemID}/handled",
+		"/api/v2/console/access/elevations/{elevationID}/acknowledge",
 	} {
 		invisibleChecks[adminsurface.InvisibleKey(
 			adminsurface.Route{Method: http.MethodPost, Pattern: pattern},
@@ -535,9 +535,9 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 	}
 	want := []string{
 		// The page of an agent's plan: the caller ends a plan of their own.
-		"POST /api/v2/admin/plans/{planID}/discard browser_session",
+		"POST /api/v2/console/plans/{planID}/discard browser_session",
 		// The credential slot of such a plan: the gates of the step decide.
-		"DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session",
+		"DELETE /api/v2/console/plans/{planID}/slots/{step} browser_session",
 		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,
 	}
 	if !slices.Equal(wholeSet, want) {
@@ -545,19 +545,19 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 	}
 }
 
-// TestTheConsoleCapabilityDocumentNamesNoPermission: GET /admin/console is on
+// TestTheConsoleCapabilityDocumentNamesNoPermission: GET /console/capabilities is on
 // the composed router and on the administration surface, and its one check
 // reads the caller's whole administration set (ADR-0059 R3.1a): it requires
 // no permission, every signed-in caller gets an answer, and what it answers
 // depends on everything the caller holds.
 func TestTheConsoleCapabilityDocumentNamesNoPermission(t *testing.T) {
 	t.Parallel()
-	entries := drivenComposedSurface(t).result.Find(http.MethodGet, "/api/v2/admin/console")
+	entries := drivenComposedSurface(t).result.Find(http.MethodGet, "/api/v2/console/capabilities")
 	if len(entries) != 1 {
-		t.Fatalf("GET /api/v2/admin/console: %d surface entries, want 1 (is it mounted?)", len(entries))
+		t.Fatalf("GET /api/v2/console/capabilities: %d surface entries, want 1 (is it mounted?)", len(entries))
 	}
 	entry := entries[0]
 	if !entry.NamesNoPermission() || len(entry.Checks) != 1 || entry.Checks[0].Gate {
-		t.Errorf("GET /api/v2/admin/console: got checks %+v, want one in-handler check of the whole set", entry.Checks)
+		t.Errorf("GET /api/v2/console/capabilities: got checks %+v, want one in-handler check of the whole set", entry.Checks)
 	}
 }

@@ -510,7 +510,7 @@ func (s *Store) DeleteBindingChecked(ctx context.Context, id objectids.ScimGroup
 //
 // It exists because the admin screen must offer the roles of the project the
 // operator chose, and the general role listing
-// (`/admin/roles/{mode}/{projectID}`, internal/api/v2/eliteacore/handler.go)
+// (`/console/roles/{mode}/{projectID}`, internal/api/v2/eliteacore/handler.go)
 // answers a HARDCODED admin/editor/viewer when a project carries no role rows.
 // That fallback is fine where it came from and wrong here: a picker fed by it
 // offers roles the project does not have, and the save is then refused by a

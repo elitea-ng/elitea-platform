@@ -15,13 +15,13 @@
  *  1. The control is REACHABLE. It renders on `/app/settings/model-configuration`
  *     beside the copy-configuration button, on a page that also has to have
  *     loaded seven per-section configuration queries before it mounts anything.
- *  2. The POST is AUTHORISED. `POST /admin/moderation_status/default/{p}/{e}`
+ *  2. The POST is AUTHORISED. `POST /console/moderation_status/default/{p}/{e}`
  *     resolves `admin.moderation.create` against the caller's membership of the
  *     project; a mocked 201 proves nothing about that, and the button is
  *     deliberately not permission-gated in the UI, so a missing grant surfaces
  *     here and nowhere else.
  *  3. The row EXISTS afterwards. The read-back is the caller's own
- *     `GET /admin/moderation_status/default/{p}/{entity}`, which is scoped to
+ *     `GET /console/moderation_status/default/{p}/{entity}`, which is scoped to
  *     the requester in SQL — the same call the App Catalogue's "Request Access"
  *     card reads, and the one whose legacy predecessor answered
  *     `{"status":"approved"}` to every caller for every entity. A POST that
@@ -56,7 +56,7 @@ test.afterAll(async () => {
   try {
     for (const entity of filedEntities) {
       const queue = await api.get(
-        `${API_BASE}/admin/moderation_statuses/administration` +
+        `${API_BASE}/console/moderation_statuses/console` +
           `?entity_id=${encodeURIComponent(entity)}&sort_by=created_at&sort_order=desc&limit=100&offset=0`,
       );
       if (!queue.ok()) {
@@ -67,7 +67,7 @@ test.afterAll(async () => {
       const body = (await queue.json()) as { rows?: { id: string; status: string }[] };
       for (const row of body.rows ?? []) {
         if (row.status !== 'pending') continue;
-        const decided = await api.put(`${API_BASE}/admin/moderation_status/administration`, {
+        const decided = await api.put(`${API_BASE}/console/moderation_status/console`, {
           data: { id: row.id, status: 'approved' },
         });
         if (!decided.ok()) {

@@ -151,7 +151,7 @@ func TestALockedSetRefusalWritesOneAuditRow(t *testing.T) {
 		admin.NewHandler(env.pool, admin.WithPermissionResolver(legacyrbac.NewPostgresResolver(env.pool))),
 		nil, &auth.User{ID: caller, UserID: caller, CredentialKind: auth.CredentialKindSession}))
 
-	const path = "/api/v2/admin/permissions/administration/administration"
+	const path = "/api/v2/console/permissions/console/console"
 	refused := saveCell(t, router, path, "models.alpha.view", "editor", true)
 	expectRefusal(t, refused, adminaccess.CodeSetLocked)
 

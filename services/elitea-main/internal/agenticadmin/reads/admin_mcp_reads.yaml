@@ -29,7 +29,7 @@ tools:
     views:
       - name: accounts
         summary: A page of user accounts, with the administration roles of each.
-        route: /api/v2/admin/auth_users/{mode}
+        route: /api/v2/console/auth_users/{mode}
         operation: listAdminAuthUsers
         permission: admin.auth.users
         personal_data: true
@@ -39,14 +39,14 @@ tools:
         paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
       - name: mode_roles
         summary: The users that hold a role in an administration mode.
-        route: /api/v2/admin/modes/administration
+        route: /api/v2/console/modes/console
         operation: listUserModeRoles
         permission: modes.users
         personal_data: true
         paging: { style: none }
       - name: devices
         summary: The signed-in devices and agent sessions of the people.
-        route: /api/v2/admin/native_devices/administration
+        route: /api/v2/console/native_devices/console
         operation: listNativeDevicesAdministration
         permission: admin.auth.users
         personal_data: true
@@ -62,21 +62,21 @@ tools:
     views:
       - name: administrators
         summary: The people who hold an administration role, with their roles.
-        route: /api/v2/admin/access/roles
+        route: /api/v2/console/access/roles
         operation: listAdministrationRoleHolders
         permission: access.roles.view
         personal_data: true
         paging: { style: none }
       - name: role_definitions
         summary: What each administration role can do, by area, and whether the caller may hand it out.
-        route: /api/v2/admin/access/role-definitions
+        route: /api/v2/console/access/role-definitions
         operation: getAccessRoleDefinitions
         permission: access.roles.view
         personal_data: false
         paging: { style: none }
       - name: role_comparison
         summary: Two administration roles side by side.
-        route: /api/v2/admin/access/role-definitions/compare
+        route: /api/v2/console/access/role-definitions/compare
         operation: compareAccessRoleDefinitions
         permission: access.roles.view
         personal_data: false
@@ -86,7 +86,7 @@ tools:
         paging: { style: none }
       - name: posture
         summary: The access posture checks and their state.
-        route: /api/v2/admin/access/posture
+        route: /api/v2/console/access/posture
         operation: getAccessPosture
         permission: access.roles.view
         personal_data: true
@@ -94,7 +94,7 @@ tools:
         paging: { style: none }
       - name: role_suggestion
         summary: Which narrow roles would cover one person's recent actions.
-        route: /api/v2/admin/access/roles/{user_id}/suggestion
+        route: /api/v2/console/access/roles/{user_id}/suggestion
         operation: getAdministratorRoleSuggestion
         permission: access.roles.view
         personal_data: true
@@ -103,7 +103,7 @@ tools:
         paging: { style: none }
       - name: history
         summary: Role changes, elevations and central overrides, newest first.
-        route: /api/v2/admin/access/history
+        route: /api/v2/console/access/history
         operation: listAdministrationRoleHistory
         permission: access.roles.view
         personal_data: true
@@ -120,7 +120,7 @@ tools:
     views:
       - name: project_budgets
         summary: A page of the budgets of projects, with their spend.
-        route: /api/v2/elitea_core/project_budgets/administration
+        route: /api/v2/elitea_core/project_budgets/console
         operation: listProjectBudgets
         permission: models.admin.project_budgets.view
         personal_data: true
@@ -135,7 +135,7 @@ tools:
     views:
       - name: audit_event_types
         summary: The event types the audit trail knows.
-        route: /api/v2/admin/audit/event_types
+        route: /api/v2/console/audit/event_types
         operation: listAuditEventTypes
         permission: models.admin.audit_trail.view
         personal_data: false
@@ -156,7 +156,7 @@ tools:
         paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }
       - name: signals
         summary: A page of security signals, newest first.
-        route: /api/v2/admin/security_signals
+        route: /api/v2/console/security_signals
         operation: listSecuritySignals
         permission: security.signals.view
         personal_data: true
@@ -169,7 +169,7 @@ tools:
         paging: { style: cursor, limit: limit, cursor: cursor, max: 100, items: signals, next: next_cursor }
       - name: signal
         summary: One security signal.
-        route: /api/v2/admin/security_signals/{signal_id}
+        route: /api/v2/console/security_signals/{signal_id}
         operation: getSecuritySignal
         permission: security.signals.view
         personal_data: true
@@ -179,7 +179,7 @@ tools:
         paging: { style: none }
       - name: signal_aggregates
         summary: Counts of security signals over time.
-        route: /api/v2/admin/security_signals/aggregates
+        route: /api/v2/console/security_signals/aggregates
         operation: getSecuritySignalAggregates
         permission: security.signals.view
         personal_data: false
@@ -189,7 +189,7 @@ tools:
         paging: { style: none }
       - name: signals_posture
         summary: The posture of the security signal pipeline.
-        route: /api/v2/admin/security_signals/posture
+        route: /api/v2/console/security_signals/posture
         operation: getSecuritySignalPosture
         permission: security.signals.view
         personal_data: false

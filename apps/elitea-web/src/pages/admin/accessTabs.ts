@@ -85,5 +85,5 @@ export function accessTabLocation(tab: AccessTab, replace = false): { to: string
  * (Users). It is a full navigation inside the console's base path.
  */
 export function accessTabHref(tab: AccessTab): string {
-  return `/admin/app/access?tab=${tab}`;
+  return `/console/access?tab=${tab}`;
 }

@@ -1,6 +1,6 @@
 package credentialreferences
 
-// POST /api/v2/admin/credential_references/{id}:rotate (#1505): rotate the
+// POST /api/v2/console/credential_references/{id}:rotate (#1505): rotate the
 // secret of an active static_secret reference without a retire and a
 // restage.
 //

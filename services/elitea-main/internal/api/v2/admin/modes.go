@@ -1,6 +1,6 @@
 package admin
 
-// The admin MODES surface — `/admin/modes/administration`, the registry of
+// The admin MODES surface — `/console/modes/console`, the registry of
 // which user holds which CENTRAL role in which mode.
 //
 // The contract is the legacy one (legacy/plugins/admin/api/v2/modes.py):
@@ -33,7 +33,7 @@ package admin
 // `assign_user_to_role` routes a `default`-mode assignment to
 // `admin_add_user_to_project`, which asserts on a project id this endpoint has
 // no path segment for (legacy/plugins/auth_core/rpc/roles.py:135-142). Project
-// membership is `/admin/users/{mode}/{projectID}`.
+// membership is `/console/users/{mode}/{projectID}`.
 
 import (
 	"context"
@@ -67,7 +67,7 @@ type modeAssignment struct {
 
 /* ── read ──────────────────────────────────────────────────────────────── */
 
-// Modes serves `GET /admin/modes/administration`.
+// Modes serves `GET /console/modes/console`.
 func (h *Handler) Modes(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
@@ -132,7 +132,7 @@ type modeAssignRequest struct {
 	Role   string          `json:"role"`
 }
 
-// ModesAssign serves `POST /admin/modes/administration`.
+// ModesAssign serves `POST /console/modes/console`.
 //
 // The assignment ADDS one role and keeps every other role the user holds
 // (ADR-0059 R0.8b, issue 2574): a person holds several administration roles.
@@ -159,7 +159,7 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 	if mode == auth.PermissionModeDefault {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "default-mode roles are project membership, not a central assignment; " +
-				"use POST /api/v2/admin/users/{mode}/{projectID}",
+				"use POST /api/v2/console/users/{mode}/{projectID}",
 		})
 		return
 	}
@@ -314,7 +314,7 @@ func (h *Handler) ModesAssign(w http.ResponseWriter, r *http.Request) {
 
 /* ── write: DELETE ─────────────────────────────────────────────────────── */
 
-// ModesRemove serves `DELETE /admin/modes/administration?id=<user>:<mode>:<role>`.
+// ModesRemove serves `DELETE /console/modes/console?id=<user>:<mode>:<role>`.
 func (h *Handler) ModesRemove(w http.ResponseWriter, r *http.Request) {
 	if h.pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "database unavailable"})
@@ -350,7 +350,7 @@ func (h *Handler) ModesRemove(w http.ResponseWriter, r *http.Request) {
 	if mode == auth.PermissionModeDefault {
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"error": "default-mode roles are project membership, not a central assignment; " +
-				"use DELETE /api/v2/admin/users/{mode}/{projectID}",
+				"use DELETE /api/v2/console/users/{mode}/{projectID}",
 		})
 		return
 	}

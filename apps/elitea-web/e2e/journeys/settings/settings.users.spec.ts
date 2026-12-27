@@ -19,7 +19,7 @@
  *  1. D-USR-1/D-USR-2 (the double-unwraps) were fixed, so the grid draws rows
  *     and the Roles dropdown offers the seeded roles. J22c/J22d cover them.
  *  2. The write path was a live no-op: the router mounted POST/PUT/DELETE of
- *     /admin/users/{mode}/{projectID} on the SAME listing handler, which does
+ *     /console/users/{mode}/{projectID} on the SAME listing handler, which does
  *     no method branching at all — every verb ran the SELECT and answered 200
  *     with the member list, so Invite/Edit/Delete reported success and wrote
  *     nothing. (The header also blamed `oapiserver/admin.go`'s
@@ -242,7 +242,7 @@ test('J22c: roles dropdown is populated from the seeded server roles', async ({ 
 /**
  * D-USR-1 regression guard.
  *
- * GET /api/v2/admin/users/default/00000001-0000-4000-8001-000000000000 returns
+ * GET /api/v2/console/users/default/00000001-0000-4000-8001-000000000000 returns
  * `{"rows":[{email:"e2e-admin@autotest.local",…,roles:["admin"]}, …],"total":2}`
  * (asserted below). src/pages/settings/Users.tsx used to read
  * `userListQuery.data?.data?.data`, one unwrap too many, so `rows` was always
@@ -334,7 +334,7 @@ test('J22d: member list renders the seeded project members', async ({ page }) =>
 /** The address J22e invites and J22g removes. Distinct from J22b's, which is never sent. */
 const WRITE_PATH_EMAIL = `${AUTOTEST_PREFIX}invite-persist@autotest.local`;
 
-const usersApiUrl = `${API_BASE}/admin/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`;
+const usersApiUrl = `${API_BASE}/console/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`;
 
 interface ApiMember {
   readonly id: string;
@@ -379,7 +379,7 @@ async function removeMembersByEmail(
     const member = members.find((row) => row.email === email);
     if (!member) continue;
     const resp = await api.delete(
-      `${API_BASE}/admin/users/default/${DEFAULT_PROJECT_ID}?${new URLSearchParams({ 'id[]': member.id }).toString()}`,
+      `${API_BASE}/console/users/default/${DEFAULT_PROJECT_ID}?${new URLSearchParams({ 'id[]': member.id }).toString()}`,
     );
     if (!resp.ok()) {
       throw new Error(
@@ -403,7 +403,7 @@ async function inviteMembers(
   emails: readonly string[],
   roles: readonly string[],
 ): Promise<void> {
-  const url = `${API_BASE}/admin/users/default/${DEFAULT_PROJECT_ID}`;
+  const url = `${API_BASE}/console/users/default/${DEFAULT_PROJECT_ID}`;
   const resp = await api.post(url, { data: { emails: [...emails], roles: [...roles] } });
   if (!resp.ok()) {
     throw new Error(`setup POST ${url} -> ${resp.status()}: ${(await resp.text()).slice(0, 300)}`);

@@ -64,9 +64,9 @@ const (
 
 // The routes of the tool, as the action table and the surface list them.
 const (
-	projectBudgetRoute = "/api/v2/elitea_core/project_budget/administration/{projectID}/budget"
-	memberBudgetRoute  = "/api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}"
-	budgetAlertsRoute  = "/api/v2/admin/gateway/budget-alerts"
+	projectBudgetRoute = "/api/v2/elitea_core/project_budget/console/{projectID}/budget"
+	memberBudgetRoute  = "/api/v2/elitea_core/user_budget/console/{projectID}/user_budget/{userID}"
+	budgetAlertsRoute  = "/api/v2/console/gateway/budget-alerts"
 )
 
 // noBudgetOperation is why the budget routes name no contract operation: v2.yaml

@@ -83,9 +83,9 @@ const (
 
 // The routes of the tool, as the action table lists them.
 const (
-	identityProviderRoute = "/api/v2/admin/identity_providers/administration/{key}"
-	groupBindingsRoute    = "/api/v2/admin/scim_group_bindings/administration"
-	groupBindingRoute     = "/api/v2/admin/scim_group_bindings/administration/{id}"
+	identityProviderRoute = "/api/v2/console/identity_providers/console/{key}"
+	groupBindingsRoute    = "/api/v2/console/scim_group_bindings/console"
+	groupBindingRoute     = "/api/v2/console/scim_group_bindings/console/{id}"
 )
 
 const (

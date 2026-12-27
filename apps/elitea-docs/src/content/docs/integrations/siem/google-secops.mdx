@@ -21,7 +21,7 @@ The settings blocks on this page are tested: CI loads each one as a sink entry a
 ```
 
 - **The size limit.** A webhook feed takes at most 4 MB per call. `maxBatchBytes` below keeps each call at 2 MiB; the sink splits a larger batch.
-- **An administrator sink.** The feed host is a Google host on `googleapis.com`, which serves every customer, so an entry of `main.auditExport.allowedTargets[]` for it must pin the fingerprint of one of the two values (`elitea-main audit-export fingerprint`). See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+- **An administrator sink.** The feed host is a Google host on `googleapis.com`, which serves every customer, so an entry of `main.auditExport.allowedTargets[]` for it must pin the fingerprint of one of the two values (`elitea-main audit-export fingerprint`). See [Allowed sink targets](/console/audit-trail#allowed-sink-targets).
 - **Security signals** reach the export only when `main.securitySignals.exportEnabled` is `true` and the sink's own signal switch (`signalsEnabled`) is on.
 
 Take the endpoint host and path from the feed's details; the host below is the form of a regional endpoint.

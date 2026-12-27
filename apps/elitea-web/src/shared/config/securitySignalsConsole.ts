@@ -22,7 +22,7 @@ export interface SecuritySignalsConsole {
 
 export const SECURITY_SIGNALS_CONSOLE: SecuritySignalsConsole = {
   /** The single-page app the console runs as (`pages/admin/router.tsx`). */
-  base: '/admin/app',
+  base: '/console',
   /** The item's parent route inside the console. */
   path: '/security/signals',
   available: true,

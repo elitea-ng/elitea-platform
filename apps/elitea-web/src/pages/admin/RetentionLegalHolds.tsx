@@ -210,7 +210,7 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
   return (
     <AdminDangerousActionDialog
       open
-      action="POST /api/v2/admin/legal_holds/{id}/release"
+      action="POST /api/v2/console/legal_holds/{id}/release"
       title={t('pages.admin.retention.holds.releaseTitle', 'Release the legal hold?')}
       change={t(
         'pages.admin.retention.holds.releaseHelp',

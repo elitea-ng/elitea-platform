@@ -24,7 +24,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 const CHORD = 'ControlOrMeta+k';
 
 async function openUsers(page: Page): Promise<void> {
-  await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE_URL}/console/users`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('admin-users-search')).toBeVisible({ timeout: 30_000 });
 }
 
@@ -105,7 +105,7 @@ test.describe('Admin › command palette (security auditor)', () => {
       // The auditor opens Access, which carries a Settings tab, so the section list is asked once for it (#4788).
       if (/\/admin\/(auth_users|gateway\/models)\b/.test(url)) asked.push(url);
     });
-    await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE_URL}/console/audit`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('admin-nav')).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press(CHORD);
 

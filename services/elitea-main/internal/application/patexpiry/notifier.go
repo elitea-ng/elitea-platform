@@ -6,7 +6,7 @@
 // ONE PASS, TWO CALLERS. The pass is a plain method rather than a scheduler
 // handler because two callers run it: the platform scheduler on its cadence
 // (runtimecomposition's patExpirySweep) and an operator, through
-// `POST /api/v2/admin/background_jobs/administration/pat_expiry_notices:run`.
+// `POST /api/v2/console/background_jobs/console/pat_expiry_notices:run`.
 // Both must be the SAME code — an operator "run now" that takes a different
 // path from the scheduled one tests nothing about the scheduled one, and that
 // is the shape an end-to-end journey would otherwise be measuring.

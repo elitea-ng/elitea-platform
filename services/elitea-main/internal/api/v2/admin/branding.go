@@ -2,7 +2,7 @@ package admin
 
 // The admin surface of the BRAND PACK's database layer (ADR-0024, decision 5).
 //
-// Three routes, `GET`, `PUT` and `DELETE /admin/branding/administration`,
+// Three routes, `GET`, `PUT` and `DELETE /console/branding/console`,
 // read, write and reset the `branding` section of `centry.platform_config` —
 // the same rows the generic Configuration page reaches through
 // `plugin_config_values`, with the same schema (config_schemas.go's brandingSection) and the same validation.
@@ -10,7 +10,7 @@ package admin
 // contribute to the pack a user actually sees (the mounted file, the database
 // rows), the EFFECTIVE pack after the merge, and its ETag — the facts the
 // admin Branding page needs to render a preview and a "file versus database"
-// diff. `POST /admin/branding/assets/{kind}` stores the logo, mark, favicon,
+// diff. `POST /console/branding/assets/{kind}` stores the logo, mark, favicon,
 // login artwork, e-mail logo and font files the section's asset fields
 // reference (v2branding.AssetStore), and every save collects the objects the
 // section no longer names.
@@ -92,7 +92,7 @@ func WithBrandingAssets(store *v2branding.AssetStore) Option {
 // applies: the largest cap plus the form overhead.
 const maxAssetUploadBytes = 600 * 1024
 
-// BrandingAssetUpload serves `POST /admin/branding/assets/{kind}` with a
+// BrandingAssetUpload serves `POST /console/branding/assets/{kind}` with a
 // multipart `file` part. It stores the bytes and answers the asset's public
 // path; the caller then places that path in the section (an upload on its
 // own changes nothing a user sees, so an abandoned upload is a stray object
@@ -241,7 +241,7 @@ type brandingTestEmailBody struct {
 	To string `json:"to"`
 }
 
-// BrandingTestEmail serves `POST /admin/branding/test_email/administration`:
+// BrandingTestEmail serves `POST /console/branding/test_email/console`:
 // one branded test message to the address in the body, so an administrator
 // can see the e-mail brand without inviting anyone. 503 when no relay is
 // configured (or on a shadow deployment), 400 for a bad address, 502 when
@@ -275,7 +275,7 @@ type brandingResponse struct {
 	Saved bool   `json:"saved,omitempty"`
 }
 
-// BrandingRead serves `GET /admin/branding/administration`.
+// BrandingRead serves `GET /console/branding/console`.
 func (h *Handler) BrandingRead(w http.ResponseWriter, r *http.Request) {
 	section, ok := findConfigSection(platformconfig.SectionBranding)
 	if !ok {
@@ -285,7 +285,7 @@ func (h *Handler) BrandingRead(w http.ResponseWriter, r *http.Request) {
 	h.writeBrandingState(w, r, section, false)
 }
 
-// BrandingSave serves `PUT /admin/branding/administration`. The body is the
+// BrandingSave serves `PUT /console/branding/console`. The body is the
 // generic save's `{"values": {...}}` so a form can move between the two
 // editors without a translation layer.
 func (h *Handler) BrandingSave(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +331,7 @@ func (h *Handler) BrandingSave(w http.ResponseWriter, r *http.Request) {
 	h.writeBrandingState(w, r, section, true)
 }
 
-// BrandingReset serves `DELETE /admin/branding/administration`: every stored
+// BrandingReset serves `DELETE /console/branding/console`: every stored
 // row of the section is deleted in one statement, so each key - the ones the
 // page edits, a package import's scheme_tokens, the e-mail sender fields, and
 // any key added later - inherits from the layer below again (#1057). The
@@ -695,7 +695,7 @@ func WithBrandingPackages(p BrandingPackages) Option {
 	}
 }
 
-// BrandingPackageExport serves `GET /admin/branding/package/administration`:
+// BrandingPackageExport serves `GET /console/branding/package/console`:
 // the current brand as a zip.
 func (h *Handler) BrandingPackageExport(w http.ResponseWriter, r *http.Request) {
 	if h.packages == nil {
@@ -733,7 +733,7 @@ type brandingPackageReport struct {
 	Error    string                 `json:"error,omitempty"`
 }
 
-// BrandingPackageImport serves `POST /admin/branding/package/administration`
+// BrandingPackageImport serves `POST /console/branding/package/console`
 // with a multipart `file` part and an optional `dry_run=true` query. The dry
 // run and the apply share every check; only the store calls differ.
 func (h *Handler) BrandingPackageImport(w http.ResponseWriter, r *http.Request) {
@@ -763,7 +763,7 @@ func (h *Handler) BrandingPackageImport(w http.ResponseWriter, r *http.Request) 
 	h.importPackage(w, r, data, dryRun, true)
 }
 
-// BrandingPackageVersions serves `GET /admin/branding/package/administration/versions`.
+// BrandingPackageVersions serves `GET /console/branding/package/console/versions`.
 func (h *Handler) BrandingPackageVersions(w http.ResponseWriter, r *http.Request) {
 	if h.packages == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "branding packages are not available on this deployment"})
@@ -781,7 +781,7 @@ func (h *Handler) BrandingPackageVersions(w http.ResponseWriter, r *http.Request
 }
 
 // BrandingPackageRestore serves
-// `POST /admin/branding/package/administration/versions/{digest}/restore`:
+// `POST /console/branding/package/console/versions/{digest}/restore`:
 // re-imports a stored package. It is not stored again, so restoring never
 // pushes an older package out of the kept set.
 func (h *Handler) BrandingPackageRestore(w http.ResponseWriter, r *http.Request) {

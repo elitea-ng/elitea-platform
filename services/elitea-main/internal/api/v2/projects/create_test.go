@@ -167,7 +167,7 @@ func TestCreateProjectIsGated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			router := createRouter(t, test.resolver, unreachable)
 			request := httptest.NewRequest(
-				http.MethodPost, "/projects/project/administration",
+				http.MethodPost, "/projects/project/console",
 				createBody(t, map[string]any{"name": "Refused"}),
 			)
 			request.Header.Set("Content-Type", "application/json")
@@ -234,7 +234,7 @@ func TestCreateProjectPassesTheAuthenticatedOwnerAndHardcodedRole(t *testing.T) 
 	)
 
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			createBody(t, map[string]any{
 				"name": "Owned Project",
 				// Both ignored on purpose.
@@ -295,7 +295,7 @@ func TestCreateProjectAppliesTheReferenceQuotaDefaults(t *testing.T) {
 	)
 
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			// Only cpu_limit is supplied, and it is supplied as 0 — which must
 			// survive as 0 rather than being replaced by the -1 default.
 			createBody(t, map[string]any{"name": "Defaults", "cpu_limit": 0})),
@@ -322,7 +322,7 @@ func TestCreateProjectRejectsAnEmptyName(t *testing.T) {
 
 	for _, payload := range []map[string]any{{}, {"name": ""}, {"name": "   "}} {
 		request := withUser(
-			httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+			httptest.NewRequest(http.MethodPost, "/projects/project/console",
 				createBody(t, payload)),
 			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
@@ -351,7 +351,7 @@ func TestCreateProjectAppliesTheReservedNameRule(t *testing.T) {
 	)
 	post := func(name string) *httptest.ResponseRecorder {
 		request := withUser(
-			httptest.NewRequest(http.MethodPost, "/projects/project/administration", createBody(t, map[string]any{"name": name})),
+			httptest.NewRequest(http.MethodPost, "/projects/project/console", createBody(t, map[string]any{"name": name})),
 			auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 		)
 		request.Header.Set("Content-Type", "application/json")
@@ -410,7 +410,7 @@ func TestDeleteProjectIsGated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			router := createRouter(t, test.resolver, unreachable)
 			request := httptest.NewRequest(
-				http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil)
+				http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil)
 			if test.user != nil {
 				request = withUser(request, *test.user)
 			}
@@ -448,7 +448,7 @@ func TestDeleteProjectReportsAFailedRemovalAsAnError(t *testing.T) {
 		failing,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
@@ -472,7 +472,7 @@ func deleteWith(t *testing.T, result projectprovisioning.Result, err error) *htt
 	router := createRouter(t,
 		grantingResolver(auth.PermissionModeAdministration, handler.DeleteProjectPermission), stub)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/"+objectids.ProjectIDFromTestNumber(42).String(), nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
@@ -648,7 +648,7 @@ func TestDeleteProjectAnswersNotFoundForAnUnknownProject(t *testing.T) {
 		missing,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodDelete, "/projects/project/administration/999", nil),
+		httptest.NewRequest(http.MethodDelete, "/projects/project/console/999", nil),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)
 	recorder := httptest.NewRecorder()
@@ -669,7 +669,7 @@ func TestCreateProjectWithoutAProvisionerIsUnavailable(t *testing.T) {
 		nil,
 	)
 	request := withUser(
-		httptest.NewRequest(http.MethodPost, "/projects/project/administration",
+		httptest.NewRequest(http.MethodPost, "/projects/project/console",
 			createBody(t, map[string]any{"name": "No Backend"})),
 		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()},
 	)

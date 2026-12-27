@@ -143,7 +143,7 @@ func noStoreSecret(w http.ResponseWriter) {
 	w.Header().Set("Pragma", "no-cache")
 }
 
-// SCIMClientList answers `GET /admin/scim_clients/administration`.
+// SCIMClientList answers `GET /console/scim_clients/console`.
 func (h *Handler) SCIMClientList(w http.ResponseWriter, r *http.Request) {
 	if !h.scimClientsReady(w) {
 		return
@@ -189,7 +189,7 @@ func issuedBody(issued scimclient.Issued) map[string]any {
 	return body
 }
 
-// SCIMClientCreate answers `POST /admin/scim_clients/administration`.
+// SCIMClientCreate answers `POST /console/scim_clients/console`.
 func (h *Handler) SCIMClientCreate(w http.ResponseWriter, r *http.Request) {
 	if !h.scimClientsReady(w) {
 		return
@@ -251,7 +251,7 @@ func scimClientID(w http.ResponseWriter, r *http.Request) (objectids.ScimClientI
 	return id, true
 }
 
-// SCIMClientRotate answers `POST /admin/scim_clients/administration/{id}/rotate`.
+// SCIMClientRotate answers `POST /console/scim_clients/console/{id}/rotate`.
 // The old secret stops working at once. There is no grace window: an operator
 // rotates because a secret may have leaked, and a window would keep the leaked
 // value valid.
@@ -286,7 +286,7 @@ func (h *Handler) SCIMClientRotate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, issuedBody(issued))
 }
 
-// SCIMClientRevoke answers `POST /admin/scim_clients/administration/{id}/revoke`.
+// SCIMClientRevoke answers `POST /console/scim_clients/console/{id}/revoke`.
 func (h *Handler) SCIMClientRevoke(w http.ResponseWriter, r *http.Request) {
 	if !h.scimClientsReady(w) {
 		return
@@ -308,7 +308,7 @@ func (h *Handler) SCIMClientRevoke(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"client": scimClientToView(client)})
 }
 
-// SCIMClientDelete answers `DELETE /admin/scim_clients/administration/{id}`.
+// SCIMClientDelete answers `DELETE /console/scim_clients/console/{id}`.
 func (h *Handler) SCIMClientDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.scimClientsReady(w) {
 		return

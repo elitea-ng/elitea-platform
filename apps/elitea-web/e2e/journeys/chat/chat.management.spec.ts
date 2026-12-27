@@ -133,7 +133,7 @@ async function readOtherUser(
   selfId: string,
 ): Promise<{ readonly id: string; readonly name: string }> {
   const response = await request.get(
-    `${API_BASE}/admin/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`,
+    `${API_BASE}/console/users/default/${DEFAULT_PROJECT_ID}?limit=200&offset=0`,
   );
   expect(response.status(), 'the user listing backs the foreign-author fixture').toBe(200);
   const body = (await response.json()) as { rows?: readonly { id?: string; name?: string }[] };

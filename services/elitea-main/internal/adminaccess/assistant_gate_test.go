@@ -11,14 +11,14 @@ import (
 // entry that changes something is refused whatever the person holds, and so is
 // every entry marked console only and every plan step.
 func TestTheAssistantGateAdmitsAReadAndRefusesEverythingElse(t *testing.T) {
-	read := adminaccess.Action{Method: http.MethodGet, Pattern: "/api/v2/admin/auth_users/{mode}"}
+	read := adminaccess.Action{Method: http.MethodGet, Pattern: "/api/v2/console/auth_users/{mode}"}
 	if refusal := adminaccess.AssistantGate([]adminaccess.Action{read}, false); refusal != nil {
 		t.Fatalf("a read is refused: %+v", refusal)
 	}
 	for name, entry := range map[string]adminaccess.Action{
-		"a post":        {Method: http.MethodPost, Pattern: "/api/v2/admin/auth_users/{mode}"},
-		"a put":         {Method: http.MethodPut, Pattern: "/api/v2/admin/auth_users/{mode}"},
-		"a delete":      {Method: http.MethodDelete, Pattern: "/api/v2/admin/auth_users/{mode}"},
+		"a post":        {Method: http.MethodPost, Pattern: "/api/v2/console/auth_users/{mode}"},
+		"a put":         {Method: http.MethodPut, Pattern: "/api/v2/console/auth_users/{mode}"},
+		"a delete":      {Method: http.MethodDelete, Pattern: "/api/v2/console/auth_users/{mode}"},
 		"a console one": {Method: http.MethodGet, Pattern: "/api/v2/admin/anything", ConsoleOnly: true},
 	} {
 		refusal := adminaccess.AssistantGate([]adminaccess.Action{entry}, false)

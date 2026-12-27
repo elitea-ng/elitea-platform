@@ -26,7 +26,7 @@ const WRITE_CONTROL =
   /^(?!(?:get|put|post|patch|delete)\s+\/)\s*(?:bulk\s+|re-?|un)?(save|create|new|add|edit|delete|remove|clear|revoke|approve|reject|deny|invite|import|upload|reset|enable|disable|suspend|resume|rotate|grant|sync|adopt|publish|rename|bind|manage|test|validate|set|apply to)\b/i;
 
 /**
- * Serves `GET /admin/console` with `itemIds` at `level`, and the item read
+ * Serves `GET /console/capabilities` with `itemIds` at `level`, and the item read
  * that names the writing roles. The caller holds the built-in role
  * `security_auditor` at `read` and `admin` at `write`, with that role's
  * actions.

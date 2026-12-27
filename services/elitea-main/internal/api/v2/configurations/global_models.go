@@ -1,6 +1,6 @@
 package configurations
 
-// Global LLM models — `/api/v2/admin/gateway/platform_models`.
+// Global LLM models — `/api/v2/console/gateway/platform_models`.
 //
 // ## What a platform model is
 //
@@ -214,7 +214,7 @@ func globalModelSectionArgs() (sections, types []string) {
 	return sections, types
 }
 
-// ListGlobalModels serves GET /admin/gateway/platform_models.
+// ListGlobalModels serves GET /console/gateway/platform_models.
 func (h *Handler) ListGlobalModels(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.pinPublicProject(w, r); !ok {
 		return
@@ -419,7 +419,7 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
-// CreateGlobalModel serves POST /admin/gateway/platform_models.
+// CreateGlobalModel serves POST /console/gateway/platform_models.
 func (h *Handler) CreateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -432,7 +432,7 @@ func (h *Handler) CreateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	h.Create(w, rewritten)
 }
 
-// UpdateGlobalModel serves PUT /admin/gateway/platform_models/{configID}.
+// UpdateGlobalModel serves PUT /console/gateway/platform_models/{configID}.
 func (h *Handler) UpdateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {
@@ -448,7 +448,7 @@ func (h *Handler) UpdateGlobalModel(w http.ResponseWriter, r *http.Request) {
 	h.Update(w, rewritten)
 }
 
-// DeleteGlobalModel serves DELETE /admin/gateway/platform_models/{configID}.
+// DeleteGlobalModel serves DELETE /console/gateway/platform_models/{configID}.
 func (h *Handler) DeleteGlobalModel(w http.ResponseWriter, r *http.Request) {
 	request, ok := h.pinPublicProject(w, r)
 	if !ok {

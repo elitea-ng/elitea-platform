@@ -121,7 +121,7 @@ func section(id, permission string) Action {
 	return put(ConfigurationValuesPattern, permission).selected(Selector{In: SelectPath, Field: "plugin", Value: id})
 }
 
-// userAction is one `action` of POST /admin/auth_users/{mode}.
+// userAction is one `action` of POST /console/auth_users/{mode}.
 func userAction(action string) Action {
 	return post(AuthUsersActionPattern, AdminAuthUsers).selected(Selector{In: SelectBody, Field: "action", Value: action})
 }
@@ -519,9 +519,9 @@ func actionRows() []Action {
 		del(core("/register_descriptor/{projectID}"), ProviderHubDescriptorRegister),
 		post(core("/register_descriptor/{projectID}/activate"), ProviderHubDescriptorActivate),
 		post(core("/register_descriptor/{projectID}/deactivate"), ProviderHubDescriptorActivate),
-		post("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretCreate),
-		put("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretEdit),
-		del("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretDelete),
+		post("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretCreate),
+		put("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretEdit),
+		del("/api/v2/secrets/secret/console/{name}", ConfigurationSecretsSecretDelete),
 	}
 
 	// A save of a native client. Registering, enabling or changing an agent

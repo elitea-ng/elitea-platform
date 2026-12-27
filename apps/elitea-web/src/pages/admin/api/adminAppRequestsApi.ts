@@ -50,7 +50,7 @@ const DECISION_URL = `/admin/moderation_status/${ADMIN_MODE}`;
 export type AppRequestStatus = 'pending' | 'approved' | 'rejected';
 
 /**
- * One row of `GET /admin/moderation_statuses/administration` — one
+ * One row of `GET /console/moderation_statuses/console` — one
  * `centry.moderation_state` row.
  *
  * Every field is a REAL column of that table except `user_email`, which the
@@ -162,7 +162,7 @@ function buildQueueUrl(params: AppRequestsQueryParams): string {
   return `${QUEUE_URL}?${query.toString()}`;
 }
 
-/** `GET /admin/moderation_statuses/administration` — one page of the queue. */
+/** `GET /console/moderation_statuses/console` — one page of the queue. */
 export function useAdminAppRequests(
   params: AppRequestsQueryParams,
 ): UseQueryResult<AppRequestsPage, Error> {
@@ -199,7 +199,7 @@ export interface AppRequestDecision {
   readonly rejection_comment?: string;
 }
 
-/** `PUT /admin/moderation_status/administration` — approve or reject one row. */
+/** `PUT /console/moderation_status/console` — approve or reject one row. */
 export function useDecideAppRequest(): UseMutationResult<void, Error, AppRequestDecision> {
   const queryClient = useQueryClient();
   return useMutation({

@@ -104,7 +104,7 @@ func assertNoPrivateFields(t *testing.T, r accesssignal.Refusal, urlIDs ...strin
 
 func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) {
 	sink := &recordingSink{}
-	rec := serveSignals(t, sink, "/api/v2/admin/auth_users/{mode}", "/api/v2/admin/auth_users/administration",
+	rec := serveSignals(t, sink, "/api/v2/console/auth_users/{mode}", "/api/v2/console/auth_users/console",
 		middleware.RequireCentralPermissions(holding(callersOwnSet...), auth.PermissionModeAdministration,
 			"admin.auth.users.view", "configuration.users.users.view"))
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "insufficient permissions") {
@@ -114,7 +114,7 @@ func TestCentralGateRefusalIsOneAuthzDeniedInThePlatformPartition(t *testing.T) 
 	if r.Kind != accesssignal.KindAuthzDenied || r.ProjectID.Valid() || r.UserGUID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("refusal = %+v, want authz_denied in the platform partition for user 42", r)
 	}
-	if r.Route != "/api/v2/admin/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
+	if r.Route != "/api/v2/console/auth_users/{mode}" || r.Mode != auth.PermissionModeAdministration {
 		t.Fatalf("route/mode = %q/%q", r.Route, r.Mode)
 	}
 	if !slices.Equal(r.Permissions, []string{"admin.auth.users.view", "configuration.users.users.view"}) {
@@ -285,14 +285,14 @@ func TestGateOnAMountedSubRouterNamesTheFullTemplate(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Route("/api/v2", func(r chi.Router) { r.Mount("/admin", admin) })
-	req := httptest.NewRequest(http.MethodGet, "/api/v2/admin/auth_users/administration", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/console/auth_users/console", nil)
 	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String()}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	if r := onlyRefusal(t, sink); r.Route != "/api/v2/admin/auth_users/{mode}" {
+	if r := onlyRefusal(t, sink); r.Route != "/api/v2/console/auth_users/{mode}" {
 		t.Fatalf("route = %q, want the full template", r.Route)
 	}
 }

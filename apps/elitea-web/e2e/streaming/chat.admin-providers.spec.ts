@@ -35,7 +35,7 @@
  *
  * 1. **A freshly created provider does not break the listing.** This is the F1
  *    regression, measured through this exact panel: `POST /providers` answered
- *    201 and every subsequent `GET /admin/gateway/providers` answered 500
+ *    201 and every subsequent `GET /console/gateway/providers` answered 500
  *    `{"error":"list failed"}` —
  *
  *        can't scan into dest[9] (col: updated_at): cannot scan NULL into *time.Time
@@ -88,8 +88,8 @@ import { API_REASON_HEADERS, confirmDangerousAction } from '../fixtures/dangerou
 
 test.use({ storageState: STORAGE_STATE.admin });
 
-/** `GET|POST /admin/gateway/providers`, the surface under test. */
-const PROVIDERS_URL = BASE_URL + '/api/v2/admin/gateway/providers';
+/** `GET|POST /console/gateway/providers`, the surface under test. */
+const PROVIDERS_URL = BASE_URL + '/api/v2/console/gateway/providers';
 
 /**
  * One platform provider as the listing reports it. Only the fields this
@@ -161,7 +161,7 @@ async function readProviders(request: APIRequestContext): Promise<readonly Provi
   const { status, body } = await requestOnce(request, 'get', PROVIDERS_URL);
   expect(
     status,
-    `GET /admin/gateway/providers must answer 200; a 500 here is the F1 scan failure ` +
+    `GET /console/gateway/providers must answer 200; a 500 here is the F1 scan failure ` +
       `(one row with a NULL updated_at refuses the whole listing). Body: ${body.slice(0, 300)}`,
   ).toBe(200);
   const parsed = JSON.parse(body) as { items?: readonly ProviderRow[] };
@@ -195,7 +195,7 @@ async function requireProvider(request: APIRequestContext, title: string): Promi
 async function openProvidersPanel(page: Page): Promise<void> {
   // The Providers & models tab of the gateway editor is a page of Models and
   // spend since ADR-0059 R3.5a (issue 2535).
-  const response = await page.goto(BASE_URL + '/admin/app/models/providers', {
+  const response = await page.goto(BASE_URL + '/console/models/providers', {
     waitUntil: 'domcontentloaded',
   });
   expect(
@@ -228,7 +228,7 @@ async function createProviderThroughPanel(page: Page, title: string): Promise<vo
 
   const created = page.waitForResponse(
     (response) =>
-      response.url().endsWith('/admin/gateway/providers') && response.request().method() === 'POST',
+      response.url().endsWith('/console/gateway/providers') && response.request().method() === 'POST',
   );
   await page.getByTestId('llm-provider-save').click();
   // A platform credential reaches every project: it is confirmed with a reason (ADR-0059 R3.8b).
@@ -338,7 +338,7 @@ test('a platform provider is published, breaks, and is repaired by Re-validate',
     /* ── 4. Re-validate, and read the decision back from the server ───────── */
     const revalidated = page.waitForResponse(
       (response) =>
-        response.url().includes(`/admin/gateway/providers/${String(created.id)}/revalidate`) &&
+        response.url().includes(`/console/gateway/providers/${String(created.id)}/revalidate`) &&
         response.request().method() === 'POST',
     );
     await page.getByTestId(`admin-provider-revalidate-${String(created.id)}`).click();
@@ -355,7 +355,7 @@ test('a platform provider is published, breaks, and is repaired by Re-validate',
     /* ── 5. The live check renders the answer the server gave ─────────────── */
     const checked = page.waitForResponse(
       (response) =>
-        response.url().includes(`/admin/gateway/providers/${String(created.id)}/check`) &&
+        response.url().includes(`/console/gateway/providers/${String(created.id)}/check`) &&
         response.request().method() === 'POST',
     );
     await page.getByTestId(`admin-provider-check-${String(created.id)}`).click();
@@ -389,7 +389,7 @@ test('a platform provider is published, breaks, and is repaired by Re-validate',
       .click();
     const deleted = page.waitForResponse(
       (response) =>
-        response.url().includes(`/admin/gateway/providers/${String(created.id)}`) &&
+        response.url().includes(`/console/gateway/providers/${String(created.id)}`) &&
         response.request().method() === 'DELETE',
     );
     await confirmDangerousAction(page, PROVIDER_NAME);

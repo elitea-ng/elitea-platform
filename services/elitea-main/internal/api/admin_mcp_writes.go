@@ -73,7 +73,7 @@ func (c routerCaller) Call(ctx context.Context, call adminmcp.RouteCall) (adminm
 		return adminmcp.Reply{}, errRouteNotDeclared
 	}
 	address := url.URL{Path: target, RawPath: escaped}
-	// See routerGetter: the route context of POST /mcp/admin must not be reused.
+	// See routerGetter: the route context of POST /mcp/console must not be reused.
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))
 	if call.SignedInRecently {
 		// The step runner admitted the step with the recent sign-in check of the

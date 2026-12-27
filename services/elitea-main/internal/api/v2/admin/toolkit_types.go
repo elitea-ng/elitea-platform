@@ -182,7 +182,7 @@ func (h *Handler) toolkitTypePolicyReady(w http.ResponseWriter) bool {
 
 /* ── list ───────────────────────────────────────────────────────────────── */
 
-// ToolkitTypeList answers `GET /admin/toolkit_types/administration`.
+// ToolkitTypeList answers `GET /console/toolkit_types/console`.
 //
 // It joins three sources: the deployment's toolkit registry (which types exist),
 // the two policy tables (what was decided), and the pinned worker capability
@@ -330,7 +330,7 @@ func grantViews(grants []toolkitcatalogue.Grant) []toolkitTypeGrantView {
 
 /* ── set one policy ─────────────────────────────────────────────────────── */
 
-// ToolkitTypeSave answers `PUT /admin/toolkit_types/administration/{type}`.
+// ToolkitTypeSave answers `PUT /console/toolkit_types/console/{type}`.
 //
 // `availability: "default"` DELETES the row and its project grants, which is
 // the revert. It is spelled as a value of the same field rather than as a
@@ -377,7 +377,7 @@ func (h *Handler) ToolkitTypeSave(w http.ResponseWriter, r *http.Request) {
 /* ── grant and revoke one project ───────────────────────────────────────── */
 
 // ToolkitTypeGrantSave answers
-// `PUT /admin/toolkit_types/administration/{type}/projects/{projectID}`.
+// `PUT /console/toolkit_types/console/{type}/projects/{projectID}`.
 func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 	if !h.toolkitTypePolicyReady(w) {
 		return
@@ -421,7 +421,7 @@ func (h *Handler) ToolkitTypeGrantSave(w http.ResponseWriter, r *http.Request) {
 }
 
 // ToolkitTypeGrantDelete answers
-// `DELETE /admin/toolkit_types/administration/{type}/projects/{projectID}`.
+// `DELETE /console/toolkit_types/console/{type}/projects/{projectID}`.
 func (h *Handler) ToolkitTypeGrantDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.toolkitTypePolicyReady(w) {
 		return
@@ -448,7 +448,7 @@ func (h *Handler) ToolkitTypeGrantDelete(w http.ResponseWriter, r *http.Request)
 
 /* ── bulk apply ─────────────────────────────────────────────────────────── */
 
-// ToolkitTypeBulk answers `POST /admin/toolkit_types/administration/bulk`.
+// ToolkitTypeBulk answers `POST /console/toolkit_types/console/bulk`.
 //
 // One decision, one reason, many types — the "disable every type this worker
 // image cannot build" act, which is fifty dialogs otherwise.

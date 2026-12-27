@@ -22,7 +22,7 @@ import (
 var (
 	projectCall = probe{group: "project MCP of A", method: http.MethodPost, path: "/app/00000000-0000-0000-0000-000000000007/mcp", body: adminMCPInitialize}
 	modelCall   = probe{group: "llm models", method: http.MethodGet, path: "/llm/v1/models", headers: projectHeader()}
-	adminCall   = probe{group: "admin MCP", method: http.MethodPost, path: "/mcp/admin", body: adminMCPInitialize}
+	adminCall   = probe{group: "admin MCP", method: http.MethodPost, path: "/mcp/console", body: adminMCPInitialize}
 )
 
 type codingTokens struct{ project, model, admin string }
@@ -118,7 +118,7 @@ func TestSwitchOffRevokesOnlyTheSessionsOfThatResource(t *testing.T) {
 	if revoked, live := f.revoked("/llm"); revoked != 0 || live != 1 {
 		t.Fatalf("model sessions: %d revoked, %d live; want 0, 1", revoked, live)
 	}
-	if revoked, live := f.revoked("/mcp/admin"); revoked != 0 || live != 1 {
+	if revoked, live := f.revoked("/mcp/console"); revoked != 0 || live != 1 {
 		t.Fatalf("administration sessions: %d revoked, %d live; want 0, 1", revoked, live)
 	}
 	f.expect(t, "after the revocation", tokens.model, modelCall, outAllow)

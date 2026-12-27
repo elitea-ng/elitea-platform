@@ -31,7 +31,7 @@ type RouteCall struct {
 	// User is the person of the step, as the step runner built it.
 	User auth.User
 	// Method and Route are the entry of the action table: Route is its pattern,
-	// for example "/api/v2/admin/gateway/providers/{configID}/check".
+	// for example "/api/v2/console/gateway/providers/{configID}/check".
 	Method, Route string
 	// Path gives the value of each {name} of the pattern.
 	Path map[string]string

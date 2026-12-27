@@ -1315,7 +1315,7 @@ components:
                 True when `percent_used` has reached `warning_pct` — the
                 soft-alert threshold this scope resolves, which is the
                 project's own value, else the platform value an operator set
-                through `PUT /admin/gateway/budget-alerts`, else 80.
+                through `PUT /console/gateway/budget-alerts`, else 80.
 
                 The server answers it rather than each client deriving it, so a
                 warning banner and the percentage beside it cannot disagree,
@@ -29439,7 +29439,7 @@ components:
           type: string
           description: >
             Any mode except `default`: default-mode roles are project
-            membership and are written through /admin/users/{mode}/{project_id}.
+            membership and are written through /console/users/{mode}/{project_id}.
         role: { type: string }
         reason_code:
           $ref: '#/components/schemas/ActionReasonCode'
@@ -29698,7 +29698,7 @@ components:
       type: object
       required: [error]
       description: >
-        The 400 of POST /admin/user_invite/administration
+        The 400 of POST /console/user_invite/console
         (internal/api/v2/admin/user_invite.go).
       properties:
         ok:
@@ -30205,7 +30205,7 @@ components:
       description: >
         NOTE(W2): internal/api/v2/adminaccess/history_sources.go
         (accessReviewEntry) — one run of the access review export
-        (`GET /admin/entitlements/access_review`), read from the admin audit
+        (`GET /console/entitlements/access_review`), read from the admin audit
         row the export writes (centry.audit_events with entity type
         `access_review`). `format` is null and `sets` empty for a row whose
         text this server cannot read.
@@ -30725,7 +30725,7 @@ components:
           description: >-
             RFC 8707. Required from a client of the kind `mcp`, on both
             grants: the audience the person approved, which is one of the
-            three resources of this deployment, `{origin}/mcp/admin`,
+            three resources of this deployment, `{origin}/mcp/console`,
             `{origin}/app/{project}/mcp` (the project id) and
             `{origin}/llm`. It is compared in its canonical form (scheme and
             host in lower case, no default port, no trailing slash, unreserved
@@ -34834,7 +34834,7 @@ paths:
         - { name: device_name, in: query, required: false, schema: { type: string }, description: "1 to 64 bytes, shown to the user as the app's claim. Required for an `app` client." }
         - { name: platform, in: query, required: false, schema: { type: string }, description: 'One of: ios, android, macos, windows, linux, other. Required for an `app` client.' }
         - { name: client_version, in: query, required: false, schema: { type: string }, description: 'Up to 32 characters of letters, digits and . + -' }
-        - { name: resource, in: query, required: false, schema: { type: string }, description: 'RFC 8707: the address of the protected resource, one of `{origin}/mcp/admin`, `{origin}/app/{project}/mcp` and `{origin}/llm`, compared in its canonical form. Anything else is invalid_target. Required for an `mcp` client, refused from an `app` client.' }
+        - { name: resource, in: query, required: false, schema: { type: string }, description: 'RFC 8707: the address of the protected resource, one of `{origin}/mcp/console`, `{origin}/app/{project}/mcp` and `{origin}/llm`, compared in its canonical form. Anything else is invalid_target. Required for an `mcp` client, refused from an `app` client.' }
         - { name: scope, in: query, required: false, schema: { type: string }, description: 'Space-separated permissions an `mcp` client asks for. The person decides what is granted.' }
       responses:
         '302':
@@ -35199,7 +35199,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
-  /admin/toolkit_target_report:
+  /console/toolkit_target_report:
     get:
       operationId: getToolkitTargetReport
       summary: The toolkits the setting toolkit_target_scope would refuse
@@ -35221,7 +35221,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '503': { description: 'The report cannot be made now.' }
-  /admin/native_devices/administration:
+  /console/native_devices/console:
     get:
       operationId: listNativeDevicesAdministration
       summary: List native devices across users
@@ -35247,7 +35247,7 @@ paths:
         '400': { $ref: '#/components/responses/400' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
-  /admin/native_devices/administration/{device_id}:
+  /console/native_devices/console/{device_id}:
     parameters:
       - name: device_id
         in: path
@@ -35271,7 +35271,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NativeOAuthError'
-  /admin/native_clients/administration:
+  /console/native_clients/console:
     get:
       operationId: listNativeClients
       summary: List registered native clients
@@ -35297,7 +35297,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /admin/native_clients/administration/{client_id}:
+  /console/native_clients/console/{client_id}:
     parameters:
       - name: client_id
         in: path
@@ -35389,7 +35389,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /admin/project_cloud_executor/administration/{project_id}:
+  /console/project_cloud_executor/console/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
     get:
@@ -35599,7 +35599,7 @@ paths:
   # This path template pins mode=default. The `administration` twin of the
   # removal is described below (ADR-0059 R0.6a, issue 2495).
   # ==========================================================================
-  /admin/users/default/{project_id}:
+  /console/users/default/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
 
@@ -35746,7 +35746,7 @@ paths:
   # invite and the role edit of the same path keep the legacy wire shape of
   # the default twin above.
   # ==========================================================================
-  /admin/users/administration/{project_id}:
+  /console/users/console/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
 
@@ -35754,7 +35754,7 @@ paths:
       operationId: administrationUserDelete
       summary: Remove one or more users from any project
       description: |
-        The central twin of `DELETE /admin/users/default/{project_id}`: an
+        The central twin of `DELETE /console/users/default/{project_id}`: an
         administrator removes members of a project it does not need to be a
         member of. Gated on `projects.members.manage` or
         `configuration.users.users.delete` in the administration mode.
@@ -35800,7 +35800,7 @@ paths:
   # `{mode}` is a parameter for the legacy wire shape, but only
   # `administration` has a handler: another value answers 404 on the writes.
   # ==========================================================================
-  /admin/auth_users/{mode}:
+  /console/auth_users/{mode}:
     parameters:
       - name: mode
         in: path
@@ -35976,7 +35976,7 @@ paths:
   # role and the grant history without the user directory. The names of
   # administrators are shown only here (ADR-0059 decision 6).
   # ==========================================================================
-  /admin/console:
+  /console/capabilities:
     get:
       operationId: getAdminConsoleDocument
       summary: Read the console capability document of the caller
@@ -36037,7 +36037,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /admin/console/items/{item_id}:
+  /console/capabilities/items/{item_id}:
     get:
       operationId: getAdminConsoleItem
       summary: Read one console item and the roles that grant it
@@ -36072,7 +36072,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /admin/access/roles:
+  /console/access/roles:
     get:
       operationId: listAdministrationRoleHolders
       summary: List the holders of administration roles
@@ -36119,7 +36119,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/access/roles/{user_id}/suggestion:
+  /console/access/roles/{user_id}/suggestion:
     get:
       operationId: getAdministratorRoleSuggestion
       summary: Which narrow role would cover a person's recent actions
@@ -36178,7 +36178,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/history:
+  /console/access/history:
     get:
       operationId: listAdministrationRoleHistory
       summary: Read the access history
@@ -36196,7 +36196,7 @@ paths:
           member of, admitted by a central permission (an admin audit row with
           `central_override`);
         - `access_review_export`: one run of the access review export
-          (`GET /admin/entitlements/access_review`), by whom and when, with
+          (`GET /console/entitlements/access_review`), by whom and when, with
           its format, its sets and their row counts, and its period (the admin
           audit row the export writes).
 
@@ -36341,7 +36341,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/access/tokens:
+  /console/access/tokens:
     get:
       operationId: listAdministrationAccessTokens
       summary: List the personal access tokens with administration access
@@ -36401,7 +36401,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/access/posture:
+  /console/access/posture:
     get:
       operationId: getAccessPosture
       summary: The access posture checks
@@ -36627,7 +36627,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/role-definitions:
+  /console/access/role-definitions:
     get:
       operationId: getAccessRoleDefinitions
       summary: Every administration role, as areas, and who may assign it
@@ -36704,7 +36704,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/role-definitions/compare:
+  /console/access/role-definitions/compare:
     get:
       operationId: compareAccessRoleDefinitions
       summary: Two administration roles side by side
@@ -36764,7 +36764,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/sealed_credentials:
+  /console/access/sealed_credentials:
     get:
       operationId: listSealedCredentials
       summary: List the sealed break-glass credentials, metadata only
@@ -36860,7 +36860,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations:
+  /console/access/elevations:
     post:
       operationId: createElevationRequest
       summary: Ask for a break-glass elevation
@@ -37080,7 +37080,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/mine:
+  /console/access/elevations/mine:
     get:
       operationId: getOwnElevationRequest
       summary: The caller's latest elevation request
@@ -37142,7 +37142,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/pending:
+  /console/access/elevations/pending:
     get:
       operationId: listPendingElevationRequests
       summary: The requests waiting for an answer
@@ -37202,7 +37202,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/{elevationID}/approve:
+  /console/access/elevations/{elevationID}/approve:
     post:
       operationId: approveElevationRequest
       summary: Approve an elevation request
@@ -37262,7 +37262,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/{elevationID}/deny:
+  /console/access/elevations/{elevationID}/deny:
     post:
       operationId: denyElevationRequest
       summary: Deny an elevation request
@@ -37330,7 +37330,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/plans/{planID}:
+  /console/plans/{planID}:
     get:
       operationId: getAgentPlan
       summary: Read a plan an agent made for the caller
@@ -37410,7 +37410,7 @@ paths:
               example:
                 error: No plan of yours has this identifier, or it was removed.
                 code: admin_mcp.plan_not_found
-  /admin/plans/{planID}/confirm:
+  /console/plans/{planID}/confirm:
     post:
       operationId: confirmAgentPlan
       summary: Confirm a plan, so that its client may apply it
@@ -37550,7 +37550,7 @@ paths:
               example:
                 error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
                 code: admin_mcp.plan_name_mismatch
-  /admin/plans/{planID}/approval:
+  /console/plans/{planID}/approval:
     post:
       operationId: startAgentPlanApproval
       summary: Ask to approve a critical plan, and sign in again
@@ -37663,7 +37663,7 @@ paths:
               example:
                 error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
                 code: admin_mcp.plan_name_mismatch
-  /admin/plans/{planID}/approval/complete:
+  /console/plans/{planID}/approval/complete:
     post:
       operationId: completeAgentPlanApproval
       summary: Approve a critical plan after the new sign-in
@@ -37742,7 +37742,7 @@ paths:
               example:
                 error: This sign-in already approved another plan.
                 code: admin_mcp.plan_approval_sign_in_reused
-  /admin/plans/{planID}/apply:
+  /console/plans/{planID}/apply:
     post:
       operationId: applyAgentPlan
       summary: Apply a critical plan in the console
@@ -37881,7 +37881,7 @@ paths:
               example:
                 error: The name you typed is not the name of what this plan changes, so nothing was confirmed or applied.
                 code: admin_mcp.plan_name_mismatch
-  /admin/plans/{planID}/discard:
+  /console/plans/{planID}/discard:
     post:
       operationId: discardAgentPlan
       summary: Discard a plan an agent made for the caller
@@ -37969,7 +37969,7 @@ paths:
               example:
                 error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
                 code: admin_mcp.plan_changed
-  /admin/plans/{planID}/slots/{step}:
+  /console/plans/{planID}/slots/{step}:
     get:
       operationId: getAgentPlanSlot
       summary: Read the credential slot of a step of a plan
@@ -38230,7 +38230,7 @@ paths:
               example:
                 error: This deployment has no key to protect a credential with, so none can be entered for a plan.
                 code: admin_mcp.slots_unavailable
-  /admin/access/elevations/{elevationID}/start:
+  /console/access/elevations/{elevationID}/start:
     post:
       operationId: startElevation
       summary: Start an approved elevation
@@ -38352,7 +38352,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/{elevationID}/end:
+  /console/access/elevations/{elevationID}/end:
     post:
       operationId: endElevation
       summary: End an active elevation early
@@ -38432,7 +38432,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/{elevationID}/review:
+  /console/access/elevations/{elevationID}/review:
     get:
       operationId: getElevationReview
       summary: The review of one elevation
@@ -38505,7 +38505,7 @@ paths:
                       user_id: "00000000-0000-4000-8000-001000000012"
                       action: gateway.provider.update
                       method: PUT
-                      route: /api/v2/admin/gateway/providers/administration/{providerID}
+                      route: /api/v2/console/gateway/providers/administration/{providerID}
                       status: 200
                       entity_type: provider
                       entity_id: '00000000-0000-4000-8000-010000000007'
@@ -38516,7 +38516,7 @@ paths:
                       user_id: "00000000-0000-4000-8000-001000000012"
                       action: platform.setting.update
                       method: PUT
-                      route: /api/v2/admin/plugin_config_values/administration/{plugin}
+                      route: /api/v2/console/plugin_config_values/console/{plugin}
                       status: 200
                       entity_type: null
                       entity_id: null
@@ -38675,7 +38675,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/elevations/{elevationID}/acknowledge:
+  /console/access/elevations/{elevationID}/acknowledge:
     post:
       operationId: acknowledgeElevation
       summary: Acknowledge an elevation nobody could review
@@ -38760,7 +38760,7 @@ paths:
                 error: the elevation acknowledgement is not configured
                 code: elevation_request_invalid
 
-  /admin/access/reverts:
+  /console/access/reverts:
     get:
       operationId: listElevationReverts
       summary: The revert list
@@ -38806,7 +38806,7 @@ paths:
                       user_id: "00000000-0000-4000-8000-001000000012"
                       action: gateway.provider.update
                       method: PUT
-                      route: /api/v2/admin/gateway/providers/administration/{providerID}
+                      route: /api/v2/console/gateway/providers/administration/{providerID}
                       status: 200
                       entity_type: provider
                       entity_id: '00000000-0000-4000-8000-010000000007'
@@ -38830,7 +38830,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/reverts/{itemID}/handled:
+  /console/access/reverts/{itemID}/handled:
     post:
       operationId: markElevationRevertHandled
       summary: Mark a revert entry handled
@@ -38883,7 +38883,7 @@ paths:
   # mode has no handler to reach. A {mode} route would have to answer something
   # plausible for a mode that does not exist.
   # ==========================================================================
-  /admin/access/legacy_permissions:
+  /console/access/legacy_permissions:
     get:
       operationId: listLegacyPermissionRoles
       summary: The custom roles that hold a legacy permission
@@ -38928,7 +38928,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/access/legacy_permissions/{role}/replace:
+  /console/access/legacy_permissions/{role}/replace:
     post:
       operationId: replaceLegacyPermissions
       summary: Replace the legacy permissions of one custom role
@@ -38936,7 +38936,7 @@ paths:
         ADR-0059 R4.5: the early replacement. In one matrix edit it removes
         every legacy permission the role holds and adds exactly the proposed
         narrow names the role does not hold yet (the set of
-        `GET /admin/access/legacy_permissions`). It writes
+        `GET /console/access/legacy_permissions`). It writes
         `admin.access.changed` with the sets before and after.
 
         It is a matrix edit: behind `configuration.roles.permissions.edit`,
@@ -39003,7 +39003,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/modes/administration:
+  /console/modes/console:
     get:
       operationId: listUserModeRoles
       summary: List every central role assignment, across all modes
@@ -39039,7 +39039,7 @@ paths:
         Assigning a role the user holds changes nothing and writes no
         history. A role the deployment does not define in that mode is a 400.
         To take a role, DELETE it; to set the whole set at once, use
-        `set_admin_role` on /admin/auth_users/administration.
+        `set_admin_role` on /console/auth_users/administration.
 
         The role rules of /admin/auth_users apply: the caller holds every
         permission of the role (`role_permission_not_held`); granting
@@ -39139,13 +39139,13 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/user_invite/administration:
+  /console/user_invite/console:
     post:
       operationId: inviteUserGlobally
       summary: Create a platform user record for an address
       description: |
         The platform-level counterpart of the project invite
-        (`POST /admin/users/{mode}/{project_id}`): it creates an
+        (`POST /console/users/{mode}/{project_id}`): it creates an
         `auth_core__user` row for an address that has never logged in, with no
         project and no role, so the console can then place them. The address is
         resolved by email on first login.
@@ -39200,7 +39200,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/invites_bulk/administration:
+  /console/invites_bulk/console:
     post:
       operationId: bulkInviteMembers
       summary: Add many users to many projects with one role
@@ -39253,7 +39253,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/background_jobs/administration:
+  /console/background_jobs/console:
     get:
       operationId: listBackgroundJobs
       summary: List the platform's background jobs
@@ -39309,7 +39309,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/background_jobs/administration/{kind}/{jobID}:cancel:
+  /console/background_jobs/console/{kind}/{jobID}:cancel:
     parameters:
       - name: kind
         in: path
@@ -39368,7 +39368,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_registry:
+  /console/agent_registry:
     get:
       operationId: listAdminAgentRegistry
       summary: List the agent registry across projects
@@ -39425,7 +39425,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
-  /admin/delegation_review:
+  /console/delegation_review:
     get:
       operationId: getDelegationReview
       summary: List the delegations that await review, per project
@@ -39453,7 +39453,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DelegationGovernedError' }
 
-  /admin/delegation_review/scan:
+  /console/delegation_review/scan:
     post:
       operationId: scanDelegationReview
       summary: Scan the compositions again for delegations that need a grant
@@ -39479,7 +39479,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DelegationGovernedError' }
 
-  /admin/microsoft_oauth_apps:
+  /console/microsoft_oauth_apps:
     get:
       operationId: listMicrosoftApps
       summary: List the registered Microsoft apps, the settings and the Entra checklist
@@ -39541,7 +39541,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftAppError' }
 
-  /admin/microsoft_oauth_apps/settings:
+  /console/microsoft_oauth_apps/settings:
     put:
       operationId: saveMicrosoftAppSettings
       summary: Allow or refuse Custom app mode
@@ -39576,7 +39576,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftAppError' }
 
-  /admin/microsoft_oauth_apps/{app_id}:
+  /console/microsoft_oauth_apps/{app_id}:
     parameters:
       - name: app_id
         in: path
@@ -39625,7 +39625,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftAppError' }
 
-  /admin/microsoft_oauth_apps/{app_id}/disable:
+  /console/microsoft_oauth_apps/{app_id}/disable:
     parameters:
       - name: app_id
         in: path
@@ -39659,7 +39659,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftAppError' }
 
-  /admin/microsoft_oauth_apps/{app_id}/enable:
+  /console/microsoft_oauth_apps/{app_id}/enable:
     parameters:
       - name: app_id
         in: path
@@ -39691,7 +39691,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftAppError' }
 
-  /admin/microsoft_oauth_apps/{app_id}/test:
+  /console/microsoft_oauth_apps/{app_id}/test:
     parameters:
       - name: app_id
         in: path
@@ -39910,7 +39910,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/MicrosoftLoginError' }
 
-  /admin/entitlements:
+  /console/entitlements:
     get:
       operationId: exportEntitlements
       summary: Export who holds which role and governance capability
@@ -39979,7 +39979,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/entitlements/access_review:
+  /console/entitlements/access_review:
     get:
       operationId: exportAccessReview
       summary: Export the administration access of a period for an access review
@@ -40119,7 +40119,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_inventory:
+  /console/credential_inventory:
     get:
       operationId: listCredentialInventory
       summary: List every credential an agent can use
@@ -40173,7 +40173,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CredentialReviewRefusal' }
 
-  /admin/credential_inventory/revoke:
+  /console/credential_inventory/revoke:
     post:
       operationId: revokeInventoryCredential
       summary: Revoke a personal access token or a credential use grant
@@ -40238,7 +40238,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CredentialReviewRefusal' }
 
-  /admin/permission_trimming:
+  /console/permission_trimming:
     get:
       operationId: listAdminPermissionTrimming
       summary: Report granted permissions against their use across projects
@@ -40288,7 +40288,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CredentialReviewRefusal' }
 
-  /admin/permission_trimming/remove:
+  /console/permission_trimming/remove:
     post:
       operationId: removeAdminPermissionTrimmingItem
       summary: Remove one unused permission
@@ -40341,7 +40341,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CredentialReviewRefusal' }
 
-  /admin/execution_suspensions:
+  /console/execution_suspensions:
     get:
       operationId: listExecutionSuspensions
       summary: List execution suspensions (kill switch)
@@ -40434,7 +40434,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/execution_suspensions/{suspension_id}:resume:
+  /console/execution_suspensions/{suspension_id}:resume:
     parameters:
       - name: suspension_id
         in: path
@@ -40495,7 +40495,7 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
 
-  /admin/security_signals:
+  /console/security_signals:
     get:
       operationId: listSecuritySignals
       summary: List security signals of every project
@@ -40547,7 +40547,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/{signal_id}:
+  /console/security_signals/{signal_id}:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalId'
     get:
@@ -40621,7 +40621,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-  /admin/security_signals/{signal_id}/review:
+  /console/security_signals/{signal_id}/review:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalId'
     put:
@@ -40669,7 +40669,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-  /admin/security_signals/{signal_id}/actions/{action}:
+  /console/security_signals/{signal_id}/actions/{action}:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalId'
       - $ref: '#/components/parameters/SecuritySignalAction'
@@ -40689,7 +40689,7 @@ paths:
         within 30 seconds, and needs `llm.policy.manage` as well; it is
         refused for a person the
         signal names as affected. The throttle ends by itself, and is
-        listed and ended early under /admin/security_signal_responses. An
+        listed and ended early under /console/security_signal_responses. An
         action that is not a state change keeps the signal's state (a new
         signal becomes acknowledged). The admin audit row names the signal
         and the action, never the note. Gated on `security.signals.review`
@@ -40738,7 +40738,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-  /admin/security_signal_responses:
+  /console/security_signal_responses:
     get:
       operationId: listSecuritySignalResponses
       summary: List the security signal responses that restrict a person
@@ -40777,7 +40777,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-  /admin/security_signal_responses/{response_id}:end:
+  /console/security_signal_responses/{response_id}:end:
     parameters:
       - name: response_id
         in: path
@@ -40825,7 +40825,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
-  /admin/security_signals/aggregates:
+  /console/security_signals/aggregates:
     get:
       operationId: getSecuritySignalAggregates
       summary: Count the security signals of every project
@@ -40871,7 +40871,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/posture:
+  /console/security_signals/posture:
     get:
       operationId: getSecuritySignalPosture
       summary: Read the security signal posture
@@ -40899,7 +40899,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/stream:
+  /console/security_signals/stream:
     get:
       operationId: streamSecuritySignals
       summary: New security signals, as Server-Sent Events
@@ -40952,7 +40952,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/client_health:
+  /console/security_signals/client_health:
     get:
       operationId: getClientHealth
       summary: Read the client error report aggregates
@@ -40983,7 +40983,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/references/{reference}:
+  /console/security_signals/references/{reference}:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalReference'
     get:
@@ -41020,7 +41020,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/evidence_references/administration/resolve:
+  /console/evidence_references/console/resolve:
     post:
       operationId: resolveCentralEvidenceReference
       summary: Follow an evidence reference of any signal you may view, with a reason
@@ -41076,7 +41076,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signals/administration/reidentify:
+  /console/security_signals/console/reidentify:
     post:
       operationId: reidentifySecuritySignalSubject
       summary: Resolve the person behind a pseudonym of a signal, with a stated reason
@@ -41138,7 +41138,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/audit_export/chain_state:
+  /console/audit_export/chain_state:
     get:
       operationId: listAuditChainState
       summary: List the audit export chain breaks
@@ -41165,7 +41165,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/audit_export/chain_reanchor:
+  /console/audit_export/chain_reanchor:
     post:
       operationId: reanchorAuditChain
       summary: Re-anchor an audit export chain after a break
@@ -41213,7 +41213,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/audit_export/sinks:
+  /console/audit_export/sinks:
     get:
       operationId: listAuditExportSinks
       summary: List the audit export sinks
@@ -41318,7 +41318,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
-  /admin/audit_export/sinks/{sink_id}:
+  /console/audit_export/sinks/{sink_id}:
     parameters:
       - name: sink_id
         in: path
@@ -41432,7 +41432,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
-  /admin/audit_export/sinks/{sink_id}/test:
+  /console/audit_export/sinks/{sink_id}/test:
     parameters:
       - name: sink_id
         in: path
@@ -41476,7 +41476,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
-  /admin/audit_export/sinks/{sink_id}/backfill:
+  /console/audit_export/sinks/{sink_id}/backfill:
     parameters:
       - name: sink_id
         in: path
@@ -41524,7 +41524,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
-  /admin/audit_export/sinks/{sink_id}/dead_letters/redrive:
+  /console/audit_export/sinks/{sink_id}/dead_letters/redrive:
     parameters:
       - name: sink_id
         in: path
@@ -41576,7 +41576,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
-  /admin/audit_export/settings:
+  /console/audit_export/settings:
     get:
       operationId: getAuditExportSinkSettings
       summary: Read the administrator sink settings
@@ -41600,7 +41600,7 @@ paths:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
 
 
-  /admin/security_signal_rules:
+  /console/security_signal_rules:
     get:
       operationId: listSecuritySignalRules
       summary: List the security signal correlation rules
@@ -41631,7 +41631,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signal_rules/{rule_id}:
+  /console/security_signal_rules/{rule_id}:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalRuleId'
     put:
@@ -41683,7 +41683,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signal_rules/{rule_id}/reset:
+  /console/security_signal_rules/{rule_id}/reset:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalRuleId'
     post:
@@ -41721,7 +41721,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signal_rules/{rule_id}:dry_run:
+  /console/security_signal_rules/{rule_id}:dry_run:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalRuleId'
     post:
@@ -41775,7 +41775,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signal_routes:
+  /console/security_signal_routes:
     get:
       operationId: listSecuritySignalRoutes
       summary: List the security signal notification routes
@@ -41841,7 +41841,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/security_signal_routes/{route_id}:
+  /console/security_signal_routes/{route_id}:
     parameters:
       - name: route_id
         in: path
@@ -41969,7 +41969,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/connector_requests:
+  /console/connector_requests:
     get:
       operationId: listAdminConnectorRequests
       summary: List the connector requests of every project
@@ -42021,7 +42021,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/connector_requests/{request_id}:
+  /console/connector_requests/{request_id}:
     parameters:
       - $ref: '#/components/parameters/ConnectorRequestId'
     get:
@@ -42051,7 +42051,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/connector_requests/{request_id}/approve:
+  /console/connector_requests/{request_id}/approve:
     parameters:
       - $ref: '#/components/parameters/ConnectorRequestId'
     post:
@@ -42108,7 +42108,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/connector_requests/{request_id}/reject:
+  /console/connector_requests/{request_id}/reject:
     parameters:
       - $ref: '#/components/parameters/ConnectorRequestId'
     post:
@@ -42153,7 +42153,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/connector_inventory:
+  /console/connector_inventory:
     get:
       operationId: getConnectorInventory
       summary: Count the connectors in use without an approved request
@@ -42180,7 +42180,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/connector_inventory/requests:
+  /console/connector_inventory/requests:
     post:
       operationId: createConnectorInventoryRequests
       summary: Create requests for the connectors in use
@@ -42214,7 +42214,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ConnectorRefusal' }
 
-  /admin/platform_routines/administration:
+  /console/platform_routines/console:
     get:
       operationId: listPlatformRoutines
       summary: List the platform's recurring routines
@@ -42243,7 +42243,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/platform_routines/administration/{id}:
+  /console/platform_routines/console/{id}:
     parameters:
       - name: id
         in: path
@@ -42294,7 +42294,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/retention/policies:
+  /console/retention/policies:
     get:
       operationId: listRetentionPolicies
       summary: List the retention policy of every data class
@@ -42317,7 +42317,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/retention/policies/{data_class}:
+  /console/retention/policies/{data_class}:
     parameters:
       - name: data_class
         in: path
@@ -42376,7 +42376,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/retention/policies/{data_class}/projects/{project_id}:
+  /console/retention/policies/{data_class}/projects/{project_id}:
     parameters:
       - name: data_class
         in: path
@@ -42467,7 +42467,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/worker_egress/hosts:
+  /console/worker_egress/hosts:
     get:
       operationId: listWorkerEgressHosts
       summary: List the public hosts runs reached and were refused
@@ -42517,7 +42517,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/legal_holds:
+  /console/legal_holds:
     get:
       operationId: listLegalHolds
       summary: List legal holds
@@ -42583,7 +42583,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/legal_holds/{id}/release:
+  /console/legal_holds/{id}/release:
     parameters:
       - name: id
         in: path
@@ -42632,7 +42632,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities:
+  /console/agent_identities:
     get:
       operationId: listAgentIdentityBindings
       summary: List agent identity bindings
@@ -42716,7 +42716,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/{id}:approve:
+  /console/agent_identities/{id}:approve:
     parameters:
       - name: id
         in: path
@@ -42765,7 +42765,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/{id}:suspend:
+  /console/agent_identities/{id}:suspend:
     parameters:
       - name: id
         in: path
@@ -42814,7 +42814,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/{id}:revoke:
+  /console/agent_identities/{id}:revoke:
     parameters:
       - name: id
         in: path
@@ -42863,7 +42863,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/{id}:repin:
+  /console/agent_identities/{id}:repin:
     parameters:
       - name: id
         in: path
@@ -42939,7 +42939,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance:
+  /console/credential_governance:
     get:
       operationId: getCredentialGovernance
       summary: The runtime mode of credential governance
@@ -42966,7 +42966,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/preflight:
+  /console/credential_governance/preflight:
     get:
       operationId: getCredentialGovernancePreflight
       summary: The checks of a move to a target mode
@@ -43000,7 +43000,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/changes:
+  /console/credential_governance/changes:
     get:
       operationId: listCredentialGovernanceChanges
       summary: The history of the mode, newest first
@@ -43075,7 +43075,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/changes/{id}:confirm:
+  /console/credential_governance/changes/{id}:confirm:
     parameters:
       - name: id
         in: path
@@ -43121,7 +43121,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/changes/{id}:decline:
+  /console/credential_governance/changes/{id}:decline:
     parameters:
       - name: id
         in: path
@@ -43159,7 +43159,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/changes/{id}:cancel:
+  /console/credential_governance/changes/{id}:cancel:
     parameters:
       - name: id
         in: path
@@ -43197,7 +43197,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_governance/would_deny:
+  /console/credential_governance/would_deny:
     get:
       operationId: listCredentialGovernanceWouldDeny
       summary: What Enforce would have refused, seen in Audit only
@@ -43241,7 +43241,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/definition_digest:
+  /console/agent_identities/definition_digest:
     get:
       operationId: getAgentDefinitionDigest
       summary: The definition digest of an agent version
@@ -43276,7 +43276,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/choices:
+  /console/agent_identities/choices:
     get:
       operationId: listGovernanceChoices
       summary: Choose a project, an agent or a version by name
@@ -43327,7 +43327,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandates:
+  /console/mandates:
     get:
       operationId: listMandates
       summary: List mandates
@@ -43414,7 +43414,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandates/{id}:approve:
+  /console/mandates/{id}:approve:
     parameters:
       - name: id
         in: path
@@ -43463,7 +43463,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandates/{id}:suspend:
+  /console/mandates/{id}:suspend:
     parameters:
       - name: id
         in: path
@@ -43512,7 +43512,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandates/{id}:revoke:
+  /console/mandates/{id}:revoke:
     parameters:
       - name: id
         in: path
@@ -43561,7 +43561,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandate_attachments/pipeline_schedules/{project_id}/{version_id}:
+  /console/mandate_attachments/pipeline_schedules/{project_id}/{version_id}:
     parameters:
       - name: project_id
         in: path
@@ -43655,7 +43655,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}:
+  /console/mandate_attachments/index_schedules/{project_id}/{toolkit_id}/{index_name}:
     parameters:
       - name: project_id
         in: path
@@ -43752,7 +43752,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references:
+  /console/credential_references:
     get:
       operationId: listCredentialReferences
       summary: List a project's credential references
@@ -43864,7 +43864,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:
+  /console/credential_references/{id}:
     parameters:
       - name: id
         in: path
@@ -43893,7 +43893,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:activate:
+  /console/credential_references/{id}:activate:
     parameters:
       - name: id
         in: path
@@ -43947,7 +43947,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:rotate:
+  /console/credential_references/{id}:rotate:
     parameters:
       - name: id
         in: path
@@ -44006,7 +44006,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:cancel_rotation:
+  /console/credential_references/{id}:cancel_rotation:
     parameters:
       - name: id
         in: path
@@ -44052,7 +44052,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:retire:
+  /console/credential_references/{id}:retire:
     parameters:
       - name: id
         in: path
@@ -44098,7 +44098,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:attach:
+  /console/credential_references/{id}:attach:
     parameters:
       - name: id
         in: path
@@ -44148,7 +44148,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/credential_references/{id}:detach:
+  /console/credential_references/{id}:detach:
     parameters:
       - name: id
         in: path
@@ -44194,7 +44194,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/agent_identities/{id}/toolkits/{toolkit_id}:
+  /console/agent_identities/{id}/toolkits/{toolkit_id}:
     parameters:
       - name: id
         in: path
@@ -44270,7 +44270,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities:
+  /console/external_agent_identities:
     get:
       operationId: listExternalAgentIdentities
       summary: List external agent identities
@@ -44363,7 +44363,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities/drift:
+  /console/external_agent_identities/drift:
     get:
       operationId: listExternalAgentIdentityDriftFindings
       summary: List open external agent identity drift findings
@@ -44437,7 +44437,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
-  /admin/external_agent_identities/{id}:provision:
+  /console/external_agent_identities/{id}:provision:
     parameters:
       - name: id
         in: path
@@ -44485,7 +44485,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities/{id}:activate:
+  /console/external_agent_identities/{id}:activate:
     parameters:
       - name: id
         in: path
@@ -44533,7 +44533,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities/{id}:suspend:
+  /console/external_agent_identities/{id}:suspend:
     parameters:
       - name: id
         in: path
@@ -44581,7 +44581,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities/{id}:resume:
+  /console/external_agent_identities/{id}:resume:
     parameters:
       - name: id
         in: path
@@ -44629,7 +44629,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/external_agent_identities/{id}:retire:
+  /console/external_agent_identities/{id}:retire:
     parameters:
       - name: id
         in: path
@@ -44678,7 +44678,7 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
 
-  /admin/branding/administration:
+  /console/branding/console:
     # ADR-0024 decision 5: the typed editor of the brand pack's DATABASE
     # layer. The same rows the generic Configuration page's `branding`
     # section edits through plugin_config_values, plus the facts that page
@@ -44757,7 +44757,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/branding/assets/{kind}:
+  /console/branding/assets/{kind}:
     post:
       operationId: uploadBrandingAsset
       summary: Upload one brand asset (logo, mark, favicon, login art, e-mail logo, font)
@@ -44802,7 +44802,7 @@ paths:
         '503':
           description: No object store is configured on this deployment.
 
-  /admin/branding/test_email/administration:
+  /console/branding/test_email/console:
     post:
       operationId: sendBrandingTestEmail
       summary: Send one branded test e-mail
@@ -44842,7 +44842,7 @@ paths:
         '503':
           description: Outbound e-mail is not configured on this deployment.
 
-  /admin/branding/package/administration:
+  /console/branding/package/console:
     # ADR-0024 decision 9: the branding package — a zip an administrator
     # downloads, restyles offline and uploads back. Gated on
     # configuration.branding.
@@ -44916,7 +44916,7 @@ paths:
         '503':
           description: Branding packages are not available on this deployment.
 
-  /admin/branding/package/administration/versions:
+  /console/branding/package/console/versions:
     get:
       operationId: listBrandingPackageVersions
       summary: List the kept branding packages, newest first
@@ -44939,7 +44939,7 @@ paths:
         '503':
           description: Branding packages are not available on this deployment.
 
-  /admin/branding/package/administration/versions/{digest}/restore:
+  /console/branding/package/console/versions/{digest}/restore:
     post:
       operationId: restoreBrandingPackageVersion
       summary: Re-import a kept branding package
@@ -44969,13 +44969,13 @@ paths:
         '503':
           description: Branding packages are not available on this deployment.
 
-  /admin/user_project_permissions/administration:
+  /console/user_project_permissions/console:
     get:
       operationId: getUserProjectPermissions
       summary: Read the permission matrix personal projects grant
       description: |
         The default every ordinary project gets, as opposed to the named scopes
-        `/admin/permissions/{scope}/{mode}` edits. Read from the FIRST personal
+        `/console/permissions/{scope}/{mode}` edits. Read from the FIRST personal
         project (`project_user_<id>`); with no personal project at all the
         answer is 400, as it is in the reference.
 
@@ -45114,7 +45114,7 @@ paths:
         '403': { $ref: '#/components/responses/AdministrationForbidden' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/roles/default/{project_id}:
+  /console/roles/default/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
 
@@ -45146,7 +45146,7 @@ paths:
   # ==========================================================================
   # ADMIN — moderation
   # ==========================================================================
-  /admin/moderation_status/default/{project_id}/{entity_id}:
+  /console/moderation_status/default/{project_id}/{entity_id}:
     # DEFECT, fixed here: both operations described the retired static stub —
     # `entity_id` typed integer, a POST body "accepted but ignored", and a
     # 200 {"status":"approved"} from both. The live handlers are
@@ -45230,10 +45230,10 @@ paths:
   # internal/api/v2/moderation/project_requests.go. Reuses
   # `centry.moderation_state` with `issue_type = "Project Request"` rather
   # than a new table — see that file's header. Approving one (through the
-  # existing `PUT /admin/moderation_status/administration` above) runs the
-  # SAME project-creation pipeline `POST /projects/project/administration`
+  # existing `PUT /console/moderation_status/console` above) runs the
+  # SAME project-creation pipeline `POST /projects/project/console`
   # uses, with the requester as the new project's admin.
-  /admin/moderation_status/project_request:
+  /console/moderation_status/project_request:
     post:
       operationId: createProjectRequest
       summary: Request a new project
@@ -45268,7 +45268,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /admin/moderation_status/project_requests/mine:
+  /console/moderation_status/project_requests/mine:
     get:
       operationId: listMyProjectRequests
       summary: List the caller's own project requests
@@ -59627,7 +59627,7 @@ paths:
                   - $ref: '#/components/schemas/RunCapRefusal'
                   - $ref: '#/components/schemas/OutputContractRefusal'
 
-  /elitea_core/admin_published_agents/administration:
+  /elitea_core/published_agents/console:
     get:
       operationId: listAdminPublishedAgents
       summary: List the agents this deployment has published
@@ -59679,7 +59679,7 @@ paths:
   # serves any value in the mode segment; `administration` is the one every
   # client sends, so it is the path written here.
   # ==========================================================================
-  /elitea_core/audit/administration:
+  /elitea_core/audit/console:
     get:
       operationId: listAuditSpans
       summary: List Audit Trail rows one by one
@@ -59811,7 +59811,7 @@ paths:
                         event_type: legal_hold
                         action: legal_hold.create
                         http_method: POST
-                        http_route: /api/v2/admin/legal_holds
+                        http_route: /api/v2/console/legal_holds
                         status_code: 201
                         duration_ms: 18.4
                         is_error: false
@@ -59863,7 +59863,7 @@ paths:
                         event_type: legal_hold
                         action: legal_hold.release
                         http_method: POST
-                        http_route: /api/v2/admin/legal_holds/{id}/release
+                        http_route: /api/v2/console/legal_holds/{id}/release
                         status_code: 404
                         duration_ms: 4.2
                         is_error: true
@@ -59895,7 +59895,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/audit_traces/administration:
+  /elitea_core/audit_traces/console:
     get:
       operationId: listAuditTraces
       summary: List Audit Trail traces
@@ -60028,7 +60028,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/audit_heatmap/administration:
+  /elitea_core/audit_heatmap/console:
     get:
       operationId: getAuditSpanHeatmap
       summary: Count Audit Trail rows by time and duration band
@@ -60095,7 +60095,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/audit_trace_heatmap/administration:
+  /elitea_core/audit_trace_heatmap/console:
     get:
       operationId: getAuditTraceHeatmap
       summary: Count Audit Trail traces by time and duration band
@@ -60160,7 +60160,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /admin/audit/event_types:
+  /console/audit/event_types:
     get:
       operationId: listAuditEventTypes
       summary: List the Audit Trail event types and their tabs
@@ -60203,7 +60203,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
-  /elitea_core/project_user_activity/administration:
+  /elitea_core/project_user_activity/console:
     get:
       operationId: listProjectUserActivity
       summary: Count each person's Audit Trail rows in one project
@@ -60250,7 +60250,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/user_activity_summary/administration:
+  /elitea_core/user_activity_summary/console:
     get:
       operationId: getUserActivitySummary
       summary: Count one person's model calls per day across projects
@@ -60321,7 +60321,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /elitea_core/audit_chain_verify/administration:
+  /elitea_core/audit_chain_verify/console:
     get:
       operationId: verifyAuditChain
       summary: Verify the audit trail's hash chain
@@ -60402,7 +60402,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
-  /elitea_core/audit_export/administration:
+  /elitea_core/audit_export/console:
     get:
       operationId: exportAuditTrail
       summary: Export the filtered Audit Trail rows
@@ -60480,7 +60480,7 @@ paths:
               schema: { type: string }
               example: |
                 id,timestamp,user_id,user_email,project_id,event_type,action,http_method,http_route,status_code,duration_ms,is_error,entity_name,tool_name,model_name,trace_id,span_id,parent_span_id,via,mcp_client,tool,plan_id,approval_id,critical_apply
-                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/admin/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,
+                48207,2026-12-04T09:02:55.031Z,3,compliance@example.com,42,legal_hold,legal_hold.create,POST,/api/v2/console/legal_holds,201,18.4,false,project 42,,,4bf92f3577b34da6a3ce929d0e0e4736,00f067aa0ba902b7,,,,,,,
             application/json:
               schema:
                 type: array
@@ -60494,7 +60494,7 @@ paths:
                   event_type: legal_hold
                   action: legal_hold.create
                   http_method: POST
-                  http_route: /api/v2/admin/legal_holds
+                  http_route: /api/v2/console/legal_holds
                   status_code: 201
                   duration_ms: 18.4
                   is_error: false
@@ -63453,7 +63453,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/project_budget/administration/{project_id}/budget:
+  /elitea_core/project_budget/console/{project_id}/budget:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
 
@@ -63554,7 +63554,7 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/project_budgets/administration:
+  /elitea_core/project_budgets/console:
     get:
       operationId: listProjectBudgets
       summary: Every project's budget and current-period spend (admin)
@@ -63650,7 +63650,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/user_budget/administration/{project_id}/user_budget/{user_id}:
+  /elitea_core/user_budget/console/{project_id}/user_budget/{user_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
       - name: user_id
@@ -63771,7 +63771,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500': { $ref: '#/components/responses/500' }
 
-  /elitea_core/user_budgets/administration/{project_id}:
+  /elitea_core/user_budgets/console/{project_id}:
     parameters:
       - $ref: '#/components/parameters/ProjectId'
 
@@ -66601,7 +66601,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
-  /auth/permissions/administration:
+  /auth/permissions/console:
     get:
       operationId: administrationPermissionList
       summary: List the caller's administration-mode permissions
@@ -67313,12 +67313,12 @@ paths:
   # route is described below.
   #
   # The SECOND route the Help Center's data comes from, GET
-  # /admin/system_info/prompt_lib, is described under ADMIN — system info. It
+  # /console/system_info/prompt_lib, is described under ADMIN — system info. It
   # answers 501 in every deployment and no first-party page calls it; it is in
   # this document so a generated client carries the refusal rather than
   # inventing a shape for it.
   # ==========================================================================
-  /admin/plugin_config_values/prompt_lib/resources:
+  /console/plugin_config_values/prompt_lib/resources:
     get:
       operationId: getResourcesConfigValues
       summary: Read the Help Center's administrator-owned links and version label
@@ -67381,7 +67381,7 @@ paths:
   # the legacy runtime's `plugins` used, so apps/elitea-web's Help Center
   # tooltip (useResourcesConfig.ts) needed no reshaping, only a real source.
   # ==========================================================================
-  /admin/system_info/prompt_lib:
+  /console/system_info/prompt_lib:
     get:
       operationId: getSystemInfo
       summary: Report this service's own component versions
@@ -70142,7 +70142,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
 
-  /tracing/status/administration:
+  /tracing/status/console:
     get:
       operationId: getTracingStatusAdmin
       summary: Tracing ingest status and configuration (admin)
@@ -71193,7 +71193,7 @@ paths:
         '404': { $ref: '#/components/responses/404' }
         '500': { $ref: '#/components/responses/500' }
 
-  /secrets/secrets/administration:
+  /secrets/secrets/console:
     get:
       operationId: listGlobalSecrets
       summary: List the secret names of the global vault
@@ -71281,7 +71281,7 @@ paths:
         '404': { $ref: '#/components/responses/404' }
         '500': { $ref: '#/components/responses/500' }
 
-  /secrets/secret/administration/{name}:
+  /secrets/secret/console/{name}:
     parameters:
       - name: name
         in: path

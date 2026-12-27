@@ -10,9 +10,9 @@
  *
  * Wire contract: `services/elitea-main/internal/api/v2/admin/mcp_prebuilt.go`.
  *
- *   GET    /admin/mcp_prebuilt_servers/administration
- *   PUT    /admin/mcp_prebuilt_servers/administration/{key}
- *   DELETE /admin/mcp_prebuilt_servers/administration/{key}
+ *   GET    /console/mcp_prebuilt_servers/console
+ *   PUT    /console/mcp_prebuilt_servers/console/{key}
+ *   DELETE /console/mcp_prebuilt_servers/console/{key}
  *
  * Not generated: `orval` builds from `v2.yaml`, which does not describe the
  * admin-panel routes. Handwritten in the same shape as
@@ -110,7 +110,7 @@ async function invalidateCatalogueQueries(queryClient: QueryClient): Promise<voi
   ]);
 }
 
-/** `GET /admin/mcp_prebuilt_servers/administration`. */
+/** `GET /console/mcp_prebuilt_servers/console`. */
 export function useAdminMcpServers(): UseQueryResult<readonly AdminMcpServer[], Error> {
   return useQuery({
     queryKey: adminMcpServerKeys.list(),
@@ -142,7 +142,7 @@ export interface AdminMcpServerDraft {
   readonly enabled: boolean;
 }
 
-/** `PUT /admin/mcp_prebuilt_servers/administration/{key}`. */
+/** `PUT /console/mcp_prebuilt_servers/console/{key}`. */
 export function useSaveAdminMcpServer(): UseMutationResult<void, Error, AdminMcpServerDraft> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -176,7 +176,7 @@ export function useSaveAdminMcpServer(): UseMutationResult<void, Error, AdminMcp
   });
 }
 
-/** `DELETE /admin/mcp_prebuilt_servers/administration/{key}`. */
+/** `DELETE /console/mcp_prebuilt_servers/console/{key}`. */
 export function useDeleteAdminMcpServer(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({

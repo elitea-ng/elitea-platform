@@ -161,7 +161,7 @@ async function performOidcLogin(
   if (project === 'console') {
     // A built-in role persona belongs to no project, so there is no project
     // to pin and the app shell is not opened: the console journeys start at
-    // `/admin/app/`. The personal project the sign-in asked for is still
+    // `/console/`. The personal project the sign-in asked for is still
     // waited for, so that the next sign-in finds the provisioning slot free.
     await readPersonalProjectId(page, email);
     await page.context().storageState({ path: storageStatePath });

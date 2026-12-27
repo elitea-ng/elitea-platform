@@ -31,13 +31,13 @@ const (
 	accessReader  = "r010b-reader@autotest.local"
 	accessAuditor = "r010b-auditor@autotest.local"
 	accessNobody  = "r010b-nobody@autotest.local"
-	accessRoles   = "/admin/access/roles"
-	accessHistory = "/admin/access/history"
+	accessRoles   = "/console/access/roles"
+	accessHistory = "/console/access/history"
 	// grantsOnly is the history's role grant source. This fixture has no admin
 	// audit table; internal/api/v2/adminaccess tests the union of the sources.
 	grantsOnly      = "kind=role_grant"
-	accessTokens    = "/admin/access/tokens"
-	accessDirectory = "/admin/auth_users/administration?limit=100&offset=0"
+	accessTokens    = "/console/access/tokens"
+	accessDirectory = "/console/auth_users/console?limit=100&offset=0"
 )
 
 // gatedAccessRouter mounts the two Access reads and the user directory with
@@ -61,7 +61,7 @@ func (e escalationEnvironment) gatedAccessRouter(email string) chi.Router {
 	history := console.NewHistoryHandler(console.NewPostgresHistorySources(e.pool, nil), nil)
 	router.With(accessGate).Get(accessHistory, history.History)
 	router.With(accessGate).Get(accessTokens, handler.AccessTokens)
-	router.With(central(adminaccess.AdminAuthUsers)).Get("/admin/auth_users/{mode}", handler.AuthUsers)
+	router.With(central(adminaccess.AdminAuthUsers)).Get("/console/auth_users/{mode}", handler.AuthUsers)
 	return router
 }
 

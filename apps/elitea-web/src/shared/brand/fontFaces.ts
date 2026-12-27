@@ -42,7 +42,7 @@ function cssStringLiteral(value: string): string {
  * A `./`-relative face URL resolved against an ABSOLUTE build base. The main
  * SPA builds with base `./` and nginx serves `brand/` from any depth
  * (spa.conf), so it keeps the relative form. The admin console builds with
- * base `/admin/app/` and is served by Go with no such alias, so on a nested
+ * base `/console/` and is served by Go with no such alias, so on a nested
  * console route `./brand/…` would resolve one directory too deep.
  */
 export function resolveFontUrl(url: string, base: string = import.meta.env.BASE_URL): string {

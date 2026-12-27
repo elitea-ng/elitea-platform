@@ -39,7 +39,7 @@ func servePosture(t *testing.T, src func() posture.Sources) (int, v2security.Pos
 	t.Helper()
 	h := v2security.NewPostureHandler(&posture.Reader{Sources: src})
 	rec := httptest.NewRecorder()
-	h.AdminPosture(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/posture", nil))
+	h.AdminPosture(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/console/security_signals/posture", nil))
 	var out v2security.PostureList
 	if rec.Code == http.StatusOK {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {

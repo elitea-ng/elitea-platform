@@ -20,7 +20,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/admin/console, unchanged.",
+        "description": "The console capability document of this person: the areas and items they can open, at read or write, their administration roles and their actions. It is the document of GET /api/v2/console/capabilities, unchanged.",
         "inputSchema": {
           "additionalProperties": false,
           "type": "object"

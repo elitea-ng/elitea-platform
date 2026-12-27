@@ -98,7 +98,7 @@ func TestNextSpanCursorOnlyWhenARowFollowsATimeSortedPage(t *testing.T) {
 func TestAuditTrailRefusesABadCursorBeforeReading(t *testing.T) {
 	handler := NewHandler(nil)
 	recorder := httptest.NewRecorder()
-	handler.AuditTrail(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/audit/administration?cursor=bm90LWEtY3Vyc29y", nil))
+	handler.AuditTrail(recorder, httptest.NewRequest(http.MethodGet, "/elitea_core/audit/console?cursor=bm90LWEtY3Vyc29y", nil))
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "audit.cursor_invalid") {
 		t.Fatalf("status %d body %s", recorder.Code, recorder.Body.String())
 	}

@@ -2,7 +2,7 @@ package llmproxy
 
 // soft_alert_switch_test.go — the platform soft-alert switch (issue #322).
 //
-// Before this, PUT /admin/gateway/budget-alerts returned 200 for a value no
+// Before this, PUT /console/gateway/budget-alerts returned 200 for a value no
 // gateway read: `grep -rn 'budget_alert|threshold_pct' services/elitea-llm-gateway`
 // returned zero hits. An operator who turned alerts off saw a changed GET and
 // alerts that kept firing.

@@ -1,7 +1,7 @@
 /**
  * The admin CROSS-PROJECT bulk membership invite (issue 247).
  *
- * `POST /admin/invites_bulk/administration` — every listed account into every
+ * `POST /console/invites_bulk/console` — every listed account into every
  * listed project with one role. It replaces two legacy console pages,
  * `invites_bulkusers.py` ("every user into one project") and
  * `invites_bulkprojects.py` ("one user into many projects"), which are the same
@@ -101,7 +101,7 @@ function readReport(response: unknown): BulkInviteReport {
 }
 
 /**
- * `POST /admin/invites_bulk/administration`.
+ * `POST /console/invites_bulk/console`.
  *
  * The server answers 200 even when some pairs failed — the batch is a report,
  * and a 400 would tell this client that nothing landed when something did. So
@@ -122,7 +122,7 @@ export function useBulkInviteMembers(): UseMutationResult<BulkInviteReport, Erro
             users: [...input.users],
             projects: [...input.projects],
             role: input.role,
-            ...reasonFields('POST /api/v2/admin/invites_bulk/administration', input.reason),
+            ...reasonFields('POST /api/v2/console/invites_bulk/console', input.reason),
           } satisfies BulkInviteBody),
         }),
       ),

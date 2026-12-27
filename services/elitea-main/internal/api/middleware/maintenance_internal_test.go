@@ -136,7 +136,7 @@ func TestMaintenanceAllowlistEscapesTheWindow(t *testing.T) {
 	for _, path := range []string{
 		"/api/v2/auth/login",
 		"/api/v2/scim/v2/Users",
-		"/api/v2/admin/plugin_config_values/administration/maintenance",
+		"/api/v2/console/plugin_config_values/console/maintenance",
 		"/api/v2/elitea_core/platform_settings/prompt_lib",
 	} {
 		status, reached := serve(gate, path, nil)

@@ -1,7 +1,7 @@
 package admin_test
 
 // #255 acceptance for the two admin surfaces this issue ports into the admin
-// package: `/admin/modes/administration` and `/admin/user_invite/administration`.
+// package: `/console/modes/console` and `/console/user_invite/console`.
 //
 // A status code proves nothing about either of them. The reference DELETE on
 // `modes` answers `{"ok": true}` from a handler whose body is a `# TODO` — it
@@ -74,16 +74,16 @@ func modesRouter(handler *admin.Handler, principal *auth.User) chi.Router {
 			})
 		})
 	}
-	router.Get("/admin/modes/administration", handler.Modes)
-	router.Post("/admin/modes/administration", handler.ModesAssign)
-	router.Delete("/admin/modes/administration", handler.ModesRemove)
-	router.Post("/admin/user_invite/administration", handler.UserInvite)
+	router.Get("/console/modes/console", handler.Modes)
+	router.Post("/console/modes/console", handler.ModesAssign)
+	router.Delete("/console/modes/console", handler.ModesRemove)
+	router.Post("/console/user_invite/console", handler.UserInvite)
 	return router
 }
 
 func readModes(t *testing.T, router chi.Router) modeListing {
 	t.Helper()
-	recorder := adminDo(t, router, http.MethodGet, "/admin/modes/administration", nil)
+	recorder := adminDo(t, router, http.MethodGet, "/console/modes/console", nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("GET modes status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
@@ -196,7 +196,7 @@ func TestModesListingReportsEveryCentralAssignment(t *testing.T) {
 func TestModesAssignWritesAndAddsARoleBesideTheOthers(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, nil)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "editor"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -214,7 +214,7 @@ func TestModesAssignWritesAndAddsARoleBesideTheOthers(t *testing.T) {
 	// Assigning again ADDS (ADR-0059 R0.8b, issue 2574): a person holds
 	// several administration roles, and the POST gives one more without
 	// taking the others. The Users route's role_names replaces the set.
-	recorder = adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder = adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "viewer"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("second POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -227,7 +227,7 @@ func TestModesAssignWritesAndAddsARoleBesideTheOthers(t *testing.T) {
 func TestModesAssignResolvesAnEmailAddress(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, nil)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": "modes-member@autotest.local", "mode": "administration", "role": "editor"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST by email status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -240,12 +240,12 @@ func TestModesAssignResolvesAnEmailAddress(t *testing.T) {
 func TestModesAssignRejectsAnUndefinedRoleAndKeepsTheCurrentOne(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, nil)
 
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	if recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "editor"}); recorder.Code != http.StatusOK {
 		t.Fatalf("setup POST status = %d, want 200", recorder.Code)
 	}
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "wizard"})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST with an undefined role status = %d, want 400 (body %s)",
@@ -261,7 +261,7 @@ func TestModesAssignRejectsAnUndefinedRoleAndKeepsTheCurrentOne(t *testing.T) {
 func TestModesAssignRefusesDefaultMode(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, nil)
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "default", "role": "admin"})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST for default mode status = %d, want 400 (body %s)",
@@ -279,12 +279,12 @@ func TestModesAssignRefusesDefaultMode(t *testing.T) {
 func TestModesRemoveActuallyRemoves(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, nil)
 
-	if recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	if recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "editor"}); recorder.Code != http.StatusOK {
 		t.Fatalf("setup POST status = %d, want 200", recorder.Code)
 	}
 
-	target := fmt.Sprintf("/admin/modes/administration?id=%s:administration:editor", memberID)
+	target := fmt.Sprintf("/console/modes/console?id=%s:administration:editor", memberID)
 	recorder := adminDo(t, router, http.MethodDelete, target, nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("DELETE status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -323,7 +323,7 @@ WHERE role.mode = 'default' AND role.name = 'admin'`, memberID); err != nil {
 	}
 
 	recorder := adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/admin/modes/administration?id=%s:default:admin", memberID), nil)
+		fmt.Sprintf("/console/modes/console?id=%s:default:admin", memberID), nil)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("DELETE of a default-mode assignment = %d, want 400 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -337,7 +337,7 @@ func TestModesRemoveRejectsAMalformedID(t *testing.T) {
 	_, router, operatorID, _ := newModesEnvironment(t, nil)
 
 	for _, id := range []string{"", "3", "3:administration", "abc:administration:admin"} {
-		recorder := adminDo(t, router, http.MethodDelete, "/admin/modes/administration?id="+id, nil)
+		recorder := adminDo(t, router, http.MethodDelete, "/console/modes/console?id="+id, nil)
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("DELETE ?id=%q status = %d, want 400", id, recorder.Code)
 		}
@@ -355,7 +355,7 @@ func TestModesRemoveRejectsAMalformedID(t *testing.T) {
 func TestModesRefusesSuperAdminEscalation(t *testing.T) {
 	pool, router, _, memberID := newModesEnvironment(t, grantingResolver("modes.users"))
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "super_admin"})
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("POST super_admin status = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
@@ -368,7 +368,7 @@ func TestModesRefusesSuperAdminEscalation(t *testing.T) {
 	// be indistinguishable from "super_admin is never assignable".
 	_, allowed, _, allowedMemberID := newModesEnvironment(t,
 		grantingResolver("modes.users", "admin.auth.users.super_admin"))
-	if recorder := adminDo(t, allowed, http.MethodPost, "/admin/modes/administration",
+	if recorder := adminDo(t, allowed, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": allowedMemberID, "mode": "administration", "role": "super_admin"},
 	); recorder.Code != http.StatusOK {
 		t.Fatalf("POST super_admin as a super_admin status = %d, want 200 (body %s)",
@@ -392,7 +392,7 @@ func TestUserInviteCreatesThePlatformUserRecord(t *testing.T) {
 	pool, router, _, _ := newModesEnvironment(t, nil)
 	const address = "invited@autotest.local"
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/user_invite/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/user_invite/console",
 		map[string]any{"user_name": "Invited Person", "user_email": " Invited@Autotest.Local "})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -432,7 +432,7 @@ func TestUserInviteIsIdempotentAndNeverRenames(t *testing.T) {
 	pool, router, _, _ := newModesEnvironment(t, nil)
 	const address = "modes-member@autotest.local"
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/user_invite/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/user_invite/console",
 		map[string]any{"user_name": "Renamed", "user_email": address})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -476,7 +476,7 @@ func TestUserInviteRejectsIncompleteInput(t *testing.T) {
 		"display form":  {"user_name": "Someone", "user_email": "Someone <someone@autotest.local>"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			recorder := adminDo(t, router, http.MethodPost, "/admin/user_invite/administration", body)
+			recorder := adminDo(t, router, http.MethodPost, "/console/user_invite/console", body)
 			if recorder.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -517,7 +517,7 @@ func TestModesRefusesSuperAdminEscalationInEveryMode(t *testing.T) {
 	// #6880 closes this path one step earlier: the developer mode itself is
 	// refused, before any role lookup or escalation check. Either refusal
 	// keeps the assignment out of the table, and that is what this test pins.
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "developer", "role": "super_admin"})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST developer-mode super_admin status = %d, want 400 (body %s)",
@@ -546,7 +546,7 @@ WHERE role.mode = 'developer' AND role.name = 'super_admin'`, memberID); err != 
 		t.Fatalf("seed developer-mode assignment: %v", err)
 	}
 
-	target := fmt.Sprintf("/admin/modes/administration?id=%s:developer:super_admin", memberID)
+	target := fmt.Sprintf("/console/modes/console?id=%s:developer:super_admin", memberID)
 	recorder := adminDo(t, router, http.MethodDelete, target, nil)
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("DELETE developer-mode super_admin status = %d, want 403 (body %s)",
@@ -580,7 +580,7 @@ WHERE role.mode = 'administration' AND role.name = 'super_admin'`, memberID); er
 	}
 
 	// The caller holds `modes.users` but NOT `admin.auth.users.super_admin`.
-	recorder := adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "developer", "role": "editor"})
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("POST developer-mode editor status = %d, want 400 (body %s)",
@@ -599,7 +599,7 @@ WHERE role.mode = 'administration' AND role.name = 'super_admin'`, memberID); er
 	}
 
 	// The same caller still cannot demote that user INSIDE administration.
-	recorder = adminDo(t, router, http.MethodPost, "/admin/modes/administration",
+	recorder = adminDo(t, router, http.MethodPost, "/console/modes/console",
 		map[string]any{"user_id": memberID, "mode": "administration", "role": "admin"})
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("POST administration demotion status = %d, want 403 (body %s)",
@@ -645,7 +645,7 @@ func TestUserInviteDeliversWhenARelayIsConfigured(t *testing.T) {
 	sink := &invitationSink{configured: true}
 	_, router, _, _ := newModesEnvironment(t, nil, admin.WithMailer(sink))
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/user_invite/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/user_invite/console",
 		map[string]any{"user_name": "Delivered Person", "user_email": "delivered@autotest.local"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
@@ -669,7 +669,7 @@ func TestUserInviteReportsARefusedRelay(t *testing.T) {
 	sink := &invitationSink{configured: true, fail: errors.New("relay refused")}
 	pool, router, _, _ := newModesEnvironment(t, nil, admin.WithMailer(sink))
 
-	recorder := adminDo(t, router, http.MethodPost, "/admin/user_invite/administration",
+	recorder := adminDo(t, router, http.MethodPost, "/console/user_invite/console",
 		map[string]any{"user_name": "Refused Person", "user_email": "refused@autotest.local"})
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("POST status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())

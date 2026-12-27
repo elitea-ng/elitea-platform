@@ -767,7 +767,7 @@ func subjectOf(ctx context.Context, tx pgx.Tx, c securitysignal.Canonical) (obje
 }
 
 // End ends an active response early (POST
-// /api/v2/admin/security_signal_responses/{id}:end). An early end happens
+// /api/v2/console/security_signal_responses/{id}:end). An early end happens
 // once: a second is ErrEnded.
 func (e *Engine) End(ctx context.Context, id objectids.ObjectID, operatorID objectids.UserID) (Response, error) {
 	var r Response

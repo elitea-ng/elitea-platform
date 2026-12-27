@@ -115,7 +115,7 @@ type administrationRoleOptionView struct {
 }
 
 // SCIMGroupBindingAdministrationRoles answers
-// `GET /admin/scim_group_bindings/administration/administration_roles`: every
+// `GET /console/scim_group_bindings/console/administration_roles`: every
 // administration role, with whether a group may give it and why not
 // (scimdirectory.AdministrationRoleOptions), and whether the CALLER may write
 // a binding to one (administrationBindingRule with no role): a standing holder

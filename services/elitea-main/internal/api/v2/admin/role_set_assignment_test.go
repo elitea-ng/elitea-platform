@@ -10,7 +10,7 @@ package admin_test
 //   - Every rule of #2555 and R0.8a applies to each role of the difference:
 //     one role that fails refuses the whole request, the refusal names it,
 //     and nothing is written.
-//   - POST /admin/modes/administration adds one role and keeps the others.
+//   - POST /console/modes/console adds one role and keeps the others.
 //   - The listing returns every administration role (`admin_roles`, by name
 //     since R0.13) beside the kept single `admin_role`.
 //
