@@ -7,6 +7,8 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { TABLE_HEADER_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
+
 import { BaseCheckbox } from '../BaseCheckbox';
 import type { GridTableColumn, GridTableSelectAll, GridTableSort, SortDirection } from './model';
 
@@ -143,9 +145,9 @@ function headerSx(gridTemplateColumns: string): SxProps<Theme> {
     gridTemplateColumns,
     alignItems: 'stretch',
     width: '100%',
-    height: '2.25rem',
+    height: TABLE_HEADER_HEIGHT,
     backgroundColor: theme.vars.palette.role.hover,
-    border: `0.0625rem solid ${theme.vars.palette.role.border}`,
+    border: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     borderRadius: theme.vars.shape.radiusMd,
     overflow: 'hidden',
   });

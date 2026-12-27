@@ -19,16 +19,11 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { plainTableSx } from '@/shared/ui/grid-table';
 
 import { AuditAgentDetails } from './AuditAgentDetails';
 import type { AuditSpanRow } from './api/adminAuditApi';
-import {
-  AuditUserCell,
-  EventTypeIcon,
-  SortableHeaderCell,
-  StatusCodeCell,
-  TextCell,
-} from './AuditTableParts';
+import { AuditUserCell, EventTypeIcon, SortableHeaderCell, StatusCodeCell, TextCell } from './AuditTableParts';
 import { formatAction, formatDuration, formatTimestamp } from './auditFormat';
 
 export interface AuditSpanTableProps {
@@ -60,29 +55,13 @@ export const AuditSpanTable = memo(function AuditSpanTable({
 
   return (
     <TableContainer>
-      <Table size="small" aria-label={t('pages.admin.audit.table.spans', 'Audit events')}>
+      <Table sx={plainTableSx} size="small" aria-label={t('pages.admin.audit.table.spans', 'Audit events')}>
         <TableHead>
           <TableRow>
-            <SortableHeaderCell
-              field="timestamp"
-              label={t('pages.admin.audit.column.time', 'Time')}
-              {...sortProps}
-            />
-            <SortableHeaderCell
-              field="event_type"
-              label={t('pages.admin.audit.column.type', 'Type')}
-              {...sortProps}
-            />
-            <SortableHeaderCell
-              field="action"
-              label={t('pages.admin.audit.column.action', 'Action')}
-              {...sortProps}
-            />
-            <SortableHeaderCell
-              field="user_email"
-              label={t('pages.admin.audit.column.user', 'User')}
-              {...sortProps}
-            />
+            <SortableHeaderCell field="timestamp" label={t('pages.admin.audit.column.time', 'Time')} {...sortProps} />
+            <SortableHeaderCell field="event_type" label={t('pages.admin.audit.column.type', 'Type')} {...sortProps} />
+            <SortableHeaderCell field="action" label={t('pages.admin.audit.column.action', 'Action')} {...sortProps} />
+            <SortableHeaderCell field="user_email" label={t('pages.admin.audit.column.user', 'User')} {...sortProps} />
             <SortableHeaderCell
               field="status_code"
               label={t('pages.admin.audit.column.status', 'Status')}

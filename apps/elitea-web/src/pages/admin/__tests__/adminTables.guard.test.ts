@@ -25,13 +25,18 @@ const DATA_GRID_KEPT: Readonly<Record<string, string>> = {};
 
 /** Files that keep a MUI table on purpose, each with its reason. */
 const PLAIN_TABLE_KEPT: Readonly<Record<string, string>> = {
-  'PermissionMatrix.tsx': 'A matrix of permissions by role with group rows that open, not a list; it keeps its layout.',
+  'PermissionMatrix.tsx':
+    'A matrix of permissions by role with group rows that open, not a list; it keeps its layout and takes its look from `plainTableSx`.',
   'PermissionMatrixRows.tsx': 'The rows of the permission matrix above.',
   'AuditTableParts.tsx':
-    'The sortable header cell shared by the two audit trace tables, which keep a plain table (see AuditTraceTable). Each trace row opens to a nested table of its spans; `GridTable` has no detail rows.',
-  'AuditTraceTable.tsx': 'Each trace row opens to a nested table of its spans; `GridTable` has no detail rows.',
+    'The sortable header cell shared by the two audit trace tables, which keep a plain table (see AuditTraceTable). Each trace row opens to a nested table of its spans; `GridTable` has no detail rows. It takes its look from `plainTableSx`.',
+  'AuditTraceTable.tsx':
+    'Each trace row opens to a nested table of its spans; `GridTable` has no detail rows. It takes its look from `plainTableSx`.',
   'AuditSpanTable.tsx': 'The span rows of an audit trace, drawn in the detail row of the table above.',
 };
+
+/** Files that use the bare `GridTable` parts instead of `DataTable`; none today. */
+const RAW_GRID_KEPT: Readonly<Record<string, string>> = {};
 
 const TABLE_PARTS = 'Table|TableBody|TableCell|TableContainer|TableFooter|TableHead|TableRow|TableSortLabel';
 
@@ -52,6 +57,16 @@ function importsPlainTable(source: string): boolean {
     'u',
   ).test(code);
   return direct || named;
+}
+
+/** The bare parts of the grid table; a page draws its list with `DataTable`. */
+function importsRawGridTable(source: string): boolean {
+  const imports = withoutComments(source).matchAll(
+    /import\s*\{([^}]*)\}\s*from\s*['"]@\/shared\/ui\/grid-table(?:\/[^'"]*)?['"]/gu,
+  );
+  return [...imports].some((match) =>
+    /\bGridTable(?:Header|Row|Body)?\b/u.test((match[1] ?? '').replaceAll(/\btype\s+\w+/gu, '')),
+  );
 }
 
 function sources(dir: string): string[] {
@@ -83,8 +98,16 @@ describe('console tables', () => {
     expect(namesWhere(importsPlainTable)).toEqual(Object.keys(PLAIN_TABLE_KEPT).sort());
   });
 
+  it('draws every list with DataTable, not the bare GridTable parts', () => {
+    expect(namesWhere(importsRawGridTable)).toEqual(Object.keys(RAW_GRID_KEPT).sort());
+  });
+
   it('gives a reason for every kept file', () => {
-    for (const reason of [...Object.values(DATA_GRID_KEPT), ...Object.values(PLAIN_TABLE_KEPT)]) {
+    for (const reason of [
+      ...Object.values(DATA_GRID_KEPT),
+      ...Object.values(PLAIN_TABLE_KEPT),
+      ...Object.values(RAW_GRID_KEPT),
+    ]) {
       expect(reason.length).toBeGreaterThan(20);
     }
   });
@@ -96,6 +119,10 @@ describe('console tables', () => {
     expect(importsPlainTable(`import TableRow from '@mui/material/TableRow';`)).toBe(true);
     expect(importsPlainTable(`import { Box, TableCell } from '@mui/material';`)).toBe(true);
     expect(importsPlainTable(`/** a MUI Table is not used */ import Box from '@mui/material/Box';`)).toBe(false);
+    expect(importsRawGridTable(`import { GridTable, GridTableRow } from '@/shared/ui/grid-table';`)).toBe(true);
+    expect(importsRawGridTable(`import { DataTable, type GridTableColumn } from '@/shared/ui/grid-table';`)).toBe(
+      false,
+    );
     expect(importsPlainTable(`import { DataTable } from '@/shared/ui/grid-table';`)).toBe(false);
   });
 });

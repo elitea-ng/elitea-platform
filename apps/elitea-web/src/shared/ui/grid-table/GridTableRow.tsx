@@ -3,6 +3,8 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { TABLE_ROW_MIN_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
+
 import { BaseCheckbox } from '../BaseCheckbox';
 import { TypographyWithConditionalTooltip } from '../TypographyWithConditionalTooltip';
 import type { GridTableColumn, GridTableRowSelect } from './model';
@@ -148,11 +150,11 @@ function rowSx(gridTemplateColumns: string, clickable: boolean): SxProps<Theme> 
     gridTemplateColumns,
     alignItems: 'center',
     width: '100%',
-    minHeight: '2.5rem',
+    minHeight: TABLE_ROW_MIN_HEIGHT,
     flexShrink: 0,
     cursor: clickable ? 'pointer' : 'default',
     '&:focus-visible': { outline: `0.125rem solid ${theme.vars.palette.role.signal}`, outlineOffset: '-0.125rem' },
-    borderBottom: `0.0625rem solid ${theme.vars.palette.role.border}`,
+    borderBottom: `${TABLE_RULE_WIDTH} solid ${theme.vars.palette.role.border}`,
     transition: 'background-color 0.2s ease',
     '&:hover, &[data-selected="true"]': { backgroundColor: theme.vars.palette.role.hover },
     '&:first-of-type': { borderTopLeftRadius: theme.vars.shape.radiusMd, borderTopRightRadius: theme.vars.shape.radiusMd },

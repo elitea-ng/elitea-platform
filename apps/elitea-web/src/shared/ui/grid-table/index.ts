@@ -25,3 +25,4 @@ export type { UseResponsiveColumnsOptions } from './useResponsiveColumns';
 export type { DataTableError, DataTableProps, DataTableSelection } from './DataTable';
 /** @public */
 export type { RowAction, RowActionKind, RowActionsProps } from './RowActions';
+export { plainTableSx, TABLE_HEADER_HEIGHT, TABLE_ROW_MIN_HEIGHT, TABLE_RULE_WIDTH } from './tableStyle';
