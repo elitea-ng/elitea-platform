@@ -110,7 +110,7 @@ struct ListTool {
 
 #[async_trait]
 impl Tool for ListTool {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         CONSOLE_ASSISTANT_TOOLS[0]
     }
 
@@ -155,7 +155,7 @@ struct CallTool {
 
 #[async_trait]
 impl Tool for CallTool {
-    fn name(&self) -> &str {
+    fn name(&self) -> &'static str {
         CONSOLE_ASSISTANT_TOOLS[1]
     }
 

@@ -127,7 +127,7 @@ async fn a_call_without_a_name_or_with_bad_arguments_is_refused_before_the_hop()
             .await
             .is_err()
     );
-    assert!(fake.admin_calls().is_empty());
+    assert_eq!(fake.admin_calls().len(), 0);
 }
 
 #[tokio::test]
