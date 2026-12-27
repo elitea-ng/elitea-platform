@@ -184,6 +184,7 @@ func TestMigrationsAfterTheSwitchAddUUIDColumns(t *testing.T) {
 	runner := migrate.New(pool, platformmigrations.Files)
 	require.NoError(t, runner.ApplyShared(ctx))
 	requireProjectKeysFollowTheProject(t, pool)
+	requireTheHiddenProjectMarkerFollowsTheProject(t, pool)
 	for _, schema := range schemas {
 		require.NoError(t, runner.ApplyTenantProject(ctx, projectGUID(schema)))
 		requireWebhookColumns(t, pool, schema, "uuid", "uuid", "uuid")
@@ -213,9 +214,15 @@ func TestMigrationsBeforeTheSwitchAddNumberColumnsThatTheSwitchConverts(t *testi
 	// A key that exists before the switch stays with its project (shared 0439).
 	exec(t, pool, `INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
 SELECT uuid, 1, 'active', 'ring', 'legacy', '\x01' FROM centry.project WHERE id = 1`)
+	// The marker of the hidden project, written by a release that has 0448 before
+	// the switch, names the project by its uuid column and keeps it after.
+	exec(t, pool, `INSERT INTO elitea_auth.admin_assistant_project (singleton, project_guid) SELECT true, uuid FROM centry.project WHERE id = 2`)
 	runCore(t, pool, 1)
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_storage.project_keys AS k JOIN centry.project AS p ON p.id = k.project_guid`))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_auth.admin_assistant_project AS m JOIN centry.project AS p ON p.id = m.project_guid`))
 	requireProjectKeysFollowTheProject(t, pool)
+	exec(t, pool, `DELETE FROM elitea_auth.admin_assistant_project`)
+	requireTheHiddenProjectMarkerFollowsTheProject(t, pool)
 	for _, schema := range projectSchemas(t, pool) {
 		requireWebhookColumns(t, pool, schema, "uuid", "uuid", "uuid")
 		useTheWebhookColumns(t, pool, schema)
@@ -247,4 +254,30 @@ SELECT 'keys', owner_id, true FROM centry.project LIMIT 1 RETURNING id::text`)
  + (SELECT count(*) FROM elitea_storage.closed_classes WHERE project_guid = $1::uuid)::int`, project))
 	_, err = pool.Exec(ctx, insertKey, project)
 	require.ErrorContains(t, err, "project_keys_project_guid_fkey")
+}
+
+// requireTheHiddenProjectMarkerFollowsTheProject checks shared 0448 in a switched
+// database: the marker names the project by its id (the GUID), its foreign key
+// points to that id, a marker goes with its project, and a project that does not
+// exist gets no marker.
+func requireTheHiddenProjectMarkerFollowsTheProject(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	require.Equal(t, "uuid", scalar[string](t, pool, `SELECT data_type FROM information_schema.columns
+ WHERE table_schema = 'elitea_auth' AND table_name = 'admin_assistant_project' AND column_name = 'project_guid'`))
+	require.Contains(t, scalar[string](t, pool, `SELECT string_agg(pg_get_constraintdef(oid), '; ') FROM pg_constraint
+ WHERE contype = 'f' AND conrelid = 'elitea_auth.admin_assistant_project'::regclass`),
+		"FOREIGN KEY (project_guid) REFERENCES centry.project(id) ON DELETE CASCADE")
+	project := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success)
+SELECT 'hidden', owner_id, true FROM centry.project LIMIT 1 RETURNING id::text`)
+	const insertMarker = `INSERT INTO elitea_auth.admin_assistant_project (singleton, project_guid) VALUES (true, $1::uuid)`
+	_, err := pool.Exec(ctx, insertMarker, project)
+	require.NoError(t, err)
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_auth.admin_assistant_project AS m
+ JOIN centry.project AS p ON p.id = m.project_guid WHERE p.id = $1::uuid`, project))
+	_, err = pool.Exec(ctx, `DELETE FROM centry.project WHERE id = $1::uuid`, project)
+	require.NoError(t, err)
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*)::int FROM elitea_auth.admin_assistant_project`))
+	_, err = pool.Exec(ctx, insertMarker, project)
+	require.ErrorContains(t, err, "admin_assistant_project_project_guid_fkey")
 }

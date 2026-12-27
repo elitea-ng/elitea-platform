@@ -15,8 +15,8 @@ use tonic::transport::Channel;
 
 use crate::pb::internal_tool_service_client::InternalToolServiceClient;
 use crate::{
-    Bearer, INTERNAL_OBO_METADATA_HEADER, InternalRunToken, MAX_MESSAGE_BYTES, pb,
-    scrub_internal_obo_tokens, trailer,
+    ADMIN_GRANT_METADATA_KEY, AdminGrant, Bearer, INTERNAL_OBO_METADATA_HEADER, InternalRunToken,
+    MAX_MESSAGE_BYTES, pb, scrub_internal_obo_tokens, trailer,
 };
 
 /// The trailer that carries a refusal (`InternalToolRefusalV1`).
@@ -226,7 +226,7 @@ impl InternalToolClient {
     ///
     /// # Errors
     ///
-    /// A refusal, the hop failing, or an answer with neither outcome.
+    /// A refusal, the hop failing, or an answer with no result.
     pub async fn list_tools(
         &self,
         bearer: &Bearer,
@@ -263,6 +263,72 @@ impl InternalToolClient {
             Some(O::Error(error)) => Ok(Outcome::Error(rpc_error(&error))),
             None => Err(ToolCallError::Protocol("the tool listing has no outcome")),
         }
+    }
+
+    /// The admin assistant's `tools/list` (ADR-0064 section 4): the
+    /// administration tools of one turn, as the MCP result `{"tools": [...]}`.
+    /// The run's bearer and its `eio1.` token name the person; `grant` is the
+    /// turn's credential, sent in its own metadata key. Main decides again at
+    /// every call, so a grant that ended or an event that should end it is a
+    /// [`ToolCallError::Refused`] with HTTP status 403.
+    ///
+    /// # Errors
+    ///
+    /// A refusal, the hop failing, or an answer with no result.
+    pub async fn list_admin_tools(
+        &self,
+        bearer: &Bearer,
+        obo: &InternalRunToken,
+        grant: &AdminGrant,
+    ) -> Result<Outcome, ToolCallError> {
+        let mut request = bearer.request(pb::AdminToolListRequestV1 {});
+        attach_obo_metadata(&mut request, Some(obo));
+        attach_admin_grant(&mut request, grant);
+        let answer = self
+            .inner
+            .clone()
+            .list_admin_tools(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        if answer.result_json.is_empty() {
+            return Err(ToolCallError::Protocol(
+                "the admin tool listing has no result",
+            ));
+        }
+        Ok(Outcome::Result(answer.result_json))
+    }
+
+    /// The admin assistant's `tools/call` of `name` with `arguments` (a JSON
+    /// object; empty is `{}`): the MCP result of the tool, as JSON bytes. A
+    /// tool that writes, `apply_plan` included, is refused whatever the person
+    /// holds.
+    ///
+    /// # Errors
+    ///
+    /// A refusal or the hop failing.
+    pub async fn call_admin_tool(
+        &self,
+        bearer: &Bearer,
+        obo: &InternalRunToken,
+        grant: &AdminGrant,
+        name: &str,
+        arguments: Bytes,
+    ) -> Result<Bytes, ToolCallError> {
+        let mut request = bearer.request(pb::AdminToolCallRequestV1 {
+            name: name.to_owned(),
+            arguments_json: arguments,
+        });
+        attach_obo_metadata(&mut request, Some(obo));
+        attach_admin_grant(&mut request, grant);
+        let answer = self
+            .inner
+            .clone()
+            .call_admin_tool(request)
+            .await
+            .map_err(ToolCallError::from_status)?
+            .into_inner();
+        Ok(answer.result_json)
     }
 
     /// `tools/call` of `name` with `arguments` (a JSON object; empty is
@@ -772,6 +838,15 @@ pub(crate) fn attach_obo_metadata<T>(
         request
             .metadata_mut()
             .insert(INTERNAL_OBO_METADATA_HEADER, value);
+    }
+}
+
+/// The grant of the admin assistant's turn, in its own sensitive metadata key.
+pub(crate) fn attach_admin_grant<T>(request: &mut tonic::Request<T>, grant: &AdminGrant) {
+    if let Some(value) = grant.metadata() {
+        request
+            .metadata_mut()
+            .insert(ADMIN_GRANT_METADATA_KEY, value);
     }
 }
 

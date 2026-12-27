@@ -845,6 +845,7 @@ func newProjectsPool(t *testing.T) *pgxpool.Pool {
 	for _, projection := range []string{
 		dbschema.AuthCoreBaselineSQLCProjection,
 		dbschema.CentryProjectsBaselineSQLCProjection,
+		dbschema.AdminAssistantProjectFixtureSQL,
 	} {
 		if _, err := pool.Exec(ctx, projection); err != nil {
 			t.Fatalf("apply baseline projection: %v", err)

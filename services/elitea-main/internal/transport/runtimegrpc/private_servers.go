@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/grpcrecover"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/assistantguard"
 )
 
 const (
@@ -169,7 +170,7 @@ func newPrivateServerSet(config PrivateServerConfig, services PrivateServices, l
 		runtimev1.RegisterEgressAuditServiceServer(controlServer, services.EgressAudit)
 	}
 	runtimev1.RegisterExecutionOutputServiceServer(outputServer, services.Output)
-	contentServer, contentHealth, err := newAuthorizedGRPCServer(config.ContentTLS, config.ContentGRPC, services.Content)
+	contentServer, contentHealth, err := newAuthorizedGRPCServer(config.ContentTLS, config.ContentGRPC, services.Content, nil)
 	if err != nil {
 		return nil, fmt.Errorf("content listener: %w", err)
 	}
@@ -204,6 +205,10 @@ func privateGRPCServerOptions(codec *StrictProtoCodec, serverTLS *tls.Config, po
 		// carries the sentence and the code only (FU-299).
 		grpc.ChainUnaryInterceptor(grpcrecover.UnaryServerInterceptor(slog.Default())),
 		grpc.ChainStreamInterceptor(grpcrecover.StreamServerInterceptor(slog.Default())),
+		// No private server accepts the admin assistant's grant credential
+		// (ADR-0064 section 4).
+		grpc.ChainUnaryInterceptor(assistantguard.UnaryInterceptor()),
+		grpc.ChainStreamInterceptor(assistantguard.StreamInterceptor()),
 		grpc.Creds(credentials.NewTLS(serverTLS.Clone())),
 		grpc.MaxConcurrentStreams(policy.MaxConcurrentStreams),
 		grpc.KeepaliveEnforcementPolicy(RuntimeKeepaliveEnforcementPolicy()),

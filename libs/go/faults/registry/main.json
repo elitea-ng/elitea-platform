@@ -1458,6 +1458,70 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_assistant.elevation_active",
+      "sentence": "The admin assistant does not work while a break-glass elevation of this person is running.",
+      "action": "End the elevation in the console, then ask the assistant again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.grant_invalid",
+      "sentence": "The admin assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused.",
+      "action": "Ask the assistant again; it asks for a new grant.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.grant_not_accepted",
+      "sentence": "The grant of the admin assistant is accepted by its own tool calls and by no other request, so this request was refused.",
+      "action": "Send the request with the credential of the signed-in person or the token it needs.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.person_unavailable",
+      "sentence": "The person this assistant turn acts for is suspended or was removed, so the call was refused.",
+      "action": "Ask a user administrator to restore the account.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.session_ended",
+      "sentence": "The browser sign-in this assistant turn was started from has ended, so the call was refused.",
+      "action": "Sign in again and open the assistant.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.switched_off",
+      "sentence": "The admin assistant is switched off on this deployment, so the call was refused.",
+      "action": "Ask a global administrator to switch it on in Configuration.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.tool_not_offered",
+      "sentence": "This administration tool is not offered to the assistant, so nothing was run.",
+      "action": "Make the change in the console. The assistant only reads.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.wrong_person",
+      "sentence": "The grant of this assistant turn belongs to another person, so the call was refused.",
+      "action": "Ask the assistant again from your own session.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_mcp.disabled",
       "sentence": "Agentic administration is switched off on this deployment.",
       "action": "Ask a global administrator to enable it in Configuration.",

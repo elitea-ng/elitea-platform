@@ -400,6 +400,14 @@ type Configuration struct {
 	UpdatedAt   pgtype.Timestamp          `db:"updated_at" json:"updated_at"`
 }
 
+type EliteaAuthAdminAssistantProject struct {
+	Singleton    bool               `db:"singleton" json:"singleton"`
+	ProjectGuid  pgtype.UUID        `db:"project_guid" json:"project_guid"`
+	ReadyAt      pgtype.Timestamptz `db:"ready_at" json:"ready_at"`
+	SystemUserID pgtype.UUID        `db:"system_user_id" json:"system_user_id"`
+	CreatedAt    pgtype.Timestamptz `db:"created_at" json:"created_at"`
+}
+
 type EliteaAuthAdminElevation struct {
 	ID                pgtype.UUID        `db:"id" json:"id"`
 	UserID            objectids.UserID   `db:"user_id" json:"user_id"`

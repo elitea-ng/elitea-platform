@@ -131,6 +131,18 @@ type User struct {
 	// sets them, from the session row; empty for every other credential.
 	// Never serialised.
 	CredentialScopes []string `json:"-"`
+	// AssistantGrantID is the execution grant (ADR-0064 section 4) a run
+	// principal acts under when the admin assistant's executor built it: the
+	// id of the grant row, empty for every other principal. Only that
+	// executor sets it, after it resolved the grant credential; it is never
+	// serialised and never read from a request. With it, a `run` principal
+	// holds its person's LIVE standing set for reads; without it a run token
+	// holds no administration set.
+	AssistantGrantID string `json:"-"`
+	// AssistantTurnID is the turn of that grant (the assistant's conversation
+	// turn), which the audit row of each of its calls names. Empty for every
+	// other principal. Never serialised.
+	AssistantTurnID string `json:"-"`
 	// DefaultProjectID is the project an `mcp` session for the model endpoint
 	// bills when a call names none (ADR-0064 A2.8), read from the session row.
 	// It is a claim made at consent, not an entitlement: the /llm edge checks

@@ -32,6 +32,19 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `admin.permission_not_held` | The person this call acts for does not hold the permission this action needs, so it was refused. | Ask an administrator for a role that holds the permission. | both | no | elitea-main |
 | `admin.scope_missing` | This agent client was not granted the scope this action needs, so it was refused. | Connect the client again and grant the scope on the consent page. | both | no | elitea-main |
 
+### admin_assistant
+
+| Code | What happened | What to do | Who sees it | Retry | Raised by |
+|---|---|---|---|---|---|
+| `admin_assistant.elevation_active` | The admin assistant does not work while a break-glass elevation of this person is running. | End the elevation in the console, then ask the assistant again. | both | no | elitea-main |
+| `admin_assistant.grant_invalid` | The admin assistant's grant for this turn is unknown, has ended or was revoked, so the call was refused. | Ask the assistant again; it asks for a new grant. | both | no | elitea-main |
+| `admin_assistant.grant_not_accepted` | The grant of the admin assistant is accepted by its own tool calls and by no other request, so this request was refused. | Send the request with the credential of the signed-in person or the token it needs. | both | no | elitea-main |
+| `admin_assistant.person_unavailable` | The person this assistant turn acts for is suspended or was removed, so the call was refused. | Ask a user administrator to restore the account. | both | no | elitea-main |
+| `admin_assistant.session_ended` | The browser sign-in this assistant turn was started from has ended, so the call was refused. | Sign in again and open the assistant. | both | no | elitea-main |
+| `admin_assistant.switched_off` | The admin assistant is switched off on this deployment, so the call was refused. | Ask a global administrator to switch it on in Configuration. | both | no | elitea-main |
+| `admin_assistant.tool_not_offered` | This administration tool is not offered to the assistant, so nothing was run. | Make the change in the console. The assistant only reads. | both | no | elitea-main |
+| `admin_assistant.wrong_person` | The grant of this assistant turn belongs to another person, so the call was refused. | Ask the assistant again from your own session. | both | no | elitea-main |
+
 ### admin_mcp
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |

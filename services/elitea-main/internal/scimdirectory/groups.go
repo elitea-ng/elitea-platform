@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -523,7 +524,7 @@ func (s *Store) ProjectRoleNames(ctx context.Context, projectID objectids.Projec
 	}
 	var exists bool
 	if err := s.pool.QueryRow(ctx,
-		`SELECT true FROM centry.project WHERE id = $1`, projectID).Scan(&exists); err != nil {
+		`SELECT true FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id"), projectID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, UnknownProjectError{ProjectID: projectID}
 		}
@@ -1051,7 +1052,7 @@ type queryRower interface {
 func (s *Store) verifyProjectRole(ctx context.Context, db queryRower, projectID objectids.ProjectID, roleName string) error {
 	var exists bool
 	if err := db.QueryRow(ctx,
-		`SELECT true FROM centry.project WHERE id = $1`, projectID).Scan(&exists); err != nil {
+		`SELECT true FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id"), projectID).Scan(&exists); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return UnknownProjectError{ProjectID: projectID}
 		}

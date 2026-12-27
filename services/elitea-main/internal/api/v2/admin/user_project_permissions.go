@@ -56,6 +56,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"sort"
 
@@ -476,9 +477,10 @@ func (h *Handler) targetProjectIDs(ctx context.Context, forTeamProjects bool) ([
 		}
 	}
 	rows, err := h.pool.Query(ctx, `
-SELECT id FROM centry.project
+SELECT id FROM centry.project AS project
 WHERE name NOT LIKE '`+projectUserNameLikePattern+`' ESCAPE '\'
   AND id <> $1
+  AND `+assistantproject.NotHidden("project.id")+`
 ORDER BY id`, publicProjectID)
 	if err != nil {
 		return nil, fmt.Errorf("list team projects: %w", err)

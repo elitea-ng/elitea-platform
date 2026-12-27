@@ -107,19 +107,36 @@ pub const INTERNAL_OBO_METADATA_HEADER: &str = "x-elitea-internal-obo";
 /// Maximum accepted byte length for an `eio1.` internal OBO token.
 pub const MAX_INTERNAL_OBO_TOKEN_BYTES: usize = 4096;
 
-/// Scrub any raw `eio1.` internal OBO token occurrences from log lines, errors,
-/// event payloads, or LLM context before persistence/emission.
+/// The metadata key carrying the admin assistant's grant credential
+/// (ADR-0064 section 4) beside the run's own credentials, on
+/// `ListAdminTools` and `CallAdminTool` only. The run token and the internal
+/// OBO token gain no claim for it.
+pub const ADMIN_GRANT_METADATA_KEY: &str = "x-elitea-admin-grant";
+
+/// The prefix of an admin assistant grant credential.
+const ADMIN_GRANT_PREFIX: &str = "eag1.";
+
+/// Maximum accepted byte length of a grant credential.
+pub const MAX_ADMIN_GRANT_BYTES: usize = 128;
+
+/// Scrub any raw `eio1.` internal OBO token or `eag1.` admin grant occurrence
+/// from log lines, errors, event payloads, or LLM context before
+/// persistence/emission.
 #[must_use]
 pub fn scrub_internal_obo_tokens(text: &str) -> String {
-    if !text.contains("eio1.") {
+    scrub_credential(&scrub_credential(text, "eio1."), ADMIN_GRANT_PREFIX)
+}
+
+fn scrub_credential(text: &str, prefix: &str) -> String {
+    if !text.contains(prefix) {
         return text.to_owned();
     }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(idx) = rest.find("eio1.") {
+    while let Some(idx) = rest.find(prefix) {
         out.push_str(&rest[..idx]);
         out.push_str("****");
-        let after_prefix = &rest[idx + "eio1.".len()..];
+        let after_prefix = &rest[idx + prefix.len()..];
         let token_len = after_prefix
             .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.'))
             .unwrap_or(after_prefix.len());
@@ -127,6 +144,50 @@ pub fn scrub_internal_obo_tokens(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The admin assistant's execution grant (`eag1.<random>`): the credential of
+/// one turn, 15 minutes at most, revoked by the event that should end it.
+/// Zeroized on drop, redacted in `Debug` and `Display`, and sent strictly in
+/// sensitive gRPC metadata of the two admin tool calls. The model never sees it.
+#[derive(Clone)]
+pub struct AdminGrant(Zeroizing<String>);
+
+impl AdminGrant {
+    /// Parses a trimmed `eag1.` grant credential suitable for gRPC metadata.
+    #[must_use]
+    pub fn new(credential: &str) -> Option<Self> {
+        let credential = credential.trim();
+        (credential.starts_with(ADMIN_GRANT_PREFIX)
+            && credential.len() <= MAX_ADMIN_GRANT_BYTES
+            && credential.bytes().all(|byte| (0x21..=0x7e).contains(&byte)))
+        .then(|| Self(Zeroizing::new(credential.to_owned())))
+    }
+
+    /// Raw credential bytes for metadata attachment only. Never log or place
+    /// in LLM context.
+    #[must_use]
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn metadata(&self) -> Option<AsciiMetadataValue> {
+        let mut value = MetadataValue::try_from(self.0.as_str()).ok()?;
+        value.set_sensitive(true);
+        Some(value)
+    }
+}
+
+impl std::fmt::Debug for AdminGrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AdminGrant(<redacted>)")
+    }
+}
+
+impl std::fmt::Display for AdminGrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<redacted>")
+    }
 }
 
 /// Signed internal OBO run token (`eio1.<payload>.<mac>`), zeroized on drop,
@@ -216,6 +277,23 @@ mod tests {
         assert_eq!(
             scrub_internal_obo_tokens(&format!("error using token {raw} in call")),
             "error using token **** in call"
+        );
+    }
+
+    #[test]
+    fn an_admin_grant_is_checked_redacted_and_scrubbed() {
+        assert!(AdminGrant::new("eio1.not-a-grant").is_none());
+        assert!(AdminGrant::new("eag1.has space").is_none());
+        assert!(AdminGrant::new(&format!("eag1.{}", "A".repeat(MAX_ADMIN_GRANT_BYTES))).is_none());
+        let raw = "eag1.AbCdEf-123_xyz";
+        let grant = AdminGrant::new(&format!(" {raw} ")).expect("valid grant");
+        assert_eq!(grant.expose(), raw);
+        assert!(!format!("{grant:?}").contains("eag1."));
+        assert!(!format!("{grant}").contains("eag1."));
+        assert!(grant.metadata().expect("metadata").is_sensitive());
+        assert_eq!(
+            scrub_internal_obo_tokens(&format!("a {raw} and eio1.tok.mac end")),
+            "a **** and **** end"
         );
     }
 

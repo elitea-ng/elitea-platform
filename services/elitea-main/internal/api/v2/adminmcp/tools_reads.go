@@ -180,7 +180,8 @@ func (d ReadDeps) read(ctx context.Context, facts steprunner.Facts, request read
 // personal data scope, and for an external client the setting. A client that
 // is an administration MCP client is external by definition.
 func (d ReadDeps) personalDataRefusal(ctx context.Context, facts steprunner.Facts) *steprunner.Refused {
-	return PersonalDataRefusal(adminaccess.DecidePersonalData(facts.User.CredentialScopes, d.PersonalDataExternal != nil && d.PersonalDataExternal(ctx)))
+	allowed := internalModel(ctx) || (d.PersonalDataExternal != nil && d.PersonalDataExternal(ctx))
+	return PersonalDataRefusal(adminaccess.DecidePersonalData(facts.User.CredentialScopes, allowed))
 }
 
 // PersonalDataRefusal is the refusal of a decision that withholds personal data,

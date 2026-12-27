@@ -85,6 +85,47 @@ service InternalToolService {
   // `elitea-internal-tool-refusal-bin` trailer. Cancelling the call cancels
   // the provider's invocation (#3992).
   rpc InvokeProviderTool(ProviderToolInvokeRequestV1) returns (stream ProviderToolInvokeFrameV1);
+  // ListAdminTools lists the administration tools of one turn of the admin
+  // assistant (ADR-0064 section 4): the read tools, as MCP
+  // `tools/list` answers them. The turn's execution grant credential travels
+  // in the `x-elitea-admin-grant` metadata beside the `eio1.` bearer of the
+  // run; the run token itself carries no claim for it. Main decides again on
+  // every call from the database, so a grant that ended, a session that ended,
+  // an elevation or a switch that went off refuses the call. A refusal is a
+  // gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
+  rpc ListAdminTools(AdminToolListRequestV1) returns (AdminToolListResponseV1);
+  // CallAdminTool runs one administration tool of the turn, as the person of
+  // the grant and within that person's live standing set, read only: a tool
+  // that changes the platform, apply_plan included, is refused whatever the
+  // person holds. The grant credential is accepted by this RPC and by no other
+  // route or service of the platform.
+  rpc CallAdminTool(AdminToolCallRequestV1) returns (AdminToolCallResponseV1);
+}
+
+// AdminToolListRequestV1 asks for the tools of the turn. The turn is named by
+// the credentials in the metadata, never by a field.
+message AdminToolListRequestV1 {
+  reserved 1 to 8;
+}
+
+// AdminToolListResponseV1 is the MCP `tools/list` result of the turn.
+message AdminToolListResponseV1 {
+  // result_json is the MCP ListToolsResult ({"tools": [...]}).
+  bytes result_json = 1;
+  reserved 2 to 8;
+}
+
+message AdminToolCallRequestV1 {
+  string name = 1;
+  // arguments_json is the JSON object of the call's arguments; empty is {}.
+  bytes arguments_json = 2;
+  reserved 3 to 8;
+}
+
+message AdminToolCallResponseV1 {
+  // result_json is the MCP CallToolResult ({"content": [...], "isError": ...}).
+  bytes result_json = 1;
+  reserved 2 to 8;
 }
 
 // InternalToolScopeV1 names the MCP endpoint: /app/{project_id}/mcp/{scope}.

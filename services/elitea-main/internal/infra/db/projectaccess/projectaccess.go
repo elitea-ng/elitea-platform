@@ -27,6 +27,7 @@ package projectaccess
 import (
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 )
 
@@ -40,6 +41,10 @@ import (
 // closed. A user or project with no row is not refused by the suspension
 // terms: an assignment row cannot outlive its user, and an unknown project is
 // answered by ProjectExists on the administrator branch (404, not 403).
+//
+// The administrator branch does not admit the admin assistant's hidden project
+// (ADR-0064 section 4): nobody opens it through a project route, the
+// administrator included. Its own routes fix the project.
 //
 // A membership given under an elevation that is still active admits too
 // (ADR-0059 R2.12b): the rows of provisionalgrants.MembershipRows, the same
@@ -67,10 +72,12 @@ func MembershipAt(projectParam, userParam int, at string) string {
 					JOIN auth_core__role role ON role.id = ur.role_id
 					WHERE ur.user_id = $%[2]d AND role.name = 'super_admin'
 						AND role.mode = 'administration'
+						AND %[4]s
 					UNION ALL
 					SELECT 1 FROM %[3]s AS provisional
 					WHERE provisional.project_id = $%[1]d AND provisional.user_id = $%[2]d
-				))`, projectParam, userParam, provisionalgrants.MembershipRows(at))
+				))`, projectParam, userParam, provisionalgrants.MembershipRows(at),
+		assistantproject.NotHidden(fmt.Sprintf("$%d", projectParam)))
 }
 
 // ProjectExists returns a boolean SQL expression that is true when

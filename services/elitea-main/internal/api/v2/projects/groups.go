@@ -33,6 +33,7 @@ package projects
 import (
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"net/http"
 	"strings"
 
@@ -84,7 +85,7 @@ func (h *Handler) GroupCreate(w http.ResponseWriter, r *http.Request) {
 
 	var exists bool
 	if err := transaction.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`)`, projectID).Scan(&exists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}
@@ -155,7 +156,7 @@ func (h *Handler) GroupDelete(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var projectExists, groupExists bool
 	if err := h.pool.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1),
+SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`),
        EXISTS (SELECT 1 FROM centry.project_group WHERE id = $2)`,
 		projectID, groupID).Scan(&projectExists, &groupExists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
@@ -233,7 +234,7 @@ func (h *Handler) PutProjectGroups(w http.ResponseWriter, r *http.Request) {
 
 	var exists bool
 	if err := transaction.QueryRow(ctx,
-		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, projectID).Scan(&exists); err != nil {
+		`SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND `+assistantproject.NotHidden("id")+`)`, projectID).Scan(&exists); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return
 	}

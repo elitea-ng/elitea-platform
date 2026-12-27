@@ -111,7 +111,14 @@ type Request struct {
 	// AdminRoles are the project roles AdminEmails are granted. The HTTP
 	// handler hardcodes {"admin"}, as the legacy AdminAPI.post does.
 	AdminRoles []string
-	Limits     Limits
+	// Hidden provisions the admin assistant's hidden project (ADR-0064 section
+	// 4) and nothing else: nobody in it (no administrator, no membership for
+	// the owner; the project keeps its own system identity, which every
+	// project is made with), and its marker row written in the transaction
+	// that inserts the project, so it is never an ordinary project, not even
+	// for a moment.
+	Hidden bool
+	Limits Limits
 }
 
 // Result is the outcome of one Provision call. Steps and RollbackSteps carry

@@ -32,6 +32,13 @@ type Person struct {
 	// BrowserSessionRef is the server-side browser session of a `session` or
 	// `form` credential.
 	BrowserSessionRef int64
+	// AssistantGrant is the execution grant a `run` credential acts under
+	// (ADR-0064 section 4): the admin assistant's turn. Empty is a run token
+	// with no administration set.
+	AssistantGrant string
+	// AssistantTurn is the turn of that grant: the audit row of each step names
+	// it (Event.TurnID).
+	AssistantTurn string
 }
 
 // PersonOf reads the person out of a principal that authenticated an
@@ -44,6 +51,7 @@ func PersonOf(user auth.User) (Person, error) {
 	return Person{
 		UserID: id, Email: user.Email, Kind: user.CredentialKind, TokenID: user.TokenID,
 		ClientID: user.NativeClientID, Scopes: user.CredentialScopes, BrowserSessionRef: user.BrowserSessionRef,
+		AssistantGrant: user.AssistantGrantID, AssistantTurn: user.AssistantTurnID,
 	}, nil
 }
 
@@ -69,6 +77,12 @@ func (p Person) User() (auth.User, error) {
 			return auth.User{}, fmt.Errorf("%w: a run credential names its token", ErrCredentialKind)
 		}
 		user.AuthType, user.TokenID = "token", p.TokenID
+		if p.AssistantGrant != "" {
+			// The assistant's turn: the personal data scope of its reads travels
+			// with it. They cut nothing; the standing set decides.
+			user.AssistantGrantID, user.AssistantTurnID = p.AssistantGrant, p.AssistantTurn
+			user.CredentialScopes = append([]string(nil), p.Scopes...)
+		}
 	case auth.CredentialKindSession, auth.CredentialKindForm:
 		if p.BrowserSessionRef <= 0 {
 			return auth.User{}, fmt.Errorf("%w: a console credential names its session", ErrCredentialKind)

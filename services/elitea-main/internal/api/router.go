@@ -40,6 +40,7 @@ import (
 	scimapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2agentheartbeat "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentheartbeat"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
 	v2agentlifecycle "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentlifecycle"
@@ -175,6 +176,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signalconfig"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/assistantguard"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -305,6 +307,11 @@ type RouterConfig struct {
 	// (ADR-0064 section 6). Nil without a vault master key: a plan that needs a
 	// secret is then refused.
 	PlanSlots *slots.Vault
+	// AdminAssistant is filled with the executor of the admin assistant's tool
+	// calls when the router mounts the administration MCP endpoint: the
+	// platform listener serves them over gRPC with the same tools (ADR-0064
+	// section 4). Nil: no listener asks.
+	AdminAssistant *adminmcp.AssistantSlot
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool
@@ -2146,6 +2153,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// them. See StripClientIdentityHeaders for the one deliberate exception.
 	// tests/deployedge TestWebRelayCarriesNoClientIdentity holds the order.
 	r.Use(apimw.StripClientIdentityHeaders)
+	// The admin assistant's grant credential (ADR-0064 section 4) is accepted
+	// by two internal gRPC methods and by no HTTP route: a request that carries
+	// one, in any header, cookie or query value, is refused before any route,
+	// the browser edge and the web relay included.
+	r.Use(assistantguard.Middleware(slog.Default()))
 	// HSTS in front of the browser edge, so the `/` redirect and the web
 	// container's documents carry it too. A no-op unless the public origin is
 	// https (apimw.StrictTransportSecurity).

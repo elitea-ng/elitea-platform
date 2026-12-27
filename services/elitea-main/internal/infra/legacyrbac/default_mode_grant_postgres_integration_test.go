@@ -239,6 +239,7 @@ func newGrantPool(t *testing.T) *pgxpool.Pool {
 	for _, projection := range []string{
 		dbschema.CentryProjectsBaselineSQLCProjection,
 		dbschema.AuthCoreBaselineSQLCProjection,
+		dbschema.AdminAssistantProjectFixtureSQL,
 	} {
 		if _, err := pool.Exec(ctx, projection); err != nil {
 			t.Fatalf("apply schema projection: %v", err)
