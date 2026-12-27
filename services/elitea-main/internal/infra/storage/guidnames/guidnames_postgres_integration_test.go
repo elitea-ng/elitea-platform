@@ -369,6 +369,54 @@ func TestARestartInTheMiddleGoesOnWhereItStopped(t *testing.T) {
 	require.Less(t, m.copies, 2*n, "the second pass started from zero")
 }
 
+// The exact moment: the pass has marked a name pending and is killed before it copies it (the hook of the
+// fourth copy runs after the mark and before the write). The next instance starts seconds later, with the grace of a
+// live platform still running on that mark.
+func killedBetweenTheMarkAndTheCopy(t *testing.T) (*pgxpool.Pool, *memory, int) {
+	t.Helper()
+	pool, m := database(t), newMemory()
+	n := seed(t, m)
+	ctx, stop := context.WithCancel(context.Background())
+	var once sync.Mutex
+	seen := 0
+	m.onCopy = func(storage.ObjectRef) {
+		once.Lock()
+		defer once.Unlock()
+		if seen++; seen == 4 {
+			stop()
+		}
+	}
+	first, _ := open(t, pool, m, ModeCopy)
+	require.Error(t, first.Pass(ctx))
+	var pending int
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT count(*) FROM elitea_storage.guid_copies WHERE pending`).Scan(&pending))
+	require.Positive(t, pending, "the kill left no mark pending: the test does not hit the moment it names")
+	m.onCopy = nil
+	return pool, m, n
+}
+
+// In the upgrade window every writer is proven stopped: the marks of the killed instance are settled at once, and
+// the pass ends equal. Before, the resumed instance found them in grace, ended with names pending, and the window failed.
+func TestAPassAfterTheWritersStoppedSettlesTheMarksOfAKilledInstanceAtOnce(t *testing.T) {
+	pool, m, n := killedBetweenTheMarkAndTheCopy(t)
+	second, _ := open(t, pool, m, ModeCopy) // the grace is the default: five minutes
+	require.NoError(t, second.PassWith(context.Background(), PassOptions{WritersStopped: true}))
+	requireEqualLists(t, m, n)
+	s := status(t, pool)
+	require.True(t, s.Equal)
+	require.Zero(t, s.Stores[0].Pending)
+}
+
+// A live platform keeps the grace: a mark of a writer that may still be at work is not taken from it.
+func TestAPassOfALivePlatformStillWaitsOutTheGraceOfAMark(t *testing.T) {
+	pool, m, _ := killedBetweenTheMarkAndTheCopy(t)
+	second, _ := open(t, pool, m, ModeCopy)
+	require.NoError(t, second.Pass(context.Background()))
+	s := status(t, pool)
+	require.False(t, s.Equal, "a mark inside its grace was settled by a pass that was not told the writers stopped")
+	require.Positive(t, s.Stores[0].Pending)
+}
+
 func TestWritesAndDeletesUseBothNames(t *testing.T) {
 	pool, m := database(t), newMemory()
 	_, s := open(t, pool, m, ModeCopy)

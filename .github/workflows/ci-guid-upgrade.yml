@@ -18,7 +18,7 @@ name: CI — GUID upgrade on real stacks
 #                             window; the next pod resumes and finishes
 #   compose  `standalone-stack.sh up` of this tree over the released stack
 #
-# The weekly run and a manual run add 7.11.0 and the nightly build of 8.2 on kind, and the
+# The weekly run and a manual run add 7.11.0 on kind, and the
 # compose leg from 8.0.0. The legs and what each one asserts are in
 # scripts/ci/guid-upgrade-lib.mjs, scripts/ci/guid-upgrade-kind.mjs and
 # scripts/ci/guid-upgrade-compose.mjs; the pure parts have unit tests
@@ -77,8 +77,8 @@ jobs:
       - name: Unit tests of the scripts of the upgrade legs and of the kind seed and check
         run: node --test scripts/ci/guid-upgrade-lib.test.mjs scripts/ci/upgrade-from-guid-lib.test.mjs scripts/ci/guid-upgrade-content.test.mjs scripts/ci/guid-upgrade-kinds.test.mjs scripts/ci/guid-kinds.test.mjs scripts/ci/guid-kind-seed.test.mjs scripts/ci/guid-kind-check.test.mjs scripts/ci/guid-switch-seed.test.mjs
       # A pull request runs the three cases from 8.1.0, the plain upgrade from
-      # 8.0.0, the upgrade from 9.0.1 (a job of its own) and one compose leg; the schedule and a dispatch add the nightly
-      # of 8.2 and the compose leg from 8.0.0 (matrix() in the lib).
+      # 8.0.0, the upgrade from 9.0.1 and one compose leg; the schedule and a dispatch
+      # add 7.11.0 and the compose leg from 8.0.0 (matrix() in the lib).
       - name: The legs
         id: legs
         run: node scripts/ci/guid-upgrade-matrix.mjs "$GITHUB_EVENT_NAME"

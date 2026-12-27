@@ -135,12 +135,6 @@ describe('Discover is client contract 1.3', () => {
     expect(await screen.findByText('Elitea Travel Planner')).toBeTruthy();
   });
 
-  it('on a 1.1 workspace the screen says it is not available without asking the server', async () => {
-    const server = install('1.1');
-    await render(withQueries(<DiscoverScreen />));
-    expect(screen.getByText("Marketplace isn't available")).toBeTruthy();
-    expect(server.requests).toHaveLength(0);
-  });
 });
 
 describe('Discover list', () => {

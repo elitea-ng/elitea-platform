@@ -22,8 +22,8 @@ async fn deployment(extra: Box<Handler>) -> MockServer {
             return Res::json(
                 200,
                 &json!({
-                    "server_version": "1.60",
-                    "client_contract": "1.0",
+                    "server_version": "9.0",
+                    "client_contract": "2.0",
                     "deployment_kind": "self_hosted",
                     "display_name": "Acme Elitea",
                     "brand_pack_url": format!("{origin}/api/v2/branding/pack.json"),
@@ -671,7 +671,7 @@ async fn lossy_deployment(lost: usize) -> MockServer {
             return Res::json(
                 200,
                 &json!({
-                    "server_version": "1.60", "client_contract": "1.0",
+                    "server_version": "9.0", "client_contract": "2.0",
                     "deployment_kind": "self_hosted", "display_name": "Acme",
                     "brand_pack_url": format!("{origin}/api/v2/branding/pack.json"),
                     "native_auth": {

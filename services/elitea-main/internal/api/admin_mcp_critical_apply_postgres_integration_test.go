@@ -179,8 +179,16 @@ func TestTheRouteOpensACriticalEntryOnlyForTheApprovalOfItsOwnStep(t *testing.T)
 	if j.pendingProviders() != 0 {
 		t.Fatal("a refused call wrote a provider")
 	}
-	// The approval of this very step opens it.
-	ctx := auth.ContextWithInProcessApproval(t.Context(), proof, http.MethodPost, provider)
+	// The approval of the same method and route for an entry of another name opens
+	// nothing: the approval is bound to the entries its step was admitted for.
+	if status, body := j.callRoute(auth.ContextWithInProcessApproval(t.Context(), proof, http.MethodPost, provider, "another_entry"), user, http.MethodPost, provider, providerBody); !refused(status, body) {
+		t.Errorf("the approval of an entry of another name opened the route: %d %s", status, body)
+	}
+	if j.pendingProviders() != 0 {
+		t.Fatal("a refused call wrote a provider")
+	}
+	// The approval of this very step opens it; the entry of this route has no name.
+	ctx := auth.ContextWithInProcessApproval(t.Context(), proof, http.MethodPost, provider, "")
 	if status, body := j.callRoute(ctx, user, http.MethodPost, provider, providerBody); status/100 != 2 {
 		t.Fatalf("the approval of the step did not open its route: %d %s", status, body)
 	}

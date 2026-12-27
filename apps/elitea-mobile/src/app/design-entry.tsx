@@ -23,8 +23,8 @@ type Screen = (typeof SCREENS)[number];
 const SAMPLE_DOCUMENT = {
   display_name: 'Acme Corp AI',
   deployment_kind: 'self_hosted',
-  server_version: '4.7.0',
-  client_contract: '1.3',
+  server_version: '9.0.0',
+  client_contract: '2.0',
   brand_pack_url: `${SAMPLE_ORIGIN}/api/v2/branding/pack.json`,
 } as unknown as DiscoveryDocument;
 

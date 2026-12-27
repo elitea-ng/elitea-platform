@@ -197,4 +197,8 @@ var ReasonInHandler = map[Classifier]bool{
 	ClassifyAgenticAdministration: true,
 	ClassifyCodingClients:         true,
 	ClassifyNativeClient:          true,
+	// The Maintenance section asks only when the save turns the mode on, which
+	// the stored row says (MaintenanceAction): turning it off or editing its
+	// text is an ordinary save.
+	ClassifyMaintenance: true,
 }

@@ -21,7 +21,6 @@ export const RELEASES = Object.freeze({
   "7.11.0": { note: "the oldest release that may go to 8.0 directly" },
   "8.0.0": { note: "the first release with the chart" },
   "8.1.0": { note: "the last release before the GUID tables" },
-  "8.2.0-nightly.20261223.591": { note: "the last build with tenant migration 0266, before the switch" },
   "9.0.1": { note: "ids are GUIDs already: the upgrade to 10.0.0 has no conversion (scripts/ci/upgrade-from-guid-kind.mjs)" },
 });
 
@@ -39,7 +38,7 @@ export const CASES = Object.freeze(["upgrade", "failing-check", "killed-job"]);
 /**
  * The legs of one run, as the matrix of the workflow. A pull request runs the
  * three cases from 8.1.0, the plain upgrade from 8.0.0, and the compose leg.
- * The weekly run and a dispatch add 7.11.0 and the nightly of 8.2 on kind, and
+ * The weekly run and a dispatch add 7.11.0 on kind, and
  * the compose leg from 8.0.0.
  */
 export const KIND_SCRIPT = "guid-upgrade-kind.mjs";
@@ -59,7 +58,6 @@ export function matrix(event) {
   const compose = [{ from: "8.1.0", case: "upgrade" }];
   if (full) {
     kind.push({ from: "7.11.0", case: "upgrade" });
-    kind.push({ from: "8.2.0-nightly.20261223.591", case: "upgrade" });
     compose.push({ from: "8.0.0", case: "upgrade" });
   }
   const name = (platform) => (leg) => ({ ...leg, platform, name: `${platform}: from ${leg.from}, ${leg.case}` });

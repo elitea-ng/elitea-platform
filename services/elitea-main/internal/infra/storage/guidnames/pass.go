@@ -45,18 +45,27 @@ type PassOptions struct {
 	// ExpectedObjects is what the estimate counts against (a listing made
 	// before). Zero leaves the estimate out.
 	ExpectedObjects int64
+	// WritersStopped says that the caller has proven every writer except this
+	// pass stopped (the upgrade window, behind its fence). A name that is still
+	// marked pending was then left by an earlier instance of the pass that
+	// was killed between the mark and the copy, and no writer is at work on it:
+	// it is settled at once instead of waiting out the grace. Without it a
+	// resumed instance finds those marks "in grace" for minutes, ends with names
+	// pending and the window fails. The marks of a live platform keep their grace.
+	WritersStopped bool
 }
 
 // run is what one pass shares between its projects.
 type run struct {
-	workers  int
-	projects int
-	slots    chan struct{}
-	progress *progress
+	writersStopped bool
+	workers        int
+	projects       int
+	slots          chan struct{}
+	progress       *progress
 }
 
 func newRun(o PassOptions) *run {
-	r := &run{workers: o.ObjectWorkers, projects: o.ProjectWorkers, progress: &progress{started: time.Now()}}
+	r := &run{writersStopped: o.WritersStopped, workers: o.ObjectWorkers, projects: o.ProjectWorkers, progress: &progress{started: time.Now()}}
 	if r.workers <= 0 {
 		r.workers = copyWorkers
 	}
@@ -315,6 +324,7 @@ type tally struct {
 	failed         int64
 	firstErr       error
 	failures       map[string]bool // the names that failed
+	writersStopped bool            // see PassOptions.WritersStopped
 	progress       *progress       // nil after the first round of a project
 }
 
@@ -360,7 +370,7 @@ SELECT $1, id, uuid FROM centry.project WHERE id = $2 AND uuid = $3 ON CONFLICT 
 		if err := s.set.pool.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&started); err != nil {
 			return err
 		}
-		t := &tally{failures: map[string]bool{}}
+		t := &tally{failures: map[string]bool{}, writersStopped: r.writersStopped}
 		if round == 1 {
 			t.progress = r.progress // a later round looks at the same objects again
 		}
@@ -490,7 +500,7 @@ func (s *store) settle(ctx context.Context, p project, name string, r row, t *ta
 	if t.hasFailed(name) {
 		return // a mark and a list can both lead to the same name
 	}
-	if r.pending && time.Since(r.markedAt) < s.set.pendingGrace {
+	if r.pending && !t.writersStopped && time.Since(r.markedAt) < s.set.pendingGrace {
 		t.wait() // its writer is still at work
 		return
 	}

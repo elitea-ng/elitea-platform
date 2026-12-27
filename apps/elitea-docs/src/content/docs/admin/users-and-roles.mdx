@@ -169,6 +169,14 @@ The **Matrix** tab is the permission matrix described below. Its old address, `/
 
 The `plan_onboard_team` tool prepares the invitations and the project roles of a new team (see [Create a project and its team from an AI client](/admin/projects#create-a-project-and-its-team-from-an-ai-client)). It adds people through the same members route as **Manage project member**, so the [no-escalation](#no-escalation) rule applies, and it never assigns an administration role. You confirm the plan before anything is applied.
 
+## Suspend, reactivate or remove people from an AI client
+
+The `plan_user_lifecycle` tool prepares to suspend, reactivate or remove people, each named by id or by address. It is listed only while *Allow plans* is on and needs the permission of the Users page. It shows each account with the state now and the state after, and changes nothing yet. Names and addresses are personal data: the plan page shows them to you, and an open copy of the plan only marks them.
+
+A suspension and a removal are dangerous, so you confirm the plan on its page before the client applies it; a reactivation is an ordinary plan. Each step calls the same route as the Users page, so the same rules decide: [the last administrator](#the-last-administrator) is never suspended or removed, the reserved break-glass account is never touched, and an elevated session suspends nobody who can approve break-glass access. The plan is refused while it is made when it would take the last administrator, with the same answer as the page, and the page's route asks again when the plan is applied. The accounts of the platform itself are not offered, and the tool never gives or takes an administration role.
+
+If you plan the suspension or removal of your own account, and another administrator remains, it is the last step of the plan. A suspension ends the person's sessions, tokens and open plans in the same moment, so a plan that you prepared before is expired with it and is never applied.
+
 ## Edit roles and permissions
 
 On **Access**, select the **Matrix** tab (shown when you hold `configuration.roles.permissions.view`). It shows a permission matrix across three scopes, each a tab:
