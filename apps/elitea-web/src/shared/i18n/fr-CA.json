@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Toute requête d’un appelant sans accès à l’administration reçoit la page de maintenance jusqu’à la désactivation du mode.",
   "pages.admin.configuration.maintenanceOn.confirm": "Activer",
   "pages.admin.configuration.maintenanceOn.title": "Activer le mode maintenance",
-  "pages.admin.configuration.maintenanceSave.change": "La page de maintenance et son commutateur changent pour tout le monde. Chaque enregistrement de cette section est consigné avec son motif.",
-  "pages.admin.configuration.maintenanceSave.title": "Enregistrer les paramètres de maintenance",
   "pages.admin.governance.confirm.deleteGuardrailBody": "La passerelle cesse d’appliquer ce garde-fou dans son intervalle d’actualisation : il ne bloque et ne masque plus rien.",
   "pages.admin.projects.delete.target": "{{count}} projets",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} utilisateurs",

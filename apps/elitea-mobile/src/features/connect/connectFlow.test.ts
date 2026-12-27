@@ -1,6 +1,6 @@
 import { FIXTURE_ORIGIN, brandPack, discoveryDocument, discoveryWithoutNativeAuth } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema, type DiscoveryResult } from '@/api/discovery';
-import { canConnect, checkWorkspace, confirmConnection, displayHost } from '@/features/connect/connectFlow';
+import { canConnect, checkWorkspace, confirmConnection, contractUnsupportedText, displayHost } from '@/features/connect/connectFlow';
 import { SECURE_KEYS, bindWorkspace, boundWorkspace, getSecureItemIn } from '@/security/secureStorage';
 import { __resetSessionForTests, getSession } from '@/state/session';
 import { __resetWorkspaceInfoForTests, getWorkspaceInfo } from '@/state/workspaceInfo';
@@ -87,7 +87,8 @@ describe('canConnect', () => {
 
   it('blocks an outdated app and an unsupported contract even in development', async () => {
     expect(canConnect(await confirm(discoveryDocument({ min_client_version: { 'ai.elitea.app': '9.0.0' } })), true)).toBe(false);
-    expect(canConnect(await confirm(discoveryDocument({ client_contract: '2.0' })), true)).toBe(false);
+    expect(canConnect(await confirm(discoveryDocument({ client_contract: '1.142' })), true)).toBe(false);
+    expect(canConnect(await confirm(discoveryDocument({ client_contract: '3.0' })), true)).toBe(false);
   });
 
   it('allows a server without discovery only for developer sign-in', () => {
@@ -95,6 +96,16 @@ describe('canConnect', () => {
     expect(canConnect(failed, false)).toBe(false);
     expect(canConnect(failed, true)).toBe(true);
     expect(canConnect({ ...failed, error: 'unreachable' }, true)).toBe(false);
+  });
+});
+
+describe('contractUnsupportedText', () => {
+  it('names the side that has to move, without contract numbers', () => {
+    const older = contractUnsupportedText('server_older', 'Elitea');
+    const newer = contractUnsupportedText('app_older', 'Elitea');
+    expect(older).toMatch(/administrator to upgrade/);
+    expect(newer).toMatch(/Update the app/);
+    for (const text of [older, newer]) expect(text).not.toMatch(/\d/);
   });
 });
 

@@ -14,8 +14,31 @@ use crate::error::HostError;
 pub const DISCOVERY_PATH: &str = "/.well-known/elitea-client";
 /// The native brand pack route the document's `brand_pack_url` must point at.
 const BRAND_PACK_PATH: &str = "/api/v2/branding/pack.json";
-/// The only client contract major version this app speaks.
-const SUPPORTED_CONTRACT_MAJOR: &str = "1";
+/// The only client contract major version this app speaks. A later minor of it
+/// holds everything of an earlier one; the apps and the server must name the
+/// same major (`scripts/ci/check-client-contract-major.mjs` fails when they do
+/// not).
+pub const SUPPORTED_CONTRACT_MAJOR: u64 = 2;
+
+/// The major of a `major.minor` contract version, or `None` when it does not parse.
+fn contract_major(contract: &str) -> Option<u64> {
+    contract.split('.').next()?.trim().parse().ok()
+}
+
+/// What to tell a person when the deployment speaks another contract major.
+/// It names the side that has to move and carries no version numbers.
+fn contract_refusal(contract: &str) -> HostError {
+    match contract_major(contract) {
+        Some(major) if major < SUPPORTED_CONTRACT_MAJOR => HostError::Unsupported(
+            "this deployment runs an older version than this app works with; ask your administrator to upgrade it"
+                .into(),
+        ),
+        _ => HostError::Unsupported(
+            "this deployment is newer than this version of the app; update the app to connect"
+                .into(),
+        ),
+    }
+}
 
 /// Reduce what the user typed to a bare origin, or refuse it.
 ///
@@ -108,12 +131,8 @@ impl Discovery {
     /// Refuse a document that points anywhere but the origin the user chose, or
     /// that speaks another contract major version.
     pub fn validate(&self, origin: &Url) -> Result<(), HostError> {
-        let major = self.client_contract.split('.').next().unwrap_or_default();
-        if major != SUPPORTED_CONTRACT_MAJOR {
-            return Err(HostError::Unsupported(format!(
-                "this deployment speaks client contract {}, which this app does not support",
-                self.client_contract
-            )));
+        if contract_major(&self.client_contract) != Some(SUPPORTED_CONTRACT_MAJOR) {
+            return Err(contract_refusal(&self.client_contract));
         }
         let pack_ok = same_origin(&self.brand_pack_url, origin)
             && Url::parse(&self.brand_pack_url).is_ok_and(|u| u.path() == BRAND_PACK_PATH);
@@ -242,8 +261,8 @@ mod tests {
 
     fn document(host: &str) -> Discovery {
         Discovery {
-            server_version: "1.60".into(),
-            client_contract: "1.2".into(),
+            server_version: "9.0".into(),
+            client_contract: "2.0".into(),
             deployment_kind: "self_hosted".into(),
             display_name: "Acme".into(),
             brand_pack_url: format!("{host}/api/v2/branding/pack.json"),
@@ -279,12 +298,71 @@ mod tests {
         assert!(matches!(doc.validate(&o), Err(HostError::OriginMismatch)));
     }
 
-    #[test]
-    fn a_different_contract_major_is_refused() {
+    fn refusal(contract: &str) -> String {
         let o = origin("https://elitea.example.com");
         let mut doc = document("https://elitea.example.com");
-        doc.client_contract = "2.0".into();
-        assert!(matches!(doc.validate(&o), Err(HostError::Unsupported(_))));
+        doc.client_contract = contract.into();
+        match doc.validate(&o) {
+            Err(HostError::Unsupported(text)) => text,
+            other => panic!("contract {contract:?} gave {other:?}, want Unsupported"),
+        }
+    }
+
+    #[test]
+    fn every_minor_of_the_supported_major_is_accepted() {
+        let o = origin("https://elitea.example.com");
+        for contract in ["2.0", "2.7", "2.150"] {
+            let mut doc = document("https://elitea.example.com");
+            doc.client_contract = contract.into();
+            assert!(doc.validate(&o).is_ok(), "{contract}");
+        }
+    }
+
+    #[test]
+    fn an_older_server_is_told_to_upgrade_and_a_newer_one_to_update_the_app() {
+        for older in ["1.0", "1.142"] {
+            assert!(
+                refusal(older).contains("ask your administrator to upgrade"),
+                "{older}"
+            );
+        }
+        for newer in ["3.0", "10.2", "next", ""] {
+            assert!(refusal(newer).contains("update the app"), "{newer:?}");
+        }
+        for text in [refusal("1.0"), refusal("3.0")] {
+            assert!(
+                !text.chars().any(|c| c.is_ascii_digit()),
+                "no numbers: {text}"
+            );
+        }
+    }
+
+    /// The discovery document the server's own code answers
+    /// (`TestDiscoveryDocumentMatchesTheGoldenFile` in the Go package
+    /// internal/api/v2/discovery writes and compares it).
+    const SERVER_DOCUMENT: &str = include_str!(
+        "../../../../services/elitea-main/internal/api/v2/discovery/testdata/discovery.golden.json"
+    );
+
+    #[test]
+    fn the_document_of_the_server_validates_and_speaks_this_apps_contract() {
+        let doc: Discovery =
+            serde_json::from_str(SERVER_DOCUMENT).expect("the server document parses");
+        assert_eq!(
+            contract_major(&doc.client_contract),
+            Some(SUPPORTED_CONTRACT_MAJOR),
+            "the server speaks contract {}",
+            doc.client_contract
+        );
+        let host = doc
+            .native_auth
+            .as_ref()
+            .expect("a registered client")
+            .issuer
+            .clone();
+        doc.validate(&origin(&host))
+            .expect("the app accepts the server's own document");
+        assert!(doc.native_auth().is_ok(), "sign-in is possible");
     }
 
     #[test]

@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Каждый запрос от вызывающего без доступа к администрированию получает страницу обслуживания, пока режим не будет выключен.",
   "pages.admin.configuration.maintenanceOn.confirm": "Включить",
   "pages.admin.configuration.maintenanceOn.title": "Включить режим обслуживания",
-  "pages.admin.configuration.maintenanceSave.change": "Страница обслуживания и её переключатель меняются для всех. Каждое сохранение этого раздела записывается с причиной.",
-  "pages.admin.configuration.maintenanceSave.title": "Сохранить настройки обслуживания",
   "pages.admin.governance.confirm.deleteGuardrailBody": "Шлюз перестанет применять этот ограничитель в течение интервала обновления: он больше ничего не блокирует и не скрывает.",
   "pages.admin.projects.delete.target": "Проектов: {{count}}",
   "pages.admin.users.dangerous.deleteTarget": "Пользователей: {{count}}",

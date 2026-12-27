@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Toda requisição de um chamador sem acesso de administração é respondida com a página de manutenção até o modo ser desativado.",
   "pages.admin.configuration.maintenanceOn.confirm": "Ativar",
   "pages.admin.configuration.maintenanceOn.title": "Ativar o modo de manutenção",
-  "pages.admin.configuration.maintenanceSave.change": "A página de manutenção e o interruptor dela mudam para todos. Cada salvamento desta seção é registrado com o motivo.",
-  "pages.admin.configuration.maintenanceSave.title": "Salvar as configurações de manutenção",
   "pages.admin.governance.confirm.deleteGuardrailBody": "O gateway deixa de aplicar este guardrail dentro do intervalo de atualização dele: ele não bloqueia nem oculta mais nada.",
   "pages.admin.projects.delete.target": "{{count}} projetos",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} usuários",

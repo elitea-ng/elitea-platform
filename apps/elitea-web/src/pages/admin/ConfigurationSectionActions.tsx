@@ -66,30 +66,23 @@ export function ConfigurationSectionActions({ state }: { readonly state: Omit<Co
       });
       return;
     }
-    if (state.maintenanceSave === undefined) {
+    // Only turning the mode on asks for a reason: the server classifies the save
+    // from the stored value and asks the same, so an edit of the text or a switch
+    // off goes at once.
+    if (state.maintenanceSave !== 'on') {
       state.onSave();
       return;
     }
-    const turnsOn = state.maintenanceSave === 'on';
     dangerous.ask({
       action: MAINTENANCE_ON_ACTION,
-      title: turnsOn
-        ? t('pages.admin.configuration.maintenanceOn.title', 'Turn maintenance mode on')
-        : t('pages.admin.configuration.maintenanceSave.title', 'Save the maintenance settings'),
-      change: turnsOn
-        ? t(
-            'pages.admin.configuration.maintenanceOn.change',
-            'Every request from a caller without administration access is answered with the maintenance page until the mode is turned off.',
-          )
-        : t(
-            'pages.admin.configuration.maintenanceSave.change',
-            'The maintenance page and its switch change for everyone. Every save of this section is recorded with its reason.',
-          ),
+      title: t('pages.admin.configuration.maintenanceOn.title', 'Turn maintenance mode on'),
+      change: t(
+        'pages.admin.configuration.maintenanceOn.change',
+        'Every request from a caller without administration access is answered with the maintenance page until the mode is turned off.',
+      ),
       reach: { count: undefined, unit: 'people' },
       target: 'maintenance',
-      confirmLabel: turnsOn
-        ? t('pages.admin.configuration.maintenanceOn.confirm', 'Turn on')
-        : t('pages.admin.configuration.save', 'Save'),
+      confirmLabel: t('pages.admin.configuration.maintenanceOn.confirm', 'Turn on'),
       run: (reason) => state.onSave(reason),
     });
   };

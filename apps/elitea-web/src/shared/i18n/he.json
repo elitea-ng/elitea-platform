@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "כל בקשה מגורם ללא גישת ניהול נענית בדף התחזוקה עד שהמצב יכובה.",
   "pages.admin.configuration.maintenanceOn.confirm": "הפעלה",
   "pages.admin.configuration.maintenanceOn.title": "הפעלת מצב תחזוקה",
-  "pages.admin.configuration.maintenanceSave.change": "דף התחזוקה והמתג שלו משתנים עבור כולם. כל שמירה של הקטע הזה נרשמת עם הסיבה שלה.",
-  "pages.admin.configuration.maintenanceSave.title": "שמירת הגדרות התחזוקה",
   "pages.admin.governance.confirm.deleteGuardrailBody": "השער מפסיק להחיל את מעקה הבטיחות הזה בתוך מרווח הרענון שלו: הוא כבר אינו חוסם או מסווה דבר.",
   "pages.admin.projects.delete.target": "{{count}} פרויקטים",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} משתמשים",

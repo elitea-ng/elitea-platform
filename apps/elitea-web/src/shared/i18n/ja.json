@@ -8363,8 +8363,6 @@
   "pages.admin.configuration.maintenanceOn.change": "管理アクセスのない呼び出し元からのすべてのリクエストには、モードがオフになるまで、メンテナンスページが返されます。",
   "pages.admin.configuration.maintenanceOn.confirm": "オンにする",
   "pages.admin.configuration.maintenanceOn.title": "メンテナンスモードをオンにする",
-  "pages.admin.configuration.maintenanceSave.change": "メンテナンスページとそのスイッチが、全員に対して変更されます。このセクションの保存はすべて、理由とともに記録されます。",
-  "pages.admin.configuration.maintenanceSave.title": "メンテナンス設定を保存",
   "pages.admin.governance.confirm.deleteGuardrailBody": "ゲートウェイは、更新間隔内にこのガードレールの適用を停止します。何もブロックまたは編集しなくなります。",
   "pages.admin.projects.delete.target": "{{count}} 件のプロジェクト",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} 人のユーザー",

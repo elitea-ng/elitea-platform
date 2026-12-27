@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "تا زمانی که حالت خاموش شود، هر درخواست از فراخواننده بدون دسترسی مدیریت با صفحه نگهداری پاسخ داده می‌شود.",
   "pages.admin.configuration.maintenanceOn.confirm": "روشن کردن",
   "pages.admin.configuration.maintenanceOn.title": "روشن کردن حالت نگهداری",
-  "pages.admin.configuration.maintenanceSave.change": "صفحه نگهداری و کلید آن برای همه تغییر می‌کند. هر ذخیره این بخش با دلیلش ثبت می‌شود.",
-  "pages.admin.configuration.maintenanceSave.title": "ذخیره تنظیمات نگهداری",
   "pages.admin.governance.confirm.deleteGuardrailBody": "دروازه ظرف بازه تازه‌سازی خود اعمال این گاردریل را متوقف می‌کند: دیگر چیزی را مسدود یا پنهان نمی‌کند.",
   "pages.admin.projects.delete.target": "{{count}} پروژه",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} کاربر",

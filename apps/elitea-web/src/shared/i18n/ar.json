@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "يُجاب كل طلب من مستدعٍ بلا صلاحية إدارة بصفحة الصيانة إلى أن يُوقف الوضع.",
   "pages.admin.configuration.maintenanceOn.confirm": "تشغيل",
   "pages.admin.configuration.maintenanceOn.title": "تشغيل وضع الصيانة",
-  "pages.admin.configuration.maintenanceSave.change": "تتغير صفحة الصيانة ومفتاحها للجميع. ويُسجَّل كل حفظ لهذا القسم مع سببه.",
-  "pages.admin.configuration.maintenanceSave.title": "حفظ إعدادات الصيانة",
   "pages.admin.governance.confirm.deleteGuardrailBody": "تتوقف البوابة عن تطبيق حاجز الحماية هذا خلال فترة تحديثها: فلا يحظر أو يحجب أي شيء بعد ذلك.",
   "pages.admin.projects.delete.target": "{{count}} مشاريع",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} مستخدمين",

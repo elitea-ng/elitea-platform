@@ -198,9 +198,7 @@ func (h *Handler) EmailSettingsSave(w http.ResponseWriter, r *http.Request) {
 	// against its own read, so a resolver that fell back to the environment on
 	// a read error cannot let a sealed password through.
 	if body.Password == nil {
-		current := h.emailResolver.Resolve(r.Context())
-		next := emailsettings.Layered(current.Environment, settings.Trim())
-		if current.PasswordSet && emailsettings.RelayChanged(current.Effective, next) {
+		if emailsettings.KeptPasswordFollowsRelay(h.emailResolver.Resolve(r.Context()), settings) {
 			writeEmailSettingsError(w, emailsettings.ErrReenterPassword)
 			return
 		}

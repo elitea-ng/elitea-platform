@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "在模式关闭之前，没有管理访问权限的调用方发出的每个请求都会得到维护页面。",
   "pages.admin.configuration.maintenanceOn.confirm": "开启",
   "pages.admin.configuration.maintenanceOn.title": "开启维护模式",
-  "pages.admin.configuration.maintenanceSave.change": "维护页面及其开关会对所有人更改。此部分的每次保存都会连同其原因一起被记录。",
-  "pages.admin.configuration.maintenanceSave.title": "保存维护设置",
   "pages.admin.governance.confirm.deleteGuardrailBody": "网关将在其刷新间隔内停止应用此防护规则：它将不再阻止或脱敏任何内容。",
   "pages.admin.projects.delete.target": "{{count}} 个项目",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} 位用户",

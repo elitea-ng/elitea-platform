@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Jede Anfrage eines Aufrufers ohne Administrationszugriff wird mit der Wartungsseite beantwortet, bis der Modus ausgeschaltet wird.",
   "pages.admin.configuration.maintenanceOn.confirm": "Einschalten",
   "pages.admin.configuration.maintenanceOn.title": "Wartungsmodus einschalten",
-  "pages.admin.configuration.maintenanceSave.change": "Die Wartungsseite und ihr Schalter ändern sich für alle. Jedes Speichern dieses Bereichs wird mit seinem Grund erfasst.",
-  "pages.admin.configuration.maintenanceSave.title": "Wartungseinstellungen speichern",
   "pages.admin.governance.confirm.deleteGuardrailBody": "Das Gateway wendet diesen Guardrail innerhalb seines Aktualisierungsintervalls nicht mehr an: Er blockiert oder schwärzt nichts mehr.",
   "pages.admin.projects.delete.target": "{{count}} Projekte",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} Benutzer",

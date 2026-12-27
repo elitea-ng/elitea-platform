@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Elk verzoek van een aanroeper zonder beheertoegang wordt beantwoord met de onderhoudspagina tot de modus wordt uitgeschakeld.",
   "pages.admin.configuration.maintenanceOn.confirm": "Inschakelen",
   "pages.admin.configuration.maintenanceOn.title": "Onderhoudsmodus inschakelen",
-  "pages.admin.configuration.maintenanceSave.change": "De onderhoudspagina en zijn schakelaar veranderen voor iedereen. Elke opslag van deze sectie wordt met zijn reden vastgelegd.",
-  "pages.admin.configuration.maintenanceSave.title": "De onderhoudsinstellingen opslaan",
   "pages.admin.governance.confirm.deleteGuardrailBody": "De gateway past deze guardrail niet meer toe binnen zijn vernieuwingsinterval: hij blokkeert of redigeert niets meer.",
   "pages.admin.projects.delete.target": "{{count}} projecten",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} gebruikers",

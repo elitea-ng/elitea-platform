@@ -8363,8 +8363,6 @@
   "pages.admin.configuration.maintenanceOn.change": "انتظامی رسائی کے بغیر کالر کی ہر درخواست کا جواب دیکھ بھال کے صفحے سے دیا جاتا ہے جب تک موڈ بند نہ کیا جائے۔",
   "pages.admin.configuration.maintenanceOn.confirm": "آن کریں",
   "pages.admin.configuration.maintenanceOn.title": "دیکھ بھال کا موڈ آن کریں",
-  "pages.admin.configuration.maintenanceSave.change": "دیکھ بھال کا صفحہ اور اس کا سوئچ سب کے لیے تبدیل ہو جاتے ہیں۔ اس سیکشن کا ہر محفوظ کرنا اپنی وجہ کے ساتھ درج ہوتا ہے۔",
-  "pages.admin.configuration.maintenanceSave.title": "دیکھ بھال کی ترتیبات محفوظ کریں",
   "pages.admin.governance.confirm.deleteGuardrailBody": "گیٹ وے اپنے ریفریش وقفے کے اندر اس گارڈ ریل کو لاگو کرنا بند کر دیتا ہے: یہ اب کچھ بلاک یا ریڈیکٹ نہیں کرتا۔",
   "pages.admin.projects.delete.target": "{{count}} پروجیکٹس",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} صارفین",

@@ -8363,8 +8363,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Кожен запит від викликача без доступу до адміністрування отримує сторінку обслуговування, доки режим не буде вимкнено.",
   "pages.admin.configuration.maintenanceOn.confirm": "Увімкнути",
   "pages.admin.configuration.maintenanceOn.title": "Увімкнути режим обслуговування",
-  "pages.admin.configuration.maintenanceSave.change": "Сторінка обслуговування та її перемикач змінюються для всіх. Кожне збереження цього розділу записується з його причиною.",
-  "pages.admin.configuration.maintenanceSave.title": "Зберегти налаштування обслуговування",
   "pages.admin.governance.confirm.deleteGuardrailBody": "Шлюз перестане застосовувати це захисне правило протягом інтервалу оновлення: воно більше нічого не блокує й не приховує.",
   "pages.admin.projects.delete.target": "Проєктів: {{count}}",
   "pages.admin.users.dangerous.deleteTarget": "Користувачів: {{count}}",

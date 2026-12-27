@@ -8360,8 +8360,6 @@
   "pages.admin.configuration.maintenanceOn.change": "관리 접근 권한이 없는 호출자의 모든 요청은 모드가 꺼질 때까지 유지 관리 페이지로 응답됩니다.",
   "pages.admin.configuration.maintenanceOn.confirm": "켜기",
   "pages.admin.configuration.maintenanceOn.title": "유지 관리 모드 켜기",
-  "pages.admin.configuration.maintenanceSave.change": "유지 관리 페이지와 스위치가 모든 사용자에 대해 변경됩니다. 이 섹션의 모든 저장은 사유와 함께 기록됩니다.",
-  "pages.admin.configuration.maintenanceSave.title": "유지 관리 설정 저장",
   "pages.admin.governance.confirm.deleteGuardrailBody": "게이트웨이는 새로 고침 주기 안에 이 가드레일 적용을 중지합니다. 더 이상 아무것도 차단하거나 가리지 않습니다.",
   "pages.admin.projects.delete.target": "프로젝트 {{count}}개",
   "pages.admin.users.dangerous.deleteTarget": "사용자 {{count}}명",

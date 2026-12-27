@@ -49,6 +49,32 @@ const (
 	AgentScopePersonalData = agentScopePrefix + "personal_data"
 )
 
+// PersonalData is the answer of the two rules of ADR-0064 decision 7.
+type PersonalData string
+
+// The answers: the personal data may be shown, or which of the two rules
+// withholds it.
+const (
+	PersonalDataShown        PersonalData = ""
+	PersonalDataScopeMissing PersonalData = "scope_missing"
+	PersonalDataExternalOff  PersonalData = "external_off"
+)
+
+// DecidePersonalData is the one decision of whether a client may be shown names and
+// addresses: the client holds the personal data scope, and the platform allows
+// personal data for external clients (every administration MCP client is one).
+// The read tools, the answer to the creation of a plan and the lookups of the plan
+// tools all use it, so they cannot disagree.
+func DecidePersonalData(scopes []string, externalAllowed bool) PersonalData {
+	switch {
+	case !slices.Contains(scopes, AgentScopePersonalData):
+		return PersonalDataScopeMissing
+	case !externalAllowed:
+		return PersonalDataExternalOff
+	}
+	return PersonalDataShown
+}
+
 // AgentScopeName answers the scope that opens one half of an area.
 func AgentScopeName(area Area, access ScopeAccess) string {
 	return agentScopePrefix + string(area) + ":" + string(access)

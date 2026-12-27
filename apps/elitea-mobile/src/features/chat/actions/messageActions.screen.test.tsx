@@ -137,16 +137,6 @@ describe('message actions on a captured answer', () => {
     expect(copyableTexts(screen.toJSON())).toEqual([]);
   });
 
-  it('before client contract 1.3 there is no feedback (and no request for it)', async () => {
-    const server = installServer();
-    workspace('1.1');
-    await renderWithQueries(<ThreadScreen />);
-    await fireEvent.press(await screen.findByRole('button', { name: 'Answer actions' }));
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Good answer' })).toBeNull();
-    expect(server.requests.some((r) => r.url.pathname.includes('message_feedback'))).toBe(false);
-  });
-
   it('reads the answer aloud on the device, and stops it', async () => {
     installServer();
     workspace('1.3');

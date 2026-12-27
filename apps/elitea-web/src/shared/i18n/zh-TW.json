@@ -8353,8 +8353,6 @@
   "pages.admin.configuration.maintenanceOn.change": "在關閉此模式之前，沒有管理存取權的呼叫者所發出的每個請求，都會以維護頁面回應。",
   "pages.admin.configuration.maintenanceOn.confirm": "開啟",
   "pages.admin.configuration.maintenanceOn.title": "開啟維護模式",
-  "pages.admin.configuration.maintenanceSave.change": "維護頁面及其開關會對所有人生效。此區段的每次儲存都會連同其原因一併記錄。",
-  "pages.admin.configuration.maintenanceSave.title": "儲存維護設定",
   "pages.admin.governance.confirm.deleteGuardrailBody": "閘道會在其重新整理間隔內停止套用此護欄：它將不再封鎖或遮蔽任何內容。",
   "pages.admin.projects.delete.target": "{{count}} 個專案",
   "pages.admin.users.dangerous.deleteTarget": "{{count}} 位使用者",

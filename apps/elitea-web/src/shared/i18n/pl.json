@@ -8363,8 +8363,6 @@
   "pages.admin.configuration.maintenanceOn.change": "Każde żądanie od wywołującego bez dostępu administracyjnego otrzymuje stronę konserwacji, dopóki tryb nie zostanie wyłączony.",
   "pages.admin.configuration.maintenanceOn.confirm": "Włącz",
   "pages.admin.configuration.maintenanceOn.title": "Włącz tryb konserwacji",
-  "pages.admin.configuration.maintenanceSave.change": "Strona konserwacji i jej przełącznik zmieniają się dla wszystkich. Każdy zapis tej sekcji jest rejestrowany wraz z powodem.",
-  "pages.admin.configuration.maintenanceSave.title": "Zapisz ustawienia konserwacji",
   "pages.admin.governance.confirm.deleteGuardrailBody": "Brama przestaje stosować to zabezpieczenie w ciągu interwału odświeżania: nic już nie blokuje ani nie redaguje.",
   "pages.admin.projects.delete.target": "Projekty: {{count}}",
   "pages.admin.users.dangerous.deleteTarget": "Użytkownicy: {{count}}",
