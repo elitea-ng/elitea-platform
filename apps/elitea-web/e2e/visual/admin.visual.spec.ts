@@ -401,27 +401,12 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // @covers /admin/app/configuration
     name: 'admin-configuration',
     path: '/admin/app/configuration',
-    // The Guardrails form's own Save control.
-    //
-    // This used to be `admin-configuration-unavailable`, the 501 refusal Alert,
-    // because the page's first section (`guardrails`, order 1) had no backend.
-    // It has one now, so the landing screen is a FORM and that testid no longer
-    // exists anywhere on it — which is why this landmark had to move rather
-    // than the baseline simply being regenerated.
-    //
-    // Save is the right replacement for the same reason the Alert was: it
-    // renders only once the section's values have loaded, so it cannot be
-    // mistaken for a loading state. NOT the "This deployment publishes no
-    // configuration sections." text: `activeSection` is `undefined` while
-    // `sections` is still `[]`, so that string is the LOADING state as well as
-    // the empty one.
-    // Measured: loaded YES, stalled no.
-    //
-    // NOT the MCP catalogue editor, even though the MCP Servers section also
-    // became editable. The landing section is the first one the page can serve
-    // and `guardrails` is order 1, so Guardrails keeps the slot; the catalogue
-    // is one click away and journey J34e covers it.
-    landmark: (page) => page.getByRole('button', { name: 'Save' }),
+    // The form's own Save and Discard bar (#4788). It renders only once the
+    // opened section's values have loaded, so it cannot be mistaken for a
+    // loading state. The page lands on its first available section: the list
+    // keeps only the settings that have no other subject, so Guardrails (which
+    // used to land here) is a section of Agent rules now.
+    landmark: (page) => page.getByTestId('admin-configuration-actions'),
     light: true,
   },
   {
@@ -430,9 +415,9 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     path: '/admin/app/features',
     // Features is merged into Configuration (#4201): the address redirects, so
     // this shot is Configuration reached through it, kept the way `/roles` keeps
-    // its shot. The Guardrails form's Save control renders only once the first
-    // section's values have loaded, as in `admin-configuration`.
-    landmark: (page) => page.getByRole('button', { name: 'Save' }),
+    // its shot. The form's Save bar renders only once the first section's
+    // values have loaded, as in `admin-configuration`.
+    landmark: (page) => page.getByTestId('admin-configuration-actions'),
   },
   {
     // @covers /admin/app/agent-policies
@@ -444,6 +429,47 @@ const ADMIN_ROUTES: readonly AdminVisualRoute[] = [
     // loading state cannot render it. NOT a group heading or a Save button:
     // both render as soon as the section list resolves.
     landmark: (page) => page.getByRole('spinbutton', { name: 'Maximum Run Time (seconds)' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/access
+    name: 'admin-access-settings',
+    path: '/admin/app/access?tab=settings',
+    // The Settings tab of Access (#4788): the session policy form, with its
+    // Save and Discard bar, which renders once the section's values loaded.
+    landmark: (page) => page.getByTestId('admin-section-session_policy').getByTestId('admin-configuration-actions'),
+    light: true,
+  },
+  {
+    // @covers /admin/app/toolkits/settings
+    name: 'admin-toolkits-settings',
+    path: '/admin/app/toolkits/settings',
+    // The MCP switch of the Settings tab of Toolkits: it renders once the
+    // section's values have loaded.
+    landmark: (page) => page.getByRole('switch', { name: 'Enable MCP' }),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/web-providers
+    name: 'admin-web-providers-settings',
+    path: '/admin/app/models/web-providers',
+    // The Web Search policy under the provider keys (#4788): its Save bar.
+    landmark: (page) => page.getByTestId('admin-section-web_search').getByTestId('admin-configuration-actions'),
+    light: true,
+  },
+  {
+    // @covers /admin/app/models/circuit-breaker
+    name: 'admin-circuit-breaker',
+    path: '/admin/app/models/circuit-breaker',
+    landmark: (page) => page.getByTestId('admin-section-circuit_breaker').getByTestId('admin-configuration-actions'),
+    light: true,
+  },
+  {
+    // @covers /admin/app/security/signals/settings
+    name: 'admin-security-signal-settings',
+    path: '/admin/app/security/signals/settings',
+    landmark: (page) => page.getByTestId('admin-section-security_signals').getByTestId('admin-configuration-actions'),
+    light: true,
   },
   {
     // @covers /admin/app/governance
