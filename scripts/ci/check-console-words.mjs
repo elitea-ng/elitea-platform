@@ -69,7 +69,20 @@ const CODE_FILE = /\.(go|rs|tsx?|mjs|cjs|js|sh|py|hcl|tpl)$/;
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--)/;
 const ADDRESS_LABELS = new Set(['an old address of the console', 'an old address of the MCP endpoint', 'an old address of the API', 'the old docs folder']);
 
-export function findings(files, read = (f) => readFileSync(f, 'utf8')) {
+// Reasoned exceptions, one per file and per text. An exception that matches no line fails the gate, so a list
+// never outlives the text it excuses.
+export const EXCEPTIONS = [
+  { file: 'apps/elitea-docs/src/content/docs/deployment/upgrade-administrative-roles.mdx', text: /Admin console/i, why: 'the history of releases: the titles of the pull requests of those releases' },
+  { file: 'apps/elitea-mobile/contract/README.md', text: /Admin console only/, why: 'history rows of the client contract: what each earlier minor changed' },
+  { file: 'apps/elitea-docs/scripts/content.test.mjs', text: /admin console areas|Administration console/, why: 'the removed switch: the test says its upgrade note exists and no page names it' },
+  { file: 'apps/elitea-docs/src/content/docs/integrations/mcp/remote-mcp.mdx', text: /admin console/i, why: 'the administration console of another vendor\'s product' },
+  { file: 'apps/elitea-docs/src/content/docs/console/features-and-configuration.mdx', text: /legacy admin UI/, why: 'a legacy name of the past, said as such' },
+  { file: 'apps/elitea-docs/src/content/docs/console/overview.mdx', text: /Administration console\*\*|former admin screen/, why: 'legacy names of the past, said as such' },
+  { file: 'apps/elitea-web/src/pages/admin/Access.test.tsx', text: /\/api\/v2\/admin\/legacy_route/, why: 'a route recorded before the rename that the suggestion cannot place' },
+];
+
+export function findings(files, read = (f) => readFileSync(f, 'utf8'), exceptions = EXCEPTIONS) {
+  const used = new Set();
   const out = [];
   for (const file of files) {
     if (PAST.some((re) => re.test(file))) continue;
@@ -85,10 +98,19 @@ export function findings(files, read = (f) => readFileSync(f, 'utf8')) {
       const comment = CODE_FILE.test(file) && COMMENT_LINE.test(line);
       for (const [label, re] of PATTERNS) {
         if (comment && !ADDRESS_LABELS.has(label)) continue;
-        if (re.test(line)) out.push({ file, line: i + 1, label, text: line.trim().slice(0, 160) });
+        if (!re.test(line)) continue;
+        const excuse = exceptions.findIndex((e) => e.file === file && e.text.test(line));
+        if (excuse >= 0) {
+          used.add(excuse);
+          continue;
+        }
+        out.push({ file, line: i + 1, label, text: line.trim().slice(0, 160) });
       }
     });
   }
+  exceptions.forEach((e, i) => {
+    if (!used.has(i) && files.includes(e.file)) out.push({ file: e.file, line: 0, label: 'an exception that matches no line', text: String(e.text) });
+  });
   return out;
 }
 
