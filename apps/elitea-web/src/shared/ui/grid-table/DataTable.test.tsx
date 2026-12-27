@@ -36,6 +36,14 @@ describe('DataTable', () => {
     expect(screen.getAllByRole('row')).toHaveLength(3);
   });
 
+  it('gives each cell the id <table>-column-value-<field>, which the visual specs mask by', () => {
+    renderWithTheme(table());
+    const cells = screen.getAllByTestId('things-column-value-count');
+    expect(cells).toHaveLength(ROWS.length);
+    expect(cells[0]?.tagName).toBe('TD');
+    expect(document.querySelectorAll('[data-testid$="-column-value-count"]')).toHaveLength(ROWS.length);
+  });
+
   it('announces the sort and asks the page to sort', async () => {
     const onSort = vi.fn();
     renderWithTheme(table({ sort: { field: 'name', direction: 'desc' }, onSort }));
