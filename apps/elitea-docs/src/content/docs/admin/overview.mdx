@@ -129,6 +129,18 @@ If you type the address of a page your roles do not open, the console shows an a
 
 The sidebar only decides what to show. The server checks every request, so a control on a page you can open may still be refused.
 
+## Every list is the same table
+
+Every list in the console is drawn by one table, so a list you have not seen before reads like the ones you know.
+
+- The header stays in place while the rows scroll. A column you can sort has a button in its header, and the header says which way it is sorted. Sorting and paging of a long list (users, projects) happen on the server: the console asks for one page, never for the whole list.
+- While a list loads, the table shows that it is loading. When there is nothing to show, it says so in words. When the list cannot be read, it says that instead, with a **Try again** button, and never shows an empty table in its place.
+- A person's or a project's actions are buttons at the right end of the row: **Edit** first, a dangerous action such as **Delete** or **Revoke** last. Every button is named after its row, for example "Edit: Research team", so a screen reader tells the buttons of two rows apart. A button you may not use is shown but disabled, and its tooltip says why.
+- Dates and times read the same everywhere, in your language and time zone. Amounts and counts are right-aligned. An id is cut short with a button that copies it.
+- In a narrow window the less important columns leave and the page does not scroll sideways.
+
+Two lists keep their own form: the permission matrix, which is a grid of roles and permissions, and the audit traces, whose rows open to show their spans.
+
 ## Page through a long list
 
 The admin lists show one page at a time. When a list has more rows than fit on a page, a pager under the table shows where you are ("51–100 of 1801") and has **Previous** and **Next**. When everything fits, there is no pager.
