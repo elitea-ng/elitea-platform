@@ -25,4 +25,4 @@ Exported {{.ExportedAt}} from {{.Deployment}} (brand-pack format {{.Format}}).
 
 ## Applying it
 
-Admin → Branding → "Import branding package". The dry run reports every problem and shows a field-by-field diff before anything changes. The previous brand is kept for one-click rollback.
+Console → Branding → "Import branding package". The dry run reports every problem and shows a field-by-field diff before anything changes. The previous brand is kept for one-click rollback.

@@ -283,7 +283,7 @@ back.
 
 **The environment variable is only the floor.** The gateway also reads
 `egress_allowlist` rows from `gateway.governance_config` and enforces the union,
-so a destination can be added at runtime in Admin > LLM Proxy > Governance
+so a destination can be added at runtime in Console > LLM Proxy > Governance
 without touching compose. `GET /governance/status` reports the merged list with
 its source, and says whether a private destination is reachable at all.
 

@@ -1151,7 +1151,7 @@ export const getListProjectBudgetsUrl = (params?: ListProjectBudgetsParams) => {
 };
 
 /**
- * Backs Admin → Budgets. `counts` labels the team/personal tabs and is
+ * Backs Console → Budgets. `counts` labels the team/personal tabs and is
  * computed over ALL projects; `total` describes the filtered set the rows
  * come from.
  *

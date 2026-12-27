@@ -26,6 +26,7 @@ export const PATTERNS = [
   ['the old name of the product part', /\b(Elitea|Elitea AI) Admin\b/],
   ['the old name of the console', /\badmin (console|app|panel|UI|dashboard)\b/i],
   ['the old name of the console', /\badministration (console|app|panel|UI)\b/i],
+  ['the old name of the console, in a menu path', /\bAdmin (→|›|>) /],
   ['the old name of the assistant', /\b(admin|administration) assistant\b/i],
 ];
 

@@ -32,6 +32,10 @@ export const WORDS = [
   ['Admin UI', 'Console'],
   ['Elitea AI Admin', 'Elitea AI Console'],
   ['Elitea Admin', 'Elitea Console'],
+  // A menu path: the first step of it is the console.
+  ['Admin →', 'Console →'],
+  ['Admin ›', 'Console ›'],
+  ['Admin >', 'Console >'],
 ];
 
 const TEXT = /\.(go|rs|md|mdx|ya?ml|json|txt|sh|mjs|cjs|js|ts|tsx|tpl|hcl|toml|sql|html|css)$|(^|\/)Containerfile$/;

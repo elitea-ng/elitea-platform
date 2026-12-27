@@ -63561,7 +63561,7 @@ paths:
       operationId: listProjectBudgets
       summary: Every project's budget and current-period spend (admin)
       description: |
-        Backs Admin → Budgets. `counts` labels the team/personal tabs and is
+        Backs Console → Budgets. `counts` labels the team/personal tabs and is
         computed over ALL projects; `total` describes the filtered set the rows
         come from.
 
@@ -67334,7 +67334,7 @@ paths:
         way (`_PUBLIC_SECTIONS = {"resources"}`).
 
         The answer merges the section's declared defaults with whatever an
-        administrator saved on Admin › Configuration › Resources, so a key is
+        administrator saved on Console › Configuration › Resources, so a key is
         always present even when nothing was ever stored.
 
         There is no `fields_meta` here. That key is an authoring concern for the

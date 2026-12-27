@@ -579,7 +579,7 @@ func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 		t.Fatalf("status = %d, want 501 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	reason := decodeConfigBody(t, recorder).Error
-	if !bytes.Contains([]byte(reason), []byte("Admin › Models and spend › Model limits and rules")) {
+	if !bytes.Contains([]byte(reason), []byte("Console › Models and spend › Model limits and rules")) {
 		t.Errorf("governance reason does not point at the surface that owns it: %q", reason)
 	}
 }

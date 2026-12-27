@@ -2031,7 +2031,7 @@ natsBootstrap:
     # (ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE), is min(7 days, this value):
     # reconcile needs the verdict and request-log rows for as long as a
     # message can wait in the stream. Keep it equal to the retention policy
-    # (Admin > retention): the bootstrap cannot read the database, and
+    # (Console > retention): the bootstrap cannot read the database, and
     # elitea-main refuses a retention write below the stream's max_age
     # (#2649). The bootstrap Job prints the effective window on every run.
     retentionDays: ""
@@ -3887,7 +3887,7 @@ main:
 
     # --- SCIM 2.0 provisioning (shared migration 0135) -------------------------
     # BREAKING CHANGE: SCIM no longer accepts personal access tokens. Create a
-    # SCIM client under Admin > Configuration > Authentication > SCIM
+    # SCIM client under Console > Configuration > Authentication > SCIM
     # provisioning, and configure the identity provider with it:
     #   Tenant URL      https://<host>/api/v2/scim/v2
     #   Token endpoint  https://<host>/api/v2/scim/oauth/token  (OAuth2 only)
@@ -4254,7 +4254,7 @@ main:
 
     # --- Outbound e-mail (ADR-0024 WP7; gap G7) ---------------------------------
     # These are the BOOTSTRAP DEFAULTS, not the whole configuration. Since gap
-    # G7 the relay is administered at Admin > E-mail, which stores the settings
+    # G7 the relay is administered at Console > E-mail, which stores the settings
     # in centry.platform_config and seals the password in the platform vault.
     # The two layers merge FIELD BY FIELD on every send, with the admin page
     # winning, so a value set here is the default an administrator may override
@@ -5661,7 +5661,7 @@ main:
   # bounds; elitea-main checks the same bounds at start-up and refuses to
   # start on a value outside them, naming the variable and this key.
   # Precedence: a value here is the BOOT DEFAULT. Once a platform
-  # administrator saves the same key in Admin > Configuration > Security
+  # administrator saves the same key in Console > Configuration > Security
   # Signals, the saved value wins. The request-path budgets, the
   # aggregation table, the row caps, the sweepers and the key files have no
   # Admin key, so the value here is the value. Do not also set these
@@ -6938,7 +6938,7 @@ llmGateway:
     #
     # GAP G6: this key is the BOOTSTRAP FLOOR, not the whole policy. The gateway
     # also reads `egress_allowlist` rows from gateway.governance_config, written
-    # in Admin > LLM Proxy > Governance, and it enforces the UNION. An authored
+    # in Console > LLM Proxy > Governance, and it enforces the UNION. An authored
     # row can only ADD a destination: nothing an admin authors withdraws a host
     # this key names, because the chart and the console are different
     # authorities. Set this for the hosts that must work before anybody can log

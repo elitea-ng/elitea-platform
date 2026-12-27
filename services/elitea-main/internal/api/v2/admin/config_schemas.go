@@ -60,7 +60,7 @@ const (
 	// accurate by the gateway catching up with it. Migration 0093 records that,
 	// because 0067 is checksum-immutable once applied
 	// (internal/infra/db/migrate/manifest.go) and cannot be edited.
-	governanceElsewhereUnavailable = "LLM governance is authored on the Model limits and rules page (Admin › Models and " +
+	governanceElsewhereUnavailable = "LLM governance is authored on the Model limits and rules page (Console › Models and " +
 		"spend › Model limits and rules), not through this page, because a governance corpus is a list of scoped rows and this page is a flat form over a single " +
 		"value document. Definitions saved there ARE enforced: the LLM gateway reads gateway.governance_config and " +
 		"applies budgets, rate limits, model and MCP allowlists, credential rate policy and CEL routing rules on " +
@@ -87,7 +87,7 @@ const (
 	// when the admission plane is absent — no database, or 0107 unapplied — and
 	// it is still the sentence those endpoints return.
 	serviceDescriptorsElsewhereUnavailable = "provider registrations are administered on their own page " +
-		"(Admin › Platform › Service Descriptors), not through this form: a registration is a descriptor plus an " +
+		"(Console › Platform › Service Descriptors), not through this form: a registration is a descriptor plus an " +
 		"admission decision, and this page is a flat form over a single value document. Registrations recorded " +
 		"there are stored and listed; a recorded descriptor is NOT in force until an admission overlay is issued, " +
 		"and its page says which state each one is in."
@@ -147,7 +147,7 @@ const (
 	// startup after the deployment's own environment and vault resolution. It
 	// is not a row this service may rewrite, and an editor here would present
 	// a control whose saves the next restart discards.
-	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Admin › People and projects), " +
+	authProvidersElsewhereUnavailable = "identity providers are authored on the Identity providers page (Console › People and projects), " +
 		"which writes typed OIDC and SAML definitions rather than plugin configuration. The plugin-config value " +
 		"endpoints cannot serve this section: two of its fields are credentials, and those are sealed in the " +
 		"platform vault instead of stored in a settings row. Form users stay in the deployment's mounted user file " +
@@ -177,7 +177,7 @@ const (
 	// value list can express none of that, so the section points at its
 	// managed surface, as `auth` and `email` do.
 	nativeClientsElsewhereUnavailable = "native clients are registered on their own page " +
-		"(Admin › Platform › Client applications), which validates every redirect URI and revokes the devices " +
+		"(Console › Platform › Client applications), which validates every redirect URI and revokes the devices " +
 		"of a client it disables. The plugin-config value endpoints cannot serve this section. A deployment " +
 		"may also list clients in the NATIVE_CLIENTS_PATH file; a client saved here overrides a file entry " +
 		"with the same id."
@@ -187,7 +187,7 @@ const (
 	// so it is served by its own routes (/console/microsoft_oauth_apps) and not by
 	// the plugin-config value endpoints.
 	microsoftAppsElsewhereUnavailable = "Microsoft apps are registered on their own page " +
-		"(Admin › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
+		"(Console › Platform › Client applications), which seals each app's client secret and generates the Microsoft Entra " +
 		"setup checklist. The plugin-config value endpoints cannot serve this section."
 
 	emailElsewhereUnavailable = "outbound e-mail is configured on the E-mail editor, which stores the relay " +
@@ -857,7 +857,7 @@ func analyticsSection() map[string]any {
 const llmProxyUnavailable = "the LLM proxy is not configured as plugin values on this platform. Its runtime " +
 	"status is read from the gateway itself, its model prices are rows in gateway.gateway_models keyed on " +
 	"provider and model, and neither is a field in a settings document. The Models and spend pages " +
-	"(Admin › Models and spend) serve all three; this page's value endpoints cannot."
+	"(Console › Models and spend) serve all three; this page's value endpoints cannot."
 
 // llmProxySection is the admin surface for Elitea's LLM gateway.
 //

@@ -114,7 +114,7 @@ type Resolution struct {
 // is a statement about the DEPLOYMENT, not about the request, and it names the
 // two places an operator can fix it.
 const NotConfiguredReason = "outbound e-mail is not configured on this deployment: set an SMTP host on " +
-	"Admin › E-mail, or set SMTP_HOST in the environment"
+	"Console › E-mail, or set SMTP_HOST in the environment"
 
 // Resolve merges the layers and reports whether the result can send.
 func (r *Resolver) Resolve(ctx context.Context) Resolution {
@@ -210,7 +210,7 @@ func transportConfig(settings Settings, password string) (mailer.Config, error) 
 	if settings.From == "" {
 		return mailer.Config{}, FieldError{
 			Field:  "from",
-			Reason: "a sender address is required before e-mail can be sent: set From on Admin › E-mail, or EMAIL_FROM",
+			Reason: "a sender address is required before e-mail can be sent: set From on Console › E-mail, or EMAIL_FROM",
 		}
 	}
 	from, err := mail.ParseAddress(settings.From)
@@ -243,7 +243,7 @@ func transportConfig(settings Settings, password string) (mailer.Config, error) 
 		return mailer.Config{}, FieldError{
 			Field: "public_base_url",
 			Reason: "a public base URL is required before e-mail can be sent: the invitation link and the logo " +
-				"need an absolute origin. Set it on Admin › E-mail, or PUBLIC_BASE_URL",
+				"need an absolute origin. Set it on Console › E-mail, or PUBLIC_BASE_URL",
 		}
 	}
 	return config, nil

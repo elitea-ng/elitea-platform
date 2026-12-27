@@ -393,7 +393,7 @@ func TestEmailTestSend(t *testing.T) {
 		// missing, that is what the operator must be shown.
 		resolution := emailsettings.Resolution{
 			Configured: false,
-			Reason:     "a sender address is required before e-mail can be sent: set From on Admin › E-mail, or EMAIL_FROM",
+			Reason:     "a sender address is required before e-mail can be sent: set From on Console › E-mail, or EMAIL_FROM",
 		}
 		handler := emailHandler(&fakeEmailStore{ready: true}, resolution, admin.WithMailer(&fakeMailer{configured: false}))
 		rec := callEmail(handler, http.MethodPost, "/console/email/test/console", `{"to":"ops@acme.example"}`)
