@@ -15,6 +15,7 @@
 //
 // What the leg could not make, and why, is named in NOT_PREPARED of upgrade-from-guid-lib.mjs and in the report.
 
+import { renameAddressChecks, renameBefore, renameDatabaseChecks } from "./upgrade-from-guid-rename.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -226,6 +227,7 @@ async function leg(report, collector) {
     databases: sql("postgres", "SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n"),
     restarts: restartCounts(pods()),
     prep: preparedCounts(sql, seeded.prep),
+    rename: renameBefore(sql),
   };
   report.check("seed: no count is missing in the old release", !Object.values(before.counts).includes("missing"), JSON.stringify(before.counts));
   report.check("seed: no database of a conversion exists in the old release", !before.databases.some((d) => CONVERSION_DATABASES.test(d)), before.databases.join(" "));
@@ -267,10 +269,13 @@ async function leg(report, collector) {
   const prep = preparedCounts(sql, seeded.prep);
   report.check("the rows of the rename tests are still there", JSON.stringify(prep) === JSON.stringify(before.prep), JSON.stringify(prep.map((p) => `${p.table}:${p.count}`)));
 
+  renameDatabaseChecks({ sql, report, before: before.rename });
+
   const heads = headProblems(parseHeads(sql("elitea", HEADS_SQL)), treeHeads(new URL("../../", import.meta.url)));
   report.check("the migrations are at the head of this tree", heads.length === 0, heads.join("; "));
 
   await withApi(bearer, async (api, base) => {
+    await renameAddressChecks({ base, report, token: bearer });
     const seededToken = await api("/api/v2/auth/token/");
     report.check("the seeded token still works and lists itself", seededToken.status === 200 && seededToken.body.includes("kind-verify"), `${seededToken.status}`);
     const probe = await fetch(`${base}/api/v2/auth/token/`, { headers: { Authorization: `Bearer ${seeded.probeBearer}` } });
