@@ -604,7 +604,7 @@ func triggerGatewayWire(ctx context.Context, env Env) ([]string, error) {
 
 // storedEventIDs are the ids of ids that have a ledger row.
 func storedEventIDs(ctx context.Context, db *pgxpool.Pool, ids []string) ([]string, error) {
-	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id::text = ANY($1::text[]) AND signal_type <> 'chain.epoch_link' ORDER BY 1`, ids)
+	rows, err := db.Query(ctx, `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id = ANY($1::text[]::uuid[]) AND signal_type <> 'chain.epoch_link' ORDER BY 1`, ids)
 	if err != nil {
 		return nil, err
 	}

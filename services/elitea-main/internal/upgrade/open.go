@@ -11,6 +11,12 @@ import (
 // puts the saved maintenance value back and prints the window table. It is
 // idempotent: with no run, or a run that is finished, it does nothing.
 func (o *Orchestrator) Open(ctx context.Context) error {
+	err := o.open(ctx)
+	o.announce(ctx, err)
+	return err
+}
+
+func (o *Orchestrator) open(ctx context.Context) error {
 	if err := o.require(openParts...); err != nil {
 		return exit(ExitFailed, err)
 	}

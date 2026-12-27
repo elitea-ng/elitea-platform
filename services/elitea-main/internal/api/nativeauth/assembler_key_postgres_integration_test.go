@@ -157,6 +157,14 @@ func TestAssemblerKeyIsRegisteredReadBackAndReplaced(t *testing.T) {
 		t.Fatalf("key by anchor = %+v, %v; want the replacement", stored, err)
 	}
 
+	// The anchor is a token GUID: upper case and text that is not a GUID name no
+	// anchor, and the read answers "not registered", never a server error.
+	for _, spelling := range []string{strings.ToUpper(anchor.String()), "7", "not-a-guid", ""} {
+		if _, err := s.store.AssemblerKeyByAnchor(context.Background(), spelling); !errors.Is(err, domain.ErrAssemblerKeyNotRegistered) {
+			t.Fatalf("key by the anchor %q = %v, want not registered", spelling, err)
+		}
+	}
+
 	// Each registration and replacement is audited with the key id, never
 	// the key.
 	actions := strings.Join(s.audit.actions(), "\n")

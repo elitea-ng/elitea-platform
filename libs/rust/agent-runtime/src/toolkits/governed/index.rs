@@ -31,6 +31,7 @@ use super::{
     AuthAdapter, BoundOperation, BoundToolInvocation, CredentialEnvelope, GovernedError,
     GovernedOperationClient, admit_material,
 };
+use crate::toolkits::target_scope::default_target;
 
 /// The tool call id an index run's redemption names: the run has no model
 /// tool call.
@@ -103,6 +104,25 @@ pub fn index_settings(
     }
 }
 
+/// The arguments an index run's credential is bound to: the `index_data`
+/// arguments and, for a family with targets, the repository or project the run
+/// reads (ADR-0044 amendment 2, A2.2 rule 5). The run reads the target of its
+/// toolkit's settings, which are not among the arguments, so a run that reads
+/// another target must not share a digest with one that reads this. `None`
+/// (a family with no targets, or settings that name none) leaves the
+/// arguments as they are.
+fn bound_arguments(arguments: &Value, target: Option<&str>) -> Value {
+    let (Some(target), Value::Object(object)) = (target, arguments) else {
+        return arguments.clone();
+    };
+    let mut bound = object.clone();
+    bound.insert(
+        "resolved_target".to_owned(),
+        Value::String(target.to_owned()),
+    );
+    Value::Object(bound)
+}
+
 /// The inputs of one index run's redemption.
 pub struct IndexCredentialSpec<'a> {
     /// The toolkit's type (`jira`, `confluence`, ...).
@@ -144,7 +164,11 @@ impl GovernedOperationClient {
             return Err(GovernedError::ToolkitNotGovernable);
         }
         let target = adapter.configured_target(spec.settings)?;
-        let operation = BoundOperation::new(operation_id, String::new(), spec.arguments)
+        let bound = bound_arguments(
+            spec.arguments,
+            default_target(spec.toolkit_type, spec.settings).as_deref(),
+        );
+        let operation = BoundOperation::new(operation_id, String::new(), &bound)
             .map_err(|_| GovernedError::OperationNotMapped)?;
         let invocation = BoundToolInvocation {
             invocation_id: self.invocation_id()?,
@@ -291,6 +315,55 @@ mod tests {
         let expected =
             BoundOperation::new("jira.issue.search", String::new(), &arguments).expect("bound");
         assert_eq!(&call.arguments_digest, expected.arguments_digest());
+    }
+
+    fn qtest_settings(project: u64) -> Map<String, Value> {
+        object(&json!({
+            "qtest_configuration": {"base_url": "https://q.example", "qtest_api_token": "old"},
+            "qtest_project_id": project,
+        }))
+    }
+
+    async fn qtest_digest(project: u64, arguments: &Value) -> [u8; 32] {
+        let (client, recording) = client(Box::new(|| {
+            Ok(RedeemOutcome::Envelope(material(
+                EnvelopeKind::Static,
+                &[("token", "redeemed")],
+                "https://q.example",
+            )))
+        }));
+        let settings = qtest_settings(project);
+        client
+            .redeem_index_settings(&spec("qtest", &settings, arguments))
+            .await
+            .expect("redeemed");
+        let calls = recording.calls.lock().expect("calls").clone();
+        calls[0].arguments_digest
+    }
+
+    /// The target the run reads is part of what the credential is bound to:
+    /// the same arguments over another project are another digest, and the
+    /// same project is the same one.
+    #[tokio::test]
+    async fn the_digest_changes_when_the_target_of_the_run_changes() {
+        let arguments = json!({"index_name": "docs"});
+        let first = qtest_digest(41, &arguments).await;
+        assert_eq!(first, qtest_digest(41, &arguments).await);
+        assert_ne!(first, qtest_digest(42, &arguments).await);
+        let plain = BoundOperation::new("qtest.test_case.search", String::new(), &arguments)
+            .expect("bound");
+        assert_ne!(&first, plain.arguments_digest());
+    }
+
+    #[test]
+    fn a_family_with_no_target_keeps_the_digest_of_its_arguments() {
+        let arguments = json!({"index_name": "docs", "jql": "project = DOC"});
+        assert_eq!(bound_arguments(&arguments, None), arguments);
+        let moved = bound_arguments(&arguments, Some("41"));
+        assert_eq!(moved["resolved_target"], "41");
+        assert_eq!(moved["jql"], "project = DOC");
+        // Not an object: nothing to add the target to, so nothing changes.
+        assert_eq!(bound_arguments(&json!("text"), Some("41")), json!("text"));
     }
 
     #[tokio::test]

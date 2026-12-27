@@ -93,8 +93,7 @@ const CANVAS_ITEM = {
   item_type: 'canvas_message',
   order_index: 1,
   item_details: {
-    id: '00009102-0000-4000-8001-000000000000',
-    uuid: CANVAS_UUID,
+    id: CANVAS_UUID,
     item_type: 'canvas_message',
     name: CANVAS_NAME,
     canvas_type: 'code',
@@ -120,15 +119,13 @@ function messagesBody(): Record<string, unknown> {
   return {
     items: [
       {
-        id: '00000900-0000-4000-8001-000000000000',
-        uid: 'group-user-1',
+        id: 'group-user-1',
         role: 'user',
         content: 'make me a canvas',
         created_at: '2026-09-08T10:00:00Z',
       },
       {
-        id: '00000901-0000-4000-8001-000000000000',
-        uid: 'group-answer-1',
+        id: 'group-answer-1',
         role: 'assistant',
         content: `${HEAD_TEXT}\n${TAIL_TEXT}`,
         created_at: '2026-09-08T10:00:05Z',
@@ -154,7 +151,7 @@ function chatHandlers() {
       HttpResponse.json({ pinned: { conversations: [] }, date_groups: [], folders: [], total_folders: 0 }),
     ),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
-      HttpResponse.json({ id: String(CONVERSATION), uuid: 'conversation-uuid-41', name: 'A conversation with a canvas', participants: [] }),
+      HttpResponse.json({ id: 'conversation-uuid-41', name: 'A conversation with a canvas', participants: [] }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json(messagesBody())),
     http.get(`${BASE}/configurations/models/${PROJECT}`, () =>

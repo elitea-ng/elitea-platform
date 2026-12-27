@@ -13,7 +13,7 @@ const applicationParticipant: Participant = { id: '00000001-0000-4000-8001-00000
 
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
-    createConversation: vi.fn().mockResolvedValue({ data: { id: '00000001-0000-4000-8001-000000000000', uuid: 'u1', participants: [] } }),
+    createConversation: vi.fn().mockResolvedValue({ data: { id: 'u1', participants: [] } }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
     stopChatTask: vi.fn().mockResolvedValue(undefined),

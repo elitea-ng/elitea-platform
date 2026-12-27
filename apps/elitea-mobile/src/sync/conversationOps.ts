@@ -176,14 +176,12 @@ export async function applyTakenOp(tx: SqlExecutor, op: Pick<ConversationOp, 'pr
   switch (op.action.kind) {
     case 'delete': {
       // Its unsent messages go too: sent to a conversation that is gone, they would only
-      // fail and stay behind with no thread left to show or remove them. The outbox keys a
-      // send by the thread's route ref (the id or the uuid) and by the uuid.
-      const saved = await tx.get<{ uuid: string | null }>(`SELECT uuid FROM conversations WHERE ${where}`, key);
-      const uuid = saved?.uuid ?? null;
-      await tx.run(
-        `DELETE FROM outbox WHERE project_id = ? AND (conversation_ref = ?${uuid === null ? '' : ' OR conversation_ref = ? OR conversation_uuid = ?'})`,
-        uuid === null ? [op.projectId, String(op.conversationId)] : [op.projectId, String(op.conversationId), uuid, uuid],
-      );
+      // fail and stay behind with no thread left to show or remove them.
+      await tx.run('DELETE FROM outbox WHERE project_id = ? AND (conversation_ref = ? OR conversation_uuid = ?)', [
+        op.projectId,
+        op.conversationId,
+        op.conversationId,
+      ]);
       await deleteConversation(tx, op.projectId, op.conversationId);
       return;
     }

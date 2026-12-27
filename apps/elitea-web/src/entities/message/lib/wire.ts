@@ -214,6 +214,7 @@ export interface HitlInterruptRawWire {
   readonly action_label?: string;
   readonly tool_args?: unknown;
   readonly policy_message?: string;
+  readonly resolved_target?: string;
   readonly tool_call_id?: string;
   readonly child_thread_id?: string;
   readonly parent_agent_name?: string;
@@ -304,7 +305,6 @@ export interface MessageGroupMetaWire {
 export interface MessageGroupWire {
   readonly persisted_trace?: unknown;
   readonly id: string;
-  readonly uuid: string;
   /**
    * The author's chat_participants row id. The Go transcript endpoint
    * (`GET /elitea_core/messages/...`) serialises it as a NUMBER; the

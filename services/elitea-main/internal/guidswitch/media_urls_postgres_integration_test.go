@@ -94,7 +94,7 @@ INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, lis
 	newProject, file, _, ok := agentmedia.ParseURL(url)
 	require.True(t, ok)
 	require.Equal(t, project1, newProject)
-	oldRef, err := storage.NewObjectRef("1", agentmediaBucket, file)
+	oldRef, err := storage.NewPreSwitchObjectRef("1", agentmediaBucket, file)
 	require.NoError(t, err)
 	newRef, err := storage.NewObjectRef(newProject, agentmediaBucket, file)
 	require.NoError(t, err)

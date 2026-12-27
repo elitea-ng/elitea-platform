@@ -81,9 +81,8 @@ describe('useResolvedSharepointConfig', () => {
         return HttpResponse.json({
           items: [
             {
-              id: '1',
+              id: 'uuid-1',
               type: 'sharepoint',
-              uuid: 'uuid-1',
               elitea_title: 'My SP',
               data: { oauth_discovery_endpoint: 'https://login.microsoftonline.com/tenant', site_url: 'https://contoso.sharepoint.com' },
             },
@@ -111,7 +110,7 @@ describe('useResolvedSharepointConfig', () => {
     server.use(
       http.get('*/api/v2/configurations/configurations/personal-1', () =>
         HttpResponse.json({
-          items: [{ id: '1', type: 'sharepoint', uuid: 'uuid-2', elitea_title: 'Private SP', data: { site_url: 'https://private.sharepoint.com' } }],
+          items: [{ id: 'uuid-2', type: 'sharepoint', elitea_title: 'Private SP', data: { site_url: 'https://private.sharepoint.com' } }],
           total: 1,
           limit: 20,
           offset: 0,

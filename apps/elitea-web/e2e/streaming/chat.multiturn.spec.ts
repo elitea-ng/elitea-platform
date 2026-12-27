@@ -146,7 +146,7 @@ test('a second turn lands in the SAME conversation and the transcript accumulate
   expect(createdResponse.status(), 'the first send must create a real conversation').toBe(201);
   const projectId = CONVERSATIONS_RE.exec(new URL(createdResponse.url()).pathname)?.[1] ?? '';
   expect(projectId, 'the conversation must belong to a project').not.toBe('');
-  const conversation = (await createdResponse.json()) as { id?: string; uuid?: string; name?: string };
+  const conversation = (await createdResponse.json()) as { id?: string; name?: string };
   const conversationId = conversation.id ?? '';
   expect(conversationId, 'the conversation must carry a server-assigned id').toMatch(/^[0-9a-f-]{36}$/);
   expect(conversation.name, 'the conversation is named after the question that opened it').toBe(promptA);
@@ -222,7 +222,7 @@ test('a second turn lands in the SAME conversation and the transcript accumulate
   expect(
     new URL(startBResponse.url()).pathname.split('/').pop(),
     'the second turn must be started against the conversation the first one created',
-  ).toBe(conversation.uuid ?? '');
+  ).toBe(conversation.id ?? '');
 
   await expectStoredAssistantAnswer(page, projectId, conversationId, {
     timeout: 120_000,
@@ -267,7 +267,7 @@ test('a second turn lands in the SAME conversation and the transcript accumulate
   ).toEqual([]);
   // Distinct identities, so "four rows" cannot be satisfied by the same group
   // served twice.
-  expect(new Set(transcript.map((row) => row.uid)).size, 'every stored row must be its own message group').toBe(4);
+  expect(new Set(transcript.map((row) => row.id)).size, 'every stored row must be its own message group').toBe(4);
 
   // ── A second, independently computed witness ────────────────────────────
   // `message_count` is a `COUNT(*)` over `chat_message_group` computed by the

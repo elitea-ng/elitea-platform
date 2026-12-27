@@ -25,7 +25,7 @@
  * ## Search, sort and pagination are client-side
  *
  * As in the reference — and necessarily so: the listing endpoint is
- * `GET /secrets/secrets/administration/0` with no parameters at all, in the
+ * `GET /secrets/secrets/administration` with no parameters at all, in the
  * legacy runtime and in `internal/api/v2/secrets/admin.go` alike. A global
  * vault holds tens of entries, not thousands, so the whole set is one response.
  */

@@ -194,8 +194,23 @@ func (source *RuntimeSavedChildCatalogSource) CaptureSavedChildCatalog(ctx conte
 	if source == nil || source.captures == nil || request.Validate() != nil || parent.ResourceProjectID != input.ProjectID || parent.ActorID != input.ActorID {
 		return CapturedSavedChildCatalog{}, scope.ErrDenied
 	}
-	selected, err := savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID)
-	owned := request.Family.Kind == "map_item" || request.Family.Kind == "parallel_branch"
+	var (
+		selected SavedChild
+		err      error
+		owned    bool
+	)
+	if request.Family.Kind == "orchestrator_launch" {
+		// Dynamic Orchestrator launches are authorized by the locked
+		// execution_delegated_launches receipt inside RegisterSavedChild, never
+		// by a static SavedChildEdge on parent.PreRedemptionVersion.
+		selected = SavedChild{
+			ApplicationID: request.Selected.ApplicationID,
+			VersionID:     request.Selected.VersionID,
+		}
+	} else {
+		selected, err = savedChildEdge(parent.PreRedemptionVersion, request.Family, input.ProjectID)
+		owned = request.Family.Kind == "map_item" || request.Family.Kind == "parallel_branch"
+	}
 	rootID := selected
 	if owned {
 		rootID = SavedChild{ApplicationID: parent.ApplicationID, VersionID: parent.VersionID}

@@ -206,7 +206,7 @@ export function useApplicationChat(params: UseApplicationChatParams): UseApplica
 
   useApplicationChatSockets({
     conversationId: conversation.activeConversation?.id,
-    conversationUuid: conversation.activeConversation?.uuid,
+    conversationUuid: conversation.activeConversation?.id,
     projectId,
     onRemoteChatMessageSync,
     setChatHistory: conversation.setChatHistory,

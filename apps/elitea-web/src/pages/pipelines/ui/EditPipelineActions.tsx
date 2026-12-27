@@ -13,6 +13,7 @@ import { t } from '@/shared/i18n';
 import { useApplicationPermissionState } from '@/shared/lib/applicationEditAccess';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
+import { PipelineAiDraftButton } from '@/widgets/pipeline-ai-draft';
 
 import { EntityLifecycleControls } from '@/features/agent-lifecycle';
 
@@ -61,6 +62,11 @@ export interface EditPipelineActionsProps {
 /** The open version's Editor notes; a function of its own to keep the component under its complexity budget. */
 function notesOf(version: ApplicationVersionDetail | undefined): string | undefined {
   return version?.notes;
+}
+
+/** Edit with AI is offered once the permission list has answered and the pipeline is not read-only for this person. */
+function mayEdit(access: { readonly settled: boolean; readonly isReadOnly: boolean }): boolean {
+  return access.settled && !access.isReadOnly;
 }
 
 type MenuActions = NonNullable<ComponentProps<typeof EntityLifecycleControls>['entityActions']>;
@@ -138,6 +144,14 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
           {error}
         </Typography>
       )}
+      {/* Edit with AI: only for a person who may edit, and never on a published version (the button decides). */}
+      <PipelineAiDraftButton
+        mode="edit"
+        projectId={projectId}
+        canEdit={mayEdit(access)}
+        applicationId={applicationId}
+        version={activeVersion}
+      />
       <ChatWithPipelineButton
         projectId={projectId}
         applicationId={applicationId}

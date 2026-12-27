@@ -9,7 +9,8 @@ base=(-f "$chart/values-standalone.yaml" -f deploy/helm/tests/fixtures/network-p
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 
-# kubeconform validates every enabled render against the Kubernetes 1.30 schemas.
+# kubeconform validates every enabled render against the Kubernetes 1.30 schemas
+# of deploy/helm/schemas.
 # KUBECONFORM names the binary; with NATS_REQUIRE_KUBECONFORM=1 (CI) a missing
 # binary is a failure, not a skip.
 kc="${KUBECONFORM:-}"
@@ -20,7 +21,8 @@ if [ -z "$kc" ] && [ "${NATS_REQUIRE_KUBECONFORM:-0}" = "1" ]; then
 fi
 validate() {
   if [ -n "$kc" ]; then
-    "$kc" -strict -kubernetes-version 1.30.0 "$1"
+    "$kc" -strict -kubernetes-version 1.30.0 \
+      -schema-location 'deploy/helm/schemas/kubernetes/{{.ResourceKind}}{{.KindSuffix}}.json' "$1"
   else
     echo "kubeconform skipped for $1 (set KUBECONFORM to validate)"
   fi

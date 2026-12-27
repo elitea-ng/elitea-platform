@@ -638,7 +638,6 @@ const CREDENTIAL_TYPE_SCHEMA = {
 };
 
 const SAVED_CREDENTIAL = {
-  uuid: 'cfg-1',
   id: 'cfg-1',
   type: 'github',
   elitea_title: 'ci-bot',

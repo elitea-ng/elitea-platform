@@ -23,7 +23,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 
 /** A thread the picker offers. */
 interface HandedOffThread {
-  readonly uuid: string;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -52,7 +52,7 @@ async function readAll(projectId: string, signal: AbortSignal): Promise<Listing>
 
 export interface HandedOffThreads {
   readonly threads: readonly HandedOffThread[];
-  /** Every Local work thread of the caller, by uuid: a stored target that is not in the cloud now still has a name. */
+  /** Every Local work thread of the caller, by id: a stored target that is not in the cloud now still has a name. */
   readonly names: ReadonlyMap<string, string>;
   readonly isLoading: boolean;
   /** The caller has more than 1000 Local work threads; the picker shows the first 1000. */
@@ -72,7 +72,7 @@ export function useHandedOffThreads(projectId: string | undefined): HandedOffThr
     for (const row of query.data?.rows ?? []) {
       if (row.id === '') continue;
       names.set(row.id, row.name);
-      if (row.workspace_executor === 'cloud') threads.push({ uuid: row.id, name: row.name });
+      if (row.workspace_executor === 'cloud') threads.push({ id: row.id, name: row.name });
     }
     return { threads, names, isLoading: query.isLoading, capped: query.data?.capped === true };
   }, [query.data, query.isLoading]);

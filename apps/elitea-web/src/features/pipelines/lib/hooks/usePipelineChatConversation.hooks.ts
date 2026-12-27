@@ -283,7 +283,6 @@ export function usePipelineChatConversation(
           ? {
               ...prev,
               chat_history: getInitialChatHistory(pipelineVersionDetails?.welcome_message, activeParticipant?.id ?? null),
-              uuid: undefined,
               id: undefined,
             }
           : prev,

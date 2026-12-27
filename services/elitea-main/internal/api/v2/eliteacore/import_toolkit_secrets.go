@@ -72,6 +72,11 @@ func (h *Handler) insertImportedToolkit(
 	ctx context.Context, q relationQuerier, schema, projectID, name, toolkitType string,
 	settings map[string]any, ownerID objectids.ProjectID, authorID objectids.UserID, description string,
 ) (objectids.ToolkitID, error) {
+	// The toolkit target scope: the one place every import, fork and agent
+	// file writes a toolkit row, so none of them can skip it.
+	if err := h.toolkitTargetScopeRefusal(ctx, toolkitType, settings); err != nil {
+		return objectids.ToolkitID{}, err
+	}
 	if toolkitType == "inventory" {
 		// An imported or forked toolkit starts with automatic refresh off:
 		// nobody confirmed it here (inventory_refresh_grants.go).

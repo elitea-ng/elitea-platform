@@ -51,18 +51,18 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession, queue = ne
     return { outcome, origin: deps.origin };
   };
 
-  const resume = async (ctx: ExtensionContext, input: { conversationUuid: string; messageId: string; timeoutMs?: number; signal?: AbortSignal }) => {
+  const resume = async (ctx: ExtensionContext, input: { conversationId: string; messageId: string; timeoutMs?: number; signal?: AbortSignal }) => {
     const deps = await session.deps(ctx);
     const project = await session.project(ctx, input.signal);
-    const place = { projectId: project.id, conversationUuid: input.conversationUuid, messageId: input.messageId };
+    const place = { projectId: project.id, conversationId: input.conversationId, messageId: input.messageId };
     const known = await readAnswer(deps.client, place, input.signal);
     if (known.state === "missing") throw new ApiError("not-found", `No such answer in the project ${project.name}. If the run was started in another project, switch to it first.`);
     // The ids can come from a model: say which agent and conversation they belong to before anybody decides.
     const chat = known.state === "running" || known.state === "paused"
-      ? await readConversation(deps.client, project.id, input.conversationUuid, input.signal).catch(() => null)
+      ? await readConversation(deps.client, project.id, input.conversationId, input.signal).catch(() => null)
       : null;
     const about = chat === null ? {} : {
-      conversationId: chat.id, about: chat.name,
+      about: chat.name,
       ...(chat.agents.length > 0 ? { agent: chat.agents.map((a) => a.conversation.agent).join(" or ") } : {}),
     };
     const ref: TurnRef = { ...place, ...about, executionId: known.state === "running" ? known.executionId ?? "" : "" };
@@ -129,7 +129,7 @@ export function registerAsk(pi: ExtensionAPI, session: EliteaSession, queue = ne
     async execute(_id, params, signal, _onUpdate, ctx) {
       try {
         return result(await resume(ctx, {
-          conversationUuid: requireUuid(params.conversationId, "conversationId"),
+          conversationId: requireUuid(params.conversationId, "conversationId"),
           messageId: requireUuid(params.answerId, "answerId"),
           timeoutMs: params.timeoutMs,
           signal: signal ?? ctx.signal,

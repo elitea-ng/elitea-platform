@@ -44,10 +44,8 @@ import * as zod from "zod";
 
 export const PersonalAccessToken = zod
   .object({
-    id: zod.uuid(),
-    uuid: zod
-      .string()
-      .nullable()
+    id: zod
+      .uuid()
       .describe("The identifier the GET and the DELETE address the token by."),
     expires: zod.iso
       .datetime({ offset: true })

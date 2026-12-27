@@ -769,10 +769,17 @@ WHERE section IN ('mcp_configuration', 'agent_publishing', 'voice_features');
 -- Agentic administration is on in this stack (ADR-0064 M0.3): the consent
 -- journey (admin.agent-consent.spec.ts) needs the endpoint, and turning it off
 -- ends every agent session, so two browser projects cannot toggle it. Writes are
--- on for the plan page journey (admin.agent-plan-page.spec.ts).
+-- on for the plan page journey (admin.agent-plan-page.spec.ts). Personal data
+-- is open to a client too, so the conformance client (conformance/adminmcp)
+-- reads the views of people, projects and audit rows as every built-in role.
+-- The plan and apply limits are at their ceilings: the write journeys of that
+-- client plan and apply in a few minutes what a person does in an hour.
 INSERT INTO centry.platform_config (section, key, value, updated_at)
 VALUES ('agentic_administration', 'enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('agentic_administration', 'writes_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC')
+       ('agentic_administration', 'writes_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('agentic_administration', 'personal_data_external', 'true'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('agentic_administration', 'rate_limit_plans_per_hour', '120'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('agentic_administration', 'rate_limit_applies_per_hour', '40'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at;
 
 -- A permission that exists ONLY in the database, granted to the administration
@@ -1094,6 +1101,18 @@ ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 -- redirects to General, and the project route answers 403.
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
 SELECT :'default_project'::uuid, r.id, 'security.signals.project.view'
+FROM auth_core__project_role r
+WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
+ON CONFLICT (project_id, role_id, permission) DO NOTHING;
+
+-- ADR-0069 decision 12 (#4554, #4589): the owner filter and the project
+-- switch of Settings > Inbound webhooks need
+-- `models.applications.webhooks.manage`. Shared 0438 grants it to the central
+-- default-mode admin role and to the `admin` role of every project that had
+-- per-project rows when it ran. This seed writes project 1's rows afterwards,
+-- so it grants the permission here, as 0438 would have.
+INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
+SELECT :'default_project'::uuid, r.id, 'models.applications.webhooks.manage'
 FROM auth_core__project_role r
 WHERE r.project_id = :'default_project'::uuid AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
@@ -1534,6 +1553,12 @@ CROSS JOIN (VALUES
     -- reason.
     ('models.chat.task.delete'),
     ('models.monitoring.tracing.view'),
+    -- `e2e/streaming/chat.pipeline-ai-draft.spec.ts` creates one secret in
+    -- this project, because a draft may refer only to a secret that the caller
+    -- can list in the project it is drafted in.
+    ('configuration.secrets.secret.list'),
+    ('configuration.secrets.secret.create'),
+    ('configuration.secrets.secret.delete'),
     ('models.project_context.edit'),
     ('models.project_context.view'),
     ('models.promptlib_shared.search'),
@@ -3363,12 +3388,13 @@ PUBLISH_SQL
     #      break_glass section's sealed duration at its minimum, 1 minute, so
     #      the journey can wait out the expiry;
     #   2. `elitea-main break-glass issue` in the Main container, the operator
-    #      path; the credential goes to the command as E2E_SEALED_CREDENTIAL,
-    #      never to a file or the log;
+    #      path; the credentials (two: each works once, the second for the
+    #      End now journey) go to the command as E2E_SEALED_CREDENTIAL and
+    #      E2E_SEALED_CREDENTIAL_END, never to a file or the log;
     #   3. `stop oidc-mock`, so nothing the journey does can reach it;
     #   4. the command; then, from the database, the facts the browser cannot
-    #      read: the `started` admin.elevation event with the path `sealed`
-    #      for that person, and its activation notice rows;
+    #      read: the two `started` admin.elevation events with the path
+    #      `sealed` for that person, and their activation notice rows;
     #   5. ALWAYS (an EXIT trap, a failure included): oidc-mock started and
     #      answering again, and the duration row removed. Without the first,
     #      no later sign-in in this stack works.
@@ -3437,7 +3463,19 @@ ENDSQL
       echo "ERROR: break-glass issue printed no credential of the form bg_<selector>.<verifier>." >&2
       exit 1
     fi
-    export E2E_SEALED_CREDENTIAL
+    # A second credential for the End now journey: each works once.
+    SEALED_ISSUE=$(stack_exec_main "$SEALED_MAIN" /elitea-main break-glass issue \
+      --user "$SEALED_EMAIL" --label "e2e sealed journey, end now" --expires 1d) || {
+      echo "ERROR: elitea-main break-glass issue failed (the End now credential)." >&2
+      exit 1
+    }
+    E2E_SEALED_CREDENTIAL_END=$(printf '%s\n' "$SEALED_ISSUE" | grep -oE 'bg_[0-9a-f]{24}\.[0-9a-f]{64}' | head -n1 || true)
+    unset SEALED_ISSUE
+    if [ -z "$E2E_SEALED_CREDENTIAL_END" ]; then
+      echo "ERROR: break-glass issue printed no End now credential of the form bg_<selector>.<verifier>." >&2
+      exit 1
+    fi
+    export E2E_SEALED_CREDENTIAL E2E_SEALED_CREDENTIAL_END
     echo "  ✓ sealed credential issued for ${SEALED_EMAIL} (the value is not printed)"
 
     stack_stop_service oidc-mock
@@ -3449,7 +3487,7 @@ ENDSQL
 
     SEALED_STATUS=0
     "$@" || SEALED_STATUS=$?
-    unset E2E_SEALED_CREDENTIAL
+    unset E2E_SEALED_CREDENTIAL E2E_SEALED_CREDENTIAL_END
     if [ "$SEALED_STATUS" -ne 0 ]; then
       echo "ERROR: the sealed break-glass journey failed (exit ${SEALED_STATUS})." >&2
       exit "$SEALED_STATUS"
@@ -3476,13 +3514,13 @@ SELECT (SELECT count(*) FROM elevation) || ' ' ||
 ENDSQL
 )
     read -r SEALED_ELEVATIONS SEALED_EVENTS SEALED_NOTICES <<< "$SEALED_FACTS"
-    if [ "${SEALED_ELEVATIONS:-0}" -ne 1 ] || [ "${SEALED_EVENTS:-0}" -ne 1 ] || [ "${SEALED_NOTICES:-0}" -lt 1 ]; then
+    if [ "${SEALED_ELEVATIONS:-0}" -ne 2 ] || [ "${SEALED_EVENTS:-0}" -ne 2 ] || [ "${SEALED_NOTICES:-0}" -lt 2 ]; then
       echo "ERROR: after the sealed journey the database holds ${SEALED_ELEVATIONS:-?} sealed elevation(s) of ${SEALED_EMAIL}," >&2
       echo "  ${SEALED_EVENTS:-?} 'started' event(s) with the path sealed and ${SEALED_NOTICES:-?} activation notice row(s);" >&2
-      echo "  want exactly 1, exactly 1 and at least 1." >&2
+      echo "  want exactly 2 (the expiry journey and the End now journey), exactly 2 and at least 2." >&2
       exit 1
     fi
-    echo "  ✓ one sealed elevation, its 'started' event (path sealed) and ${SEALED_NOTICES} activation notice row(s)"
+    echo "  ✓ two sealed elevations, their 'started' events (path sealed) and ${SEALED_NOTICES} activation notice row(s)"
     ;;
 
   saml)

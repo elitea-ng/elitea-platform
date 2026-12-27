@@ -46,7 +46,6 @@ import { EvalRunSummary } from "./evalRunSummary.zod";
 
 export const EvalRun = zod.object({
   id: zod.uuid(),
-  uuid: zod.string().optional(),
   dataset_id: zod.uuid(),
   application_id: zod.uuid().nullish(),
   application_version_id: zod.uuid().nullish(),

@@ -30,7 +30,7 @@ function createWrapper(client: TestSocketClient) {
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
     createConversation: vi.fn().mockResolvedValue({
-      data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
+      data: { id: '00000099-0000-4000-8001-000000000000', participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
     }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
@@ -209,7 +209,6 @@ describe('useApplicationChat', () => {
     const client = createTestSocketClient();
     const restoredConversationData = {
       id: '00000099-0000-4000-8001-000000000000',
-      uuid: 'uuid-99',
       chat_history: [],
       participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application' as const, entitySettings: { toolkitType: 'bar' } }],
     };
@@ -241,7 +240,6 @@ describe('useApplicationChat', () => {
     const onError = vi.fn();
     const restoredConversationData = {
       id: '00000099-0000-4000-8001-000000000000',
-      uuid: 'uuid-99',
       chat_history: [],
       participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application' as const, entitySettings: {} }],
     };

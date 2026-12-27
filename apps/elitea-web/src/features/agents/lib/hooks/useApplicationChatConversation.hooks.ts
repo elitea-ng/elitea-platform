@@ -284,7 +284,6 @@ export function useApplicationChatConversation(
         ? {
             ...prev,
             chat_history: getInitialChatHistory(applicationVersionDetails?.welcome_message, activeParticipant?.id ?? null),
-            uuid: undefined,
             id: undefined,
           }
         : prev,

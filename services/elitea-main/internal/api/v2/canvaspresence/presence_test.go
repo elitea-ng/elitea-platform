@@ -172,8 +172,8 @@ func TestHeartbeatPublishesTheRosterOnThePresenceChannel(t *testing.T) {
 	if editor.UserID != "00000000-0000-0000-0000-000000000042" || editor.UserName != "ada@example.com" || editor.State != v2canvaspresence.StateEditing {
 		t.Fatalf("editor = %#v, want the server-derived principal in the editing state", editor)
 	}
-	if response.CanvasUUID != "aaaaaaaa-0000-4000-8000-000000000001" {
-		t.Fatalf("canvas_uuid = %q, want the uuid the resolver read out of the project's schema", response.CanvasUUID)
+	if response.EntityID != "aaaaaaaa-0000-4000-8000-000000000001" {
+		t.Fatalf("entity_id = %q, want the uuid the resolver read out of the project's schema", response.EntityID)
 	}
 	if response.MessageGroupUUID != "group-aaaaaaaa-0000-4000-8000-000000000001" {
 		t.Fatalf("message_group_uuid = %q, want the resolver's", response.MessageGroupUUID)
@@ -313,7 +313,7 @@ func TestPresenceOfOneProjectNeverReachesAnother(t *testing.T) {
 			t.Fatalf("project 7's channel carried project 8's editor: %#v", sevenPayload.Editors)
 		}
 	}
-	if sevenPayload.CanvasUUID == eights[0].payload.(v2canvaspresence.Response).CanvasUUID {
+	if sevenPayload.EntityID == eights[0].payload.(v2canvaspresence.Response).EntityID {
 		t.Fatal("both projects published the same canvas uuid; the id was not resolved inside the project's own schema")
 	}
 
@@ -396,8 +396,8 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 	if response.ProjectID != "7" {
 		t.Fatalf("project_id = %q; the body must not be able to move the event to another project", response.ProjectID)
 	}
-	if response.CanvasUUID != "aaaaaaaa-0000-4000-8000-000000000001" {
-		t.Fatalf("canvas_uuid = %q; the body must not be able to name the canvas", response.CanvasUUID)
+	if response.EntityID != "aaaaaaaa-0000-4000-8000-000000000001" {
+		t.Fatalf("entity_id = %q; the body must not be able to name the canvas", response.EntityID)
 	}
 	if response.MessageGroupUUID == "forged" {
 		t.Fatal("message_group_uuid was echoed from the body; it must come from the resolver")

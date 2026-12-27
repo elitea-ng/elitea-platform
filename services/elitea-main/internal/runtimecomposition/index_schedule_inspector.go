@@ -46,6 +46,8 @@ func (inspector *currentIndexScheduleInspector) InspectScheduledIndex(
 	return indexscheduleapp.ScheduledIndex{
 		State:         state,
 		Configuration: item.Metadata["index_configuration"],
+		Target:        item.Target,
+		Branch:        item.TargetBranch,
 	}, true, nil
 }
 

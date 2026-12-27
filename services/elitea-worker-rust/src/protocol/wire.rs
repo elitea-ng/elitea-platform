@@ -108,8 +108,14 @@ mod merge_contract_tests {
                 .unwrap()
                 .contains(73)
         );
+        // Field 74 is the run origin (ADR-0069 #4558); 75 is still unknown.
+        assert!(
+            scan_message(&[0xd2, 0x04, 0x00], Schema::WorkerCommand)
+                .unwrap()
+                .contains(74)
+        );
         assert!(matches!(
-            scan_message(&[0xd2, 0x04, 0x00], Schema::WorkerCommand),
+            scan_message(&[0xda, 0x04, 0x00], Schema::WorkerCommand),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
         // The reference holds 1-3; an unknown nested field 4 is refused.
@@ -390,6 +396,26 @@ mod merge_contract_tests {
     }
 
     #[test]
+    fn the_run_origin_holds_one_text() {
+        assert!(
+            scan_message(
+                &[0x0a, 0x07, b'w', b'e', b'b', b'h', b'o', b'o', b'k'],
+                Schema::WorkerRunOrigin
+            )
+            .is_ok()
+        );
+        // 2 to 10 are reserved, so unknown here; a varint 1 is the wrong wire type.
+        assert!(matches!(
+            scan_message(&[0x12, 0x00], Schema::WorkerRunOrigin),
+            Err(super::ProtocolError::IncompatibleVersion(_))
+        ));
+        assert!(matches!(
+            scan_message(&[0x08, 0x01], Schema::WorkerRunOrigin),
+            Err(super::ProtocolError::InvalidInput(_))
+        ));
+    }
+
+    #[test]
     fn the_code_packages_hold_a_mode_and_repeated_entries() {
         let policy = scan_message(
             &[0x08, 0x02, 0x12, 0x01, b'a', 0x12, 0x01, b'b'],
@@ -522,6 +548,8 @@ pub(crate) enum Schema {
     RootBudgetEnvelope,
     /// `WorkerCommandV1.code_packages` (field 73, #2969).
     WorkerCodePackages,
+    /// `WorkerCommandV1.run_origin` (field 74, ADR-0069 #4558).
+    WorkerRunOrigin,
 }
 
 #[derive(Clone, Copy)]
@@ -705,8 +733,8 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
             // 68 the approval policy (#1498), 69 the run caps (#1498), 70
             // the output contracts, 71 the content controls (#1500), and 72
             // the root budget envelope (Track E), and 73 the Code-node
-            // package allowlist (#2969).
-            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=73 => Some(length()),
+            // package allowlist (#2969), and 74 the run origin (#4558).
+            1..=3 | 5 | 8..=14 | 16..=20 | 23..=25 | 65..=74 => Some(length()),
             4 | 6..=7 | 21..=22 => Some(varint()),
             // Preserve the complete language-neutral capability oneof.
             32..=36 | 64 => Some(FieldRule {
@@ -775,6 +803,7 @@ const fn field_rule(schema: Schema, field: u32) -> Option<FieldRule> {
         Schema::WorkerContentControls => content_controls_rule(field),
         Schema::RootBudgetEnvelope => root_budget_rule(field),
         Schema::WorkerCodePackages => code_packages_rule(field),
+        Schema::WorkerRunOrigin => run_origin_rule(field),
         Schema::SecurityContextReference
         | Schema::SecurityContext
         | Schema::CallerContext
@@ -909,6 +938,14 @@ const fn code_packages_rule(field: u32) -> Option<FieldRule> {
             repeated: true,
         }),
         11..=15 => Some(length()),
+        _ => None,
+    }
+}
+
+/// `WorkerRunOriginV1` (#4558): the origin text 1; 2 to 10 stay reserved.
+const fn run_origin_rule(field: u32) -> Option<FieldRule> {
+    match field {
+        1 => Some(length()),
         _ => None,
     }
 }

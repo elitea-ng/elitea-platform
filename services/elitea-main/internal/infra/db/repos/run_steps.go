@@ -829,7 +829,7 @@ func (s *RunSteps) StepsPage(ctx context.Context, projectID objectids.ProjectID,
 
 // Step reads one step of a run.
 func (s *RunSteps) Step(ctx context.Context, projectID objectids.ProjectID, runID, stepID string) (runevidence.Record, error) {
-	if _, err := uuid.Parse(stepID); err != nil {
+	if _, ok := objectids.Param[objectids.ObjectID](stepID); !ok {
 		return runevidence.Record{}, ErrRunNotFound
 	}
 	r, err := scanStep(s.pool.QueryRow(ctx, `SELECT `+stepColumns+`
@@ -870,7 +870,7 @@ const MaxConversationRuns = 1000
 
 // ConversationRuns lists a conversation's runs, newest first.
 func (s *RunSteps) ConversationRuns(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) ([]ConversationRun, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return []ConversationRun{}, nil
 	}
 	rows, err := s.pool.Query(ctx, `

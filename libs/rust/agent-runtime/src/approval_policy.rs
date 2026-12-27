@@ -11,10 +11,10 @@
 //! the policy comes from the signed command, and a toolkit setting cannot
 //! move a declared tool to another category.
 //!
-//! Main sends the policy (command field 68) only once an administrator saved
-//! the `approval_policy` section, with the root agent's risk tier. Until then
-//! the run has no policy rule ([`ApprovalPolicy::none`]): the platform rule
-//! is the only one, as before this release. Nested callees use the root
+//! Main sends the policy (command field 68) on every agent command, with the
+//! root agent's risk tier: the saved `approval_policy` section, or the ADR
+//! defaults when it was never saved. A command without it has no policy rule
+//! ([`ApprovalPolicy::none`]): the platform rule is the only one. Nested callees use the root
 //! agent's tier.
 
 use std::collections::BTreeSet;
@@ -80,7 +80,7 @@ impl fmt::Display for RiskTier {
 /// whose tools need an approval at that tier.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ApprovalPolicy {
-    /// `None`: the command carried no policy (the section was never saved).
+    /// `None`: the command carried no policy.
     tier: Option<RiskTier>,
     categories: BTreeSet<ToolCategory>,
 }

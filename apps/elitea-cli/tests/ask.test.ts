@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENT, ANSWER, CONVERSATION, PARTICIPANT, PROJECT, chunk, failed, finished, node } from "../../../extensions/pi-elitea/tests/support/elitea.ts";
 import { run } from "./support/harness.ts";
-import { CHAT, OTHER_AGENT } from "./support/ids.ts";
+import { OTHER_AGENT } from "./support/ids.ts";
 import { inWorld } from "./support/world.ts";
 
 test("ask: the answer is the only thing on standard output; the project and the wait are said on standard error", async () => {
@@ -28,7 +28,7 @@ test("ask --json: one document with the answer, the ids and the web link; nothin
     assert.equal(result.code, 0);
     assert.deepEqual(JSON.parse(result.out), {
       state: "answered", answer: "ok", conversation: CONVERSATION, answer_id: ANSWER, execution_id: "exec-1",
-      project_id: PROJECT, link: `${w.deployment.origin}/app/${PROJECT}/chat/${CHAT}`,
+      project_id: PROJECT, link: `${w.deployment.origin}/app/${PROJECT}/chat/${CONVERSATION}`,
     });
   });
 });
@@ -153,7 +153,7 @@ test("ask: signed out is exit 3, and a busy server (503) is exit 5", async () =>
     await w.signIn();
     const original = w.deployment.intercept;
     w.deployment.intercept = async (req, res) => {
-      if (req.url.includes("/projects/project/default/")) { res.writeHead(503, { "retry-after": "1" }).end("{}"); return true; }
+      if (req.url.includes("/projects/project/default")) { res.writeHead(503, { "retry-after": "1" }).end("{}"); return true; }
       return original ? original(req, res) : false;
     };
     assert.equal((await run(w.setup(), "ask", AGENT, "q")).code, 5);

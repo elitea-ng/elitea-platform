@@ -41,10 +41,16 @@ const (
 	// SealerEmail: the SMTP password, sealed into the hidden bucket of the global
 	// vault (internal/emailsettings).
 	SealerEmail = "email"
+	// SealerIdentityProvider: the client secret of an OIDC identity provider or
+	// the service provider key of a SAML one, sealed into the hidden bucket of the
+	// global vault by the console's own route (api/v2/admin).
+	SealerIdentityProvider = "identity_provider"
 )
 
 // KnownSealer reports whether name is one of the sealers.
-func KnownSealer(name string) bool { return name == SealerGlobalProvider || name == SealerEmail }
+func KnownSealer(name string) bool {
+	return name == SealerGlobalProvider || name == SealerEmail || name == SealerIdentityProvider
+}
 
 // The derivation labels.
 const (

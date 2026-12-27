@@ -45,7 +45,7 @@ import (
 // this test's RouterConfig registers are listed: an unregistered path answers
 // 404 before any authentication runs and would assert nothing.
 var webPostSignInRequests = []string{
-	"/api/v2/projects/project/default/00000000-0000-0000-0000-000000000099",
+	"/api/v2/projects/project/default",
 	"/api/v2/support_assistant/config/",
 	"/api/v2/elitea_core/platform_settings/prompt_lib",
 	"/api/v2/social/author",

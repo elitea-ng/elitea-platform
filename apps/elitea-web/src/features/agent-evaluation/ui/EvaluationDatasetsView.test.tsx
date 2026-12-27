@@ -30,7 +30,6 @@ function mockPermissions(names: readonly string[]): void {
 function datasetRow(overrides: Record<string, unknown> = {}) {
   return {
     id: '5',
-    uuid: 'd-5',
     name: 'Support answers',
     description: '',
     application_id: null,

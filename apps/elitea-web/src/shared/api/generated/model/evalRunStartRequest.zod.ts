@@ -62,7 +62,10 @@ export const EvalRunStartRequest = zod
     dimension_ids: zod
       .array(zod.uuid())
       .min(1)
-      .max(evalRunStartRequestDimensionIdsMax),
+      .max(evalRunStartRequestDimensionIdsMax)
+      .describe(
+        "The dimensions to score. The combined `Expected path` dimension and one of the three path groups (Required tool calls, Forbidden tools, Tool call budget) judge the same rules, so a run may not select both: the start is refused with 400 `evaluation.path_rows_mixed`.\n",
+      ),
     trigger_type: zod.enum(["on_demand", "offline_batch"]).optional(),
     execution_mode: zod
       .string()

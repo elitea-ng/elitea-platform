@@ -111,7 +111,6 @@ const MaxWriteBodyBytes = jsonEscapeExpansion*max(
 // wrong one. tenant/0132's header records the deviation.
 type Dataset struct {
 	ID          string `json:"id"`
-	UUID        string `json:"uuid,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// ApplicationID is nil for a project-wide dataset.

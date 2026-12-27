@@ -44,9 +44,13 @@ func (r *MonitoringRuns) CreateRun(ctx context.Context, projectID string, start 
 	}
 	var id objectids.ObjectID
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
-                                consent_id, created_by, started_at)
-VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid), now())
+INSERT INTO %[1]s.monitoring_runs (application_id, application_version_id, mode, trigger, status,
+                                consent_id, created_by, started_at, instructions_digest)
+-- The digest of the instructions the run is about to judge, so Analyze with AI
+-- can tell a run of other instructions. A version that is not there leaves it NULL.
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', NULLIF($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid), NULLIF($6::uuid, '00000000-0000-0000-0000-000000000000'::uuid), now(),
+        (SELECT encode(sha256(convert_to(COALESCE(v.instructions, ''), 'UTF8')), 'hex')
+           FROM %[1]s.application_versions AS v WHERE v.id = $2::uuid))
 RETURNING id`, schema),
 		start.ApplicationID, start.ApplicationVersionID, start.Mode, start.Trigger,
 		start.ConsentID, start.CreatedBy).Scan(&id)

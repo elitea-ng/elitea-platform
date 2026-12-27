@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2agentmonitoring "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmonitoring"
+	predictapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -114,5 +115,42 @@ func wireMonitoringRunNow(handler *v2agentmonitoring.Handler, scheduler *agentmo
 		starter = scheduler
 	}
 	handler.WithRuns(starter, evidence)
+	return nil
+}
+
+// monitoringAnalysisJudge is the model of Analyze with AI: the project's own
+// model through the gateway, charged to the person who asked, with room for a
+// rewritten instruction text.
+func monitoringAnalysisJudge(completer predictapi.Completer) agentmonitoring.Judge {
+	return monitoringJudge{completer: completer, maxTokens: 6000, timeout: 3 * time.Minute, attribution: "monitoring:analysis"}
+}
+
+// wireMonitoringAnalysis gives the routes Analyze with AI. Without a model
+// gateway the route answers 503 and reads nothing.
+func wireMonitoringAnalysis(handler *v2agentmonitoring.Handler, completer predictapi.Completer, pool *pgxpool.Pool) error {
+	if handler == nil || pool == nil || completer == nil {
+		return nil
+	}
+	watch, err := repos.NewMonitoringWatch(pool)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring analysis: %w", err)
+	}
+	gate, err := agentmonitoring.NewGate(agentmonitoring.NewPlatformStore(pool), watch)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring analysis: %w", err)
+	}
+	store, err := repos.NewMonitoringAnalyses(pool)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring analysis: %w", err)
+	}
+	evidence, err := repos.NewMonitoringEvidence(pool)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring analysis: %w", err)
+	}
+	analyzer, err := agentmonitoring.NewAnalyzer(gate, store, monitoringAnalysisJudge(completer), evidence)
+	if err != nil {
+		return fmt.Errorf("compose agent monitoring analysis: %w", err)
+	}
+	handler.WithAnalyst(analyzer)
 	return nil
 }

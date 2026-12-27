@@ -198,7 +198,7 @@ export function ProjectInstructionsMarker({ applied, files }: { applied: boolean
 /** What a refused outbox item carried besides its text (kept on "Send again"). */
 function extrasOf(item: OutboxItem): SendExtras {
   try {
-    const { mentions, attachments, addressedTo } = restorePreparedTurn(item.bodyJson).request;
+    const { mentions, attachments, addressedTo } = restorePreparedTurn(item.bodyJson, item).request;
     // Refused for an addressee that left: sent again, the floor decides instead.
     return { mentions, attachments, addressedTo: item.lastError === 'addressee_not_in_conversation' ? null : addressedTo };
   } catch (error) {

@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -110,7 +109,7 @@ func writeChainEndNotification(ctx context.Context, tx pgx.Tx, end chainEnd) err
 // conversation, so it cannot name another tenant's row. "" when the
 // conversation is gone.
 func desktopThreadID(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (string, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return "", nil
 	}
 	schema, err := tenantSchema(projectID.String())
@@ -280,7 +279,7 @@ LIMIT 1`, executionID).Scan(&run.TriggerOrigin, &actor, &project, &run.Conversat
 // cloud executor owns it after a hand-off, ADR-0034: its turns run in the
 // cloud while the person is away from the desktop) and its owner.
 func handOffOwner(ctx context.Context, tx rowQueryer, projectID objectids.ProjectID, conversationUUID string) (bool, objectids.UserID, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return false, objectids.UserID{}, nil
 	}
 	var owner objectids.UserID
@@ -301,7 +300,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid
 // unattendedRunOwner is the owner a schedule or trigger names for its
 // conversation (unattended_run_policies), or 0.
 func unattendedRunOwner(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string) (objectids.UserID, error) {
-	if _, err := uuid.Parse(conversationUUID); err != nil {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return objectids.UserID{}, nil
 	}
 	var owner objectids.UserID
@@ -342,7 +341,7 @@ type responseFacts struct {
 func readResponseFacts(ctx context.Context, queryer rowQueryer, projectID objectids.ProjectID, messageID, executionID string) (responseFacts, error) {
 	var facts responseFacts
 	var takenByWake bool
-	if _, err := uuid.Parse(messageID); err != nil {
+	if _, ok := objectids.Param[objectids.MessageID](messageID); !ok {
 		return facts, nil
 	}
 	schema, err := tenantSchema(projectID.String())

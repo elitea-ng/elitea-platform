@@ -114,18 +114,19 @@ func ParseAssemblerKeyRegistration(deviceID, publicKey, proof string) (ed25519.P
 // device, a revoked one included, is ErrDeviceNotFound; a device that is not
 // a desktop is ErrAssemblerKeyDesktopOnly.
 func callerDevice(ctx context.Context, q pgx.Tx, userID objectids.UserID, tokenID, deviceID string, lock bool) error {
-	if !validUUID(deviceID) || tokenID == "" || !userID.Valid() {
+	token, tokenOK := objectids.Param[objectids.TokenID](tokenID)
+	if !validUUID(deviceID) || !tokenOK || !userID.Valid() {
 		return ErrDeviceNotFound
 	}
 	query := `
 		SELECT platform FROM elitea_auth.native_sessions
 		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND token_id IS NOT NULL
-		  AND token_id::text = $3`
+		  AND token_id = $3`
 	if lock {
 		query += ` FOR UPDATE`
 	}
 	var platform string
-	err := q.QueryRow(ctx, query, deviceID, userID, tokenID).Scan(&platform)
+	err := q.QueryRow(ctx, query, deviceID, userID, token).Scan(&platform)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrDeviceNotFound
 	}
@@ -206,7 +207,8 @@ func (s *Store) AssemblerKeyOf(ctx context.Context, userID objectids.UserID, tok
 // that device's access token. A revoked session, or one without a key, is
 // ErrAssemblerKeyNotRegistered.
 func (s *Store) AssemblerKeyByAnchor(ctx context.Context, tokenID string) (AssemblerKey, error) {
-	if tokenID == "" {
+	token, ok := objectids.Param[objectids.TokenID](tokenID)
+	if !ok {
 		return AssemblerKey{}, ErrAssemblerKeyNotRegistered
 	}
 	var key AssemblerKey
@@ -215,8 +217,8 @@ func (s *Store) AssemblerKeyByAnchor(ctx context.Context, tokenID string) (Assem
 		SELECT k.session_id::text, k.public_key, k.key_id, k.registered_at
 		FROM elitea_auth.native_device_assembler_keys AS k
 		JOIN elitea_auth.native_sessions AS s ON s.id = k.session_id
-		WHERE s.revoked_at IS NULL AND s.token_id IS NOT NULL AND s.token_id::text = $1`,
-		tokenID).Scan(&key.SessionID, &raw, &key.KeyID, &key.RegisteredAt)
+		WHERE s.revoked_at IS NULL AND s.token_id IS NOT NULL AND s.token_id = $1`,
+		token).Scan(&key.SessionID, &raw, &key.KeyID, &key.RegisteredAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return AssemblerKey{}, ErrAssemblerKeyNotRegistered
 	}

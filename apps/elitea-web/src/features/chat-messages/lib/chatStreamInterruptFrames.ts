@@ -49,6 +49,7 @@ function singlePauseRaw(frame: ChatStreamFrame): Record<string, unknown> {
     action_label: nested['action_label'],
     tool_args: nested['tool_args'],
     policy_message: nested['policy_message'],
+    resolved_target: nested['resolved_target'],
     interrupt_id: nested['interrupt_id'] ?? responseMetadata?.interrupt_id,
     tool_call_id: nested['tool_call_id'],
     resume_strategy: nested['resume_strategy'] ?? responseMetadata?.resume_strategy,

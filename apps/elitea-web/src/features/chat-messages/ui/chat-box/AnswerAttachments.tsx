@@ -49,7 +49,7 @@ export function resolveAnswerAttachments(
       if (seen.has(ref.key)) continue;
       seen.add(ref.key);
       resolved.push({
-        uuid: ref.key,
+        id: ref.key,
         item_type: 'attachment_message',
         name: ref.filePath,
         item_details: {

@@ -12,7 +12,7 @@ const FIRST_QUESTION: &str = "unset";
 /// The thread: the person (70), a local agent (77: application 5 on
 /// version 9) and a cloud agent (88: application 6 on version 10).
 fn two_agent_detail() -> Value {
-    json!({"id": CHAT, "message_count": 0, "uuid": UUID, "participants": [
+    json!({"id": UUID, "message_count": 0, "participants": [
         {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
         {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1), "name": "Coder"},
          "entity_settings": {"version_id": guid_text(9)}},

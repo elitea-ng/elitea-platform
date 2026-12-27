@@ -91,7 +91,35 @@ func (f *fakePlatform) handler() http.Handler {
 		_, _ = fmt.Fprintf(w, `{"ok":true,"result":"rows of toolkit %s","truncated":false}`, chi.URLParam(r, "toolID"))
 	}))
 	r.Post("/api/v2/elitea_core/orchestrator/capabilities/{projectID}/admit_launch", project(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			ClaimID        string `json:"claim_id"`
+			FenceToken     []byte `json:"fence_token"`
+			ParentLaunchID string `json:"parent_launch_id"`
+			CallID         string `json:"call_id"`
+			BatchEventID   string `json:"batch_event_id"`
+			Ordinal        uint32 `json:"ordinal"`
+			ArgumentsSHA   string `json:"arguments_sha256"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
 		w.Header().Set("Content-Type", "application/json")
+		if body.ClaimID != "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"admitted":                true,
+				"application_id":          "00000000-0000-0000-0000-000000000010",
+				"version_id":              "00000000-0000-0000-0000-000000000002",
+				"kind":                    "agent",
+				"name":                    "DeployBot",
+				"frozen_application_json": map[string]any{"tools": []any{}},
+				"grant_json":              nil,
+				"required_toolkit_types":  []string{},
+				"required_data_classes":   []string{},
+				"launch_id":               strings.Repeat("a", 64),
+				"launch_digest_sha256":    strings.Repeat("b", 64),
+				"definition_sha256":       strings.Repeat("c", 64),
+				"admitted_depth":          2,
+			})
+			return
+		}
 		_, _ = io.WriteString(w, `{"admitted":true,"application_id":"00000000-0000-0000-0000-000000000010","version_id":"00000000-0000-0000-0000-000000000002","kind":"agent","name":"DeployBot","frozen_application_json":{"tools":[]},"grant_json":null,"required_toolkit_types":[],"required_data_classes":[]}`)
 	}))
 	return r
@@ -465,6 +493,31 @@ func TestAdmitDelegatedLaunchNormalizesNullJSONPayloads(t *testing.T) {
 	}
 	if string(resp.GetFrozenApplicationJson()) != `{"tools":[]}` {
 		t.Fatalf("unexpected FrozenApplicationJson: %q", string(resp.GetFrozenApplicationJson()))
+	}
+	if resp.GetLaunchId() != "" || resp.GetAdmittedDepth() != 0 {
+		t.Fatalf("legacy call unexpectedly returned receipt metadata: %+v", resp)
+	}
+
+	receiptResp, err := tools.AdmitDelegatedLaunch(bearer(context.Background(), token7), &runtimev1.AdmitDelegatedLaunchRequestV1{
+		ProjectId:       "00000000-0000-0000-0000-000000000007",
+		Kind:            "agent",
+		Id:              "00000000-0000-0000-0000-000000000010",
+		ClaimId:         "claim-1",
+		FenceToken:      []byte(strings.Repeat("x", 32)),
+		ParentLaunchId:  strings.Repeat("d", 64),
+		CallId:          "call-1",
+		BatchEventId:    "batch-1",
+		Ordinal:         1,
+		ArgumentsSha256: strings.Repeat("e", 64),
+	})
+	if err != nil {
+		t.Fatalf("AdmitDelegatedLaunch receipt call returned error: %v", err)
+	}
+	if receiptResp.GetLaunchId() != strings.Repeat("a", 64) ||
+		receiptResp.GetLaunchDigestSha256() != strings.Repeat("b", 64) ||
+		receiptResp.GetDefinitionSha256() != strings.Repeat("c", 64) ||
+		receiptResp.GetAdmittedDepth() != 2 {
+		t.Fatalf("unexpected receipt bridge response: %+v", receiptResp)
 	}
 }
 

@@ -49,6 +49,9 @@ func startRunChain(ctx context.Context, tx pgx.Tx, start unattended.ChainStart) 
 	if origin == "" {
 		origin = "manual"
 	}
+	if err := holdWebhookGrant(ctx, tx, start); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_runtime.run_chains (
     root_execution_id, project_id, owner_user_id, conversation_uuid, origin, trigger_origin,
@@ -72,6 +75,34 @@ INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, con
 VALUES ($1, $1, 0, 'root', NULLIF($2, ''))
 ON CONFLICT (execution_id) DO NOTHING`, start.RootExecutionID, start.ResponseMessageID); err != nil {
 		return fmt.Errorf("unattended chain: root link: %w", err)
+	}
+	return nil
+}
+
+// holdWebhookGrant takes the row of the webhook grant FOR SHARE, in the
+// transaction that writes the chain, and refuses the chain when the grant is no
+// longer active or has expired. A withdrawal, a switch or a lapse updates that
+// row, so it waits for this transaction and then cancels the runs, chain
+// included; or it commits first and this refuses. Either way no chain starts
+// with a grant that has ended.
+func holdWebhookGrant(ctx context.Context, tx pgx.Tx, start unattended.ChainStart) error {
+	if start.Grant.WebhookGrantID == "" {
+		return nil
+	}
+	schema, err := currentProjectSchema(start.ProjectID)
+	if err != nil {
+		return err
+	}
+	var one int
+	err = tx.QueryRow(ctx, fmt.Sprintf(`
+SELECT 1 FROM %s.inbound_webhook_grants
+ WHERE id = $1::uuid AND binding_id = $2::uuid AND state = 'active' AND expires_at > now()
+   FOR SHARE`, schema), start.Grant.WebhookGrantID, start.Grant.WebhookID).Scan(&one)
+	if errors.Is(err, pgx.ErrNoRows) || grantTableAbsent(err) {
+		return unattended.Refused("webhook_grant", "", unattended.RefusedWebhookGrantGone)
+	}
+	if err != nil {
+		return fmt.Errorf("unattended chain: hold the webhook grant: %w", err)
 	}
 	return nil
 }

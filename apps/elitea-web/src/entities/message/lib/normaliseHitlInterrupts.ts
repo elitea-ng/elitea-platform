@@ -185,6 +185,7 @@ function buildHitlInterruptFromRaw(wire: HitlInterruptRawWire): Record<string, u
     action_label: wire.action_label || '',
     tool_args: wire.tool_args ?? null,
     policy_message: wire.policy_message || '',
+    resolved_target: wire.resolved_target || '',
     tool_call_id: wire.tool_call_id || '',
     child_thread_id: childThreadId,
     thread_id: wire.thread_id || '',

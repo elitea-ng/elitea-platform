@@ -32,14 +32,14 @@
  * and anyone re-running these experiments will hit them again:
  *
  *  1. STALL THE ROUTE'S OWN API, NOT THE SHELL'S. Stalling every `**\/api\/**`
- *     call also stalls `/projects/project/default/`, so no project is ever
+ *     call also stalls `/projects/project/default`, so no project is ever
  *     selected — and every page query is `enabled: projectId !== undefined`.
  *     The queries then never START, so the page renders its no-data branch
  *     immediately and the landmark looks like it resolved under load. Measured
  *     on `/settings/secrets`: a blanket stall showed the resolved-looking
  *     "No secrets" empty state, while a shell-allowed stall shows a row
  *     SKELETON and no "No secrets" at all. The shell's four endpoints
- *     (`/branding/`, `/projects/project/default/`, `/auth/permissions/`,
+ *     (`/branding/`, `/projects/project/default`, `/auth/permissions/`,
  *     `/social/author`) must be let through.
  *  2. THE STALL MUST OUTLAST THE WHOLE EXPERIMENT. A stall that resolves or
  *     aborts part-way lets the query fail, and a failed query renders the same

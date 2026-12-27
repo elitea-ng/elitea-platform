@@ -33,7 +33,6 @@ import type { LlmProvider } from './api/adminLlmProvidersApi';
 
 const PROVIDER: LlmProvider = {
   id: '00000004-0000-4000-8001-000000000000',
-  uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -52,7 +51,6 @@ const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', '
 function platformModel(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
     id: '00000091-0000-4000-8001-000000000000',
-    uuid: 'uuid-91',
     elitea_title: '',
     type: 'llm_model',
     section: 'llm',

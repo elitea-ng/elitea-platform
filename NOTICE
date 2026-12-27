@@ -38,3 +38,9 @@ https://schema.ocsf.io/1.1.0/export/schema), which includes the ICD Schema
 developed by Symantec, a division of Broadcom: the classes and objects that
 the security signal export uses, pruned, in libs/jsonschema/audit/v1/ocsf/1.1.0/
 (see the README.md and NOTICE files there).
+
+This repository includes the JSON schemas of Kubernetes objects (Apache-2.0,
+https://github.com/yannh/kubernetes-json-schema) and of custom resources (MIT,
+https://github.com/datreeio/CRDs-catalog) that the chart checks read, in
+deploy/helm/schemas/ (see sources.json and LICENSES.txt there). They are not
+part of a release.

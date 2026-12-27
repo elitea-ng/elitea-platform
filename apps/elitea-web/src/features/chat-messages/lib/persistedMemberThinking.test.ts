@@ -24,9 +24,9 @@ const listing = groupTraceStepsByMessageGroup(traceRows.filter((row) => row.kind
 
 function transcript(persistedTrace: unknown): MessageGroupWire[] {
   return [
-    { id: '145', uuid: '0f0a1c2d-0000-4000-8000-000000000145', role: 'user', content: 'PM-5 run 1: say hello.', meta: {}, created_at: '2026-10-29 16:04:50' },
+    { id: '145', role: 'user', content: 'PM-5 run 1: say hello.', meta: {}, created_at: '2026-10-29 16:04:50' },
     {
-      id: '00000146-0000-4000-8001-000000000000', uuid: '0f0a1c2d-0000-4000-8000-000000000146', role: 'assistant', content: 'joined', meta: {}, created_at: '2026-10-29 16:06:56',
+      id: '00000146-0000-4000-8001-000000000000', role: 'assistant', content: 'joined', meta: {}, created_at: '2026-10-29 16:06:56',
       ...(persistedTrace === undefined ? {} : { persisted_trace: persistedTrace }),
     },
   ] as unknown as MessageGroupWire[];

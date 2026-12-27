@@ -112,12 +112,12 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	for _, required := range []string{"id", "uuid", "expires", "user_id", "name", "project_id", "token", "format"} {
+	for _, required := range []string{"id", "expires", "user_id", "name", "project_id", "token", "format"} {
 		if _, ok := response[required]; !ok {
 			t.Fatalf("response is missing current-baseline field %q: %v", required, response)
 		}
 	}
-	for _, obsolete := range []string{"created_at", "prefix"} {
+	for _, obsolete := range []string{"created_at", "prefix", "uuid"} {
 		if _, ok := response[obsolete]; ok {
 			t.Fatalf("response contains non-baseline field %q", obsolete)
 		}
@@ -478,7 +478,7 @@ func TestTokenListPreservesNullableCurrentBaselineMetadata(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
-	if len(response) != 1 || string(response[0]["uuid"]) != "null" || string(response[0]["name"]) != "null" {
+	if len(response) != 1 || string(response[0]["name"]) != "null" {
 		t.Fatalf("nullable metadata response = %s", rec.Body.String())
 	}
 }

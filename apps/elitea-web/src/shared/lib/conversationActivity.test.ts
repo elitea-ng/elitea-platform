@@ -39,15 +39,13 @@ describe('parsing', () => {
   });
 
   it('parses only a frame with a conversation id', () => {
-    expect(parseActivityFrame(frame({ conversation_uuid: 'ABC', state: 'running', since: at(0), last_activity_at: at(0) }))).toEqual({
+    expect(parseActivityFrame(frame({ state: 'running', since: at(0), last_activity_at: at(0) }))).toEqual({
       conversationId: '00000005-0000-4000-8001-000000000000',
-      conversationUuid: 'abc',
       state: 'running',
       since: at(0),
       lastActivityAt: at(0),
     });
     expect(parseActivityFrame(frame({ unread_hint: false, read_at: at(1) }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000', unreadHint: false, readAt: at(1) });
-    // A chat id is a number today and a GUID after the switch (ADR-0068): both are read, as text.
     expect(parseActivityFrame(JSON.stringify({ conversation_id: '00000005-0000-4000-8001-000000000000' }))).toEqual({ conversationId: '00000005-0000-4000-8001-000000000000' });
     expect(parseActivityFrame(JSON.stringify({ conversation_id: '0f8fad5b-d9cb-469f-a165-70867728950e' }))).toEqual({ conversationId: '0f8fad5b-d9cb-469f-a165-70867728950e' });
     for (const bad of ['nope', 'null', '{}', JSON.stringify({ conversation_id: -1 }), JSON.stringify({ conversation_id: '' }), JSON.stringify({ conversation_id: null })]) {
@@ -133,20 +131,16 @@ describe('the overlay', () => {
     expect(resolveRowActivity(row({ unread: true, lastActivityAt: at(5) })).unread).toBe(true);
   });
 
-  it('finds a row by its UUID', () => {
-    applyActivityFrame(parseActivityFrame(frame({ conversation_uuid: 'u-1', state: 'running', last_activity_at: at(10) }))!);
-    expect(resolveRowActivity({ id: 'local-thread', uuid: 'U-1' }).state).toBe('running');
-  });
-
-  it('marks a row read when the page knows the chat by its GUID and no live frame named it yet (issue 4458)', () => {
-    const unread = row({ uuid: 'U-1', unread: true });
-    const undo = markReadLocally('u-1', NOW);
+  it('marks a row read when no live frame named it yet (issue 4458)', () => {
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const unread = row({ id, unread: true });
+    const undo = markReadLocally(id, NOW);
     expect(resolveRowActivity(unread).unread).toBe(false);
     undo();
     expect(resolveRowActivity(unread).unread).toBe(true);
-    markReadLocally('u-1', NOW);
-    // The server answers with the number.
-    confirmReadLocally('00000005-0000-4000-8001-000000000000', at(0));
+    // The case of a GUID does not matter.
+    markReadLocally(id.toUpperCase(), NOW);
+    confirmReadLocally(id, at(0));
     expect(resolveRowActivity(unread).unread).toBe(false);
   });
 

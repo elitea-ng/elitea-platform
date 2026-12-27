@@ -445,8 +445,6 @@ func actionRows() []Action {
 		post(admin("/mandates/{id}:suspend"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/pipeline_schedules/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		put(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
-		del(admin("/mandate_attachments/pipeline_triggers/{projectID}/{versionID}"), AgentIdentityMandatesManage),
 		put(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		del(admin("/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}"), AgentIdentityMandatesManage),
 		post(admin("/credential_references"), AgentIdentityBindingsManage),
@@ -506,10 +504,9 @@ func actionRows() []Action {
 		del(core("/register_descriptor/{projectID}"), ProviderHubDescriptorRegister),
 		post(core("/register_descriptor/{projectID}/activate"), ProviderHubDescriptorActivate),
 		post(core("/register_descriptor/{projectID}/deactivate"), ProviderHubDescriptorActivate),
-		post("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretCreate),
-		put("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
-		del("/api/v2/secrets/secret/{mode}/{projectID}/{name}", ConfigurationSecretsSecretDelete),
-		post("/api/v2/secrets/hide/{mode}/{projectID}/{name}", ConfigurationSecretsSecretEdit),
+		post("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretCreate),
+		put("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretEdit),
+		del("/api/v2/secrets/secret/administration/{name}", ConfigurationSecretsSecretDelete),
 	}
 
 	// A save of a native client. Registering, enabling or changing an agent

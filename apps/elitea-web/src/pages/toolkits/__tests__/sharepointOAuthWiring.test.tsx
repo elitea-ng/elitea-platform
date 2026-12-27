@@ -55,7 +55,7 @@ const SHAREPOINT_SCHEMAS = {
 };
 
 const SHAREPOINT_CREDENTIAL = {
-  uuid: 'cfg-1',
+  id: 'cfg-1',
   type: 'sharepoint',
   elitea_title: 'sp-cred',
   data: {

@@ -306,16 +306,15 @@ func TestProjectSecretsAllowACallerHoldingTheRoutePermission(t *testing.T) {
 // Gating must not have swallowed the mode dispatch, and the two modes must keep
 // SEPARATE gates rather than one gate in front of both.
 //
-// The project gate is passed as withModes' `project` branch, not wrapped around
-// it, so:
+// Each address has its own gate, so:
 //   - an invented mode is still a 404, not a 403 that explains nothing;
 //   - `administration` is authorised by adminGate against the CENTRAL
-//     permissions (it ignores the {projectID} entirely), so a caller holding
+//     permissions (its address names no project), so a caller holding
 //     every PROJECT permission and no administration one is refused there — and
 //     a caller holding the administration ones is served, from the global vault.
 //
 // That second pair is what proves the gates are not shared: one resolver, two
-// different answers on the same URL shape.
+// different answers.
 func TestProjectSecretsModeDispatchSurvivesTheGate(t *testing.T) {
 	pool := newSecretsPool(t)
 	prepareProjectVaults(t, pool)
@@ -329,7 +328,7 @@ func TestProjectSecretsModeDispatchSurvivesTheGate(t *testing.T) {
 	}
 	// Every project permission does not buy the administration surface.
 	if code := do(t, projectOnly, http.MethodGet,
-		"/secrets/secrets/administration/"+ownedProject, nil).Code; code != http.StatusForbidden {
+		"/secrets/secrets/administration", nil).Code; code != http.StatusForbidden {
 		t.Errorf("GET administration with only project permissions status = %d, want 403", code)
 	}
 	// And the administration permission does not buy the project surface.
@@ -339,7 +338,7 @@ func TestProjectSecretsModeDispatchSurvivesTheGate(t *testing.T) {
 		t.Errorf("GET the project listing with only the admin view permission status = %d, want 403", code)
 	}
 	if code := do(t, adminOnly, http.MethodGet,
-		"/secrets/secrets/administration/"+ownedProject, nil).Code; code != http.StatusOK {
+		"/secrets/secrets/administration", nil).Code; code != http.StatusOK {
 		t.Errorf("GET administration with the admin view permission status = %d, want 200", code)
 	}
 }

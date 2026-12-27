@@ -23,7 +23,6 @@ import (
 // (libs/go/faults/registry/main.json); the wire carries them in snake_case, as
 // the skill import codes do.
 var (
-	codeLegacyCreateRefused   = wireCode(faults.WebhookLegacyCreateRefused)
 	codeNameTaken             = wireCode(faults.WebhookNameTaken)
 	codeConnectionsRefused    = wireCode(faults.WebhookConnectionsRefused)
 	codeRunPermissionRequired = wireCode(faults.WebhookRunPermissionRequired)
@@ -35,6 +34,12 @@ var (
 	codeRotationInProgress    = wireCode(faults.WebhookRotationInProgress)
 	codeSecretRequired        = wireCode(faults.WebhookSecretRequired)
 	codeSecretUnreadable      = wireCode(faults.WebhookSecretUnreadable)
+	codeManageRequired        = wireCode(faults.WebhookManageRequired)
+	codeOwnerChangePending    = wireCode(faults.WebhookOwnerChangePending)
+	codeNoOwnerChangePending  = wireCode(faults.WebhookNoOwnerChangePending)
+	codeOwnerUnchanged        = wireCode(faults.WebhookOwnerUnchanged)
+	codeNewOwnerCannotRun     = wireCode(faults.WebhookNewOwnerCannotRun)
+	codeSampleEventIgnored    = wireCode(faults.WebhookSampleEventIgnored)
 )
 
 // wireCode is the snake_case form of a registered code.
@@ -66,14 +71,40 @@ type webhookView struct {
 	AllowVariableOverrides bool     `json:"allow_variable_overrides"`
 	// OnApprovalRequired is what a run does at a step that needs an approval:
 	// the webhook's own value, else the platform default.
-	OnApprovalRequired       string           `json:"on_approval_required"`
-	CreatedBy                objectids.UserID `json:"created_by"`
-	CreatedAt                time.Time        `json:"created_at"`
-	RotatedAt                *time.Time       `json:"rotated_at,omitempty"`
-	RevokedAt                *time.Time       `json:"revoked_at,omitempty"`
-	LastUsedAt               *time.Time       `json:"last_used_at,omitempty"`
-	LastExecutionID          string           `json:"last_execution_id,omitempty"`
-	PreviousSecretValidUntil *time.Time       `json:"previous_secret_valid_until,omitempty"`
+	OnApprovalRequired string `json:"on_approval_required"`
+	// MaxInFlight, MaxPerWindow and MaxWaitingApproval are the limits this
+	// webhook sets for itself; null takes the platform default
+	// (webhook_limits.go).
+	MaxInFlight        *int `json:"max_in_flight"`
+	MaxPerWindow       *int `json:"max_per_window"`
+	MaxWaitingApproval *int `json:"max_waiting_approval"`
+	// PendingOwnerID is the member who must accept a change of owner while the
+	// webhook is pending_acceptance; OwnerChangeRequestedBy and
+	// OwnerChangeRequestedAt say who asked and when (ADR-0069 decision 7a).
+	PendingOwnerID           *objectids.UserID `json:"pending_owner_id,omitempty"`
+	OwnerChangeRequestedBy   *objectids.UserID `json:"owner_change_requested_by,omitempty"`
+	OwnerChangeRequestedAt   *time.Time        `json:"owner_change_requested_at,omitempty"`
+	CreatedBy                objectids.UserID  `json:"created_by"`
+	CreatedAt                time.Time         `json:"created_at"`
+	RotatedAt                *time.Time        `json:"rotated_at,omitempty"`
+	RevokedAt                *time.Time        `json:"revoked_at,omitempty"`
+	LastUsedAt               *time.Time        `json:"last_used_at,omitempty"`
+	LastExecutionID          string            `json:"last_execution_id,omitempty"`
+	PreviousSecretValidUntil *time.Time        `json:"previous_secret_valid_until,omitempty"`
+	// ApplicationName and VersionName name what the webhook runs. They are set
+	// only in a list, where a row alone would show two GUIDs.
+	ApplicationName string `json:"application_name,omitempty"`
+	VersionName     string `json:"version_name,omitempty"`
+	// Grant is the newest grant of "run without asking", in any state. It is set
+	// only in a list, and only for a webhook that ever had one.
+	Grant *webhookGrantSummary `json:"grant,omitempty"`
+	// CallerIsOwner is the caller being the owner: the one who may make a grant
+	// and the one who may answer a waiting run. Set only in a list.
+	CallerIsOwner *bool `json:"caller_is_owner,omitempty"`
+	// The thread of a workspace_thread webhook, its prompt and the grant of its
+	// turn (`thread_grant`: the `grant` of a webhook is run without asking);
+	// absent for every other kind.
+	webhookThreadView
 	// Secret and SecretURL are set only by the routes that make a secret.
 	Secret    string `json:"secret,omitempty"`
 	SecretURL string `json:"secret_url,omitempty"`
@@ -109,6 +140,14 @@ func (h *Handler) webhookViewOf(ctx context.Context, hook webhookRow, now time.T
 		AllowVariableOverrides: hook.AllowVariableOverrides, OnApprovalRequired: string(action),
 		CreatedBy: hook.CreatedBy, CreatedAt: hook.CreatedAt, RotatedAt: hook.RotatedAt,
 		RevokedAt: hook.RevokedAt, LastUsedAt: hook.LastUsedAt,
+		MaxInFlight: hook.Limits.InFlight, MaxPerWindow: hook.Limits.PerWindow,
+		MaxWaitingApproval: hook.Limits.WaitingApproval,
+		webhookThreadView:  webhookThreadViewOf(hook),
+	}
+	if hook.State == webhookStatePendingAcceptance {
+		view.PendingOwnerID = hook.PendingOwnerID
+		view.OwnerChangeRequestedBy = hook.OwnerChangeRequestedBy
+		view.OwnerChangeRequestedAt = hook.OwnerChangeRequestedAt
 	}
 	if hook.SuspendedReason != nil {
 		view.SuspendedReason = *hook.SuspendedReason
@@ -203,4 +242,17 @@ type rotateWebhookBody struct {
 	// Secret is the new secret the sender made, for a webhook whose secret
 	// the platform cannot make (a GitLab signing token).
 	Secret string `json:"secret"`
+}
+
+// webhookThreadView is the thread part of a webhook. Its grant is named
+// `thread_grant` because `grant` of a webhook is "run without asking".
+type webhookThreadView struct {
+	ConversationUUID string           `json:"conversation_uuid,omitempty"`
+	Prompt           string           `json:"prompt,omitempty"`
+	ThreadGrant      *threadGrantBody `json:"thread_grant,omitempty"`
+}
+
+func webhookThreadViewOf(hook webhookRow) webhookThreadView {
+	view := threadViewOf(hook.TargetKind, hook.Target)
+	return webhookThreadView{ConversationUUID: view.ConversationUUID, Prompt: view.Prompt, ThreadGrant: view.Grant}
 }

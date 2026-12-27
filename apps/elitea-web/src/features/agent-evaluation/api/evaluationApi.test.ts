@@ -15,8 +15,7 @@ import {
 const BASE = '/api/v2';
 
 const dimension = {
-  id: '00000001-0000-4000-8001-000000000000',
-  uuid: 'e0f1',
+  id: 'e0f1',
   name: 'Faithfulness',
   description: 'Grounded in the retrieved context?',
   tier: EVAL_TIER.project,

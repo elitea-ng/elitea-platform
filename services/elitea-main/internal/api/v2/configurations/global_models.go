@@ -109,8 +109,6 @@ func globalModelTypes() []string {
 // GlobalModel is one platform model as the admin listing reports it.
 type GlobalModel struct {
 	ID objectids.ConfigurationID `json:"id"`
-	// UUID is the same GUID as ID. The contract still names both.
-	UUID objectids.ConfigurationID `json:"uuid"`
 	// Name is `elitea_title` — the id a caller addresses the model by. The
 	// gateway exposes this when it is set and falls back to the wire name.
 	Name string `json:"elitea_title"`
@@ -335,7 +333,6 @@ func scanGlobalModel(
 		&data, &item.StatusOK, &item.StatusLogs, &createdAt, &updatedAt); err != nil {
 		return GlobalModel{}, err
 	}
-	item.UUID = item.ID
 
 	var decoded map[string]any
 	// A row whose `data` will not decode is reported as a model with no wire

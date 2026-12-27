@@ -52,10 +52,9 @@ const principal = {
 function transcript(conversationId: string, notices: unknown[], streaming: boolean) {
   return {
     items: [
-      { id: testGuid(9101), uid: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
+      { id: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
       {
-        id: testGuid(9102),
-        uid: ANSWER_ID,
+        id: ANSWER_ID,
         role: 'assistant',
         content: streaming ? '' : 'I could not ask Agent1 to commit.',
         conversation_id: conversationId,

@@ -84,7 +84,7 @@ func TestHandlerPostgres_NodeTypeAdmissionOnCreateVersionAndUpdate(t *testing.T)
 
 	recorder, _ = do(t, f.router, http.MethodPut, "/application/prompt_lib/00000000-0000-0000-0000-000000000001/"+appID, map[string]any{
 		"name":    "nt-renamed",
-		"version": map[string]any{"application_id": appID, "id": versionID, "instructions": unsupportedTypePipeline},
+		"version": map[string]any{"id": versionID, "instructions": unsupportedTypePipeline},
 	})
 	requireNodeTypeRefusal(t, "application update", recorder.Code, recorder.Body.String())
 	if n := f.count(t, `SELECT count(*) FROM p_00000000000000000000000000000001.applications WHERE name = 'nt-renamed'`); n != 0 {

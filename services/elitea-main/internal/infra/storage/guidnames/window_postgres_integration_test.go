@@ -275,7 +275,7 @@ func TestObjectsOfAnAttemptThatDidNotFinishAreRemovedAndLiveOnesStay(t *testing.
 	require.NoError(t, set.Pass(ctx))
 
 	abandoned := uuid.New()
-	base, err := storage.NewProjectRef("7")
+	base, err := storage.NewPreSwitchProjectRef("7")
 	require.NoError(t, err)
 	for _, key := range []string{"b/docs/o/x", "b/docs/o/y"} {
 		put(t, m, base.WithProjectGUID(abandoned).Named(key), "from a lost attempt")

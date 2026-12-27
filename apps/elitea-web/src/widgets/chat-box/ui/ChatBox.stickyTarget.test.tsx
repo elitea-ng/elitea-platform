@@ -45,7 +45,7 @@ const AGENT_B = { id: '00000902-0000-4000-8001-000000000000', entity_name: 'appl
 
 /** A asked first, then B: the history last addressed B. */
 function group(id: string, fields: Partial<MessageGroupWire> & { readonly content: string; readonly role: string }): MessageGroupWire {
-  return { id, uuid: `00000000-0000-4000-8000-00000000${String(id).padStart(4, '0')}`, created_at: `2026-11-09T10:0${id}:00Z`, meta: {},
+  return { id: `00000000-0000-4000-8000-00000000${String(id).padStart(4, '0')}`, created_at: `2026-11-09T10:0${id}:00Z`, meta: {},
     message_items: [{ id, item_details: { content: fields.content } }], ...fields };
 }
 const HISTORY = [
@@ -54,7 +54,7 @@ const HISTORY = [
   group('00000003-0000-4000-8001-000000000000', { role: 'user', author_participant_id: '00000900-0000-4000-8001-000000000000', sent_to_id: '00000902-0000-4000-8001-000000000000', content: 'hi B' }),
   group('00000004-0000-4000-8001-000000000000', { role: 'assistant', author_participant_id: '00000902-0000-4000-8001-000000000000', reply_to_id: '00000900-0000-4000-8001-000000000000', content: 'B here' }),
 ];
-const CONVERSATION = { id: '00001625-0000-4000-8001-000000000000', uuid: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
+const CONVERSATION = { id: UUID, name: 'Two agents', participants: [USER, AGENT_A, AGENT_B], message_groups: HISTORY };
 
 /**
  * B's version allows attachments, A's does not; until details arrive the gate reads OFF, so ENABLED says it read B's.
@@ -267,7 +267,7 @@ async function moduleRows(user: ReturnType<typeof userEvent.setup>): Promise<{ r
 it('+ > Modules leaves out what the Orchestrator always has, and lists it for the plain model and for an agent (issue 4109)', async () => {
   const user = userEvent.setup();
   const always = ['ask_user', 'pyodide', 'subagents'];
-  const conversation = { ...CONVERSATION, id: '00004109-0000-4000-8001-000000000000', uuid: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '00000903-0000-4000-8001-000000000000', entity_name: 'dummy' }] };
+  const conversation = { ...CONVERSATION, id: '00000000-0000-4000-8000-000000004109', meta: { internal_tools: ['ask_user', 'planner'] }, participants: [USER, AGENT_A, AGENT_B, { id: '00000903-0000-4000-8001-000000000000', entity_name: 'dummy' }] };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   const socketClient = createTestSocketClient();
   function Root(): ReactElement {

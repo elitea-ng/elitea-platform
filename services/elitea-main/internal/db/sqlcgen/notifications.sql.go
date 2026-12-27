@@ -323,8 +323,6 @@ WHERE user_id = $1
 ORDER BY
   CASE WHEN $5::text = 'id' AND $6::text = 'asc' THEN seq END ASC,
   CASE WHEN $5::text = 'id' AND $6::text = 'desc' THEN seq END DESC,
-  CASE WHEN $5::text = 'uuid' AND $6::text = 'asc' THEN id END ASC,
-  CASE WHEN $5::text = 'uuid' AND $6::text = 'desc' THEN id END DESC,
   CASE WHEN $5::text = 'is_seen' AND $6::text = 'asc' THEN is_seen END ASC,
   CASE WHEN $5::text = 'is_seen' AND $6::text = 'desc' THEN is_seen END DESC,
   CASE WHEN $5::text = 'project_id' AND $6::text = 'asc' THEN project_id END ASC,

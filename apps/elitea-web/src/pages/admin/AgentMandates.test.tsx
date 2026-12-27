@@ -11,8 +11,10 @@ import {
   BINDING_ID,
   MANDATE,
   MANDATE_ID,
+  pick,
   recordWrites,
   refuseList,
+  serveChoices,
   serveList,
   setField,
   signInAs,
@@ -95,6 +97,7 @@ describe('AdminAgentMandates', () => {
   it('issues a mandate for a user, and holds the button until the form is valid', async () => {
     serveList(LIST, []);
     const identities = serveList('*/admin/agent_identities', [BINDING]);
+    serveChoices('*/admin/agent_identities/choices', [{ id: PROJECT, name: 'Alpha' }]);
     const writes = recordWrites(LIST, MANDATE as never, 201);
     renderAdminRoute(<AdminAgentMandates />);
     await screen.findByTestId('agent-mandates-empty');
@@ -102,7 +105,7 @@ describe('AdminAgentMandates', () => {
     const dialog = await screen.findByTestId('agent-mandate-create');
     const send = within(dialog).getByRole('button', { name: 'Send for approval' });
     expect(identities).toEqual([]);
-    setField('agent-mandate-project', PROJECT);
+    await pick('agent-mandate-project', 'Alpha');
     await waitFor(() => expect(identities).toHaveLength(1));
     await userEvent.click(within(dialog).getByRole('combobox', { name: /Agent identity/ }));
     await userEvent.click(await screen.findByRole('option', { name: /Agent 00000031…/ }));

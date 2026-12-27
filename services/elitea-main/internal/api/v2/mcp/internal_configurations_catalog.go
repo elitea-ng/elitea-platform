@@ -66,7 +66,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 			"shared_offset": integerMinProperty("Shared-results pagination offset.", 0),
 			"shared_limit":  integerRangeProperty("Maximum shared results.", 1, 200),
 			"sort_by": enumProperty("Sort column.",
-				"id", "uuid", "project_id", "label", "elitea_title", "type", "section",
+				"id", "project_id", "label", "elitea_title", "type", "section",
 				"data", "meta", "shared", "status_ok", "status_logs", "source", "author_id",
 				"created_at", "updated_at"),
 			"sort_order": enumProperty("Sort direction.", "asc", "desc"),

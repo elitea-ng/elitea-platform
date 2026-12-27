@@ -24,3 +24,26 @@ func InProcessPrincipal(ctx context.Context) (User, bool) {
 	user, ok := ctx.Value(ctxKeyInProcess{}).(User)
 	return user, ok
 }
+
+type ctxKeyInProcessSignIn struct{}
+
+// ContextWithInProcessSignIn records, on a context the process made itself, that
+// the person behind an in-process principal signed in recently. The step runner
+// of the administration plans sets it for a step it has already admitted with
+// the recent sign-in check of the console request (adminaccess.Admit), so the
+// critical route that the step calls does not ask a second time for something
+// that an in-process call cannot carry: it has no browser session of its own.
+//
+// Like ContextWithInProcessPrincipal it cannot come from a network request. It
+// proves nothing without that principal, and the check that reads it
+// (apimw.RecentAuthentication) accepts it only for a console credential.
+func ContextWithInProcessSignIn(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ctxKeyInProcessSignIn{}, true)
+}
+
+// InProcessSignIn reports whether the process vouched for a recent sign-in on
+// this context.
+func InProcessSignIn(ctx context.Context) bool {
+	vouched, _ := ctx.Value(ctxKeyInProcessSignIn{}).(bool)
+	return vouched
+}

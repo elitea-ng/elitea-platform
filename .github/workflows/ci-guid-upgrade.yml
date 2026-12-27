@@ -9,10 +9,11 @@ name: CI — GUID upgrade on real stacks
 #
 #   kind     helm upgrade of this tree's chart over chart 8.1.0 (and 8.0.0)
 #              upgrade        the plain upgrade, then a second one
-#              failing-check  a stored secret that does not open stops it inside
-#                             the window; the platform goes back by itself; the
-#                             old release image starts on the original; the
-#                             retry after the fix finishes
+#              failing-check  a stored secret that does not open is refused before
+#                             the stop (exit 3); then a table of a later migration
+#                             in a wrong form fails the window; the platform goes
+#                             back by itself; the old release image starts on the
+#                             original; the retry after the fix finishes
 #              killed-job     the upgrade pod is killed in two phases of the
 #                             window; the next pod resumes and finishes
 #   compose  `standalone-stack.sh up` of this tree over the released stack

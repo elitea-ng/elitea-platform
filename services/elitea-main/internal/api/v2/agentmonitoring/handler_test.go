@@ -34,9 +34,11 @@ func (r roleResolver) ResolvePermissions(_ context.Context, user auth.User, _ st
 }
 
 var roles = roleResolver{
-	"admin":  {PermissionRead, PermissionManage, PermissionConsent, PermissionAnalyze},
-	"editor": {PermissionRead},
-	"viewer": {"models.applications.evaluation.run.read", PermissionNotice},
+	"admin": {PermissionRead, PermissionManage, PermissionConsent, PermissionAnalyze, PermissionVersionGet},
+	// analyst may analyse but may not read an agent version.
+	"analyst": {PermissionRead, PermissionAnalyze},
+	"editor":  {PermissionRead},
+	"viewer":  {"models.applications.evaluation.run.read", PermissionNotice},
 }
 
 type fakeStore struct {

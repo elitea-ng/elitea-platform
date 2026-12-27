@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -205,11 +206,11 @@ func (h *Handler) ListProjectWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.actorID(w, r)
+	filter, ok := h.listFilter(w, r, route)
 	if !ok {
 		return
 	}
-	h.writeWebhookList(w, r, route, objectids.ApplicationVersionID{}, actorID, false)
+	h.writeWebhookList(w, r, route, objectids.ApplicationVersionID{}, filter, false)
 }
 
 // ListVersionWebhooks lists the webhooks of one version.
@@ -222,7 +223,7 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.actorID(w, r)
+	filter, ok := h.listFilter(w, r, route)
 	if !ok {
 		return
 	}
@@ -236,16 +237,16 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return
 	}
-	h.writeWebhookList(w, r, route, versionID, actorID, true)
+	h.writeWebhookList(w, r, route, versionID, filter, true)
 }
 
 func (h *Handler) writeWebhookList(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, mayIncludeRevoked bool,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, filter webhookFilter, mayIncludeRevoked bool,
 ) {
 	// Only the version list declares include_revoked; the project list never
 	// shows a revoked webhook, as its contract says.
 	includeRevoked := mayIncludeRevoked && r.URL.Query().Get("include_revoked") == "true"
-	hooks, truncated, err := h.listWebhooks(r.Context(), route.schema, versionID, ownerID, includeRevoked)
+	hooks, truncated, err := h.listWebhooks(r.Context(), route.schema, versionID, filter, includeRevoked)
 	if err != nil {
 		h.log().Error("pipelinetriggers: list webhooks", "err", err)
 		writeError(w, http.StatusInternalServerError, "the webhooks could not be read")
@@ -256,23 +257,22 @@ func (h *Handler) writeWebhookList(
 	for _, hook := range hooks {
 		items = append(items, h.webhookViewOf(r.Context(), hook, now))
 	}
+	// The caller was read by the filter of the list, so this read cannot fail.
+	caller, _ := h.actorID(w, r)
+	h.addListExtras(r.Context(), route, caller, hooks, items)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "truncated": truncated})
 }
 
 // GetWebhook reads one webhook.
 func (h *Handler) GetWebhook(w http.ResponseWriter, r *http.Request) {
-	_, hook, ok := h.loadWebhook(w, r)
+	route, hook, ok := h.loadWebhook(w, r)
 	if !ok {
 		return
 	}
-	// A member reads their own webhooks only, as in the lists: the address is
-	// half of the credential.
-	actorID, ok := h.actorID(w, r)
-	if !ok {
-		return
-	}
-	if hook.OwnerID != actorID {
-		writeError(w, http.StatusNotFound, "no such webhook in this project")
+	// A member reads their own webhooks, and the ones that wait for them, as
+	// in the lists; a holder of ManagePermission reads every one. The address
+	// is half of the credential.
+	if _, ok := h.seesWebhook(w, r, route, hook); !ok {
 		return
 	}
 	h.writeWebhook(w, r, http.StatusOK, hook)
@@ -306,7 +306,9 @@ func (h *Handler) CreateWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
+	// A re-check and a thread turn run no tool of the version, so there is no
+	// connection to check; the thread turn runs the thread's own agent.
+	if webhookKindRunsVersion(input.TargetKind) && h.connectionsRefused(w, r, route.projectID, versionID, actorID) {
 		return
 	}
 	input.OwnerID, input.CreatedBy = actorID, actorID
@@ -367,17 +369,13 @@ func (h *Handler) parseWebhookCreate(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return webhookInput{}, runTarget{}, false
 	}
-	kind := targetKindOf(target)
-	if body.TargetKind != "" && body.TargetKind != kind {
-		writeError(w, http.StatusBadRequest, "`target_kind` must be `"+kind+"`, the kind of this version")
+	kinded, ok := h.createKind(w, r, route, versionID, raw, createKindInput{
+		mode: mode, requested: requested, onApproval: onApproval, bodyKind: body.TargetKind, versionKind: targetKindOf(target),
+	})
+	if !ok {
 		return webhookInput{}, runTarget{}, false
 	}
-	controls, err := resolveControlsForKind(requested, mode, true, triggerRow{}, false, kind)
-	if err != nil {
-		writeError(w, http.StatusBadRequest,
-			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
-		return webhookInput{}, runTarget{}, false
-	}
+	controls, thread, kind := kinded.controls, kinded.thread, kinded.kind
 	return webhookInput{
 		ProjectID:              route.projectID,
 		ApplicationID:          target.ApplicationID,
@@ -385,6 +383,7 @@ func (h *Handler) parseWebhookCreate(
 		Name:                   body.Name,
 		Description:            body.Description,
 		TargetKind:             kind,
+		Target:                 thread,
 		Mode:                   mode,
 		Secret:                 body.Secret,
 		EventFilter:            controls.EventFilter,
@@ -400,7 +399,8 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.ownerWriter(w, r, route, hook); !ok {
+	caller, ok := h.ownerOrManager(w, r, route, hook)
+	if !ok {
 		return
 	}
 	raw, err := readSettingsBody(r)
@@ -408,7 +408,13 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
-	changes, ok := h.parseWebhookChanges(w, hook, raw)
+	// An administrator who is not the owner sets limits and nothing else.
+	if !caller.isOwner(hook) && !bodyNamesLimitsOnly(raw) {
+		writeCodedError(w, http.StatusForbidden, codeNotOwner,
+			"only the owner of a webhook may change more than its limits")
+		return
+	}
+	changes, ok := h.parseWebhookChanges(w, r, hook, raw, caller.Manages)
 	if !ok {
 		return
 	}
@@ -422,10 +428,16 @@ func (h *Handler) PatchWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 // parseWebhookChanges reads a change. It answers the refusal itself.
-func (h *Handler) parseWebhookChanges(w http.ResponseWriter, hook webhookRow, raw []byte) (webhookChanges, bool) {
+func (h *Handler) parseWebhookChanges(
+	w http.ResponseWriter, r *http.Request, hook webhookRow, raw []byte, maySetUp bool,
+) (webhookChanges, bool) {
 	var body patchWebhookBody
 	if len(raw) == 0 || json.Unmarshal(raw, &body) != nil {
 		writeError(w, http.StatusBadRequest, "the body must be a JSON object")
+		return webhookChanges{}, false
+	}
+	if message := kindChangeRefusal(hook.TargetKind, raw); message != "" {
+		writeError(w, http.StatusBadRequest, message)
 		return webhookChanges{}, false
 	}
 	changes := webhookChanges{}
@@ -455,13 +467,20 @@ func (h *Handler) parseWebhookChanges(w http.ResponseWriter, hook webhookRow, ra
 	// The events are checked against the stored mode: a custom sender names no
 	// provider event, so a filter on it would refuse every call.
 	if _, err := resolveControlsForKind(requested, storedAuthMode(hook.asTrigger()), false,
-		hook.asTrigger(), true, hook.TargetKind); err != nil {
+		hook.asTrigger(), true, hook.TargetKind); errors.Is(err, errInvalidRecheckEvents) {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return webhookChanges{}, false
+	} else if err != nil {
 		writeError(w, http.StatusBadRequest,
 			"`events` filters a GitHub or GitLab webhook only: a custom sender names no provider event")
 		return webhookChanges{}, false
 	}
 	if requested.eventsNamed {
 		events := requested.events
+		if hook.TargetKind == TargetKindExternalConditionRecheck {
+			// `*` means the four events a re-check takes, never every event.
+			events, _ = recheckEventFilter(requested, false, nil)
+		}
 		changes.EventFilter = &events
 	}
 	if requested.overridesNamed {
@@ -470,6 +489,9 @@ func (h *Handler) parseWebhookChanges(w http.ResponseWriter, hook webhookRow, ra
 	}
 	if changes.OnApprovalRequired, err = parseOnApprovalRequired(raw); err != nil {
 		writeError(w, http.StatusBadRequest, onApprovalRequiredMessage)
+		return webhookChanges{}, false
+	}
+	if !h.parseWebhookLimits(w, r, raw, &changes, maySetUp) {
 		return webhookChanges{}, false
 	}
 	return changes, true
@@ -482,7 +504,7 @@ func (h *Handler) PauseWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.ownerWriter(w, r, route, hook); !ok {
+	if _, ok := h.ownerOrManager(w, r, route, hook); !ok {
 		return
 	}
 	if hook.State == webhookStatePaused {
@@ -505,7 +527,7 @@ func (h *Handler) ResumeWebhook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	actorID, ok := h.ownerWriter(w, r, route, hook)
+	caller, ok := h.ownerOrManager(w, r, route, hook)
 	if !ok {
 		return
 	}
@@ -513,7 +535,17 @@ func (h *Handler) ResumeWebhook(w http.ResponseWriter, r *http.Request) {
 	case webhookStateActive:
 		h.writeWebhook(w, r, http.StatusOK, hook)
 	case webhookStateSuspended:
-		h.resumeSuspended(w, r, route, hook, actorID)
+		if caller.isOwner(hook) {
+			h.resumeSuspended(w, r, route, hook, caller.ID)
+			return
+		}
+		// An administrator resumes another member's suspended webhook as a
+		// change of owner: the owner lost access, so the administrator takes it
+		// (webhook_owner.go), and needs the right to run the agent themself.
+		if _, ok := h.writer(w, r, route); !ok {
+			return
+		}
+		h.takeOwnership(w, r, route, hook, caller.ID, takeOptions{audit: webhookActionOwnerAccepted})
 	default:
 		resumed, err := h.moveWebhookState(r.Context(), route.schema, hook.ID, webhookStatePaused, webhookStateActive)
 		if h.failWebhookWrite(w, err, "resume a webhook") {
@@ -543,6 +575,7 @@ func (h *Handler) RevokeWebhook(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "revoke a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseRevoked)
 	h.removeRevokedSecrets(r.Context(), route.schema, hook.ID)
 	h.annotateWebhook(r, webhookActionRevoke, revoked, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, revoked)
@@ -619,6 +652,7 @@ func (h *Handler) MoveWebhookToVersion(w http.ResponseWriter, r *http.Request) {
 	if h.failWebhookWrite(w, err, "move a webhook") {
 		return
 	}
+	h.voidGrant(r.Context(), route.projectID, hook.ID, repos.WebhookGrantLapseVersionMoved)
 	h.annotateWebhook(r, webhookActionMove, moved, route.projectID)
 	h.writeWebhook(w, r, http.StatusOK, moved)
 }
@@ -638,7 +672,7 @@ func (h *Handler) moveTarget(
 		writeError(w, http.StatusInternalServerError, "the version could not be read")
 		return runTarget{}, false
 	}
-	if targetKindOf(target) != hook.TargetKind {
+	if webhookKindRunsVersion(hook.TargetKind) && targetKindOf(target) != hook.TargetKind {
 		writeCodedError(w, http.StatusConflict, codeKindDiffers,
 			"the chosen version is not the same kind as the webhook was made for")
 		return runTarget{}, false
@@ -651,38 +685,6 @@ func (h *Handler) moveTarget(
 	return target, true
 }
 
-// legacyCreateAllowed is the refusal of a NEW old-style trigger (ADR-0069
-// decision 4, issue 4552). The route stays for the rotation of a trigger that
-// is live: that acts on the old row only and never touches a webhook. A
-// version with no old trigger, or with a revoked one, would get a new old
-// address, which ends at the switch; it is answered 409 and points to the
-// routes that make a webhook. It reports whether the request goes on.
-func (h *Handler) legacyCreateAllowed(
-	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, versionID objectids.ApplicationVersionID,
-) bool {
-	if legacyCreateOpen {
-		return true
-	}
-	previous, err := h.triggerByVersion(r.Context(), schema, versionID)
-	switch {
-	case err == nil && previous.RevokedAt == nil:
-		return true
-	case err == nil || errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"error": "a new webhook is made with the webhook routes of the version; " +
-				"this route only rotates the secret of an old trigger that is still live",
-			"code": codeLegacyCreateRefused,
-			"webhooks_url": "/api/v2/projects/" + projectID.String() +
-				"/application_versions/" + versionID.String() + "/inbound_webhooks",
-		})
-		return false
-	default:
-		h.log().Error("pipelinetriggers: read trigger", "err", err)
-		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
-		return false
-	}
-}
-
 // webhookParam reads the webhook id out of the route. The plain routes name it
 // `webhookID`; the `:action` routes name it `id`, as every other `{id}:action`
 // route does, because the spec conformance test compares the spelling of a
@@ -692,4 +694,27 @@ func webhookParam(r *http.Request) string {
 		return id
 	}
 	return chi.URLParam(r, "id")
+}
+
+// listFilter says whose webhooks the caller's list holds: every member's for a
+// holder of ManagePermission, who may narrow it with `owner_id`, and their own
+// and those that wait for them otherwise.
+func (h *Handler) listFilter(w http.ResponseWriter, r *http.Request, route webhookRoute) (webhookFilter, bool) {
+	caller, ok := h.callerOf(w, r, route)
+	if !ok {
+		return webhookFilter{}, false
+	}
+	if !caller.Manages {
+		return webhookFilter{Owner: caller.ID, WithPending: true}, true
+	}
+	text := r.URL.Query().Get("owner_id")
+	if text == "" {
+		return webhookFilter{}, true
+	}
+	owner, valid := objectids.Param[objectids.UserID](text)
+	if !valid {
+		writeError(w, http.StatusBadRequest, "`owner_id` must be the id of a member")
+		return webhookFilter{}, false
+	}
+	return webhookFilter{Owner: owner}, true
 }

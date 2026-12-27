@@ -30,7 +30,7 @@ func (p *chatStartProbe) StartCurrentAdhoc(_ context.Context, r agentapp.Current
 }
 func chatSendFixture(p *chatStartProbe) *internalChatSendRuntime {
 	return &internalChatSendRuntime{start: p, conversationGet: func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"uuid":"11111111-1111-4111-8111-111111111111","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000007","entity_name":"application"},{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`))
+		_, _ = w.Write([]byte(`{"id":"11111111-1111-4111-8111-111111111111","project_id":"00000000-0000-0000-0000-000000000002","participants":[{"id":"00000000-0000-0000-0000-000000000007","entity_name":"application"},{"id":"00000000-0000-0000-0000-000000000008","entity_name":"dummy"}]}`))
 	}, read: func(context.Context, string, string) (turnState, error) {
 		return turnState{settled: true, text: "answer"}, nil
 	}}

@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { ApplicationVersionDetail, EvalDatasetCase } from '@/shared/api/generated/model';
 
 import type { EvalDimension } from '../model/types';
-import { caseWriteInput, dimensionWriteInput, draftVersionBody, draftVersionName } from './enhanceApply';
+import { draftVersionBody } from '@/shared/lib/versionDraft';
+
+import { caseWriteInput, dimensionWriteInput, draftVersionName } from './enhanceApply';
 
 const row: EvalDimension = {
   id: '3', name: 'Helpfulness', description: 'old rubric', tier: 'project', application_id: null,

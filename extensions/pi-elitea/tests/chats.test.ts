@@ -7,7 +7,7 @@ import { registerAsk } from "../src/ask-tools.ts";
 import { registerChats } from "../src/chats.ts";
 import { registerTools } from "../src/tools.ts";
 import { AGENT, CONVERSATION, startElitea, type FakeElitea } from "./support/elitea.ts";
-import { CHAT, OTHER_AGENT, OTHER_PROJECT, PROJECT } from "./support/ids.ts";
+import { OTHER_AGENT, OTHER_PROJECT, PROJECT } from "./support/ids.ts";
 import { makePi, withAgentDir, type Entry, type FakePi } from "./support/pi.ts";
 import { json } from "./support/stub.ts";
 
@@ -30,7 +30,6 @@ async function scene(body: (h: FakePi, elitea: FakeElitea, session: (entries: En
   }
 }
 const ask = (h: FakePi, params: Record<string, unknown> = {}) => h.call("elitea_ask", { agentId: AGENT, question: "q", ...params });
-const uuids = (elitea: FakeElitea) => elitea.sent.map((s) => s.conversation_uuid);
 
 test("continuity: a second question goes to the same conversation, also after /resume or /fork", async () => {
   await scene(async (h, elitea, session) => {
@@ -38,7 +37,7 @@ test("continuity: a second question goes to the same conversation, also after /r
     await ask(h);
     // A new Pi process with the entries of the session file.
     await ask(session(structuredClone(h.entries)));
-    assert.deepEqual(uuids(elitea), [CONVERSATION, CONVERSATION, CONVERSATION]);
+    assert.deepEqual(elitea.sentTo, [CONVERSATION, CONVERSATION, CONVERSATION]);
     assert.equal(elitea.conversations.size, 1);
     assert.equal(new Set(elitea.sent.map((s) => s.question_id)).size, 3);
     // A session without the entry does not know the conversation.
@@ -87,9 +86,9 @@ test("continuity: a deleted or busy remembered conversation gives a new one; a n
     await ask(h);
     elitea.conversations.delete(CONVERSATION);
     assert.equal((await ask(h)).details.state, "answered");
-    assert.notEqual(uuids(elitea).at(-1), CONVERSATION);
+    assert.notEqual(elitea.sentTo.at(-1), CONVERSATION);
     // route.go ErrConversationTurnInFlight.
-    const busy = uuids(elitea).at(-1);
+    const busy = elitea.sentTo.at(-1);
     elitea.intercept = (req, res) => {
       if (req.method !== "POST" || !req.url.includes(`/messages/prompt_lib/${PROJECT}/${busy}`)) return false;
       json(res, 409, { error: "agent_regeneration_pending", message: "Another answer in this conversation is still being written.", retryable: true });
@@ -97,7 +96,7 @@ test("continuity: a deleted or busy remembered conversation gives a new one; a n
     };
     assert.match((await ask(h, { conversationId: busy })).content[0].text, /still being written/);
     assert.equal((await ask(h)).details.state, "answered");
-    assert.notEqual(uuids(elitea).at(-1), busy);
+    assert.notEqual(elitea.sentTo.at(-1), busy);
   });
 });
 
@@ -105,11 +104,11 @@ test("/elitea-chats: lists with the state, and completes ids", async () => {
   await scene(async (h) => {
     await ask(h);
     const text = await h.run("elitea-chats", "list");
-    assert.match(text, new RegExp(`#${CHAT} Pi ask — agent #${AGENT}: q · 2026-12-21 00:00 · needs you`));
+    assert.match(text, new RegExp(`#${CONVERSATION} Pi ask — agent #${AGENT}: q · 2026-12-21 00:00 · needs you`));
     await h.emit("session_start");
     const complete = h.commands.get("elitea-chats")!.getArgumentCompletions!;
     assert.deepEqual((await complete("res"))?.map((c) => c.value), ["resume "]);
-    assert.deepEqual((await complete("resume 0192"))?.map((c) => c.value), [`resume ${CHAT}`]);
+    assert.deepEqual((await complete("resume 0b"))?.map((c) => c.value), [`resume ${CONVERSATION}`]);
     assert.equal(await complete("resume 9999"), null);
     h.token = null;
     assert.match(await h.run("elitea-chats", "list"), /Not signed in/);
@@ -120,12 +119,12 @@ test("/elitea-chats resume: the next question continues the chosen conversation;
   await scene(async (h, elitea, session) => {
     await ask(h);
     const other = session([]);
-    assert.match(await other.run("elitea-chats", `resume ${CHAT}`), new RegExp(`The next question to Release helper \\(#${AGENT}\\) continues`));
+    assert.match(await other.run("elitea-chats", `resume ${CONVERSATION}`), new RegExp(`The next question to Release helper \\(#${AGENT}\\) continues`));
     await ask(other);
-    assert.equal(uuids(elitea).at(-1), CONVERSATION);
+    assert.equal(elitea.sentTo.at(-1), CONVERSATION);
     await other.run("elitea-chats", `new ${AGENT}`);
     await ask(other);
-    assert.notEqual(uuids(elitea).at(-1), CONVERSATION);
+    assert.notEqual(elitea.sentTo.at(-1), CONVERSATION);
   });
 });
 
@@ -138,19 +137,19 @@ test("/elitea-chats: the picker resumes, shows and exports", async () => {
       const pick = (d: { options?: string[] }) => d.options?.[0];
       h.answers.push(pick, "Export as Markdown");
       assert.match(await h.run("elitea-chats"), /Exported/);
-      await h.run("elitea-chats", `export ${CHAT} json`);
+      await h.run("elitea-chats", `export ${CONVERSATION} json`);
       const files = (await readdir(dir)).sort();
       assert.equal(files.length, 2);
       const markdown = files.find((f) => f.endsWith(".md")) ?? "";
-      assert.match(markdown, new RegExp(`^elitea-chat-${PROJECT}-${CHAT}-`));
+      assert.match(markdown, new RegExp(`^elitea-chat-${PROJECT}-${CONVERSATION}-`));
       assert.match(await readFile(join(dir, markdown), "utf8"), /^# Pi ask/);
       elitea.rows.clear();
       elitea.rows.set("u", { role: "assistant", content: "stored\u001b[2J", metadata: { is_error: false } } as never);
-      const shown = await h.run("elitea-chats", `show ${CHAT}`);
+      const shown = await h.run("elitea-chats", `show ${CONVERSATION}`);
       assert.match(shown, /\[assistant\] stored\\u\{1b\}/);
       h.answers.push(undefined);
       await h.run("elitea-chats");
-      assert.match(await h.run("elitea-chats", `delete ${CHAT}`), /^Usage/);
+      assert.match(await h.run("elitea-chats", `delete ${CONVERSATION}`), /^Usage/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

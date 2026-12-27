@@ -80,7 +80,7 @@ describe('cloud sub-agents (client contract 1.48)', () => {
     expect(storedSubAgents('garbage', false)).toEqual([]);
     const [answer] = toChatMessages({
       participants: [{ id: gid(9), entity_name: 'application', meta: { name: 'Agent' } }] as never,
-      message_groups: [{ id: gid(1), uuid: 'u1', author_participant_id: gid(9), created_at: '2026-11-10 10:00:00', meta: { subagents_v1: lanes }, message_items: [] }] as never,
+      message_groups: [{ id: gid(1), author_participant_id: gid(9), created_at: '2026-11-10 10:00:00', meta: { subagents_v1: lanes }, message_items: [] }] as never,
     });
     expect(answer?.subAgents?.[0]?.displayName).toBe('Owl');
   });

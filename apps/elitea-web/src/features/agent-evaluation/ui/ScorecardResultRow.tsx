@@ -52,6 +52,10 @@ function resultScoreText(result: EvalRunResult): string {
   if (result.status === 'pending_human') {
     return t('features.agentEvaluation.scorecard.pendingHuman', 'Waiting for a human score');
   }
+  // A path group the case has no rule for: nothing to judge, so no score and no gap.
+  if (result.status === 'not_applicable') {
+    return t('features.agentEvaluation.scorecard.notApplicable', 'Not applicable');
+  }
   if (result.status !== 'ok' || result.normalized_score === null || result.normalized_score === undefined) {
     return t('features.agentEvaluation.scorecard.unscored', 'Not scored ({{status}})', {
       status: unscoredCause(result),

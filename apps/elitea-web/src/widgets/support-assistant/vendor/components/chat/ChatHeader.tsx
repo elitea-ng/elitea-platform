@@ -103,11 +103,11 @@ const ChatHeader: React.FC<TChatHeaderProps> = memo(props => {
                 <div className="elitea-assistant-history-dropdown-scroll">
                   {history.map(conversation => (
                     <button
-                      key={conversation.uuid}
+                      key={conversation.id}
                       className="elitea-assistant-history-item"
-                      onClick={() => handleSelectConversation(conversation.uuid)}
+                      onClick={() => handleSelectConversation(conversation.id)}
                       type="button"
-                      disabled={conversation.uuid === currentConversationId}
+                      disabled={conversation.id === currentConversationId}
                     >
                       {conversation.name}
                     </button>

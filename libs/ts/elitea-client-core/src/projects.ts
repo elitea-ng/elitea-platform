@@ -3,7 +3,7 @@
  *
  * Contract 1.2 (client-tagged): read GET /social/author for the caller's
  * personal_project_id, list the accessible projects via
- * GET /projects/project/default/{public_project_id} (the nil GUID segment, which names no project),
+ * GET /projects/project/default,
  * then resolve the user's selection -> personal -> first non-suspended.
  * The selection persists in an extension state file scoped by deployment and
  * identity, and is re-validated when the session starts. Only a selection the
@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import { ApiClient, ApiError } from "./api.ts";
 import { OVERRIDE_CODE } from "./binding.ts";
 import { safeLine } from "./safe-text.ts";
-import { NIL_OBJECT_ID, isOldNumberId, parseObjectId, type ObjectId } from "./ids.ts";
+import { isOldNumberId, parseObjectId, type ObjectId } from "./ids.ts";
 
 export interface ProjectInfo {
   id: ObjectId;
@@ -290,7 +290,7 @@ export class ProjectResolver {
   }
 
   private async listProjects(client: ApiClient, signal?: AbortSignal): Promise<ProjectInfo[]> {
-    const rows = await client.get<unknown>(`/projects/project/default/${NIL_OBJECT_ID}`, { auth: true, signal });
+    const rows = await client.get<unknown>("/projects/project/default", { auth: true, signal });
     const list = Array.isArray(rows) ? rows : [];
     return list.map(parseProject).filter((p): p is ProjectInfo => p !== null);
   }

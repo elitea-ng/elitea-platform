@@ -138,6 +138,22 @@
       "owner": "elitea-worker-rust"
     },
     {
+      "code": "pipeline.code_import_refused",
+      "sentence": "A Code node on the native Node.js runtime was refused before preparation because its code has a form of import that the runtime does not support.",
+      "action": "Nothing on the platform; the message of the run names the import, and the author changes it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
+      "code": "pipeline.code_package_refused",
+      "sentence": "A Code node on the native Node.js runtime was refused before preparation because its code names a package without a valid reference, or with two different versions.",
+      "action": "Nothing on the platform; the message of the run names the package, and the author changes it.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
       "code": "pipeline.code_package_lock_mismatch",
       "sentence": "A Code node's dependency preparation was refused because a package it resolves differs from the integrity its author's package lock pins.",
       "action": "Compare the node's package lock with the package the registry or mirror serves; update the lock only if the new content is expected.",

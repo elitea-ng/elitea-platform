@@ -29,12 +29,12 @@ describe('createSupportApi', () => {
   it('getConversations reads the list from the envelope\'s data', async () => {
     server.use(
       http.get(`${BASE}/support_assistant/conversations/`, () =>
-        HttpResponse.json({ items: [{ uuid: 'c1' }], total: 1 }),
+        HttpResponse.json({ items: [{ id: 'c1' }], total: 1 }),
       ),
     );
 
     const api = createSupportApi();
-    await expect(api.getConversations()).resolves.toEqual({ items: [{ uuid: 'c1' }], total: 1 });
+    await expect(api.getConversations()).resolves.toEqual({ items: [{ id: 'c1' }], total: 1 });
   });
 
   it('getConversation reads one conversation by id, URL-encoded', async () => {
@@ -42,14 +42,14 @@ describe('createSupportApi', () => {
     server.use(
       http.get(`${BASE}/support_assistant/conversation/:id`, ({ request }) => {
         capturedUrl = request.url;
-        return HttpResponse.json({ uuid: 'c/1', message_groups: [] });
+        return HttpResponse.json({ id: 'c/1', message_groups: [] });
       }),
     );
 
     const api = createSupportApi();
     const conversation = await api.getConversation('c/1');
 
-    expect(conversation).toEqual({ uuid: 'c/1', message_groups: [] });
+    expect(conversation).toEqual({ id: 'c/1', message_groups: [] });
     expect(capturedUrl).toContain('/support_assistant/conversation/c%2F1');
   });
 
@@ -58,12 +58,12 @@ describe('createSupportApi', () => {
     server.use(
       http.post(`${BASE}/support_assistant/conversations/`, async ({ request }) => {
         capturedBody = await request.text();
-        return HttpResponse.json({ uuid: 'new-1', name: 'New chat' });
+        return HttpResponse.json({ id: 'new-1', name: 'New chat' });
       }),
     );
 
     const api = createSupportApi();
-    await expect(api.createConversation()).resolves.toEqual({ uuid: 'new-1', name: 'New chat' });
+    await expect(api.createConversation()).resolves.toEqual({ id: 'new-1', name: 'New chat' });
     expect(capturedBody).toBe('{}');
   });
 

@@ -38,19 +38,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
-// providerCredentialTypes maps a gateway provider to the credential types
-// that serve it. It is the gateway's providerConfigTypes
-// (services/elitea-llm-gateway/internal/account/credentials.go); the two
-// modules share no code, so keep them in step.
-var providerCredentialTypes = map[string][]string{
-	"openai":    {"open_ai"},
-	"azure":     {"azure_open_ai", "open_ai_azure", "ai_dial"},
-	"anthropic": {"anthropic"},
-	"ollama":    {"ollama"},
-	"bedrock":   {"amazon_bedrock"},
-	"vertex":    {"vertex_ai"},
-	"vllm":      {"vllm"},
-}
+// providerCredentialTypes maps a gateway provider to the credential types that
+// serve it: the one table of configurations.GatewayProviderCredentialTypes,
+// checked against the gateway's own by a test of that package.
+var providerCredentialTypes = configurations.GatewayProviderCredentialTypes
 
 // CallRowSet is what a ScopeModel grant admits. The zero value and nil
 // admit nothing.

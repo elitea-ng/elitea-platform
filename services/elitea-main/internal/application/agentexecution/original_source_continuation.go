@@ -159,7 +159,7 @@ func originalApplicationHandle(tool map[string]any, project objectids.ProjectID,
 	if tool["id"] == nil {
 		return freezeCurrentAdhocApplicationReference(tool, project, actor)
 	}
-	return freezeCurrentStoredApplicationReference(tool)
+	return freezeCurrentStoredApplicationReference(tool, project)
 }
 
 func originalApplicationHandleKey(tool map[string]any) string {

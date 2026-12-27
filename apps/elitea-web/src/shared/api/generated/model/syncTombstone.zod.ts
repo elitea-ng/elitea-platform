@@ -49,10 +49,6 @@ export const SyncTombstone = zod
       .describe(
         "The id of the removed conversation, message (its message group) or notification.",
       ),
-    uuid: zod
-      .string()
-      .nullable()
-      .describe("The removed item's uuid; null only where none was stored."),
     reason: zod.enum(["deleted", "access_lost"]),
     deleted_at: zod.iso.datetime({ offset: true }),
   })

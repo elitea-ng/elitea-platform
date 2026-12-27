@@ -218,6 +218,17 @@ type Surveyor interface {
 	Survey(ctx context.Context, env Env) (Survey, error)
 }
 
+// EarlyChecker is what a part gives when it has a check that reads the
+// environment and nothing else: no database, no converted data, and the same
+// answer in the maintenance window as before it (issue 4693). The orchestrator
+// asks the Settings and the Converter in the probe phase (A1), where a refusal
+// costs no outage, with the other probes, so one run names every problem. The
+// part keeps the check where it acts too, so a run that resumes inside the
+// window, and never passes A1 again, is still held to it.
+type EarlyChecker interface {
+	CheckBeforeWindow(ctx context.Context, env Env) error
+}
+
 // Cleaner is "upgrade cleanup": after the keep time it drops the old databases
 // and the old copies of names, keys and counters. It is written by work
 // package 12 (cleanup.go).

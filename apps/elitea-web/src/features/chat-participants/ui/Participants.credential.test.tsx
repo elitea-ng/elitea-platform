@@ -112,6 +112,50 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
   });
 });
 
+describe('Participants panel — an agent whose own toolkit lost its credential (#4044)', () => {
+  const AGENT = '00000005-0000-4000-8001-000000000000';
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: BASE });
+  });
+
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  const agentRow = { id: '00000015-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: AGENT, project_id: '00000001-0000-4000-8001-000000000000', name: 'coder-agent' }, entity_settings: {}, meta: { name: 'coder-agent' } };
+
+  function serveAgent(credentialTitles: readonly string[]): void {
+    serve(credentialTitles);
+    server.use(
+      http.get(`${BASE}/elitea_core/application/prompt_lib/00000001-0000-4000-8001-000000000000/${AGENT}`, () =>
+        HttpResponse.json({
+          id: AGENT,
+          name: 'coder-agent',
+          version_details: { id: '00000006-0000-4000-8001-000000000000', tools: [{ type: 'github', name: 'gh', settings: { github_configuration: { elitea_title: 'qa_gone', private: false } } }] },
+        }),
+      ),
+    );
+  }
+
+  it('marks the agent row with the missing credential of its toolkit', async () => {
+    serveAgent(['qa_kept']);
+    renderPanel([agentRow]);
+
+    expect(await screen.findByText(/Credential qa_gone is not found\./)).toBeInTheDocument();
+  });
+
+  it('shows no warning while the credential of the agent toolkit exists', async () => {
+    serveAgent(['qa_gone']);
+    renderPanel([agentRow]);
+
+    expect(await screen.findByText('coder-agent')).toBeInTheDocument();
+    await new Promise((resolve) => {
+      setTimeout(resolve, 50);
+    });
+    expect(screen.queryByText(/is not found/)).not.toBeInTheDocument();
+  });
+});
+
 describe('Participants panel — a project with more credentials than one page (issue 4029 review)', () => {
   beforeEach(() => {
     configureGeneratedClient({ baseUrl: BASE });
@@ -161,5 +205,26 @@ describe('credentialChecks', () => {
     expect(credentialChecks([participant({ repository: 'o/r' })], '9')).toEqual([]);
     expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a', private: true } })], undefined)).toEqual([]);
     expect(credentialChecks([participant({ github_configuration: { elitea_title: 'a' } }, 'application')], '9')).toEqual([]);
+  });
+
+  it('reads the attached toolkits of an agent or a pipeline, one check each (#4044)', () => {
+    const agent = (entityName: string) => ({
+      key: 'agent::5::1',
+      projectId: '00000001-0000-4000-8001-000000000000',
+      details: {
+        version_details: {
+          tools: [
+            { type: 'github', settings: { github_configuration: { elitea_title: 'a', private: false } } },
+            { type: 'application', settings: {} },
+            { type: 'jira', settings: { jira_configuration: { elitea_title: 'b', private: true } } },
+          ],
+        },
+      } as Record<string, unknown>,
+      entityName,
+    });
+    for (const entityName of ['application', 'pipeline']) {
+      const checks = credentialChecks([agent(entityName)], '9');
+      expect(checks.map((check) => [check.reference.eliteaTitle, check.lookupProjectId])).toEqual([['a', '00000001-0000-4000-8001-000000000000'], ['b', '9']]);
+    }
   });
 });

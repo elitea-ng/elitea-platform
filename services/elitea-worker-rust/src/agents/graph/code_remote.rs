@@ -2066,7 +2066,18 @@ impl CodeSandboxRuntime for RemoteCodeRuntime {
         Box::pin(code_attempt_scope(self.execute_reporting(invocation, None))).await
     }
 
-    async fn record_terminal_failure_detail(&self, detail: Option<&str>) {
+    async fn record_terminal_failure_detail(&self, code: &'static str, detail: Option<&str>) {
+        // #4666: one line for the author, after the refusal's own sentence. It
+        // is no program output, so it stays out of that slot.
+        if code == elitea_faults::codes::PIPELINE_CODE_IMPORT_REFUSED.as_str()
+            || code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_REFUSED.as_str()
+        {
+            if let Some(line) = detail {
+                let (execution_id, _) = self.authority.trace_identity();
+                crate::protocol::pipeline_detail::note(execution_id, line);
+            }
+            return;
+        }
         self.keep_failure_detail(detail).await;
     }
 

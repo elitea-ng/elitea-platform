@@ -46,7 +46,6 @@ describe('Assistant answer attachments & HTML preview', () => {
       messageItems: [
         {
           id: '00000128-0000-4000-8001-000000000000',
-          uuid: 'att-img-1',
           item_type: 'attachment_message',
           item_details: {
             attachment_type: 'image',
@@ -58,7 +57,6 @@ describe('Assistant answer attachments & HTML preview', () => {
         },
         {
           id: '00000129-0000-4000-8001-000000000000',
-          uuid: 'att-html-1',
           item_type: 'attachment_message',
           item_details: {
             attachment_type: 'document',
@@ -70,7 +68,6 @@ describe('Assistant answer attachments & HTML preview', () => {
         },
         {
           id: '00000130-0000-4000-8001-000000000000',
-          uuid: 'att-json-1',
           item_type: 'attachment_message',
           item_details: {
             attachment_type: 'document',
@@ -141,7 +138,6 @@ describe('Assistant answer attachments & HTML preview', () => {
     const persisted = [
       {
         id: '00000129-0000-4000-8001-000000000000',
-        uuid: 'att-html-1',
         item_type: 'attachment_message',
         item_details: {
           name: 'conv-uuid/skill-out-06f6a0ee647810e7--dashboard.html',
@@ -154,7 +150,7 @@ describe('Assistant answer attachments & HTML preview', () => {
 
     const settled = resolveAnswerAttachments(persisted, toolActions, false);
     expect(settled).toHaveLength(1);
-    expect((settled[0] as unknown as Record<string, unknown>)['uuid']).toBe('att-html-1');
+    expect((settled[0] as unknown as Record<string, unknown>)['id']).toBe('00000129-0000-4000-8001-000000000000');
   });
 
   it('renders live SSE ToolActionDraft toolOutputs attachment cards immediately upon turn settlement without messageItems', async () => {

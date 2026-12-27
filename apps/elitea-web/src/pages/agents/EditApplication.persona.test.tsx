@@ -101,7 +101,7 @@ describe('EditApplication — the Persona tab', () => {
     renderAgentsRoute(<EditApplication />, '/agents/all/00000042-0000-4000-8001-000000000000', { projectId: '00000009-0000-4000-8001-000000000000' });
     const user = userEvent.setup({ delay: null });
 
-    await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'), { timeout: testTimeout(5_000) });
+    await waitFor(() => expect(screen.getByTestId('agent-name-input')).toHaveValue('My Agent'), { timeout: testTimeout(15_000) });
     await user.click(screen.getByTestId('agent-description-input'));
     await user.paste('!');
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeEnabled());

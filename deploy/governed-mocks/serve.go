@@ -32,6 +32,7 @@ import (
 // each in the leaf's SANs (deploy/governed-mocks/Containerfile).
 const (
 	hostJira       = "jira.governed.test"
+	hostGitHub     = "github.governed.test"
 	hostSharePoint = "sharepoint.governed.test"
 	hostGraph      = "graph.microsoft.com"
 	hostEntra      = "login.microsoftonline.com"
@@ -266,6 +267,8 @@ func (s *server) provider(w http.ResponseWriter, r *http.Request) {
 	switch host {
 	case hostJira:
 		s.jira(rec, r, scheme)
+	case hostGitHub:
+		s.github(rec, r, scheme)
 	case hostSharePoint, hostGraph:
 		s.graph(rec, r, scheme)
 	case hostEntra:
@@ -285,6 +288,9 @@ func credentialOf(r *http.Request) (string, string) {
 	switch {
 	case strings.HasPrefix(header, "Bearer "):
 		return "bearer", sha(strings.TrimPrefix(header, "Bearer "))
+	case strings.HasPrefix(header, "token "):
+		// The GitHub toolkit sends its access token as `token <value>`.
+		return "token", sha(strings.TrimPrefix(header, "token "))
 	case strings.HasPrefix(header, "Basic "):
 		raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(header, "Basic "))
 		if err != nil {
@@ -324,6 +330,34 @@ func (s *server) jira(w http.ResponseWriter, r *http.Request, scheme string) {
 	default:
 		writeJSON(w, http.StatusOK, map[string]string{"sentinel": jiraSentinel})
 	}
+}
+
+// github answers the few calls of the webhook conformance cases. An issue is
+// made with POST /repos/{owner}/{repo}/issues, under any path prefix (the
+// toolkit's base URL may end in /api/v3); the journal holds the path, so a case
+// reads which repository was reached and how often.
+func (s *server) github(w http.ResponseWriter, r *http.Request, scheme string) {
+	if scheme == "none" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "Requires authentication"})
+		return
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	for i, part := range parts {
+		// A comment on an issue: POST .../repos/{owner}/{repo}/issues/{n}/comments.
+		if part == "repos" && len(parts) >= i+6 && parts[i+3] == "issues" && parts[i+5] == "comments" && r.Method == http.MethodPost {
+			writeJSON(w, http.StatusCreated, map[string]any{
+				"id": 1, "html_url": "https://github.governed.test/" + parts[i+1] + "/" + parts[i+2] + "/issues/" + parts[i+4] + "#issuecomment-1",
+			})
+			return
+		}
+		if part == "repos" && len(parts) >= i+4 && parts[i+3] == "issues" && r.Method == http.MethodPost {
+			writeJSON(w, http.StatusCreated, map[string]any{
+				"number": 1, "html_url": "https://github.governed.test/" + parts[i+1] + "/" + parts[i+2] + "/issues/1",
+			})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"sentinel": "GOVGITHUB"})
 }
 
 func (s *server) graph(w http.ResponseWriter, r *http.Request, scheme string) {

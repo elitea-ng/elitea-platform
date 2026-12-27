@@ -53,11 +53,15 @@ type VerifiedSkillFileReader interface {
 // NewInternalSkillFileReadRoute wires auth (including RunToken AudienceArtifacts
 // locked to {projectID}) and models.applications.skills.details RBAC around
 // internal ReadSkillFile gRPC calls.
+//
+// The same router also serves the catalogue search of InternalToolService
+// .SearchSkills when WithInternalSkillSearch gives it a searcher.
 func NewInternalSkillFileReadRoute(
 	reader VerifiedSkillFileReader,
 	authConfig apimw.AuthConfig,
 	runTokens apimw.RunTokenValidator,
 	permissions auth.PermissionResolver,
+	options ...InternalRouteOption,
 ) (http.Handler, error) {
 	if reader == nil || !authConfig.CredentialPlaneComposed() || permissions == nil {
 		return nil, errors.New("skills: invalid internal skill-file read route dependencies")
@@ -84,6 +88,14 @@ func NewInternalSkillFileReadRoute(
 	)(ep)
 	router := chi.NewRouter()
 	router.Method(http.MethodGet, InternalSkillFileReadPath, apimw.Auth(scopedAuth)(guarded))
+	var settings internalRouteSettings
+	for _, option := range options {
+		option(&settings)
+	}
+	if settings.searcher != nil {
+		router.Method(http.MethodGet, InternalSkillSearchPath,
+			apimw.Auth(scopedAuth)(newInternalSkillSearchHandler(settings.searcher, permissions)))
+	}
 	return router, nil
 }
 

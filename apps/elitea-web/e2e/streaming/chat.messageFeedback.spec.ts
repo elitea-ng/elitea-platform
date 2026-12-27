@@ -114,7 +114,7 @@ test('rating a real assistant message persists, upserts, and reads back through 
     expect(groups.length, 'a completed turn stores the question and its answer').toBe(2);
     // Oldest first (readStoredMessageGroups' own sort_order=asc) — the
     // SECOND group is the assistant's reply to the first.
-    const answerUuid = groups[1]?.uuid ?? '';
+    const answerUuid = groups[1]?.id ?? '';
     expect(answerUuid, 'the answer must carry a real message-group uuid').toMatch(/^[0-9a-f-]{36}$/);
 
     const feedbackUrl = `${API_BASE}/elitea_core/message_feedback/prompt_lib/${projectId}/${answerUuid}`;

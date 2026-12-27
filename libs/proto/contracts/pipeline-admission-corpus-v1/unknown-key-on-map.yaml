@@ -1,0 +1,17 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+entry_point: n
+nodes:
+- id: n
+  type: map
+  worker: w
+  source: text
+  item: item
+  index: index
+  outputs: [out]
+  destination: out
+  max_items: 10
+  max_concurrency: 2
+  transition: END
+  bogus_key: 1

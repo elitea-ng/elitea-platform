@@ -164,6 +164,9 @@ func resealBatch(ctx context.Context, db DB, sealer *Sealer, table Table, opts R
 		for _, c := range u.columns {
 			args = append(args, c)
 		}
+		if table.KeyIDColumn != "" {
+			args = append(args, sealer.ActiveKeyID())
+		}
 		if _, err := tx.Exec(ctx, updateSQL, args...); err != nil {
 			return 0, nil, batch, fmt.Errorf("vaultseal: %s: update: %w", table.Name, err)
 		}
@@ -208,6 +211,9 @@ FOR UPDATE SKIP LOCKED`,
 	var sets []string
 	for i, column := range table.Columns {
 		sets = append(sets, fmt.Sprintf("%s = $%d", column, i+2))
+	}
+	if table.KeyIDColumn != "" {
+		sets = append(sets, fmt.Sprintf("%s = $%d", table.KeyIDColumn, len(table.Columns)+2))
 	}
 	cast := ""
 	if table.KeyType == KeyUUID {

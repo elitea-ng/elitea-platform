@@ -2438,6 +2438,12 @@ upgrade:
   networkPolicy:
     enabled: false
     extraEgress: []
+  # Names of Deployments that the upgrade must leave running. The job stops every
+  # Deployment that carries app.kubernetes.io/instance=<release> on itself or on
+  # its pod template. Another chart installed under the same release name in this
+  # namespace (an object store, for example) has that label too: name it here.
+  # The pods of a Deployment named here are not counted as writers either.
+  exempt: []
   # The resources of every upgrade workload (the container "elitea-upgrade").
   # The conversion runs 8 units at once, the object copy runs 32 workers, and the
   # self-check starts a whole elitea-main, so this is not the size of the old

@@ -33,7 +33,7 @@ var internalNotificationToolDefinitions = []internalNotificationToolDefinition{
 			"limit":      integerRangeProperty("Maximum notifications to return.", 1, 1000),
 			"offset":     integerMinProperty("Pagination offset.", 0),
 			"sort_by": enumProperty("Sort field.",
-				"id", "uuid", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at"),
+				"id", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at"),
 			"sort_order": enumProperty("Sort direction.", "asc", "desc"),
 			"only_new":   map[string]any{"type": "boolean", "description": "Return only unseen notifications."},
 			"only_total": map[string]any{"type": "boolean", "description": "Return only the matching count."},

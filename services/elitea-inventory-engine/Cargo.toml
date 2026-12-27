@@ -21,6 +21,9 @@ elitea-engine-core = { path = "../../libs/rust/engine-core" }
 elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar" }
 # Leiden for the communities stage.
 elitea-graph-algos = { path = "../../libs/rust/graph-algos" }
+# Repairing a model's malformed JSON answer, and the loop that asks until one
+# parses (the generic part of the model stage, shared with toolkit indexes).
+elitea-graph-extract = { path = "../../libs/rust/graph-extract" }
 # The content layer and document extraction (ADR-0028).
 elitea-content-source = { path = "../../libs/rust/content-source" }
 elitea-doc-extract = { path = "../../libs/rust/doc-extract" }
@@ -53,8 +56,6 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["std
 indexmap = { version = "=2.15.0", features = ["serde"] }
 # The wall-clock stamps graph metadata carries (embeddings_generated_at).
 jiff = "=1.1.1"
-# Repairing a model's malformed JSON answer.
-jsonrepair = { version = "=0.1.0", default-features = false, features = ["serde"] }
 # Entity ids are Python's md5 prefix; file hashes its sha256.
 md-5 = "=0.11.0"
 sha2 = "=0.11.3"

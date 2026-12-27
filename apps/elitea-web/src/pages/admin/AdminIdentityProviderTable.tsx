@@ -40,10 +40,13 @@ export function ProviderTable({
   providers,
   onEdit,
   onRemove,
+  onRebind,
 }: {
   readonly providers: readonly AdminIdentityProvider[];
   readonly onEdit: (provider: AdminIdentityProvider) => void;
   readonly onRemove: (provider: AdminIdentityProvider) => void;
+  /** Move accounts onto this provider's current issuer (#2624). */
+  readonly onRebind: (provider: AdminIdentityProvider) => void;
 }) {
   const viewOnly = useAdminWriteControl().disabled;
   // Removing a provider is a trust action (ADR-0059 R0.4c, R3.6).
@@ -114,6 +117,19 @@ export function ProviderTable({
                   sx={{ textTransform: 'none' }}
                 >
                   {t('pages.admin.identityProviders.edit', 'Edit')}
+                </Button>
+                <Button
+                  variant="elitea"
+                  color="tertiary"
+                  size="small"
+                  disabled={viewOnly || trustLocked}
+                  onClick={() => {
+                    onRebind(provider);
+                  }}
+                  sx={{ textTransform: 'none' }}
+                  data-testid={`admin-identity-providers-rebind-${provider.key}`}
+                >
+                  {t('pages.admin.identityProviders.rebind.action', 'Re-bind accounts')}
                 </Button>
                 <Button
             variant="elitea" color="alarm"

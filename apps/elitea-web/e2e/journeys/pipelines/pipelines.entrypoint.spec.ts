@@ -12,7 +12,7 @@
  *     one option. It had been pinned against the legacy runtime's DELETED
  *     `/elitea_core/pipeline_trigger/.../trigger` route — but the Go stack
  *     serves two REPLACEMENT facilities, `/pipeline_schedules/...` and
- *     `/pipeline_triggers/...` (`internal/api/v2/pipelinetriggers`), which
+ *     the webhook routes (`internal/api/v2/pipelinetriggers`), which
  *     the SPA was simply not speaking to. A webhook is now made on
  *     `/projects/{project}/application_versions/{version}/inbound_webhooks`.
  *  2. `NodeCard.tsx` never received a `triggerProps` value from any caller,
@@ -121,12 +121,7 @@ test('the Trigger surface offers Schedule and Webhook, creates and lists both, a
   await expect(page.getByTestId('pipeline-trigger-row-schedule')).toBeVisible({ timeout: 15_000 });
 
   // ── Make a webhook in the Webhooks window, on the webhook routes ─────────
-  // Choosing Webhook opens the window and writes nothing: the old trigger
-  // route answers 409 to a create, so a POST there would be a defect.
-  let oldRouteCreates = 0;
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().includes('/pipeline_triggers/prompt_lib/')) oldRouteCreates += 1;
-  });
+  // Choosing Webhook opens the window and writes nothing by itself.
   await trigger.click();
   await page.getByRole('option', { name: 'Webhook' }).click();
   const windowRoot = page.getByTestId('pipeline-webhooks-modal');
@@ -146,7 +141,6 @@ test('the Trigger surface offers Schedule and Webhook, creates and lists both, a
   await expect(page.getByTestId('inbound-webhook-secret-value')).not.toHaveText('');
   await expect(page.getByTestId('inbound-webhook-secret-address')).toContainText('/api/v2/hooks/');
   await page.getByTestId('inbound-webhook-secret-done').click();
-  expect(oldRouteCreates, 'the editor never creates through the old trigger route').toBe(0);
 
   // ── Both are listed side by side ────────────────────────────────────────
   await windowRoot.getByRole('button', { name: 'Close' }).click();

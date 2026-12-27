@@ -7,6 +7,7 @@ import { OVERRIDE_CODE, connect, resolveProject, sourceNote } from "./connection
 import type { Runtime } from "./io.ts";
 import { UsageError } from "./paths.ts";
 import { json } from "./output.ts";
+import { apiKeyOf } from "./secrets.ts";
 
 /** The longest a caller may ask the token to stay good for: an access token lives 15 minutes. */
 const MAX_MIN_VALID_S = 600;
@@ -24,6 +25,7 @@ export async function token(rt: Runtime, options: { url?: string; minValid?: str
     if (!/^\d+$/.test(options.minValid.trim()) || seconds > MAX_MIN_VALID_S) throw new UsageError(`--min-valid is a number of seconds from 0 to ${MAX_MIN_VALID_S}`);
     minValidMs = seconds * 1000;
   }
+  if (apiKeyOf(rt.env) !== undefined) throw new UsageError("elitea token never prints ELITEA_API_KEY. A tool that needs the key reads the variable itself.");
   const connection = await connect(rt, options.url, { minValidMs });
   const access = await connection.session.accessToken(rt.signal);
   if (access === null) {

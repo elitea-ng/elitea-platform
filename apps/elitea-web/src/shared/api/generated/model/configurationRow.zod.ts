@@ -47,15 +47,7 @@ export const ConfigurationRow = zod
     id: zod
       .uuid()
       .optional()
-      .describe(
-        "The configuration's id, the same GUID as `uuid`. BOTH handlers emit it.",
-      ),
-    uuid: zod
-      .string()
-      .optional()
-      .describe(
-        "BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead.\n",
-      ),
+      .describe("The configuration's id. BOTH handlers emit it."),
     project_id: zod.uuid().describe("BOTH.\n"),
     elitea_title: zod
       .string()

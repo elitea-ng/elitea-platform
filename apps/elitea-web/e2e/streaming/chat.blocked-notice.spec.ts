@@ -23,7 +23,6 @@
  * the route (the guardrail entry, the detector, the labels) and in the
  * failure text, and asserts none of them reaches the page.
  */
-import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { test, expect, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
@@ -57,8 +56,8 @@ const JOURNEYS: readonly { readonly example: string; readonly text: string }[] =
 function transcript(conversationId: string) {
   return {
     items: [
-      { id: testGuid(9201), uid: USER_ID, role: 'user', content: 'Do the thing', conversation_id: conversationId, created_at: '2026-12-06T10:00:00Z' },
-      { id: testGuid(9202), uid: ANSWER_ID, role: 'assistant', content: '', conversation_id: conversationId, created_at: '2026-12-06T10:00:01Z', is_streaming: true, task_id: EXECUTION_ID, metadata: {} },
+      { id: USER_ID, role: 'user', content: 'Do the thing', conversation_id: conversationId, created_at: '2026-12-06T10:00:00Z' },
+      { id: ANSWER_ID, role: 'assistant', content: '', conversation_id: conversationId, created_at: '2026-12-06T10:00:01Z', is_streaming: true, task_id: EXECUTION_ID, metadata: {} },
     ],
     total: 2,
     page: 0,

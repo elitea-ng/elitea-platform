@@ -1098,7 +1098,10 @@ func (r *SkillsRepo) updateSkill(ctx context.Context, projectID, skillID, versio
 		if versionID == "" {
 			versionID = skillDefaultVersionID(storedMeta["default_version_id"])
 			var selected string
-			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.skill_versions WHERE skill_id = $1 AND (id::text = $2 OR name = 'base') ORDER BY (id::text = $2) DESC LIMIT 1`, s), skillID, versionID).Scan(&selected)
+			// A stored default that is no GUID names no version (the nil GUID matches
+			// none), and the base version is chosen.
+			defaultID, _ := objectids.Param[objectids.SkillVersionID](versionID)
+			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id::text FROM %s.skill_versions WHERE skill_id = $1 AND (id = $2 OR name = 'base') ORDER BY (id = $2) DESC LIMIT 1`, s), skillID, defaultID).Scan(&selected)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return skills.Skill{}, apierr.NotFound("skill version not found")
 			}

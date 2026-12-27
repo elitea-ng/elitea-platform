@@ -75,7 +75,7 @@ func TestAuditPolicySelectsAdministrativeMutationsAndRefusalsOnly(t *testing.T) 
 	}{
 		{"admin mutation", http.MethodPut, "/api/v2/admin/user_suspend/administration/42", 200, true},
 		{"admin delete", http.MethodDelete, "/api/v2/admin/users/administration/1", 200, true},
-		{"secret write", http.MethodPost, "/api/v2/secrets/secret/administration/1/x", 200, true},
+		{"secret write", http.MethodPost, "/api/v2/secrets/secret/administration/x", 200, true},
 		{"credential config write", http.MethodPut, "/api/v2/configurations/configuration/1/9", 200, true},
 		{"token issue", http.MethodPost, "/api/v2/auth/token/", 201, true},
 		{"scim provisioning", http.MethodPost, "/api/v2/scim/v2/Users", 201, true},
@@ -218,7 +218,7 @@ func TestAuditEventRecordsAWarnedLegacyToken(t *testing.T) {
 func TestAuditEventTakesProjectIDFromTheRouteParameter(t *testing.T) {
 	recorder := &captureRecorder{}
 	router := auditTestRouter(recorder,
-		"/api/v2/secrets/secret/{mode}/{projectID}/{name}", http.StatusOK, nil)
+		"/api/v2/secrets/secret/default/{projectID}/{name}", http.StatusOK, nil)
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response,

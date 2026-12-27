@@ -10,7 +10,6 @@ DELETE /api/v2/admin/gateway/providers/{configID}
 DELETE /api/v2/admin/identity_providers/administration/{key}
 DELETE /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 DELETE /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-DELETE /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}
 DELETE /api/v2/admin/mcp_prebuilt_servers/administration/{key}
 DELETE /api/v2/admin/modes/administration
 DELETE /api/v2/admin/native_clients/administration/{clientID}
@@ -30,7 +29,7 @@ DELETE /api/v2/elitea_core/project_budget/administration/{projectID}/budget
 DELETE /api/v2/elitea_core/register_descriptor/{projectID}
 DELETE /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
 DELETE /api/v2/projects/project/{mode}/{projectID}
-DELETE /api/v2/secrets/secret/{mode}/{projectID}/{name}
+DELETE /api/v2/secrets/secret/administration/{name}
 GET /api/v2/admin/access/history
 GET /api/v2/admin/access/legacy_permissions
 GET /api/v2/admin/access/posture
@@ -41,6 +40,7 @@ GET /api/v2/admin/access/roles/{user_id}/suggestion
 GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
+GET /api/v2/admin/agent_identities/choices
 GET /api/v2/admin/agent_identities/definition_digest
 GET /api/v2/admin/agent_registry
 GET /api/v2/admin/audit/event_types
@@ -119,6 +119,7 @@ GET /api/v2/admin/security_signals/references/{reference}
 GET /api/v2/admin/security_signals/stream
 GET /api/v2/admin/security_signals/{signal_id}
 GET /api/v2/admin/system_info/{mode}
+GET /api/v2/admin/toolkit_target_report
 GET /api/v2/admin/toolkit_types/administration
 GET /api/v2/admin/user_project_permissions/administration
 GET /api/v2/admin/users/administration/{projectID}
@@ -144,8 +145,8 @@ GET /api/v2/elitea_core/project_user_activity/{mode}
 GET /api/v2/elitea_core/user_activity_summary/administration
 GET /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
 GET /api/v2/elitea_core/user_budgets/administration/{projectID}
-GET /api/v2/secrets/secret/{mode}/{projectID}/{name}
-GET /api/v2/secrets/secrets/{mode}/{projectID}
+GET /api/v2/secrets/secret/administration/{name}
+GET /api/v2/secrets/secrets/administration
 GET /api/v2/tracing/status/administration
 POST /api/v2/admin/access/legacy_permissions/{role}/replace
 POST /api/v2/admin/agent_identities
@@ -236,8 +237,7 @@ POST /api/v2/elitea_core/register_descriptor/{projectID}
 POST /api/v2/elitea_core/register_descriptor/{projectID}/activate
 POST /api/v2/elitea_core/register_descriptor/{projectID}/deactivate
 POST /api/v2/projects/project/{mode}
-POST /api/v2/secrets/hide/{mode}/{projectID}/{name}
-POST /api/v2/secrets/secret/{mode}/{projectID}/{name}
+POST /api/v2/secrets/secret/administration/{name}
 PUT /api/v2/admin/agent_identities/{id}/toolkits/{toolkitID}
 PUT /api/v2/admin/audit_export/sinks/{sink_id}
 PUT /api/v2/admin/branding/administration
@@ -253,7 +253,6 @@ PUT /api/v2/admin/identity_providers/administration/{key}
 PUT /api/v2/admin/maintenance/{mode}
 PUT /api/v2/admin/mandate_attachments/index_schedules/{projectID}/{toolkitID}/{indexName}
 PUT /api/v2/admin/mandate_attachments/pipeline_schedules/{projectID}/{versionID}
-PUT /api/v2/admin/mandate_attachments/pipeline_triggers/{projectID}/{versionID}
 PUT /api/v2/admin/mcp_prebuilt_servers/administration/{key}
 PUT /api/v2/admin/microsoft_oauth_apps/settings
 PUT /api/v2/admin/microsoft_oauth_apps/{id}
@@ -282,4 +281,4 @@ PUT /api/v2/configurations/configuration/{mode}/{projectID}/{configID}
 PUT /api/v2/configurations/configuration/{projectID}/{configID}
 PUT /api/v2/elitea_core/project_budget/administration/{projectID}/budget
 PUT /api/v2/elitea_core/user_budget/administration/{projectID}/user_budget/{userID}
-PUT /api/v2/secrets/secret/{mode}/{projectID}/{name}
+PUT /api/v2/secrets/secret/administration/{name}

@@ -145,9 +145,27 @@ message WorkerCommandV1 {
   // earlier release run.
   WorkerCodePackagesV1 code_packages = 73;
 
+  // How the run started, from Main's own record of it (ADR-0069 decision
+  // 14.3, #4558). Set only on an agent execution that an inbound webhook
+  // started (and on the later commands of that run); absent on every other
+  // command, so those commands are unchanged byte for byte. Main reads it
+  // from the stored execution, never from the payload or a header the sender
+  // controls. A worker that knows the origin treats the payload as an
+  // untrusted read from the first call. A worker from an earlier release
+  // refuses the unknown field (INCOMPATIBLE_VERSION), so workers are upgraded
+  // before Main.
+  WorkerRunOriginV1 run_origin = 74;
+
   reserved 15, 26 to 31;
   reserved "grant_template_id";
   reserved 37 to 63;
+}
+
+// The origin of a run. `trigger_origin` is `webhook` today; Main sets no other
+// value on a command. A worker refuses any other value.
+message WorkerRunOriginV1 {
+  string trigger_origin = 1;
+  reserved 2 to 10;
 }
 
 // Monotonic resource and wall-clock budget shared across a root turn and

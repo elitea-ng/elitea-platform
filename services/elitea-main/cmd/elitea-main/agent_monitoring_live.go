@@ -154,7 +154,7 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	input := v2evaluation.RunStartInput{
 		DatasetID: start.DatasetID, ApplicationID: &start.ApplicationID, ApplicationVersionID: &start.VersionID, DimensionIDs: ids,
 		TriggerType: v2evaluation.RunTriggerOfflineBatch, ExecutionMode: v2evaluation.ExecutionModePredictBlocking,
-		UUID: start.EvalRunID.String(),
+		RunID: start.EvalRunID.String(),
 	}
 	input.Normalize()
 	if err := input.Validate(); err != nil {

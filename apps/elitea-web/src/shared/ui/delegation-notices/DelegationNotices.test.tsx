@@ -72,6 +72,15 @@ describe('DelegationNotices', () => {
     expect(screen.getByRole('link', { name: 'Review delegation' }).getAttribute('href')).toMatch(/\/pipelines\/all\/00000002-0000-4000-8001-000000000000$/);
   });
 
+  it('draws Review delegation in the colour of the notice text, underlined, not in the brand colour (#4604)', () => {
+    renderWithTheme(<DelegationNotices notices={[notice({ can_review: true })]} />);
+    const card = screen.getByTestId('delegation-notice');
+    const link = within(card).getByRole('link', { name: 'Review delegation' });
+    expect(link.className).toContain('MuiLink-underlineAlways');
+    // A brand-colour link sets its own colour; this one takes the notice's, which the alert chose for its fill.
+    expect(getComputedStyle(link).color).toBe(getComputedStyle(card).color);
+  });
+
   it('links to the plain editor when the notice does not name the called agent', () => {
     expect(delegationReviewHref('', '00000002-0000-4000-8001-000000000000')).toBe('/agents/all/00000002-0000-4000-8001-000000000000');
     expect(delegationReviewHref('/app/', '00000002-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000')).toBe('/app/agents/all/00000002-0000-4000-8001-000000000000?review_delegation=00000001-0000-4000-8001-000000000000');

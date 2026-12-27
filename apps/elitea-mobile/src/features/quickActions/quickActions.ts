@@ -34,7 +34,7 @@ export const MAX_RECENT_CHATS = 2;
 const MAX_TITLE = 60;
 
 export interface RecentChat {
-  /** The thread route reference (numeric id or uuid). */
+  /** The thread route reference (the conversation's id). */
   ref: string;
   name: string;
 }

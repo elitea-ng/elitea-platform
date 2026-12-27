@@ -51,8 +51,8 @@ type FieldsProps = Omit<ThreadTargetSectionProps, 'versionKind' | 'choice' | 'on
 /** The thread picker: the threads in the cloud now, and a stored thread that is not (so the form still names it). */
 function ThreadPicker({ projectId, draft, onDraftChange, errors, disabled = false }: FieldsProps): ReactNode {
   const { threads, names, isLoading, capped } = useHandedOffThreads(projectId);
-  const options: SingleSelectOption[] = threads.map(thread => ({ label: thread.name, value: thread.uuid }));
-  if (draft.conversationUuid !== '' && !threads.some(thread => thread.uuid === draft.conversationUuid)) {
+  const options: SingleSelectOption[] = threads.map(thread => ({ label: thread.name, value: thread.id }));
+  if (draft.conversationUuid !== '' && !threads.some(thread => thread.id === draft.conversationUuid)) {
     options.push({ label: names.get(draft.conversationUuid) ?? draft.conversationUuid, value: draft.conversationUuid });
   }
   const empty = !isLoading && threads.length === 0;

@@ -171,9 +171,13 @@ WHERE application_id = $1 AND mode = $2
 	}
 	var id objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
-                                created_by, started_at, reserved_count)
-VALUES ($1::uuid, $2::uuid, $3, $4, 'running', $5, $6, now(), $7)
+INSERT INTO %[1]s.monitoring_runs (application_id, application_version_id, mode, trigger, status, consent_id,
+                                created_by, started_at, reserved_count, instructions_digest)
+-- The digest of the instructions the run is about to judge: Analyze with AI
+-- reads a run only while the version still has them.
+VALUES ($1::uuid, $2::uuid, $3, $4, 'running', $5, $6, now(), $7,
+        (SELECT encode(sha256(convert_to(COALESCE(v.instructions, ''), 'UTF8')), 'hex')
+           FROM %[1]s.application_versions AS v WHERE v.id = $2::uuid))
 RETURNING id`, schema), run.ApplicationID, run.VersionID, run.Mode, run.Trigger, consent, actor, reserved).Scan(&id)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {

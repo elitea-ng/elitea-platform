@@ -7,6 +7,8 @@
 // names as aliases:
 //
 //	jira.governed.test           a Jira-like REST target (static secret)
+//	github.governed.test         a GitHub-like REST target that records the
+//	                             issues made (the webhook conformance cases)
 //	sharepoint.governed.test     the SharePoint site a target binding names
 //	graph.microsoft.com          the Graph calls the SharePoint family makes
 //	login.microsoftonline.com    an Entra token endpoint: on-behalf-of and

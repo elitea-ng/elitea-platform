@@ -44,7 +44,6 @@ const NOT_CONVERTED: Readonly<Record<string, string>> = {
   'POST /api/v2/admin/modes/administration': 'no console control creates a mode',
   'DELETE /api/v2/admin/modes/administration': 'no console control deletes a mode',
   'PUT /api/v2/admin/user_project_permissions/administration': 'no console control writes it',
-  'POST /api/v2/admin/identity_providers/administration/{key}/rebind': 'no console control rebinds an identity',
 };
 
 /** The generated client functions of marked operations. */

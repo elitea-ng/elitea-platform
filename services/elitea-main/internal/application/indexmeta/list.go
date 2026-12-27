@@ -37,4 +37,9 @@ type Item struct {
 	ID       string         `json:"id"`
 	Metadata map[string]any `json:"metadata"`
 	Stale    bool           `json:"stale"`
+	// Target and TargetBranch are the repository or project, and the branch,
+	// the index's last run read (ADR-0044 amendment 2). Only the exact read of
+	// one index fills them, for the schedule; they are never part of a list.
+	Target       string `json:"-"`
+	TargetBranch string `json:"-"`
 }

@@ -130,13 +130,13 @@ describe('Local work thread activity', () => {
 
   it('shows the server state of a thread copied to the cloud, from the project stream', async () => {
     recordThread('w1', { id: '00000079-0000-4000-8001-000000000000', title: 'in the cloud', updatedAt: 3 });
-    rememberThreadUuid('w1', '00000079-0000-4000-8001-000000000000', 'u-79');
+    rememberThreadUuid('w1', '00000079-0000-4000-8001-000000000000', '00000079-0000-4000-8001-000000000000');
     mount('/workspaces');
     await threadRow('in the cloud');
     await waitFor(() => expect(registry.getOpen().filter((source) => source.url === 'https://elitea.example/events/prompt_lib/00000042-0000-4000-8001-000000000000')).toHaveLength(1));
     const at = new Date().toISOString();
     act(() => {
-      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000900-0000-4000-8001-000000000000', conversation_uuid: 'u-79', state: 'needs_you', since: at, last_activity_at: at }));
+      registry.emit('conversation_activity', JSON.stringify({ conversation_id: '00000079-0000-4000-8001-000000000000', state: 'needs_you', since: at, last_activity_at: at }));
     });
     await waitFor(async () => expect(glyphOf(await threadRow('in the cloud'))).toBe('needs_you'));
   });

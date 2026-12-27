@@ -4,6 +4,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 
 import { getGetApplicationQueryKey } from '@/shared/api/generated/applications/applications';
 import { getListAgentTeamsQueryKey } from '@/shared/api/generated/chat/chat';
+import type { TeamImportSetup } from '@/shared/api/generated/model';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { serverErrorSentence } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
@@ -184,6 +185,8 @@ interface EntityImportRequest {
   readonly team?: TeamImportTeamBody | undefined;
   /** A zip's avatar media (issue 3137), uploaded before the import so the document carries urls. */
   readonly avatars?: readonly PendingAvatar[] | undefined;
+  /** The choices of the person in the team setup step (#4113); the only source of an approval. */
+  readonly setup?: TeamImportSetup | undefined;
 }
 
 export interface EntityImport {
@@ -202,10 +205,10 @@ export interface EntityImport {
 export function useEntityImport(projectId: string | undefined): EntityImport {
   const queryClient = useQueryClient();
   const run = useMutation<ImportOutcome, Error, EntityImportRequest>({
-    mutationFn: async ({ document, team, avatars }) => {
+    mutationFn: async ({ document, team, avatars, setup }) => {
       const project = projectId ?? '';
       const withAvatars = await attachImportAvatars(document, avatars ?? [], (file) => uploadImportMedia(project, file));
-      return team === undefined ? importEntities(project, withAvatars) : importTeamDocument(project, withAvatars, team);
+      return team === undefined ? importEntities(project, withAvatars) : importTeamDocument(project, withAvatars, team, setup);
     },
     onSuccess: (_outcome, { team }) => {
       void queryClient.invalidateQueries({

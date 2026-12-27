@@ -301,6 +301,12 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	// gated with it so only builders reach it.
 	{http.MethodPost, "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_application_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
 	{http.MethodGet, "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/agent_schema/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	// ADR-0037 amendment 1: pipeline drafts. Build takes the create permission, Edit the version update one.
+	{http.MethodPost, "/api/v2/elitea_core/generate_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/generate_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
+	{http.MethodPost, "/api/v2/elitea_core/edit_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/edit_pipeline_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.version.update"},
+	{http.MethodPost, "/api/v2/elitea_core/edit_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/edit_pipeline_draft_stream/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.version.update"},
+	{http.MethodGet, "/api/v2/elitea_core/pipeline_schema/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/pipeline_schema/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.applications.create"},
 	{http.MethodPost, "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_skill_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.applications.skills.create"},
 	{http.MethodPost, "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000007", "/api/v2/elitea_core/generate_project_context_draft/prompt_lib/00000000-0000-0000-0000-000000000008", "models.project_context.edit"},
 
@@ -337,24 +343,15 @@ var eliteaCoreProjectScopedRoutes = []eliteaCoreProjectScopedRoute{
 	{http.MethodPut, "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000008/1/2", "models.chat.conversation.edit"},
 	{http.MethodDelete, "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000007/1/2", "/api/v2/context_manager/summary/00000000-0000-0000-0000-000000000008/1/2", "models.chat.conversation.edit"},
 
-	// Pipeline triggers and schedules (issues 192, 193). Every one of these
-	// names {projectID} and then reads or writes THAT project's tenant schema,
-	// so they belong in this table for the reason every row above does: the
-	// path segment must not be the authorization claim.
+	// Pipeline schedules (issues 192, 193). Every one of these names
+	// {projectID} and then reads or writes THAT project's tenant schema, so
+	// they belong in this table for the reason every row above does: the path
+	// segment must not be the authorization claim.
 	//
 	// The permissions are the pipeline VERSION's own — a person who may edit a
-	// pipeline may configure how it starts. `secret` carries the WRITE
-	// permission on a GET, deliberately: it hands back a live credential, which
-	// is not the same act as reporting that one exists.
-	//
-	// The INBOUND trigger is NOT here and cannot be. It is mounted above the
-	// Auth group and its only credential is the per-pipeline secret; its own
-	// refusals are pinned by the pipelinetriggers package's tests, which assert
-	// that a token cannot reach another project at all.
-	{http.MethodGet, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.details"},
-	{http.MethodGet, "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/secret/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
-	{http.MethodPost, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
-	{http.MethodDelete, "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_triggers/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
+	// pipeline may configure how it starts. A webhook is not here: its routes
+	// are tested with the webhook resource, and its public address is mounted
+	// above the Auth group with only the webhook's own secret.
 	{http.MethodGet, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.details"},
 	{http.MethodPut, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},
 	{http.MethodDelete, "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000007/1", "/api/v2/pipeline_schedules/prompt_lib/00000000-0000-0000-0000-000000000008/1", "models.applications.version.update"},

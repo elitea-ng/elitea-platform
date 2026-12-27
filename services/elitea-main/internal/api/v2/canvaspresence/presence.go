@@ -303,10 +303,6 @@ func NewHandler(resolver CanvasResolver, opts ...Option) *Handler {
 // prototype's defect written a second time.
 type request struct {
 	State State `json:"state"`
-	// MessageGroupUUID is what the SPA already knows and the reference event
-	// carries. It is ECHOED, never trusted: the resolver returns the real one
-	// and that is what is published.
-	MessageGroupUUID string `json:"message_group_uuid"`
 }
 
 // Response is the heartbeat's answer AND the published event's payload. One
@@ -320,7 +316,6 @@ type Response struct {
 	EntityType string `json:"entity_type"`
 	Action     string `json:"action"`
 
-	CanvasUUID       string `json:"canvas_uuid"`
 	MessageGroupUUID string `json:"message_group_uuid"`
 	// Editors is the live roster. NEVER null: an empty roster is `[]`, because a
 	// client that reads `null` cannot tell "nobody is editing" from "this server
@@ -391,7 +386,6 @@ func (h *Handler) Heartbeat(w http.ResponseWriter, r *http.Request) {
 		EntityID:         canvasUUID,
 		EntityType:       entityTypeCanvas,
 		Action:           actionEditors,
-		CanvasUUID:       canvasUUID,
 		MessageGroupUUID: messageGroupUUID,
 		Editors:          filterSentinels(roster),
 		TTLSeconds:       int(h.ttl / time.Second),

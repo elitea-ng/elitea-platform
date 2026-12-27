@@ -13,8 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { RevalidateConfiguration200 } from '@/shared/api/generated/model/revalidateConfiguration200.zod';
 
 const row = {
-  id: '00000009-0000-4000-8001-000000000000',
-  uuid: '00000000-0000-4000-8000-000000000009',
+  id: '00000000-0000-4000-8000-000000000009',
   name: 'vllm_creds',
   type: 'vllm',
   section: 'ai_credentials',

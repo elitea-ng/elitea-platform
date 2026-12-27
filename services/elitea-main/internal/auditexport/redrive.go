@@ -93,7 +93,7 @@ type RedriveResult struct {
 const redriveSinkSQL = `
 SELECT id::text, name, origin, coalesce(project_id, '00000000-0000-0000-0000-000000000000'::uuid), enabled, type, coalesce(target, '')
   FROM elitea_runtime.audit_export_sinks
- WHERE id::text = $1 AND type <> 'internal'`
+ WHERE id = $1 AND type <> 'internal'`
 
 // markRedriveSQL marks a sink's dead letters of the served streams ($1 sink
 // name, $2 from or NULL, $3 to or NULL, $4 served streams): a row already
@@ -134,7 +134,7 @@ func (s *RedriveService) RequestRedrive(ctx context.Context, sinkID string, from
 	var out RedriveResult
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var st SinkState
-		err := tx.QueryRow(ctx, redriveSinkSQL, sinkID).Scan(&st.ID, &st.Name, &st.Origin, &st.Project, &st.Enabled, &st.Type, &st.Target)
+		err := tx.QueryRow(ctx, redriveSinkSQL, sinkRowID(sinkID)).Scan(&st.ID, &st.Name, &st.Origin, &st.Project, &st.Enabled, &st.Type, &st.Target)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &BackfillError{Code: RedriveSinkNotFound, Message: "export sink not found"}
 		}

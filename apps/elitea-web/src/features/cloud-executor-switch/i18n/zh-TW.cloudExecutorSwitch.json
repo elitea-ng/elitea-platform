@@ -1,7 +1,7 @@
 {
   "features.cloudExecutorSwitch.admin.action": "傳送到雲端（雲執行器）",
   "features.cloudExecutorSwitch.admin.close": "關閉",
-  "features.cloudExecutorSwitch.admin.readOnly": "更改它需要編輯專案的許可權。",
+  "features.cloudExecutorSwitch.admin.readOnly": "更改它需要編輯專案的權限。",
   "features.cloudExecutorSwitch.admin.title": "傳送到雲端（雲執行器）",
   "features.cloudExecutorSwitch.error.forbidden": "您無權更改此設定。",
   "features.cloudExecutorSwitch.error.generic": "無法讀取或儲存「傳送到雲端」設定。",

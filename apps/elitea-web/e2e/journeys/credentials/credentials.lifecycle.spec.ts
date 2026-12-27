@@ -175,7 +175,7 @@ test('J19b: create a credential, verify it persisted, then delete it', async ({ 
     save.click(),
   ]);
   expect(createResponse.ok()).toBe(true);
-  const created = (await createResponse.json()) as { id?: string; uuid?: string };
+  const created = (await createResponse.json()) as { id?: string };
   // The detail/delete routes accept either the numeric id or the uuid; this
   // uses the id, so `uuid` is exercised by the Go unit tests rather than here.
   const configId = String(created.id ?? '');

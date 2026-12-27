@@ -94,8 +94,9 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 //     the head's version has nothing to narrow, no release is recorded
 //     and the head stays; an older published version it narrowed runs as
 //     its narrowed row (publishNarrowing says why).
-//   - The draft: the same narrowing is applied to the newest draft, and
-//     nothing else in it changes. So the owner's unpublished edits stay,
+//   - The drafts: the same narrowing is applied to every draft version (a
+//     backup an MCP update wrote and a fork are drafts too), and
+//     nothing else in them changes. So the owner's unpublished edits stay,
 //     and a later publish of the draft does not undo the demotion. An open
 //     change request whose candidate is the draft goes stale (its candidate
 //     digest changed); the owner submits it again.
@@ -119,30 +120,49 @@ func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceA
 		if err != nil {
 			return nil, err
 		}
-		var (
-			draftID objectids.ApplicationVersionID
-			rawMeta []byte
-		)
-		err = tx.QueryRow(ctx, fmt.Sprintf(`
+		// Every draft is narrowed, not one: a backup that an MCP update writes
+		// and a fork are drafts too, and a change request or a direct publish
+		// may take any of them as its candidate.
+		type draftRow struct {
+			id   objectids.ApplicationVersionID
+			meta []byte
+		}
+		var drafts []draftRow
+		if err := collect(ctx, tx, fmt.Sprintf(`
 SELECT id, COALESCE(meta, '{}'::jsonb)::text::bytea FROM %s.application_versions
 WHERE application_id = $1 AND status = 'draft'
-ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			if len(releases.Versions) == 0 {
-				return nil, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent has no published or draft version to narrow.")
+ORDER BY created_at DESC, id DESC FOR UPDATE`, schema), []any{agent.ApplicationID}, func(r pgx.Rows) error {
+			var row draftRow
+			if err := r.Scan(&row.id, &row.meta); err != nil {
+				return err
 			}
-		case err != nil:
-			return nil, fmt.Errorf("agent workforce: read the draft: %w", err)
-		default:
-			_, detached, err := narrowVersion(ctx, tx, schema, draftID, rawMeta, narrowing)
-			if err != nil {
-				return nil, err
+			drafts = append(drafts, row)
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("agent workforce: read the drafts: %w", err)
+		}
+		if len(drafts) == 0 && len(releases.Versions) == 0 {
+			return nil, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent has no published or draft version to narrow.")
+		}
+		if len(drafts) > 0 {
+			// draft_version_id is the newest draft, as before; the toolkits
+			// detached from any draft are listed once.
+			detachedAll := []objectids.ToolkitID{}
+			for _, draft := range drafts {
+				_, detached, err := narrowVersion(ctx, tx, schema, draft.id, draft.meta, narrowing)
+				if err != nil {
+					return nil, err
+				}
+				for _, id := range detached {
+					if !slices.Contains(detachedAll, id) {
+						detachedAll = append(detachedAll, id)
+					}
+				}
 			}
-			applied["draft_version_id"] = draftID
-			// detached_toolkit_ids are the draft's, as before issue 1873;
+			applied["draft_version_id"] = drafts[0].id
+			// detached_toolkit_ids are the drafts', as before issue 1873;
 			// each published version lists its own in published_versions.
-			applied["detached_toolkit_ids"] = detached
+			applied["detached_toolkit_ids"] = detachedAll
 		}
 		applied["published_versions"] = releases.Versions
 		for _, version := range releases.Versions {
@@ -575,7 +595,6 @@ type retireSnapshot struct {
 	Rosters       []snapshotRoster     `json:"rosters"`
 	Leads         []snapshotLead       `json:"leads"`
 	Schedules     []objectids.ObjectID `json:"schedules"`
-	Triggers      []objectids.ObjectID `json:"triggers"`
 	Teams         []snapshotTeam       `json:"teams"`
 	// Heartbeat: retirement disabled the agent's heartbeat row (#1618).
 	Heartbeat bool `json:"heartbeat,omitempty"`
@@ -745,19 +764,6 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 		}); err != nil {
 			return nil, fmt.Errorf("agent workforce: turn the schedules off: %w", err)
 		}
-		if err := collect(ctx, tx, fmt.Sprintf(`
-	UPDATE %s.pipeline_triggers SET revoked_at = now(), revoked_by = $2
-	WHERE application_id = $1 AND revoked_at IS NULL RETURNING id`, schema), []any{agent.ApplicationID, nullableID(actorID)},
-			func(rows pgx.Rows) error {
-				var id objectids.ObjectID
-				if err := rows.Scan(&id); err != nil {
-					return err
-				}
-				snap.Triggers = append(snap.Triggers, id)
-				return nil
-			}); err != nil {
-			return nil, fmt.Errorf("agent workforce: revoke the triggers: %w", err)
-		}
 	}
 
 	if snap.Heartbeat, err = stopHeartbeat(ctx, tx, schema, agent.ApplicationID); err != nil {
@@ -794,7 +800,7 @@ WHERE tenant_project_id = $1 AND application_id = $2`,
 	return map[string]any{
 		"unpublished_versions": len(snap.PublishedVersions), "withdrawn_releases": len(snap.WithdrawnReleases),
 		"rosters_left": len(snap.Rosters), "leads_removed": len(snap.Leads), "teams_left": len(snap.Teams),
-		"schedules_off": len(snap.Schedules), "triggers_revoked": len(snap.Triggers),
+		"schedules_off":     len(snap.Schedules),
 		"heartbeat_stopped": snap.Heartbeat, "cancelled_runs": cancelled, "reinstate_until": reinstateUntil, "retired_at": now,
 	}, nil
 }
@@ -1078,13 +1084,6 @@ UPDATE %s.pipeline_schedules SET active = true, updated_at = now() WHERE id = AN
 			return nil, fmt.Errorf("agent workforce: turn the schedules back on: %w", err)
 		}
 	}
-	if len(snap.Triggers) > 0 {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-UPDATE %s.pipeline_triggers SET revoked_at = NULL, revoked_by = NULL WHERE id = ANY($1::uuid[]) AND application_id = $2`, schema),
-			snap.Triggers, agent.ApplicationID); err != nil {
-			return nil, fmt.Errorf("agent workforce: restore the triggers: %w", err)
-		}
-	}
 	if snap.Heartbeat {
 		// The next wake is now, not the stale next_wake_at of before the
 		// retirement; a pause from back then is over.
@@ -1283,11 +1282,27 @@ SELECT
 		return WorkforceImpact{}, err
 	}
 	if pipelines {
-		if err := q.QueryRow(ctx, fmt.Sprintf(`
-SELECT (SELECT count(*) FROM %[1]s.pipeline_schedules WHERE application_id = $1 AND active),
-       (SELECT count(*) FROM %[1]s.pipeline_triggers WHERE application_id = $1 AND revoked_at IS NULL)`, schema),
-			applicationID).Scan(&impact.Schedules, &impact.Triggers); err != nil {
+		if err := q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT count(*) FROM %s.pipeline_schedules WHERE application_id = $1 AND active`, schema),
+			applicationID).Scan(&impact.Schedules); err != nil {
 			return WorkforceImpact{}, fmt.Errorf("agent workforce: read the schedules: %w", err)
+		}
+	}
+	// `triggers` counts the webhooks of the agent that are not revoked. A
+	// retirement does NOT end them: a webhook keeps its address and its secret,
+	// and its deliveries are answered by the state of the agent, not by this
+	// count. The figure says how many senders are still wired to the agent, so a
+	// person can tell them. The rows of the old per-version trigger are
+	// evidence and are never counted.
+	hooks, err := relationExists(ctx, q, schema+".inbound_webhooks")
+	if err != nil {
+		return WorkforceImpact{}, err
+	}
+	if hooks {
+		if err := q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT count(*) FROM %s.inbound_webhooks WHERE application_id = $1 AND state <> 'revoked'`, schema),
+			applicationID).Scan(&impact.Triggers); err != nil {
+			return WorkforceImpact{}, fmt.Errorf("agent workforce: read the webhooks: %w", err)
 		}
 	}
 	rows, err := q.Query(ctx, fmt.Sprintf(`

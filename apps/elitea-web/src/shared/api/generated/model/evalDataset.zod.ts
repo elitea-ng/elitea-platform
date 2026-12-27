@@ -45,7 +45,6 @@ import * as zod from "zod";
 export const EvalDataset = zod
   .object({
     id: zod.uuid(),
-    uuid: zod.string().optional(),
     name: zod.string(),
     description: zod.string(),
     application_id: zod

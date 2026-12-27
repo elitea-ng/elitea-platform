@@ -96,7 +96,7 @@ The setting is in force, and it is read on each request: a change takes effect o
 
 ## Requesting and approving
 
-An elevation starts as a request, and a second person answers it, on the [Break-glass page](#in-the-console) of the console or with the routes below. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold.
+An elevation starts as a request, and a second person answers it, on the [Break-glass page](#in-the-console) of the console or with the routes below. Only a browser session makes them: a personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on every route below, whatever they hold. One route is the exception: a sealed session may call the end route for the elevation it runs on, and nothing else (see [Sealed sessions](#sealed-sessions)).
 
 **Request.** A holder of `access.breakglass.request` through a standing role (the `emergency_access` role, or `admin` and `super_admin`) asks with `POST /api/v2/admin/access/elevations`:
 
@@ -141,7 +141,7 @@ An approval grants nothing until its person starts it. The start is the moment t
 
   **SAML.** The identity provider returns a SAML sign-in to Elitea with a cross-site `POST`, and the browser does not send the session cookie with it. When the sign-in was started from a session to renew it, Elitea first answers a short page that sends the same response back to Elitea from Elitea's own address, and the browser includes the session cookie with that second request. The session is then renewed as with OIDC. The page sends the response once; the sign-in response is checked and used once, on the second request. A browser that runs no script shows a **Continue** button instead. Every other SAML sign-in completes as before, with no extra page.
 
-  A personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused`, as on every route of this page.
+  A personal access token, a native app session, a run token and a sealed session are refused with `403 elevation_credential_refused` on the start, as on every route of this page except the end.
 - **The same session.** A start from another session of the same person gets `403 elevation_other_session`. Another person's request reads as not found (`404 elevation_not_found`).
 - **A fresh approval.** An approval older than one **request lifetime** (30 minutes by default) gets `410 elevation_approval_expired`, and nothing is written. The person makes a new request.
 - **The checks of the approval are made again.** A person who was suspended or lost `access.breakglass.request` since the approval gets `403 elevation_requester_not_eligible`. A `super_admin` approval whose approver no longer holds `super_admin` through a standing role gets `403 elevation_approver_not_eligible`.
@@ -174,7 +174,8 @@ On every console page of the elevated session, a banner shows the level and the 
 - The time left counts down from the expiry of the capability document against the server's time in the same document, so a browser clock that is wrong does not change it.
 - Under five minutes left, the banner changes colour and says that the pages turn read-only when the elevation ends.
 - At the expiry, the banner says that the elevation ended and reads the capability document again. Each page then shows what your own roles allow: its controls turn read-only, or the page closes, without a reload.
-- **End now** ends the elevation at once (end reason `holder`) and reads the document again. The banner goes, and the next change that only the elevation allowed is refused with `403`.
+- **End now** ends the elevation at once (end reason `holder`) and reads the document again. The banner goes, and the next change that only the elevation allowed is refused with `403`. In a [sealed session](#sealed-sessions) it ends the session with the elevation: the console clears the sealed cookie, stops showing its pages and says that you are signed out, with a link to the break-glass sign-in.
+- If **End now** fails, the reason is shown under the text of the banner, and the button stays so that you can try again. When the sign-in has ended (a `401`), the message says so.
 
 The banner shows only in the session that holds the elevation. Another session of the same person shows none.
 
@@ -216,7 +217,7 @@ The record catches up on its own. The `main.elevation_reconciler` routine runs e
 
 An elevation that ends early (by its holder, an approver or the operator command) moves to `review_pending` at the same moment, with its `ended` event. If the audit event cannot be written, the row is left as it was and the next pass completes it; access is not affected either way. One replica runs each pass, and two passes never record the same row twice.
 
-To end an elevation in the console, select **End now** in the [banner](#the-banner-of-an-elevated-session). To end one without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
+To end an elevation in the console, select **End now** in the [banner](#the-banner-of-an-elevated-session); a sealed session ends its own elevation, and so signs itself out, the same way. To end one without the console, see the [break-glass runbook](/deployment/break-glass-runbook).
 
 ### What else ends an elevation
 
@@ -488,9 +489,10 @@ A sealed credential in the facts and the text is named by its id, label, level, 
 A sealed session is how a [sealed credential](/deployment/break-glass-runbook#sealed-credentials) signs in when single sign-on is down. It is not an ordinary session with more permissions. It is a separate kind of session with its own limits:
 
 - **Its own cookie.** It is carried by the cookie `__Host-elitea_sealed`, which is `Secure`, `HttpOnly` and `SameSite=Strict`, with the path `/` and no domain. It never replaces the person's ordinary session cookie, and neither cookie can stand in for the other.
-- **The administration surface only.** The cookie counts only on routes of the administration surface: the administration console and the administration routes of the API. On every other route the platform ignores it, as if the browser had not sent it. A sealed session cannot open chat, agents or any project content, and it holds nothing in the developer and default modes.
+- **The administration surface only.** The cookie counts only on routes of the administration surface: the administration console and the administration routes of the API, and one more route, the end of an elevation (below). On every other route the platform ignores it, as if the browser had not sent it. A sealed session cannot open chat, agents or any project content, and it holds nothing in the developer and default modes.
 - **The elevation only.** A sealed session holds the permissions of its elevation's level (`admin` or `super_admin`, the level of the credential) and nothing else. The person's standing roles add nothing: a person who is `super_admin` signs in at the `admin` level with an `admin` credential and gets only the `admin` set.
 - **No identity provider.** A sealed session never refreshes, introspects or calls an identity provider. It is checked against the database only, so it works while the provider is down.
+- **It can end its own elevation, and only that.** `POST /api/v2/admin/access/elevations/{id}/end` (the **End now** of the banner) reads the sealed cookie, although the route is not on the administration surface. The sealed session may end the elevation that is bound to its own session, with the end reason `holder`, and no other: an elevation of another session, or of another person, is refused with `403 elevation_end_forbidden`, whatever the person's roles. The check of a cross-site write applies as for other browser writes. Every other elevation route (request, start, approve, deny, review, acknowledge, and the reads of the queue, the history and the reverts) does not read the sealed cookie and refuses a sealed session, and the capability document does not offer a sealed session the break-glass actions whose controls call them, so the console does not poll them. The end writes its `ended` event as for any other end, and the answer clears the sealed cookie.
 - **It ends with its elevation.** Its expiry is the elevation's expiry: the sealed duration of the settings above, and never more than 240 minutes, the ceiling in code. It also ends at once when the elevation ends early: by its holder, an approver, the operator command `break-glass end` (see the [runbook](/deployment/break-glass-runbook#end-an-elevation)), or a session or account event. From the next request on, the cookie counts as absent: the browser is told to drop it, and the request is unauthenticated unless the browser also holds an ordinary session, which then decides with the person's standing roles only.
 - **The idle limit still applies.** The maximum idle time of the session policy, when one is set, applies to a sealed session too: one left unused that long is signed out before its elevation runs out. Its elevation then grants nothing (no session can use it) but stays open in the ledger until its expiry, or until `break-glass end` or the console ends it.
 - **No recent-authentication proof.** An action that asks for a recent sign-in refuses a sealed session, and so does every `critical` action, which is refused under any elevation.

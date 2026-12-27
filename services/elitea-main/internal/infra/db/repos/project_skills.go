@@ -13,6 +13,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilltrust"
 )
 
@@ -163,6 +164,23 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	personUserID objectids.UserID,
 	limit int,
 ) ([]agentexecutionapp.CurrentProjectSkill, error) {
+	return r.listVisible(ctx, projectID, personUserID, limit, nil, true)
+}
+
+// searchMatch adds a skill match to a list: the predicate to append, whose
+// placeholders start at first, and its arguments.
+type searchMatch func(first int) (string, []any)
+
+// listVisible is ListActorVisibleProjectSkills with an optional match and
+// the choice to read the package manifests.
+func (r *ProjectSkillsRepo) listVisible(
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	personUserID objectids.UserID,
+	limit int,
+	match searchMatch,
+	withFiles bool,
+) ([]agentexecutionapp.CurrentProjectSkill, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
@@ -183,13 +201,18 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 		predicate = " AND " + foldervisibility.ExclusionSQL(schema, "sk.id", "$2", "$3")
 		args = append(args, []string{"skill"}, access.ActorID)
 	}
+	if match != nil {
+		matchPredicate, matchArgs := match(len(args) + 1)
+		predicate += " AND " + matchPredicate
+		args = append(args, matchArgs...)
+	}
 	rows, err := r.pool.Query(ctx, listProjectSkillsSQL(schema, predicate), args...)
 	if err != nil {
 		return nil, fmt.Errorf("project skills list: read: %w", err)
 	}
 	defer rows.Close()
-	result := make([]agentexecutionapp.CurrentProjectSkill, 0, limit)
-	versionIDs := make([]objectids.SkillVersionID, 0, limit)
+	result := make([]agentexecutionapp.CurrentProjectSkill, 0, min(limit, 64))
+	versionIDs := make([]objectids.SkillVersionID, 0, min(limit, 64))
 	publishers := trustedSkillPublishers(ctx, r.pool)
 	for rows.Next() {
 		var skill agentexecutionapp.CurrentProjectSkill
@@ -220,7 +243,7 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("project skills list: read: %w", err)
 	}
-	if len(versionIDs) > 0 {
+	if withFiles && len(versionIDs) > 0 {
 		filesByVersion, err := r.querySkillVersionFiles(ctx, schema, versionIDs)
 		if err != nil {
 			return nil, err
@@ -229,6 +252,59 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 			result[i].FilesManifest = filesByVersion[result[i].BaseVersionID]
 		}
 	}
+	return result, nil
+}
+
+// SearchActorVisibleProjectSkills searches, by name and description, every
+// project skill personUserID can read that the model may load (#3656): the
+// catalogue's reach without its read window. The exclusions are the
+// catalogue's: disable_model_invocation, folder access, and a skill the
+// project has not trusted (never answered, so a search cannot show text the
+// project has not accepted). The query is matched word by word; a skill with
+// none of the query's words, and whose whole name is not inside the query, is
+// not answered. An empty query answers every readable skill. The answer holds
+// at most projectskills.SearchMaxHits skills, oldest first, and counts the
+// matches in all; the worker ranks them.
+func (r *ProjectSkillsRepo) SearchActorVisibleProjectSkills(
+	ctx context.Context,
+	projectID objectids.ProjectID,
+	personUserID objectids.UserID,
+	query string,
+) (projectskills.SearchResult, error) {
+	var match searchMatch
+	if terms := projectskills.SearchTerms(query); len(terms) > 0 || strings.TrimSpace(query) != "" {
+		lowered := strings.ToLower(query)
+		patterns := make([]string, 0, len(terms))
+		for _, term := range terms {
+			patterns = append(patterns, "%"+term+"%")
+		}
+		match = func(first int) (string, []any) {
+			return fmt.Sprintf(
+				"((sk.name <> '' AND position(lower(sk.name) in $%[1]d::text) > 0) OR sk.name ILIKE ANY($%[2]d::text[]) OR COALESCE(sk.description, '') ILIKE ANY($%[2]d::text[]))",
+				first, first+1), []any{lowered, patterns}
+		}
+	}
+	skills, err := r.listVisible(ctx, projectID, personUserID, projectskills.SearchScanCap, match, false)
+	if err != nil {
+		return projectskills.SearchResult{}, err
+	}
+	result := projectskills.SearchResult{Hits: make([]projectskills.SearchHit, 0, min(len(skills), projectskills.SearchMaxHits))}
+	seenNames := make(map[string]bool, len(skills))
+	for _, skill := range skills {
+		name := strings.ToLower(strings.TrimSpace(skill.Name))
+		if skill.Untrusted || seenNames[name] {
+			continue
+		}
+		seenNames[name] = true
+		result.Total++
+		if len(result.Hits) < projectskills.SearchMaxHits {
+			result.Hits = append(result.Hits, projectskills.SearchHit{
+				SkillID: skill.SkillID, VersionID: skill.BaseVersionID, Name: skill.Name,
+				Description: skill.Description, ArgumentHint: skill.ArgumentHint,
+			})
+		}
+	}
+	result.Capped = len(skills) >= projectskills.SearchScanCap
 	return result, nil
 }
 

@@ -17,7 +17,6 @@
  * frame is drawn and acked, take over and hand back (with a note) reach the
  * socket in the contract's shape, and a watch-only viewer has no controls.
  */
-import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
@@ -38,9 +37,9 @@ const JPEG = Buffer.from(
 function messageRows(conversationId: string) {
   return {
     items: [
-      { id: testGuid(9001), uid: '00000000-0000-4000-8000-000000000001', role: 'user', content: 'Open the shop', conversation_id: conversationId, created_at: '2026-11-06T10:00:00Z' },
+      { id: '00000000-0000-4000-8000-000000000001', role: 'user', content: 'Open the shop', conversation_id: conversationId, created_at: '2026-11-06T10:00:00Z' },
       {
-        id: testGuid(9002), uid: '00000000-0000-4000-8000-000000000002', role: 'assistant', content: 'Opening the shop…', conversation_id: conversationId,
+        id: '00000000-0000-4000-8000-000000000002', role: 'assistant', content: 'Opening the shop…', conversation_id: conversationId,
         created_at: '2026-11-06T10:00:01Z', is_streaming: true, task_id: EXECUTION_ID,
         metadata: { tool_calls: { c1: { tool_name: 'browser_open', toolkit_name: 'Cloud Browser', toolkit_type: 'browser', tool_run_id: 'c1', timestamp_start: '2026-11-06 10:00:01', finish_reason: 'stop' } } },
       },

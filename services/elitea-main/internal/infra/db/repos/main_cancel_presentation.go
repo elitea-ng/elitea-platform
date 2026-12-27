@@ -52,7 +52,7 @@ WHERE execution_id = $1 AND generation = $2`, executionID, int64(generation)).Sc
 			return mainCancel{capName: CapMaxWallSeconds}, nil
 		}
 		return mainCancel{capName: *capColumn}, nil
-	case ApprovalRequiredUnattendedCode, ApprovalTimedOutCode:
+	case ApprovalRequiredUnattendedCode, ApprovalTooManyWaitingCode, ApprovalTimedOutCode:
 		return mainCancel{approvalCode: *reason}, nil
 	case SuspensionCancelReason:
 		return mainCancel{suspended: true}, nil

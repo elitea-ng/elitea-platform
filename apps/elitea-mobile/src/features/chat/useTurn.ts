@@ -42,7 +42,7 @@ export interface UseTurnArgs {
   projectId: ObjectId | null;
   /** Route reference the conversation query is keyed by. */
   conversationRef: string;
-  /** The conversation's uuid (from the read), needed for sending. */
+  /** The conversation's id (from the read), needed for sending. */
   conversationUuid: string | null;
   /**
    * The addressed participant: the single agent, or the model participant. Null when a
@@ -487,8 +487,8 @@ export function useTurn({ projectId, conversationRef, conversationUuid, particip
       const ownMessage = !before.continuation && before.regeneration === null && (before.userText.trim() !== '' || files.length > 0);
       if (!ownMessage) return result(null);
       const detail = freshConversation<{ message_groups?: unknown }>(queryClient, projectId, conversationRef, since);
-      const groups = Array.isArray(detail?.message_groups) ? (detail.message_groups as { uuid?: unknown }[]) : null;
-      const removed = groups !== null && !groups.some((group) => group?.uuid === before.questionId);
+      const groups = Array.isArray(detail?.message_groups) ? (detail.message_groups as { id?: unknown }[]) : null;
+      const removed = groups !== null && !groups.some((group) => group?.id === before.questionId);
       if (!removed) return result(null);
       const text = files.length > 0 && before.userText === ATTACHMENT_ONLY_TEXT ? '' : before.userText;
       return result(null, text, [...files]);

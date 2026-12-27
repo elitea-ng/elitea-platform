@@ -337,7 +337,7 @@ check(penv["ELITEA_UPGRADE_WINDOW_MAX_SECONDS"]["value"] == "14400", "window def
 check(penv["ELITEA_UPGRADE_DRAIN_RUNS_SECONDS"]["value"] == "600", "drain default")
 check(penv["ELITEA_UPGRADE_KEEP_DAYS"]["value"] == "14", "keep days default")
 check(penv["ELITEA_UPGRADE_RELEASE"]["value"] == "elitea", "release name")
-check(penv["ELITEA_UPGRADE_NAMESPACE"]["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.namespace", "namespace is not the pod's")
+check(penv["ELITEA_UPGRADE_LAST_STOP"]["value"] == "elitea-main,elitea-scheduler,elitea-pgbouncer", f"the workloads that stop last: {penv['ELITEA_UPGRADE_LAST_STOP']}")
 
 # ── the size of the pod: not the DDL-only migrate Job's ──────────────────
 res = next(c for c in pod_spec(job)["containers"] if c["name"] == "elitea-upgrade")["resources"]
@@ -352,6 +352,20 @@ check(wd["spec"]["schedule"] == "*/5 * * * *", f"watchdog schedule {wd['spec']['
 check(wd["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"] == ["upgrade", "watchdog"], "watchdog args")
 check(cl["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"] == ["upgrade", "cleanup"], "cleanup args")
 check(not (wd["spec"]["jobTemplate"]["spec"]["template"]["spec"].get("initContainers")), "the watchdog carries a sidecar: it never touches the store")
+
+# ── the open step for a person (issue 4694) ──────────────────────────────
+# The note that a stopped upgrade prints names `kubectl create job --from=` this
+# CronJob by its instance and component labels, so both must be exactly these.
+bh = by("CronJob", "elitea-main-upgrade-open-by-hand")
+check(bh is not None, "the CronJob that opens the platform by hand is not rendered")
+if bh is not None:
+    check(bh["spec"].get("suspend") is True, "the open-by-hand CronJob is not suspended: it would open the platform by itself")
+    check(bh["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["args"] == ["upgrade", "open"], "open-by-hand args")
+    check((bh["metadata"].get("labels") or {}).get("app.kubernetes.io/component") == "upgrade-open-by-hand", "open-by-hand component label")
+    check((bh["metadata"].get("labels") or {}).get("app.kubernetes.io/instance") == "elitea", "open-by-hand instance label")
+    check(pod_labels(bh).get("app.kubernetes.io/name") == "elitea-upgrade", "open-by-hand pod name label")
+    got = {e["name"] for c in pod_spec(bh)["containers"] for e in c.get("env", [])} & SECRET_ENV
+    check(not got, f"open-by-hand carries {sorted(got)}")
 
 print("\n".join(bad))
 print(f"  {name}: {count} assertions, {len(bad)} failed")
@@ -528,6 +542,29 @@ if render off --set main.migrations.enabled=false; then
   if [ -n "$(yq e 'select(.metadata.name != null and (.metadata.name | test("-upgrade"))) | .kind + "/" + .metadata.name' "$WORK/off.yaml" | grep -v '^---\|^null')" ]; then fail "main.migrations.enabled=false still renders upgrade objects"
   else pass "main.migrations.enabled=false renders no upgrade object"; fi
 fi
+
+# ── the sandbox supervisor is found by its labels (issue 4766) ───────────
+# The Deployment carries the instance label on itself, so the fence finds it by
+# either; spec.selector is immutable and must be exactly what the pods carry.
+if [ -f "$WORK/all.yaml" ]; then
+  sup="$(yq e 'select(.kind=="Deployment" and .metadata.name=="elitea-sandbox-supervisor")' "$WORK/all.yaml")"
+  if [ -z "$sup" ]; then fail "the sandbox supervisor is not rendered in the full render"
+  else
+    got="$(yq e '.metadata.labels["app.kubernetes.io/instance"]' <<<"$sup")"
+    if [ "$got" = "elitea" ]; then pass "the sandbox supervisor Deployment carries the instance label"; else fail "the sandbox supervisor Deployment has instance label '$got'"; fi
+    sel="$(yq e -o=json -I=0 '.spec.selector.matchLabels' <<<"$sup")"
+    tpl="$(yq e -o=json -I=0 '.spec.template.metadata.labels' <<<"$sup")"
+    if [ "$sel" = '{"app.kubernetes.io/component":"sandbox-supervisor","app.kubernetes.io/instance":"elitea"}' ] && [ "$sel" = "$tpl" ]; then
+      pass "the sandbox supervisor selector is unchanged and equals its pod labels"
+    else fail "the sandbox supervisor selector changed: $sel (pods: $tpl)"; fi
+  fi
+fi
+# upgrade.exempt reaches the job.
+if render exempt --set 'upgrade.exempt[0]=rustfs' --set 'upgrade.exempt[1]=other-store'; then
+  got="$(yq e 'select(.kind=="Job" and .metadata.name=="elitea-main-upgrade") | .spec.template.spec.containers[0].env[] | select(.name=="ELITEA_UPGRADE_EXEMPT") | .value' "$WORK/exempt.yaml" | grep -v '^---')"
+  if grep -q '^rustfs,other-store' <<<"$got"; then pass "upgrade.exempt is passed in ELITEA_UPGRADE_EXEMPT"; else fail "upgrade.exempt is not passed: '$got'"; fi
+fi
+refuse 'upgrade.exempt must be DNS names' 'exempt' --set 'upgrade.exempt[0]=Not A Name'
 
 # ── the chart carries the floor of the sidecar ───────────────────────────
 if grep -q '^kubeVersion: ">=1.29' "$CHART/Chart.yaml"; then pass "Chart.yaml: kubeVersion >= 1.29 (native sidecar)"; else fail "Chart.yaml has no kubeVersion >= 1.29"; fi

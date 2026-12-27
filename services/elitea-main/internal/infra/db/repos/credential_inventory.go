@@ -1090,17 +1090,31 @@ FOR UPDATE OF token`, id).Scan(&owner, &project)
 	return result, nil
 }
 
-func (s *CredentialReview) revokeGrant(ctx context.Context, request RevokeRequest) (RevokeResult, error) {
-	parts := strings.Split(request.CredentialID, "/")
+// parseGrantUseKey reads the key of a credential use grant, binding/toolkit/reference
+// (see grantUseKey). ok is false when the key does not have three canonical GUIDs: no
+// grant has such a key.
+func parseGrantUseKey(key string) (binding objectids.ObjectID, toolkit objectids.ToolkitID, reference objectids.ObjectID, ok bool) {
+	parts := strings.Split(key, "/")
 	if len(parts) != 3 {
+		return binding, toolkit, reference, false
+	}
+	binding, okBinding := objectids.Param[objectids.ObjectID](parts[0])
+	toolkit, okToolkit := objectids.Param[objectids.ToolkitID](parts[1])
+	reference, okReference := objectids.Param[objectids.ObjectID](parts[2])
+	return binding, toolkit, reference, okBinding && okToolkit && okReference
+}
+
+func (s *CredentialReview) revokeGrant(ctx context.Context, request RevokeRequest) (RevokeResult, error) {
+	binding, toolkit, reference, ok := parseGrantUseKey(request.CredentialID)
+	if !ok {
 		return RevokeResult{}, ErrCredentialNotFound
 	}
 	var grantID, proposedBy string
 	var project objectids.ProjectID
 	err := s.pool.QueryRow(ctx, `
 SELECT id::text, tenant_project_id, proposed_by FROM elitea_identity.credential_use_grants
-WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_reference_id::text = $3
-  AND state IN ('proposed', 'active', 'suspended')`, parts[0], parts[1], parts[2]).Scan(&grantID, &project, &proposedBy)
+WHERE agent_binding_id = $1 AND toolkit_id = $2 AND credential_reference_id = $3
+  AND state IN ('proposed', 'active', 'suspended')`, binding, toolkit, reference).Scan(&grantID, &project, &proposedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RevokeResult{}, ErrCredentialNotFound
 	}

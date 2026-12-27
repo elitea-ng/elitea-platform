@@ -182,6 +182,12 @@ type Facts struct {
 	// RequestID is the trace id of the step's audit row: what a client quotes
 	// to explain_refusal.
 	RequestID string
+	// Reason is the reason the step was admitted with, and SignedInRecently says
+	// that the person's sign-in was recent when it was admitted. A step that
+	// calls a route of the console gives them to the route's own gates, which ask
+	// the same two questions; the answers were decided by Admit already.
+	Reason           adminaccess.ReasonInput
+	SignedInRecently bool
 }
 
 // Outcome is what a step's function answers.
@@ -360,7 +366,11 @@ func (s *stepRun) execute(ctx context.Context, do Do) (user auth.User, outcome O
 	// The chained security events of the step carry the reason code, as those of
 	// a REST request do (the text goes on the audit row only).
 	ctx = audit.ContextWithReasonCode(ctx, s.step.Reason.Code)
-	outcome, err = do(ctx, Facts{User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID})
+	recent := s.step.SignedInRecently != nil && s.step.SignedInRecently()
+	outcome, err = do(ctx, Facts{
+		User: user, Resolution: *resolved, Elevated: elevated, RequestID: s.requestID,
+		Reason: s.step.Reason, SignedInRecently: recent,
+	})
 	return user, outcome, err
 }
 

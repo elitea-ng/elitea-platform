@@ -14,8 +14,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
 )
 
 // Capability is one separately granted right over a governed credential.
@@ -257,7 +255,7 @@ type Proposal struct {
 }
 
 func validUUID(name, value string) error {
-	if _, err := uuid.Parse(value); err != nil {
+	if _, ok := objectids.Param[objectids.ObjectID](value); !ok {
 		return fmt.Errorf("%w: %s must be a uuid", ErrInvalidGrant, name)
 	}
 	return nil

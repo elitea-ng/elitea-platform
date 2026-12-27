@@ -128,7 +128,17 @@ func mountAdminMCP(
 		budgetDeps := adminmcp.BudgetDeps{
 			Runner: runner, Budgets: v2budgets.NewHandler(cfg.Pool), Alerts: gateway.NewBudgetAlertStore(cfg.Pool), Writes: writes,
 		}
-		kinds, err := plans.NewKinds(adminmcp.BudgetKinds(budgetDeps)...)
+		// The three plan tools that write through the console's routes. The
+		// caller is made from the finished router, like the getter of the reads.
+		facts, caller := newPlanFacts(cfg.Pool), newRouterCaller(r)
+		onboardDeps := adminmcp.OnboardDeps{Runner: runner, Facts: facts, Routes: caller, Budgets: budgetDeps.Budgets, Writes: writes}
+		accessDeps := adminmcp.AccessDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
+		providerDeps := adminmcp.ProviderDeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
+		ssoDeps := adminmcp.SSODeps{Runner: runner, Facts: facts, Routes: caller, Writes: writes}
+		allKinds := append(adminmcp.BudgetKinds(budgetDeps), adminmcp.OnboardKinds(onboardDeps)...)
+		allKinds = append(append(allKinds, adminmcp.AccessKinds(accessDeps)...), adminmcp.ProviderKinds(providerDeps)...)
+		allKinds = append(allKinds, adminmcp.SSOKinds(ssoDeps)...)
+		kinds, err := plans.NewKinds(allKinds...)
 		if err != nil {
 			panic(err) // the kinds are constants of this binary
 		}
@@ -142,10 +152,15 @@ func mountAdminMCP(
 			panic(err) // the dependencies are those of this function
 		}
 		budgetDeps.Plans = planStore
+		onboardDeps.Plans, accessDeps.Plans, providerDeps.Plans, ssoDeps.Plans = planStore, planStore, planStore, planStore
 		verbTools = append(adminmcp.PlanVerbTools(adminmcp.PlanDeps{
 			Runner: runner, Plans: planStore, Writes: writes, Elicitations: elicitation.Store{Pool: cfg.Pool},
 		}),
 			adminmcp.BudgetTools(budgetDeps)...)
+		verbTools = append(verbTools, adminmcp.OnboardTools(onboardDeps)...)
+		verbTools = append(verbTools, adminmcp.AccessTools(accessDeps)...)
+		verbTools = append(verbTools, adminmcp.ProviderTools(providerDeps)...)
+		verbTools = append(verbTools, adminmcp.SSOTools(ssoDeps)...)
 	}
 	tools, err := adminmcp.NewTools(append(append(adminmcp.HandTools(adminmcp.HandDeps{
 		Runner: runner,

@@ -535,3 +535,44 @@ func TestConsoleDocumentCarriesTheActiveElevationOfTheSession(t *testing.T) {
 		}
 	}
 }
+
+// A sealed session cannot call the elevation routes, so its document does not
+// offer the four break-glass actions whose controls call them, and nothing
+// else changes: every other action is the same as for a browser session of
+// the same roles.
+func TestConsoleDoesNotOfferASealedSessionTheActionsOfTheElevationRoutes(t *testing.T) {
+	t.Parallel()
+	d := newDirectory()
+	id := objectids.UserIDFromTestNumber(150)
+	d.users[id] = []string{registry.RoleSuperAdmin}
+	actionsOf := func(user *auth.User) []string {
+		rec := serve(t, console.NewHandler(d, d, nil), user, "/console")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		var body struct {
+			Actions []string `json:"actions"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Actions
+	}
+	breakGlass := []string{"break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review"}
+	ordinary := actionsOf(session(id))
+	for _, action := range breakGlass {
+		if !slices.Contains(ordinary, action) {
+			t.Fatalf("premise: a browser session of the super administrator lacks %s: %v", action, ordinary)
+		}
+	}
+	sealed := actionsOf(&auth.User{ID: itoa(id), UserID: itoa(id), CredentialKind: auth.CredentialKindSealed, BrowserSessionRef: 5})
+	for _, action := range breakGlass {
+		if slices.Contains(sealed, action) {
+			t.Errorf("a sealed session is offered %s", action)
+		}
+	}
+	want := slices.DeleteFunc(slices.Clone(ordinary), func(a string) bool { return slices.Contains(breakGlass, a) })
+	if !slices.Equal(sealed, want) {
+		t.Errorf("sealed actions %v, want the browser session's without the break-glass ones: %v", sealed, want)
+	}
+}

@@ -320,6 +320,9 @@ func (s *Server) runBootstrap(vars map[string]string) (string, error) {
 		// wait is for a pod that starts before cert-manager issued its
 		// certificate.
 		"NATS_CONNECT_WAIT=10",
+		// Every write goes to disk before the server answers, and a loaded
+		// runner can need seconds for one. A test of refusals sets less.
+		"NATS_ARGS=--timeout 30s",
 	)
 	for k, v := range vars {
 		cmd.Env = append(cmd.Env, k+"="+v)

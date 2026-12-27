@@ -5174,6 +5174,10 @@ fn configure_runtime_agent_tools(
         internal_tools.ask_user_enabled(),
         tool_call_confirmation,
     );
+    // The grant of a webhook (ADR-0069 decision 14.2a): each call of a granted
+    // tool asks Main. The outermost gate, because it needs the id of the call
+    // and no gate it wraps may drop it.
+    let tool_call_confirmation = sensitive_tools.webhook_grant_gate(tool_call_confirmation);
     bind_turn_hooks(builder, tool_call_confirmation, steering)
 }
 

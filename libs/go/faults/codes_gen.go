@@ -156,6 +156,8 @@ const (
 	AuditEventTypeUnknown Code = "audit.event_type_unknown"
 	// The Audit Trail filter for agent work has a value the Audit Trail does not have.
 	AuditViaUnknown Code = "audit.via_unknown"
+	// A fresh sign-in is not available on this deployment.
+	AuthFreshSignInUnavailable Code = "auth.fresh_sign_in_unavailable"
 	// A token of an MCP client opens only the endpoint it was issued for, so the request was refused.
 	AuthMcpTokenNotAccepted Code = "auth.mcp_token_not_accepted"
 	// The assertion request has a missing or invalid login request cookie.
@@ -258,6 +260,8 @@ const (
 	EvaluationCostUnknown Code = "evaluation.cost_unknown"
 	// At least one model call of the evaluation run has no price or no reported token count, so its cost is unknown.
 	EvaluationCostUnpriced Code = "evaluation.cost_unpriced"
+	// The evaluation run selects the combined Expected path dimension together with one of its three groups.
+	EvaluationPathRowsMixed Code = "evaluation.path_rows_mixed"
 	// The scheduled evaluation did not start because the user who saved the schedule may not start evaluation runs in the project.
 	EvaluationScheduleActorRefused Code = "evaluation.schedule.actor_refused"
 	// The scheduled evaluation did not start because the project's budget is used up.
@@ -410,6 +414,24 @@ const (
 	McpToolkitObservationUnavailable Code = "mcp.toolkit_observation_unavailable"
 	// The agent is not an agent of this project.
 	MonitoringAgentNotFound Code = "monitoring.agent_not_found"
+	// Too many analyses failed today, so no more are tried until tomorrow.
+	MonitoringAnalysisAttemptsExhausted Code = "monitoring.analysis_attempts_exhausted"
+	// The budget of the project is used up, so the model was not called.
+	MonitoringAnalysisBudgetExhausted Code = "monitoring.analysis_budget_exhausted"
+	// The project has reached the number of analyses of chat history it may ask for today.
+	MonitoringAnalysisCapReached Code = "monitoring.analysis_cap_reached"
+	// The model gave no answer that the platform can use, so there is no analysis.
+	MonitoringAnalysisFailed Code = "monitoring.analysis_failed"
+	// The agent has no recent run on chat history with judged turns to analyse.
+	MonitoringAnalysisNoRun Code = "monitoring.analysis_no_run"
+	// Only the latest run on chat history of the agent can be analysed, and this is not it.
+	MonitoringAnalysisRunNotLatest Code = "monitoring.analysis_run_not_latest"
+	// The instructions of the agent version changed after this run, so the run no longer says anything about them.
+	MonitoringAnalysisVersionChanged Code = "monitoring.analysis_version_changed"
+	// You may not read this agent version, so you cannot analyse it.
+	MonitoringAnalysisVersionForbidden Code = "monitoring.analysis_version_forbidden"
+	// The agent version that this run judged no longer exists.
+	MonitoringAnalysisVersionGone Code = "monitoring.analysis_version_gone"
 	// The project already watches the most agents it may watch.
 	MonitoringCapReached Code = "monitoring.cap_reached"
 	// A sampling cap for chat history is missing or outside its hard bounds, so no chat turn was read.
@@ -494,10 +516,14 @@ const (
 	PipelineCodeSupervisorBusy Code = "pipeline.code.supervisor_busy"
 	// The Code node exceeded its execution timeout.
 	PipelineCodeTimeout Code = "pipeline.code.timeout"
+	// A Code node on the native Node.js runtime was refused before preparation because its code has a form of import that the runtime does not support.
+	PipelineCodeImportRefused Code = "pipeline.code_import_refused"
 	// A Code node's dependency preparation was refused because a package it resolves differs from the integrity its author's package lock pins.
 	PipelineCodePackageLockMismatch Code = "pipeline.code_package_lock_mismatch"
 	// A Code node was refused because it declares or resolves a package outside the platform's Code package allowlist, or one its mirror mode cannot serve; the worker refuses before preparation starts, the preparer before it downloads.
 	PipelineCodePackageNotAllowed Code = "pipeline.code_package_not_allowed"
+	// A Code node on the native Node.js runtime was refused before preparation because its code names a package without a valid reference, or with two different versions.
+	PipelineCodePackageRefused Code = "pipeline.code_package_refused"
 	// The DB node could not run because database egress or authorization was refused.
 	PipelineDbEgressRefused Code = "pipeline.db.egress_refused"
 	// The DB node could not complete this database operation.
@@ -592,7 +618,7 @@ const (
 	RunExternalWaitChainDeadline Code = "run.external_wait.chain_deadline"
 	// The GitHub toolkit's credential cannot poll without a person present, so the run did not wait.
 	RunExternalWaitCredentialUnsupported Code = "run.external_wait.credential_unsupported"
-	// A governed run's wait needs a credential-use decision for each poll, which this deployment cannot make yet, so the run did not wait.
+	// A governed run's wait needs a credential-use decision for each poll, and the credential broker refused it (or this deployment has none), so the run did not wait or stopped waiting.
 	RunExternalWaitCredentialUseRefused Code = "run.external_wait.credential_use_refused"
 	// The GitHub host of the toolkit is not on the host allowlist of the CI poller, so the run did not wait.
 	RunExternalWaitEgressNotAllowed Code = "run.external_wait.egress_not_allowed"
@@ -660,10 +686,14 @@ const (
 	RuntimeCapReachedMaxToolCalls Code = "runtime.cap_reached.max_tool_calls"
 	// The Code node could not start: too little time was left before the run's deadline.
 	RuntimeCodeDeadlineInsufficient Code = "runtime.code_deadline_insufficient"
+	// The Code node did not run because its code has an import that the Node.js runtime does not support.
+	RuntimeCodeImportRefused Code = "runtime.code_import_refused"
 	// The Code node did not run because a package it resolves differs from the integrity its package lock pins.
 	RuntimeCodePackageLockMismatch Code = "runtime.code_package_lock_mismatch"
 	// The Code node did not run because it declares a package that the platform's Code package allowlist does not name.
 	RuntimeCodePackageNotAllowed Code = "runtime.code_package_not_allowed"
+	// The Code node did not run because its code names a package that the Node.js runtime cannot install.
+	RuntimeCodePackageRefused Code = "runtime.code_package_refused"
 	// Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.
 	RuntimeCodePreparationCancelled Code = "runtime.code_preparation_cancelled"
 	// Code dependency preparation failed. Later nodes did not run. Share the support reference with your administrator before retrying.
@@ -830,6 +860,8 @@ const (
 	StartTurnNotStored Code = "start.turn_not_stored"
 	// The toolkit's list of allowed targets has an entry in the wrong form, so the toolkit was not saved.
 	ToolkitAllowedTargetsInvalid Code = "toolkit.allowed_targets_invalid"
+	// The platform requires a list of allowed targets for this toolkit type, and the toolkit has none, so it was not saved.
+	ToolkitAllowedTargetsRequired Code = "toolkit.allowed_targets_required"
 	// The GitHub toolkit's Always Draft Pull Requests setting must be on or off, so the toolkit was not saved.
 	ToolkitAlwaysDraftInvalid Code = "toolkit.always_draft_invalid"
 	// The credential this toolkit uses was deleted or is not shared with you, so the turn ran without the toolkit.
@@ -864,20 +896,42 @@ const (
 	ToolkitWebProviderNotShareable Code = "toolkit.web_provider_not_shareable"
 	// The owner's connections for this version are not ready for a run without a person.
 	WebhookConnectionsRefused Code = "webhook.connections_refused"
+	// This webhook already has a grant to run tools without asking.
+	WebhookGrantExists Code = "webhook.grant_exists"
+	// This platform does not allow a webhook to run tools without asking.
+	WebhookGrantForbidden Code = "webhook.grant_forbidden"
+	// The grant is outside the allowed limits.
+	WebhookGrantInvalid Code = "webhook.grant_invalid"
+	// This webhook has no grant to run tools without asking.
+	WebhookGrantNotFound Code = "webhook.grant_not_found"
+	// This project does not allow a webhook to run tools without asking.
+	WebhookGrantProjectOff Code = "webhook.grant_project_off"
+	// The grant cannot be made for this webhook or these tools.
+	WebhookGrantRefused Code = "webhook.grant_refused"
 	// The chosen version is not the same kind as the webhook was made for.
 	WebhookKindDiffers Code = "webhook.kind_differs"
-	// A new webhook cannot be made with the old trigger route.
-	WebhookLegacyCreateRefused Code = "webhook.legacy_create_refused"
+	// Only a project administrator may do this to a webhook.
+	WebhookManageRequired Code = "webhook.manage_required"
 	// A webhook of this version already has this name.
 	WebhookNameTaken Code = "webhook.name_taken"
+	// The chosen member cannot run this agent or pipeline in this project.
+	WebhookNewOwnerCannotRun Code = "webhook.new_owner_cannot_run"
+	// The webhook has no request to change its owner.
+	WebhookNoOwnerChangePending Code = "webhook.no_owner_change_pending"
 	// Only the owner of a webhook may change it.
 	WebhookNotOwner Code = "webhook.not_owner"
+	// The webhook already waits for a new owner to accept.
+	WebhookOwnerChangePending Code = "webhook.owner_change_pending"
+	// The member is already the owner of the webhook.
+	WebhookOwnerUnchanged Code = "webhook.owner_unchanged"
 	// The webhook is revoked and cannot be changed.
 	WebhookRevoked Code = "webhook.revoked"
 	// A rotation of the secret of this webhook is still running.
 	WebhookRotationInProgress Code = "webhook.rotation_in_progress"
 	// You may not make or change a webhook for this version because you cannot run it.
 	WebhookRunPermissionRequired Code = "webhook.run_permission_required"
+	// The event of the sample is not one the webhook admits.
+	WebhookSampleEventIgnored Code = "webhook.sample_event_ignored"
 	// This webhook needs the new secret from the sender to be sent in the request.
 	WebhookSecretRequired Code = "webhook.secret_required"
 	// The stored secret of this webhook could not be read.

@@ -151,8 +151,8 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 	return agentapp.SubmitRequest{
 		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "00000000-0000-0000-0000-000000000001"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
-		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		ClientStreamID: c.ID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.ID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -237,7 +237,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		for _, scope := range []conversations.Conversation{c, savedSecond} {
 			request := f.submitRequest(t, scope)
-			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
+			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: scope.ID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
 			if err != nil || target.ApplicationVersionID != request.CurrentTurn.ApplicationVersionID {
 				t.Fatalf("saved version isolation target=%+v err=%v", target, err)
 			}
@@ -395,7 +395,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read actual 50-row history: %v", err)
 		}
-		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.UUID, 50, 50)
+		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -427,7 +427,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		// Discarding the browser's ephemeral transcript is a local action. A
 		// new Main reader must still see every durable question and response.
-		transcript, err := NewConversationsRepo(pool).ListMessages(t.Context(), editorProject, c.UUID, conversations.MessagesQuery{Limit: 200, SortOrder: "asc", SortBy: "created_at"})
+		transcript, err := NewConversationsRepo(pool).ListMessages(t.Context(), editorProject, c.ID, conversations.MessagesQuery{Limit: 200, SortOrder: "asc", SortBy: "created_at"})
 		if err != nil || transcript.Total != count*2 {
 			t.Fatalf("reload destroyed durable transcript/history total=%d err=%v", transcript.Total, err)
 		}
@@ -467,7 +467,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		read := func(t *testing.T) conversations.EditorTestRun {
 			t.Helper()
 			before := editorLifecycleSnapshot(t, pool)
-			response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true", c.UUID, true)
+			response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true", c.ID, true)
 			if response.Code != http.StatusOK {
 				t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 			}
@@ -536,7 +536,7 @@ WHERE id=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curren
 		}
 		f.persistTerminal(t, request, outcome, true)
 		before := editorLifecycleSnapshot(t, pool)
-		response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.UUID, true)
+		response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.ID, true)
 		if response.Code != 200 {
 			t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 		}

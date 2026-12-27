@@ -31,6 +31,7 @@ import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { AgentModelSettings } from '@/widgets/agent-model-settings';
 import { disarmUnsavedChangesNavBlocker, useUnsavedChangesNavBlocker } from '@/widgets/app-shell';
 import { PageToolbar, pageSx } from '@/widgets/page-header';
+import { PipelineAiDraftButton } from '@/widgets/pipeline-ai-draft';
 
 import {
   areExtraFieldsEqual,
@@ -49,6 +50,8 @@ const workspaceSx: SxProps<Theme> = {
   flexDirection: 'column',
   overflow: 'hidden',
 };
+
+const toolbarActionsSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 1.5 };
 
 const chatLockedSx: SxProps<Theme> = (theme: Theme) => ({
   display: 'flex',
@@ -256,13 +259,16 @@ export function CreatePipeline(): ReactNode {
       <Box sx={pageSx}>
         <PageToolbar
           secondaryActions={
-            <CreateApplicationTabBar
-              onSave={handleSave}
-              onCancel={handleCancel}
-              canSave={form.formState.isValid && !isCreating && admission.isAdmissible}
-              isSaving={isCreating}
-              saveTestId="pipeline-save-button"
-            />
+            <Box sx={toolbarActionsSx}>
+              <PipelineAiDraftButton mode="build" projectId={projectId} />
+              <CreateApplicationTabBar
+                onSave={handleSave}
+                onCancel={handleCancel}
+                canSave={form.formState.isValid && !isCreating && admission.isAdmissible}
+                isSaving={isCreating}
+                saveTestId="pipeline-save-button"
+              />
+            </Box>
           }
         />
         <Box sx={workspaceSx} data-testid="create-pipeline-workspace">

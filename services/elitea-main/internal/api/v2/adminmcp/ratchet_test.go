@@ -63,6 +63,10 @@ func realCatalogue(t *testing.T) *Tools {
 		all = append(all, tool)
 	}
 	all = append(all, BudgetTools(BudgetDeps{})...)
+	all = append(all, OnboardTools(OnboardDeps{})...)
+	all = append(all, AccessTools(AccessDeps{})...)
+	all = append(all, SSOTools(SSODeps{})...)
+	all = append(all, ProviderTools(ProviderDeps{})...)
 	tools, err := NewTools(all...)
 	if err != nil {
 		t.Fatal(err)

@@ -332,7 +332,7 @@ func TestUpdate_VersionWriteErrorIsNotCreated(t *testing.T) {
 				},
 				writeErr: tc.err,
 			}
-			body := `{"name":"Renamed","version":{"id":"00000000-0000-0000-0000-000000000003","application_id":"00000000-0000-0000-0000-000000000002","instructions":"x"}}`
+			body := `{"name":"Renamed","version":{"id":"00000000-0000-0000-0000-000000000003","instructions":"x"}}`
 			req := httptest.NewRequest("PUT", "/api/v2/projects/00000000-0000-0000-0000-000000000001/applications/00000000-0000-0000-0000-000000000002", bytes.NewReader([]byte(body)))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()

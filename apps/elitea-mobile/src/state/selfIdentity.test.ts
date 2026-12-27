@@ -29,7 +29,6 @@ const author = {
 // A listNotifications row as the server writes it (client contract 1.1).
 const row = {
   id: gid(31),
-  uuid: '9a3e0c4b-6d1f-4b2a-8e5c-7f9a0b1c2d3e',
   project_id: gid(7),
   user_id: gid(99),
   event_type: 'chat_user_mentioned',

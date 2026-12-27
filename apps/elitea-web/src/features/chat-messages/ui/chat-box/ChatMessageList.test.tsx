@@ -57,7 +57,7 @@ const USER_MESSAGE_WITH_ATTACHMENT = {
   messageItems: [
     {
       item_type: 'attachment_message',
-      uuid: 'att-1',
+      id: 'att-1',
       item_details: {
         name: 'report.pdf',
         filepath: '/my-bucket/folder/report.pdf',
@@ -148,15 +148,14 @@ function buildPersistedTranscript(authorUserId: string | undefined): readonly Ch
   ] as unknown as MessageParticipantWire[];
   const messageGroups = [
     {
-      id: '00001069-0000-4000-8001-000000000000',
-      uuid: 'q-uuid',
+      id: 'q-uuid',
       author_participant_id: '00000001-0000-4000-8001-000000000000',
       sent_to_id: '00000229-0000-4000-8001-000000000000',
       content: 'my own question',
       created_at: '2026-08-29T10:00:00Z',
       message_items: [{ id: '00000001-0000-4000-8001-000000000000', item_details: { content: 'my own question' } }],
     },
-    { id: '00001070-0000-4000-8001-000000000000', uuid: 'a-uuid', author_participant_id: '00000229-0000-4000-8001-000000000000', reply_to_id: '00001069-0000-4000-8001-000000000000', content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
+    { id: 'a-uuid', author_participant_id: '00000229-0000-4000-8001-000000000000', reply_to_id: '00001069-0000-4000-8001-000000000000', content: 'the answer', created_at: '2026-08-29T10:00:01Z' },
   ] as unknown as MessageGroupWire[];
   return convertMessagesToChatHistory(messageGroups, participants);
 }
@@ -452,8 +451,8 @@ describe('ChatMessageList persisted assistant attribution', () => {
       { id: '00000136-0000-4000-8001-000000000000', entity_name: 'pipeline', entity_meta: { name: 'Pipeline Beta' } },
     ] as unknown as readonly MessageParticipantWire[];
     const messages = [
-      { id: '00000001-0000-4000-8001-000000000000', uuid: 'alpha', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
-      { id: '00000002-0000-4000-8001-000000000000', uuid: 'beta', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
+      { id: 'alpha', role: 'assistant', author_participant_id: '00000135-0000-4000-8001-000000000000', content: 'Synthetic alpha answer', created_at: '2026-01-01T12:00:00Z' },
+      { id: 'beta', role: 'assistant', author_participant_id: '00000136-0000-4000-8001-000000000000', content: 'Synthetic beta answer', created_at: '2026-01-01T12:00:01Z' },
     ] as unknown as readonly MessageGroupWire[];
     const history = convertMessagesToChatHistory(messages, participants);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

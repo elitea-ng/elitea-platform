@@ -14,7 +14,6 @@ import type { SaveMode, SaveOutcome } from './credentialSave';
 
 interface CreatedCredential {
   readonly id: string;
-  readonly uuid: string;
   /** The `elitea_title` the create wrote: the stable lookup key later saves must keep (a rename never changes it). */
   readonly title: string;
 }
@@ -24,19 +23,18 @@ interface SaveTargetMode extends SaveMode {
 }
 
 interface DetailIdentity {
-  readonly uuid?: unknown;
-  readonly uid?: unknown;
+  readonly id?: unknown;
 }
 
-function uuidOf(detail: DetailIdentity | undefined, created: CreatedCredential | undefined): string | undefined {
-  const stored = detail?.uuid ?? detail?.uid;
-  return typeof stored === 'string' && stored !== '' ? stored : created?.uuid;
+function savedIdOf(detail: DetailIdentity | undefined, created: CreatedCredential | undefined): string | undefined {
+  const stored = detail?.id;
+  return typeof stored === 'string' && stored !== '' ? stored : created?.id;
 }
 
 export interface SaveTarget {
   /** What a save writes: the form's own mode, or the credential the sign-in created. */
   readonly saveMode: SaveMode;
-  /** The saved credential's uuid, or `undefined` while nothing is saved. */
+  /** The saved credential's id, or `undefined` while nothing is saved. */
   readonly credentialUuid: string | undefined;
   /** Whether the sign-in has already created the credential on the create screen. */
   readonly created: boolean;
@@ -48,10 +46,10 @@ export interface SaveTarget {
 export function useSaveTarget(mode: SaveTargetMode, detail: DetailIdentity | undefined): SaveTarget {
   const [created, setCreated] = useState<CreatedCredential | undefined>(undefined);
   const saveMode = useMemo<SaveMode>(() => (created === undefined ? mode : { kind: 'edit', configId: created.id }), [created, mode]);
-  return { saveMode, credentialUuid: uuidOf(detail, created), created: created !== undefined, createdTitle: created?.title, remember: setCreated };
+  return { saveMode, credentialUuid: savedIdOf(detail, created), created: created !== undefined, createdTitle: created?.title, remember: setCreated };
 }
 
-/** The save the sign-in runs first: the form's own save, then the credential's uuid. A create-screen save is remembered, so the next Save updates it. */
+/** The save the sign-in runs first: the form's own save, then the credential's id. A create-screen save is remembered, so the next Save updates it. */
 export function useSaveForSignIn(
   runSave: () => Promise<SaveOutcome | undefined>,
   target: SaveTarget,
@@ -61,8 +59,7 @@ export function useSaveForSignIn(
   return useCallback(async (): Promise<string | undefined> => {
     const outcome = await runSave();
     if (outcome?.status !== 'ok') return undefined;
-    const uuid = outcome.uuid ?? credentialUuid;
-    if (mode.kind === 'create' && !created && outcome.id !== undefined && uuid !== undefined) remember({ id: outcome.id, uuid, title: outcome.title });
-    return uuid;
+    if (mode.kind === 'create' && !created && outcome.id !== undefined) remember({ id: outcome.id, title: outcome.title });
+    return outcome.id ?? credentialUuid;
   }, [runSave, credentialUuid, mode.kind, created, remember]);
 }

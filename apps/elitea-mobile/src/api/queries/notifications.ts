@@ -169,7 +169,6 @@ export function useInvalidateNotifications(projectId: ObjectId | null) {
 /** A pushed notification frame (`notifications_notify`), validated at the boundary. */
 export const NotificationFrameSchema = z.looseObject({
   id: objectIdSchema,
-  uuid: z.string().min(1).max(64),
   is_seen: z.boolean(),
   // null is a platform notification that names no project (client contract 2.0).
   project_id: projectOrPlatformIdSchema,

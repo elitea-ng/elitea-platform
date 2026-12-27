@@ -51,8 +51,7 @@ function handlers() {
     ),
     http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
       HttpResponse.json({
-        id: String(CONVERSATION),
-        uuid: 'conversation-uuid-41',
+        id: 'conversation-uuid-41',
         name: 'Release notes',
         participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: PROJECT }, meta: { name: 'Coder' } }],
       }),

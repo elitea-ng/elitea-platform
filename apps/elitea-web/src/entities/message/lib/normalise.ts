@@ -76,7 +76,7 @@ export function isParticipant(
  * what "no longer available" asserts: this message had an author, and that
  * author is gone. `GET /elitea_core/messages/prompt_lib/{project}/{id}` —
  * what a conversation reload reads — answers flat rows carrying no author
- * field at all (measured: `{id, uid, conversation_id, role, content,
+ * field at all (measured: `{id, conversation_id, role, content,
  * content_type, metadata, created_at}`), so every reloaded transcript fell
  * into it and captioned the reader's own question as a departed user.
  *
@@ -159,7 +159,7 @@ export function normaliseUserMessage(
   const sentTo = resolveSentTo(messageGroup, foundParticipant);
 
   return {
-    id: messageGroup.uuid,
+    id: messageGroup.id,
     role: ROLES.User,
     name: getMessageAuthorName(foundUser, statesAnAuthor),
     avatar: foundUser?.meta?.user_avatar || '',
@@ -196,7 +196,7 @@ function resolveQuestionId(messageGroup: MessageGroupWire, messageGroups: readon
     (item) => isMessageRow(item.id, messageGroup.reply_to_id) || isMessageRow(item.id, messageGroup.question_id),
   );
   if (!foundQuestion) return undefined;
-  return foundQuestion.uuid || foundQuestion.id;
+  return foundQuestion.id;
 }
 
 /**
@@ -289,7 +289,7 @@ export function normaliseAssistantMessage(
   ];
 
   return {
-    id: messageGroup.uuid,
+    id: messageGroup.id,
     role: ROLES.Assistant,
     content: messageGroup.is_streaming ? '...' : messageGroup.content,
     messageItems: inItemOrder(messageItems),

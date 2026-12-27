@@ -19,9 +19,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -193,10 +195,15 @@ func writesOff() error {
 }
 
 // missingWriteScopes lists the write scopes of the areas of a plan's steps that
-// the token lacks.
+// the token lacks. A step marked console only needs none: no client applies it,
+// so the call is answered with the console link whatever scopes the token holds,
+// and its permission may be one that no scope opens (identity trust).
 func missingWriteScopes(granted []string, plan plans.Plan) []string {
 	var missing []string
 	for _, step := range plan.Steps {
+		if step.ConsoleOnly {
+			continue
+		}
 		for _, permission := range step.Permissions {
 			if adminaccess.AgentScopeOpens(granted, permission, adminaccess.ScopeWrite) {
 				continue
@@ -305,6 +312,9 @@ func viewOf(plan plans.Plan, code string) planView {
 	if view.Steps == nil {
 		view.Steps = []stepView{}
 	}
+	if note := leftBehind(plan); note != "" && code == "" {
+		view.Message = note
+	}
 	if code != "" {
 		view.Status = "confirmation_required"
 		if faults.Code(code) == faults.AdminMcpPlanNotReady {
@@ -313,6 +323,26 @@ func viewOf(plan plans.Plan, code string) planView {
 		view.Message = faults.Code(code).Sentence()
 	}
 	return view
+}
+
+// leftBehind says, for a plan that ended before its last step, which steps were
+// applied and stay applied, so that the person is not left to guess what exists.
+// It names the kinds and the ids the receipts hold, never the text of a refusal.
+func leftBehind(plan plans.Plan) string {
+	if plan.State != plans.StateFailed && plan.State != plans.StateExpired {
+		return ""
+	}
+	var done []string
+	for _, receipt := range plan.Receipts {
+		if receipt.Status == plans.ReceiptCommitted && receipt.Step >= 0 && receipt.Step < len(plan.Steps) {
+			done = append(done, fmt.Sprintf("step %d (%s) %s", receipt.Step+1, plan.Steps[receipt.Step].Kind, receipt.ID))
+		}
+	}
+	if len(done) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("The plan stopped. %d of %d steps were applied and stay applied: %s. A new plan can do the rest; a plan for a provider of the same name and type goes on with the provider that exists.",
+		len(done), len(plan.Steps), strings.Join(done, "; "))
 }
 
 /* ── failures ───────────────────────────────────────────────────────────── */

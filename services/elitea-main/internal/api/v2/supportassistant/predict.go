@@ -36,7 +36,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
@@ -336,6 +335,6 @@ func (h *Handler) composeUserInput(body PredictRequest) string {
 // problems, which this route would have to render as a single unhelpful 400.
 // Checking the one field a client actually gets wrong lets the message name it.
 func validTurnUUID(value string) bool {
-	parsed, err := uuid.Parse(value)
-	return err == nil && parsed.String() == value
+	_, ok := objectids.Param[objectids.MessageID](value)
+	return ok
 }

@@ -49,7 +49,6 @@ import { EditorTestRunsPage } from "./editorTestRunsPage.zod";
 export const ConversationDetail = zod
   .object({
     id: zod.uuid(),
-    uuid: zod.uuid().optional(),
     project_id: zod.uuid(),
     name: zod.string(),
     description: zod.string().optional(),

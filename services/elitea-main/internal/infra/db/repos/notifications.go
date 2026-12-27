@@ -275,7 +275,7 @@ func currentNotificationIDs(ids []objectids.NotificationID, all bool) ([]pgtype.
 
 func currentNotificationSortValid(field, order string) bool {
 	switch field {
-	case "id", "uuid", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
+	case "id", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
 	default:
 		return false
 	}

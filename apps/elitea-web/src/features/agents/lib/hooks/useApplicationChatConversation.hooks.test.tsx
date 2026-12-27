@@ -135,7 +135,6 @@ describe('useApplicationChatConversation — restore-by-id', () => {
     const onInfo = vi.fn();
     const restoredConversationData: ChatConversation = {
       id: '00000042-0000-4000-8001-000000000000',
-      uuid: 'uuid-42',
       chat_history: [{ id: 'm1', role: 'user' }],
       participants: [{ id: '9', entityName: 'application' }],
     };
@@ -366,7 +365,7 @@ describe('useApplicationChatConversation — version-id-change reset', () => {
     await waitFor(() =>
       expect(result.current.activeConversation?.chat_history[0]).toMatchObject({ content: 'New version hello' }),
     );
-    expect(result.current.activeConversation?.uuid).toBeUndefined();
+    expect(result.current.activeConversation?.id).toBeUndefined();
     expect(result.current.activeConversation?.id).toBeUndefined();
   });
 

@@ -542,9 +542,8 @@ describe("editor Test receipt History", () => {
     const user = userEvent.setup();
     listing();
     const failed = { ...run(1), state: "FAILED", question_id: "30000000-0000-4000-8000-000000000002" };
-    const text = (id: string, uuid: string, role: string, content: string): object => ({
+    const text = (id: string, role: string, content: string): object => ({
       id,
-      uuid,
       role,
       message_items: [{ item_type: "text_message", item_details: { content } }],
     });
@@ -553,10 +552,10 @@ describe("editor Test receipt History", () => {
         HttpResponse.json({
           ...detail(42, [failed, run(0)]),
           message_groups: [
-            text('00000001-0000-4000-8001-000000000000', run(0).question_id, "user", "first question"),
-            text('00000100-0000-4000-8001-000000000000', run(0).response_message_id, "assistant", "first answer"),
-            text('00000002-0000-4000-8001-000000000000', failed.question_id, "user", "second question"),
-            text('00000101-0000-4000-8001-000000000000', failed.response_message_id, "assistant", "second answer"),
+            text(run(0).question_id, "user", "first question"),
+            text(run(0).response_message_id, "assistant", "first answer"),
+            text(failed.question_id, "user", "second question"),
+            text(failed.response_message_id, "assistant", "second answer"),
           ],
         }),
       ),

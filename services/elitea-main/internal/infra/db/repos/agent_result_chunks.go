@@ -91,14 +91,19 @@ func resolveCurrentAgentResultContent(ctx context.Context, tx sqlExecutor, expec
 	}
 	var text string
 	var chunkJSON []byte
+	messageID, ok := objectids.Param[objectids.MessageID](expected.ClientMessageID)
+	if !ok {
+		// No message has this id: the read finds no row, as it did for any text.
+		return "", fmt.Errorf("load completed result assembly: %w", pgx.ErrNoRows)
+	}
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT text_item.content, item.meta -> 'runtime_result_chunk_v1'
 FROM %s item JOIN %s text_item ON text_item.id = item.id
 JOIN %s message_group ON message_group.id = item.message_group_id
-WHERE message_group.id::text = $1
+WHERE message_group.id = $1
   AND item.meta ->> 'runtime_stream_execution_id' = $2
   AND item.meta ->> 'runtime_stream_generation' = $3
-ORDER BY item.seq LIMIT 1`, schema+".chat_message_items", schema+".chat_messages_text", schema+".chat_message_group"), expected.ClientMessageID, expected.ExecutionID, fmt.Sprint(expected.Generation)).Scan(&text, &chunkJSON)
+ORDER BY item.seq LIMIT 1`, schema+".chat_message_items", schema+".chat_messages_text", schema+".chat_message_group"), messageID, expected.ExecutionID, fmt.Sprint(expected.Generation)).Scan(&text, &chunkJSON)
 	if err != nil {
 		return "", fmt.Errorf("load completed result assembly: %w", err)
 	}

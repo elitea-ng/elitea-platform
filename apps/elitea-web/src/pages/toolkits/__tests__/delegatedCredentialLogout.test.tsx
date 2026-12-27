@@ -15,12 +15,12 @@ import { renderToolkitsRoute } from './testRouter';
 import { toolkitReads } from './toolkitReads';
 
 const ISSUER = 'https://identity.example.test/tenant';
-const KEY = `credential-uuid:${ISSUER}`;
+const KEY = `00000027-0000-4000-8001-000000000000:${ISSUER}`;
 const OTHER_KEY = `other-credential:${ISSUER}`;
 
 function installHandlers(type: string, delegated = true) {
   const credential = {
-    id: '00000027-0000-4000-8001-000000000000', uuid: 'credential-uuid', type, elitea_title: 'selected-credential', label: 'Selected credential',
+    id: '00000027-0000-4000-8001-000000000000', type, elitea_title: 'selected-credential', label: 'Selected credential',
     project_id: 'proj-1', section: 'credentials',
     data: delegated ? { oauth_discovery_endpoint: ISSUER, client_secret: '{{secret.SAVED_SECRET}}' } : { client_id: 'app', client_secret: '{{secret.SAVED_SECRET}}' },
   };
@@ -63,7 +63,7 @@ describe('credential-scoped toolkit logout through the mounted editor', () => {
     await user.click(within(status).getByRole('button', { name: 'Log out' }));
     const modal = await screen.findByTestId('mcp-logout-modal');
     expect(within(modal).getByText('Selected credential')).toBeInTheDocument();
-    expect(modal.textContent).not.toContain('credential-uuid');
+    expect(modal.textContent).not.toContain('00000027-0000-4000-8001-000000000000');
     expect(modal.textContent).not.toContain('SAVED_SECRET');
     await user.click(within(modal).getByRole('button', { name: 'Log out' }));
     await waitFor(() => expect(getTokenInfo(KEY)).toBeNull());
@@ -130,7 +130,7 @@ describe('credential-scoped toolkit logout through the mounted editor', () => {
     expect(screen.queryByTestId('delegated-credential-status')).not.toBeInTheDocument();
   });
 
-  it('never substitutes the row id for a missing authorization UUID', () => {
-    expect(delegatedCredentialKey({ id: '00000027-0000-4000-8001-000000000000', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBeUndefined();
+  it('keys the saved login by the credential id', () => {
+    expect(delegatedCredentialKey({ id: '00000027-0000-4000-8001-000000000000', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBe(KEY);
   });
 });

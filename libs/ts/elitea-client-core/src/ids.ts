@@ -6,9 +6,6 @@
  */
 export type ObjectId = string;
 
-/** The id of "no project" in a path where the platform wants a segment but no project is meant. */
-export const NIL_OBJECT_ID = "00000000-0000-0000-0000-000000000000";
-
 /** A GUID in its written form. */
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

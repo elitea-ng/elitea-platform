@@ -68,10 +68,14 @@ func runIdentityConditions(schema string, identity *runIdentity, args *argList) 
 	executionID := args.add(identity.executionID)
 	generation := args.add(identity.generation)
 	responseID := args.add(identity.responseID)
+	// The response is compared as a uuid on the message row and as text on the
+	// binding, which holds the client's own spelling; the identity was read as a
+	// canonical GUID, so the cast cannot fail.
+	responseUUID := args.add(identity.responseID)
 	actorID := args.add(identity.actorID)
 	projectID := args.add(identity.projectID.String())
 	return fmt.Sprintf(`message_group.task_id=%[1]s AND message_group.meta->>'execution_generation'=%[2]s
- AND message_group.id::text=%[3]s AND EXISTS (
+ AND message_group.id=%[7]s::uuid AND EXISTS (
  SELECT 1 FROM elitea_runtime.agent_execution_jobs binding
  JOIN elitea_runtime.execution_jobs job ON job.execution_id=binding.execution_id AND job.generation=binding.generation
   AND job.capability_id=binding.capability_id AND job.input_bundle_id=binding.input_bundle_id
@@ -80,5 +84,5 @@ func runIdentityConditions(schema string, identity *runIdentity, args *argList) 
   AND binding.client_message_id=%[3]s AND binding.client_stream_id=conversation.id::text
   AND job.actor_id=%[4]s AND job.tenant_id=%[5]s
   AND job.resource_project_id=%[5]s::uuid AND job.projection_project_id=%[5]s::uuid
-  AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1'))`, executionID, generation, responseID, actorID, projectID, schema)
+  AND job.capability_id IN ('agent.execute.application.v1','agent.execute.adhoc.v1'))`, executionID, generation, responseID, actorID, projectID, schema, responseUUID)
 }

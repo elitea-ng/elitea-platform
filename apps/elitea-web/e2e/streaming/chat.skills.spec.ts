@@ -286,7 +286,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
     const createdConversation = page.waitForResponse((r) => CONVERSATIONS_RE.test(new URL(r.url()).pathname) && r.request().method() === 'POST', { timeout: 45_000 });
     const openStart = page.waitForResponse((r) => START_RE.test(r.url()) && r.request().method() === 'POST', { timeout: 45_000 });
     await openSend.click();
-    const conversation = (await (await createdConversation).json()) as { id?: string; uuid?: string };
+    const conversation = (await (await createdConversation).json()) as { id?: string };
     const conversationId = conversation.id ?? '';
     expect(conversationId).toMatch(/^[0-9a-f-]{36}$/);
     cleanup.push(() => page.request.delete(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`));

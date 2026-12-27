@@ -22,7 +22,7 @@ export interface ChatIds {
 export async function chatIds(request: APIRequestContext, conversationId: string, projectId: string = DEFAULT_PROJECT_ID): Promise<ChatIds> {
   const detail = await request.get(`${BASE_URL}/api/v2/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`);
   expect(detail.status(), `chat ${conversationId} must be readable in project ${projectId}`).toBe(200);
-  const guid = String(((await detail.json()) as { uuid?: string }).uuid ?? '');
+  const guid = String(((await detail.json()) as { id?: string }).id ?? '');
   expect(guid, `chat ${conversationId} must carry its GUID`).toMatch(new RegExp(`^${GUID}$`));
   return { guid, projectId };
 }

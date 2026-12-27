@@ -397,6 +397,88 @@ fn a_member_pause_card_round_trips_for_a_sensitive_call_and_an_ask() {
     assert_eq!(parts.display.guardrail_type, "clarifying_question");
 }
 
+/// ADR-0044 amendment 2: the card of a parallel branch shows where the call
+/// goes, by the rule of the tool's own bare name: a tool that acts on no
+/// repository shows none, and the card reads back with the same text.
+#[test]
+fn a_member_pause_card_shows_the_target_by_the_bare_tool_name() {
+    use super::events::{fanout_member_card, fanout_member_card_parts};
+    let runtime = json!({"toolkit_security": {"sensitive_tools": {"*": ["get_me", "list_branches_in_repo"]}}});
+    let admission = ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("runtime"))
+        .expect("runtime policy");
+    let card_of = |tool: &str| {
+        let policy = admission
+            .sensitive_tool("github", "kit", tool)
+            .expect("marked sensitive");
+        let catalog = SensitiveToolCatalog::fixture(tool, policy, false)
+            .expect("fixture catalog")
+            .with_call_targets(std::collections::BTreeMap::from([(
+                Box::from("kit"),
+                elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+                    "github",
+                    json!({"repository": "acme/widgets"})
+                        .as_object()
+                        .expect("settings"),
+                )
+                .expect("github has targets"),
+            )]));
+        fanout_member_card(&confirmation_event(tool, &json!({})), &catalog).expect("a card")
+    };
+    let shown = card_of("list_branches_in_repo");
+    assert_eq!(shown["display"]["resolved_target"], "github: acme/widgets");
+    let (_, _, _, parts) = fanout_member_card_parts(&shown).expect("reads back");
+    assert_eq!(
+        parts.display.resolved_target.as_deref(),
+        Some("github: acme/widgets")
+    );
+    let none = card_of("get_me");
+    assert!(none["display"].get("resolved_target").is_none(), "{none}");
+}
+
+/// A target the model sent is not trusted to be plain text: one with a line
+/// break or a right-to-left override is not shown, and the card of the branch
+/// is still built (it must never fail its schema because of a target).
+#[test]
+fn a_member_pause_card_drops_a_target_that_is_not_plain_text() {
+    use super::events::fanout_member_card;
+    let runtime =
+        json!({"toolkit_security": {"sensitive_tools": {"*": ["list_branches_in_repo"]}}});
+    let admission = ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("runtime"))
+        .expect("runtime policy");
+    for repo in [
+        "acme/wid\ngets",
+        "acme/wid\u{202E}gets",
+        "acme/wid\u{2028}gets",
+        "acme/wid\u{200B}gets",
+        "acme/wid\u{0007}gets",
+    ] {
+        let policy = admission
+            .sensitive_tool("github", "kit", "list_branches_in_repo")
+            .expect("marked sensitive");
+        let catalog = SensitiveToolCatalog::fixture("list_branches_in_repo", policy, false)
+            .expect("fixture catalog")
+            .with_call_targets(std::collections::BTreeMap::from([(
+                Box::from("kit"),
+                elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+                    "github",
+                    json!({"repository": "acme/widgets"})
+                        .as_object()
+                        .expect("settings"),
+                )
+                .expect("github has targets"),
+            )]));
+        let card = fanout_member_card(
+            &confirmation_event("list_branches_in_repo", &json!({"repo_name": repo})),
+            &catalog,
+        )
+        .expect("the card is still built");
+        assert!(
+            card["display"].get("resolved_target").is_none(),
+            "{repo:?}: {card}"
+        );
+    }
+}
+
 /// A pause no member card can express is refused, and a descriptor that is
 /// not exactly a member card never reads back as one.
 #[test]

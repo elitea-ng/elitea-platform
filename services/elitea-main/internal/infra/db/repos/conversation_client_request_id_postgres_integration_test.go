@@ -43,7 +43,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create %d: %v", i, err)
 		}
-		if results[i].ID != results[0].ID || results[i].UUID != results[0].UUID {
+		if results[i].ID != results[0].ID {
 			t.Fatalf("create %d answered conversation %s, create 0 answered %s", i, results[i].ID, results[0].ID)
 		}
 		if results[i].Replayed {

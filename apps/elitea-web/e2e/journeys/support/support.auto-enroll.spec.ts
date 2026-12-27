@@ -148,7 +148,7 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
     // skipped — see the file header. Project 1 is NOT hidden on this (or any)
     // build, so it DOES appear in this brand-new user's project list; the
     // onetest case's own expectation (it must NOT appear) does not hold here.
-    const projectListResponse = await freshPage.request.get(`${API_BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`);
+    const projectListResponse = await freshPage.request.get(`${API_BASE}/projects/project/default`);
     expect(projectListResponse.ok(), 'the current-project-list route must answer').toBe(true);
     const projectList = (await projectListResponse.json()) as readonly { id?: string }[];
     expect(
@@ -163,11 +163,11 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
       data: {},
     });
     expect(createResp.status(), 'conversation creation must succeed (201)').toBe(201);
-    const created = (await createResp.json()) as { uuid?: string };
-    expect(created.uuid, 'the created conversation must carry a uuid').toBeTruthy();
+    const created = (await createResp.json()) as { id?: string };
+    expect(created.id, 'the created conversation must carry a uuid').toBeTruthy();
 
     const predictResp = await freshPage.request.post(
-      `${API_BASE}/support_assistant/predict/${created.uuid}`,
+      `${API_BASE}/support_assistant/predict/${created.id}`,
       {
         data: {
           content: `${AUTOTEST_PREFIX}hello from a brand-new user`,

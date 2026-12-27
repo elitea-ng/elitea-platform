@@ -206,6 +206,10 @@ VALUES ($1, '00000000-0000-0000-0000-000000000002', 'client', '00000000-0000-000
 	exec(`INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps) VALUES ($1, '[{}]'::jsonb)`, planID)
 	exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, sealed, fingerprint)
 VALUES ($1, 0, '00000000-0000-0000-0000-000000000002', 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
+	// The project key of the encryption of private files (ADR-0063, issue 4515).
+	fileProject := dbtest.On(pool).CreateProject(t, objectids.V4FromTestNumber[objectids.ProjectID](4515), "files")
+	exec(`INSERT INTO elitea_storage.project_keys (project_guid, version, state, provider, root_key_id, wrapped_kek)
+VALUES ($1, 1, 'active', 'ring', 'legacy', $2)`, fileProject, placeholder)
 }
 
 // plaintextOf is the value sealed into column of table: distinct per table
@@ -296,6 +300,12 @@ func requireStoresRead(t *testing.T, ctx context.Context, pool *pgxpool.Pool, ri
 			for i, column := range table.Columns {
 				envelope := r.envelopes[i]
 				require.Equal(t, wantKeyID, vaultseal.KeyID(envelope), "%s.%s", table.Name, column)
+				if table.KeyIDColumn != "" {
+					var stored string
+					require.NoError(t, pool.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s WHERE %s::text = $1`,
+						table.KeyIDColumn, table.Relation, table.Key), r.key).Scan(&stored))
+					require.Equal(t, wantKeyID, stored, "%s.%s repeats the key id", table.Name, table.KeyIDColumn)
+				}
 				aad, err := table.AAD(column, r.fields)
 				require.NoError(t, err)
 				plain, err := sealer.Open(envelope, aad)

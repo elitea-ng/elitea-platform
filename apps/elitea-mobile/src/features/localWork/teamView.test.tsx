@@ -87,7 +87,7 @@ describe('the "Ran outside the sandbox" marker', () => {
   const detail = (meta: unknown) => ({
     id: gid(3),
     participants: [me, mira],
-    message_groups: [{ id: gid(10), uuid: 'g-10', author_participant_id: gid(77), created_at: '2026-11-25T10:00:00Z', meta, message_items: [{ item_type: 'text_message', item_details: { content: 'Done.' } }] }],
+    message_groups: [{ id: gid(10), author_participant_id: gid(77), created_at: '2026-11-25T10:00:00Z', meta, message_items: [{ item_type: 'text_message', item_details: { content: 'Done.' } }] }],
   });
 
   it('marks the flagged answer only, and nothing while the field is absent', async () => {

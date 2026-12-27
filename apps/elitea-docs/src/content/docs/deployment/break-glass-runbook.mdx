@@ -126,7 +126,7 @@ Paste the whole credential (`bg_<selector>.<verifier>`) into **Credential**. For
 For a credential bound to you the reason is optional. For an unbound (envelope) credential it is required: start it with your full name, then say why. At most 2000 characters. The reason is stored on the elevation and shown to reviewers. It is never copied into the security audit chain.
 </Step>
 <Step title="Sign in">
-A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends. It cannot be extended: a longer repair needs a second credential.
+A success opens the admin console with a sealed session. The session holds an elevation at the level recorded on the credential, for the **Sealed default duration** of the `break_glass` section (60 minutes by default, at most the **Sealed maximum duration**, 120 by default, which a deployment can raise up to 240). The session ends when the elevation ends, and **End now** in the banner of the console ends both at once: the person is signed out and the console says so. It cannot be extended: a longer repair needs a second credential.
 </Step>
 </Steps>
 
@@ -172,7 +172,7 @@ The page is mounted when the deployment has a single sign-on plane (OIDC or SAML
 
 If the audit event cannot be written, the sign-in fails and the credential stays unused. A mail server that is down never blocks the sign-in: the notices wait in the outbox.
 
-Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie.
+Signing out (`/auth/logout`) ends the sealed session and its elevation too, and clears the sealed cookie. So does **End now** in the console banner, which ends the elevation that the sealed session runs on (end reason `holder`, with the usual `ended` event) and no other.
 
 ## What the sealed path does not cover
 

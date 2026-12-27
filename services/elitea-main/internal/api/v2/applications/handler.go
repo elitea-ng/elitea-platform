@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
@@ -1016,18 +1017,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	// Validate version IDs if provided
 	if versionData != nil {
-		vAppID := anyStr(versionData, "application_id")
+		// The application is the one in the path; the version is named here.
 		versionID := anyStr(versionData, "id")
-
-		// application_id is required and must match
-		if _, hasAppID := versionData["application_id"]; !hasAppID {
-			apierr.Write(w, apierr.BadRequest("application_id is required in version"))
-			return
-		}
-		if vAppID != applicationID {
-			apierr.Write(w, apierr.BadRequest("application_id mismatch in version"))
-			return
-		}
 
 		// version id is required
 		if _, hasID := versionData["id"]; !hasID {
@@ -1480,6 +1471,9 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, versionDetailsResponse(ver, user, userID, storedTags))
 }
 
+// sha256Hex is a hex SHA-256: the digest of a precondition.
+var sha256Hex = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
 func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	applicationID := chi.URLParam(r, "applicationID")
@@ -1573,6 +1567,14 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	if instructions, ok := body["instructions"].(string); ok {
 		v.Instructions = instructions
 		v.Present.Instructions = true
+	}
+	if expected, ok := body["expected_instructions_sha256"]; ok {
+		digest, isText := expected.(string)
+		if !isText || !sha256Hex.MatchString(digest) {
+			apierr.Write(w, apierr.BadRequest("expected_instructions_sha256 must be 64 hex characters"))
+			return
+		}
+		v.ExpectedInstructionsSHA256 = strings.ToLower(digest)
 	}
 	if welcomeMessage, ok := body["welcome_message"].(string); ok {
 		v.WelcomeMessage = welcomeMessage
@@ -2190,19 +2192,8 @@ func (h *Handler) SetDefaultVersion(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	applicationID := chi.URLParam(r, "applicationID")
 
-	// UI sends PATCH with body {"version_id": 123}; fall back to URL path param for backward compat.
+	// The path names the version. The route takes no body.
 	versionID := chi.URLParam(r, "versionID")
-	var body struct {
-		VersionID string `json:"version_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err == nil && body.VersionID != "" {
-		versionID = body.VersionID
-	}
-
-	if versionID == "" {
-		apierr.Write(w, apierr.BadRequest("version_id is required"))
-		return
-	}
 	if refuseMalformedIDs(w, applicationID, versionID) {
 		return
 	}

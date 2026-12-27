@@ -137,7 +137,7 @@ func (s *fakeStarter) Start(_ context.Context, _ string, input evaluation.RunSta
 	if err != nil {
 		return evaluation.Run{}, err
 	}
-	s.store.runs[input.UUID] = Run{ID: id, DatasetID: dataset, Version: Version{
+	s.store.runs[input.RunID] = Run{ID: id, DatasetID: dataset, Version: Version{
 		ID: *input.ApplicationVersionID, Instructions: agent.Instructions, ModelName: agent.ModelName}}
 	if s.loseAnswer {
 		return evaluation.Run{}, errors.New("the answer was lost")

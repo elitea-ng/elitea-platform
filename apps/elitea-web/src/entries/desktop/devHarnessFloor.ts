@@ -105,7 +105,6 @@ function ledThread(): unknown {
   });
   return {
     id: guid(77),
-    uuid: 'c0ffee00-0000-4000-8000-000000000077',
     name: 'fix the flaky test',
     meta: { floor: { policy: 'lead', lead_participant_id: LEAD } },
     participants: [{ id: guid(7), entity_name: 'user', entity_meta: { id: guid(3) } }, agent(guid(77), guid(5), 'Coder', guid(9), false), agent(guid(88), guid(6), 'Reviewer', guid(10), reviewerInCloud())],

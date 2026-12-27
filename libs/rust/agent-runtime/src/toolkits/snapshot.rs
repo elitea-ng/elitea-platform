@@ -531,6 +531,10 @@ fn parse_application_reference(
     }
 }
 
+/// The optional third settings key of a saved child link: the project that
+/// owns the linked agent.
+const STORED_PROJECT_KEY: &str = "application_project_id";
+
 fn parse_stored_application_reference<'a>(
     tool: &'a Map<String, Value>,
     id: &Value,
@@ -554,11 +558,21 @@ fn parse_stored_application_reference<'a>(
     {
         return Err(invalid_input());
     }
+    // The two ids, and optionally `application_project_id`, the project that
+    // owns the linked agent (#4690). Main leaves the key out when it names the
+    // project of the run, which is also what a missing key means; it is sent
+    // only for another project.
     let settings = tool
         .get("settings")
         .and_then(Value::as_object)
-        .filter(|settings| settings.len() == 2)
         .ok_or_else(invalid_input)?;
+    let linked_project = settings.get(STORED_PROJECT_KEY);
+    if settings.len() != 2 + usize::from(linked_project.is_some()) {
+        return Err(invalid_input());
+    }
+    let project_id = linked_project
+        .map(|value| guid(Some(value), ProjectId::is_valid).ok_or_else(invalid_input))
+        .transpose()?;
     let application_id =
         guid(settings.get("application_id"), ApplicationId::is_valid).ok_or_else(invalid_input)?;
     let application_version_id = guid(
@@ -573,7 +587,7 @@ fn parse_stored_application_reference<'a>(
         agent_type,
         application_id,
         application_version_id,
-        project_id: None,
+        project_id,
     })
 }
 

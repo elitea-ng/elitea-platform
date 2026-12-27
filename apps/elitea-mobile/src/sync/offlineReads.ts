@@ -35,7 +35,6 @@ import { parseObjectId, type ObjectId } from '@/api/ids';
  */
 export interface MessageGroup {
   id: ObjectId;
-  uuid: string;
   author_participant_id: ObjectId | null;
   is_streaming: boolean;
   created_at: string;
@@ -187,7 +186,6 @@ export function toMessageGroup(row: ConversationMessage): MessageGroup | null {
   const text = typeof row.content === 'string' && row.content !== '' ? row.content : null;
   return {
     id,
-    uuid: typeof row.uid === 'string' ? row.uid : '',
     author_participant_id: parseObjectId(row.author_participant_id),
     is_streaming: row.is_streaming === true,
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
@@ -202,7 +200,7 @@ export function toMessageGroup(row: ConversationMessage): MessageGroup | null {
 /**
  * Participants for a transcript read without a saved conversation read: the
  * authors, as `user` or a non-addressable assistant (nothing can be sent
- * without the saved read's agent participant and uuid anyway).
+ * without the saved read's agent participant anyway).
  */
 function participantsFromRows(rows: readonly ConversationMessage[]): Participant[] {
   const seen = new Map<ObjectId, Participant>();

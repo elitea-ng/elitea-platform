@@ -82,7 +82,7 @@ const messageTextSx = {
 
 /** A single updated message item sent to `onSubmit` on save (baseline: `updatedItems`). */
 export interface UserMessageUpdatedItem {
-  readonly uuid?: string | undefined;
+  readonly id?: string | undefined;
   readonly content: string;
   readonly item_type: string;
 }
@@ -158,7 +158,7 @@ export interface UserMessageProps {
  * It is empty only when the message names no author AT ALL, which is exactly
  * what the persisted message-list endpoint returns for EVERY row: `GET
  * /elitea_core/messages/prompt_lib/{project}/{conversation}` answers
- * `{id, uid, conversation_id, role, content, ...}` with no author field
+ * `{id, conversation_id, role, content, ...}` with no author field
  * (see `getMessageAuthorName` in `entities/message/lib/normalise.ts`).
  *
  * There is deliberately no signed-in-user fallback here. Nothing in such a
@@ -247,13 +247,13 @@ export function UserMessage({
     // closed, the bubble updated locally, and not one request left the
     // browser: the edit was lost on reload with no error anywhere.
     //
-    // `uuid` is carried only when the message really has one. The field
-    // identifies WHICH stored item to rewrite; inventing one would ask the
-    // server to update a row that does not exist.
-    const uuid = questionItem?.uuid;
+    // `id` is carried only when the item is stored (a GUID; a synthetic item has
+    // a number). It says WHICH stored item to rewrite; inventing one would ask
+    // the server to update a row that does not exist.
+    const itemId: unknown = questionItem?.id;
     const updatedItems: readonly UserMessageUpdatedItem[] = [
       {
-        ...(typeof uuid === 'string' ? { uuid } : {}),
+        ...(typeof itemId === 'string' ? { id: itemId } : {}),
         content: value,
         item_type: TEXT_MESSAGE_ITEM_TYPE,
       },

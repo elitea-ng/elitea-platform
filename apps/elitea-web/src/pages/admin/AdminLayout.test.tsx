@@ -138,4 +138,29 @@ describe('AdminLayout once the document answers', () => {
     expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
     expect(screen.queryAllByTestId(/^admin-nav-item-/)).toHaveLength(0);
   });
+
+  it('shows only the signed-out notice after End now in a break-glass session', async () => {
+    const elevation = {
+      id: '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a',
+      level: 'super_admin',
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      server_time: new Date().toISOString(),
+    };
+    server.use(
+      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation }),
+      http.post('*/admin/access/elevations/:id/end', ({ params }) =>
+        HttpResponse.json({ id: String(params.id), state: 'review_pending', path: 'sealed' }),
+      ),
+    );
+    await mountLayout();
+    await userEvent.click(await screen.findByTestId('break-glass-banner-end'));
+
+    const notice = await screen.findByTestId('break-glass-signed-out');
+    expect(notice).toHaveTextContent('You are signed out');
+    expect(screen.getByTestId('break-glass-signed-out-link')).toHaveAttribute('href', '/auth/break-glass');
+    expect(screen.queryByTestId('admin-layout-page')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('break-glass-banner')).not.toBeInTheDocument();
+  });
 });
+

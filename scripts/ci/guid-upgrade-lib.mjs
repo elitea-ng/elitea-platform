@@ -28,8 +28,9 @@ export const RELEASES = Object.freeze({
  * The cases, by what they prove:
  *   upgrade        one upgrade from a seeded old release; every check of the converted state; a second
  *                  upgrade that finds nothing to do
- *   failing-check  a check that fails inside the window: the old servers run again on the original database,
- *                  the copy is gone, the old release image starts on it, and the retry after the fix finishes
+ *   failing-check  a stored secret that does not open is refused before the stop (exit 3, nothing fenced, no copy);
+ *                  then a fault only the copy shows fails the window: the old servers run again on the original
+ *                  database, the copy is gone, the old release image starts on it, and the retry after the fix finishes
  *   killed-job     the upgrade pod is killed in two phases: the next instance resumes and finishes
  */
 export const CASES = Object.freeze(["upgrade", "failing-check", "killed-job"]);

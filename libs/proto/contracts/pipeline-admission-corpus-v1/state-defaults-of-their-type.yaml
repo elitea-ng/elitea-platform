@@ -1,0 +1,18 @@
+state:
+  text: {type: str, value: hello}
+  out: {type: str}
+  a: {type: dict, value: {}}
+  b: {type: list, value: []}
+  c: {type: float, value: 1}
+  d: {type: bool, value: false}
+entry_point: echo
+nodes:
+- id: echo
+  type: llm
+  input: [text]
+  input_mapping:
+    system: {type: fixed, value: Repeat the text.}
+    task: {type: fstring, value: "Text: {text}"}
+    chat_history: {type: fixed, value: []}
+  output: [out]
+  transition: END

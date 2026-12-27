@@ -38,7 +38,7 @@ function pinRefusalText(error: unknown): string {
   return t('chat.skills.failed', 'The skills could not be changed. Try again.');
 }
 
-type CreatedConversation = { readonly id?: string; readonly uuid?: string };
+type CreatedConversation = { readonly id?: string };
 
 /** How a new chat gets its conversation: the send's own create, and the page's callback that opens it. */
 export interface NewChatConversation {
@@ -53,7 +53,7 @@ function useNewChatPin(projectId: string | undefined, newChat: NewChatConversati
     if (newChat === undefined || projectId === undefined) return undefined;
     return async ({ skillId }) => {
       const created = await newChat.create('');
-      const conversationId = created?.uuid ?? created?.id;
+      const conversationId = created?.id;
       if (created === undefined || conversationId === undefined) throw new Error('The conversation was not created.');
       try {
         await mutateAsync({ conversationId: String(conversationId), request: { skill_id: skillId } });

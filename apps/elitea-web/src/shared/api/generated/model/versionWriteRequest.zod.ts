@@ -52,6 +52,9 @@ import { VersionVariable } from "./versionVariable.zod";
 
 export const versionWriteRequestNameMax = 128;
 
+export const versionWriteRequestExpectedInstructionsSha256RegExp = new RegExp(
+  "^[0-9a-fA-F]{64}$",
+);
 export const versionWriteRequestNotesMax = 1000;
 
 export const VersionWriteRequest = zod.object({
@@ -73,6 +76,13 @@ export const VersionWriteRequest = zod.object({
     .optional()
     .describe(
       "Omit the key to leave the stored text alone. An explicit empty string CLEARS the column — it is the clearing value, since the property is not nullable and a client must be able to erase the text it wrote (issue 824).\n",
+    ),
+  expected_instructions_sha256: zod
+    .string()
+    .regex(versionWriteRequestExpectedInstructionsSha256RegExp)
+    .optional()
+    .describe(
+      "PUT only. The hex SHA-256 of the instructions the caller read. When it is sent, the save is refused with a 409 whose `error` is `version_instructions_changed` unless the stored instructions still have that digest; the check runs under the version's row lock, in the same transaction as the write, so a newer edit is never overwritten. Omit it for no precondition.\n",
     ),
   welcome_message: zod
     .string()

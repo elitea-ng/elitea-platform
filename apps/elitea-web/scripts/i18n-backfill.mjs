@@ -140,7 +140,7 @@ function reportDrifted(drifted) {
 /** Splits flagged interpolation call sites into already-hand-resolved (key
  * already shipped in en.json) vs unresolved (key missing — this IS a
  * missing key, the tool just can't safely author its fallback text). */
-function reportFlagged(flagged, existingEn) {
+function reportFlagged(flagged, existingEn, { check }) {
   const parseErrors = flagged.filter((f) => f.reason === 'parse-error');
   const dynamicKeys = flagged.filter((f) => f.reason === 'dynamic-key');
   const interpolated = flagged.filter((f) => f.reason === 'interpolated-fallback');
@@ -148,6 +148,16 @@ function reportFlagged(flagged, existingEn) {
 
   for (const f of parseErrors) {
     console.log(`PARSE-ERROR  ${f.filename}:${f.line} — ${f.detail}`);
+  }
+  // In the gate only what needs an action is a line of its own. A computed key
+  // is checked where it is used: a unit test that asks for a key no English
+  // catalogue holds fails (`src/test/catalogues.ts`).
+  if (check) {
+    for (const f of unresolvedInterpolated) {
+      console.log(`UNRESOLVED ${f.filename}:${f.line}  key="${f.key}"  ${f.detail}  — needs a hand-written i18next-interpolation fallback`);
+    }
+    console.log(`i18n-backfill --check: ${dynamicKeys.length} computed key(s) are checked by the unit tests; run without --check to list them`);
+    return { parseErrors, dynamicKeys, interpolated, unresolvedInterpolated };
   }
   for (const f of dynamicKeys) {
     console.log(`FLAG dynamic-key          ${f.filename}:${f.line}  ${f.detail}  (non-literal key — can't check against en.json)`);
@@ -207,7 +217,7 @@ function main() {
 
   reportConflicts(plan.conflicts);
   reportDrifted(plan.drifted);
-  const { unresolvedInterpolated, parseErrors } = reportFlagged(allFlagged, existingEn);
+  const { unresolvedInterpolated, parseErrors } = reportFlagged(allFlagged, existingEn, opts);
 
   const hasUnresolvedConflicts = plan.conflicts.length > 0 || plan.drifted.length > 0 || unresolvedInterpolated.length > 0;
   const split = planCatalogueSplit(sharedEn, desktopEn, allEntries);

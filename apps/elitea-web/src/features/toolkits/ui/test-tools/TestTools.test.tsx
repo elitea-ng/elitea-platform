@@ -95,7 +95,7 @@ function renderTestTools(overrides: Partial<TestToolsProps> = {}) {
     chatSession: {
       modelList: [],
       defaultModel: null,
-      createConversation: vi.fn().mockResolvedValue({ data: { id: 'conv-1', uuid: 'conv-1-uuid', participants: [] } }),
+      createConversation: vi.fn().mockResolvedValue({ data: { id: 'conv-1-uuid', participants: [] } }),
       addParticipant: vi.fn().mockResolvedValue({}),
       stopIndexing: vi.fn().mockResolvedValue(undefined),
       buildMessagePayload: vi.fn(() => ({})),

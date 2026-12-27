@@ -332,7 +332,7 @@ export class TurnController {
   static continuation(
     target: { projectId: ObjectId; conversationUuid: string },
     contract: ContinueContract,
-    body: Parameters<typeof continueTurn>[1],
+    body: Parameters<typeof continueTurn>[2],
     deps: Omit<TurnDeps, 'start' | 'handOff' | 'maxSendAttempts'> = {},
   ): TurnController {
     const prepared: PreparedTurn = {
@@ -348,7 +348,7 @@ export class TurnController {
     return new TurnController(prepared, {
       ...deps,
       maxSendAttempts: 1,
-      start: (signal) => continueTurn(contract, body, { client: deps.client, signal }),
+      start: (signal) => continueTurn(target, contract, body, { client: deps.client, signal }),
     });
   }
 

@@ -477,6 +477,11 @@ WHERE resource_project_id = $1 OR (execution_id, generation) IN (` + jobsOfProje
 WHERE (execution_id, generation) IN (` + jobsOfProject + `)`,
 		},
 		{
+			table: "elitea_runtime.execution_delegated_launches",
+			statement: `DELETE FROM elitea_runtime.execution_delegated_launches
+WHERE (execution_id, generation) IN (` + jobsOfProject + `)`,
+		},
+		{
 			table: "elitea_runtime.index_ingest_results",
 			statement: `
 DELETE FROM elitea_runtime.index_ingest_results

@@ -10,7 +10,7 @@
  * re-converts it via the entities-layer normalisers, preserves any
  * SwarmChild `toolActions` added locally (e.g. via a swarm-child socket
  * push) that the incoming payload doesn't carry, and re-targets a reply's
- * first message-item uuid when the payload supplies one. A payload that
+ * first message-item id when the payload supplies one. A payload that
  * matches no known message (a swarm-child sync) leaves state untouched.
  *
  * DEVIATIONS (same class as `useChatCanvasContentChange`/
@@ -95,9 +95,9 @@ function filterUserParticipants(
   );
 }
 
-/** Whether a chat-history entry is the one the incoming message_group updates (matches by uuid or raw id). */
+/** Whether a chat-history entry is the one the incoming message_group updates (matches by id). */
 function matchesIncoming(message: ChatMessage, messageGroup: IncomingMessageGroupSync): boolean {
-  return message.id === messageGroup.uuid || message.id === String(messageGroup.id);
+  return message.id === messageGroup.id;
 }
 
 /**
@@ -120,14 +120,14 @@ function preservedSwarmChildren(
   });
 }
 
-/** Re-targets the reply's first `text_message` item onto the real persisted uuid — baseline lines 47-61, 141-150. */
+/** Re-targets the reply's first `text_message` item onto the real persisted id — baseline lines 47-61, 141-150. */
 function retargetFirstMessageItem(message: ChatMessage, replyToFirstMessageItemUuid: string): ChatMessage {
   const messageItems = message.messageItems;
   if (!messageItems) return message;
   const updatedItems = messageItems.map((item) => {
     const record = item as unknown as Record<string, unknown>;
     if (record.item_type !== 'text_message') return item;
-    return { ...record, uuid: replyToFirstMessageItemUuid } as unknown as MessageItemWire;
+    return { ...record, id: replyToFirstMessageItemUuid } as unknown as MessageItemWire;
   });
   return { ...message, messageItems: updatedItems };
 }

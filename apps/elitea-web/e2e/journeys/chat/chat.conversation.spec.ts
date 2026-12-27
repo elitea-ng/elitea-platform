@@ -77,7 +77,7 @@ function uniqueMessage(tag: string): string {
 async function sendFirstMessage(
   page: import('@playwright/test').Page,
   text: string,
-): Promise<{ readonly id: string; readonly uuid: string; readonly name: string }> {
+): Promise<{ readonly id: string; readonly name: string }> {
   const input = page.getByTestId('chat-message-input');
   await expect(input).toBeEditable({ timeout: 15_000 });
 
@@ -94,15 +94,15 @@ async function sendFirstMessage(
   const response = await created;
   expect(response.status(), 'POST conversations must create the conversation').toBe(201);
 
-  const body = (await response.json()) as { id?: string; uuid?: string; name?: string; message_count?: number };
+  const body = (await response.json()) as { id?: string; name?: string; message_count?: number };
   // Backend-derived values a stub page cannot fabricate: a GUID id, a real
   // uuid, and the name the SERVER stored for the question we typed.
   expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-  expect(body.uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  expect(body.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   expect(body.name, 'the conversation is named after the question that opened it').toBe(text);
   expect(body.message_count).toBe(0);
 
-  return { id: body.id as string, uuid: body.uuid as string, name: body.name as string };
+  return { id: body.id as string, name: body.name as string };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -297,7 +297,7 @@ test('J11: a server-side rename persists and the conversation opens at its deep 
   // The rename is durable, not just echoed back by the write.
   const afterRename = await page.request.get(`${API_BASE}${CONVERSATION_PATH}/${conversation.id}`);
   expect(afterRename.status()).toBe(200);
-  const detail = (await afterRename.json()) as { name?: string; uuid?: string };
+  const detail = (await afterRename.json()) as { name?: string; id?: string };
   expect(detail.name).toBe(renamed);
   expect(detail.name).not.toBe(originalName);
 

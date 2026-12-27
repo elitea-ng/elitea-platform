@@ -212,6 +212,15 @@ func main() {
 		os.Exit(code)
 	}
 
+	// The report to read before the toolkit target scope is turned on
+	// (toolkit_targets_report.go, #4595): it prints and exits.
+	if len(os.Args) > 1 && os.Args[1] == toolkitTargetsReportCommand {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		code := runToolkitTargetsReport(ctx, os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+
 	// The OIDC relink operator command (oidc_relink.go, #1460): it runs and
 	// exits.
 	if len(os.Args) > 1 && os.Args[1] == oidcRelinkCommand {
@@ -1100,6 +1109,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	defer stopSignalResponses()
 
+	// The fresh sign-in primitive (ADR-0064, issue 3835). Built before the
+	// planes, which each take it; the single sign-on handlers are named to it
+	// once they exist.
+	freshPlanes := &freshSignInPlanes{}
+	freshSignIn, err := freshSignInAtBoot(pool, freshPlanes)
+	if err != nil {
+		return err
+	}
+	startFreshSignInHousekeeping(ctx, pool, freshSignIn, logger)
+
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.
 	var authDocumentTrustedProxyCIDRs []string
@@ -1122,6 +1141,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			Brand:             brandingResolver,
 			FormSignInEnabled: formSignInEnabled,
 			LegacyFormat:      legacyPATFormat,
+			FreshSignIn:       freshSignIn,
 		})
 		if err != nil {
 			return fmt.Errorf("compose production Form authentication: %w", err)
@@ -1264,7 +1284,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		vault := v2secrets.NewHandler(pool)
 		oidcOIDCHandler = oidcOIDCHandler.
 			WithProviderStore(identityProviderStore, vault).
-			WithFirstLoginPolicy(firstLoginPolicy)
+			WithFirstLoginPolicy(firstLoginPolicy).
+			WithFreshSignIn(freshSignIn)
 		switch {
 		case storedOIDCProvider:
 			logger.Info("OIDC authentication enabled from an authored identity provider")
@@ -1282,7 +1303,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		oidcSAMLHandler = v2auth.NewSAMLHandler(
 			pool, appSecretKey, identityProviderStore, vault,
 			os.Getenv("COOKIE_SECURE") != "false",
-		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
+		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...).
+			WithFreshSignIn(freshSignIn)
+		freshPlanes.oidc, freshPlanes.saml = oidcOIDCHandler, oidcSAMLHandler
 		if storedSAMLProvider {
 			logger.Info("SAML authentication enabled from an authored identity provider")
 		}
@@ -3162,6 +3185,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 				apiGroupAuth,
 				runTokens.Validator,
 				legacyrbac.NewPostgresResolver(pool),
+				// list_skills searches past the turn's read window (#3656).
+				v2skills.WithInternalSkillSearch(dbrepos.NewProjectSkillsRepo(pool)),
 			)
 			if err != nil {
 				return fmt.Errorf("compose internal skill-file read route: %w", err)
@@ -3311,7 +3336,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// CONFIGURING a pipeline's unattended entry points does not need the
 	// execution runtime, and #899 is what happens when it is treated as though
 	// it did: with `runtime.enabled` off the handler above was never built, so
-	// `/pipeline_triggers` and `/pipeline_schedules` were not mounted at all
+	// the webhook routes and `/pipeline_schedules` were not mounted at all
 	// and the editor's whole Schedule/Webhook surface 404ed — the "affordance
 	// the user cannot repair" the SPA's own capability module exists to
 	// prevent.
@@ -3510,6 +3535,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		}
 		// Run now goes through the same scheduler; without one it answers 503.
 		if err := wireMonitoringRunNow(agentMonitoringHandler, monitoringScheduler, pool); err != nil {
+			return err
+		}
+		if err := wireMonitoringAnalysis(agentMonitoringHandler, predictCompleter, pool); err != nil {
 			return err
 		}
 	}

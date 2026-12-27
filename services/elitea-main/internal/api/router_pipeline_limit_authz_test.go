@@ -20,7 +20,7 @@ func TestPipelineLimitRefusalNeverPrecedesAuthorization(t *testing.T) {
 		"# " + strings.Repeat("x", pipelinelimits.MaxInstructionsBytes)
 	body := `{"name":"p","type":"pipeline","instructions":` + quoteJSON(pipeline) +
 		`,"agent_type":"pipeline","versions":[{"name":"base","agent_type":"pipeline","instructions":` + quoteJSON(pipeline) + `}],` +
-		`"version":{"application_id":"1","id":"2","instructions":` + quoteJSON(pipeline) + `}}`
+		`"version":{"id":"2","instructions":` + quoteJSON(pipeline) + `}}`
 
 	writes := []struct{ method, path, permission string }{
 		{http.MethodPost, "/api/v2/elitea_core/applications/prompt_lib/%s", "models.applications.applications.create"},

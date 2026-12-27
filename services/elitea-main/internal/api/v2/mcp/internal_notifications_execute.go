@@ -128,7 +128,7 @@ func internalNotificationListQuery(arguments map[string]any) (url.Values, *inter
 
 	for name, allowed := range map[string]map[string]struct{}{
 		"sort_by": {
-			"id": {}, "uuid": {}, "is_seen": {}, "project_id": {}, "user_id": {},
+			"id": {}, "is_seen": {}, "project_id": {}, "user_id": {},
 			"meta": {}, "event_type": {}, "created_at": {}, "updated_at": {},
 		},
 		"sort_order": {"asc": {}, "desc": {}},

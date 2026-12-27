@@ -65,6 +65,7 @@ use super::families::{
 use super::families::{docx, pptx, xlsx};
 use super::family_error::family_error;
 use super::governed::client::GovernedToolkitSpec;
+use super::governed::github_wait;
 use super::governed::{GovernedBuild, GovernedError, GovernedOperationClient, is_credential_free};
 use super::policy::ToolAdmissionPolicy;
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolKind, FrozenToolReference};
@@ -1459,6 +1460,26 @@ async fn materialize(
             materialize_provider(reference, name, settings, policy, artifacts, Some(allowed))
                 .await?;
         return Ok((toolset, DelegatedAuthorizationCatalog::default()));
+    }
+    // A governed run's GitHub toolkit (ADR-0045 Amendment 1, A1.6) holds one
+    // tool, `wait_for_ci`, and no credential: the main service polls, with a
+    // token the credential broker decides for each poll. Every other GitHub
+    // tool is absent.
+    if governed.is_some() && reference.tool_type() == "github" {
+        return github_wait::wait_toolset(
+            name,
+            reference.tool_id(),
+            settings,
+            policy,
+            artifacts.and_then(ArtifactToolAuthority::external_waits),
+        )
+        .map(|toolset| (toolset, DelegatedAuthorizationCatalog::default()))
+        .map_err(|error| match error {
+            GovernedError::ToolkitNotGovernable => {
+                ToolsetMaterializationError::refused(UnsupportedSetting::ToolkitNotGovernable)
+            }
+            _ => invalid_configuration(),
+        });
     }
     // A governed run (#1120): no claim-time credential reaches a family.
     // A credentialed toolkit is served through its adapter, per invocation,

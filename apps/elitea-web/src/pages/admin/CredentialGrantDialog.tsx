@@ -26,7 +26,9 @@ import { ShortIds } from '@/shared/ui/IdText';
 
 import { GRANT_CAPABILITIES, capabilityLabel, obligationLabel } from './agentGovernanceCopy';
 import { futureInstant, objectIdText, scopeList, scopesFit } from './agentGovernanceModel';
+import { GovernanceChoicePicker } from './GovernanceChoicePicker';
 import type { CredentialUseGrantCreate } from './api/adminAgentGovernanceApi';
+import type { GovernanceChoice } from './api/governanceChoicesApi';
 import type { ProjectId } from '@elitea/client-core/ids';
 
 /** `provider.resource.verb`, the shape the server takes (for example `jira.issue.read`). */
@@ -47,7 +49,7 @@ export interface ReferenceChoice extends Choice {
 
 interface GrantForm {
   readonly identity: string;
-  readonly toolkit: string;
+  readonly toolkit: GovernanceChoice | null;
   readonly reference: string;
   readonly capabilities: readonly string[];
   readonly operations: string;
@@ -58,7 +60,7 @@ interface GrantForm {
 
 const EMPTY_FORM: GrantForm = {
   identity: '',
-  toolkit: '',
+  toolkit: null,
   reference: '',
   capabilities: ['use'],
   operations: '',
@@ -80,7 +82,7 @@ function scopeFields(form: GrantForm): Pick<CredentialUseGrantCreate, 'operation
 }
 
 function grantBody(form: GrantForm, references: readonly ReferenceChoice[]): CredentialUseGrantCreate | undefined {
-  const toolkit = objectIdText(form.toolkit);
+  const toolkit = form.toolkit === null ? undefined : objectIdText(form.toolkit.id);
   const reference = references.find((entry) => entry.id === form.reference);
   const scopes = scopeFields(form);
   const expires = futureInstant(form.expires);
@@ -251,15 +253,12 @@ export function CredentialGrantDialog({
             note={identityNote}
             onChange={(identity) => set({ identity })}
           />
-          <TextField
-            required
-            size="small"
-            fullWidth
+          <GovernanceChoicePicker
+            source={{ kind: 'toolkit', projectId: String(projectId) }}
             value={form.toolkit}
-            error={form.toolkit.trim() !== '' && objectIdText(form.toolkit) === undefined}
-            label={t('pages.admin.credentialGrants.field.toolkit', 'Toolkit id')}
-            onChange={(event) => set({ toolkit: event.target.value })}
-            slotProps={{ htmlInput: { inputMode: 'text', 'data-testid': 'credential-grant-toolkit' } }}
+            testId="credential-grant-toolkit"
+            label={t('pages.admin.credentialGrants.field.toolkitName', 'Toolkit')}
+            onChange={(toolkit) => set({ toolkit })}
           />
           <ChoiceField
             value={form.reference}

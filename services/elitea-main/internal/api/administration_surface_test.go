@@ -48,10 +48,6 @@ var declaredWithoutDecision = map[string]string{
 		"requests (#871); no permission decision",
 	"GET /api/v2/admin/console/items/{item_id}": "a console item and the roles that grant it, by role " +
 		"name (ADR-0059 R3.1a); any signed-in user may read it, so it resolves nobody's permissions",
-	"GET /api/v2/projects/project/{mode}/{projectID}": "lists the caller's own projects; " +
-		"no permission decision whatever the mode segment says",
-	"POST /api/v2/secrets/secrets/{mode}/{projectID}": "bulk replacement of the vault answers 501 " +
-		"to every caller before any decision (secrets.notImplementedBulkReplace)",
 }
 
 // invisibleChecks are administration-mode checks (adminsurface.InvisibleKey)

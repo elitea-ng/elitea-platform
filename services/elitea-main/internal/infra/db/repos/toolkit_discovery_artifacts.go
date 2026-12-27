@@ -245,9 +245,13 @@ func (r *ToolkitDiscoveryArtifactRepository) readDiscoveryObject(ctx context.Con
 
 func (r *ToolkitDiscoveryArtifactRepository) openDiscoveryArtifact(ctx context.Context, a discoveryArtifactRecord) ([]byte, error) {
 	var key, bucket string
+	grantID, ok := objectids.Param[objectids.ObjectID](a.storageID)
+	if !ok {
+		return nil, storage.ErrContentRejected
+	}
 	err := r.pool.QueryRow(ctx, `SELECT g.key,b.name FROM elitea_storage.transfer_grants g JOIN elitea_storage.buckets b ON b.id=g.bucket_id
- WHERE g.id::text=$1 AND g.project_id=$2 AND b.project_id=g.project_id AND b.name=$3 AND g.consumed_at IS NOT NULL
- AND g.content_type=$4 AND g.max_bytes=$5 AND g.digest=$6`, a.storageID, a.projectID, indexArtifactBucketName, storage.ToolkitDiscoveryArtifactMediaType, a.length, a.digest).Scan(&key, &bucket)
+ WHERE g.id=$1 AND g.project_id=$2 AND b.project_id=g.project_id AND b.name=$3 AND g.consumed_at IS NOT NULL
+ AND g.content_type=$4 AND g.max_bytes=$5 AND g.digest=$6`, grantID, a.projectID, indexArtifactBucketName, storage.ToolkitDiscoveryArtifactMediaType, a.length, a.digest).Scan(&key, &bucket)
 	if err != nil {
 		return nil, discoveryArtifactError(ctx, err)
 	}

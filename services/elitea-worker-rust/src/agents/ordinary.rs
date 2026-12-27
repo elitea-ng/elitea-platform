@@ -27,7 +27,7 @@ use super::runtime::{
     RedeemedOrdinaryNativeAssembly,
 };
 use super::sensitive_tools::{
-    SensitiveToolCatalog, policy_for_guardrails, sensitive_tools_for_kind,
+    SensitiveToolCatalog, call_targets, policy_for_guardrails, sensitive_tools_for_kind,
 };
 use super::session::{
     ApplicationRuntimeProjection, NativeSessionBackend, NativeToolExecutionMode,
@@ -1559,6 +1559,25 @@ impl OrdinaryNativeAgentAssembler {
             .collect();
         let sensitive_tools = sensitive_tools
             .with_unattended_grant(profile.unattended_grant())
+            .with_call_targets(call_targets(tool_snapshot));
+        // The grant of a webhook is checked with Main at every call
+        // (ADR-0069 decision 14.2a). Without the check a webhook grant lifts
+        // no pause, so nothing here can let a call through unchecked.
+        let sensitive_tools = if profile
+            .unattended_grant()
+            .is_some_and(super::unattended::UnattendedGrant::is_webhook)
+        {
+            sensitive_tools.with_live_grant_checker(Arc::new(
+                super::webhook_grant_gate::PlatformGrantChecker::new(
+                    Arc::clone(&self.platform),
+                    Arc::clone(runtime_context),
+                    call_targets(tool_snapshot),
+                ),
+            ))
+        } else {
+            sensitive_tools
+        };
+        let sensitive_tools = sensitive_tools
             .bind_provider_names(&binding)?
             .with_browser_tools(
                 browser_tools

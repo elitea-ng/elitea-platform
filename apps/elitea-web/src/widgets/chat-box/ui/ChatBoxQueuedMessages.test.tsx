@@ -47,7 +47,7 @@ interface HarnessProps {
   readonly isStreaming: boolean;
   readonly onSendNow: (question: string) => void;
   readonly send: (params: { readonly question: string; readonly questionId?: string | undefined }) => Promise<QueuedSendOutcome>;
-  readonly onConversationCreated?: (conversation: { readonly id?: string; readonly uuid?: string }) => void;
+  readonly onConversationCreated?: (conversation: { readonly id?: string }) => void;
   readonly conversationKey?: string;
 }
 
@@ -204,12 +204,12 @@ describe('when the queue drains', () => {
 
   it('announces a conversation a delivery committed', async () => {
     const onConversationCreated = vi.fn();
-    const send = vi.fn(resolving({ createdConversation: { id: '00000042-0000-4000-8001-000000000000', uuid: 'u-42' } }));
+    const send = vi.fn(resolving({ createdConversation: { id: 'u-42' } }));
     const base: HarnessProps = { isStreaming: true, onSendNow: vi.fn(), send, onConversationCreated };
     const { result, rerender } = renderModel(base);
     act(() => { result.current.onSend('queued before the row existed'); });
     rerender({ ...base, isStreaming: false });
-    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: '00000042-0000-4000-8001-000000000000', uuid: 'u-42' }); });
+    await waitFor(() => { expect(onConversationCreated).toHaveBeenCalledWith({ id: 'u-42' }); });
   });
 });
 

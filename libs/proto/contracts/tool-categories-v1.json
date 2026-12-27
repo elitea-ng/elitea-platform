@@ -23,6 +23,7 @@
       "remove_index": "delete",
       "search_index": "read",
       "search_work_items": "read",
+      "search_work_items_by_text": "read",
       "stepback_search_index": "read",
       "stepback_summary_index": "read"
     },
@@ -55,6 +56,7 @@
       "list_repositories": "read",
       "read_file": "read",
       "remove_index": "delete",
+      "search_code": "read",
       "search_index": "read",
       "stepback_search_index": "read",
       "stepback_summary_index": "read"

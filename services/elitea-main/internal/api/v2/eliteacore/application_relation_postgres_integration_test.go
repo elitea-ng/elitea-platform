@@ -129,12 +129,19 @@ WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent' AND tool.
 	var settings struct {
 		ApplicationID        objectids.ApplicationID        `json:"application_id"`
 		ApplicationVersionID objectids.ApplicationVersionID `json:"application_version_id"`
+		ApplicationProjectID *objectids.ProjectID           `json:"application_project_id"`
 	}
 	if err := json.Unmarshal(settingsRaw, &settings); err != nil {
 		t.Fatalf("settings %s do not carry the GUID pair: %v", settingsRaw, err)
 	}
 	if settings.ApplicationID != fixture.childAppID || settings.ApplicationVersionID != fixture.childVersionID {
 		t.Fatalf("settings = %s, want the child pair (%s, %s)", settingsRaw, fixture.childAppID, fixture.childVersionID)
+	}
+
+	// #4690: the link names the project that owns the linked agent, the one
+	// whose tenant schema the pair was read from.
+	if settings.ApplicationProjectID == nil || *settings.ApplicationProjectID != objectids.ProjectIDFromTestNumber(1) {
+		t.Fatalf("settings = %s, want application_project_id of project 1", settingsRaw)
 	}
 
 	if recorder := relationDo(t, router, fixture, attach); recorder.Code != http.StatusBadRequest {

@@ -28,7 +28,7 @@ export async function completeReferencedChatResult(params: ReferencedResultCompl
     if (!isCurrent()) return;
     const groups = snapshot['message_groups'];
     if (!Array.isArray(groups)) throw new Error('Missing saved history');
-    const matches = (groups as MessageGroupWire[]).filter((group) => group.uuid === target.messageGroupUuid);
+    const matches = (groups as MessageGroupWire[]).filter((group) => group.id === target.messageGroupUuid);
     const saved = matches[0];
     if (matches.length !== 1 || !saved || saved.is_streaming !== false
       || saved.meta?.execution_generation !== generation || typeof saved.content !== 'string') throw new Error('Missing saved result authority');

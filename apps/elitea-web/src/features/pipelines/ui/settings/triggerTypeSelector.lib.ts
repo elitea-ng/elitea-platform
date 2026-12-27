@@ -76,8 +76,6 @@ export interface ConfiguredTriggerKinds {
   readonly hasSchedule: boolean;
   /** At least one webhook of the version (ADR-0069). It is managed in the Webhooks window, never removed from here. */
   readonly hasWebhook: boolean;
-  /** The old trigger, which ends at the switch; it can still be revoked. */
-  readonly hasLegacyWebhook: boolean;
 }
 
 /**
@@ -92,7 +90,7 @@ export interface ConfiguredTriggerKinds {
  */
 export function currentTriggerKind(kinds: ConfiguredTriggerKinds): string {
   if (kinds.hasSchedule) return TRIGGER_TYPES.schedule;
-  if (kinds.hasWebhook || kinds.hasLegacyWebhook) return TRIGGER_TYPES.webhook;
+  if (kinds.hasWebhook) return TRIGGER_TYPES.webhook;
   return TRIGGER_TYPES.chat_message;
 }
 
@@ -105,27 +103,19 @@ export interface TriggerListEntry {
   readonly target?: StoredThreadTarget | undefined;
 }
 
-function webhookDetail(count: number, hasLegacy: boolean): string {
-  const parts: string[] = [];
-  if (count > 0) parts.push(t('pipelines.triggerTypeSelector.webhookCount', '{{count}} webhook(s)', { count }));
-  if (hasLegacy) parts.push(t('pipelines.triggerTypeSelector.webhookLegacy', 'old trigger, ends at the switch'));
-  return parts.join(', ');
-}
-
 export function buildTriggerList(args: {
   readonly hasSchedule: boolean;
   readonly cron: string | undefined;
-  /** How many webhooks the version has, the old trigger not counted. */
+  /** How many webhooks the version has. */
   readonly webhookCount: number;
-  readonly hasLegacyWebhook: boolean;
   readonly scheduleTarget?: StoredThreadTarget | undefined;
 }): readonly TriggerListEntry[] {
   const entries: TriggerListEntry[] = [];
   if (args.hasSchedule) {
     entries.push({ kind: 'schedule', label: t('pipelines.triggerTypeSelector.scheduleRow', 'Schedule'), detail: args.cron ?? '', target: args.scheduleTarget });
   }
-  if (args.webhookCount > 0 || args.hasLegacyWebhook) {
-    entries.push({ kind: 'webhook', label: t('pipelines.triggerTypeSelector.webhookRow', 'Webhook'), detail: webhookDetail(args.webhookCount, args.hasLegacyWebhook) });
+  if (args.webhookCount > 0) {
+    entries.push({ kind: 'webhook', label: t('pipelines.triggerTypeSelector.webhookRow', 'Webhook'), detail: t('pipelines.triggerTypeSelector.webhookCount', '{{count}} webhook(s)', { count: args.webhookCount }) });
   }
   return entries;
 }
@@ -148,7 +138,7 @@ export function useAutoResetTriggerOnInteractive(args: {
 
   useEffect(() => {
     const becameInteractive = !prevHasInteractiveRef.current && hasInteractiveElements;
-    const hasIncompatibleTrigger = kinds.hasSchedule || kinds.hasLegacyWebhook;
+    const hasIncompatibleTrigger = kinds.hasSchedule;
 
     if (becameInteractive && kinds.hasWebhook) {
       // A webhook is the owner's to revoke, so it is never removed here; the person is told it still starts the pipeline.
@@ -169,7 +159,7 @@ export function useAutoResetTriggerOnInteractive(args: {
     prevHasInteractiveRef.current = hasInteractiveElements;
     // baseline's own deps array (`TriggerTypeSelector.jsx:135-143`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasLegacyWebhook, kinds.hasWebhook]);
+  }, [hasInteractiveElements, kinds.hasSchedule, kinds.hasWebhook]);
 }
 
 /**
@@ -182,7 +172,7 @@ export interface TriggerActions {
   /** `target`: the `workspace_thread` fields (ADR-0045 decision 9), or `target_kind: pipeline` to clear a stored thread; absent keeps the stored target. */
   readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<unknown>;
   readonly handleDeleteSchedule: () => Promise<unknown>;
-  /** Removes the schedule and the old trigger. Webhooks are managed in their own window and are never removed from here. */
+  /** Removes the schedule. Webhooks are managed in their own window and are never removed from here. */
   readonly removeAll: () => Promise<void>;
 }
 
@@ -236,8 +226,7 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
 
   const removeAll = useCallback(async (): Promise<void> => {
     if (kinds.hasSchedule) await triggers.removeSchedule();
-    if (kinds.hasLegacyWebhook) await triggers.removeWebhook();
-  }, [kinds.hasSchedule, kinds.hasLegacyWebhook, triggers]);
+  }, [kinds.hasSchedule, triggers]);
 
   const handleTriggerTypeChange = useCallback(
     async (newType: string): Promise<void> => {

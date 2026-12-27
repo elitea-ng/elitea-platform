@@ -77,6 +77,11 @@ type Options struct {
 	AllowDeferred bool
 	// Rules say what the list cannot say.
 	Rules Rules
+	// TenantRow turns a row of the tenant ledger into the form of the running
+	// binary (migrate.CanonicalRow): a project that holds the released text of a
+	// rewritten migration and one that holds the current text have the same
+	// history. Nil compares the rows as they are.
+	TenantRow CanonicalRow
 	// PublicProject is the number of the public project, which holds the catalogue
 	// twins of the Marketplace listings. 0 asks the command to find it from the
 	// data; it refuses when two projects fit equally well.

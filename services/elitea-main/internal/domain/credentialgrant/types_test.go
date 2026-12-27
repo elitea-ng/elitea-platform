@@ -186,3 +186,30 @@ func TestServiceProposeApproveAndTenantScope(t *testing.T) {
 		t.Fatalf("list without a tenant = %v", err)
 	}
 }
+
+// The ids of a proposal are canonical GUIDs: upper case, a number and other text
+// are refused, as an id no object has.
+func TestValidUUIDReadsCanonicalGUIDsOnly(t *testing.T) {
+	id := "0192f5e2-7c3a-7b1e-8a9d-000000000031"
+	if err := validUUID("id", id); err != nil {
+		t.Fatalf("validUUID(%q) = %v", id, err)
+	}
+	for _, bad := range []string{strings.ToUpper(id), "7", "not-a-guid", "", "00000000-0000-0000-0000-000000000000"} {
+		if err := validUUID("id", bad); !errors.Is(err, ErrInvalidGrant) {
+			t.Errorf("validUUID(%q) = %v, want ErrInvalidGrant", bad, err)
+		}
+	}
+}
+
+// A grant for the read-only GitHub providers (ADR-0045 Amendment 1) passes
+// the proposal check with its operation and one repository as resource scope.
+func TestProposalAcceptsTheGitHubReadOperationAndARepositoryScope(t *testing.T) {
+	for _, operation := range []string{"github.checks.read", "github_app.checks.read"} {
+		p := validProposal()
+		p.OperationScopes = []string{operation}
+		p.ResourceScopes = []string{"acme/service"}
+		if err := p.Validate(now); err != nil {
+			t.Errorf("%s with a repository scope refused: %v", operation, err)
+		}
+	}
+}

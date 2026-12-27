@@ -66,6 +66,7 @@ const (
 	RuntimeContentService_PublishCompiledSnapshot_FullMethodName       = "/elitea.runtime.v1.RuntimeContentService/PublishCompiledSnapshot"
 	RuntimeContentService_FetchCompiledSnapshotFile_FullMethodName     = "/elitea.runtime.v1.RuntimeContentService/FetchCompiledSnapshotFile"
 	RuntimeContentService_UploadCompiledSnapshotFile_FullMethodName    = "/elitea.runtime.v1.RuntimeContentService/UploadCompiledSnapshotFile"
+	RuntimeContentService_UseWebhookGrant_FullMethodName               = "/elitea.runtime.v1.RuntimeContentService/UseWebhookGrant"
 )
 
 // RuntimeContentServiceClient is the client API for RuntimeContentService service.
@@ -220,6 +221,15 @@ type RuntimeContentServiceClient interface {
 	PublishCompiledSnapshot(ctx context.Context, in *PublishCompiledSnapshotRequestV1, opts ...grpc.CallOption) (*PublishCompiledSnapshotResponseV1, error)
 	FetchCompiledSnapshotFile(ctx context.Context, in *FetchCompiledSnapshotFileRequestV1, opts ...grpc.CallOption) (grpc.ServerStreamingClient[FetchCompiledSnapshotFileResponseV1], error)
 	UploadCompiledSnapshotFile(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[UploadCompiledSnapshotFileRequestV1, UploadCompiledSnapshotFileResponseV1], error)
+	// One call that the grant of an inbound webhook would let run without
+	// asking (ADR-0069 decision 14.2a, #4588). The worker asks at EVERY granted
+	// call. Main checks the grant row, applies the day's limits with one
+	// conditional increment and writes the ledger row of the use, in one
+	// transaction, so a use is never allowed without its row. The execution, the
+	// project, the grant and the webhook come from the claim and Main's own chain
+	// record; the request names only the call. An error, a refusal or a timeout
+	// is "ask": the worker pauses the call for a person and never goes on.
+	UseWebhookGrant(ctx context.Context, in *UseWebhookGrantRequestV1, opts ...grpc.CallOption) (*UseWebhookGrantResponseV1, error)
 }
 
 type runtimeContentServiceClient struct {
@@ -733,6 +743,16 @@ func (c *runtimeContentServiceClient) UploadCompiledSnapshotFile(ctx context.Con
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeContentService_UploadCompiledSnapshotFileClient = grpc.ClientStreamingClient[UploadCompiledSnapshotFileRequestV1, UploadCompiledSnapshotFileResponseV1]
 
+func (c *runtimeContentServiceClient) UseWebhookGrant(ctx context.Context, in *UseWebhookGrantRequestV1, opts ...grpc.CallOption) (*UseWebhookGrantResponseV1, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UseWebhookGrantResponseV1)
+	err := c.cc.Invoke(ctx, RuntimeContentService_UseWebhookGrant_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeContentServiceServer is the server API for RuntimeContentService service.
 // All implementations must embed UnimplementedRuntimeContentServiceServer
 // for forward compatibility.
@@ -885,6 +905,15 @@ type RuntimeContentServiceServer interface {
 	PublishCompiledSnapshot(context.Context, *PublishCompiledSnapshotRequestV1) (*PublishCompiledSnapshotResponseV1, error)
 	FetchCompiledSnapshotFile(*FetchCompiledSnapshotFileRequestV1, grpc.ServerStreamingServer[FetchCompiledSnapshotFileResponseV1]) error
 	UploadCompiledSnapshotFile(grpc.ClientStreamingServer[UploadCompiledSnapshotFileRequestV1, UploadCompiledSnapshotFileResponseV1]) error
+	// One call that the grant of an inbound webhook would let run without
+	// asking (ADR-0069 decision 14.2a, #4588). The worker asks at EVERY granted
+	// call. Main checks the grant row, applies the day's limits with one
+	// conditional increment and writes the ledger row of the use, in one
+	// transaction, so a use is never allowed without its row. The execution, the
+	// project, the grant and the webhook come from the claim and Main's own chain
+	// record; the request names only the call. An error, a refusal or a timeout
+	// is "ask": the worker pauses the call for a person and never goes on.
+	UseWebhookGrant(context.Context, *UseWebhookGrantRequestV1) (*UseWebhookGrantResponseV1, error)
 	mustEmbedUnimplementedRuntimeContentServiceServer()
 }
 
@@ -1035,6 +1064,9 @@ func (UnimplementedRuntimeContentServiceServer) FetchCompiledSnapshotFile(*Fetch
 }
 func (UnimplementedRuntimeContentServiceServer) UploadCompiledSnapshotFile(grpc.ClientStreamingServer[UploadCompiledSnapshotFileRequestV1, UploadCompiledSnapshotFileResponseV1]) error {
 	return status.Errorf(codes.Unimplemented, "method UploadCompiledSnapshotFile not implemented")
+}
+func (UnimplementedRuntimeContentServiceServer) UseWebhookGrant(context.Context, *UseWebhookGrantRequestV1) (*UseWebhookGrantResponseV1, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UseWebhookGrant not implemented")
 }
 func (UnimplementedRuntimeContentServiceServer) mustEmbedUnimplementedRuntimeContentServiceServer() {}
 func (UnimplementedRuntimeContentServiceServer) testEmbeddedByValue()                               {}
@@ -1860,6 +1892,24 @@ func _RuntimeContentService_UploadCompiledSnapshotFile_Handler(srv interface{}, 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type RuntimeContentService_UploadCompiledSnapshotFileServer = grpc.ClientStreamingServer[UploadCompiledSnapshotFileRequestV1, UploadCompiledSnapshotFileResponseV1]
 
+func _RuntimeContentService_UseWebhookGrant_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UseWebhookGrantRequestV1)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeContentServiceServer).UseWebhookGrant(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeContentService_UseWebhookGrant_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeContentServiceServer).UseWebhookGrant(ctx, req.(*UseWebhookGrantRequestV1))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeContentService_ServiceDesc is the grpc.ServiceDesc for RuntimeContentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2034,6 +2084,10 @@ var RuntimeContentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PublishCompiledSnapshot",
 			Handler:    _RuntimeContentService_PublishCompiledSnapshot_Handler,
+		},
+		{
+			MethodName: "UseWebhookGrant",
+			Handler:    _RuntimeContentService_UseWebhookGrant_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

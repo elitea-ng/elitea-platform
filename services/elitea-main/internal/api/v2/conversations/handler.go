@@ -45,7 +45,6 @@ type Conversation struct {
 	// is written only while its name is this one, else ErrNameChanged.
 	RenameOnlyFrom *string   `json:"-"`
 	ID             string    `json:"id"`
-	UUID           string    `json:"uuid,omitempty"`
 	ProjectID      string    `json:"project_id"`
 	Name           string    `json:"name"`
 	Description    string    `json:"description,omitempty"`
@@ -102,7 +101,6 @@ const ClientRequestIDMetaKey = "client_request_id"
 
 type Message struct {
 	ID             string `json:"id"`
-	UUID           string `json:"uid"`
 	ConversationID string `json:"conversation_id"`
 	Role           string `json:"role"`
 	Content        string `json:"content"`
@@ -768,9 +766,8 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		testRuns = &page
 	}
 
-	// Every downstream lookup keys off `conv.ID`, not the path segment: the
-	// path may carry a UUID (see the repo's idPredicate), and participants
-	// and message groups are joined on the numeric conversation id only.
+	// Every downstream lookup keys off `conv.ID`, the id of the row that was
+	// read, not the path segment.
 	participants, err := h.repo.ListParticipants(r.Context(), projectID, conv.ID)
 	if err != nil {
 		apierr.Write(w, err)
@@ -782,7 +779,6 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	resp := map[string]any{
 		"id":            conv.ID,
-		"uuid":          conv.UUID,
 		"project_id":    conv.ProjectID,
 		"name":          conv.Name,
 		"description":   conv.Description,
@@ -810,7 +806,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		// Who runs the thread's turns now (ADR-0034): `local`, `cloud` (the
 		// cloud executor owns a handed-off Local work thread) or `returning`
 		// (a take back is under way).
-		"workspace_executor": h.workspaceExecutor(r.Context(), projectID, conv.UUID),
+		"workspace_executor": h.workspaceExecutor(r.Context(), projectID, conv.ID),
 	}
 
 	if testRuns != nil {

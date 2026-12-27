@@ -17,35 +17,26 @@ import (
 // It keeps no list of its own. mark walks the finished router once and keeps
 // every (method, pattern) whose middleware chain holds a gate of
 // internal/api/middleware built for the administration mode, or the mark of
-// apimw.MarkAdministrationRoute (apimw.IsAdministrationGate), and every
-// endpoint that picks its gate from its {mode} segment
-// (apimw.ModeGatedEndpoint). decides finds the pattern a request routes to
-// with the router's own lookup. A route added with such a gate is marked with
+// apimw.MarkAdministrationRoute (apimw.IsAdministrationGate). decides finds
+// the pattern a request routes to with the router's own lookup. A route added with such a gate is marked with
 // no edit here; a route without one, or added after mark, is not, and its
 // narrow holders get the maintenance refusal: the closed failure.
 type administrationGatedRoutes struct {
 	routes chi.Routes
-	// gated answers, for a marked route, whether the request (its route
-	// context, with the path parameters) reaches the administration gate.
-	gated map[string]func(*chi.Context) bool
+	// gated holds the marked routes.
+	gated map[string]bool
 }
-
-func always(*chi.Context) bool { return true }
 
 // mark records the administration-gated routes of r. It runs once, before r
 // serves a request; nothing writes the set afterwards.
 func (a *administrationGatedRoutes) mark(r chi.Routes) {
-	gated := map[string]func(*chi.Context) bool{}
-	_ = chi.Walk(r, func(method, route string, endpoint http.Handler, middlewares ...func(http.Handler) http.Handler) error {
-		key := gatedRouteKey(method, route)
+	gated := map[string]bool{}
+	_ = chi.Walk(r, func(method, route string, _ http.Handler, middlewares ...func(http.Handler) http.Handler) error {
 		for _, mw := range middlewares {
 			if apimw.IsAdministrationGate(mw) {
-				gated[key] = always
+				gated[gatedRouteKey(method, route)] = true
 				return nil
 			}
-		}
-		if byMode, ok := endpoint.(apimw.ModeGatedEndpoint); ok {
-			gated[key] = func(rctx *chi.Context) bool { return byMode.AdministrationGated(rctx.URLParam("mode")) }
 		}
 		return nil
 	})
@@ -67,8 +58,7 @@ func (a *administrationGatedRoutes) decides(req *http.Request) bool {
 	if pattern == "" {
 		return false
 	}
-	gated, ok := a.gated[gatedRouteKey(req.Method, pattern)]
-	return ok && gated(rctx)
+	return a.gated[gatedRouteKey(req.Method, pattern)]
 }
 
 // gatedRouteKey spells a route the way chi.Walk does: the wildcard of a

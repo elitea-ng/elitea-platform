@@ -54,7 +54,7 @@ These values sign tokens and identity headers. Put each one in a Kubernetes Secr
 - The ring must hold every key id a stored project key or a live sealed credential names; elitea-main refuses to start otherwise. `legacy` is the key every row written before the ring was wrapped under, and can leave the ring once the [Vault key rotation runbook](/deployment/vault-key-rotation-runbook) has moved every row off it. elitea-main refuses an `active` key id other than `legacy` unless `ELITEA_VAULT_KEYRING_GATEWAY_DETACHED=true`. The LLM gateway reads no project vault from the release with [#2974](https://github.com/elitea-ng/elitea-platform/issues/2974): it receives every provider secret from elitea-main (see [Provider credential resolution](#provider-credential-resolution)). Set the flag only when every gateway replica runs that release or later. An older gateway opens project vaults with `SECRETS_MASTER_KEY` alone, and that key must stay the ring's `legacy` key.
 - The file wins. When `SECRETS_MASTER_KEY` or the older `ELITEA_VAULT_MASTER_KEY_FILE` is also set, its key must be the ring's `legacy` key, or elitea-main refuses to start.
 - elitea-main refuses to start when the file is missing, unreadable, not the format above, writable by group or others, or executable, and when a stored project key names a key id the ring does not hold. The errors name the variable, the file rule or the key id, never a key.
-- With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it.
+- With the chart, set `vault.keyring.existingSecret` to a Secret whose `keyring.json` item is the file. elitea-main then gets it as a read-only mount and no `SECRETS_MASTER_KEY` variable; `main.secrets.SECRETS_MASTER_KEY` beside it fails the render. Without it, the release notes warn that the key is in the environment. On Compose, `deploy/docker-compose.vault-keyring.yml` mounts it; on the standalone-full stack add `deploy/docker-compose.vault-keyring-upgrade.yml` after it, so the upgrade job reads the same file.
 - elitea-main reads the file once, at start-up. Restart elitea-main (a rollout) after you change the key-ring Secret or file.
 
 **Secret file modes and the fsGroup.** The chart sets `main.podSecurityContext.fsGroup: 65532` (the image's non-root group) for elitea-main and its migrate Jobs. The kubelet gives the pod's Secret files this group, so they mount `0440`, not `0444`: the vault key ring, the signing keys, the client certificates, the runtime and sign-in material, and the egress, export, assertion, signal and NATS keys. Other users in the pod cannot read them.
@@ -442,8 +442,17 @@ By default JavaScript and TypeScript Code runs in Deno. On Kubernetes you can sw
 
 - TypeScript is run by removing the types only. Enums, namespaces and constructor parameter properties do not work; use plain objects and fields. Write `import type` for imports that are only types, and write the `.ts` extension in relative imports.
 - JSX is not supported.
-- Packages are named as before (`npm:name@version`). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared.
+- Packages are named as before (`npm:name@version`). A dynamic `import("...")` works when its argument is one literal text. A computed argument and `require(` are refused when the node is prepared. The message of the run says what was refused; see the table below.
 - Anything the code or a package prints goes to the node's log; it cannot change the result.
+
+**Refused imports and packages.** The Worker reads the imports before it prepares the node. When it refuses one, the run stops with one of these messages, and a "Details" line names the import or the package and says what to write instead. Of an import from an address, only the start is shown (for example `https:`).
+
+| Message | When |
+|---------|------|
+| "The Code node did not run because its code has an import that the Node.js runtime does not support." | `require(...)`, `import(...)` with a computed name, `import name = ...`, a file (`./helper.js`), an address (`https:`, `data:`), or a `node:` name that is not a module name |
+| "The Code node did not run because its code names a package that the Node.js runtime cannot install." | A name without `npm:` or `jsr:` (`lodash`), a reference that is not valid, one package with two versions, or more than 128 packages |
+
+A package that the registry does not have, or one that fails to install, still gives the general message about dependency preparation. The reason is in the log of the preparation job.
 
 ## Object storage and artifacts
 

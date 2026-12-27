@@ -26,7 +26,9 @@ import type {
   VersionWriteRequest,
 } from '@/shared/api/generated/model';
 
-import { dimensionWriteInput, caseWriteInput, draftVersionBody, draftVersionName } from '../lib/enhanceApply';
+import { draftVersionBody } from '@/shared/lib/versionDraft';
+
+import { dimensionWriteInput, caseWriteInput, draftVersionName } from '../lib/enhanceApply';
 import type { EvalDimension } from '../model/types';
 import { updateEvalDimension } from './evaluationApi';
 import { fetchEvalDataset } from './evaluationRunsApi';

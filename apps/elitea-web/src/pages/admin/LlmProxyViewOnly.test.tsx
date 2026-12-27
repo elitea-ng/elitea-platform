@@ -20,7 +20,6 @@ import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './_
 
 const PROVIDER = {
   id: '00000004-0000-4000-8001-000000000000',
-  uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
   type: 'open_ai',
@@ -35,7 +34,6 @@ const PROVIDER = {
 
 const MODEL = {
   id: '00000011-0000-4000-8001-000000000000',
-  uuid: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
   section: 'llm',

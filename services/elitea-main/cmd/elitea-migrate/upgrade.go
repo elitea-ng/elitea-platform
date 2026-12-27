@@ -106,6 +106,8 @@ func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, st
 		return err
 	}
 	deps.Out = stdout
+	deps.Hints = upgrade.HintsFromEnv(lookup)
+	deps.Notice = writeTerminationMessage
 	if command == "mapping-export" {
 		deps.Out = io.Discard
 	}
@@ -126,4 +128,25 @@ func runUpgradeWith(ctx context.Context, command string, logger *slog.Logger, st
 		return orch.MappingExport(ctx, stdout)
 	}
 	return orch.Upgrade(ctx)
+}
+
+// terminationLogPath is where Kubernetes reads the last words of a container. It
+// shows in "kubectl describe pod" and in the pod page of Argo CD, so a person who
+// finds a failed upgrade Job there reads what to type. It does not exist outside a
+// pod, and then nothing is written. Tests replace it.
+var terminationLogPath = "/dev/termination-log"
+
+// writeTerminationMessage keeps the note of a run that stopped (at most 4 KiB, the
+// limit of Kubernetes). A file that cannot be written is not an error: the note is
+// in the log too.
+func writeTerminationMessage(note string) {
+	if len(note) > 4000 {
+		note = note[:4000]
+	}
+	f, err := os.OpenFile(terminationLogPath, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return
+	}
+	_, _ = f.WriteString(note)
+	_ = f.Close()
 }

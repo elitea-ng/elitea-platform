@@ -39,7 +39,7 @@ Name the toolkit and select **Create**. It's now available to attach to agents, 
 
 ## Available tools
 
-<Accordion title="Available tools (20)">
+<Accordion title="Available tools (21)">
 
 The category of a tool decides when a run needs human approval to call it. See [Runtime safety](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy).
 
@@ -61,6 +61,7 @@ The category of a tool decides when a run needs human approval to call it. See [
 | Remove index | `delete` |
 | Search index | `read` |
 | Search work items | `read` |
+| Search work items by text | `read` |
 | Stepback search index | `read` |
 | Stepback summary index | `read` |
 | Unlink work items from wiki page | `write` |
@@ -68,9 +69,25 @@ The category of a tool decides when a run needs human approval to call it. See [
 
 </Accordion>
 
+
+## Search
+
+<Note>
+Free-text search is served by the Azure DevOps Search service, on its own address: for an organization on `dev.azure.com` the worker calls `almsearch.dev.azure.com`, not `dev.azure.com`. A deployment that limits outbound addresses must allow `almsearch.dev.azure.com` (Agent rules > Worker Egress, or the project's worker egress entries) before **Search work items by text** can work. Until it is allowed, the call fails with a sentence that names this address and says nothing was sent. An organization on Azure DevOps Server uses its own server's address, which the toolkit already reaches; the Search extension must be installed there. Organizations on the old `visualstudio.com` address are not supported by search. The token needs the **Work Items (read)** scope.
+</Note>
+
+**Search work items by text** finds work items by keywords, a phrase or a name, ranked by relevance, over the title, description, acceptance criteria, tags, history and comments. **Search work items** takes a WIQL query instead. The answer has one summary per work item (`id`, `title`, `type`, `state`, `url`) and never the body: read one with **Get work item**. Set `include_highlights` to see which field matched. A response that was cut carries `next_skip`: pass it back as `skip` to read on, up to 1000 results in all.
+
 ## Limit the toolkit to some projects
 
-In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names. Work item ids, queries and attachment links are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
+In the setting **Allowed Targets**, list the projects the toolkit may use. Leave the list empty for no limit. The list checks the project a call names, and it also checks the work items a call reaches:
+
+- A call that takes a work item id (**Get work item**, **Update work item**, **Delete work item**, **Link work items**, **Get comments**, **Attach file to work item** and the two wiki page link tools) first reads the project of the work item. If the project is not on the list, or cannot be read, the call is refused with `toolkit.target_not_allowed` and nothing is changed. The answer does not say which project the work item is in. **Link work items** checks both work items, and a call for several work items checks all of them before it changes any.
+- **Search work items** (WIQL) returns only work items of projects on the list, even when the query names other projects. A query that matches only other projects answers "No work items found." A search that matches too many work items does not give the count. The limit of the call is applied before the list, so a call may return fewer work items than its limit.
+- **Search work items by text** returns only results of projects on the list.
+- **Create work item** and **Update work item** refuse a work item whose project, area path or iteration path is in a project that is not on the list, so a work item cannot be moved out of the list.
+
+Attachment links (**Get image by URL**) are not tied to a project in Azure DevOps, and the list does not check them. For a hard limit, give the toolkit a credential that reaches only those projects.
 
 When the list is not empty, the toolkit's **Project** (if it has one) must be on it, or the toolkit is not saved.
 
@@ -79,6 +96,8 @@ Every tool takes an optional **project**: the Azure DevOps project of that call.
 **List projects** is a read-only tool that takes no argument. It answers with the projects the credential can see, as a list of `{target, name, ...}` entries, and **target** is the project name to pass to another tool. When **Allowed Targets** is not empty, the answer holds only the projects on the list. At most 1,000 projects are read before the list is applied, so on a very large organisation a listed project may be missing from the answer; name it in the call instead.
 
 The list does not change what the credential can do. It limits where this toolkit sends calls. A toolkit with no list works as it did before.
+
+An index run reads the project that the toolkit names when the run starts, and the index keeps it (with the branch, for a code toolkit). A scheduled run reads that project again, even if the toolkit's own one was changed since, so the index keeps the content it was made from. If the list no longer holds it, the scheduled run does not start and fails with `target_not_allowed`; the failure shows in the history of the index and in a notification to the person who made the schedule. Index again by hand to read the toolkit's current project.
 
 When an agent that has this toolkit is attached to another agent, the list is part of what the attachment approves. If the list grows or is cleared later, the approval must be given again, and until then the agent that is called uses only the targets that were approved.
 

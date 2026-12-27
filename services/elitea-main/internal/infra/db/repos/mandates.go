@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -233,15 +234,21 @@ func (s *Mandates) ListMandates(ctx context.Context, filter mandate.ListFilter) 
 	if err := s.ready(); err != nil {
 		return nil, err
 	}
-	if filter.AgentBindingID != "" && !agentIdentityIsUUID(filter.AgentBindingID) {
+	// An agent binding id that is no GUID names no binding, so it lists nothing.
+	binding, given, ok := objectids.OptionalParam[objectids.ObjectID](filter.AgentBindingID)
+	if !ok {
 		return []mandate.Mandate{}, nil
+	}
+	var onlyBinding *objectids.ObjectID
+	if given {
+		onlyBinding = &binding
 	}
 	limit, offset := agentIdentityListWindow(filter.Limit, filter.Offset)
 	rows, err := s.pool.Query(ctx, `
 SELECT `+mandateSelectColumnList+`
 FROM elitea_identity.mandates
 WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR tenant_project_id = $1)
-  AND ($2::text = '' OR agent_binding_id::text = $2)
+  AND ($2::uuid IS NULL OR agent_binding_id = $2)
   AND (
         $3::text = ''
      OR ($3 = 'revoked' AND state = 'revoked')
@@ -249,7 +256,7 @@ WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR tenant_project
      OR ($3 NOT IN ('revoked', 'expired') AND state = $3 AND expires_at > now())
   )
 ORDER BY created_at DESC, id DESC
-LIMIT $4 OFFSET $5`, filter.TenantProjectID, filter.AgentBindingID, string(filter.State), limit, offset)
+LIMIT $4 OFFSET $5`, filter.TenantProjectID, onlyBinding, string(filter.State), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list mandates: %w", err)
 	}

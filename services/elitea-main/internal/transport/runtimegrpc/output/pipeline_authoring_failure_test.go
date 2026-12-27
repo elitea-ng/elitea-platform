@@ -10,14 +10,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Issues #4243 and #4245: a run that ends because the prompt of a node is too
+// Issues #4243, #4245 and #4666: a run that ends because the prompt of a node is too
 // large, or because the saved definition is refused, tells the author which
-// node and why. Main stores the sentence and one clean line, and refuses any
+// node, import or package, and why. Main stores the sentence and one clean line, and refuses any
 // other text after it.
 func TestPipelineAuthoringFailureNamesTheNodeAcrossTheOutputBoundary(t *testing.T) {
 	const (
 		promptLimit = runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_INPUT_LIMIT
 		invalid     = runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INVALID_INPUT
+		codeFailed  = runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED
+		refused     = "`require(...)` is not supported; write `import name from \"npm:name@version\"`"
 		detail      = `node "echo": the input "page" is not declared in the pipeline state`
 	)
 	prompt, definition, sep := outputapp.PipelinePromptLimitSentence, outputapp.PipelineDefinitionInvalidSentence, outputapp.PipelineDetailSeparator
@@ -37,6 +39,12 @@ func TestPipelineAuthoringFailureNamesTheNodeAcrossTheOutputBoundary(t *testing.
 		{"too long", invalid, definition + sep + strings.Repeat("m", outputapp.MaxPipelineDetailRunes+1), ""},
 		{"other separator", invalid, definition + " " + detail, ""},
 		{"sentence of the other code", promptLimit, definition + sep + detail, ""},
+		{"refused import", codeFailed, outputapp.CodeImportRefusedSentence + sep + refused, "PIPELINE_CODE_FAILED"},
+		{"refused import alone", codeFailed, outputapp.CodeImportRefusedSentence, "PIPELINE_CODE_FAILED"},
+		{"refused package", codeFailed, outputapp.CodePackageRefusedSentence + sep + "`lodash`", "PIPELINE_CODE_FAILED"},
+		{"refused package alone", codeFailed, outputapp.CodePackageRefusedSentence, "PIPELINE_CODE_FAILED"},
+		{"refused import, two lines", codeFailed, outputapp.CodeImportRefusedSentence + sep + "a\nraw text", ""},
+		{"refused import under another code", invalid, outputapp.CodeImportRefusedSentence + sep + refused, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			frame := proto.Clone(readCorpusFrame(t, "unsupported")).(*runtimev1.ExecutionOutputFrameV1)

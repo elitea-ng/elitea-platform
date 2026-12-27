@@ -29,8 +29,7 @@ const EventType = "conversation_activity"
 // Frame is what one change tells a reader. It holds ids, a state and times:
 // never a name, a message or a participant.
 type Frame struct {
-	ConversationID   objectids.ConversationID `json:"conversation_id"`
-	ConversationUUID string                   `json:"conversation_uuid,omitempty"`
+	ConversationID objectids.ConversationID `json:"conversation_id"`
 	// Source is the conversation's origin (`elitea`, `local_work`), so the
 	// desktop patches its Local work list and its chat list apart.
 	Source string `json:"source,omitempty"`
@@ -168,12 +167,12 @@ func (n *Notifier) MessageChanged(ctx context.Context, projectID objectids.Proje
 
 // Read tells the reader's other devices that the reader read the
 // conversation up to readAt. Synchronous: the read route already wrote it.
-func (n *Notifier) Read(ctx context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, conversationUUID string, readAt string) {
+func (n *Notifier) Read(ctx context.Context, projectID objectids.ProjectID, readerID objectids.UserID, conversationID objectids.ConversationID, readAt string) {
 	if n == nil || !projectID.Valid() || !readerID.Valid() || !conversationID.Valid() {
 		return
 	}
 	read := false
-	frame := Frame{ConversationID: conversationID, ConversationUUID: conversationUUID, UnreadHint: &read, ReadAt: readAt}
+	frame := Frame{ConversationID: conversationID, UnreadHint: &read, ReadAt: readAt}
 	if err := n.bus.Publish(context.WithoutCancel(ctx), projectID, Audience{Users: []objectids.UserID{readerID}}, frame); err != nil {
 		n.logger.WarnContext(ctx, "conversation activity: publish read failed", "project_id", projectID, "err", err)
 	}

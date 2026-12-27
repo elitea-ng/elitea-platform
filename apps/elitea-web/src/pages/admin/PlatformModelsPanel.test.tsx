@@ -38,7 +38,6 @@ const MODEL_TYPES = [
 
 const GPT4O = {
   id: '00000011-0000-4000-8001-000000000000',
-  uuid: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
   section: 'llm',

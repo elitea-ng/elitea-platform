@@ -127,6 +127,7 @@ type ContentServer struct {
 	runtimeBuilders     *RuntimeEntityBuilderService
 	runtimeAgentMemory  *RuntimeAgentMemoryService
 	runtimeHandFloor    *RuntimeHandFloorService
+	runtimeWebhookGrant *RuntimeWebhookGrantService
 	// externalWaits serves AdmitExternalWait (ADR-0045 Amendment 1).
 	externalWaits       *RuntimeExternalWaitService
 	runtimeProposeAgent *RuntimeProposeAgentService
@@ -376,6 +377,17 @@ func (s *ContentServer) WithRuntimeHandFloor(floor *RuntimeHandFloorService) *Co
 		return nil
 	}
 	s.runtimeHandFloor = floor
+	return s
+}
+
+// WithRuntimeWebhookGrant enables the check of a granted call (ADR-0069
+// decision 14.2a, #4588). Nil leaves it answering Unimplemented, which the
+// worker reads as "ask": the call pauses for a person.
+func (s *ContentServer) WithRuntimeWebhookGrant(grant *RuntimeWebhookGrantService) *ContentServer {
+	if s == nil {
+		return nil
+	}
+	s.runtimeWebhookGrant = grant
 	return s
 }
 
@@ -880,6 +892,31 @@ func (s *ContentServer) HandFloor(ctx context.Context, request *runtimev1.HandFl
 		return nil, err
 	}
 	return &runtimev1.HandFloorResponseV1{ResponseJson: encoded}, nil
+}
+
+// UseWebhookGrant is the check of one call that the grant of an inbound
+// webhook would let run without asking (runtime_webhook_grant.go). A twin of
+// HandFloor.
+func (s *ContentServer) UseWebhookGrant(ctx context.Context, request *runtimev1.UseWebhookGrantRequestV1) (*runtimev1.UseWebhookGrantResponseV1, error) {
+	if s.runtimeWebhookGrant == nil {
+		return nil, contentStatus(codes.Unimplemented)
+	}
+	var document RuntimeWebhookGrantUseRequest
+	claim, release, err := s.claimedDocument(ctx, request.GetScope(), request.GetRequestJson(), &document,
+		maxRuntimeWebhookGrantUseRequestBytes)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	value, err := s.runtimeWebhookGrant.Use(ctx, claim, document)
+	if err != nil {
+		return nil, s.builderError(ctx, err, "webhook grant check unavailable")
+	}
+	encoded, err := runtimeResponse(value, maxRuntimeWebhookGrantUseResponseBytes)
+	if err != nil {
+		return nil, err
+	}
+	return &runtimev1.UseWebhookGrantResponseV1{ResponseJson: encoded}, nil
 }
 
 // ProposeAgent is the propose_agent tool (runtime_propose_agent.go). A twin

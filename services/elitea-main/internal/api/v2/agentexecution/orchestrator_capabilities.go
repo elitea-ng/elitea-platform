@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -13,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
@@ -146,6 +149,35 @@ type admitDelegatedLaunchBody struct {
 	VersionID         objectids.ObjectID        `json:"version_id"`
 	ActiveAncestorIDs []objectids.ApplicationID `json:"active_ancestor_ids"`
 	CurrentDepth      uint32                    `json:"current_depth"`
+	ClaimID           string                    `json:"claim_id"`
+	FenceToken        []byte                    `json:"fence_token"`
+	ParentLaunchID    string                    `json:"parent_launch_id"`
+	CallID            string                    `json:"call_id"`
+	BatchEventID      string                    `json:"batch_event_id"`
+	Ordinal           uint32                    `json:"ordinal"`
+	ArgumentsSHA256   string                    `json:"arguments_sha256"`
+}
+
+func verifiedPeerCertificate(ctx context.Context) *x509.Certificate {
+	p, ok := peer.FromContext(ctx)
+	if !ok || p.AuthInfo == nil {
+		return nil
+	}
+	var state credentials.TLSInfo
+	switch info := p.AuthInfo.(type) {
+	case credentials.TLSInfo:
+		state = info
+	case *credentials.TLSInfo:
+		if info != nil {
+			state = *info
+		}
+	default:
+		return nil
+	}
+	if len(state.State.VerifiedChains) == 0 || len(state.State.VerifiedChains[0]) == 0 {
+		return nil
+	}
+	return state.State.VerifiedChains[0][0]
 }
 
 func decodeOrchestratorJSON(writer http.ResponseWriter, request *http.Request, dst any) bool {
@@ -291,6 +323,14 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		VersionID:         body.VersionID,
 		ActiveAncestorIDs: body.ActiveAncestorIDs,
 		CurrentDepth:      body.CurrentDepth,
+		ClaimID:           body.ClaimID,
+		FenceToken:        body.FenceToken,
+		PeerCertificate:   verifiedPeerCertificate(request.Context()),
+		ParentLaunchID:    body.ParentLaunchID,
+		CallID:            body.CallID,
+		BatchEventID:      body.BatchEventID,
+		Ordinal:           body.Ordinal,
+		ArgumentsSHA256:   body.ArgumentsSHA256,
 	})
 	if err != nil {
 		writeCapabilityError(writer, request, err)
@@ -308,5 +348,9 @@ func (h *orchestratorCapabilitiesHandler) AdmitLaunch(writer http.ResponseWriter
 		"grant_json":              rawJSONOrNil(out.GrantJSON),
 		"required_toolkit_types":  out.RequiredToolkitTypes,
 		"required_data_classes":   out.RequiredDataClasses,
+		"launch_id":               out.LaunchID,
+		"launch_digest_sha256":    out.LaunchDigestSHA256,
+		"definition_sha256":       out.DefinitionSHA256,
+		"admitted_depth":          out.AdmittedDepth,
 	})
 }

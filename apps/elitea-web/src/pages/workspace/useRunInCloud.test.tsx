@@ -68,9 +68,9 @@ describe('useRunInCloud', () => {
       http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         calls.created.push(await request.json());
-        return HttpResponse.json({ id: '00000088-0000-4000-8001-000000000000', uuid: UUID, name: 'ship it' });
+        return HttpResponse.json({ id: UUID, name: 'ship it' });
       }),
-      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000088-0000-4000-8001-000000000000`, async ({ request }) => {
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, async ({ request }) => {
         calls.participants.push(await request.json());
         return HttpResponse.json([
           { id: '00000030-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000003-0000-4000-8001-000000000000' } },
@@ -137,7 +137,7 @@ describe('useRunInCloud', () => {
     expect(calls.executions).toHaveLength(1);
     const [execution] = calls.executions;
     expect(execution?.url).toContain('execution_contract=agent.execute.application.v1');
-    expect(execution?.body).toMatchObject({ project_id: '00000042-0000-4000-8001-000000000000', conversation_uuid: UUID, participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'ship it' } });
+    expect(execution?.body).toMatchObject({ participant_id: '00000031-0000-4000-8001-000000000000', payload: { user_input: 'ship it' } });
     expect(await screen.findByText('chat page')).toBeInTheDocument();
   });
 

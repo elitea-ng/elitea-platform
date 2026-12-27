@@ -114,7 +114,7 @@ beforeEach(() => {
     platform: BROWSER_PLATFORM,
   });
   server.use(
-    http.get(`${BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
+    http.get(`${BASE}/projects/project/default`, () => HttpResponse.json([{ id: '00000042-0000-4000-8001-000000000000', name: 'Marketing', suspended: false }])),
     http.get(`${BASE}/elitea_core/applications/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
   );

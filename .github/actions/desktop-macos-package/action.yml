@@ -110,9 +110,7 @@ runs:
     # `tauri build` runs the web desktop build first (beforeBuildCommand).
     - name: Install web and desktop (locked)
       shell: bash
-      run: |
-        npm ci --prefix "$ELITEA_ROOT/apps/elitea-web"
-        npm ci --prefix "$ELITEA_ROOT/apps/elitea-desktop"
+      run: node "$ELITEA_ROOT/apps/elitea-desktop/scripts/npm-ci.mjs" "$ELITEA_ROOT/apps/elitea-web" "$ELITEA_ROOT/apps/elitea-desktop"
 
     # The package is built for the runner's own architecture, with no --target:
     # an Intel runner would build an Intel app, so the host triple is asserted.

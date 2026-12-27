@@ -254,6 +254,11 @@ type CurrentApplicationStartRequest struct {
 	// Unattended is the grant the person gives at the start (ADR-0045);
 	// nil for an attended run.
 	Unattended *unattended.Request
+	// WebhookGrant is the grant of an inbound webhook (ADR-0069 decision 14).
+	// Only the pipeline trigger handler sets it, from the stored grant row,
+	// after it checked the row; never from a request body. The start admits it
+	// again (admitWebhookGrant) for the webhook origin only.
+	WebhookGrant *unattended.WebhookGrant
 	// UnattendedContinuation is set only when Main starts a step-limit
 	// continuation of a chain (unattendedchain); never from a request body.
 	UnattendedContinuation *UnattendedContinuation
@@ -310,6 +315,9 @@ func (request CurrentApplicationStartRequest) Validate() error {
 		!request.ThreadRun.valid(request.TriggerOrigin) ||
 		!validAddressedTo(request.AddressedTo) || !request.FloorTurn.valid() ||
 		(request.FloorTurn != nil && (len(request.AddressedTo) > 0 || request.Unattended != nil)) ||
+		(request.WebhookGrant != nil && (request.Unattended != nil || request.UnattendedContinuation != nil ||
+			request.ThreadRun != nil || request.FloorTurn != nil || request.Heartbeat ||
+			request.TriggerOrigin != executiondomain.TriggerOriginWebhook || !request.WebhookGrant.ValidShape())) ||
 		(request.Heartbeat && (request.TriggerOrigin != executiondomain.TriggerOriginSchedule ||
 			request.FloorTurn != nil || request.ThreadRun != nil || len(request.AddressedTo) > 0)) {
 		return ErrInvalidCurrentAgentStart
@@ -322,6 +330,13 @@ type CurrentApplicationStartOutcome struct {
 	CommandID         string
 	ResponseMessageID string
 	Created           bool
+	// VersionID is the version the run executes: for a release run the version
+	// row the release was published as, else the version of the target.
+	// ReleaseID is the release the run executes, zero for none (ADR-0040
+	// decision 2). An unattended entry point records both on its own run
+	// record (ADR-0069 decision 8).
+	VersionID objectids.ApplicationVersionID
+	ReleaseID objectids.ReleaseID
 }
 
 type CurrentApplicationStartService struct {
@@ -598,6 +613,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 			Contract: CloudStartContractApplication, ParticipantID: request.TargetParticipantID,
 			Heartbeat: request.Heartbeat,
 		},
+		webhookGrant: request.WebhookGrant, applicationVersionID: target.ApplicationVersionID,
 	})
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
@@ -680,6 +696,8 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	return CurrentApplicationStartOutcome{
 		ExecutionID: outcome.ExecutionID, CommandID: outcome.CommandID,
 		ResponseMessageID: responseMessageID, Created: outcome.Created,
+		VersionID: bindingVersionID(target.Release, target.ApplicationVersionID),
+		ReleaseID: releaseID(target.Release),
 	}, nil
 }
 

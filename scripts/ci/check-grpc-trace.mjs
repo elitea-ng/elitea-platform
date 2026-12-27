@@ -51,8 +51,11 @@ export function calls(alias = 'grpc') {
 // (`.` or `_` as written), or null when it does not import it. A blank
 // import builds nothing; a dot import that builds a server or client is
 // refused by problemsIn, since its calls carry no qualifier to read.
+//
+// The white space is that of one line: `\s` also takes line breaks, and over the
+// long blank runs that blankComments leaves, the search was quadratic.
 export function grpcAlias(code) {
-  const m = /^\s*(?:import\s+)?([A-Za-z_][A-Za-z0-9_]*|\.|_)?\s*"google\.golang\.org\/grpc"\s*$/m.exec(code);
+  const m = /^[ \t]*(?:import[ \t]+)?([A-Za-z_][A-Za-z0-9_]*|\.|_)?[ \t]*"google\.golang\.org\/grpc"[ \t\r]*$/m.exec(code);
   if (m === null) return null;
   return m[1] ?? 'grpc';
 }
@@ -103,10 +106,17 @@ export function enclosingFunction(text, offset) {
   return [start, end];
 }
 
+// mentionsGrpc says that text can import google.golang.org/grpc at all. Most files
+// cannot, and need no reading of their comments.
+function mentionsGrpc(text) {
+  return text.includes('"google.golang.org/grpc"');
+}
+
 // problemsIn answers one line per construction in text without its option.
 // Within one function there must be at least as many options as
 // constructions, so two servers built side by side each need their own.
 export function problemsIn(file, text) {
+  if (!mentionsGrpc(text)) return [];
   const code = blankComments(text);
   const alias = grpcAlias(code);
   if (alias === null) return [];
@@ -138,6 +148,7 @@ export function problemsIn(file, text) {
 
 // constructs reports whether text builds a gRPC server or client at all.
 export function constructs(text) {
+  if (!mentionsGrpc(text)) return false;
   const code = blankComments(text);
   const alias = grpcAlias(code);
   return alias !== null && calls(alias).some(({ re }) => new RegExp(re.source).test(code));

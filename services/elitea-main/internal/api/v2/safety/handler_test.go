@@ -101,10 +101,13 @@ func TestProjectSurfaceIsBoundToThePathProject(t *testing.T) {
 	t.Parallel()
 	service := &fakeService{}
 	h := router(t, service)
-	recorder, _ := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
-		`{"scope":"agent","project_id":"00000000-0000-0000-0000-000000000008","application_id":"00000000-0000-0000-0000-000000000003","reason":"x"}`)
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("another project's id: %d", recorder.Code)
+	// The path names the project: the body has no field for one, its own or another.
+	for _, project := range []string{G7, "00000000-0000-0000-0000-000000000008"} {
+		recorder, _ := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
+			`{"scope":"agent","project_id":"`+project+`","application_id":"00000000-0000-0000-0000-000000000003","reason":"x"}`)
+		if recorder.Code != http.StatusBadRequest {
+			t.Fatalf("project_id %s in the body: %d", project, recorder.Code)
+		}
 	}
 	recorder, annotation := do(t, h, http.MethodPost, "/core/execution_suspensions/prompt_lib/00000000-0000-0000-0000-000000000007",
 		`{"scope":"agent","application_id":"00000000-0000-0000-0000-000000000003","reason":"x"}`)

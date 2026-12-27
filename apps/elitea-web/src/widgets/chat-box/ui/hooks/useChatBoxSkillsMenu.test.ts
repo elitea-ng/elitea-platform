@@ -92,13 +92,13 @@ describe('useChatBoxSkillsMenu', () => {
       order.push(JSON.stringify(await request.json()));
       return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', skill_id: '00000007-0000-4000-8001-000000000000' }, { status: 201 });
     }));
-    const newChat = { create: vi.fn(() => Promise.resolve({ id: '00000009-0000-4000-8001-000000000000', uuid: 'new-uuid' })), onCreated: vi.fn(() => { order.push('opened'); }) };
+    const newChat = { create: vi.fn(() => Promise.resolve({ id: 'new-uuid' })), onCreated: vi.fn(() => { order.push('opened'); }) };
     const { result } = renderHook(() => useChatBoxSkillsMenu(skillState({ pinSkill: undefined, unpinSkill: undefined }), vi.fn(), newChat));
     expect(result.current?.items).toHaveLength(2);
 
     act(() => result.current?.onToggle({ id: '00000007-0000-4000-8001-000000000000', name: 'DeployCheck', pinned: false }));
 
-    await waitFor(() => expect(newChat.onCreated).toHaveBeenCalledWith({ id: '00000009-0000-4000-8001-000000000000', uuid: 'new-uuid' }));
+    await waitFor(() => expect(newChat.onCreated).toHaveBeenCalledWith({ id: 'new-uuid' }));
     expect(order).toEqual(['{"skill_id":"00000007-0000-4000-8001-000000000000"}', 'opened']);
   });
 });

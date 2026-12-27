@@ -153,9 +153,7 @@ func (handler *CurrentNotificationToolHandler) MarkSeen(writer http.ResponseWrit
 }
 
 type currentNotificationResponse struct {
-	ID objectids.NotificationID `json:"id"`
-	// UUID is the same id: a client reads either.
-	UUID      objectids.NotificationID `json:"uuid"`
+	ID        objectids.NotificationID `json:"id"`
 	IsSeen    bool                     `json:"is_seen"`
 	ProjectID *objectids.ProjectID     `json:"project_id"`
 	Scope     string                   `json:"scope"`
@@ -367,7 +365,7 @@ func currentNotificationQueryBool(value string) (bool, error) {
 
 func currentNotificationAPISortValid(field, order string) bool {
 	switch field {
-	case "id", "uuid", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
+	case "id", "is_seen", "project_id", "user_id", "meta", "event_type", "created_at", "updated_at":
 	default:
 		return false
 	}
@@ -471,7 +469,6 @@ func currentNotificationDTO(
 	}
 	return currentNotificationResponse{
 		ID:        notification.ID,
-		UUID:      notification.ID,
 		IsSeen:    notification.IsSeen,
 		ProjectID: wireProjectID(notification.ProjectID),
 		Scope:     notificationScope(notification.ProjectID),

@@ -336,7 +336,7 @@ func (h *Handler) validateImportedRunCaps(ctx context.Context, project objectids
 		refusal := &workerruncaps.CapRaiseError{Code: workerruncaps.CodeCapInvalid, Cap: firstSorted(invalid)}
 		return refuseField(runCapField(path, refusal.Cap), refusal.Code, refusal.Error()), nil
 	}
-	if h.runCaps == nil {
+	if h.runCaps == nil || ctx.Value(deferRunCapTier{}) != nil {
 		return nil, nil
 	}
 	err := h.runCaps.Check(ctx, project, objectids.ApplicationID{}, meta)

@@ -84,7 +84,7 @@ afterEach(() => jest.restoreAllMocks());
 
 const get = (fetch: BaseFetch) =>
   createGuardedFetch({ origin: FIXTURE_ORIGIN, auth: { kind: 'session' }, fetch })(
-    new Request(`${FIXTURE_ORIGIN}/api/v2/projects/project/default/1`),
+    new Request(`${FIXTURE_ORIGIN}/api/v2/projects/project/default`),
   );
 
 it('sends the native access token as a Bearer', async () => {

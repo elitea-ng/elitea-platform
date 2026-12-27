@@ -28,8 +28,8 @@ export function ExpectedPathFields({ form, disabled = false, onChange }: Expecte
       </Typography>
       <Typography variant="bodySmall" color="role.text">
         {t(
-          'features.agentEvaluation.path.help',
-          'Judged by the platform on every step of an agent run, never by a model. A broken rule fails the case on the Expected path dimension and is named in the result.',
+          'features.agentEvaluation.path.helpGroups',
+          'Judged by the platform on every step of an agent run, never by a model. A broken rule fails the case on the path dimension that scores it (Required tool calls, Forbidden tools or Tool call budget) and is named in the result.',
         )}
       </Typography>
       <TextField

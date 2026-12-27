@@ -35,7 +35,23 @@ These values stay numbers, because they are not the id of an object:
 
 A field with no object is `null` or is left out. It is never `0`.
 
-The names of the fields did not change. `project_id` is still `project_id`. Only its type changed: `string` with `format: uuid`.
+`project_id` is still `project_id`. Only its type changed: `string` with `format: uuid`.
+
+## One id per object
+
+An object has one id, and the field is `id`. Some objects had a second one before: `uuid` of a chat, a message, a canvas, a configuration, a notification, a personal token or an evaluation row, and `uid` of a message in a list. These fields are gone. The value was the same GUID.
+
+A field that points to **another** object keeps its name, also when the name ends in `_uuid`: `last_run_conversation_uuid` of a trigger, `message_group_uuid` of a canvas, `configuration_uuid` of a binding.
+
+A request names an object once. An id that is in the address is not in the body:
+
+```bash
+curl -sS -X POST "$ELITEA/api/v2/elitea_core/messages/prompt_lib/<project GUID>/<chat GUID>?execution_contract=agent.execute.application.v1" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"question_id":"<a new GUID>","participant_id":"<participant GUID>","payload":{"user_input":"Hello"}}'
+```
+
+An address holds no placeholder id. The list of your projects is `GET /api/v2/projects/project/default`, and the platform secrets are `/api/v2/secrets/secrets/administration`.
 
 ## The one text form
 

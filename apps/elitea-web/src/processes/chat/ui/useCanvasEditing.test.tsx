@@ -43,7 +43,7 @@ function recordSaves(saves: RecordedSave[]): void {
         canvasUUID: String(params['canvasUUID']),
         body: (await request.json()) as Record<string, unknown>,
       });
-      return HttpResponse.json({ uuid: String(params['canvasUUID']) });
+      return HttpResponse.json({ id: String(params['canvasUUID']) });
     }),
   );
 }
@@ -288,7 +288,7 @@ describe('useCanvasEditing — a save that fails or is still in flight', () => {
       http.put(`${BASE}/elitea_core/canvas/prompt_lib/${PROJECT}/:canvasUUID`, async ({ request }) => {
         await held;
         saves.push(String(((await request.json()) as Record<string, unknown>)['canvas_content']));
-        return HttpResponse.json({ uuid: 'cv-9' });
+        return HttpResponse.json({ id: 'cv-9' });
       }),
     );
     const { result } = renderHook(() => useCanvasEditing(), { wrapper });

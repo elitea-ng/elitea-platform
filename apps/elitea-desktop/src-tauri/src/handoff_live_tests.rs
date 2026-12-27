@@ -137,7 +137,7 @@ async fn conversation(live: &Live) -> String {
     .await;
     assert!(status < 300, "create conversation: {status} {body}");
     assert_eq!(body["source"], "local_work");
-    body["uuid"].as_str().unwrap().to_owned()
+    body["id"].as_str().unwrap().to_owned()
 }
 
 fn state_path(live: &Live, uuid: &str) -> String {
@@ -719,12 +719,15 @@ async fn live_send_cloud_turn_take_back_import_and_undo() {
     let rows = sql(
         &h.live,
         &format!(
-            "SELECT meta->>'conversation_uuid', meta->>'conversation_id' FROM centry.notifications \
-             WHERE event_type = 'workspace_reclaim_requested' AND meta->>'conversation_uuid' = '{uuid}'"
+            "SELECT meta->>'conversation_id' FROM centry.notifications \
+             WHERE event_type = 'workspace_reclaim_requested' AND meta->>'conversation_id' = '{uuid}'"
         ),
     );
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert_eq!(rows[0][1], uuid, "the web toast matches conversation_id");
+    assert_eq!(
+        rows.len(),
+        1,
+        "the web toast matches conversation_id: {rows:?}"
+    );
     // The env values were sent once, never stored on the desktop.
     let env_rows = sql(
         &h.live,

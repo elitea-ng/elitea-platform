@@ -29,13 +29,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// The link reads on the page and on a card (MuiLink.contrast.test.ts), but the notice's own background is not
-// computed there yet, so the check stays a todo until that surface is proven.
-const LINK_CONTRAST = { a11y: { test: 'todo' } } as const;
-
 /** An editor of the calling agent gets the link to the review, by keyboard too. */
 export const RefusedForAnEditor: Story = {
-  parameters: LINK_CONTRAST,
   args: { notices: [{ ...refused, canReview: true }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

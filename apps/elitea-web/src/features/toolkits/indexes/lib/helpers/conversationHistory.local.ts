@@ -96,7 +96,7 @@ function buildSwarmChildAction(child: MessageGroupWithSwarmMeta): ToolAction {
   const agentName = child.meta?.child_agent_name ?? 'Child Agent';
 
   return {
-    id: child.uuid,
+    id: child.id,
     name: agentName,
     type: TOOL_ACTION_TYPES.SwarmChild,
     status: ToolActionStatus.complete,
@@ -135,7 +135,7 @@ function convertMessagesToChatHistory(
   }
 
   return parentMessages.map((messageGroup) => {
-    const { author_participant_id, sent_to_id, reply_to_id, sent_to, uuid } = messageGroup;
+    const { author_participant_id, sent_to_id, reply_to_id, sent_to, id } = messageGroup;
     const isUser = isUserMessage(author_participant_id, sent_to_id, userIds, reply_to_id, sent_to);
 
     if (isUser) {
@@ -144,7 +144,7 @@ function convertMessagesToChatHistory(
 
     const aiMessage: AssistantMessage = normaliseAssistantMessage(messageGroup, sortedMessages, participants);
 
-    const childMessages = childMessagesByParent.get(uuid) ?? [];
+    const childMessages = childMessagesByParent.get(id) ?? [];
     if (childMessages.length > 0) {
       const swarmChildActions = childMessages.map(buildSwarmChildAction);
       return { ...aiMessage, toolActions: [...swarmChildActions, ...(aiMessage.toolActions ?? [])] };

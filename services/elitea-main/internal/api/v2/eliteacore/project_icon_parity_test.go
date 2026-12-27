@@ -63,7 +63,7 @@ func uploadProjectIcons(t *testing.T, handler *eliteacore.Handler, count int) []
 		recorder := httptest.NewRecorder()
 		handler.CreateProjectIcon(
 			recorder,
-			projectIconUploadRequest(t, "7", fmt.Sprintf("icon%d.png", index), []byte("PNGDATA"), nil),
+			projectIconUploadRequest(t, iconProjectID, fmt.Sprintf("icon%d.png", index), []byte("PNGDATA"), nil),
 		)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("create %d status = %d; body=%s", index, recorder.Code, recorder.Body.String())
@@ -82,7 +82,7 @@ func listProjectIcons(t *testing.T, handler *eliteacore.Handler, query string) (
 	recorder := httptest.NewRecorder()
 	handler.ListProjectIcons(
 		recorder,
-		newRequest(http.MethodGet, "/"+query, map[string]string{"projectID": "7"}, nil),
+		newRequest(http.MethodGet, "/"+query, map[string]string{"projectID": iconProjectID}, nil),
 	)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("list status = %d; body=%s", recorder.Code, recorder.Body.String())
@@ -170,7 +170,7 @@ func TestCreateProjectIconRefusesAnOversizedFile(t *testing.T) {
 
 	oversized := bytes.Repeat([]byte("A"), 512*1024+1)
 	recorder := httptest.NewRecorder()
-	handler.CreateProjectIcon(recorder, projectIconUploadRequest(t, "7", "big.png", oversized, nil))
+	handler.CreateProjectIcon(recorder, projectIconUploadRequest(t, iconProjectID, "big.png", oversized, nil))
 
 	if recorder.Code == http.StatusOK {
 		t.Fatalf("status = 200 — a %d byte icon was accepted; body=%s",
@@ -206,7 +206,7 @@ func TestCreateProjectIconAnswersTheWholeIconMeta(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.CreateProjectIcon(
 		recorder,
-		projectIconUploadRequest(t, "7", "logo.png", content, map[string]string{
+		projectIconUploadRequest(t, iconProjectID, "logo.png", content, map[string]string{
 			"width": "128", "height": "128",
 		}),
 	)
@@ -253,7 +253,7 @@ func TestCreateProjectIconClampsTheRequestedBox(t *testing.T) {
 		}
 		handler.CreateProjectIcon(
 			recorder,
-			projectIconUploadRequest(t, "7", "logo.png", []byte("PNGDATA"), form),
+			projectIconUploadRequest(t, iconProjectID, "logo.png", []byte("PNGDATA"), form),
 		)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status = %d for %v", recorder.Code, testCase)

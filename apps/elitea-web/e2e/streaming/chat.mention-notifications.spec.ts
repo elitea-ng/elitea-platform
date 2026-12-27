@@ -127,9 +127,9 @@ test('a chat message carrying a mention is accepted by the start route', async (
       { timeout: 60_000 },
     );
     await page.getByTestId('chat-with-agent-button').click();
-    const conversation = (await (await conversationCreated).json()) as { id?: unknown; uuid?: unknown };
+    const conversation = (await (await conversationCreated).json()) as { id?: unknown };
     conversationId = String(conversation.id ?? '');
-    const conversationUuid = String(conversation.uuid ?? '');
+    const conversationUuid = String(conversation.id ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
     expect(conversationUuid).toMatch(/^[0-9a-f-]{36}$/);
     await expectChatAddress(page, conversationId, { timeout: 45_000 });

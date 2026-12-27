@@ -138,8 +138,6 @@ describe('deciding the last card', () => {
     expect(run.emitSocket).not.toHaveBeenCalled();
     expect(run.calls[0]?.contract).toBe('agent.continue.hitl.v1');
     expect(run.calls[0]?.body).toEqual({
-      project_id: '00000001-0000-4000-8001-000000000000',
-      conversation_uuid: 'conv-uuid-1',
       message_id: 'answer-1',
       thread_id: 'thread-1',
       hitl_resume: true,
@@ -366,9 +364,9 @@ describe('review findings', () => {
 describe('page-life memory follows the conversation', () => {
   it('is dropped when the conversation changes, not on mount', () => {
     queueHitlDecision(SCOPE, { interruptId: 'int-1', action: 'edit', value: 'x'.repeat(9000) });
-    const { rerender } = renderHook(({ uuid }: { uuid: string }) => useSessionMcpAuthorizationRefs(uuid), { initialProps: { uuid: 'conv-uuid-1' } });
+    const { rerender } = renderHook(({ id }: { id: string }) => useSessionMcpAuthorizationRefs(id), { initialProps: { id: 'conv-uuid-1' } });
     expect(queuedHitlDecisions(SCOPE)).toHaveLength(1);
-    rerender({ uuid: 'conv-uuid-2' });
+    rerender({ id: 'conv-uuid-2' });
     expect(queuedHitlDecisions(SCOPE)).toEqual([]);
   });
 });

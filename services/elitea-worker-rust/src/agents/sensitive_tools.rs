@@ -123,12 +123,36 @@ pub(crate) struct SensitiveToolCatalog {
     /// applied (the cloud workspace's `git_push` and `open_pull_request`)
     /// are granted too.
     unattended_grant: Option<Arc<UnattendedGrant>>,
+    /// The check of a webhook grant with Main (ADR-0069 decision 14.2a). A
+    /// granted entry of a webhook grant lifts its pause only while this is
+    /// set: a catalog without it keeps the pause, so a grant that nothing
+    /// checks never lets a call through.
+    live_checker: Option<Arc<dyn super::webhook_grant_gate::GrantUseChecker>>,
+    /// The target resolver of each toolkit that has targets, by toolkit name:
+    /// a card names where the call goes, also when the model sent no target
+    /// (ADR-0044 amendment 2). A record for a person, never a permission.
+    call_targets: Option<Arc<BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets>>>,
     /// Untrusted skill packages whose scripts require HITL confirmation with
     /// publisher, script path, SHA-256, and input artifact details.
     untrusted_skill_scripts: Option<super::skills_runtime::UntrustedSkillScriptCatalog>,
     /// Test-only: how often the unqualified names were rebuilt (budget test).
     #[cfg(test)]
     rebuilds: usize,
+}
+
+/// The approval a grant gives one tool: the grant of a webhook is checked with
+/// Main at each call, any other is applied by the worker.
+fn granted_approval(
+    grant: &UnattendedGrant,
+    toolkit_name: &str,
+    tool_name: &str,
+) -> GrantedApproval {
+    let grant_id = Arc::clone(grant.grant_id());
+    if grant.is_webhook() {
+        GrantedApproval::new_live(grant_id, toolkit_name, tool_name)
+    } else {
+        GrantedApproval::new(grant_id, toolkit_name, tool_name)
+    }
 }
 
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -152,6 +176,24 @@ struct SensitiveToolEntry {
 }
 
 impl SensitiveToolEntry {
+    /// An administrator's sensitive-tool list names the tool. A webhook grant
+    /// lifts only the pause of the approval policy (ADR-0069), never this one,
+    /// also when the approval policy names the same tool.
+    const fn names_platform_rule(&self) -> bool {
+        matches!(
+            self.policy.rule(),
+            elitea_agent_runtime::approval_policy::ApprovalRule::Platform
+        )
+    }
+
+    /// The grant lifts this entry's own pause: a grant a person gave always
+    /// does, the grant of a webhook only when a check with Main is attached.
+    fn grant_lifts_pause(&self, checker_attached: bool) -> bool {
+        self.granted
+            .as_ref()
+            .is_some_and(|granted| !granted.is_live() || checker_attached)
+    }
+
     /// The tool is in `external_send` or `payment`: the categories the grant
     /// admission withholds or gates behind a `hitl` node, by the agent's tier.
     fn is_withholdable_category(&self, tool_name: &str) -> bool {
@@ -236,8 +278,77 @@ impl SensitiveToolCatalog {
     pub(crate) fn tool_names(&self) -> impl Iterator<Item = &str> {
         self.provider_entries
             .iter()
-            .filter(|(_, entry)| !entry.conditional && entry.granted.is_none())
+            .filter(|(_, entry)| {
+                !entry.conditional && !entry.grant_lifts_pause(self.live_checker.is_some())
+            })
             .map(|(name, _)| name.as_ref())
+    }
+
+    /// Attach the target resolvers of the run's toolkits, so that a card
+    /// shows the target a call goes to.
+    #[must_use]
+    pub(crate) fn with_call_targets(
+        mut self,
+        targets: BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets>,
+    ) -> Self {
+        self.call_targets = (!targets.is_empty()).then(|| Arc::new(targets));
+        self
+    }
+
+    /// The target of one call as a card shows it, for example
+    /// `github: acme/widgets`: the target the guard of the same toolkit
+    /// resolves, the argument or else the default. `None` for a tool with no
+    /// target and for a toolkit of a family with no targets.
+    #[must_use]
+    pub(crate) fn resolved_target(
+        &self,
+        policy: &SensitiveToolPolicy,
+        arguments: &Value,
+    ) -> Option<String> {
+        resolved_target_text(
+            self.call_targets.as_ref()?.get(policy.toolkit_name()),
+            policy,
+            arguments,
+        )
+    }
+
+    /// Attach the check of a webhook grant with Main. Until it is attached a
+    /// webhook grant lifts nothing (see `live_checker`).
+    #[must_use]
+    pub(crate) fn with_live_grant_checker(
+        mut self,
+        checker: Arc<dyn super::webhook_grant_gate::GrantUseChecker>,
+    ) -> Self {
+        self.live_checker = Some(checker);
+        self
+    }
+
+    /// `next` composed with the check of the webhook grant's tools: each call
+    /// of a granted tool asks Main (ADR-0069 decision 14.2a), and anything but
+    /// a yes asks a person. The outermost gate: it needs the id of the call,
+    /// which a gate that wraps it would not pass on. `next` itself when the
+    /// catalog holds no webhook grant or no check is attached.
+    pub(crate) fn webhook_grant_gate(
+        &self,
+        next: Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>>,
+    ) -> Option<Arc<dyn adk_rust::agent::ToolCallConfirmation>> {
+        let Some(checker) = self.live_checker.as_ref() else {
+            return next;
+        };
+        super::webhook_grant_gate::WebhookGrantGate::compose(
+            self.provider_entries
+                .iter()
+                .filter(|(_, entry)| !entry.conditional)
+                .filter_map(|(name, entry)| {
+                    entry
+                        .granted
+                        .as_ref()
+                        .filter(|granted| granted.is_live())
+                        .map(|granted| (&**name, entry.policy.toolkit_type(), granted.clone()))
+                }),
+            checker,
+            next,
+        )
     }
 
     /// Mark each sensitive tool that the run's unattended grant names
@@ -269,14 +380,23 @@ impl SensitiveToolCatalog {
         let Some(grant) = grant.filter(|grant| grant.has_sensitive_tools()) else {
             return self;
         };
+        // The grant of a webhook is for the root agent only: a nested agent
+        // has its own toolkits, which Main did not admit against the grant,
+        // so its calls pause as before (fail closed).
+        if nested && grant.is_webhook() {
+            return self;
+        }
         self.unattended_grant = Some(Arc::new(grant.clone()));
         for (identity, entry) in &mut self.scoped_entries {
             if nested && entry.is_withholdable_category(&identity.tool_name) {
                 continue;
             }
+            if grant.is_webhook() && entry.names_platform_rule() {
+                continue;
+            }
             if !entry.conditional && grant.names_tool(&identity.toolkit_name, &identity.tool_name) {
-                entry.granted = Some(GrantedApproval::new(
-                    Arc::clone(grant.grant_id()),
+                entry.granted = Some(granted_approval(
+                    grant,
                     &identity.toolkit_name,
                     &identity.tool_name,
                 ));
@@ -289,10 +409,13 @@ impl SensitiveToolCatalog {
     /// The grant approval of one model-visible tool name, if the run's
     /// unattended grant names that tool.
     #[must_use]
+    /// A webhook grant is not answered here: its calls are checked with Main
+    /// when they are made, and Main writes the record (`webhook_grant_gate`).
     pub(crate) fn granted_for(&self, tool_name: &str) -> Option<&GrantedApproval> {
         self.provider_entries
             .get(tool_name)
             .and_then(|entry| entry.granted.as_ref())
+            .filter(|granted| !granted.is_live())
     }
 
     /// Every name the catalog may confirm, conditional entries included: what
@@ -481,7 +604,14 @@ impl SensitiveToolCatalog {
                 .unattended_grant
                 .as_ref()
                 .filter(|grant| grant.names_tool(TOOLKIT, tool))
-                .map(|grant| GrantedApproval::new(Arc::clone(grant.grant_id()), TOOLKIT, tool));
+                .filter(|grant| {
+                    !(grant.is_webhook()
+                        && matches!(
+                            policy.rule(),
+                            elitea_agent_runtime::approval_policy::ApprovalRule::Platform
+                        ))
+                })
+                .map(|grant| granted_approval(grant, TOOLKIT, tool));
             let entry = SensitiveToolEntry {
                 policy,
                 read_only: false,
@@ -721,6 +851,81 @@ impl SensitiveToolCatalog {
         catalog.rebuild_unqualified_provider_entries();
         Ok(catalog)
     }
+}
+
+/// The target resolver of each toolkit that has targets, by the name the grant
+/// gives the toolkit: the record of a webhook grant names the target of the
+/// call, as the guard of the same toolkit resolves it (ADR-0044 amendment 2).
+pub(crate) fn call_targets(
+    tool_snapshot: &AdmittedToolSnapshot<'_>,
+) -> std::collections::BTreeMap<Box<str>, elitea_agent_runtime::toolkits::CallTargets> {
+    let mut targets = std::collections::BTreeMap::new();
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+    // Two toolkits of one type and one name are ambiguous: neither is shown,
+    // so a card never names the target of the other.
+    let mut ambiguous: BTreeSet<&str> = BTreeSet::new();
+    for reference in tool_snapshot
+        .iter()
+        .filter(|reference| reference.kind() != FrozenToolKind::Application)
+    {
+        if !seen.insert((reference.toolkit_name(), reference.tool_type())) {
+            ambiguous.insert(reference.toolkit_name());
+            continue;
+        }
+        let Some(settings) = reference.settings() else {
+            continue;
+        };
+        if let Some(resolver) = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            reference.tool_type(),
+            settings,
+        ) {
+            targets.insert(Box::from(reference.toolkit_name()), resolver);
+        }
+    }
+    targets.retain(|name, _| !ambiguous.contains(&**name));
+    targets
+}
+
+/// The text of a card's target, for example `github: acme/widgets`, from the
+/// resolver of the call's toolkit. One function for the ordinary pause, the
+/// card of a parallel branch and the pause of a pipeline toolkit node, so the
+/// three show the same words. `None` without a resolver, for a tool with no
+/// target, and for a target longer than 256 bytes.
+#[must_use]
+pub(crate) fn resolved_target_text(
+    targets: Option<&elitea_agent_runtime::toolkits::CallTargets>,
+    policy: &SensitiveToolPolicy,
+    arguments: &Value,
+) -> Option<String> {
+    // A resolver is found by the name of the toolkit; one of another type
+    // (an MCP server or a Jira toolkit of the same name) is not this call's.
+    let target = targets
+        .filter(|targets| targets.is_of_type(policy.toolkit_type()))?
+        .of(policy.tool_name(), arguments)
+        .filter(|target| target.len() <= 256 && is_plain_text(target))?;
+    Some(format!("{}: {target}", policy.toolkit_type()))
+}
+
+/// Whether a target is text a person can read as it is written: no control
+/// character, no line or paragraph separator, and no format character that
+/// reorders or hides text (bidirectional marks and overrides, zero-width
+/// characters, the soft hyphen, the byte order mark). A name the model sent is
+/// not trusted to be one; a card that cannot show it shows no target.
+fn is_plain_text(text: &str) -> bool {
+    !text.chars().any(|character| {
+        character.is_control()
+            || matches!(
+                character,
+                '\u{00AD}'
+                    | '\u{061C}'
+                    | '\u{180E}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    })
 }
 
 /// Enumerate static, already-materialized toolsets and bind runtime sensitivity.
@@ -1163,6 +1368,140 @@ mod tests {
         }
     }
 
+    /// A checker that always says yes, for the catalog tests.
+    struct AlwaysYes;
+
+    #[async_trait::async_trait]
+    impl super::super::webhook_grant_gate::GrantUseChecker for AlwaysYes {
+        async fn allows(&self, _: &super::super::webhook_grant_gate::GrantUseAsk<'_>) -> bool {
+            true
+        }
+    }
+
+    /// Which rule names `create_issue` in the catalog of the webhook tests.
+    #[derive(Clone, Copy)]
+    enum NamedBy {
+        /// Only the approval policy (category `write`).
+        PolicyOnly,
+        /// Only the administrator's sensitive-tool list.
+        PlatformOnly,
+        /// Both; the platform rule wins.
+        Both,
+    }
+
+    fn webhook_catalog_by(named_by: NamedBy) -> (SensitiveToolCatalog, UnattendedGrant) {
+        use elitea_agent_runtime::approval_policy::{ApprovalPolicy, RiskTier};
+        use elitea_agent_runtime::tool_category::ToolCategory;
+        let runtime = match named_by {
+            NamedBy::PolicyOnly => json!({}),
+            NamedBy::PlatformOnly | NamedBy::Both => {
+                json!({"toolkit_security": {"sensitive_tools": {"jira": ["create_issue"]}}})
+            }
+        };
+        let mut policy =
+            super::ToolAdmissionPolicy::from_runtime_config(runtime.as_object().expect("object"))
+                .expect("policy");
+        if !matches!(named_by, NamedBy::PlatformOnly) {
+            policy = policy.with_approval_policy(Arc::new(ApprovalPolicy::new(
+                RiskTier::High,
+                [ToolCategory::Write],
+            )));
+        }
+        let catalog = SensitiveToolCatalog::fixture(
+            "create_issue",
+            policy
+                .sensitive_tool("jira", "Kit", "create_issue")
+                .expect("policy"),
+            false,
+        )
+        .expect("catalog");
+        (
+            catalog,
+            UnattendedGrant::fixture(&[("fixture", "create_issue")], false).into_webhook(),
+        )
+    }
+
+    /// The tool is named by the approval policy only: the grant may lift it.
+    fn webhook_catalog() -> (SensitiveToolCatalog, UnattendedGrant) {
+        webhook_catalog_by(NamedBy::PolicyOnly)
+    }
+
+    /// A webhook grant never lifts the pause of a tool the administrator's
+    /// sensitive-tool list names, also when the approval policy names it too.
+    /// Without the platform-rule check in `apply_unattended_grant` the
+    /// catalog drops the pause and the gate is composed, and this fails.
+    #[test]
+    fn a_webhook_grant_never_lifts_a_tool_the_administrator_marked_sensitive() {
+        for named_by in [NamedBy::PlatformOnly, NamedBy::Both] {
+            let (catalog, grant) = webhook_catalog_by(named_by);
+            let catalog = catalog
+                .with_unattended_grant(Some(&grant))
+                .with_live_grant_checker(Arc::new(AlwaysYes));
+            assert!(
+                catalog.tool_names().any(|name| name == "create_issue"),
+                "the call still pauses for a person"
+            );
+            assert!(catalog.webhook_grant_gate(None).is_none());
+        }
+    }
+
+    /// ADR-0069 decision 14.2a: the grant of a webhook lifts a pause only when
+    /// the check with Main is attached. A catalog without it keeps the pause,
+    /// so a grant nothing checks never lets a call through.
+    #[test]
+    fn a_webhook_grant_without_its_check_lifts_no_pause() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog.with_unattended_grant(Some(&grant));
+        assert!(
+            catalog.tool_names().any(|name| name == "create_issue"),
+            "the call still pauses"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_none());
+    }
+
+    #[test]
+    fn a_webhook_grant_with_its_check_is_asked_at_each_call_and_not_projected() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog
+            .with_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(
+            !catalog.tool_names().any(|name| name == "create_issue"),
+            "the static pause is replaced by the check"
+        );
+        assert!(
+            catalog.granted_for("create_issue").is_none(),
+            "the worker writes no approval event; Main writes the row"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_some());
+    }
+
+    /// A grant a person gave is applied as before, even with a check attached.
+    #[test]
+    fn a_grant_of_a_person_is_not_a_live_grant() {
+        let (catalog, _) = webhook_catalog();
+        let grant = UnattendedGrant::fixture(&[("fixture", "create_issue")], false);
+        let catalog = catalog
+            .with_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(catalog.granted_for("create_issue").is_some());
+        assert!(catalog.webhook_grant_gate(None).is_none());
+    }
+
+    /// A nested agent never takes the grant of a webhook, whatever the tool.
+    #[test]
+    fn a_nested_agent_never_takes_the_grant_of_a_webhook() {
+        let (catalog, grant) = webhook_catalog();
+        let catalog = catalog
+            .with_nested_unattended_grant(Some(&grant))
+            .with_live_grant_checker(Arc::new(AlwaysYes));
+        assert!(
+            catalog.tool_names().any(|name| name == "create_issue"),
+            "the nested call pauses as before"
+        );
+        assert!(catalog.webhook_grant_gate(None).is_none());
+    }
+
     /// ADR-0034 decision 10 (amended 2026-10-26): `open_pull_request` is
     /// confirmed on every call, never re-run after a dispatch, and never
     /// takes over another tool's name.
@@ -1400,5 +1739,255 @@ mod tests {
         let ip: std::net::IpAddr = "10.0.1.5".parse().expect("ip");
         assert!(built.db_egress_permits().admits(ip, 5432));
         assert!(!built.db_egress_permits().admits(ip, 3306));
+    }
+
+    /// The shipped default's policy of `tool` of the toolkit `kit` of `family`.
+    fn shipped_policy(family: &str, tool: &str) -> SensitiveToolPolicy {
+        let shipped: Value = serde_json::from_str(include_str!(
+            "../../../../deploy/runtime/worker-toolkit-security.json"
+        ))
+        .expect("the shipped toolkit-security document is JSON");
+        ToolAdmissionPolicy::from_runtime_config(shipped.as_object().expect("a document object"))
+            .expect("the shipped document is a valid policy")
+            .sensitive_tool(family, "kit", tool)
+            .expect("the tool needs approval by default")
+    }
+
+    /// A catalog that resolves the targets of the GitHub toolkit `kit`.
+    fn github_targets(settings: &Value) -> SensitiveToolCatalog {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            "github",
+            settings.as_object().expect("settings object"),
+        )
+        .expect("github has targets");
+        SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([(
+            Box::from("kit"),
+            targets,
+        )]))
+    }
+
+    #[test]
+    fn the_card_names_the_default_target_when_the_call_names_none() {
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
+    }
+
+    #[test]
+    fn the_card_names_the_target_the_call_names() {
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog
+                .resolved_target(&policy, &json!({"repo_name": "acme/other"}))
+                .as_deref(),
+            Some("github: acme/other")
+        );
+    }
+
+    #[test]
+    fn with_a_list_of_several_targets_the_card_names_the_one_of_the_call() {
+        let catalog = github_targets(&json!({
+            "repository": "acme/widgets",
+            "allowed_targets": ["acme/widgets", "acme/other"]
+        }));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog
+                .resolved_target(&policy, &json!({"repo_name": "acme/other"}))
+                .as_deref(),
+            Some("github: acme/other")
+        );
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({})).as_deref(),
+            Some("github: acme/widgets"),
+            "a call that names none goes to the default of the toolkit"
+        );
+    }
+
+    #[test]
+    fn a_toolkit_without_targets_shows_no_target() {
+        let policy = shipped_policy("jira", "delete_file");
+        // No resolver at all, and a catalog whose resolvers are of other toolkits.
+        assert_eq!(
+            SensitiveToolCatalog::default().resolved_target(&policy, &json!({})),
+            None
+        );
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
+        assert_eq!(catalog.resolved_target(&policy, &json!({})), None);
+    }
+
+    #[test]
+    fn a_toolkit_of_another_type_with_the_same_name_shows_no_target() {
+        // The resolver is the GitHub toolkit `kit`; an MCP server and a Jira
+        // toolkit are also called `kit`, and their calls get no target.
+        let catalog = github_targets(&json!({"repository": "acme/widgets"}));
+        let mcp = shipped_policy("mcp", "delete_file");
+        assert_eq!(catalog.resolved_target(&mcp, &json!({})), None);
+        let jira = shipped_policy("jira", "delete_file");
+        assert_eq!(catalog.resolved_target(&jira, &json!({})), None);
+        let github = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&github, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
+    }
+
+    /// The policy of `tool` of the toolkit `kit` of `family`, with `tool`
+    /// marked sensitive for every family.
+    fn marked_policy(family: &str, tool: &str) -> SensitiveToolPolicy {
+        policy(json!({"sensitive_tools": {"*": [tool]}}))
+            .sensitive_tool(family, "kit", tool)
+            .expect("the tool is marked sensitive")
+    }
+
+    /// A catalog that resolves the targets of the toolkit `kit` of `family`.
+    fn family_targets(family: &str, settings: &Value) -> SensitiveToolCatalog {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            family,
+            settings.as_object().expect("settings object"),
+        )
+        .expect("the family has targets");
+        SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([(
+            Box::from("kit"),
+            targets,
+        )]))
+    }
+
+    #[test]
+    fn the_card_reads_the_rule_of_the_tool_by_its_bare_name() {
+        // The list tool of each family acts on no target, and the rule is
+        // read by the tool's own name: the action name is "kit.<tool>".
+        // `(family, settings, tool that names a target, list tool)`.
+        let families = [
+            (
+                "github",
+                json!({"repository": "acme/widgets"}),
+                "list_branches_in_repo",
+                "list_repositories",
+            ),
+            (
+                "bitbucket",
+                json!({"project": "PRJ", "repository": "app"}),
+                "list_branches",
+                "list_repositories",
+            ),
+            (
+                "ado_repos",
+                json!({"project": "Proj", "repository_id": "Repo"}),
+                "list_branches_in_repo",
+                "list_repositories",
+            ),
+            (
+                "ado_boards",
+                json!({"project": "Proj"}),
+                "search_work_items",
+                "list_projects",
+            ),
+            (
+                "qtest",
+                json!({"qtest_project_id": 7}),
+                "find_test_cases_by_requirement_id",
+                "list_projects",
+            ),
+        ];
+        for (family, settings, tool, list_tool) in families {
+            let catalog = family_targets(family, &settings);
+            let shown = catalog.resolved_target(&marked_policy(family, tool), &json!({}));
+            assert!(
+                shown.is_some_and(|text| text.starts_with(&format!("{family}: "))),
+                "{family}: a tool that acts on the default target shows it"
+            );
+            assert_eq!(
+                catalog.resolved_target(&marked_policy(family, list_tool), &json!({})),
+                None,
+                "{family}: {list_tool} acts on no target"
+            );
+        }
+    }
+
+    #[test]
+    fn a_github_tool_that_acts_on_no_repository_shows_no_target() {
+        let catalog = family_targets("github", &json!({"repository": "acme/widgets"}));
+        assert_eq!(
+            catalog.resolved_target(&marked_policy("github", "get_me"), &json!({})),
+            None
+        );
+        // A code search that names its own scope is judged by the scope.
+        assert_eq!(
+            catalog.resolved_target(
+                &marked_policy("github", "search_code"),
+                &json!({"query": "fn main repo:acme/other"})
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_github_tool_that_names_its_target_in_another_field_shows_that_one() {
+        let catalog = family_targets("github", &json!({"repository": "acme/widgets"}));
+        assert_eq!(
+            catalog
+                .resolved_target(
+                    &marked_policy("github", "create_issue_on_project"),
+                    &json!({"board_repo": "acme/board"})
+                )
+                .as_deref(),
+            Some("github: acme/board")
+        );
+        assert_eq!(
+            catalog
+                .resolved_target(
+                    &marked_policy("github", "wait_for_ci"),
+                    &json!({"repository": "acme/ci"})
+                )
+                .as_deref(),
+            Some("github: acme/ci")
+        );
+    }
+
+    #[test]
+    fn a_toolkit_name_with_a_dot_does_not_change_the_rule_of_the_tool() {
+        let targets = elitea_agent_runtime::toolkits::CallTargets::for_toolkit(
+            "github",
+            json!({"repository": "acme/widgets"})
+                .as_object()
+                .expect("settings object"),
+        )
+        .expect("github has targets");
+        let catalog =
+            SensitiveToolCatalog::default().with_call_targets(std::collections::BTreeMap::from([
+                (Box::from("kit.get"), targets),
+            ]));
+        let marked = policy(json!({"sensitive_tools": {"*": ["get_me", "list_branches_in_repo"]}}));
+        let get_me = marked
+            .sensitive_tool("github", "kit.get", "get_me")
+            .expect("marked");
+        assert_eq!(get_me.tool_name(), "get_me");
+        assert_eq!(catalog.resolved_target(&get_me, &json!({})), None);
+        let branches = marked
+            .sensitive_tool("github", "kit.get", "list_branches_in_repo")
+            .expect("marked");
+        assert_eq!(
+            catalog.resolved_target(&branches, &json!({})).as_deref(),
+            Some("github: acme/widgets")
+        );
+    }
+
+    #[test]
+    fn a_target_the_guard_refuses_is_not_shown() {
+        let catalog = github_targets(&json!({
+            "repository": "acme/widgets",
+            "allowed_targets": ["acme/widgets"]
+        }));
+        let policy = shipped_policy("github", "remove_index");
+        assert_eq!(
+            catalog.resolved_target(&policy, &json!({"repo_name": "evil/repo"})),
+            None,
+            "the guard refuses the call; the card is a record, never a permission"
+        );
     }
 }

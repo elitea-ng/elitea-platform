@@ -44,7 +44,7 @@ function spec(fetch: (cursor: string) => Promise<DeltaPage<Row>>, hooks: { failA
 
 const page = (rows: Row[], next: string, hasMore = false, tombstoneIds: string[] = []): DeltaPage<Row> => ({
   rows,
-  tombstones: tombstoneIds.map((id) => ({ id, uuid: null, reason: 'deleted', deleted_at: '2026-10-04T12:00:00Z' })),
+  tombstones: tombstoneIds.map((id) => ({ id, reason: 'deleted', deleted_at: '2026-10-04T12:00:00Z' })),
   nextCursor: next,
   hasMore,
 });

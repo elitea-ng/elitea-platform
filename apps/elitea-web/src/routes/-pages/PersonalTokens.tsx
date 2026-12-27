@@ -167,7 +167,7 @@ export function PersonalTokensPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewToken, setPreviewToken] = useState('');
 
-  const handlePreview = useCallback((token: { uuid: string; name: string; token: string }) => {
+  const handlePreview = useCallback((token: { id: string; name: string; token: string }) => {
     setPreviewToken(token.token);
     setPreviewOpen(true);
   }, []);

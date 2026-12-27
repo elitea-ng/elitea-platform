@@ -138,6 +138,7 @@ updates:
       - /libs/go/faults
       - /libs/go/guardrailoutcome
       - /libs/go/natsconn
+      - /libs/go/objcrypt
       - /libs/go/objectids
       - /libs/go/observability
       - /libs/go/routines
@@ -147,6 +148,7 @@ updates:
       - /libs/go/tenantschema
       - /libs/go/vaultkey
       - /libs/proto/gen/go
+      - /conformance/adminmcp
       - /conformance/nativeclient
       - /conformance/governed
       - /deploy/governed-mocks
@@ -285,6 +287,13 @@ updates:
       # together (elitea-vector, elitea-worker-rust).
       - dependency-name: rustls
         versions: [">= 0.23.48"]
+      # rusqlite and sqlx must use one libsqlite3-sys: Cargo links a C library
+      # once, and the desktop lockfile holds both (libs/rust/local-index and
+      # apps/elitea-desktop/src-tauri). rusqlite 0.43 needs a newer
+      # libsqlite3-sys than sqlx has, so the desktop app does not resolve
+      # (nightly PR #4715). Lift when sqlx moves, and bump the two together.
+      - dependency-name: rusqlite
+        versions: [">= 0.42.0"]
 
   - package-ecosystem: cargo
     directories:
@@ -397,6 +406,12 @@ updates:
       # Lift when xberg accepts calamine 0.37, whose upstream already moved to
       # zip 9. In all three cargo entries, like zavora-* above.
       - dependency-name: "calamine"
+      # Dependabot reaches vendor/calamine/Cargo.toml through the path of
+      # doc-extract-sidecar and bumps its quick-xml in spite of exclude-paths
+      # (nightly PRs #4738, #4739). No directory of this entry names quick-xml
+      # itself; the crates that do are in /libs/rust, whose entry moves it. Lift
+      # when calamine is re-vendored.
+      - dependency-name: quick-xml
       # zip is pinned exactly (=9.10.1) in every manifest that names it, the
       # vendored copies in libs/rust/vendor included (scripts/ci/check-zip-pin.sh
       # holds them equal). Dependabot cannot edit a vendored manifest, so a zip
@@ -456,6 +471,13 @@ updates:
       # together (elitea-vector, elitea-worker-rust).
       - dependency-name: rustls
         versions: [">= 0.23.48"]
+      # rusqlite and sqlx must use one libsqlite3-sys: Cargo links a C library
+      # once, and the desktop lockfile holds both (libs/rust/local-index and
+      # apps/elitea-desktop/src-tauri). rusqlite 0.43 needs a newer
+      # libsqlite3-sys than sqlx has, so the desktop app does not resolve
+      # (nightly PR #4715). Lift when sqlx moves, and bump the two together.
+      - dependency-name: rusqlite
+        versions: [">= 0.42.0"]
 
   - package-ecosystem: pip
     directories:

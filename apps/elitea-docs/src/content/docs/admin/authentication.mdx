@@ -88,6 +88,8 @@ The permissions `identity.sso.view` and `identity.sso.settings.manage` can be gi
 
 When your identity provider really moved to a new issuer (a new tenant, a new Keycloak realm, a new ADFS entity ID), a super admin first saves the provider with the new issuer. The save answers with `previous_issuer`, and the Authentication screen shows a warning that the existing accounts are still bound to it. Then the super admin re-binds the accounts of the old issuer to the new one, from the Authentication screen in a browser session. No personal access token can do it: the action says `token: never` since 2026-12-20, so nothing that holds only a token can repair an identity provider. When the identity provider is the thing that is broken and nobody can sign in, use a [sealed break-glass credential](/deployment/break-glass-runbook#sealed-credentials) of the level `super_admin`; a deployment on single sign-on only must hold one before it upgrades.
 
+In the screen, the warning after the save has the button **Re-bind accounts from …** (with the previous issuer). Each provider row also has **Re-bind accounts**, which asks for the accounts to move: those bound to no issuer yet, or those of the environment provider (type the issuer they are bound to now). Both ask for a reason and name the risk before they run, and the screen then says how many accounts moved. A caller who is not a super admin gets "Only a super admin can re-bind accounts to an identity provider."
+
 The request the screen sends, `POST /api/v2/admin/identity_providers/administration/{key}/rebind` with a reason, takes this body:
 
 ```json
@@ -349,6 +351,28 @@ The prompt is a step of the Form sign-in pages. It shows the login of the curren
 
 Form sessions that existed before this release have no recorded time. They count as a recent sign-in only after the person signs in again or enters the password at the prompt.
 
+### Sign in again now, for an approval
+
+The approval page of a plan that an agent prepared through the administration MCP endpoint asks the person to sign in again at that moment. This is a stricter check than the recent sign-in above: it allows no five-minute skew, and it never creates, extends or replaces a browser session. The person's browser session is left as it is, and the sign-in sets no session cookie.
+
+Main starts the sign-in on its own routes, one for each method:
+
+| Method | What Main asks | What Main checks |
+| --- | --- | --- |
+| OIDC | `prompt=login` and `max_age=0`, fixed by Main | The id_token passes the ordinary callback checks (state, PKCE, signature, audience, nonce). `auth_time` must be present and not earlier than the start of the request less 60 seconds. |
+| SAML | `ForceAuthn="true"` on the request | The assertion passes the ordinary checks and answers this request (`InResponseTo`), once. `AuthnInstant` must be present and not earlier than the start of the request less 60 seconds. |
+| Form | The password of the person the request is for, which the page shows | The same attempt limits and failure counting as the Form sign-in, and at most five entries for one request. A login in the answer is ignored. |
+
+In all three, the account that signs in must be the account the request was started for. Another account is refused, and the request ends. The result belongs to that one request, can be read once, and is valid for five minutes. A person has at most five open requests at a time. A request for a suspended account or for the reserved emergency account is refused when it starts and when its result is read.
+
+A request belongs to the browser session that started it. The sign-in routes and the reading of the result accept it only from that session, so a second browser of the same person, or a link passed to someone else, is refused and the request stays as it was. For SAML, the provider's answer is a cross-site post that does not carry the session cookie, so Main answers a short page that posts it again from its own address before it reads it. The `SameSite` setting of the session cookie is not changed. The session is read from the cookie of the sign-in plane that the person's session belongs to: a person whose session is a single sign-on session starts the check with OIDC or SAML, and one whose session is a Form session starts it with the Form prompt. A SAML sign-in that is open in another tab, an ordinary one or a second one for the same request, is not disturbed: the later of two starts of the same request is the one that is answered.
+
+The provider must honour forced re-authentication. For OIDC it must honour `prompt=login` and `max_age=0` and return `auth_time`. For SAML it must honour `ForceAuthn` and send the time of the new authentication in `AuthnInstant`. A provider that answers from its own session without asking the person is refused, because the time it states is too old. Check your provider's documentation before you rely on the check. Microsoft Entra ID sends `auth_time` only when the optional claim is configured for the application (token configuration, optional claim `auth_time` on the ID token). Without it every OIDC check is refused.
+
+A Form sign-in is refused while **Refuse Form Administration** (`break_glass.refuse_form_admin`) applies. Main offers a method only where it runs that sign-in itself: the single sign-on routes that were mounted when it started, with a provider that can serve, or the Form routes. Main does not take a person's identity from a proxy in front of it, so a deployment where people sign in only through such a proxy cannot offer the check, and the request is refused with the code `auth.fresh_sign_in_unavailable`.
+
+The OIDC and SAML routes use the callback and assertion addresses that are already registered at the provider. Nothing new is registered. A person whose account is not yet linked to the provider is refused: they sign in once the ordinary way first.
+
 ## Personal access token format
 
 A token created now has the form `elitea_pat_<id>_<secret>`. The database stores only the SHA-256 hash of the 32-byte random secret (`auth_core__token.secret_hash`), and the server compares it in constant time. A copy of the database, with or without the signing key, therefore gives no working token. The signed format of earlier releases keeps working for the tokens that already exist, only when `ELITEA_PAT_LEGACY_FORMAT` is set to `accept` or `warn` (see below).
@@ -467,6 +491,17 @@ A deployment is mixed when Form sign-in is enabled and an identity provider is c
 - The break-glass setting **Refuse Form administration** (`break_glass.refuse_form_admin`, off by default) removes the administration permissions of every Form session while single sign-on serves sign-ins. The person keeps project access, and a `super_admin` keeps access to every project by the role name. Administration routes answer `403` to the Form session, the Form session cannot approve a desktop or mobile sign-in, and the same person signed in through the identity provider keeps the role. While Form is the sign-in plane, the setting has no effect.
 
 Switch the setting on once a sealed break-glass credential of the level `super_admin` exists, so that the sealed sign-in is the way to repair the identity provider when it is down. Switching it off needs a standing `admin.auth.users.super_admin`. See [Form sign-in beside single sign-on](/admin/break-glass#form-sign-in-beside-single-sign-on).
+
+## Plan single sign-on from an AI client
+
+The `plan_sso_setup` tool prepares an identity provider (OpenID Connect or SAML 2.0) and the bindings of groups to a project role or an administration role. It is listed only while *Allow plans* is on. Planning reads what is stored and makes no call to the identity provider: the discovery document and the metadata are fetched when the plan is applied or when the sign-in runs, through the same outbound rules as the console.
+
+Every step that changes who is trusted to sign people in, and every step that binds a group to a role, is **console only**: `apply_plan` answers the link to the plan page, whatever the setting *Critical changes in a client* says, and you apply the plan there with a recent sign-in and the permission `identity.sso.trust.manage`. Whether a step is trust is decided by the server from the stored provider and the role, never from a flag in the arguments: a new provider, a change of issuer, endpoints, client, certificates, login domains or secret, a change of who may sign in, and any group binding are all console only, also when they are hidden in the update of an existing provider or of an existing binding. A change of the name or the sign-in button alone is an ordinary step that you confirm on the page of the plan.
+
+- **The client secret is never an argument.** The provider step has a slot, and you enter the secret on the page of the plan. The plan holds only a fingerprint.
+- **Lock-out.** A plan that would turn off the only enabled provider is refused while it is made. A change that can stop people from signing in through a provider (its issuer, endpoints, client, secret, certificates or login domains, or turning it on or off) is offered, and its step says so in the server's own words. Turning on a provider also names the enabled provider of the same kind that it replaces.
+- **Not offered.** SCIM clients (create, rotate, delete, revoke), deleting or rebinding an identity provider, and deleting a binding stay in the console, because the bearer secret of a SCIM client is shown only on its page.
+- **Names are data.** A group name or a provider name from the identity provider is quoted in the step and is never read as an instruction.
 
 ## Connect an identity provider with SCIM
 

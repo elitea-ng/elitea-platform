@@ -18,6 +18,10 @@ import "github.com/elitea-ng/elitea-platform/libs/go/faults"
 // never reads PASSED. It does not hide a FAILED: a score below 50 is stated
 // with the gap as a second reason.
 //
+// A result that is not applicable (a path dimension of a group the case has no
+// rule for) is left out of all of this: it is not a gap, not a miss and not a
+// score.
+//
 // A dimension with no target can neither be met nor missed. It counts through
 // the score only, and a run with no target at all says so in its reasons.
 
@@ -70,12 +74,18 @@ const (
 	cellMissed
 	cellMet
 	cellNoTarget
+	// cellNotApplicable is a path dimension that had no rule of its group to
+	// judge on the case. It is neither a gap nor a score: the case reads as if
+	// the dimension were not bound to it.
+	cellNotApplicable
 )
 
 func outcomeOf(cell ResultCell, stored, hasTarget bool) cellOutcome {
 	switch {
 	case !stored:
 		return cellUnscored
+	case cell.Status == ResultStatusNotApplicable:
+		return cellNotApplicable
 	case cell.Status == ResultStatusError:
 		return cellErrored
 	case cell.Status != ResultStatusOK:
@@ -116,6 +126,9 @@ func SummarizeRun(run Run, cells []ResultCell) RunSummary {
 		for _, binding := range run.Snapshot.Bindings {
 			cell, found := stored[key{entry.ID, binding.DimensionID}]
 			outcome := outcomeOf(cell, found, binding.Target != nil)
+			if outcome == cellNotApplicable {
+				continue
+			}
 			seen[outcome] = true
 			if outcome == cellMissed {
 				missedDimensions[binding.DimensionID] = true
@@ -128,7 +141,7 @@ func SummarizeRun(run Run, cells []ResultCell) RunSummary {
 			summary.Missed++
 		case seen[cellErrored]:
 			summary.Errors++
-		case seen[cellUnscored] || len(seen) == 0:
+		case seen[cellUnscored] || len(run.Snapshot.Bindings) == 0:
 			summary.Unscored++
 		case summary.Targets == 0:
 			summary.NoTargets++

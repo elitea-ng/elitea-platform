@@ -21,7 +21,6 @@ const VERSIONS_GET = 'models.applications.versions.get';
 
 const DATASET = {
   id: '00000005-0000-4000-8001-000000000000',
-  uuid: 'd-5',
   name: 'Support answers',
   description: '',
   application_id: '00000042-0000-4000-8001-000000000000',

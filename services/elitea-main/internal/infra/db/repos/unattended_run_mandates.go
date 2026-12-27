@@ -1,7 +1,7 @@
 package repos
 
 // The mandate attachments of unattended runs (tenant 0158, issue #1122):
-// pipeline_schedules.mandate_id, pipeline_triggers.mandate_id and
+// pipeline_schedules.mandate_id and
 // index_schedule_mandates, and the security audit events of attaching,
 // detaching and refusing. Built only with credential governance on.
 //
@@ -92,10 +92,6 @@ func (s *UnattendedRunMandates) Target(ctx context.Context, a MandateAttachment)
 			Scan(&id, &target.Cron, &input, &kind, &prompt)
 		input = runmandate.ScheduleInput(kind, input, prompt)
 		target.Input = &input
-	case runmandate.OriginPipelineTrigger:
-		err = s.pool.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.pipeline_triggers WHERE version_id = $1 AND revoked_at IS NULL`, schema), a.VersionID).
-			Scan(&id)
 	case runmandate.OriginIndexSchedule:
 		target.ApplicationVersionID = objectids.ApplicationVersionID{}
 		var schedules []byte
@@ -154,14 +150,9 @@ func (s *UnattendedRunMandates) write(ctx context.Context, a MandateAttachment, 
 	defer func() { _ = tx.Rollback(ctx) }()
 	var affected int64
 	switch a.Origin {
-	case runmandate.OriginPipelineSchedule, runmandate.OriginPipelineTrigger:
-		table := "pipeline_schedules"
-		live := ""
-		if a.Origin == runmandate.OriginPipelineTrigger {
-			table, live = "pipeline_triggers", " AND revoked_at IS NULL"
-		}
+	case runmandate.OriginPipelineSchedule:
 		tag, execErr := tx.Exec(ctx, fmt.Sprintf(
-			`UPDATE %s.%s SET mandate_id = $2 WHERE version_id = $1%s`, schema, table, live), a.VersionID, value)
+			`UPDATE %s.pipeline_schedules SET mandate_id = $2 WHERE version_id = $1`, schema), a.VersionID, value)
 		err, affected = execErr, tag.RowsAffected()
 	case runmandate.OriginIndexSchedule:
 		if value == nil {

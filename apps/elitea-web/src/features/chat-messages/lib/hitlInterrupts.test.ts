@@ -92,8 +92,7 @@ describe('normalizeHitlInterrupt', () => {
 
     const reloaded = normaliseAssistantMessage(
       {
-        id: '00000011-0000-4000-8001-000000000000',
-        uuid: 'msg-11',
+        id: 'msg-11',
         content: '',
         created_at: '2026-12-02T00:00:00Z',
         meta: {
@@ -201,8 +200,7 @@ describe('normalizeHitlInterrupt — hierarchy bounds', () => {
 
     const reloaded = normaliseAssistantMessage(
       {
-        id: '00000010-0000-4000-8001-000000000000',
-        uuid: 'msg-10',
+        id: 'msg-10',
         content: '',
         created_at: '2026-12-02T00:00:00Z',
         meta: {

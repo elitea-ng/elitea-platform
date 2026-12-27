@@ -567,22 +567,6 @@ func TestACallWithNoCredentialRaisesNoSignal(t *testing.T) {
 	}
 }
 
-func TestAWebhookOfAKindThisReleaseDoesNotRunAnswers501OnlyAfterAuthentication(t *testing.T) {
-	h := newWebhookHarness(t)
-	hook := h.seedWebhook(t, webhookSeed{kind: pipelinetriggers.TargetKindExternalConditionRecheck})
-	if got := h.do(t, http.MethodPost, hookTarget(hook.id), `{}`,
-		map[string]string{"Authorization": "Bearer wrong"}); got.Code != http.StatusUnauthorized {
-		t.Fatalf("wrong secret: %d, want the single refusal", got.Code)
-	}
-	if got := h.do(t, http.MethodPost, hookTarget(hook.id), `{}`,
-		map[string]string{"Authorization": "Bearer " + hook.secret}); got.Code != http.StatusNotImplemented {
-		t.Fatalf("right secret: %d %s, want 501", got.Code, got.Body.String())
-	}
-	if h.start.count() != 0 {
-		t.Fatal("a run started for a kind that is not served")
-	}
-}
-
 func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 	h := newWebhookHarness(t)
 	hook := h.seedWebhook(t, webhookSeed{})

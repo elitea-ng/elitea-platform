@@ -14,7 +14,8 @@ import (
 var (
 	// A project is named by its lower-case GUID (ADR-0068): p/<guid>/b/... The
 	// digits form is the pre-switch name; only the upgrade tools (guidnames,
-	// which copy objects from the number to the GUID) still build refs with it.
+	// which copy objects from the number to the GUID) read it, through the
+	// NewPreSwitch... functions.
 	projectGUIDPattern   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	projectNumberPattern = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 	bucketPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]{1,62}$`)
@@ -71,13 +72,44 @@ func NewPlatformBucketRef(bucket string) (ObjectRef, error) {
 	return ObjectRef{projectID: PlatformScopeID, bucket: bucket}, nil
 }
 
-// isProjectID reports whether s names a project: a canonical lower-case
-// GUID that is not the nil GUID, or the pre-switch number.
+// isProjectID reports whether s names a project: a canonical lower-case GUID
+// that is not the nil GUID. The number a project had before the switch is not
+// a name any more; only the upgrade tools build a ref with it (NewPreSwitchProjectRef).
 func isProjectID(s string) bool {
-	if projectGUIDPattern.MatchString(s) {
-		return s != uuid.Nil.String()
-	}
+	return projectGUIDPattern.MatchString(s) && s != uuid.Nil.String()
+}
+
+// isPreSwitchProjectNumber reports whether s is the number a project had before
+// the switch to GUIDs.
+func isPreSwitchProjectNumber(s string) bool {
 	return projectNumberPattern.MatchString(s)
+}
+
+// NewPreSwitchProjectRef returns the ref of everything a project stored under
+// its number, the name of before the switch to GUIDs. Only the upgrade tools
+// (guidnames, upgrade and guidswitch) use it, to find the old names and copy
+// them to the GUID names; no other code reads or writes a number.
+func NewPreSwitchProjectRef(number string) (ObjectRef, error) {
+	if !isPreSwitchProjectNumber(number) {
+		return ObjectRef{}, fmt.Errorf("%w: invalid project number %q", ErrInvalidKey, number)
+	}
+	return ObjectRef{projectID: number}, nil
+}
+
+// NewPreSwitchObjectRef returns the ref of one object under the project number
+// of before the switch to GUIDs. Only the upgrade tools use it (see
+// NewPreSwitchProjectRef).
+func NewPreSwitchObjectRef(number, bucket, key string) (ObjectRef, error) {
+	if !isPreSwitchProjectNumber(number) {
+		return ObjectRef{}, fmt.Errorf("%w: invalid project number %q", ErrInvalidKey, number)
+	}
+	if !bucketPattern.MatchString(bucket) {
+		return ObjectRef{}, fmt.Errorf("%w: invalid bucket %q", ErrInvalidKey, bucket)
+	}
+	if err := validateKey(key); err != nil {
+		return ObjectRef{}, err
+	}
+	return ObjectRef{projectID: number, bucket: bucket, key: key}, nil
 }
 
 // NewBucketRef validates projectID and bucket and returns a ref with an

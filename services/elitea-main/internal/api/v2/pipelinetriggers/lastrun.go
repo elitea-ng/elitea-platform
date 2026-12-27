@@ -50,7 +50,7 @@ type lastRunView struct {
 	LastRunConversationUUID string `json:"last_run_conversation_uuid,omitempty"`
 }
 
-// lastRunOwner names the conversations of one schedule or one trigger.
+// lastRunOwner names the conversations of one schedule.
 type lastRunOwner struct {
 	metaKey string
 	id      objectids.ObjectID
@@ -58,10 +58,6 @@ type lastRunOwner struct {
 
 func scheduleRunOwner(scheduleID objectids.ObjectID) lastRunOwner {
 	return lastRunOwner{metaKey: "schedule_id", id: scheduleID}
-}
-
-func triggerRunOwner(triggerID objectids.ObjectID) lastRunOwner {
-	return lastRunOwner{metaKey: "trigger_id", id: triggerID}
 }
 
 // lastRunAnswer is the answer row the outcome is read from.

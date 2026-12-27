@@ -39,7 +39,7 @@ export function useThreadHandoff(workspaceId: string, projectId: ProjectId, conv
   const ipc = useHandoffIpc();
   const queryClient = useQueryClient();
   const details = conversationApi.useDetails({ projectId, id: conversationId }, { enabled: conversationId !== '' && ipc !== undefined });
-  const uuid = details.data?.uuid === undefined || details.data.uuid === '' ? undefined : details.data.uuid;
+  const uuid = details.data?.id;
   const { status, refresh } = useHandoffStatus(ipc, uuid, projectId);
   const allowed = useQuery({ queryKey: ['workspace', 'handoff', 'allowed'], queryFn: () => (ipc as HandoffIpc).allowed(), enabled: ipc !== undefined, retry: false });
   const [dialog, setDialog] = useState<HandoffDialog | null>(null);

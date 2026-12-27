@@ -13,7 +13,6 @@
  * `chat.management.spec.ts`'s M2b journey establishes for the sibling
  * existing-entity picker.
  */
-import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
@@ -238,8 +237,8 @@ test('issue 3537: an agent created from "+" in a chat where another agent answer
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
         items: [
-          { id: testGuid(9201), uid: 'u-9201', role: 'user', content: 'Say hello.', conversation_id: conversationId, created_at: '2026-12-11T10:00:00Z', sent_to_id: rowAId },
-          { id: testGuid(9202), uid: 'u-9202', role: 'assistant', content: 'Hello!', conversation_id: conversationId, created_at: '2026-12-11T10:00:01Z', sent_to_id: rowAId, author_participant_id: rowAId },
+          { id: 'u-9201', role: 'user', content: 'Say hello.', conversation_id: conversationId, created_at: '2026-12-11T10:00:00Z', sent_to_id: rowAId },
+          { id: 'u-9202', role: 'assistant', content: 'Hello!', conversation_id: conversationId, created_at: '2026-12-11T10:00:01Z', sent_to_id: rowAId, author_participant_id: rowAId },
         ],
         total: 2, page: 0, page_size: 50, total_pages: 1,
       }) });

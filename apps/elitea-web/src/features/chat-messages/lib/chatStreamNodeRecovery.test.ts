@@ -12,7 +12,7 @@ const initial: ChatMessage = { id: response, role: 'assistant', name: 'Pipeline'
   executionGeneration: '1', isStreaming: true, isLoading: true, isRegenerating: true };
 const frame = { type: 'agent_node_recovery_required', message_id: response, execution_generation: '1',
   response_metadata: { node_recovery_required_v1: receipt } };
-const row = { id: '00000001-0000-4000-8001-000000000000', uuid: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
+const row = { id: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
   meta: { execution_generation: '1', node_recovery_required_v1: receipt } } as MessageGroupWire;
 
 describe('node recovery pause event and restore', () => {

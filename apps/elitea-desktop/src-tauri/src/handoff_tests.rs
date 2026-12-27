@@ -437,7 +437,7 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
         }
         ("GET", x) if x == format!("{PREFIX}/conversation/{conv}") => Res::json(
             200,
-            &json!({"uuid": CONVERSATION, "message_groups": p.groups}),
+            &json!({"id": CONVERSATION, "message_groups": p.groups}),
         ),
         ("GET", "/api/v2/social/author") => Res::json(200, &json!({"id": guid_text(7)})),
         _ => Res::json(404, &json!({"error": "not_found", "message": path})),
@@ -527,7 +527,7 @@ fn agent_platform(
         let c = convo.lock().unwrap();
         let mut groups: Vec<Value> = c.groups.iter().chain(p.groups.iter()).cloned().collect();
         let mut detail = json!({
-            "id": guid_text(42), "uuid": CONVERSATION, "message_count": groups.len(),
+            "id": CONVERSATION, "message_count": groups.len(),
             "participants": [
                 {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
                 {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
@@ -765,10 +765,10 @@ fn cloud_turns_n(h: &Harness, n: usize) -> Vec<String> {
         };
         let id = 10 * turn as u128;
         let epoch = p.epoch;
-        p.groups.push(json!({"id": guid_text(id), "uuid": format!("q{turn}"), "meta": {},
+        p.groups.push(json!({"id": guid_text(id), "meta": {},
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index),
             "message_items": [{"item_type": "text_message", "item_details": {"content": question}}]}));
-        p.groups.push(json!({"id": guid_text(id + 1), "uuid": format!("a{turn}"), "reply_to_id": guid_text(id),
+        p.groups.push(json!({"id": guid_text(id + 1), "reply_to_id": guid_text(id),
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index + 1),
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
             "message_items": [{"item_type": "text_message", "item_details": {"content": answer}}]}));
@@ -811,10 +811,10 @@ fn cloud_push_turn(h: &Harness, turn: usize) -> String {
     p.objects.insert(written.sha256, written.bytes);
     let id = 10 * turn as u128;
     let epoch = p.epoch;
-    p.groups.push(json!({"id": guid_text(id), "uuid": format!("q{turn}"), "meta": {},
+    p.groups.push(json!({"id": guid_text(id), "meta": {},
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn),
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Turn {turn}, please")}}]}));
-    p.groups.push(json!({"id": guid_text(id + 1), "uuid": format!("a{turn}"), "reply_to_id": guid_text(id),
+    p.groups.push(json!({"id": guid_text(id + 1), "reply_to_id": guid_text(id),
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn + 1),
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Done: turn {turn}.")}}]}));
@@ -908,7 +908,7 @@ async fn the_remaining_turns_are_taken_back_after_a_partial_take_back() {
         .into_iter()
         .map(|turn| turn.turn_id)
         .collect();
-    assert_eq!(ids, ["cloud:a1", "cloud:a2", "cloud:a3"]);
+    assert_eq!(ids, [11, 21, 31].map(|n| format!("cloud:{}", guid_text(n))));
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
         Vec::<MessageId>::new()
@@ -1143,7 +1143,7 @@ async fn send_take_back_import_and_undo() {
         .unwrap();
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].origin, "cloud");
-    assert_eq!(turns[0].turn_id, "cloud:a1");
+    assert_eq!(turns[0].turn_id, format!("cloud:{}", guid_text(11)));
     assert_eq!(turns[0].prompt, "Make it greet the cloud");
     assert_eq!(turns[0].state, "done");
     let changes = turns[0].changes.clone().unwrap();
@@ -1456,10 +1456,10 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
         .history
         .thread(&owner, &h.workspace_id, CONVERSATION)
         .unwrap();
-    let ids: Vec<&str> = turns.iter().map(|turn| turn.turn_id.as_str()).collect();
+    let ids: Vec<String> = turns.iter().map(|turn| turn.turn_id.clone()).collect();
     assert_eq!(
         ids,
-        ["cloud:a1"],
+        [format!("cloud:{}", guid_text(11))],
         "the answer after change 1 (no commit) and turn 2 are not local history"
     );
     // And no later seed of the agent's session holds them.
@@ -1475,10 +1475,15 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
 fn no_commit_turn_after_turn_one(h: &Harness) {
     let mut p = h.platform.lock().unwrap();
     let epoch = p.epoch;
-    let at = p.groups.iter().position(|g| g["uuid"] == "a1").unwrap() + 1;
-    p.groups.insert(at, json!({"id": guid_text(15), "uuid": "qx", "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
+    let at = p
+        .groups
+        .iter()
+        .position(|g| g["id"] == guid_text(11))
+        .unwrap()
+        + 1;
+    p.groups.insert(at, json!({"id": guid_text(15), "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
         "message_items": [{"item_type": "text_message", "item_details": {"content": "Just explain the plan"}}]}));
-    p.groups.insert(at + 1, json!({"id": guid_text(16), "uuid": "ax", "reply_to_id": guid_text(15), "created_at": "2026-10-15 10:01:40.000000",
+    p.groups.insert(at + 1, json!({"id": guid_text(16), "reply_to_id": guid_text(15), "created_at": "2026-10-15 10:01:40.000000",
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch},
         "message_items": [{"item_type": "text_message", "item_details": {"content": "The plan, explained."}}]}));
 }
@@ -2360,9 +2365,9 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     {
         let mut p = h.platform.lock().unwrap();
         // The helper wrote cloud turn 1 (groups 10 and 11); add turn 2.
-        p.groups.push(json!({"id": guid_text(12), "uuid": "q2", "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
+        p.groups.push(json!({"id": guid_text(12), "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Now add a changelog"}}]}));
-        p.groups.push(json!({"id": guid_text(13), "uuid": "a2", "reply_to_id": guid_text(12), "created_at": "2026-10-15 10:03:00.000000",
+        p.groups.push(json!({"id": guid_text(13), "reply_to_id": guid_text(12), "created_at": "2026-10-15 10:03:00.000000",
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": 2},
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Changelog added."}}]}));
         assert!(commit.len() > 8);

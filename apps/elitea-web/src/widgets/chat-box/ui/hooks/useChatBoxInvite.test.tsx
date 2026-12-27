@@ -287,7 +287,7 @@ describe('useChatBoxInvite', () => {
     const { result } = renderInvite();
     await waitFor(() => expect(result.current.menu).toBeDefined());
     act(() => result.current.picker.onAddUsers(PICKED));
-    act(() => result.current.wrapCreated(vi.fn())({ uuid: 'u-77' }));
+    act(() => result.current.wrapCreated(vi.fn())({}));
     await waitFor(() => expect(result.current.picker.error).toMatch(/Could not add Ada, Bo/));
     expect(added).toEqual([]);
   });

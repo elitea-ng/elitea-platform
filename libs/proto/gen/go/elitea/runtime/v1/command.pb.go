@@ -383,7 +383,17 @@ type WorkerCommandV1 struct {
 	// execution carries it. Main omits it until an administrator saves the
 	// section, so commands are unchanged byte for byte while workers from an
 	// earlier release run.
-	CodePackages  *WorkerCodePackagesV1 `protobuf:"bytes,73,opt,name=code_packages,json=codePackages,proto3" json:"code_packages,omitempty"`
+	CodePackages *WorkerCodePackagesV1 `protobuf:"bytes,73,opt,name=code_packages,json=codePackages,proto3" json:"code_packages,omitempty"`
+	// How the run started, from Main's own record of it (ADR-0069 decision
+	// 14.3, #4558). Set only on an agent execution that an inbound webhook
+	// started (and on the later commands of that run); absent on every other
+	// command, so those commands are unchanged byte for byte. Main reads it
+	// from the stored execution, never from the payload or a header the sender
+	// controls. A worker that knows the origin treats the payload as an
+	// untrusted read from the first call. A worker from an earlier release
+	// refuses the unknown field (INCOMPATIBLE_VERSION), so workers are upgraded
+	// before Main.
+	RunOrigin     *WorkerRunOriginV1 `protobuf:"bytes,74,opt,name=run_origin,json=runOrigin,proto3" json:"run_origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -710,6 +720,13 @@ func (x *WorkerCommandV1) GetCodePackages() *WorkerCodePackagesV1 {
 	return nil
 }
 
+func (x *WorkerCommandV1) GetRunOrigin() *WorkerRunOriginV1 {
+	if x != nil {
+		return x.RunOrigin
+	}
+	return nil
+}
+
 type isWorkerCommandV1_CapabilityCommand interface {
 	isWorkerCommandV1_CapabilityCommand()
 }
@@ -750,6 +767,52 @@ func (*WorkerCommandV1_ToolkitCallTool) isWorkerCommandV1_CapabilityCommand() {}
 
 func (*WorkerCommandV1_ToolkitExecuteRead) isWorkerCommandV1_CapabilityCommand() {}
 
+// The origin of a run. `trigger_origin` is `webhook` today; Main sets no other
+// value on a command. A worker refuses any other value.
+type WorkerRunOriginV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TriggerOrigin string                 `protobuf:"bytes,1,opt,name=trigger_origin,json=triggerOrigin,proto3" json:"trigger_origin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkerRunOriginV1) Reset() {
+	*x = WorkerRunOriginV1{}
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkerRunOriginV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkerRunOriginV1) ProtoMessage() {}
+
+func (x *WorkerRunOriginV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkerRunOriginV1.ProtoReflect.Descriptor instead.
+func (*WorkerRunOriginV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *WorkerRunOriginV1) GetTriggerOrigin() string {
+	if x != nil {
+		return x.TriggerOrigin
+	}
+	return ""
+}
+
 // Monotonic resource and wall-clock budget shared across a root turn and
 // every launched capability or ephemeral sub-agent it spawns.
 type RootBudgetEnvelopeV1 struct {
@@ -766,7 +829,7 @@ type RootBudgetEnvelopeV1 struct {
 
 func (x *RootBudgetEnvelopeV1) Reset() {
 	*x = RootBudgetEnvelopeV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[1]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -778,7 +841,7 @@ func (x *RootBudgetEnvelopeV1) String() string {
 func (*RootBudgetEnvelopeV1) ProtoMessage() {}
 
 func (x *RootBudgetEnvelopeV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[1]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -791,7 +854,7 @@ func (x *RootBudgetEnvelopeV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RootBudgetEnvelopeV1.ProtoReflect.Descriptor instead.
 func (*RootBudgetEnvelopeV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{1}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RootBudgetEnvelopeV1) GetRootExecutionId() string {
@@ -864,7 +927,7 @@ type WorkerEgressPolicyV1 struct {
 
 func (x *WorkerEgressPolicyV1) Reset() {
 	*x = WorkerEgressPolicyV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[2]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -876,7 +939,7 @@ func (x *WorkerEgressPolicyV1) String() string {
 func (*WorkerEgressPolicyV1) ProtoMessage() {}
 
 func (x *WorkerEgressPolicyV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[2]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -889,7 +952,7 @@ func (x *WorkerEgressPolicyV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerEgressPolicyV1.ProtoReflect.Descriptor instead.
 func (*WorkerEgressPolicyV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{2}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WorkerEgressPolicyV1) GetMode() WorkerEgressModeV1 {
@@ -957,7 +1020,7 @@ type WorkerDelegationPolicyV1 struct {
 
 func (x *WorkerDelegationPolicyV1) Reset() {
 	*x = WorkerDelegationPolicyV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[3]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -969,7 +1032,7 @@ func (x *WorkerDelegationPolicyV1) String() string {
 func (*WorkerDelegationPolicyV1) ProtoMessage() {}
 
 func (x *WorkerDelegationPolicyV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[3]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -982,7 +1045,7 @@ func (x *WorkerDelegationPolicyV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerDelegationPolicyV1.ProtoReflect.Descriptor instead.
 func (*WorkerDelegationPolicyV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{3}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *WorkerDelegationPolicyV1) GetMaxDepth() uint32 {
@@ -1057,7 +1120,7 @@ type WorkerDelegationGrantV1 struct {
 
 func (x *WorkerDelegationGrantV1) Reset() {
 	*x = WorkerDelegationGrantV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1069,7 +1132,7 @@ func (x *WorkerDelegationGrantV1) String() string {
 func (*WorkerDelegationGrantV1) ProtoMessage() {}
 
 func (x *WorkerDelegationGrantV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[4]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1082,7 +1145,7 @@ func (x *WorkerDelegationGrantV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerDelegationGrantV1.ProtoReflect.Descriptor instead.
 func (*WorkerDelegationGrantV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{4}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *WorkerDelegationGrantV1) GetCallerApplicationId() string {
@@ -1156,7 +1219,7 @@ type WorkerPrincipalBoundV1 struct {
 
 func (x *WorkerPrincipalBoundV1) Reset() {
 	*x = WorkerPrincipalBoundV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1168,7 +1231,7 @@ func (x *WorkerPrincipalBoundV1) String() string {
 func (*WorkerPrincipalBoundV1) ProtoMessage() {}
 
 func (x *WorkerPrincipalBoundV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[5]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1181,7 +1244,7 @@ func (x *WorkerPrincipalBoundV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerPrincipalBoundV1.ProtoReflect.Descriptor instead.
 func (*WorkerPrincipalBoundV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{5}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *WorkerPrincipalBoundV1) GetBounded() bool {
@@ -1233,7 +1296,7 @@ type WorkerPrincipalToolkitV1 struct {
 
 func (x *WorkerPrincipalToolkitV1) Reset() {
 	*x = WorkerPrincipalToolkitV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[6]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1245,7 +1308,7 @@ func (x *WorkerPrincipalToolkitV1) String() string {
 func (*WorkerPrincipalToolkitV1) ProtoMessage() {}
 
 func (x *WorkerPrincipalToolkitV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[6]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1258,7 +1321,7 @@ func (x *WorkerPrincipalToolkitV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerPrincipalToolkitV1.ProtoReflect.Descriptor instead.
 func (*WorkerPrincipalToolkitV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{6}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WorkerPrincipalToolkitV1) GetToolkitId() string {
@@ -1299,7 +1362,7 @@ type WorkerApprovalPolicyV1 struct {
 
 func (x *WorkerApprovalPolicyV1) Reset() {
 	*x = WorkerApprovalPolicyV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[7]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1311,7 +1374,7 @@ func (x *WorkerApprovalPolicyV1) String() string {
 func (*WorkerApprovalPolicyV1) ProtoMessage() {}
 
 func (x *WorkerApprovalPolicyV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[7]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1324,7 +1387,7 @@ func (x *WorkerApprovalPolicyV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerApprovalPolicyV1.ProtoReflect.Descriptor instead.
 func (*WorkerApprovalPolicyV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{7}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *WorkerApprovalPolicyV1) GetRiskTier() string {
@@ -1372,7 +1435,7 @@ type WorkerContentControlsV1 struct {
 
 func (x *WorkerContentControlsV1) Reset() {
 	*x = WorkerContentControlsV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1384,7 +1447,7 @@ func (x *WorkerContentControlsV1) String() string {
 func (*WorkerContentControlsV1) ProtoMessage() {}
 
 func (x *WorkerContentControlsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[8]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1397,7 +1460,7 @@ func (x *WorkerContentControlsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerContentControlsV1.ProtoReflect.Descriptor instead.
 func (*WorkerContentControlsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{8}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *WorkerContentControlsV1) GetDisclosureText() string {
@@ -1454,7 +1517,7 @@ type WorkerRunCapsV1 struct {
 
 func (x *WorkerRunCapsV1) Reset() {
 	*x = WorkerRunCapsV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1466,7 +1529,7 @@ func (x *WorkerRunCapsV1) String() string {
 func (*WorkerRunCapsV1) ProtoMessage() {}
 
 func (x *WorkerRunCapsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[9]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1479,7 +1542,7 @@ func (x *WorkerRunCapsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerRunCapsV1.ProtoReflect.Descriptor instead.
 func (*WorkerRunCapsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{9}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *WorkerRunCapsV1) GetMaxToolCalls() uint32 {
@@ -1515,7 +1578,7 @@ type WorkerOutputContractsV1 struct {
 
 func (x *WorkerOutputContractsV1) Reset() {
 	*x = WorkerOutputContractsV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1527,7 +1590,7 @@ func (x *WorkerOutputContractsV1) String() string {
 func (*WorkerOutputContractsV1) ProtoMessage() {}
 
 func (x *WorkerOutputContractsV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[10]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1540,7 +1603,7 @@ func (x *WorkerOutputContractsV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerOutputContractsV1.ProtoReflect.Descriptor instead.
 func (*WorkerOutputContractsV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{10}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *WorkerOutputContractsV1) GetRevision() uint32 {
@@ -1586,7 +1649,7 @@ type WorkerCodePackagesV1 struct {
 
 func (x *WorkerCodePackagesV1) Reset() {
 	*x = WorkerCodePackagesV1{}
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1598,7 +1661,7 @@ func (x *WorkerCodePackagesV1) String() string {
 func (*WorkerCodePackagesV1) ProtoMessage() {}
 
 func (x *WorkerCodePackagesV1) ProtoReflect() protoreflect.Message {
-	mi := &file_elitea_runtime_v1_command_proto_msgTypes[11]
+	mi := &file_elitea_runtime_v1_command_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1611,7 +1674,7 @@ func (x *WorkerCodePackagesV1) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkerCodePackagesV1.ProtoReflect.Descriptor instead.
 func (*WorkerCodePackagesV1) Descriptor() ([]byte, []int) {
-	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{11}
+	return file_elitea_runtime_v1_command_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *WorkerCodePackagesV1) GetMode() WorkerCodePackagesModeV1 {
@@ -1667,7 +1730,7 @@ var File_elitea_runtime_v1_command_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\n" +
-	"\x1felitea/runtime/v1/command.proto\x12\x11elitea.runtime.v1\x1a\x1delitea/runtime/v1/agent.proto\x1a elitea/runtime/v1/indexing.proto\x1a\x1delitea/runtime/v1/input.proto\x1a(elitea/runtime/v1/security_context.proto\x1a\x1felitea/runtime/v1/toolkit.proto\x1a\"elitea/runtime/v1/validation.proto\"\x8b\x13\n" +
+	"\x1felitea/runtime/v1/command.proto\x12\x11elitea.runtime.v1\x1a\x1delitea/runtime/v1/agent.proto\x1a elitea/runtime/v1/indexing.proto\x1a\x1delitea/runtime/v1/input.proto\x1a(elitea/runtime/v1/security_context.proto\x1a\x1felitea/runtime/v1/toolkit.proto\x1a\"elitea/runtime/v1/validation.proto\"\xd0\x13\n" +
 	"\x0fWorkerCommandV1\x12+\n" +
 	"\x11protocol_revision\x18\x01 \x01(\tR\x10protocolRevision\x12\x1d\n" +
 	"\n" +
@@ -1714,8 +1777,12 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x10content_controls\x18G \x01(\v2*.elitea.runtime.v1.WorkerContentControlsV1R\x0fcontentControls\x12H\n" +
 	"\vroot_budget\x18H \x01(\v2'.elitea.runtime.v1.RootBudgetEnvelopeV1R\n" +
 	"rootBudget\x12L\n" +
-	"\rcode_packages\x18I \x01(\v2'.elitea.runtime.v1.WorkerCodePackagesV1R\fcodePackagesB\x14\n" +
-	"\x12capability_commandJ\x04\b\x0f\x10\x10J\x04\b\x1a\x10 J\x04\b%\x10@R\x11grant_template_id\"\xb4\x02\n" +
+	"\rcode_packages\x18I \x01(\v2'.elitea.runtime.v1.WorkerCodePackagesV1R\fcodePackages\x12C\n" +
+	"\n" +
+	"run_origin\x18J \x01(\v2$.elitea.runtime.v1.WorkerRunOriginV1R\trunOriginB\x14\n" +
+	"\x12capability_commandJ\x04\b\x0f\x10\x10J\x04\b\x1a\x10 J\x04\b%\x10@R\x11grant_template_id\"@\n" +
+	"\x11WorkerRunOriginV1\x12%\n" +
+	"\x0etrigger_origin\x18\x01 \x01(\tR\rtriggerOriginJ\x04\b\x02\x10\v\"\xb4\x02\n" +
 	"\x14RootBudgetEnvelopeV1\x12*\n" +
 	"\x11root_execution_id\x18\x01 \x01(\tR\x0frootExecutionId\x12(\n" +
 	"\x10max_total_tokens\x18\x02 \x01(\x04R\x0emaxTotalTokens\x121\n" +
@@ -1818,62 +1885,64 @@ func file_elitea_runtime_v1_command_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_command_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_elitea_runtime_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_elitea_runtime_v1_command_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_elitea_runtime_v1_command_proto_goTypes = []any{
 	(WorkerCommandTypeV1)(0),                    // 0: elitea.runtime.v1.WorkerCommandTypeV1
 	(WorkerEgressModeV1)(0),                     // 1: elitea.runtime.v1.WorkerEgressModeV1
 	(WorkerDelegationModeV1)(0),                 // 2: elitea.runtime.v1.WorkerDelegationModeV1
 	(WorkerCodePackagesModeV1)(0),               // 3: elitea.runtime.v1.WorkerCodePackagesModeV1
 	(*WorkerCommandV1)(nil),                     // 4: elitea.runtime.v1.WorkerCommandV1
-	(*RootBudgetEnvelopeV1)(nil),                // 5: elitea.runtime.v1.RootBudgetEnvelopeV1
-	(*WorkerEgressPolicyV1)(nil),                // 6: elitea.runtime.v1.WorkerEgressPolicyV1
-	(*WorkerDelegationPolicyV1)(nil),            // 7: elitea.runtime.v1.WorkerDelegationPolicyV1
-	(*WorkerDelegationGrantV1)(nil),             // 8: elitea.runtime.v1.WorkerDelegationGrantV1
-	(*WorkerPrincipalBoundV1)(nil),              // 9: elitea.runtime.v1.WorkerPrincipalBoundV1
-	(*WorkerPrincipalToolkitV1)(nil),            // 10: elitea.runtime.v1.WorkerPrincipalToolkitV1
-	(*WorkerApprovalPolicyV1)(nil),              // 11: elitea.runtime.v1.WorkerApprovalPolicyV1
-	(*WorkerContentControlsV1)(nil),             // 12: elitea.runtime.v1.WorkerContentControlsV1
-	(*WorkerRunCapsV1)(nil),                     // 13: elitea.runtime.v1.WorkerRunCapsV1
-	(*WorkerOutputContractsV1)(nil),             // 14: elitea.runtime.v1.WorkerOutputContractsV1
-	(*WorkerCodePackagesV1)(nil),                // 15: elitea.runtime.v1.WorkerCodePackagesV1
-	(*ExecutionInputBundleReferenceV1)(nil),     // 16: elitea.runtime.v1.ExecutionInputBundleReferenceV1
-	(*ConfigurationValidationCommandV1)(nil),    // 17: elitea.runtime.v1.ConfigurationValidationCommandV1
-	(*ToolkitAvailableToolsCommandV1)(nil),      // 18: elitea.runtime.v1.ToolkitAvailableToolsCommandV1
-	(*IndexIngestCommandV1)(nil),                // 19: elitea.runtime.v1.IndexIngestCommandV1
-	(*AgentExecutionCommandV1)(nil),             // 20: elitea.runtime.v1.AgentExecutionCommandV1
-	(*ToolkitCallToolCommandV1)(nil),            // 21: elitea.runtime.v1.ToolkitCallToolCommandV1
-	(*ToolkitExecuteReadCommandV1)(nil),         // 22: elitea.runtime.v1.ToolkitExecuteReadCommandV1
-	(*ExecutionSecurityContextReferenceV1)(nil), // 23: elitea.runtime.v1.ExecutionSecurityContextReferenceV1
+	(*WorkerRunOriginV1)(nil),                   // 5: elitea.runtime.v1.WorkerRunOriginV1
+	(*RootBudgetEnvelopeV1)(nil),                // 6: elitea.runtime.v1.RootBudgetEnvelopeV1
+	(*WorkerEgressPolicyV1)(nil),                // 7: elitea.runtime.v1.WorkerEgressPolicyV1
+	(*WorkerDelegationPolicyV1)(nil),            // 8: elitea.runtime.v1.WorkerDelegationPolicyV1
+	(*WorkerDelegationGrantV1)(nil),             // 9: elitea.runtime.v1.WorkerDelegationGrantV1
+	(*WorkerPrincipalBoundV1)(nil),              // 10: elitea.runtime.v1.WorkerPrincipalBoundV1
+	(*WorkerPrincipalToolkitV1)(nil),            // 11: elitea.runtime.v1.WorkerPrincipalToolkitV1
+	(*WorkerApprovalPolicyV1)(nil),              // 12: elitea.runtime.v1.WorkerApprovalPolicyV1
+	(*WorkerContentControlsV1)(nil),             // 13: elitea.runtime.v1.WorkerContentControlsV1
+	(*WorkerRunCapsV1)(nil),                     // 14: elitea.runtime.v1.WorkerRunCapsV1
+	(*WorkerOutputContractsV1)(nil),             // 15: elitea.runtime.v1.WorkerOutputContractsV1
+	(*WorkerCodePackagesV1)(nil),                // 16: elitea.runtime.v1.WorkerCodePackagesV1
+	(*ExecutionInputBundleReferenceV1)(nil),     // 17: elitea.runtime.v1.ExecutionInputBundleReferenceV1
+	(*ConfigurationValidationCommandV1)(nil),    // 18: elitea.runtime.v1.ConfigurationValidationCommandV1
+	(*ToolkitAvailableToolsCommandV1)(nil),      // 19: elitea.runtime.v1.ToolkitAvailableToolsCommandV1
+	(*IndexIngestCommandV1)(nil),                // 20: elitea.runtime.v1.IndexIngestCommandV1
+	(*AgentExecutionCommandV1)(nil),             // 21: elitea.runtime.v1.AgentExecutionCommandV1
+	(*ToolkitCallToolCommandV1)(nil),            // 22: elitea.runtime.v1.ToolkitCallToolCommandV1
+	(*ToolkitExecuteReadCommandV1)(nil),         // 23: elitea.runtime.v1.ToolkitExecuteReadCommandV1
+	(*ExecutionSecurityContextReferenceV1)(nil), // 24: elitea.runtime.v1.ExecutionSecurityContextReferenceV1
 }
 var file_elitea_runtime_v1_command_proto_depIdxs = []int32{
 	0,  // 0: elitea.runtime.v1.WorkerCommandV1.command_type:type_name -> elitea.runtime.v1.WorkerCommandTypeV1
-	16, // 1: elitea.runtime.v1.WorkerCommandV1.input_bundle_ref:type_name -> elitea.runtime.v1.ExecutionInputBundleReferenceV1
-	17, // 2: elitea.runtime.v1.WorkerCommandV1.configuration_validation:type_name -> elitea.runtime.v1.ConfigurationValidationCommandV1
-	18, // 3: elitea.runtime.v1.WorkerCommandV1.toolkit_available_tools:type_name -> elitea.runtime.v1.ToolkitAvailableToolsCommandV1
-	19, // 4: elitea.runtime.v1.WorkerCommandV1.index_ingest:type_name -> elitea.runtime.v1.IndexIngestCommandV1
-	20, // 5: elitea.runtime.v1.WorkerCommandV1.agent_execution:type_name -> elitea.runtime.v1.AgentExecutionCommandV1
-	21, // 6: elitea.runtime.v1.WorkerCommandV1.toolkit_call_tool:type_name -> elitea.runtime.v1.ToolkitCallToolCommandV1
-	22, // 7: elitea.runtime.v1.WorkerCommandV1.toolkit_execute_read:type_name -> elitea.runtime.v1.ToolkitExecuteReadCommandV1
-	23, // 8: elitea.runtime.v1.WorkerCommandV1.security_context_ref:type_name -> elitea.runtime.v1.ExecutionSecurityContextReferenceV1
-	6,  // 9: elitea.runtime.v1.WorkerCommandV1.egress_policy:type_name -> elitea.runtime.v1.WorkerEgressPolicyV1
-	7,  // 10: elitea.runtime.v1.WorkerCommandV1.delegation_policy:type_name -> elitea.runtime.v1.WorkerDelegationPolicyV1
-	11, // 11: elitea.runtime.v1.WorkerCommandV1.approval_policy:type_name -> elitea.runtime.v1.WorkerApprovalPolicyV1
-	13, // 12: elitea.runtime.v1.WorkerCommandV1.run_caps:type_name -> elitea.runtime.v1.WorkerRunCapsV1
-	14, // 13: elitea.runtime.v1.WorkerCommandV1.output_contracts:type_name -> elitea.runtime.v1.WorkerOutputContractsV1
-	12, // 14: elitea.runtime.v1.WorkerCommandV1.content_controls:type_name -> elitea.runtime.v1.WorkerContentControlsV1
-	5,  // 15: elitea.runtime.v1.WorkerCommandV1.root_budget:type_name -> elitea.runtime.v1.RootBudgetEnvelopeV1
-	15, // 16: elitea.runtime.v1.WorkerCommandV1.code_packages:type_name -> elitea.runtime.v1.WorkerCodePackagesV1
-	1,  // 17: elitea.runtime.v1.WorkerEgressPolicyV1.mode:type_name -> elitea.runtime.v1.WorkerEgressModeV1
-	2,  // 18: elitea.runtime.v1.WorkerDelegationPolicyV1.mode:type_name -> elitea.runtime.v1.WorkerDelegationModeV1
-	9,  // 19: elitea.runtime.v1.WorkerDelegationPolicyV1.principal_bound:type_name -> elitea.runtime.v1.WorkerPrincipalBoundV1
-	8,  // 20: elitea.runtime.v1.WorkerDelegationPolicyV1.grants:type_name -> elitea.runtime.v1.WorkerDelegationGrantV1
-	10, // 21: elitea.runtime.v1.WorkerPrincipalBoundV1.toolkits:type_name -> elitea.runtime.v1.WorkerPrincipalToolkitV1
-	3,  // 22: elitea.runtime.v1.WorkerCodePackagesV1.mode:type_name -> elitea.runtime.v1.WorkerCodePackagesModeV1
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	17, // 1: elitea.runtime.v1.WorkerCommandV1.input_bundle_ref:type_name -> elitea.runtime.v1.ExecutionInputBundleReferenceV1
+	18, // 2: elitea.runtime.v1.WorkerCommandV1.configuration_validation:type_name -> elitea.runtime.v1.ConfigurationValidationCommandV1
+	19, // 3: elitea.runtime.v1.WorkerCommandV1.toolkit_available_tools:type_name -> elitea.runtime.v1.ToolkitAvailableToolsCommandV1
+	20, // 4: elitea.runtime.v1.WorkerCommandV1.index_ingest:type_name -> elitea.runtime.v1.IndexIngestCommandV1
+	21, // 5: elitea.runtime.v1.WorkerCommandV1.agent_execution:type_name -> elitea.runtime.v1.AgentExecutionCommandV1
+	22, // 6: elitea.runtime.v1.WorkerCommandV1.toolkit_call_tool:type_name -> elitea.runtime.v1.ToolkitCallToolCommandV1
+	23, // 7: elitea.runtime.v1.WorkerCommandV1.toolkit_execute_read:type_name -> elitea.runtime.v1.ToolkitExecuteReadCommandV1
+	24, // 8: elitea.runtime.v1.WorkerCommandV1.security_context_ref:type_name -> elitea.runtime.v1.ExecutionSecurityContextReferenceV1
+	7,  // 9: elitea.runtime.v1.WorkerCommandV1.egress_policy:type_name -> elitea.runtime.v1.WorkerEgressPolicyV1
+	8,  // 10: elitea.runtime.v1.WorkerCommandV1.delegation_policy:type_name -> elitea.runtime.v1.WorkerDelegationPolicyV1
+	12, // 11: elitea.runtime.v1.WorkerCommandV1.approval_policy:type_name -> elitea.runtime.v1.WorkerApprovalPolicyV1
+	14, // 12: elitea.runtime.v1.WorkerCommandV1.run_caps:type_name -> elitea.runtime.v1.WorkerRunCapsV1
+	15, // 13: elitea.runtime.v1.WorkerCommandV1.output_contracts:type_name -> elitea.runtime.v1.WorkerOutputContractsV1
+	13, // 14: elitea.runtime.v1.WorkerCommandV1.content_controls:type_name -> elitea.runtime.v1.WorkerContentControlsV1
+	6,  // 15: elitea.runtime.v1.WorkerCommandV1.root_budget:type_name -> elitea.runtime.v1.RootBudgetEnvelopeV1
+	16, // 16: elitea.runtime.v1.WorkerCommandV1.code_packages:type_name -> elitea.runtime.v1.WorkerCodePackagesV1
+	5,  // 17: elitea.runtime.v1.WorkerCommandV1.run_origin:type_name -> elitea.runtime.v1.WorkerRunOriginV1
+	1,  // 18: elitea.runtime.v1.WorkerEgressPolicyV1.mode:type_name -> elitea.runtime.v1.WorkerEgressModeV1
+	2,  // 19: elitea.runtime.v1.WorkerDelegationPolicyV1.mode:type_name -> elitea.runtime.v1.WorkerDelegationModeV1
+	10, // 20: elitea.runtime.v1.WorkerDelegationPolicyV1.principal_bound:type_name -> elitea.runtime.v1.WorkerPrincipalBoundV1
+	9,  // 21: elitea.runtime.v1.WorkerDelegationPolicyV1.grants:type_name -> elitea.runtime.v1.WorkerDelegationGrantV1
+	11, // 22: elitea.runtime.v1.WorkerPrincipalBoundV1.toolkits:type_name -> elitea.runtime.v1.WorkerPrincipalToolkitV1
+	3,  // 23: elitea.runtime.v1.WorkerCodePackagesV1.mode:type_name -> elitea.runtime.v1.WorkerCodePackagesModeV1
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_command_proto_init() }
@@ -1901,7 +1970,7 @@ func file_elitea_runtime_v1_command_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_command_proto_rawDesc), len(file_elitea_runtime_v1_command_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
