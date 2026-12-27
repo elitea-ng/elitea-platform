@@ -3649,6 +3649,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// The page of a plan an agent made (ADR-0064 section 5): a browser
 				// session only, the caller's own plans only.
 				adminPlanPages(adminPlans, permissionResolver, cfg.FreshSignIn, cfg.FreshSessions).Register(r)
+				// The console assistant's panel (ADR-0064 section 4): a browser
+				// session only; the panel, the turns and the plans it makes are
+				// the caller's own.
+				adminAssistantPanel(cfg, permissionResolver, auditRecorder).Register(r)
 				elevationsHandler.Register(r, v2adminconsole.ElevationGates{
 					Request: central(adminaccess.AccessBreakglassRequest),
 					Approve: central(adminaccess.AccessBreakglassApprove),

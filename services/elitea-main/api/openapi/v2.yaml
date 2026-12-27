@@ -434,6 +434,15 @@ components:
       required: true
       description: The index of a step of the plan, from 0.
       schema: { type: integer, minimum: 0, maximum: 49, example: 0 }
+    ConsoleAssistantPanelID:
+      name: panelID
+      in: path
+      required: true
+      description: The id of a panel of the console assistant the caller opened.
+      schema:
+        type: string
+        format: uuid
+        example: 6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b
     PlanID:
       name: planID
       in: path
@@ -26370,6 +26379,35 @@ components:
             `admin.auth.users.super_admin` through a standing role, otherwise
             `admin`. The console shows it before the approver confirms.
 
+    ConsoleAssistantPanel:
+      type: object
+      description: An opened panel of the console assistant.
+      required: [panel_id, expires_at, personal_data]
+      properties:
+        panel_id: { type: string, format: uuid }
+        expires_at:
+          type: string
+          format: date-time
+          description: When the panel's turn grants end at the latest, fifteen minutes after the opening.
+        personal_data:
+          type: string
+          enum: [shown, hidden]
+          description: Whether the assistant's reads may show personal data.
+    ConsoleAssistantTurnRequest:
+      type: object
+      description: One question to the console assistant.
+      required: [message]
+      additionalProperties: false
+      properties:
+        message: { type: string, minLength: 1, maxLength: 8192 }
+    ConsoleAssistantTurn:
+      type: object
+      description: A started turn and where its events are read.
+      required: [turn_id, execution_id, events_url]
+      properties:
+        turn_id: { type: string, format: uuid }
+        execution_id: { type: string }
+        events_url: { type: string }
     AgentPlanRefusal:
       type: object
       description: Why a call on an agent's plan was refused, with a stable code.
@@ -37971,6 +38009,163 @@ paths:
               example:
                 error: This plan is not as it was when the page was opened, so nothing was confirmed or applied.
                 code: admin_mcp.plan_changed
+  /console/assistant/panels:
+    post:
+      operationId: openConsoleAssistantPanel
+      summary: Open the panel of the console assistant
+      description: |
+        Opens the panel the caller talks to the console assistant in. This is
+        the one place the recent sign-in is asked: a sign-in older than the
+        deployment's limit answers 401 with `reauth_required`. A panel and every
+        turn grant of it end at most fifteen minutes after the opening. A person
+        in an elevation, a deployment with the assistant switched off and a
+        sealed session are refused. A browser session only.
+      tags: [admin]
+      responses:
+        '201':
+          description: The opened panel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleAssistantPanel'
+              example:
+                panel_id: 6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b
+                expires_at: '2026-12-22T10:15:00Z'
+                personal_data: hidden
+        '401':
+          description: >-
+            Not signed in, or the sign-in is not recent enough
+            (`reauth_required`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The assistant is switched off (`admin_assistant.switched_off`), an
+            elevation is running (`admin_assistant.elevation_active`), the
+            session is sealed (`admin_assistant.sealed_session`), the credential
+            is not a browser session (`admin_mcp.plan_browser_only`), or the
+            caller holds no administration permission
+            (`admin.permission_not_held`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The console assistant is switched off.
+                code: admin_assistant.switched_off
+        '503':
+          description: The assistant is not ready (`admin_assistant.not_ready`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+  /console/assistant/panels/{panelID}:
+    delete:
+      operationId: closeConsoleAssistantPanel
+      summary: Close the panel of the console assistant
+      description: |
+        Closes the panel and ends its turn grants at once. A plan the assistant
+        made stays open for the caller to read and apply until its own time ends.
+        A panel that is closed already, and the panel of another person, answer
+        the same 204.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ConsoleAssistantPanelID'
+      responses:
+        '204':
+          description: The panel is closed.
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The credential is not a browser session (`admin_mcp.plan_browser_only`), or the session is sealed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+  /console/assistant/panels/{panelID}/turns:
+    post:
+      operationId: startConsoleAssistantTurn
+      summary: Ask the console assistant a question
+      description: |
+        Starts one turn in the caller's open panel and answers where its events
+        are read. The assistant reads the console and prepares plans; it changes
+        nothing, and the caller applies a plan on its page. The events are read
+        from `events_url` by the person who started the turn only.
+      tags: [admin]
+      parameters:
+        - $ref: '#/components/parameters/ConsoleAssistantPanelID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsoleAssistantTurnRequest'
+            example:
+              message: Which projects have no budget?
+      responses:
+        '202':
+          description: The turn started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleAssistantTurn'
+              example:
+                turn_id: 0b7d4c1e-3f52-4a86-9d10-5e6f7a8b9c0d
+                execution_id: 5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b
+                events_url: /api/v2/console/assistant/turns/7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d/5c1f0a2e-9b3d-4e7f-8a6b-1d2c3e4f5a6b/events
+        '400':
+          description: The message is empty or too long.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not signed in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: >-
+            The assistant is switched off, an elevation is running, the session is
+            sealed, or the credential is not a browser session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '404':
+          description: The panel is not the caller's (`admin_assistant.panel_closed`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '409':
+          description: The panel is closed or its fifteen minutes passed (`admin_assistant.panel_closed`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+              example:
+                error: The panel is closed.
+                code: admin_assistant.panel_closed
+        '502':
+          description: The run could not be started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
+        '503':
+          description: The assistant is not ready (`admin_assistant.not_ready`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPlanRefusal'
   /console/plans/{planID}/slots/{step}:
     get:
       operationId: getAgentPlanSlot

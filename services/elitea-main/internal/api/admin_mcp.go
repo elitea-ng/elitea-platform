@@ -23,6 +23,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminplans"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
@@ -249,6 +250,22 @@ func adminPlanPages(
 		handler.WithApproval(adminplans.Approval{Store: store, Fresh: fresh, Sessions: sessions})
 	}
 	return handler
+}
+
+// adminAssistantPanel is the handler of the console assistant's panel. The hidden
+// project's chat is the one every chat start goes through: the same start use
+// case as the support assistant's, and the conversation repository.
+func adminAssistantPanel(cfg RouterConfig, resolver auth.PermissionResolver, recorder audit.Recorder) *adminassistant.Handler {
+	assistant := adminassistant.Config{
+		Pool: cfg.Pool, Settings: agenticadmin.Settings, Resolver: resolver, Audit: recorder,
+	}
+	if cfg.SupportAssistantStart != nil {
+		assistant.Start = cfg.SupportAssistantStart
+	}
+	if cfg.ConvsRepo != nil {
+		assistant.Chat = cfg.ConvsRepo
+	}
+	return adminassistant.New(assistant)
 }
 
 // brandProductName is the product name of the deployment's brand, for the text
