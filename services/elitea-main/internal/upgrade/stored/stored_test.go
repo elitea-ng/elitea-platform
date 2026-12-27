@@ -107,6 +107,10 @@ func (o *objects) Pass(_ context.Context, opts guidnames.PassOptions) error {
 	if opts.ObjectWorkers != stored.ObjectWorkers || opts.ProjectWorkers != stored.ProjectWorkers {
 		return errors.New("the pass does not run with the workers of the window")
 	}
+	if !opts.WritersStopped {
+		// A resumed instance finds the marks of a killed one: it must settle them at once (the writers are fenced).
+		return errors.New("the pass is not told that the writers are stopped, so it would wait out the grace of the marks of a killed instance")
+	}
 	return err
 }
 

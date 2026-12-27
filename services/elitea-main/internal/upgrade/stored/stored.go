@@ -119,6 +119,10 @@ func (r *Runner) Run(ctx context.Context, env upgrade.Env, in upgrade.StoredObje
 		group.Go(func() error {
 			err := r.Objects.Pass(gctx, guidnames.PassOptions{
 				ObjectWorkers: ObjectWorkers, ProjectWorkers: ProjectWorkers, ProgressEvery: every, ExpectedObjects: expectedObjects,
+				// The writers are fenced and proven stopped (LastWriterStopped is set): a mark that
+				// is pending was left by an instance of this pass that was killed, so it is settled
+				// now and not after the grace of a live platform.
+				WritersStopped: true,
 			})
 			if err != nil {
 				return objectsError(err)
