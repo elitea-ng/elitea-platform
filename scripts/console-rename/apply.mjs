@@ -47,6 +47,8 @@ const NEVER = [
   /^docs\/console-rename/, // the inventory and the table name the old paths on purpose
   /^scripts\/console-rename\//,
   /^scripts\/ci\/console-rename/,
+  /^scripts\/ci\/upgrade-from-guid/, // the legs that start from a released version talk to its old addresses on purpose
+  /^docs\/UPGRADING\.md$/, // the index of released notes is history
   /\.(png|webp|jpg|jpeg|gif|ico|woff2?|zip|gz)$/,
 ];
 
@@ -102,6 +104,20 @@ export function releasedNotes(root, files, ref) {
   return new Set(listed);
 }
 
+export const WHATS_NEW = 'apps/elitea-docs/src/content/whats-new';
+
+// What's-new entries of a release say what was true then (decision D7): only the targets of their
+// links into the moved section are rewritten, never the text. With a ref, the entries of that ref;
+// without one, every entry now in the folder.
+export function releasedWhatsNew(root, files, ref) {
+  if (!ref) return new Set(files.filter((f) => f.startsWith(WHATS_NEW + '/')));
+  const listed = execFileSync('git', ['ls-tree', '-r', '--name-only', ref, WHATS_NEW], { cwd: root })
+    .toString()
+    .split('\n')
+    .filter(Boolean);
+  return new Set(listed);
+}
+
 export function run({ root, dryRun = false, routes = '', releasedRef = '', files = null, log = console.log }) {
   root = resolve(root);
   const { rows, failures } = plan({ root, routes });
@@ -109,13 +125,14 @@ export function run({ root, dryRun = false, routes = '', releasedRef = '', files
   const rules = buildRules(rows);
   const all = files ?? trackedFiles(root);
   const released = releasedNotes(root, all, releasedRef);
+  const linksOnly = releasedWhatsNew(root, all, releasedRef);
   const changed = [];
   for (const file of all) {
     if (!TEXT.test(file) || NEVER.some((re) => re.test(file)) || released.has(file)) continue;
     const path = join(root, file);
     if (!existsSync(path) || !statSync(path).isFile()) continue;
     const before = readFileSync(path, 'utf8');
-    let after = applyText(before, rules);
+    let after = linksOnly.has(file) ? before : applyText(before, rules);
     if (file.startsWith('apps/elitea-docs/') || file.startsWith('docs/') || file.endsWith('.mdx')) after = rewriteDocLinks(after);
     if (after !== before) {
       changed.push(file);

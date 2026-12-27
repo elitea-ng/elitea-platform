@@ -169,6 +169,9 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
     "docs/console-rename-inventory.md": old,
     "apps/elitea-docs/src/content/docs/admin/roles.mdx": old,
     "apps/elitea-docs/src/content/docs/menus/a.mdx": old,
+    "apps/elitea-docs/src/content/whats-new/2026-01-01-a.md": old,
+    "scripts/ci/upgrade-from-guid-x.mjs": old,
+    "docs/UPGRADING.md": old,
     "legacy/old.py": old,
     "apps/x/logo.png": old,
   };
@@ -184,7 +187,8 @@ test("run rewrites files, moves the docs section, and leaves history and the inv
   assert.equal(read("apps/elitea-docs/src/content/docs/console/roles.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
   assert.equal(read("apps/elitea-docs/src/content/docs/menus/a.mdx"), "GET /api/v2/console/users and [roles](/console/roles/)\n");
   assert.equal(fs.existsSync(path.join(root, "apps/elitea-docs/src/content/docs/admin/roles.mdx")), false);
-  for (const untouched of ["docs/upgrading/9.0.md", "docs/console-rename-inventory.md", "legacy/old.py", "apps/x/logo.png"]) {
+  assert.equal(read("apps/elitea-docs/src/content/whats-new/2026-01-01-a.md"), "GET /api/v2/admin/users and [roles](/console/roles/)\n", "an entry of a release: the link target only");
+  for (const untouched of ["scripts/ci/upgrade-from-guid-x.mjs", "docs/UPGRADING.md", "docs/upgrading/9.0.md", "docs/console-rename-inventory.md", "legacy/old.py", "apps/x/logo.png"]) {
     assert.equal(read(untouched), old, untouched);
   }
   assert.deepEqual(result.moved, [["apps/elitea-docs/src/content/docs/admin/roles.mdx", "apps/elitea-docs/src/content/docs/console/roles.mdx"]]);
