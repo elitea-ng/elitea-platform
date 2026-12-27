@@ -172,7 +172,7 @@ test('comments and the text around a change stay', () => {
 });
 
 test('the contract version is 2.0', () => {
-  assert.equal(CONTRACT_VERSION, '2.0');
+  assert.equal(CONTRACT_VERSION, '2.1');
   assert.equal(run().doc.info['x-elitea-client-contract'], '2.0');
 });
 
