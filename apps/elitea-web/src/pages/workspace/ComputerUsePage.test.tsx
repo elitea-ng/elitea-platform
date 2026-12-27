@@ -68,7 +68,7 @@ describe('Settings › Computer use', () => {
 
   it('says when the organisation does not allow it', async () => {
     renderWithTheme(<ComputerUsePage ipc={createFakeComputerIpc({ policy_allows: false })} />);
-    expect(await screen.findByTestId('computer-policy-off')).toHaveTextContent('Native client policy');
+    expect(await screen.findByTestId('computer-policy-off')).toHaveTextContent('Client applications › Settings');
     expect(toggle()).toBeDisabled();
   });
 

@@ -117,6 +117,8 @@ const ROLE_VIEWS: Record<string, Record<string, readonly string[]>> = {
       'llm-governance',
       'budgets-alerts',
     ],
+    // Agent rules holds the circuit breaker, which this role reads and saves (issue 4788).
+    agents: ['agent-policies'],
   },
   project_administrator: {
     people_projects: ['projects', 'app-requests', 'scim'],

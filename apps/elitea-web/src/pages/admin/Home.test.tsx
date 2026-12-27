@@ -212,11 +212,13 @@ describe('Admin › Home', () => {
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
-  it('shows an LLM manager two views, each with its line and its page count', async () => {
+  it('shows an LLM manager three views, each with its line and its page count', async () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(renderedCards()).toEqual({ people_projects: 1, models_spend: 7 });
+    expect(renderedCards()).toEqual({ people_projects: 1, agents: 1, models_spend: 7 });
+    // Agent rules is the one page of Agents the role opens (the circuit breaker is a table on it).
+    expect(screen.getByTestId('admin-home-view-agents')).toHaveTextContent('1 page');
     const models = screen.getByTestId('admin-home-view-models_spend');
     expect(within(models).getByRole('heading', { name: 'Models and spend' })).toBeInTheDocument();
     expect(models).toHaveTextContent('Providers, prices, usage, logs and budgets.');
@@ -310,9 +312,9 @@ describe('Admin › Home', () => {
     serveDocument(golden('llm_manager'));
     mountAdmin('/');
     const line = await screen.findByTestId('admin-home-missing', undefined, { timeout: 10_000 });
-    // 31 pages in the table, 8 open: the document lists 8 items, all of them pages.
-    expect(line).toHaveAttribute('data-count', '23');
-    expect(within(line).getByRole('heading', { name: 'Some pages need another role (23)' })).toBeInTheDocument();
+    // 31 pages in the table, 9 open: the document lists 9 items, all of them pages.
+    expect(line).toHaveAttribute('data-count', '22');
+    expect(within(line).getByRole('heading', { name: 'Some pages need another role (22)' })).toBeInTheDocument();
     expect(within(line).getByTestId('admin-home-missing-agents')).toHaveTextContent('Kill switch');
     // Grouped by work view: the views an LLM manager holds pages in still list what is closed there.
     expect(within(line).getByTestId('admin-home-missing-security')).toHaveTextContent('Audit');
