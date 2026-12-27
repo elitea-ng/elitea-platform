@@ -18,6 +18,7 @@ import (
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 
 	"github.com/go-chi/chi/v5"
@@ -3486,7 +3487,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			// client, not a user, so it sits outside this group's Auth
 			// middleware; see the group above the `/api/v2` group.
 
-			r.Route("/admin", func(r chi.Router) {
+			r.Route(consoleaddr.APIGroup, func(r chi.Router) {
 				// Admin panel endpoints (administration mode, no projectID)
 				//
 				// The two `prompt_lib` routes stay open ON PURPOSE. They are the

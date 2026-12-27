@@ -1,10 +1,14 @@
 package adminaccess
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
+)
 
 // The route prefixes of the administration surface.
 const (
-	adminPrefix = "/api/v2/admin"
+	adminPrefix = consoleaddr.APIPrefix
 	corePrefix  = "/api/v2/elitea_core"
 )
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 )
 
 // IsAdministrationRoute reports whether a route sits under a known
@@ -15,7 +17,7 @@ import (
 // A mode carried in the query or the body is not a path shape and is not
 // recognised; such a route is driven with a Variant.
 func IsAdministrationRoute(r Route) bool {
-	if r.Pattern == "/api/v2/admin" || strings.HasPrefix(r.Pattern, "/api/v2/admin/") {
+	if consoleaddr.InAPI(r.Pattern) {
 		return true
 	}
 	for _, segment := range strings.Split(r.Pattern, "/") {
@@ -32,7 +34,7 @@ func IsAdministrationRoute(r Route) bool {
 // reported. A `{mode}` route is not: its twins in the other modes decide in
 // the default mode by design (the Configuration and skill twins).
 func claimsAdministration(r Route) bool {
-	if r.Pattern == "/api/v2/admin" || strings.HasPrefix(r.Pattern, "/api/v2/admin/") {
+	if consoleaddr.InAPI(r.Pattern) {
 		return true
 	}
 	return slices.Contains(strings.Split(r.Pattern, "/"), "administration")
