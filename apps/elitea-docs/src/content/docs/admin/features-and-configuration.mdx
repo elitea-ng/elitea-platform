@@ -230,7 +230,7 @@ A form shows a label of two to four words and one or two short sentences of help
 
 ### Fields drawn from a closed set
 
-A list of values from a closed set is a group of checkboxes, and a choice shows a name instead of the stored word ("Only listed hosts" for `allowlist`). The stored values do not change. In **Security signals**, the **Platform** category is always on and cannot be unchecked: it holds the signals that cannot be turned off. The **Severity overrides** list stays a list of `type=severity` lines, because the form does not have the set of signal types; the form for it needs that set from the server first.
+A list of values from a closed set is a group of checkboxes, and a choice shows a name instead of the stored word ("Only listed hosts" for `allowlist`). The stored values do not change. A value that is stored but no longer in the set stays in the list, ticked and marked "Not offered any more", so a save does not drop it; remove it on purpose by unticking it. Choosing another section or tab while a section has unsaved changes asks first. In **Security signals**, the **Platform** category is always on and cannot be unchecked: it holds the signals that cannot be turned off. The **Severity overrides** list stays a list of `type=severity` lines, because the form does not have the set of signal types; the form for it needs that set from the server first.
 
 ### Setting details
 
