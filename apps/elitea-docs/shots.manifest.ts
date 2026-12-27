@@ -879,7 +879,7 @@ export const shots: readonly Shot[] = [
     mask: ["client secret cells"],
     persona: "admin",
     notes:
-      "Admin Toolkits page, Settings tab, MCP Servers section. Seed one " +
+      "Console Toolkits page, Settings tab, MCP Servers section. Seed one " +
       "prebuilt entry first via PUT /console/mcp_prebuilt_servers/console/{key}.",
   },
   {
@@ -911,7 +911,7 @@ export const shots: readonly Shot[] = [
     viewport: DEFAULT_VIEWPORT,
     persona: "admin",
     notes:
-      "Admin console landing on Home (area cards and queues) with the sidebar's six labelled areas visible.",
+      "Console landing on Home (area cards and queues) with the sidebar's six labelled areas visible.",
   },
   {
     id: "admin-users-table",
