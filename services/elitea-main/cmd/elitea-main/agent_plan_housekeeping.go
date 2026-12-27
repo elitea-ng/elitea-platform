@@ -50,6 +50,10 @@ func startAgentPlanHousekeeping(
 		},
 		Logger: logger,
 	}
+	if !backgroundWorkMayStart() {
+		// A self-check run deletes nothing.
+		return vault, nil
+	}
 	go loop.Run(ctx, func(ctx context.Context) (string, error) {
 		return agentPlanHousekeepingPass(ctx, pool, logger)
 	})
@@ -74,6 +78,12 @@ func agentPlanHousekeepingPass(ctx context.Context, pool *pgxpool.Pool, logger *
 		var removed int64
 		if removed, err = assistantgrant.Housekeep(ctx, pool); removed > 0 {
 			logger.Info("console assistant grants removed", "grants", removed)
+		}
+	}
+	if err == nil {
+		var removed int64
+		if removed, err = assistantgrant.HousekeepPanels(ctx, pool); removed > 0 {
+			logger.Info("console assistant panels removed", "panels", removed)
 		}
 	}
 	if missingRelation(err) {
