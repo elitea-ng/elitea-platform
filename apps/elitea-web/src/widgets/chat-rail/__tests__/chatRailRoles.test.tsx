@@ -51,7 +51,7 @@ describe('the chat list — colour roles and spacing of its parts', () => {
 
   it('a caption that opens a page takes the text role under the pointer', () => {
     renderWithTheme(<SectionCaption testId="caption" onOpen={vi.fn()}>Chats</SectionCaption>);
-    expect(rulesOf(screen.getByTestId('caption'))).toMatch(/:hover span \{ color: var\(--el-palette-role-text\)/);
+    expect(rulesOf(screen.getByTestId('caption'))).toMatch(/:hover span\s*\{[^}]*color:\s*var\(--el-palette-role-text\)/);
   });
 
   it('the pin keeps half a step before what follows it', () => {
