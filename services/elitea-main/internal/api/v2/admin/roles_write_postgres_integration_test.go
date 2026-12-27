@@ -891,6 +891,37 @@ func TestSyncPushesTheCentralMatrixOntoSharedProjectsOnly(t *testing.T) {
 	}
 }
 
+// The hidden project of the admin assistant (ADR-0064 section 4) is no project
+// of the deployment: the sync gives it no role and no permission.
+func TestSyncLeavesTheHiddenProjectOfTheAssistantAlone(t *testing.T) {
+	pool, router := newRolesEnvironment(t)
+	hidden := projectOf(40)
+	for _, statement := range []string{
+		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
+		 VALUES ($1, 'hidden-assistant-project', '00000000-0000-0000-0000-000000000001', '{}', true)`,
+		`INSERT INTO elitea_auth.admin_assistant_project (project_guid, ready_at) VALUES ($1, now())`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement, hidden); err != nil {
+			t.Fatalf("seed the hidden project: %v", err)
+		}
+	}
+	if recorder := adminDo(t, router, http.MethodPost, "/admin/permissions/administration/default", nil); recorder.Code != http.StatusOK {
+		t.Fatalf("POST sync status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	var roles int
+	if err := pool.QueryRow(t.Context(),
+		`SELECT count(*) FROM public.auth_core__project_role WHERE project_id = $1`, hidden).Scan(&roles); err != nil {
+		t.Fatal(err)
+	}
+	if roles != 0 {
+		t.Fatalf("the sync gave the hidden project %d roles", roles)
+	}
+	// A shared project of the same sync is still synced: the filter is the hidden project only.
+	if got := projectGrantsSQL(t, pool, sharedProjectID, "admin"); len(got) == 0 {
+		t.Fatal("the sync touched no shared project")
+	}
+}
+
 func TestSyncIsRefusedForEveryModeButDefault(t *testing.T) {
 	pool, router := newRolesEnvironment(t)
 	baseline := projectGrantsSQL(t, pool, sharedProjectID, "admin")

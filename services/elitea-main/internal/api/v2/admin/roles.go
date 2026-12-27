@@ -70,6 +70,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/assistantproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -1146,9 +1147,13 @@ func (h *Handler) AdminPermissionsSync(w http.ResponseWriter, r *http.Request) {
 // so the three statements below cannot drift into disagreeing about which
 // projects are in scope — which would show up as a project that gets roles but
 // no permissions, or permissions that are never pruned.
-const syncScopePredicate = `
+//
+// The admin assistant's hidden project is outside it: it holds no role the
+// sync could give it and no permission it could grant (ADR-0064 section 4).
+var syncScopePredicate = `
     project.name NOT LIKE '` + projectUserNameLikePattern + `' ESCAPE '\'
-    AND project.id <> $1`
+    AND project.id <> $1
+    AND ` + assistantproject.NotHidden("project.id")
 
 type syncResult struct {
 	rolesCreated int64
