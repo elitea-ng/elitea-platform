@@ -55,10 +55,10 @@ function ScorecardSummary({ card }: { readonly card: AgentScorecard }): ReactNod
     [t('features.agentWorkforce.scorecard.certification', 'Certification'), card.certification_state],
   ];
   return (
-    <Box data-testid="agent-workforce-scorecard" sx={{ display: 'grid', gridTemplateColumns: 'max-content auto', columnGap: '1rem', rowGap: '0.25rem' }}>
+    <Box data-testid="agent-workforce-scorecard" sx={{ display: 'grid', gridTemplateColumns: 'max-content auto', columnGap: 2, rowGap: 0.5 }}>
       {rows.map(([label, value]) => (
         <Box key={label} sx={{ display: 'contents' }}>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall">
             {label}
           </Typography>
           <Typography variant="bodySmall">{value}</Typography>
@@ -81,7 +81,7 @@ function StateHeader({ projectId, state, onPropose }: { readonly projectId: stri
   };
   return (
     <>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
         <Typography variant="headingSmall" data-testid="agent-workforce-state">
           {agentStateLabel(state)}
         </Typography>
@@ -146,12 +146,12 @@ function ScorecardSection({ card, trend }: { readonly card: AgentScorecard | nul
       {card !== null && card !== undefined ? (
         <ScorecardSummary card={card} />
       ) : (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-workforce-no-scorecard">
+        <Typography variant="bodySmall" data-testid="agent-workforce-no-scorecard">
           {t('features.agentWorkforce.noScorecard', 'No scorecard yet: it is computed once a day.')}
         </Typography>
       )}
       {trend.length > 1 && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="agent-workforce-trend">
+        <Typography variant="bodySmall" data-testid="agent-workforce-trend">
           {t('features.agentWorkforce.trend', 'Failure rate over {{days}} days: {{rates}}', {
             days: trend.length,
             rates: [...trend].reverse().map((row) => percent(row.failure_rate_30d)).join(' → '),
@@ -169,7 +169,7 @@ function ProposalsSection({ projectId, state, callerId }: { readonly projectId: 
     <Box>
       <Typography variant="labelMedium">{t('features.agentWorkforce.proposals', 'Proposals')}</Typography>
       {rows.length === 0 ? (
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('features.agentWorkforce.noProposals', 'No proposals for this agent.')}
         </Typography>
       ) : (
@@ -210,7 +210,7 @@ export function WorkforcePanel({ projectId, applicationId }: WorkforcePanelProps
   if (state === undefined) return null;
 
   return (
-    <Box data-testid="agent-workforce-panel" sx={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <Box data-testid="agent-workforce-panel" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <StateHeader projectId={projectId} state={state} onPropose={() => setProposing(true)} />
       {mayRead && (
         <>

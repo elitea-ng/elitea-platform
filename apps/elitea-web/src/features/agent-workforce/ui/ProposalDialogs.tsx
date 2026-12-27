@@ -66,7 +66,7 @@ export function ApproveDialog({ open, projectId, agent, proposal, onClose }: Dia
       onConfirm={approve}
       actions={{ confirmText: t('features.agentWorkforce.action.approve', 'Approve'), alarm: severe, confirming: actions.decide.isPending }}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', minWidth: '24rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: '24rem' }}>
           {severe && <ImpactPreview impact={impact.data} loading={impact.isLoading} />}
           {nested && (
             <FormControlLabel
@@ -117,7 +117,7 @@ export function OwnerTextDialog({ projectId, agent, proposal, action, onClose }:
       onClose={onClose}
       {...(text.trim() === '' ? {} : { onConfirm: submit })}
       content={
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', minWidth: '24rem' }}>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: '24rem' }}>
           <TextField
             multiline
             minRows={3}
