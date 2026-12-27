@@ -82,6 +82,7 @@ import (
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 )
@@ -152,6 +153,12 @@ type SAMLHandler struct {
 	// sets them, to drive the ACS's own decisions around them.
 	retrieveAssertion func(runtime *samlRuntime, encoded string) (*saml2.AssertionInfo, error)
 	provision         func(ctx context.Context, runtime *samlRuntime, nameID, email, name string) (string, error)
+
+	// fresh is the fresh sign-in primitive (saml_fresh.go). Nil: the fresh
+	// route is not available. lookupFresh replaces the account lookup of the
+	// fresh ACS; only a test sets it.
+	fresh       *freshauth.Service
+	lookupFresh freshLookup
 }
 
 // WithSessionManager gives this plane the server-side session store.
@@ -409,6 +416,13 @@ func (h *SAMLHandler) ACS(w http.ResponseWriter, r *http.Request) {
 	}
 	runtime, ok := h.resolve(w, r)
 	if !ok {
+		return
+	}
+
+	// A fresh sign-in (saml_fresh.go) is told by its cookie, which verifies
+	// under a key of its own.
+	if flowID, fresh := h.readFreshCookie(r); fresh {
+		h.freshACS(w, r, runtime, flowID)
 		return
 	}
 

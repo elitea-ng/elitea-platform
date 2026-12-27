@@ -31,8 +31,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
 // EnvironmentProviderKey is the provider key of the OIDC provider configured by
@@ -238,4 +240,41 @@ func RebindLinks(ctx context.Context, tx pgx.Tx, req RebindRequest) (int64, erro
 		return 0, fmt.Errorf("identityrepo: retire the old bindings: %w", err)
 	}
 	return tag.RowsAffected(), nil
+}
+
+// ErrNoLinkedAccount is a login that names no account that can sign in.
+var ErrNoLinkedAccount = errors.New("identityrepo: the login names no account that can sign in")
+
+// LinkedFormUser answers the account a Form login is linked to. It writes
+// nothing: it does not create the account, link the login or touch the
+// last-login time, so it can serve a check of who is present without being a
+// sign-in. A login of a federated namespace, a suspended account and the
+// reserved break-glass account are ErrNoLinkedAccount.
+func LinkedFormUser(
+	ctx context.Context, db interface {
+		QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	}, login string,
+) (objectids.UserID, error) {
+	if login == "" || IsFederatedProviderRef(login) {
+		return objectids.UserID{}, ErrNoLinkedAccount
+	}
+	var (
+		userID  objectids.UserID
+		blocked bool
+	)
+	err := db.QueryRow(ctx, `
+SELECT owner.id, (owner.suspended OR lower(owner.email) = $2)
+FROM auth_core__user_provider AS provider
+JOIN auth_core__user AS owner ON owner.id = provider.user_id
+WHERE provider.provider_ref = $1`, login, adminaccess.ReservedBreakGlassEmail).Scan(&userID, &blocked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return objectids.UserID{}, ErrNoLinkedAccount
+	}
+	if err != nil {
+		return objectids.UserID{}, fmt.Errorf("identityrepo: read the account of a Form login: %w", err)
+	}
+	if blocked {
+		return objectids.UserID{}, ErrNoLinkedAccount
+	}
+	return userID, nil
 }

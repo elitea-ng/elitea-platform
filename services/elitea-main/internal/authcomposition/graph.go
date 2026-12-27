@@ -9,11 +9,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/formsignin"
 	browserapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	identityapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/freshauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authattempt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authflow"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
@@ -59,6 +61,17 @@ type FormGraphDependencies struct {
 	// access token in the legacy format (ELITEA_PAT_LEGACY_FORMAT, issue
 	// 2961). The zero value accepts it.
 	LegacyFormat authsvc.LegacyFormatPolicy
+	// FreshSignIn is the fresh sign-in primitive (ADR-0064, issue 3835). When
+	// set, the Form prompt of the primitive answers; nil leaves it at 503.
+	FreshSignIn *freshauth.Service
+}
+
+// freshFormUsers reads the account a Form login belongs to, for the fresh
+// sign-in. It writes nothing.
+type freshFormUsers struct{ pool *pgxpool.Pool }
+
+func (u freshFormUsers) LinkedUser(ctx context.Context, login string) (objectids.UserID, error) {
+	return identityrepo.LinkedFormUser(ctx, u.pool, login)
 }
 
 // FormGraph owns the Form browser routes and the personal-access-token
@@ -213,6 +226,9 @@ func newFormGraph(
 	)
 	if err != nil {
 		return nil, composeError("Form handler", err)
+	}
+	if dependencies.FreshSignIn != nil {
+		formHandler = formHandler.WithFreshSignIn(dependencies.FreshSignIn, freshFormUsers{pool: dependencies.PostgreSQL})
 	}
 	routes := formHandler.Routes()
 
