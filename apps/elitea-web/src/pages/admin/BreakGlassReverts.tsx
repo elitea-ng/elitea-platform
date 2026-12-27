@@ -18,21 +18,17 @@ import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import LinearProgress from '@mui/material/LinearProgress';
 import Stack from '@mui/material/Stack';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { ElevationRevert } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+
+import { formatTimestamp } from './auditFormat';
 import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 
 import { useAdminWritable, useAdminWriteControl } from './adminWriteAccess';
 import { ADMIN_ITEM } from './adminItemIds';
-import { formatTimestamp } from './auditFormat';
 import { AdminPager } from './AdminPager';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationFailureReason } from './api/adminBreakGlassApi';
@@ -65,7 +61,8 @@ function HandledCell({ entry, canMark }: { readonly entry: ElevationRevert; read
         color="secondary"
         disabled={control.disabled || mark.isPending}
         data-testid="break-glass-revert-mark"
-        onClick={() => mark.mutate(entry.id)}>
+        onClick={() => mark.mutate(entry.id)}
+      >
         {t('pages.admin.breakGlass.reverts.mark', 'Mark handled')}
       </Button>
       {mark.isError ? (
@@ -77,39 +74,60 @@ function HandledCell({ entry, canMark }: { readonly entry: ElevationRevert; read
   );
 }
 
+function revertColumns(canMark: boolean): GridTableColumn<ElevationRevert>[] {
+  return [
+    {
+      field: 'change',
+      label: t('pages.admin.breakGlass.reverts.column.change', 'Change'),
+      width: 'minmax(10rem, 1.4fr)',
+      render: (entry) => (
+        <div>
+          <Typography variant="bodyMedium" component="div">
+            {entry.change.action}
+          </Typography>
+          <Typography variant="bodySmall" component="div" sx={{ color: 'role.textMuted' }}>
+            {formatDateTime(entry.change.at)}
+          </Typography>
+        </div>
+      ),
+    },
+    {
+      field: 'holder',
+      label: t('pages.admin.breakGlass.reverts.column.holder', 'Made by'),
+      width: 'minmax(9rem, 1fr)',
+      render: (entry) => entry.holder.name || entry.holder.email,
+    },
+    {
+      field: 'opened',
+      label: t('pages.admin.breakGlass.reverts.column.opened', 'Opened'),
+      width: '11rem',
+      hideBelow: 760,
+      render: (entry) => formatDateTime(entry.opened_at),
+    },
+    {
+      field: 'handled',
+      label: t('pages.admin.breakGlass.reverts.column.handled', 'Handled'),
+      width: 'minmax(10rem, 1fr)',
+      render: (entry) => <HandledCell entry={entry} canMark={canMark} />,
+    },
+  ];
+}
+
+const revertKey = (entry: ElevationRevert): string => entry.id;
+
 /** The entries as a table: the change, the holder, when the entry opened, and its handling. */
 export function BreakGlassRevertTable({ rows }: { readonly rows: readonly ElevationRevert[] }): ReactNode {
   const canMark = useConsoleActionAccess().mayUse(BREAK_GLASS_ACTION.manage);
   return (
-    <TableContainer>
-      <Table size="small" aria-label={t('pages.admin.breakGlass.reverts.label', 'Revert list')} data-testid="break-glass-reverts">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.breakGlass.reverts.column.change', 'Change')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.reverts.column.holder', 'Made by')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.reverts.column.opened', 'Opened')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.reverts.column.handled', 'Handled')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((entry) => (
-            <TableRow key={entry.id} data-testid="break-glass-revert" data-revert-id={entry.id}>
-              <TableCell>
-                <Typography variant="bodyMedium">{entry.change.action}</Typography>
-                <Typography variant="bodySmall" color="role.text">
-                  {formatTimestamp(entry.change.at)}
-                </Typography>
-              </TableCell>
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>{entry.holder.name || entry.holder.email}</TableCell>
-              <TableCell>{formatTimestamp(entry.opened_at)}</TableCell>
-              <TableCell>
-                <HandledCell entry={entry} canMark={canMark} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={t('pages.admin.breakGlass.reverts.label', 'Revert list')}
+      columns={revertColumns(canMark)}
+      rows={rows}
+      getRowKey={revertKey}
+      getRowTestId={() => 'break-glass-revert'}
+      getRowData={(entry) => ({ 'data-revert-id': entry.id })}
+      data-testid="break-glass-reverts"
+    />
   );
 }
 

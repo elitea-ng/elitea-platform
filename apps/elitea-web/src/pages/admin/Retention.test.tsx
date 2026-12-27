@@ -16,7 +16,12 @@ import { server } from '@/test/setup';
 import { AdminRetention } from './Retention';
 import { confirmDangerousAction } from './__tests__/dangerousDialog';
 import { renderAdminRoute } from './__tests__/testRouter';
-import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel, serveConsoleLevelActions } from './__tests__/viewOnly';
+import {
+  enabledWriteControls,
+  findViewOnlyNotice,
+  serveConsoleLevel,
+  serveConsoleLevelActions,
+} from './__tests__/viewOnly';
 
 interface RecordedRequest {
   readonly method: string;
@@ -45,7 +50,12 @@ const POLICIES: RetentionPolicy[] = [
   policy({ data_class: 'conversation', allow_project_override: true, overrides_supported: true }),
   policy({ data_class: 'gateway_request_log', min_age_days: 1, max_age_days: 92 }),
   policy({ data_class: 'admin_audit', min_age_days: 7, max_age_days: 365, floor_days: 7 }),
-  policy({ data_class: 'conversation', project_id: '00000004-0000-4000-8001-000000000000', max_age_days: 30, overrides_supported: true }),
+  policy({
+    data_class: 'conversation',
+    project_id: '00000004-0000-4000-8001-000000000000',
+    max_age_days: 30,
+    overrides_supported: true,
+  }),
 ];
 
 const HOLD: LegalHold = {
@@ -77,7 +87,11 @@ beforeEach(() => {
       return HttpResponse.json(POLICIES[3]);
     }),
     http.delete('*/admin/retention/policies/:dataClass/projects/:projectId', ({ request }) => {
-      recorded.push({ method: 'DELETE', url: request.url, body: { reasonCode: request.headers.get('Elitea-Reason-Code') } });
+      recorded.push({
+        method: 'DELETE',
+        url: request.url,
+        body: { reasonCode: request.headers.get('Elitea-Reason-Code') },
+      });
       return new HttpResponse(null, { status: 204 });
     }),
     http.get('*/admin/legal_holds', () => HttpResponse.json({ holds: [HOLD] })),
@@ -149,12 +163,14 @@ describe('AdminRetention - policies', () => {
     const user = userEvent.setup();
     renderAdminRoute(<AdminRetention />);
     const overrides = await screen.findByRole('table', { name: 'Project overrides' });
-    await user.click(within(overrides).getByRole('button', { name: 'Remove' }));
+    await user.click(within(overrides).getByRole('button', { name: /^Delete:/ }));
     await confirmDangerousAction(user, 'Conversations');
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.method).toBe('DELETE');
     expect(recorded[0]!.body).toEqual({ reasonCode: 'incident' });
-    expect(recorded[0]!.url).toMatch(/\/admin\/retention\/policies\/conversation\/projects\/00000004-0000-4000-8001-000000000000$/);
+    expect(recorded[0]!.url).toMatch(
+      /\/admin\/retention\/policies\/conversation\/projects\/00000004-0000-4000-8001-000000000000$/,
+    );
   });
 });
 
@@ -173,7 +189,9 @@ describe('AdminRetention - security signals (ADR-0058, issues 2331 and 2631)', (
     const row = await screen.findByTestId('admin-retention-row-security_signal');
     expect(within(row).getByText('Security signals')).toBeInTheDocument();
     expect(
-      screen.getByText('Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.'),
+      screen.getByText(
+        'Deleted in whole closed epochs (a week for the platform, a month per project) once the newest signal of an epoch is older than the maximum. The seeded 400 days applies without a save.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Maximum (days): Security signals')).toHaveValue('400');
     await user.click(within(row).getByRole('button', { name: 'Save' }));
@@ -205,7 +223,11 @@ describe('AdminRetention - legal holds', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Place hold' }));
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds$/);
-    expect(recorded[0]!.body).toEqual({ scope: 'user', user_id: '00000042-0000-4000-8001-000000000000', reason: 'matter 8' });
+    expect(recorded[0]!.body).toEqual({
+      scope: 'user',
+      user_id: '00000042-0000-4000-8001-000000000000',
+      reason: 'matter 8',
+    });
   });
 
   it('releases a hold with the reason given, after saying deletion resumes', async () => {
@@ -214,7 +236,7 @@ describe('AdminRetention - legal holds', () => {
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
     const row = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(within(row).getByText('User 00000042…')).toBeInTheDocument();
-    await user.click(within(row).getByRole('button', { name: 'Release' }));
+    await user.click(within(row).getByRole('button', { name: /^Release:/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/resumes on the next retention sweep/)).toBeInTheDocument();
     // The dialog names the hold as the row does, and asks for the 8 characters that the row shows.
@@ -241,13 +263,13 @@ describe('AdminRetention - view only', () => {
     await waitFor(() => expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled());
     expect(within(row).getByRole('textbox', { name: /Maximum/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Set override' })).toBeDisabled();
-    expect(screen.getAllByRole('button', { name: 'Remove' })[0]).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: /^Delete:/ })[0]).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
 
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
     const hold = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeDisabled();
-    expect(within(hold).getByRole('button', { name: 'Release' })).toBeDisabled();
+    expect(within(hold).getByRole('button', { name: /^Release:/ })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Active holds only' })).toBeEnabled();
     expect(recorded).toEqual([]);
   });
@@ -268,6 +290,6 @@ describe('AdminRetention - one permission of two', () => {
     await user.click(screen.getByRole('tab', { name: 'Legal holds' }));
     const hold = await screen.findByTestId('admin-legal-hold-00000011-0000-4000-8001-000000000000');
     expect(screen.getByRole('button', { name: 'Place a legal hold' })).toBeEnabled();
-    expect(within(hold).getByRole('button', { name: 'Release' })).toBeEnabled();
+    expect(within(hold).getByRole('button', { name: /^Release:/ })).toBeEnabled();
   });
 });

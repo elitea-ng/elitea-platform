@@ -215,7 +215,7 @@ describe('the notification routes editor', () => {
   it('says the routes could not be read, never that there are none', async () => {
     server.use(http.get(ROUTES, () => HttpResponse.json({ error: 'down' }, { status: 500 })));
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
-    await waitFor(() => expect(screen.getByTestId('security-routes-error')).toBeInTheDocument(), { timeout: 15_000 });
-    expect(screen.queryByTestId('security-routes-table')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('security-routes-table-error')).toBeInTheDocument(), { timeout: 15_000 });
+    expect(screen.queryAllByTestId(/^security-route-row-/)).toHaveLength(0);
   }, testTimeout(30_000));
 });

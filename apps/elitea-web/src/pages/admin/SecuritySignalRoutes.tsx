@@ -16,14 +16,13 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
-import Chip from '@mui/material/Chip';
-import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
-import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
+import { DataTable, RowActions, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
 import { adminWritableWhen } from './adminWriteAccess';
 import { useAdminConsole } from './api/adminConsoleApi';
@@ -46,9 +45,17 @@ type Editing = SecuritySignalRoute | 'new' | null;
 function NameCell({ route }: { readonly route: SecuritySignalRoute }): ReactNode {
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }}>
-      <Typography variant="bodyMedium" component="span" sx={{ overflowWrap: 'anywhere' }}>{route.name}</Typography>
-      {route.is_default ? <Chip size="small" label={t('pages.admin.securityRoutes.default', 'Default')} data-testid="security-route-default" /> : null}
-      {route.enabled ? null : <Chip size="small" variant="outlined" label={t('pages.admin.securityRules.state.off', 'Off')} />}
+      <Typography variant="bodyMedium" component="span" sx={{ overflowWrap: 'anywhere' }}>
+        {route.name}
+      </Typography>
+      {route.is_default ? (
+        <span data-testid="security-route-default">
+          <StatusChip variant="chip" tone="info" label={t('pages.admin.securityRoutes.default', 'Default')} />
+        </span>
+      ) : null}
+      {route.enabled ? null : (
+        <StatusChip variant="chip" tone="neutral" label={t('pages.admin.securityRules.state.off', 'Off')} />
+      )}
     </Box>
   );
 }
@@ -64,7 +71,9 @@ function matchText(route: SecuritySignalRoute): string {
   if (route.include_derived) parts.push(t('pages.admin.securityRoutes.match.derived', 'every derived signal'));
   if (route.categories.length > 0) parts.push(route.categories.join(', '));
   if (route.project_ids.length > 0) {
-    parts.push(t('pages.admin.securityRoutes.match.projects', '{{count}} projects', { count: route.project_ids.length }));
+    parts.push(
+      t('pages.admin.securityRoutes.match.projects', '{{count}} projects', { count: route.project_ids.length }),
+    );
   }
   return parts.join('; ');
 }
@@ -75,46 +84,101 @@ interface Actions {
   readonly onDelete: (route: SecuritySignalRoute) => void;
 }
 
-function RowActions({ route, actions }: { readonly route: SecuritySignalRoute; readonly actions: Actions }): ReactNode {
+function RouteActions({
+  route,
+  actions,
+}: {
+  readonly route: SecuritySignalRoute;
+  readonly actions: Actions;
+}): ReactNode {
   if (!actions.writable) return null;
   return (
-    <Box sx={{ display: 'flex', gap: 1 }}>
-      <Button size="small" variant="secondary" data-testid={`security-route-edit-${route.id}`} onClick={() => actions.onEdit(route)}>
-        {t('pages.admin.securityRoutes.edit', 'Edit')}
-      </Button>
-      {route.is_default ? null : (
-        <Button size="small" variant="secondary" data-testid={`security-route-delete-${route.id}`} onClick={() => actions.onDelete(route)}>
-          {t('pages.admin.securityRoutes.delete', 'Delete')}
-        </Button>
-      )}
-    </Box>
+    <RowActions
+      rowName={route.name}
+      actions={[
+        { kind: 'edit', onClick: () => actions.onEdit(route), 'data-testid': `security-route-edit-${route.id}` },
+        ...(route.is_default
+          ? []
+          : [
+              {
+                kind: 'delete' as const,
+                onClick: () => actions.onDelete(route),
+                'data-testid': `security-route-delete-${route.id}`,
+              },
+            ]),
+      ]}
+    />
   );
 }
 
-function columns(actions: Actions): readonly GridTableColumn<SecuritySignalRoute>[] {
+function columns(actions: Actions): GridTableColumn<SecuritySignalRoute>[] {
   return [
-    { field: 'name', label: t('pages.admin.securityRoutes.column.name', 'Route'), width: '1.6fr', render: (r) => <NameCell route={r} /> },
+    {
+      field: 'name',
+      label: t('pages.admin.securityRoutes.column.name', 'Route'),
+      width: '1.6fr',
+      render: (r) => <NameCell route={r} />,
+    },
     { field: 'match', label: t('pages.admin.securityRoutes.column.match', 'Sends'), width: '2fr', render: matchText },
-    { field: 'recipients', label: t('pages.admin.securityRoutes.column.recipients', 'To'), width: '1.4fr', render: recipientsText },
-    { field: 'channels', label: t('pages.admin.securityRoutes.column.channels', 'Channels'), width: '1.4fr', render: (r) => r.channels.map(channelLabel).join(', ') },
-    { field: 'cap', label: t('pages.admin.securityRoutes.column.cap', 'Per hour'), width: '5rem', render: (r) => String(r.rate_cap_per_hour) },
-    { field: 'actions', label: '', width: '10rem', render: (r) => <RowActions route={r} actions={actions} /> },
+    {
+      field: 'recipients',
+      label: t('pages.admin.securityRoutes.column.recipients', 'To'),
+      width: '1.4fr',
+      render: recipientsText,
+    },
+    {
+      field: 'channels',
+      label: t('pages.admin.securityRoutes.column.channels', 'Channels'),
+      width: '1.4fr',
+      render: (r) => r.channels.map(channelLabel).join(', '),
+    },
+    {
+      field: 'cap',
+      label: t('pages.admin.securityRoutes.column.cap', 'Per hour'),
+      width: '5rem',
+      render: (r) => String(r.rate_cap_per_hour),
+    },
+    {
+      field: 'actions',
+      label: t('pages.admin.securityRoutes.column.actions', 'Actions'),
+      width: '7rem',
+      align: 'right',
+      render: (r) => <RouteActions route={r} actions={actions} />,
+    },
   ];
 }
 
-function DeleteConfirm({ route, onClose }: { readonly route: SecuritySignalRoute | null; readonly onClose: () => void }): ReactNode {
+function DeleteConfirm({
+  route,
+  onClose,
+}: {
+  readonly route: SecuritySignalRoute | null;
+  readonly onClose: () => void;
+}): ReactNode {
   const remove = adminWritableWhen(ITEM, rulesWritable(useAdminConsole())).guard(useDeleteSecuritySignalRoute());
   return (
-    <BaseModal open={route !== null} data-testid="security-route-delete-dialog" onClose={onClose}
+    <BaseModal
+      open={route !== null}
+      data-testid="security-route-delete-dialog"
+      onClose={onClose}
       title={t('pages.admin.securityRoutes.deleteTitle', 'Delete the route?')}
-      onConfirm={() => { if (route !== null) remove.mutate(route.id, { onSuccess: onClose }); }}
-      actions={{ confirmText: t('pages.admin.securityRoutes.delete', 'Delete'), alarm: true, confirming: remove.isPending }}
+      onConfirm={() => {
+        if (route !== null) remove.mutate(route.id, { onSuccess: onClose });
+      }}
+      actions={{
+        confirmText: t('pages.admin.securityRoutes.delete', 'Delete'),
+        alarm: true,
+        confirming: remove.isPending,
+      }}
       content={
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Typography variant="bodyMedium">{routeWeakeningText('route_removed')}</Typography>
           {remove.isError ? (
             <Alert severity="error" data-testid="security-route-delete-error">
-              {serverErrorMessage(remove.error, t('pages.admin.securityRoutes.deleteError', 'The route could not be deleted.'))}
+              {serverErrorMessage(
+                remove.error,
+                t('pages.admin.securityRoutes.deleteError', 'The route could not be deleted.'),
+              )}
             </Alert>
           ) : null}
         </Box>
@@ -128,8 +192,14 @@ function RouteEditor({ editing, onClose }: { readonly editing: Editing; readonly
   if (editing === null) return null;
   const route = editing === 'new' ? undefined : editing;
   return (
-    <SecuritySignalRouteForm key={route?.id ?? 'new'} route={route} busy={save.isPending} error={save.error} onClose={onClose}
-      onSave={(body) => save.mutate({ id: route?.id, body }, { onSuccess: onClose })} />
+    <SecuritySignalRouteForm
+      key={route?.id ?? 'new'}
+      route={route}
+      busy={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSave={(body) => save.mutate({ id: route?.id, body }, { onSuccess: onClose })}
+    />
   );
 }
 
@@ -138,31 +208,31 @@ export function SecuritySignalRoutes({ writable }: { readonly writable: boolean 
   const [editing, setEditing] = useState<Editing>(null);
   const [deleting, setDeleting] = useState<SecuritySignalRoute | null>(null);
   const cols = columns({ writable, onEdit: setEditing, onDelete: setDeleting });
-  const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="security-routes">
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
-        {t('pages.admin.securityRoutes.intro', 'Who is told about which signals, and how. The default route carries every floor-type signal and cannot be deleted.')}
+        {t(
+          'pages.admin.securityRoutes.intro',
+          'Who is told about which signals, and how. The default route carries every floor-type signal and cannot be deleted.',
+        )}
       </Typography>
-      {list.isPending ? <LinearProgress data-testid="security-routes-loading" /> : null}
-      {list.isError ? (
-        <Alert severity="error" data-testid="security-routes-error"
-          action={<Button color="inherit" size="small" onClick={() => void list.refetch()}>{t('pages.admin.securitySignals.retry', 'Retry')}</Button>}>
-          {t('pages.admin.securityRoutes.error', 'The notification routes could not be read.')}
-        </Alert>
-      ) : null}
-      {list.data === undefined ? null : (
-        <Box component="section" tabIndex={0} sx={{ overflowX: 'auto' }} aria-label={t('pages.admin.securityRoutes.title', 'Notification routes')}>
-          <GridTable data-testid="security-routes-table">
-            <GridTableHeader columns={cols} gridTemplateColumns={template} />
-            <GridTableBody>
-              {list.data.routes.map((route) => (
-                <GridTableRow key={route.id} row={route} columns={cols} gridTemplateColumns={template} data-testid={`security-route-row-${route.id}`} />
-              ))}
-            </GridTableBody>
-          </GridTable>
-        </Box>
-      )}
+      <DataTable
+        label={t('pages.admin.securityRoutes.title', 'Notification routes')}
+        columns={cols}
+        rows={list.data?.routes ?? []}
+        getRowKey={(route) => String(route.id)}
+        getRowTestId={(route) => `security-route-row-${route.id}`}
+        isLoading={list.isPending}
+        error={
+          list.isError
+            ? {
+                message: t('pages.admin.securityRoutes.error', 'The notification routes could not be read.'),
+                onRetry: () => void list.refetch(),
+              }
+            : undefined
+        }
+        data-testid="security-routes-table"
+      />
       {writable ? (
         <Box>
           <Button size="small" data-testid="security-route-new" onClick={() => setEditing('new')}>

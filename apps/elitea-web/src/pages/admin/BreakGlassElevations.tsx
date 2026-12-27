@@ -13,22 +13,16 @@ import { useState, type ReactNode } from 'react';
 import { Link as RouterLink } from '@tanstack/react-router';
 
 import Alert from '@mui/material/Alert';
-import Chip from '@mui/material/Chip';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableContainer from '@mui/material/TableContainer';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import type { Elevation } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { DataTable, formatDateTime, type GridTableColumn } from '@/shared/ui/grid-table';
+import { StatusChip } from '@/shared/ui/status-chip';
 
-import { formatTimestamp } from './auditFormat';
 import { BREAK_GLASS_ACTION, useConsoleActionAccess } from './breakGlassPermissions';
 import { elevationLevelLabel, elevationReasonLabel } from './breakGlassCopy';
 import { AdminPager } from './AdminPager';
@@ -52,42 +46,65 @@ function ReviewLink({ row }: { readonly row: Elevation }) {
   );
 }
 
+function elevationColumns(): GridTableColumn<Elevation>[] {
+  return [
+    {
+      field: 'person',
+      label: t('pages.admin.breakGlass.elevations.column.person', 'Person'),
+      width: 'minmax(9rem, 1fr)',
+      render: (row) => row.person.name || row.person.email,
+    },
+    {
+      field: 'state',
+      label: t('pages.admin.breakGlass.elevations.column.state', 'State'),
+      width: 'minmax(8rem, 0.8fr)',
+      render: (row) => <StatusChip variant="chip" tone="neutral" label={elevationStateLabel(row.state)} />,
+    },
+    {
+      field: 'reason',
+      label: t('pages.admin.breakGlass.elevations.column.reason', 'Reason'),
+      width: 'minmax(8rem, 1fr)',
+      hideBelow: 760,
+      render: (row) => elevationReasonLabel(row.reason_code),
+    },
+    {
+      field: 'path',
+      label: t('pages.admin.breakGlass.elevations.column.path', 'Path and level'),
+      width: 'minmax(10rem, 1.2fr)',
+      hideBelow: 900,
+      render: (row) =>
+        row.level === null
+          ? elevationPathLabel(row.path)
+          : `${elevationPathLabel(row.path)} · ${elevationLevelLabel(row.level)}`,
+    },
+    {
+      field: 'requested',
+      label: t('pages.admin.breakGlass.elevations.column.requested', 'Asked'),
+      width: '11rem',
+      render: (row) => formatDateTime(row.requested_at),
+    },
+    {
+      field: 'review',
+      label: t('pages.admin.breakGlass.elevations.column.review', 'Review'),
+      width: '8rem',
+      render: (row) => <ReviewLink row={row} />,
+    },
+  ];
+}
+
+const elevationKey = (row: Elevation): string => row.id;
+
 function ElevationTable({ rows, label }: { readonly rows: readonly Elevation[]; readonly label: string }) {
   return (
-    <TableContainer>
-      <Table size="small" aria-label={label}>
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.person', 'Person')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.state', 'State')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.reason', 'Reason')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.path', 'Path and level')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.requested', 'Asked')}</TableCell>
-            <TableCell>{t('pages.admin.breakGlass.elevations.column.review', 'Review')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.id} data-testid="break-glass-elevation" data-elevation-id={row.id} data-state={row.state}>
-              <TableCell sx={{ overflowWrap: 'anywhere' }}>{row.person.name || row.person.email}</TableCell>
-              <TableCell>
-                <Chip size="small" label={elevationStateLabel(row.state)} />
-              </TableCell>
-              <TableCell>{elevationReasonLabel(row.reason_code)}</TableCell>
-              <TableCell>
-                {row.level === null
-                  ? elevationPathLabel(row.path)
-                  : `${elevationPathLabel(row.path)} · ${elevationLevelLabel(row.level)}`}
-              </TableCell>
-              <TableCell>{formatTimestamp(row.requested_at)}</TableCell>
-              <TableCell>
-                <ReviewLink row={row} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+    <DataTable
+      label={label}
+      columns={elevationColumns()}
+      rows={rows}
+      getRowKey={elevationKey}
+      getRowTestId={() => 'break-glass-elevation'}
+      getRowData={(row) => ({ 'data-elevation-id': row.id, 'data-state': row.state })}
+      data-testid="break-glass-elevation-table"
+    />
   );
 }
 
