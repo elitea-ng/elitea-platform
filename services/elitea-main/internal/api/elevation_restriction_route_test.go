@@ -39,6 +39,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 )
@@ -291,7 +292,7 @@ func entryRequest(entry adminaccess.Action) (string, string) {
 	if entry.Selector.In == adminaccess.SelectPath {
 		params[entry.Selector.Field] = entry.Selector.Value
 	}
-	path := strings.ReplaceAll(entry.Pattern, "{mode}", auth.PermissionModeAdministration)
+	path := strings.ReplaceAll(entry.Pattern, "{mode}", consolemode.URLModeAdministration)
 	path = adminsurface.RequestPath(path, params)
 	return path, entry.Selector.Body()
 }
