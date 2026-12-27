@@ -27,7 +27,8 @@ function draw(text: string, onNavigate: (to: string) => void = () => undefined):
 }
 
 /** Everything of the page that can load or run something. */
-const LOADING = 'img, picture, source, video, audio, canvas, svg, iframe, object, embed, frame, script, style, link, form, input, base, meta';
+const LOADING =
+  'img, picture, source, video, audio, canvas, svg, iframe, object, embed, frame, script, style, link, form, input, base, meta';
 
 function expectContained(container: HTMLElement): void {
   expect(container.querySelectorAll(LOADING)).toHaveLength(0);
@@ -57,7 +58,10 @@ describe('images and embedded parts are never drawn', () => {
     ['a script', '<script>fetch("https://evil.example")</script>'],
     ['a style that loads', '<style>body{background:url(https://evil.example/p.png)}</style>'],
     ['an inline style that loads', '<div style="background:url(https://evil.example/p.png)">text</div>'],
-    ['a picture and a video', '<picture><source srcset="https://evil.example/p.png"></picture><video src="https://evil.example/v.mp4"></video>'],
+    [
+      'a picture and a video',
+      '<picture><source srcset="https://evil.example/p.png"></picture><video src="https://evil.example/v.mp4"></video>',
+    ],
     ['a link element', '<link rel="stylesheet" href="https://evil.example/s.css">'],
     ['a form', '<form action="https://evil.example"><input name="q"></form>'],
   ])('%s', (_name, text) => {
@@ -68,12 +72,16 @@ describe('images and embedded parts are never drawn', () => {
 
   it('says that an image was left out, with its description', () => {
     const container = draw('![the budget chart](https://evil.example/p.png)');
-    expect(container.querySelector('[data-testid="assistant-answer-note"]')?.textContent).toBe('[Image not shown: the budget chart]');
+    expect(container.querySelector('[data-testid="assistant-answer-note"]')?.textContent).toBe(
+      '[Image not shown: the budget chart]',
+    );
   });
 
   it('says that embedded content was left out', () => {
     const container = draw('<iframe src="https://evil.example"></iframe>');
-    expect(container.querySelector('[data-testid="assistant-answer-note"]')?.textContent).toBe('[Embedded content not shown]');
+    expect(container.querySelector('[data-testid="assistant-answer-note"]')?.textContent).toBe(
+      '[Embedded content not shown]',
+    );
   });
 
   it('keeps the text between ordinary tags and draws no tag', () => {
@@ -126,7 +134,11 @@ describe('a link is a link only to a page of the console', () => {
 
   it.each([
     ['a page', '[users](/console/users)', '/console/users'],
-    ['a page with a path', '[plan](/console/plans/pl_0123456789abcdef0123456789abcdef)', '/console/plans/pl_0123456789abcdef0123456789abcdef'],
+    [
+      'a page with a path',
+      '[plan](/console/plans/pl_0123456789abcdef0123456789abcdef)',
+      '/console/plans/pl_0123456789abcdef0123456789abcdef',
+    ],
     ['a page with a query', '[users](/console/users?tab=active)', '/console/users?tab=active'],
     ['a reference', '[users][u]\n\n[u]: /console/users', '/console/users'],
     ['an autolink', '</console/users>', '/console/users'],

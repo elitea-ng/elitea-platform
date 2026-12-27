@@ -164,3 +164,52 @@ describe('AdminLayout once the document answers', () => {
   });
 });
 
+
+describe('AdminLayout and the console assistant', () => {
+  const PANEL = '6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b';
+
+  it('offers the assistant to a person whose document opens an area, and opens the panel from the button', async () => {
+    const closed: string[] = [];
+    server.use(
+      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation: null }),
+      http.post('*/console/assistant/panels', () =>
+        HttpResponse.json({ panel_id: PANEL, expires_at: new Date(Date.now() + 900_000).toISOString(), personal_data: 'hidden' }, { status: 201 }),
+      ),
+      http.delete('*/console/assistant/panels/:id', ({ params }) => {
+        closed.push(String(params['id']));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await mountLayout();
+    await userEvent.click(await screen.findByTestId('assistant-open'));
+    expect(await screen.findByTestId('assistant-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('assistant-open')).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('assistant-panel')).not.toBeInTheDocument());
+    await waitFor(() => expect(closed).toEqual([PANEL]));
+    // The focus is back on the button.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('assistant-open')));
+  });
+
+  it('does not offer it in an elevation', async () => {
+    const elevation = {
+      id: '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a',
+      level: 'admin',
+      expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+      server_time: new Date().toISOString(),
+    };
+    server.use(getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), elevation }));
+    await mountLayout();
+    await screen.findByTestId('admin-nav');
+    expect(screen.queryByTestId('assistant-open')).not.toBeInTheDocument();
+  });
+
+  it('does not offer it to a person whose document opens no area', async () => {
+    server.use(
+      getGetAdminConsoleDocumentMockHandler({ ...getGetAdminConsoleDocumentResponseMock(), areas: [], roles: [], elevation: null }),
+    );
+    await mountLayout();
+    await waitFor(() => expect(screen.queryByTestId('admin-console-loading')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('assistant-open')).not.toBeInTheDocument();
+  });
+});

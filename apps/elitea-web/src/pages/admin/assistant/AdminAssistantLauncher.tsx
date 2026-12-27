@@ -6,6 +6,8 @@
  */
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { useRouter } from '@tanstack/react-router';
+
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
@@ -18,6 +20,7 @@ const AdminAssistantPanel = lazy(() => import('./AdminAssistantPanel'));
 
 /** The button of the frame and the panel it opens, a sibling of the page in the frame's row. */
 export function AdminAssistantLauncher(): ReactNode {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
@@ -49,7 +52,7 @@ export function AdminAssistantLauncher(): ReactNode {
       )}
       {open ? (
         <Suspense fallback={null}>
-          <AdminAssistantPanel onClose={() => setOpen(false)} />
+          <AdminAssistantPanel onClose={() => setOpen(false)} onNavigate={(path) => router.history.push(path)} />
         </Suspense>
       ) : null}
     </>

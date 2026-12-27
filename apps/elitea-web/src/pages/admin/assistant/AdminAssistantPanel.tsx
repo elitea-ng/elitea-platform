@@ -12,8 +12,6 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
-import { useRouter } from '@tanstack/react-router';
-
 import CloseIcon from '@mui/icons-material/Close';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -34,6 +32,8 @@ import { useAssistantPanel, type PanelNavigator } from './useAssistantPanel';
 
 interface AdminAssistantPanelProps {
   readonly onClose: () => void;
+  /** Opens a page of the console, by its path with the console's base, in this window. */
+  readonly onNavigate: (path: string) => void;
   /** A test seam for the sign-in; the console passes none. */
   readonly navigator?: PanelNavigator | undefined;
 }
@@ -85,8 +85,7 @@ function Composer({
   );
 }
 
-export function AdminAssistantPanel({ onClose, navigator }: AdminAssistantPanelProps): ReactNode {
-  const router = useRouter();
+export function AdminAssistantPanel({ onClose, onNavigate, navigator }: AdminAssistantPanelProps): ReactNode {
   const wide = useMediaQuery((theme: Theme) => theme.breakpoints.up('md'), { noSsr: true });
   const panel = useAssistantPanel(navigator);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -99,8 +98,7 @@ export function AdminAssistantPanel({ onClose, navigator }: AdminAssistantPanelP
   }, [panel.phase]);
 
   const go = (to: string) => {
-    const inside = to.startsWith(`${CONSOLE_BASE_PATH}/`) ? to.slice(CONSOLE_BASE_PATH.length) : to;
-    void router.navigate({ to: inside as never });
+    onNavigate(to);
     if (!wide) onClose();
   };
   const review = (planId: string) => go(`${CONSOLE_BASE_PATH}/plans/${encodeURIComponent(planId)}`);

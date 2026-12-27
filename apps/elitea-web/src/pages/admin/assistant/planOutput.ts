@@ -26,7 +26,7 @@ function asRecord(value: unknown): Readonly<Record<string, unknown>> | null {
 
 /** A tool result arrives as an object, as JSON text, or wrapped as a tool answer of the protocol. */
 function unwrap(output: unknown, depth = 0): Readonly<Record<string, unknown>> | null {
-  if (depth > 3) return null;
+  if (depth > 6) return null;
   if (typeof output === 'string') {
     try {
       return unwrap(JSON.parse(output) as unknown, depth + 1);
