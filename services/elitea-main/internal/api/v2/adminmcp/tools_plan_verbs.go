@@ -195,10 +195,15 @@ func writesOff() error {
 }
 
 // missingWriteScopes lists the write scopes of the areas of a plan's steps that
-// the token lacks.
+// the token lacks. A step marked console only needs none: no client applies it,
+// so the call is answered with the console link whatever scopes the token holds,
+// and its permission may be one that no scope opens (identity trust).
 func missingWriteScopes(granted []string, plan plans.Plan) []string {
 	var missing []string
 	for _, step := range plan.Steps {
+		if step.ConsoleOnly {
+			continue
+		}
 		for _, permission := range step.Permissions {
 			if adminaccess.AgentScopeOpens(granted, permission, adminaccess.ScopeWrite) {
 				continue
