@@ -1482,9 +1482,33 @@
       "owner": "elitea-main"
     },
     {
+      "code": "admin_assistant.not_ready",
+      "sentence": "The console assistant is not ready on this deployment yet, so it could not be opened.",
+      "action": "Try again in a minute. If it stays so, ask an operator to check the start-up log.",
+      "audience": "both",
+      "retryable": "yes",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.panel_closed",
+      "sentence": "This assistant panel was closed or ran out of its fifteen minutes, so no turn can start in it.",
+      "action": "Open the assistant again.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "admin_assistant.person_unavailable",
       "sentence": "The person this assistant turn acts for is suspended or was removed, so the call was refused.",
       "action": "Ask a user administrator to restore the account.",
+      "audience": "both",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
+      "code": "admin_assistant.sealed_session",
+      "sentence": "The console assistant does not open in a sealed session.",
+      "action": "Repair the sign-in as the sealed session asks, then sign in again.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
@@ -1508,7 +1532,7 @@
     {
       "code": "admin_assistant.tool_not_offered",
       "sentence": "This administration tool is not offered to the assistant, so nothing was run.",
-      "action": "Make the change in the console. The assistant only reads.",
+      "action": "Make the change in the console. The assistant reads and makes plans; a person applies them.",
       "audience": "both",
       "retryable": "no",
       "owner": "elitea-main"
