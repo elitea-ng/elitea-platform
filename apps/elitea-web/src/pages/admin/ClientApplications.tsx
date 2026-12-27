@@ -38,6 +38,10 @@ function TabBody({ tab }: { readonly tab: ClientApplicationsTab }) {
   return tab === 'native' ? <AdminNativeClientsEditor /> : <AdminMicrosoftAppsEditor />;
 }
 
+const TAB_NATIVE: ClientApplicationsTab = 'native';
+const TAB_MICROSOFT: ClientApplicationsTab = 'microsoft';
+const TAB_SETTINGS: ClientApplicationsTab = 'settings';
+
 export function AdminClientApplications() {
   const [chosen, setTab] = useState<ClientApplicationsTab | undefined>(undefined);
   const sections = sectionsAt(useAdminConfigSections().data ?? [], 'client-applications');
@@ -58,7 +62,7 @@ export function AdminClientApplications() {
           setTab(value);
         }}
       >
-        {tabs.includes('native') ? (
+        {tabs.includes(TAB_NATIVE) ? (
           <Tab
             value="native"
             label={t('pages.admin.clientApplications.tab.native', 'Native clients')}
@@ -66,7 +70,7 @@ export function AdminClientApplications() {
             data-testid="admin-client-applications-tab-native"
           />
         ) : null}
-        {tabs.includes('microsoft') ? (
+        {tabs.includes(TAB_MICROSOFT) ? (
           <Tab
             value="microsoft"
             label={t('pages.admin.clientApplications.tab.microsoft', 'Microsoft apps')}
@@ -74,7 +78,7 @@ export function AdminClientApplications() {
             data-testid="admin-client-applications-tab-microsoft"
           />
         ) : null}
-        {tabs.includes('settings') ? (
+        {tabs.includes(TAB_SETTINGS) ? (
           <Tab
             value="settings"
             label={t('pages.admin.clientApplications.tab.settings', 'Settings')}

@@ -26,6 +26,7 @@ import type { AdminReason } from './adminDangerousAction';
 import { useAdminDeepLink } from './adminDeepLink';
 import { homeOf, isOwnPage, type SectionHome } from './configurationPlacement';
 import { codingClientsWidens } from './codingClientsSave';
+import { agenticSave, maintenanceSave } from './sectionSaveKinds';
 import { ADMIN_ITEM } from './adminItemIds';
 import { useAdminWritable, type AdminWriteAccess } from './adminWriteAccess';
 import { withoutBlankLinks, type ConfigLink } from './ConfigurationLinksEditor';
@@ -94,52 +95,6 @@ export interface AdminConfigurationPageState {
   readonly onDismissSaved: () => void;
   readonly onDismissError: () => void;
 }
-
-/**
- * The outcome of saving the draft of the Maintenance section, as the
- * server's `MaintenanceAction` names it: `on` when the switch is off (or
- * unset) before and on after.
- */
-function maintenanceSave(
-  section: AdminConfigSection | undefined,
-  stored: Readonly<Record<string, unknown>> | undefined,
-  draft: Readonly<Record<string, unknown>>,
-): 'on' | 'other' | undefined {
-  if (section?.id !== MAINTENANCE_SECTION) return undefined;
-  const turnsOn = stored?.[MAINTENANCE_ENABLED_KEY] !== true && draft[MAINTENANCE_ENABLED_KEY] === true;
-  return turnsOn ? 'on' : 'other';
-}
-
-/**
- * What a draft of the Agentic Administration section widens, as the server's
- * `AgenticAdministrationAction` names it. A switch is widened when it was not
- * on and is on; a limit when the edited value is above the stored one (or the
- * stored one cannot be read, which errs toward asking).
- */
-function agenticSave(
-  section: AdminConfigSection | undefined,
-  stored: Readonly<Record<string, unknown>> | undefined,
-  draft: Readonly<Record<string, unknown>>,
-): 'widen' | 'widen_critical' | undefined {
-  if (section?.id !== AGENTIC_SECTION) return undefined;
-  const widened = Object.entries(draft).filter(([key, value]) => agenticWidens(key, value, stored?.[key]));
-  if (widened.length === 0) return undefined;
-  return widened.some(([key]) => AGENTIC_CRITICAL_KEYS.includes(key)) ? 'widen_critical' : 'widen';
-}
-
-/** Whether one edited key allows more than its stored value did. */
-function agenticWidens(key: string, value: unknown, before: unknown): boolean {
-  if (typeof value === 'boolean') return value && before !== true;
-  if (typeof value !== 'number' || !AGENTIC_LIMIT_PREFIXES.some((prefix) => key.startsWith(prefix))) return false;
-  return typeof before !== 'number' || value > before;
-}
-
-const AGENTIC_SECTION = 'agentic_administration';
-const AGENTIC_CRITICAL_KEYS: readonly string[] = ['writes_enabled', 'critical_in_client'];
-const AGENTIC_LIMIT_PREFIXES: readonly string[] = ['rate_limit_', 'pending_plans_'];
-
-const MAINTENANCE_SECTION = 'maintenance';
-const MAINTENANCE_ENABLED_KEY = 'maintenance_enabled';
 
 /** View-only of the page (its item) or of the open section alone (its `level`). */
 function writeFlags(

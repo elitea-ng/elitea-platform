@@ -12,7 +12,7 @@
  * page whose console item is closed to a caller still opens, with the part the
  * caller may see, when `standsFor` / `tabItems` name one of these ids.
  */
-import { useCallback } from 'react';
+import { useMemo } from 'react';
 
 import type { ConsoleItemLevel } from './adminConsoleAreas';
 import { useAdminConfigSections, type AdminConfigSection } from './api/adminConfigurationApi';
@@ -51,5 +51,5 @@ export function composeSectionLevel(
 export function useSectionAwareLevel(base: ConsoleItemLevel, enabled: boolean): ConsoleItemLevel {
   const query = useAdminConfigSections({ enabled });
   const { data, isError } = query;
-  return useCallback(composeSectionLevel(base, data, isError), [base, data, isError]);
+  return useMemo(() => composeSectionLevel(base, data, isError), [base, data, isError]);
 }

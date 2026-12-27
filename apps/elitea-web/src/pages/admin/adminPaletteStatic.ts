@@ -135,6 +135,25 @@ function homePage(home: SectionHome): { readonly gate: string; readonly label: s
   }
 }
 
+interface SettingHome {
+  readonly gate: string;
+  readonly label: string;
+}
+
+/** The page that shows a section for this caller, with the gate that decides it; nothing when it shows on none. */
+function settingHome(section: AdminConfigSection, itemLevel: ConsoleItemLevel): SettingHome | undefined {
+  const place = homeOf(section);
+  if (isOwnPage(place)) {
+    const page = adminConsoleNavItems().find((item) => item.path === place.page);
+    return page !== undefined && itemIsOpen(itemLevel, page.id) ? { gate: page.id, label: page.label } : undefined;
+  }
+  const home = homePage(place);
+  if (home === undefined) return undefined;
+  // The page opens for the caller by its item, or by this setting alone (`home:` levels).
+  const opens = itemIsOpen(itemLevel, home.gate) || itemIsOpen(itemLevel, `home:${place}`);
+  return opens ? { gate: `any:${home.gate}+home:${place}`, label: home.label } : undefined;
+}
+
 /** A section, and each of its fields, as entries that open the section. */
 export function settingEntries(
   sections: readonly AdminConfigSection[] | undefined,
@@ -142,47 +161,29 @@ export function settingEntries(
 ): PaletteEntry[] {
   return (sections ?? []).flatMap((section) => {
     // A section this deployment cannot serve opens a refusal: not worth a hit.
-    const withheld = section.unavailable_reason !== undefined && (section.managed_surface ?? '') === '';
-    if (withheld) return [];
-    const place = homeOf(section);
-    // A section whose editor is a page of its own is that page's hit; its fields open the page.
-    const page = isOwnPage(place) ? adminConsoleNavItems().find((item) => item.path === place.page) : undefined;
-    const home = isOwnPage(place)
-      ? page === undefined
-        ? undefined
-        : { gate: page.id, label: page.label }
-      : homePage(place);
+    if (section.unavailable_reason !== undefined && (section.managed_surface ?? '') === '') return [];
+    const home = settingHome(section, itemLevel);
     if (home === undefined) return [];
-    // The page opens for the caller by its item, or by this setting alone (`home:` levels).
-    const opens = itemIsOpen(itemLevel, home.gate) || (!isOwnPage(place) && itemIsOpen(itemLevel, `home:${place}`));
-    if (!opens) return [];
-    const gate = isOwnPage(place) ? home.gate : `any:${home.gate}+home:${place}`;
     const location = sectionLocation(section);
     const target = {
       to: location.to,
       ...(location.search === undefined ? {} : { search: location.search }),
       ...(location.hash === undefined ? {} : { hash: location.hash }),
     };
-    const own: PaletteEntry = {
-      key: `setting:${section.id}`,
+    const entry = (key: string, label: string, detail: string, extras: string[]): PaletteEntry => ({
+      key,
       group: 'settings',
-      label: section.title,
-      detail: home.label,
-      extras: [section.id, section.description ?? ''],
-      gate,
+      label,
+      detail,
+      extras,
+      gate: home.gate,
       target,
-    };
-    const fields = (section.fields ?? []).map(
-      (field): PaletteEntry => ({
-        key: `setting:${section.id}:${field.key}`,
-        group: 'settings',
-        label: field.title,
-        detail: `${home.label} › ${section.title}`,
-        extras: [field.key],
-        gate,
-        target,
-      }),
+    });
+    const fields = (section.fields ?? []).map((field) =>
+      entry(`setting:${section.id}:${field.key}`, field.title, `${home.label} › ${section.title}`, [field.key]),
     );
-    return isOwnPage(place) ? fields : [own, ...fields];
+    // A section on a page of its own is that page's hit (`pageEntries`); its fields open the page.
+    if (isOwnPage(homeOf(section))) return fields;
+    return [entry(`setting:${section.id}`, section.title, home.label, [section.id, section.description ?? '']), ...fields];
   });
 }

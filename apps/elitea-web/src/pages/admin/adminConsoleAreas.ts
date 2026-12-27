@@ -19,9 +19,8 @@
  *    providers and SCIM pages, never a page: Identity providers `standsFor`
  *    it, and the two pages read its level to lock the trust controls.
  *
- * Access (R3.6, R3.9) opens the role definitions; the permission matrix of
- * `/roles` is its tab for a holder of the matrix permission, so Access is
- * active on `/roles` too.
+ * Access (R3.6, R3.9) opens the role definitions; its tabs include the matrix
+ * of `/roles`, so Access is active on `/roles` too.
  */
 import AccountBalanceWalletOutlinedIcon from '@mui/icons-material/AccountBalanceWalletOutlined';
 import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
@@ -134,6 +133,9 @@ function item(
 }
 
 /** Every item of the table, in console order, available or not. */
+const SIGNAL_TABS: readonly string[] = ['', '/list', '/rules', '/responses', '/export'].map((tab) => `${SECURITY_SIGNALS_CONSOLE.path}${tab === '' ? '/' : tab}`);
+const SIGNAL_SETTINGS = `${SECURITY_SIGNALS_CONSOLE.path}/settings`;
+
 export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
   return [
     item('users', 'people_access', '/users', t('pages.admin.nav.users', 'Users'), PeopleOutlineIcon),
@@ -261,24 +263,12 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       // routed page lacks an item.
       {
         available: SECURITY_SIGNALS_CONSOLE.available,
-        alsoOn: [
-          `${SECURITY_SIGNALS_CONSOLE.path}/`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/list`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/rules`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/responses`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/export`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
-          `${SECURITY_SIGNALS_CONSOLE.path}/settings`,
-        ],
+        alsoOn: [...SIGNAL_TABS, `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`, SIGNAL_SETTINGS],
         // The settings of the signals are a tab of their own (issue 4788).
         standsFor: ['home:security-signals'],
         tabItems: {
-          [`${SECURITY_SIGNALS_CONSOLE.path}/`]: 'security-signals',
-          [`${SECURITY_SIGNALS_CONSOLE.path}/list`]: 'security-signals',
-          [`${SECURITY_SIGNALS_CONSOLE.path}/rules`]: 'security-signals',
-          [`${SECURITY_SIGNALS_CONSOLE.path}/responses`]: 'security-signals',
-          [`${SECURITY_SIGNALS_CONSOLE.path}/export`]: 'security-signals',
-          [`${SECURITY_SIGNALS_CONSOLE.path}/settings`]: 'home:security-signals',
+          ...Object.fromEntries(SIGNAL_TABS.map((route) => [route, 'security-signals'])),
+          [SIGNAL_SETTINGS]: 'home:security-signals',
         },
       },
     ),

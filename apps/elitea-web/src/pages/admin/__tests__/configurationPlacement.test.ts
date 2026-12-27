@@ -77,7 +77,7 @@ function levelFor(role: GoldenRole): ConsoleItemLevel {
 describe('every section has a place', () => {
   it('places each section the server publishes, and only those', () => {
     const published = GOLDEN.sections.map((section) => section.id).sort();
-    const placed = [...new Set([...placedSectionIds()])].sort();
+    const placed = [...new Set(placedSectionIds())].sort();
     expect(placed).toEqual(published);
   });
 
