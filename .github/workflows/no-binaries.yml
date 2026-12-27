@@ -581,6 +581,19 @@ jobs:
           node --test scripts/ci/check-client-feature-parity.test.mjs
           node scripts/ci/check-client-feature-parity.mjs
 
+      # The server and the two native apps name the same client contract major
+      # version. An app that accepts another major than the server speaks refuses
+      # every server of the release (issue 4791), and its own tests cannot show it:
+      # the three files live in three pipelines' paths, so the check is here,
+      # where there is no path filter. Node's standard library only.
+      # ── Client contract major: server, desktop app and mobile app agree ───────
+      - name: The server and both native apps speak the same client contract major
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          node --test scripts/ci/check-client-contract-major.test.mjs
+          node scripts/ci/check-client-contract-major.mjs
+
       # The web application (nginx), the admin console and the sign-in pages
       # (elitea-main) name the CSP report endpoint, and the desktop webview's
       # policy names none (ADR-0058 E9.9b). Here, where there is no path

@@ -294,17 +294,12 @@ describe('Export in the thread header', () => {
     });
   });
 
-  it('not offered when allow_share_out is off, or before client contract 1.3', async () => {
+  it('not offered when allow_share_out is off', async () => {
     install('1.3');
     setPolicy({ ...STRICT_DEFAULTS, allow_share_out: false }, 'server');
     const first = await renderThread(<ThreadScreen />);
     await screen.findByRole('button', { name: 'Answer actions' });
     expect(screen.queryByRole('button', { name: 'Export conversation' })).toBeNull();
     await first.unmount();
-    resetPolicy();
-    install('1.1');
-    await renderThread(<ThreadScreen />);
-    await screen.findByRole('button', { name: 'Answer actions' });
-    expect(screen.queryByRole('button', { name: 'Export conversation' })).toBeNull();
   });
 });

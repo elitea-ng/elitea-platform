@@ -243,9 +243,8 @@ func (s *suite) discoveryDocument(t *testing.T) {
 	if len(native.CodeChallengeMethodsSupported) != 1 || native.CodeChallengeMethodsSupported[0] != "S256" {
 		t.Errorf("code_challenge_methods_supported = %v, want [S256]", native.CodeChallengeMethodsSupported)
 	}
-	if !strings.HasPrefix(doc.ClientContract, "2.") {
-		t.Errorf("client_contract %q, want major 2", doc.ClientContract)
-	}
+	// The major version both native apps accept, read from their source.
+	requireAppsAcceptContract(t, doc.ClientContract)
 	if !majorMinor.MatchString(doc.ServerVersion) {
 		t.Errorf("server_version %q is not major.minor (coordinator decision 3)", doc.ServerVersion)
 	}
