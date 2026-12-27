@@ -18,6 +18,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -31,6 +32,18 @@ const conversationSource = "console_assistant"
 // same use case every chat start goes through, narrowed to the one method used.
 type StartUseCase interface {
 	StartCurrentApplication(context.Context, agentexecutionapp.CurrentApplicationStartRequest) (agentexecutionapp.CurrentApplicationStartOutcome, error)
+}
+
+// ModelCatalog is the catalogue of models the hidden project may use, read the
+// way the start of any agent reads it.
+type ModelCatalog interface {
+	Get(context.Context, configurationapp.CurrentModelCatalogQuery) (configurationapp.CurrentModelCatalogResponse, error)
+}
+
+// CancelUseCase is the stop of a run, the one the chat's stop route runs. The
+// start route calls it for a run whose turn could not be bound.
+type CancelUseCase interface {
+	Cancel(context.Context, agentexecutionapp.CurrentAgentCancelRequest) (agentexecutionapp.CurrentAgentCancelOutcome, error)
 }
 
 // ChatStore adds the participants of a conversation. A participant that is
@@ -88,6 +101,13 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Before any turn or run exists: a model that cannot run the turn is "not
+	// ready", not a turn that fails later.
+	if !h.modelReady(ctx, project, state.AssistantModel) {
+		h.refuse(r, principal, "model_not_ready")
+		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+		return
+	}
 	agent, err := EnsureAgent(ctx, h.cfg.Pool, project, person, state.AssistantModel)
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: the agent could not be made", "error", err)
@@ -118,6 +138,11 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		writeFault(w, http.StatusConflict, faults.AdminAssistantPanelClosed)
 		return
 	}
+	if errors.Is(err, assistantgrant.ErrTurnPending) {
+		// One turn at a time: the panel's last turn has no run yet.
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "The assistant is still starting the last turn."})
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: the turn could not be recorded", "error", err)
 		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
@@ -135,8 +160,13 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := assistantgrant.BindExecution(ctx, h.cfg.Pool, turn, outcome.ExecutionID); err != nil {
 		// The run exists and the turn does not know it. Dropping the turn means
-		// the run's redemption finds nothing: it gets no grant and ends by itself.
+		// the run's redemption finds nothing, so it gets no grant; the run is then
+		// stopped through the chat's own stop use case, so it does not go on
+		// without tools. When no stop is wired, or it fails, the run still has no
+		// grant and can call nothing: it ends when the worker's redemption is
+		// refused, and at the latest with the deadline of the execution.
 		h.dropTurn(ctx, turn)
+		h.stopRun(ctx, project, person, outcome.ResponseMessageID)
 		slog.ErrorContext(ctx, "console assistant: the run could not be bound to its turn", "error", err)
 		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 		return
@@ -145,6 +175,45 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		TurnID: turn, ExecutionID: outcome.ExecutionID,
 		EventsURL: "/api/v2/console/assistant/turns/" + project.String() + "/" + outcome.ExecutionID + "/events",
 	})
+}
+
+// modelReady is true when the turn has a model to run on. An empty
+// assistant_model means the platform's default, resolved by the start's own
+// rule (CatalogDefaultModel is the fallback resolveCurrentAgentModel makes); a
+// named model must be in the catalogue now. A named model that is gone is NOT
+// replaced by the default: the administrator named a model, perhaps because it
+// is internal, and the answer is "not ready" until they change the setting.
+func (h *Handler) modelReady(ctx context.Context, project objectids.ProjectID, model string) bool {
+	if h.cfg.Models == nil {
+		return false
+	}
+	catalog, err := h.cfg.Models.Get(ctx, configurationapp.CurrentModelCatalogQuery{
+		Section: configurationapp.CurrentModelSectionLLM, ProjectID: project,
+		PublicProjectID: h.cfg.PublicProject, IncludeShared: true,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "console assistant: the model catalogue could not be read", "error", err)
+		return false
+	}
+	if model != "" {
+		_, found := agentexecutionapp.CatalogModelByName(catalog, model, project, h.cfg.PublicProject)
+		return found
+	}
+	_, found := agentexecutionapp.CatalogDefaultModel(catalog, project, h.cfg.PublicProject)
+	return found
+}
+
+// stopRun stops a run whose turn could not be bound; a failure is logged only.
+func (h *Handler) stopRun(ctx context.Context, project objectids.ProjectID, person objectids.UserID, responseMessageID string) {
+	if h.cfg.Cancel == nil || responseMessageID == "" {
+		return
+	}
+	_, err := h.cfg.Cancel.Cancel(context.WithoutCancel(ctx), agentexecutionapp.CurrentAgentCancelRequest{
+		ProjectID: project, ActorUserID: person, ResponseMessageID: responseMessageID,
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "console assistant: a run without a turn could not be stopped", "error", err)
+	}
 }
 
 func (h *Handler) dropTurn(ctx context.Context, turn string) {

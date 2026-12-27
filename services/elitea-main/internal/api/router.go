@@ -40,6 +40,7 @@ import (
 	scimapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/scim"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2adminconsole "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminassistant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	v2agentheartbeat "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentheartbeat"
 	v2agentidentity "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentidentity"
@@ -851,6 +852,13 @@ type RouterConfig struct {
 	// (history stays readable), which is the honest degrade for a deployment
 	// that runs no agent execution.
 	SupportAssistantStart v2support.StartUseCase
+	// ConsoleAssistantCancel is the chat's stop use case; the console assistant's
+	// start route stops a run whose turn could not be bound with it. Nil leaves
+	// such a run to end on its own (it has no grant).
+	ConsoleAssistantCancel adminassistant.CancelUseCase
+	// ConsoleAssistantModels is the model catalogue the console assistant checks
+	// its model against before a turn; without it no turn starts.
+	ConsoleAssistantModels adminassistant.ModelCatalog
 	// MCPAgentStart is the agent-execution use case the MCP server's
 	// `tools/call` drives — again the SAME use case CurrentAgentStart's route
 	// and the support assistant drive, for the same reason. Left nil (which is

@@ -105,14 +105,13 @@ func TestATurnReadsOnlyForItsPerson(t *testing.T) {
 func TestARedemptionBeforeTheBindTakesTheOwnUnboundTurn(t *testing.T) {
 	w := newWorld(t)
 	person, other := w.person(""), w.person("")
-	panel, err := assistantgrant.OpenPanel(t.Context(), w.pool, person, w.session(person))
-	require.NoError(t, err)
+	panel, conversation := w.panelOf(person, w.session(person))
 	turn, err := assistantgrant.AddTurn(t.Context(), w.pool, panel.ID, person)
 	require.NoError(t, err)
-	execution := "exec-" + uuid.NewString()
+	execution := w.run(conversation)
 
 	// Another person's run takes nothing.
-	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, "exec-"+uuid.NewString(), other)
+	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, w.run(conversation), other)
 	require.True(t, errors.Is(err, assistantgrant.ErrNoTurn), "got %v", err)
 
 	credential, _, err := assistantgrant.IssueForExecution(t.Context(), w.pool, execution, person)
@@ -130,12 +129,11 @@ func TestARedemptionBeforeTheBindTakesTheOwnUnboundTurn(t *testing.T) {
 func TestADroppedTurnIssuesNoGrant(t *testing.T) {
 	w := newWorld(t)
 	person := w.person("")
-	panel, err := assistantgrant.OpenPanel(t.Context(), w.pool, person, w.session(person))
-	require.NoError(t, err)
+	panel, conversation := w.panelOf(person, w.session(person))
 	turn, err := assistantgrant.AddTurn(t.Context(), w.pool, panel.ID, person)
 	require.NoError(t, err)
 	require.NoError(t, assistantgrant.DropTurn(t.Context(), w.pool, turn))
-	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, "exec-"+uuid.NewString(), person)
+	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, w.run(conversation), person)
 	require.True(t, errors.Is(err, assistantgrant.ErrNoTurn), "got %v", err)
 }
 
@@ -143,13 +141,12 @@ func TestADroppedTurnIssuesNoGrant(t *testing.T) {
 func TestAnOldUnboundTurnIsNotTaken(t *testing.T) {
 	w := newWorld(t)
 	person := w.person("")
-	panel, err := assistantgrant.OpenPanel(t.Context(), w.pool, person, w.session(person))
-	require.NoError(t, err)
+	panel, conversation := w.panelOf(person, w.session(person))
 	turn, err := assistantgrant.AddTurn(t.Context(), w.pool, panel.ID, person)
 	require.NoError(t, err)
 	_, err = w.pool.Exec(t.Context(),
 		`UPDATE elitea_auth.admin_assistant_turns SET created_at = now() - interval '5 minutes' WHERE turn_id = $1::uuid`, turn)
 	require.NoError(t, err)
-	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, "exec-"+uuid.NewString(), person)
+	_, _, err = assistantgrant.IssueForExecution(t.Context(), w.pool, w.run(conversation), person)
 	require.True(t, errors.Is(err, assistantgrant.ErrNoTurn), "got %v", err)
 }

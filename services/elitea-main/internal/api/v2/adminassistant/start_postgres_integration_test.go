@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/assistantgrant"
 	executionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -119,12 +120,47 @@ func (standing) ResolvePermissions(_ context.Context, principal auth.User, _ str
 type fakeStart struct {
 	requests  []agentexecutionapp.CurrentApplicationStartRequest
 	execution string
+	response  string
 	err       error
+}
+
+type fakeCancel struct {
+	requests []agentexecutionapp.CurrentAgentCancelRequest
+}
+
+func (f *fakeCancel) Cancel(_ context.Context, request agentexecutionapp.CurrentAgentCancelRequest) (agentexecutionapp.CurrentAgentCancelOutcome, error) {
+	f.requests = append(f.requests, request)
+	return agentexecutionapp.CurrentAgentCancelOutcome{}, nil
+}
+
+// publicProject is the public project of the catalogue in these tests.
+var publicProject = objectids.ProjectIDFromTestNumber(99)
+
+// fakeModels is the catalogue of the hidden project: the models it holds and
+// the default the platform names.
+type fakeModels struct {
+	items []configurationapp.CurrentModelCatalogItem
+	def   string
+	err   error
+}
+
+func (f *fakeModels) Get(context.Context, configurationapp.CurrentModelCatalogQuery) (configurationapp.CurrentModelCatalogResponse, error) {
+	response := configurationapp.CurrentModelCatalogResponse{Items: f.items, Total: len(f.items)}
+	if f.def != "" {
+		name, project := f.def, publicProject
+		response.DefaultModelName, response.DefaultModelProjectID = &name, &project
+	}
+	return response, f.err
+}
+
+// platformModel is a model of the public project that every project may use.
+func platformModel(name string) configurationapp.CurrentModelCatalogItem {
+	return configurationapp.CurrentModelCatalogItem{Name: name, ProjectID: publicProject, Shared: true}
 }
 
 func (f *fakeStart) StartCurrentApplication(_ context.Context, request agentexecutionapp.CurrentApplicationStartRequest) (agentexecutionapp.CurrentApplicationStartOutcome, error) {
 	f.requests = append(f.requests, request)
-	return agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: f.execution}, f.err
+	return agentexecutionapp.CurrentApplicationStartOutcome{ExecutionID: f.execution, ResponseMessageID: f.response}, f.err
 }
 
 type fakeChat struct{ calls [][]map[string]any }
@@ -149,6 +185,9 @@ type hiddenWorld struct {
 	panel   assistantgrant.Panel
 	start   *fakeStart
 	chat    *fakeChat
+	cancel  *fakeCancel
+	models  *fakeModels
+	state   agenticadmin.State
 	handler *Handler
 }
 
@@ -158,15 +197,16 @@ func newHiddenWorld(t *testing.T) *hiddenWorld {
 	_, err := database.Pool.Exec(t.Context(),
 		`INSERT INTO elitea_auth.admin_assistant_project (project_guid, ready_at) VALUES ($1, now())`, project)
 	require.NoError(t, err)
-	w := &hiddenWorld{t: t, db: database, project: project, person: person, start: &fakeStart{execution: "exec-" + uuid.NewString()}, chat: &fakeChat{}}
+	w := &hiddenWorld{t: t, db: database, project: project, person: person, start: &fakeStart{execution: "exec-" + uuid.NewString(), response: uuid.NewString()}, chat: &fakeChat{},
+		cancel: &fakeCancel{}, models: &fakeModels{items: []configurationapp.CurrentModelCatalogItem{platformModel("platform-model")}, def: "platform-model"},
+		state: agenticadmin.State{Enabled: true, AssistantEnabled: true}}
 	w.session = w.sessionOf(person)
 	w.panel, err = assistantgrant.OpenPanel(t.Context(), database.Pool, person, w.session)
 	require.NoError(t, err)
 	w.handler = New(Config{
-		Pool: database.Pool, Resolver: standing{}, Start: w.start, Chat: w.chat,
-		Settings: func(context.Context) agenticadmin.State {
-			return agenticadmin.State{Enabled: true, AssistantEnabled: true}
-		},
+		Pool: database.Pool, Resolver: standing{}, Start: w.start, Chat: w.chat, Cancel: w.cancel,
+		Models: w.models, PublicProject: publicProject,
+		Settings: func(context.Context) agenticadmin.State { return w.state },
 	})
 	return w
 }
@@ -230,6 +270,87 @@ func TestARunWhoseBindFailedGetsNoGrant(t *testing.T) {
 	code, _ := w.post(w.panel.ID, "question")
 	require.Equal(t, http.StatusServiceUnavailable, code)
 	require.Equal(t, 1, w.turns(), "the turn of the failed bind was dropped")
+	// The run does not go on without tools: it is stopped through the chat's
+	// own stop use case, as the person who started it.
+	require.Len(t, w.cancel.requests, 1)
+	require.Equal(t, w.project, w.cancel.requests[0].ProjectID)
+	require.Equal(t, w.person, w.cancel.requests[0].ActorUserID)
+	require.Equal(t, w.start.response, w.cancel.requests[0].ResponseMessageID)
+}
+
+// A panel takes one turn at a time: while the last turn has no run, a second
+// start is refused and starts nothing.
+func TestASecondTurnWaitsForTheFirstToBeBound(t *testing.T) {
+	w := newHiddenWorld(t)
+	_, err := assistantgrant.AddTurn(t.Context(), w.db.Pool, w.panel.ID, w.person)
+	require.NoError(t, err)
+	code, _ := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusConflict, code)
+	require.Empty(t, w.start.requests)
+	require.Equal(t, 1, w.turns())
+}
+
+func (w *hiddenWorld) agentModel() (applications int, model string) {
+	schema := tenantschema.QuoteOrInvalid(w.project.String())
+	require.NoError(w.t, w.db.Pool.QueryRow(w.t.Context(),
+		`SELECT count(*) FROM `+schema+`.applications WHERE meta @> '{"console_assistant": true}'::jsonb`).Scan(&applications))
+	if applications > 0 {
+		require.NoError(w.t, w.db.Pool.QueryRow(w.t.Context(),
+			`SELECT COALESCE(llm_settings->>'model_name', '') FROM `+schema+`.application_versions v
+			  JOIN `+schema+`.applications a ON a.id = v.application_id WHERE a.meta @> '{"console_assistant": true}'::jsonb`).Scan(&model))
+	}
+	return applications, model
+}
+
+// An empty assistant_model names no model: the agent pins none, so the start
+// resolves the platform's default by its own rule (CatalogDefaultModel is that
+// rule), and the turn starts.
+func TestAnEmptyAssistantModelRunsOnThePlatformDefault(t *testing.T) {
+	w := newHiddenWorld(t)
+	w.state.AssistantModel = ""
+	code, body := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusAccepted, code, body)
+	applications, model := w.agentModel()
+	require.Equal(t, 1, applications)
+	require.Equal(t, "", model, "no model is pinned on the version")
+	require.Len(t, w.start.requests, 1)
+}
+
+// With no default model at all the start is "not ready" before any turn, agent
+// or run exists.
+func TestWithNoModelTheStartIsNotReadyBeforeAnyTurnOrRun(t *testing.T) {
+	w := newHiddenWorld(t)
+	w.models.items, w.models.def = nil, ""
+	code, body := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusServiceUnavailable, code)
+	require.Contains(t, body, "admin_assistant.not_ready")
+	require.Equal(t, 0, w.turns())
+	require.Empty(t, w.start.requests)
+	applications, _ := w.agentModel()
+	require.Equal(t, 0, applications, "no agent was made either")
+	// A catalogue that cannot be read is the same answer.
+	w.models.items, w.models.def, w.models.err = []configurationapp.CurrentModelCatalogItem{platformModel("platform-model")}, "platform-model", errors.New("down")
+	code, _ = w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusServiceUnavailable, code)
+	require.Equal(t, 0, w.turns())
+}
+
+// A named model that is no longer in the catalogue is not silently replaced by
+// the default: the start is "not ready" until the setting names a model that
+// exists.
+func TestAModelThatNoLongerExistsIsNotReplaced(t *testing.T) {
+	w := newHiddenWorld(t)
+	w.state.AssistantModel = "retired-model"
+	code, body := w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusServiceUnavailable, code)
+	require.Contains(t, body, "admin_assistant.not_ready")
+	require.Equal(t, 0, w.turns())
+	require.Empty(t, w.start.requests)
+	w.models.items = append(w.models.items, platformModel("retired-model"))
+	code, body = w.post(w.panel.ID, "question")
+	require.Equal(t, http.StatusAccepted, code, body)
+	_, model := w.agentModel()
+	require.Equal(t, "retired-model", model)
 }
 
 func TestARunThatDidNotStartLeavesNoTurn(t *testing.T) {

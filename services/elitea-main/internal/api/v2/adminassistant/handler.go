@@ -51,6 +51,13 @@ type Config struct {
 	Start StartUseCase
 	// Chat holds the conversation and its participants.
 	Chat ChatStore
+	// Models is the model catalogue the turn's model is checked against, and
+	// PublicProject the catalogue's public project. With no catalogue no turn
+	// starts: the assistant is "not ready".
+	Models        ModelCatalog
+	PublicProject objectids.ProjectID
+	// Cancel stops a run that has no turn; nil leaves such a run to end on its own.
+	Cancel CancelUseCase
 }
 
 // Handler serves the panel routes.

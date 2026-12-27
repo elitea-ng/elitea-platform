@@ -265,6 +265,13 @@ func adminAssistantPanel(cfg RouterConfig, resolver auth.PermissionResolver, rec
 	if cfg.ConvsRepo != nil {
 		assistant.Chat = cfg.ConvsRepo
 	}
+	if cfg.ConsoleAssistantModels != nil {
+		assistant.Models = cfg.ConsoleAssistantModels
+		assistant.PublicProject = apimw.PublicProjectID()
+	}
+	if cfg.ConsoleAssistantCancel != nil {
+		assistant.Cancel = cfg.ConsoleAssistantCancel
+	}
 	return adminassistant.New(assistant)
 }
 
