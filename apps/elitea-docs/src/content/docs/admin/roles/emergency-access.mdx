@@ -32,7 +32,7 @@ Holding this role is not needed for the sealed path, and the sealed path is not 
 
 ## How to assign it
 
-- **In the console.** Tick **Emergency access** in the person's role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold `access.breakglass.request`: a global or platform administrator does. Nobody gives a role to themselves, and an elevated person cannot change their own eligibility. It is a critical action: the console asks for a recent sign-in and a reason.
+- **In the console.** Tick **Emergency access** in the person's role picker on **People and projects › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold `access.breakglass.request`: a global or platform administrator does. Nobody gives a role to themselves, and an elevated person cannot change their own eligibility. It is a critical action: the console asks for a recent sign-in and a reason.
 - **From a directory group.** A global administrator can bind a SCIM group to `emergency_access`. See [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
 - **From the command line.** `elitea-main admin-role grant <e-mail> emergency_access` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
 

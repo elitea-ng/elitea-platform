@@ -33,7 +33,7 @@ In the console it sees all six areas and every item. Home shows every queue it d
 ## How to assign it
 
 - **The first one.** `identity.initial_global_admins` (`ELITEA_INITIAL_GLOBAL_ADMINS`) gives `super_admin` to a listed account at its first sign-in, but only while no active account holds it. Empty the list once the first administrator has signed in: the posture check `initial_global_admins_configured` warns while it is set. See [The first global administrator](/admin/authentication#the-first-global-administrator).
-- **Later ones.** An existing global administrator ticks **Global administrator** in the role picker of the person, on **People and access › Users** or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). It is a critical action: the console asks for a recent sign-in and a reason. The API is `POST /api/v2/admin/auth_users/administration` with `action: set_admin_role`.
+- **Later ones.** An existing global administrator ticks **Global administrator** in the role picker of the person, on **People and projects › Users** or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). It is a critical action: the console asks for a recent sign-in and a reason. The API is `POST /api/v2/admin/auth_users/administration` with `action: set_admin_role`.
 - **No administrator left.** An operator with access to the main workload runs `elitea-main admin-role grant <e-mail> super_admin` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
 - **Not from a directory group.** A SCIM group binding never gives `super_admin` (`403 role_not_bindable`), because the people the directory adds to a group later would get it.
 

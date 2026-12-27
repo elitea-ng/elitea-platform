@@ -3,12 +3,12 @@ title: "Authentication"
 description: "Configure OIDC or SAML sign-in, connect an identity provider to SCIM with a dedicated client credential, and bind SCIM-provisioned groups to a project role or to an administration role."
 ---
 
-Authentication lives on two pages of **People and access** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
+Authentication lives on two pages of **People and projects** in the admin console: **Identity providers**, for how people sign in (OIDC or SAML), and **SCIM**, for how an identity provider's directory and groups map onto accounts and project membership. Both used to be the **Authentication** section of **Configuration**; that section now links to the Identity providers page.
 
 ## Configure an identity provider
 
 <Steps>
-  <Step title="Open People and access › Identity providers">
+  <Step title="Open People and projects › Identity providers">
     The list shows any providers already configured, one live per protocol.
   </Step>
   <Step title="Add a provider">
@@ -514,7 +514,7 @@ An identity provider authenticates to SCIM with a **SCIM client**. A SCIM client
 </Warning>
 
 <Steps>
-  <Step title="Open People and access › SCIM">
+  <Step title="Open People and projects › SCIM">
     The panel shows the **Tenant URL** and the **Token endpoint** of this deployment, each with a copy button. You need `identity.sso.view` or `admin.auth.users` to see the SCIM clients, and `identity.sso.settings.manage` or `admin.auth.users` to revoke one (see [Who can change what](#who-can-change-what)). Only a super admin can create, rotate or delete a SCIM client, because a SCIM client can create and change accounts.
   </Step>
   <Step title="Create a SCIM client">

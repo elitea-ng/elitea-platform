@@ -18,7 +18,7 @@ It also holds the security signal reads of ADR-0058: `security.signals.view`, `s
 In the console it opens two areas:
 
 - **Security**: [**Security signals**](/admin/enterprise-controls/security-signals#in-the-admin-console) and **Audit** (the **Audit Trail** and **Access history** tabs), all view only, and **Break-glass**, where it sees the reviews that wait for it and every elevation with its state.
-- **People and access**: **Access**, view only: every tab but **Matrix**.
+- **People and projects**: **Access**, view only: every tab but **Matrix**.
 
 It lands on **Home**, with one card for each area and the queue **Elevations awaiting your review**.
 
@@ -44,7 +44,7 @@ While a review is pending, taking the role from one of its reviewers, suspending
 
 ## How to assign it
 
-- **In the console.** Tick **Security auditor** in the person's role picker on **People and access › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold every permission of the role: a global or platform administrator does. Nobody gives a role to themselves. It is a critical action: the console asks for a recent sign-in and a reason.
+- **In the console.** Tick **Security auditor** in the person's role picker on **People and projects › Users**, or on the **Administrators** tab of [Access](/admin/users-and-roles#administrators). The caller needs `admin.auth.users` and must hold every permission of the role: a global or platform administrator does. Nobody gives a role to themselves. It is a critical action: the console asks for a recent sign-in and a reason.
 - **From a directory group.** A global administrator can bind a SCIM group to `security_auditor`. See [Bind SCIM groups to an administration role](/admin/authentication#bind-scim-groups-to-an-administration-role).
 - **From the command line.** `elitea-main admin-role grant <e-mail> security_auditor` (see [Administrative roles from the command line](/deployment/operations#administrative-roles-from-the-command-line)).
 
