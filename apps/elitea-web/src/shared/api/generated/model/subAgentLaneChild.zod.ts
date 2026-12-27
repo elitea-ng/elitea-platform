@@ -61,16 +61,23 @@ export const SubAgentLaneChild = zod
       .describe("The `tool_run_id` of the `spawn_agent` call that started it."),
     ordinal: zod.int().min(1),
     depth: zod
-      .union([zod.literal(1), zod.literal(2)])
+      .union([
+        zod.literal(1),
+        zod.literal(2),
+        zod.literal(3),
+        zod.literal(4),
+        zod.literal(5),
+        zod.literal(6),
+      ])
       .optional()
       .describe(
-        "Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).",
+        "Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).",
       ),
     parent_agent_id: zod
       .string()
       .optional()
       .describe(
-        "Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`.",
+        "Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`.",
       ),
     label: zod.string().max(subAgentLaneChildLabelMax).optional(),
     display_name: zod
@@ -107,7 +114,7 @@ export const SubAgentLaneChild = zod
       ),
   })
   .describe(
-    "Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its parent's `children`: a `SubAgentLane` without `children` of its own.",
+    "Client contract 1.50 (issue 1872). A nested sub-agent lane (depth 2 through 6) under its parent's `children`: a `SubAgentLane` whose own `children`, when any, are further `SubAgentLaneChild` lanes.",
   );
 
 export type SubAgentLaneChild = zod.input<typeof SubAgentLaneChild>;

@@ -193,7 +193,7 @@ impl Fixture {
         NativeAgentAssemblyError,
     > {
         // These fixtures test composition bounds, which reach deeper than
-        // the default delegation depth (4): they run under the highest one.
+        // the default delegation depth (6): they run under the highest one.
         let deepest = elitea_agent_runtime::delegation::DelegationPolicy::new(
             elitea_agent_runtime::delegation::MAX_MAX_DEPTH,
             elitea_agent_runtime::delegation::NarrowingMode::Enforce,
@@ -755,7 +755,7 @@ async fn second_ordinary_graph_scope_produces_bounded_exact_activation_chain() {
     assert_eq!(fixture.models.lock().unwrap().len(), 2);
 }
 #[tokio::test]
-async fn fourth_ordinary_graph_scope_admits_and_fifth_is_refused_before_provider_effects() {
+async fn fifth_ordinary_graph_scope_admits_and_sixth_is_refused_before_provider_effects() {
     let mut input = two_scope_versions();
     input.insert(
         (35, 45),
@@ -789,15 +789,6 @@ async fn fourth_ordinary_graph_scope_admits_and_fifth_is_refused_before_provider
             vec![reference((39, 49), "pipeline", "inner")],
         ),
     );
-    input.insert((39, 49), version("pipeline", STATIC_GRAPH, vec![]));
-    let four_fixture = Fixture::new(input.clone());
-    let (runtime, skipped) = four_fixture
-        .build(reference((31, 41), "pipeline", "outer"))
-        .await
-        .expect("four ordinary graph scopes must assemble");
-    assert!(runtime.is_some());
-    assert_eq!(skipped, []);
-
     input.insert(
         (39, 49),
         version(
@@ -806,16 +797,60 @@ async fn fourth_ordinary_graph_scope_admits_and_fifth_is_refused_before_provider
             vec![reference((40, 50), "agent", "worker")],
         ),
     );
-    input.insert((40, 50), version("agent", "Leaf", vec![]));
-    let five_fixture = Fixture::new(input);
+    input.insert(
+        (40, 50),
+        version(
+            "agent",
+            "Scope5",
+            vec![reference((41, 51), "pipeline", "inner")],
+        ),
+    );
+    input.insert((41, 51), version("pipeline", STATIC_GRAPH, vec![]));
+    let five_fixture = Fixture::new(input.clone());
+    let (runtime, skipped) = five_fixture
+        .build(reference((31, 41), "pipeline", "outer"))
+        .await
+        .expect("five ordinary graph scopes (six tiers) must assemble");
+    assert!(runtime.is_some());
+    assert_eq!(skipped, []);
+
+    input.insert(
+        (41, 51),
+        version(
+            "pipeline",
+            DELEGATE_GRAPH,
+            vec![reference((42, 52), "agent", "worker")],
+        ),
+    );
+    input.insert((42, 52), version("agent", "Leaf", vec![]));
+    let six_fixture = Fixture::new(input);
     assert_refused_as_composition_bound(
-        five_fixture
+        six_fixture
             .build(reference((31, 41), "pipeline", "outer"))
             .await,
-        super::bound::ORDINARY_GRAPH_SCOPES,
+        super::bound::AGENT_TIERS,
     );
-    assert!(five_fixture.models.lock().unwrap().is_empty());
-    assert!(!five_fixture.reads.lock().unwrap().contains(&(40, 50)));
+    assert!(six_fixture.models.lock().unwrap().is_empty());
+    assert!(!six_fixture.reads.lock().unwrap().contains(&(42, 52)));
+}
+#[test]
+fn ordinary_graph_scope_budget_refuses_seventh_scope() {
+    let mut path = ApplicationMaterializationPath::default();
+    for _ in 0..6 {
+        path = path
+            .for_graph_agent()
+            .expect("six ordinary graph scopes fit the scope budget");
+    }
+    let Err(error) = path.for_graph_agent() else {
+        panic!("a seventh ordinary graph scope must be refused");
+    };
+    assert!(super::is_composition_bound(&error), "{error:?}");
+    assert_eq!(
+        error
+            .cause()
+            .and_then(elitea_agent_runtime::assembly_error::NativeAgentAssemblyCause::detail),
+        Some(super::bound::ORDINARY_GRAPH_SCOPES)
+    );
 }
 #[tokio::test]
 async fn second_scope_mixed_cycle_is_refused_before_provider_effects() {

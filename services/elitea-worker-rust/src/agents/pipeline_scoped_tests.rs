@@ -1142,27 +1142,30 @@ async fn assemble_scopes(
     (result, reads)
 }
 
-/// FU-244: one ordinary graph scope past the budget is refused with the typed composition
-/// cause at assembly; the Agent past the budget is never read.
+/// FU-244: with `MAX_ORDINARY_GRAPH_SCOPES` aligned to the 6-tier ceiling,
+/// a root pipeline plus 5 saved `Pipeline -> Agent` scopes assembles, and a
+/// 6th scope fails closed at the composition ceiling before reading the Agent
+/// past it.
 #[tokio::test(flavor = "current_thread")]
 async fn the_ordinary_graph_scope_budget_admits_the_limit_and_refuses_one_more() {
-    let (result, reads) = assemble_scopes(MAX_ORDINARY_GRAPH_SCOPES).await;
-    result.expect("exactly the scope budget assembles");
-    let last = MAX_ORDINARY_GRAPH_SCOPES as u64 - 1;
+    let admitted = MAX_ORDINARY_GRAPH_SCOPES - 1;
+    let (result, reads) = assemble_scopes(admitted).await;
+    result.expect("5 saved scopes (6 tiers total) assemble");
+    let last = admitted as u64 - 1;
     assert!(
         reads.contains(&(11 + last * 2, 12 + last * 2)),
-        "the last Agent within the budget is read: {reads:?}"
+        "the last Agent within the 6-tier budget is read: {reads:?}"
     );
-    let (result, reads) = assemble_scopes(MAX_ORDINARY_GRAPH_SCOPES + 1).await;
+    let (result, reads) = assemble_scopes(MAX_ORDINARY_GRAPH_SCOPES).await;
     let Err(error) = result else {
-        panic!("one scope past the budget must be refused");
+        panic!("a 6th saved scope beneath a root pipeline must be refused");
     };
-    assert_composition_bound(&error, bound::ORDINARY_GRAPH_SCOPES);
-    let past = MAX_ORDINARY_GRAPH_SCOPES as u64;
+    assert_composition_bound(&error, bound::AGENT_TIERS);
+    let past = admitted as u64;
     let beyond_agent = (11 + past * 2, 12 + past * 2);
     assert!(
         !reads.contains(&beyond_agent),
-        "the Agent past the scope budget is never read: {reads:?}"
+        "the Agent past the 6-tier ceiling is never read: {reads:?}"
     );
 }
 

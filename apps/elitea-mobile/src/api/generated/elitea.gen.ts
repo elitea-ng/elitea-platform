@@ -6472,13 +6472,13 @@ export interface components {
             agent_id: string;
             /** @description The profile's avatar key (`default:<name>`); display only. */
             avatar?: string;
-            /** @description Client contract 1.50. This lane's own sub-agents (depth 2), folded here by Main from their own rows; absent or empty for a depth-1 lane with no nested children. A `SubAgentLane` here never itself carries `children` (sub-agent depth is at most 2), so the items are `SubAgentLaneChild`. */
+            /** @description Client contract 1.50. This lane's own sub-agents (one level deeper), folded here by Main from their own rows; absent or empty for a lane with no nested children. Each item is a `SubAgentLaneChild`, which may carry its own `children` of the same shape, down to depth 6 (a reader must not assume a fixed depth). */
             children?: components["schemas"]["SubAgentLaneChild"][];
             /**
-             * @description Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).
+             * @description Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).
              * @enum {integer}
              */
-            depth?: 1 | 2;
+            depth?: 1 | 2 | 3 | 4 | 5 | 6;
             /** @description The profile's display name; absent when the spawn named none. */
             display_name?: string;
             /** @description Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...). */
@@ -6488,7 +6488,7 @@ export interface components {
             label?: string;
             ordinal: number;
             output_tokens?: number;
-            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
+            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
             parent_agent_id?: string;
             /** @description The `tool_run_id` of the `spawn_agent` call that started it. */
             parent_call_id: string;
@@ -6501,16 +6501,16 @@ export interface components {
             status: "running" | "completed" | "failed" | "budget_exhausted" | "cancelled";
             steps?: number;
         };
-        /** @description Client contract 1.50 (issue 1872). A depth-2 sub-agent lane under its parent's `children`: a `SubAgentLane` without `children` of its own. */
+        /** @description Client contract 1.50 (issue 1872). A nested sub-agent lane (depth 2 through 6) under its parent's `children`: a `SubAgentLane` whose own `children`, when any, are further `SubAgentLaneChild` lanes. */
         SubAgentLaneChild: {
             agent_id: string;
             /** @description The profile's avatar key (`default:<name>`); display only. */
             avatar?: string;
             /**
-             * @description Client contract 1.50. 1 for a child of the run's agent, 2 for a child of a child (agents.subagents_max_depth). Absent reads as 1 (an older answer).
+             * @description Client contract 1.50. 1 for a child of the run's agent, 2 through 6 for a sub-agent nested under another (agents.subagents_max_depth allows 1 through 6). Absent reads as 1 (an older answer).
              * @enum {integer}
              */
-            depth?: 1 | 2;
+            depth?: 1 | 2 | 3 | 4 | 5 | 6;
             /** @description The profile's display name; absent when the spawn named none. */
             display_name?: string;
             /** @description Why it stopped short (`subagent_failed`, `subagent_cancelled`, ...). */
@@ -6520,7 +6520,7 @@ export interface components {
             label?: string;
             ordinal: number;
             output_tokens?: number;
-            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present only at depth 2. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
+            /** @description Client contract 1.50. The `agent_id` of the sub-agent that started this one; present at depths 2 through 6. Render nested: this lane appears under its parent's `children`, not at the top level of `metadata.subagents_v1`. */
             parent_agent_id?: string;
             /** @description The `tool_run_id` of the `spawn_agent` call that started it. */
             parent_call_id: string;
