@@ -100,8 +100,8 @@ func TestGeneratorStopsAtASecretNamedProperty(t *testing.T) {
 func TestACatalogueThatBreaksARuleDoesNotLoad(t *testing.T) {
 	base := string(catalogueFile)
 	cases := []struct{ name, from, to, want string }{
-		{"no personal data decision", "        personal_data: true\n        path: { mode: administration }\n        arguments:\n          - { name: search",
-			"        path: { mode: administration }\n        arguments:\n          - { name: search", "no personal_data decision"},
+		{"no personal data decision", "        personal_data: true\n        path: { mode: console }\n        arguments:\n          - { name: search",
+			"        path: { mode: console }\n        arguments:\n          - { name: search", "no personal_data decision"},
 		{"unknown permission", "permission: modes.users", "permission: no.such.permission", "is not in the registry"},
 		{"permission of another area", "permission: models.admin.project_budgets.view", "permission: access.roles.view", "is in area people_access"},
 		{"route off the surface", "route: /api/v2/console/access/posture", "route: /api/v2/console/access/not_a_route", "not a route of the administration surface"},

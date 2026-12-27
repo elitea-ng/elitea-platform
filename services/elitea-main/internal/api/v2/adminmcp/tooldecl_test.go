@@ -62,7 +62,7 @@ func TestTheContractReferenceCheckFailsOnEveryDisagreement(t *testing.T) {
 	// A tool that names an operation the contract has, with the excuse.
 	var present string
 	for operation := range operations {
-		if method, path, _ := strings.Cut(operation, " "); method == http.MethodPut && strings.HasPrefix(path, "/admin/") &&
+		if method, path, _ := strings.Cut(operation, " "); method == http.MethodPut && strings.HasPrefix(path, "/console/") &&
 			slices.Contains(surface, method+" /api/v2"+path) {
 			present = operation
 			break

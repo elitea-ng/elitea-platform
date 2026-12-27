@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"strings"
 	"testing"
@@ -285,7 +286,7 @@ func TestTheStepsCallTheConsolesRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	call := r.caller.calls[0]
-	if call.Method != http.MethodPut || call.Route != userSuspendRoute || call.Path["mode"] != "administration" ||
+	if call.Method != http.MethodPut || call.Route != userSuspendRoute || call.Path["mode"] != consolemode.URLModeAdministration ||
 		call.Path["userID"] != aliceID.String() || string(call.Body) != `{"suspended":true}` {
 		t.Fatalf("%+v %s", call, call.Body)
 	}

@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"slices"
 	"testing"
@@ -77,7 +78,17 @@ func newRoleWriteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, chi.Route
 		rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal)
 }
 
-func rolesURL(scope, mode string) string { return "/console/roles/" + scope + "/" + mode }
+// urlSegment spells a stored mode as the console's address does.
+func urlSegment(value string) string {
+	if value == "administration" {
+		return consolemode.URLModeAdministration
+	}
+	return value
+}
+
+func rolesURL(scope, mode string) string {
+	return "/console/roles/" + urlSegment(scope) + "/" + urlSegment(mode)
+}
 
 // centralRoleExists and projectRoleExists read the tables directly. The matrix
 // re-read is the primary assertion; these two are what distinguish "the role is

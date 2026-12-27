@@ -31,6 +31,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consolemode"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -714,7 +715,7 @@ func TestAuditTraceReadFiltersByEventTypeAndRefusesAnUnknownOne(t *testing.T) {
 /* ── heatmaps ──────────────────────────────────────────────────────────── */
 
 func heatmapURL(path string, from, to time.Time, extra string) string {
-	target := fmt.Sprintf("/elitea_core/%s/administration?date_from=%s&date_to=%s",
+	target := fmt.Sprintf("/elitea_core/%s/"+consolemode.URLModeAdministration+"?date_from=%s&date_to=%s",
 		path, from.Format(time.RFC3339), to.Format(time.RFC3339))
 	if extra != "" {
 		target += "&" + extra

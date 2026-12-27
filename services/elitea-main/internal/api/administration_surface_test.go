@@ -279,7 +279,7 @@ func TestAdministrationSurfaceSpansEveryMount(t *testing.T) {
 	for _, entry := range result.Surface {
 		prefixes[entry.Prefix]++
 	}
-	for _, prefix := range []string{"/admin", "/elitea_core", "/projects", "/secrets", "/tracing"} {
+	for _, prefix := range []string{"/console", "/elitea_core", "/projects", "/secrets", "/tracing"} {
 		if prefixes[prefix] == 0 {
 			t.Errorf("the surface has no route under %s; got prefixes %v", prefix, prefixes)
 		}
@@ -534,11 +534,11 @@ func TestAdministrationSurfaceReachesSessionAndWindowChecks(t *testing.T) {
 		}
 	}
 	want := []string{
+		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,
 		// The page of an agent's plan: the caller ends a plan of their own.
 		"POST /api/v2/console/plans/{planID}/discard browser_session",
 		// The credential slot of such a plan: the gates of the step decide.
 		"DELETE /api/v2/console/plans/{planID}/slots/{step} browser_session",
-		adminsurface.TokenMint.String() + " " + adminsurface.VariantNativeSession,
 	}
 	if !slices.Equal(wholeSet, want) {
 		t.Errorf("writes that name no permission: got %q, want %q", wholeSet, want)

@@ -21,6 +21,9 @@ func IsAdministrationRoute(r Route) bool {
 	if consoleaddr.InAPI(r.Pattern) {
 		return true
 	}
+	if isMCPAddress(r.Pattern) {
+		return false
+	}
 	for _, segment := range strings.Split(r.Pattern, "/") {
 		if segment == consolemode.URLModeAdministration || placeholderName(segment) == "mode" {
 			return true
@@ -38,7 +41,16 @@ func claimsAdministration(r Route) bool {
 	if consoleaddr.InAPI(r.Pattern) {
 		return true
 	}
+	if isMCPAddress(r.Pattern) {
+		return false
+	}
 	return slices.Contains(strings.Split(r.Pattern, "/"), consolemode.URLModeAdministration)
+}
+
+// isMCPAddress reports whether a pattern is the address of an MCP endpoint, or its discovery document. Its
+// last segment is the word `console` there, which names the endpoint and is no mode.
+func isMCPAddress(pattern string) bool {
+	return strings.HasPrefix(pattern, "/mcp/") || strings.HasPrefix(pattern, "/.well-known/oauth-protected-resource/mcp/")
 }
 
 // placeholderName answers the name of a `{name}` or `{name:pattern}` segment,
