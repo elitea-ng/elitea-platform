@@ -3936,6 +3936,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		Branding:                      brandingResolver,
 		DeploymentKind:                deploymentKind,
 		PublicOrigin:                  publicOrigin,
+		FreshSignIn:                   freshSignIn,
+		FreshSessions:                 freshSessionsOf(formGraph),
 		NativeClients:                 native.registry,
 		NativeStore:                   native.store,
 		PlanSlots:                     planSlots,

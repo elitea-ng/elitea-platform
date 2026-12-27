@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "Дозволені цілі",
   "pages.admin.toolkitTargets.scope.setting": "Задається в «Правила агентів › Connector Catalogue › Toolkit Target Scope».",
   "pages.admin.toolkitTargets.show": "Показати звіт",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Останній запуск зупинено: забагато запусків цього тригера вже очікують схвалення (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Останній запуск зупинено: забагато запусків цього тригера вже очікують схвалення (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "Схвалено. Клієнт може застосувати цей план один раз, до",
+  "pages.admin.agentPlan.approval.chipApproved": "Схвалено",
+  "pages.admin.agentPlan.approval.chipNone": "Не схвалено",
+  "pages.admin.agentPlan.approval.client": "Клієнт",
+  "pages.admin.agentPlan.approval.complete": "Схвалити план",
+  "pages.admin.agentPlan.approval.dialogTitle": "Схвалити план для його клієнта",
+  "pages.admin.agentPlan.approval.granted": "Надано",
+  "pages.admin.agentPlan.approval.none": "Не схвалено. Повторний вхід і схвалення дозволять клієнту застосувати цей план один раз протягом п’яти хвилин.",
+  "pages.admin.agentPlan.approval.open": "Схвалити для клієнта",
+  "pages.admin.agentPlan.approval.signedIn": "Ви знову ввійшли. Схваліть, щоб клієнт міг застосувати цей план.",
+  "pages.admin.agentPlan.approval.start": "Увійти знову і схвалити",
+  "pages.admin.agentPlan.approval.title": "Схвалення для клієнта"
 }

@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.scope.setting": "Set under Agent rules › Connector Catalogue › Toolkit Target Scope.",
   "pages.admin.toolkitTargets.tableLabel": "Toolkits with no list of allowed targets",
   "pages.admin.toolkitTargets.title": "Allowed targets",
-  "pages.admin.toolkitTargets.show": "Show report"
+  "pages.admin.toolkitTargets.show": "Show report",
+  "pages.admin.agentPlan.approval.approved": "Approved. The client can apply this plan once, until",
+  "pages.admin.agentPlan.approval.chipApproved": "Approved",
+  "pages.admin.agentPlan.approval.chipNone": "Not approved",
+  "pages.admin.agentPlan.approval.client": "Client",
+  "pages.admin.agentPlan.approval.complete": "Approve the plan",
+  "pages.admin.agentPlan.approval.dialogTitle": "Approve the plan for its client",
+  "pages.admin.agentPlan.approval.granted": "Granted",
+  "pages.admin.agentPlan.approval.none": "Not approved. Signing in again and approving lets the client apply this plan once, within five minutes.",
+  "pages.admin.agentPlan.approval.open": "Approve for the client",
+  "pages.admin.agentPlan.approval.signedIn": "You signed in again. Approve to let the client apply this plan.",
+  "pages.admin.agentPlan.approval.start": "Sign in again and approve",
+  "pages.admin.agentPlan.approval.title": "Approval for the client"
 }

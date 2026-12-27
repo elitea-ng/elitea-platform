@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "允許目標",
   "pages.admin.toolkitTargets.scope.setting": "在「代理規則 › Connector Catalogue › Toolkit Target Scope」中設定。",
   "pages.admin.toolkitTargets.show": "顯示報告",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次執行已停止：此觸發器已有太多執行在等待核准 (too_many_waiting)。"
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次執行已停止：此觸發器已有太多執行在等待核准 (too_many_waiting)。",
+  "pages.admin.agentPlan.approval.approved": "已核准。用戶端可在下列時間前套用此計畫一次：",
+  "pages.admin.agentPlan.approval.chipApproved": "已核准",
+  "pages.admin.agentPlan.approval.chipNone": "未核准",
+  "pages.admin.agentPlan.approval.client": "用戶端",
+  "pages.admin.agentPlan.approval.complete": "核准計畫",
+  "pages.admin.agentPlan.approval.dialogTitle": "為其用戶端核准計畫",
+  "pages.admin.agentPlan.approval.granted": "授權時間",
+  "pages.admin.agentPlan.approval.none": "未核准。重新登入並核准後，用戶端可在五分鐘內套用此計畫一次。",
+  "pages.admin.agentPlan.approval.open": "為用戶端核准",
+  "pages.admin.agentPlan.approval.signedIn": "您已重新登入。核准後，用戶端即可套用此計畫。",
+  "pages.admin.agentPlan.approval.start": "重新登入並核准",
+  "pages.admin.agentPlan.approval.title": "用戶端的核准"
 }

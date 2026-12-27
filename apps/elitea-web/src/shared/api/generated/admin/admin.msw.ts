@@ -63,6 +63,7 @@ import type {
   AgentIdentityBinding,
   AgentIdentityBindingListResponse,
   AgentPlan,
+  AgentPlanApprovalStart,
   AgentPlanSlotPage,
   AgentRegistryList,
   AgentToolkitPin,
@@ -1699,6 +1700,143 @@ export const getConfirmAgentPlanResponseMock = (): AgentPlan => ({
   created_at: "2026-12-22T10:00:00Z",
   expires_at: "2026-12-22T10:30:00Z",
   closed_at: null,
+});
+
+export const getStartAgentPlanApprovalResponseMock =
+  (): AgentPlanApprovalStart => ({
+    url: "/auth/oidc/fresh?flow=0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11",
+    flow: "0b5c3a52-6d0e-4d4e-9e27-0c1f0a4d9c11",
+    expires_at: "2026-12-22T10:15:00Z",
+  });
+
+export const getCompleteAgentPlanApprovalResponseMock = (
+  overrideResponse: Partial<Extract<AgentPlan, object>> = {},
+): AgentPlan => ({
+  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  state: faker.helpers.arrayElement([
+    "pending_slots",
+    "ready",
+    "applying",
+    "applied",
+    "partially_applied",
+    "failed",
+    "expired",
+    "discarded",
+  ] as const),
+  decision: faker.helpers.arrayElement([
+    "none",
+    "fill",
+    "confirm",
+    "apply",
+  ] as const),
+  tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  client: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  via: faker.helpers.arrayElement(["mcp", "assistant"] as const),
+  level: faker.helpers.arrayElement([
+    "none",
+    "access",
+    "dangerous",
+    "critical",
+  ] as const),
+  console_only: faker.datatype.boolean(),
+  summary: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  target: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  people: faker.helpers.arrayElement([faker.number.int(), null]),
+  projects: faker.helpers.arrayElement([faker.number.int(), null]),
+  steps: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    index: faker.number.int(),
+    kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    summary: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    danger: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    console_only: faker.datatype.boolean(),
+    grants_access: faker.datatype.boolean(),
+    status: faker.helpers.arrayElement([
+      "not_run",
+      "committed",
+      "failed",
+      "outcome_unknown",
+    ] as const),
+    error_code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    created_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  })),
+  slots: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    step: faker.number.int(),
+    label: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    filled: faker.datatype.boolean(),
+    reference: faker.datatype.boolean(),
+    takes_reference: faker.datatype.boolean(),
+    fingerprint: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    changed_at: faker.helpers.arrayElement([
+      faker.date.past().toISOString().slice(0, 19) + "Z",
+      null,
+    ]),
+  })),
+  diff: Array.from(
+    { length: faker.number.int({ min: 1, max: 10 }) },
+    (_, i) => i + 1,
+  ).map(() => ({
+    step: faker.number.int(),
+    field: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    before: faker.helpers.arrayElement([{}, undefined]),
+    after: faker.helpers.arrayElement([{}, undefined]),
+    redacted: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+    fingerprint: faker.helpers.arrayElement([
+      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      undefined,
+    ]),
+  })),
+  digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  confirmation: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        method: faker.helpers.arrayElement(["page", "form"] as const),
+        at: faker.date.past().toISOString().slice(0, 19) + "Z",
+      },
+      null,
+    ]),
+    null,
+  ]),
+  approval: faker.helpers.arrayElement([
+    faker.helpers.arrayElement([
+      {
+        available: faker.datatype.boolean(),
+        status: faker.helpers.arrayElement([
+          "none",
+          "requested",
+          "approved",
+        ] as const),
+        flow: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        expires_at: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          null,
+        ]),
+        client_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        granted_at: faker.helpers.arrayElement([
+          faker.date.past().toISOString().slice(0, 19) + "Z",
+          null,
+        ]),
+      },
+      null,
+    ]),
+    undefined,
+  ]),
+  outcome_code: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  expires_at: faker.date.past().toISOString().slice(0, 19) + "Z",
+  closed_at: faker.helpers.arrayElement([
+    faker.date.past().toISOString().slice(0, 19) + "Z",
+    null,
+  ]),
+  ...overrideResponse,
 });
 
 export const getApplyAgentPlanResponseMock = (): AgentPlan => ({
@@ -8689,6 +8827,58 @@ export const getConfirmAgentPlanMockHandler = (
   );
 };
 
+export const getStartAgentPlanApprovalMockHandler = (
+  overrideResponse?:
+    | AgentPlanApprovalStart
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlanApprovalStart> | AgentPlanApprovalStart),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/plans/:planID/approval",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStartAgentPlanApprovalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCompleteAgentPlanApprovalMockHandler = (
+  overrideResponse?:
+    | AgentPlan
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<AgentPlan> | AgentPlan),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/plans/:planID/approval/complete",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCompleteAgentPlanApprovalResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getApplyAgentPlanMockHandler = (
   overrideResponse?:
     | AgentPlan
@@ -13215,6 +13405,8 @@ export const getAdminMock = () => [
   getDenyElevationRequestMockHandler(),
   getGetAgentPlanMockHandler(),
   getConfirmAgentPlanMockHandler(),
+  getStartAgentPlanApprovalMockHandler(),
+  getCompleteAgentPlanApprovalMockHandler(),
   getApplyAgentPlanMockHandler(),
   getDiscardAgentPlanMockHandler(),
   getGetAgentPlanSlotMockHandler(),

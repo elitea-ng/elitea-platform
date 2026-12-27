@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "יעדים מותרים",
   "pages.admin.toolkitTargets.scope.setting": "נקבע תחת \"כללי סוכנים › Connector Catalogue › Toolkit Target Scope\".",
   "pages.admin.toolkitTargets.show": "הצגת הדוח",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "ההרצה האחרונה נעצרה: יותר מדי הרצות של הטריגר הזה כבר ממתינות לאישור (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "ההרצה האחרונה נעצרה: יותר מדי הרצות של הטריגר הזה כבר ממתינות לאישור (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "אושר. הלקוח יכול להחיל תוכנית זו פעם אחת, עד",
+  "pages.admin.agentPlan.approval.chipApproved": "אושר",
+  "pages.admin.agentPlan.approval.chipNone": "לא אושר",
+  "pages.admin.agentPlan.approval.client": "לקוח",
+  "pages.admin.agentPlan.approval.complete": "אישור התוכנית",
+  "pages.admin.agentPlan.approval.dialogTitle": "אישור התוכנית עבור הלקוח שלה",
+  "pages.admin.agentPlan.approval.granted": "ניתן ב",
+  "pages.admin.agentPlan.approval.none": "לא אושר. כניסה מחדש ואישור מאפשרים ללקוח להחיל תוכנית זו פעם אחת, תוך חמש דקות.",
+  "pages.admin.agentPlan.approval.open": "אישור עבור הלקוח",
+  "pages.admin.agentPlan.approval.signedIn": "נכנסת שוב. אשר כדי לאפשר ללקוח להחיל תוכנית זו.",
+  "pages.admin.agentPlan.approval.start": "היכנס שוב ואשר",
+  "pages.admin.agentPlan.approval.title": "אישור עבור הלקוח"
 }

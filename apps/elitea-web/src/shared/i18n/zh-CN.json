@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "允许目标",
   "pages.admin.toolkitTargets.scope.setting": "在“智能体规则 › Connector Catalogue › Toolkit Target Scope”中设置。",
   "pages.admin.toolkitTargets.show": "显示报告",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次运行已停止：此触发器已有太多运行在等待批准 (too_many_waiting)。"
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "上次运行已停止：此触发器已有太多运行在等待批准 (too_many_waiting)。",
+  "pages.admin.agentPlan.approval.approved": "已批准。客户端可在以下时间前应用此计划一次：",
+  "pages.admin.agentPlan.approval.chipApproved": "已批准",
+  "pages.admin.agentPlan.approval.chipNone": "未批准",
+  "pages.admin.agentPlan.approval.client": "客户端",
+  "pages.admin.agentPlan.approval.complete": "批准计划",
+  "pages.admin.agentPlan.approval.dialogTitle": "为其客户端批准计划",
+  "pages.admin.agentPlan.approval.granted": "授权时间",
+  "pages.admin.agentPlan.approval.none": "未批准。重新登录并批准后，客户端可在五分钟内应用此计划一次。",
+  "pages.admin.agentPlan.approval.open": "为客户端批准",
+  "pages.admin.agentPlan.approval.signedIn": "您已重新登录。批准后，客户端即可应用此计划。",
+  "pages.admin.agentPlan.approval.start": "重新登录并批准",
+  "pages.admin.agentPlan.approval.title": "客户端的批准"
 }

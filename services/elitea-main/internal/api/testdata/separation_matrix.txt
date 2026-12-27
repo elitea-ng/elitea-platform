@@ -245,6 +245,8 @@ allowed allowed refused refused refused refused restricted restricted refused  w
 allowed allowed refused refused refused refused restricted restricted refused  write   PUT /api/v2/admin/permissions/{scope}/{mode} -
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  read    GET /api/v2/admin/plans/{planID} browser_session
 allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/apply browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/approval browser_session
+allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/approval/complete browser_session
 allowed allowed allowed allowed allowed allowed restricted restricted refused  write   POST /api/v2/admin/plans/{planID}/confirm browser_session
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  write   POST /api/v2/admin/plans/{planID}/discard browser_session
 allowed allowed allowed allowed allowed allowed allowed    allowed    refused  write   DELETE /api/v2/admin/plans/{planID}/slots/{step} browser_session

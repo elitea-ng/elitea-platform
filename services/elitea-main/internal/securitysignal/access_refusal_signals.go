@@ -148,6 +148,11 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 			return Input{}, false
 		}
 		in = Input{Type: TypeAgentAdminConfirmationDeclined, Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
+	case accesssignal.KindAgentAdminCriticalApplied:
+		if r.EntityKind != accesssignal.EntityMCPClient || r.EntityID == "" {
+			return Input{}, false
+		}
+		in = Input{Type: TypeAgentAdminCriticalApplied, Target: &Target{Type: TargetTypeMCPClient, ID: r.EntityID}}
 	case accesssignal.KindResourceRateLimited:
 		in = Input{Type: TypeResourceRateLimited}
 		if r.Reason != "" {
@@ -202,7 +207,7 @@ func DeriveAccessRefusalSignal(r accesssignal.Refusal) (Input, bool) {
 	switch r.Kind {
 	case accesssignal.KindAgentAdminRefused, accesssignal.KindAgentAdminConfirmationDeclined:
 		in.Disposition = DispositionBlocked
-	case accesssignal.KindAgentAdminClientAuthorized:
+	case accesssignal.KindAgentAdminClientAuthorized, accesssignal.KindAgentAdminCriticalApplied:
 		in.Disposition = DispositionObserved
 	}
 	// The matched route template; ingest keeps it only when the router's

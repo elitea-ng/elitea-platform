@@ -8,6 +8,8 @@
  *    dangerous; the agent applies it with its next call;
  *  - applies a critical plan here, as a console action of their own, with a
  *    recent sign-in (`useCriticalActionSignIn` in the layout does the round trip);
+ *  - or approves a critical plan for the client that made it, after a new
+ *    sign-in (`AgentPlanApproval`, issue 3836);
  *  - or discards it.
  *
  * The server decides which (`decision`), whose plan it is (404 for another
@@ -29,6 +31,7 @@ import { PageHeader } from '@/shared/ui/page-frame';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
+import { AgentPlanApproval } from './AgentPlanApproval';
 import { AgentPlanSlots } from './AgentPlanSlots';
 import { AgentPlanChanges, AgentPlanSteps, AgentPlanSummary } from './AgentPlanDetails';
 import {
@@ -139,6 +142,7 @@ function PlanBody({ planId }: { readonly planId: string }): ReactNode {
         <AgentPlanSlots plan={plan.data} />
         <AgentPlanSteps plan={plan.data} />
         <AgentPlanChanges plan={plan.data} />
+        <AgentPlanApproval plan={plan.data} search={window.location.search} />
         <PlanActions plan={plan.data} />
       </Stack>
     );

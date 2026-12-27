@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "Destinazioni consentite",
   "pages.admin.toolkitTargets.scope.setting": "Impostato in «Regole degli agenti › Connector Catalogue › Toolkit Target Scope».",
   "pages.admin.toolkitTargets.show": "Mostra report",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "L’ultima esecuzione è stata interrotta: troppe esecuzioni di questo trigger sono già in attesa di un’approvazione (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "L’ultima esecuzione è stata interrotta: troppe esecuzioni di questo trigger sono già in attesa di un’approvazione (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "Approvato. Il client può applicare questo piano una sola volta, fino a",
+  "pages.admin.agentPlan.approval.chipApproved": "Approvato",
+  "pages.admin.agentPlan.approval.chipNone": "Non approvato",
+  "pages.admin.agentPlan.approval.client": "Client",
+  "pages.admin.agentPlan.approval.complete": "Approva il piano",
+  "pages.admin.agentPlan.approval.dialogTitle": "Approva il piano per il suo client",
+  "pages.admin.agentPlan.approval.granted": "Concesso",
+  "pages.admin.agentPlan.approval.none": "Non approvato. Accedendo di nuovo e approvando, il client potrà applicare questo piano una sola volta, entro cinque minuti.",
+  "pages.admin.agentPlan.approval.open": "Approva per il client",
+  "pages.admin.agentPlan.approval.signedIn": "Hai effettuato di nuovo l’accesso. Approva perché il client possa applicare questo piano.",
+  "pages.admin.agentPlan.approval.start": "Accedi di nuovo e approva",
+  "pages.admin.agentPlan.approval.title": "Approvazione per il client"
 }

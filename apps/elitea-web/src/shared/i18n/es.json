@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
   "pages.admin.toolkitTargets.scope.setting": "Se define en «Reglas de agentes › Connector Catalogue › Toolkit Target Scope».",
   "pages.admin.toolkitTargets.show": "Mostrar informe",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La última ejecución se detuvo: demasiadas ejecuciones de este disparador ya esperan una aprobación (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "La última ejecución se detuvo: demasiadas ejecuciones de este disparador ya esperan una aprobación (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "Aprobado. El cliente puede aplicar este plan una vez, hasta",
+  "pages.admin.agentPlan.approval.chipApproved": "Aprobado",
+  "pages.admin.agentPlan.approval.chipNone": "No aprobado",
+  "pages.admin.agentPlan.approval.client": "Cliente",
+  "pages.admin.agentPlan.approval.complete": "Aprobar el plan",
+  "pages.admin.agentPlan.approval.dialogTitle": "Aprobar el plan para su cliente",
+  "pages.admin.agentPlan.approval.granted": "Concedido",
+  "pages.admin.agentPlan.approval.none": "No aprobado. Si vuelve a iniciar sesión y lo aprueba, el cliente podrá aplicar este plan una vez, en cinco minutos.",
+  "pages.admin.agentPlan.approval.open": "Aprobar para el cliente",
+  "pages.admin.agentPlan.approval.signedIn": "Ha vuelto a iniciar sesión. Apruebe para que el cliente pueda aplicar este plan.",
+  "pages.admin.agentPlan.approval.start": "Iniciar sesión de nuevo y aprobar",
+  "pages.admin.agentPlan.approval.title": "Aprobación para el cliente"
 }

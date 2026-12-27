@@ -9,6 +9,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -32,6 +33,11 @@ type ApplyInput struct {
 	// only while the plan still has it. A client's apply has none: its
 	// confirmation carries it.
 	digest string
+	// consumed is the approval of a critical plan that the lease of this apply
+	// consumed (consumeApproval). Only that makes one; resumed is true when an
+	// earlier lease of the same apply consumed it.
+	consumed *approvals.Consumed
+	resumed  bool
 }
 
 // errReceiptTaken is a step another apply started, or already finished.
@@ -79,8 +85,17 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (Plan, error) {
 		if early, done, err := s.beforeLease(plan, in); done {
 			return early, err
 		}
+		if plan.ConsoleApply() && !isConsole(in.Person) {
+			if err := s.guardCritical(ctx, plan, in); err != nil {
+				return Plan{}, err
+			}
+		}
 		var lease string
 		lease, err = s.takeLease(ctx, plan, &in)
+		var refusal *ApprovalError
+		if errors.As(err, &refusal) {
+			return Plan{}, s.refuseApply(ctx, in, plan, refusal)
+		}
 		if errors.Is(err, errStateMoved) {
 			if plan, err = load(ctx, s.cfg.Pool, in.PlanID, in.Person.UserID); err != nil {
 				return Plan{}, err
@@ -90,6 +105,7 @@ func (s *Service) Apply(ctx context.Context, in ApplyInput) (Plan, error) {
 		if err != nil {
 			return Plan{}, err
 		}
+		s.raiseCriticalApplied(ctx, plan, in)
 		return s.run(ctx, in, lease)
 	}
 	return Plan{}, ErrApplying
@@ -117,9 +133,8 @@ func (s *Service) beforeLease(plan Plan, in ApplyInput) (Plan, bool, error) {
 	if !madeBy(in.Person, plan) {
 		return Plan{}, true, ErrOtherClient
 	}
-	if plan.ConsoleApply() {
-		return Plan{}, true, ErrConfirmationRequired
-	}
+	// A critical plan is applied by its client only on an approval, which the
+	// lease consumes (guardCritical, consumeApproval).
 	// A plan that needs a confirmation is checked for one under the lock of the
 	// lease (takeLease).
 	return plan, false, nil
@@ -149,7 +164,7 @@ func (s *Service) takeLease(ctx context.Context, plan Plan, in *ApplyInput) (str
 		return "", err
 	}
 	if state == StateReady && !due || state == StateApplying {
-		if err := authorizeLease(ctx, tx, plan, in); err != nil {
+		if err := s.authorizeLease(ctx, tx, plan, in, state == StateApplying); err != nil {
 			return "", err
 		}
 	}
@@ -201,7 +216,12 @@ func (s *Service) takeLease(ctx context.Context, plan Plan, in *ApplyInput) (str
 // authorizeLease decides, with the plan row locked, whether the person agreed to
 // what the plan is now. For a client that is the recorded confirmation, whose
 // reason the steps then carry; for the console it is the content the page showed.
-func authorizeLease(ctx context.Context, q querier, plan Plan, in *ApplyInput) error {
+func (s *Service) authorizeLease(ctx context.Context, q querier, plan Plan, in *ApplyInput, resume bool) error {
+	if !isConsole(in.Person) && plan.ConsoleApply() {
+		// A critical plan: the approval, consumed here, in the transaction that takes
+		// the lease.
+		return s.consumeApproval(ctx, q, plan, in, resume)
+	}
 	if !isConsole(in.Person) && !plan.NeedsConfirmation() {
 		return nil
 	}
@@ -418,9 +438,12 @@ func (s *Service) runnerStep(in ApplyInput, plan Plan, i int, step payload) (ste
 	if plan.Level == LevelCritical && isConsole(in.Person) {
 		ref.CriticalApply = audit.CriticalApplyConsole
 	}
+	if in.consumed.Valid() {
+		ref.ApprovalID, ref.CriticalApply = in.consumed.ID(), audit.CriticalApplyClient
+	}
 	runner := steprunner.Step{
 		Tool: plan.Tool, View: info.Kind, Route: entries[0].Pattern, Method: entries[0].Method, Entries: entries,
-		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via, Ref: ref,
+		Reason: in.Reason, SignedInRecently: in.SignedInRecently, Via: in.Via, Ref: ref, Approval: in.consumed,
 	}
 	if kind.Classify != nil {
 		runner.Classify = kind.Classify(step.Params)

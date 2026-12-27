@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "Разрешённые цели",
   "pages.admin.toolkitTargets.scope.setting": "Задаётся в разделе «Правила агентов › Connector Catalogue › Toolkit Target Scope».",
   "pages.admin.toolkitTargets.show": "Показать отчёт",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Последний запуск остановлен: слишком много запусков этого триггера уже ждут одобрения (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "Последний запуск остановлен: слишком много запусков этого триггера уже ждут одобрения (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "Одобрено. Клиент может применить этот план один раз, до",
+  "pages.admin.agentPlan.approval.chipApproved": "Одобрено",
+  "pages.admin.agentPlan.approval.chipNone": "Не одобрено",
+  "pages.admin.agentPlan.approval.client": "Клиент",
+  "pages.admin.agentPlan.approval.complete": "Одобрить план",
+  "pages.admin.agentPlan.approval.dialogTitle": "Одобрить план для его клиента",
+  "pages.admin.agentPlan.approval.granted": "Предоставлен",
+  "pages.admin.agentPlan.approval.none": "Не одобрено. Повторный вход и одобрение позволят клиенту применить этот план один раз в течение пяти минут.",
+  "pages.admin.agentPlan.approval.open": "Одобрить для клиента",
+  "pages.admin.agentPlan.approval.signedIn": "Вы снова вошли. Одобрите, чтобы клиент мог применить этот план.",
+  "pages.admin.agentPlan.approval.start": "Войти снова и одобрить",
+  "pages.admin.agentPlan.approval.title": "Одобрение для клиента"
 }

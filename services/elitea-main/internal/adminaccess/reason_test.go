@@ -85,6 +85,8 @@ var decisionSixFirstList = []decisionItem{
 		"POST /api/v2/admin/plans/{planID}/apply"}},
 	{"confirm a dangerous plan an agent made", adminaccess.DangerDangerous, []string{
 		"POST /api/v2/admin/plans/{planID}/confirm"}},
+	{"ask to approve a critical plan an agent made", adminaccess.DangerDangerous, []string{
+		"POST /api/v2/admin/plans/{planID}/approval"}},
 	{"suspend or delete a user", adminaccess.DangerDangerous, []string{
 		"PUT /api/v2/admin/user_suspend/{mode}/{userID} suspend", users + " delete"}},
 	{"revoke a SCIM client", adminaccess.DangerDangerous, []string{

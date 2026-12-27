@@ -11376,5 +11376,17 @@
   "pages.admin.toolkitTargets.title": "Destinos permitidos",
   "pages.admin.toolkitTargets.scope.setting": "Definido em “Regras de agentes › Connector Catalogue › Toolkit Target Scope”.",
   "pages.admin.toolkitTargets.show": "Mostrar relatório",
-  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "A última execução foi interrompida: muitas execuções deste gatilho já aguardam uma aprovação (too_many_waiting)."
+  "pages.pipelines.editPipeline.triggers.lastRun.failedTooManyWaiting": "A última execução foi interrompida: muitas execuções deste gatilho já aguardam uma aprovação (too_many_waiting).",
+  "pages.admin.agentPlan.approval.approved": "Aprovado. O cliente pode aplicar este plano uma vez, até",
+  "pages.admin.agentPlan.approval.chipApproved": "Aprovado",
+  "pages.admin.agentPlan.approval.chipNone": "Não aprovado",
+  "pages.admin.agentPlan.approval.client": "Cliente",
+  "pages.admin.agentPlan.approval.complete": "Aprovar o plano",
+  "pages.admin.agentPlan.approval.dialogTitle": "Aprovar o plano para o seu cliente",
+  "pages.admin.agentPlan.approval.granted": "Concedido",
+  "pages.admin.agentPlan.approval.none": "Não aprovado. Entrar de novo e aprovar permite que o cliente aplique este plano uma vez, em até cinco minutos.",
+  "pages.admin.agentPlan.approval.open": "Aprovar para o cliente",
+  "pages.admin.agentPlan.approval.signedIn": "Você entrou de novo. Aprove para que o cliente possa aplicar este plano.",
+  "pages.admin.agentPlan.approval.start": "Entrar de novo e aprovar",
+  "pages.admin.agentPlan.approval.title": "Aprovação para o cliente"
 }

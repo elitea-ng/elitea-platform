@@ -43,6 +43,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/approvals"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -490,6 +491,13 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	// (the table has no foreign key to the accounts).
 	if _, err := freshauth.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
 		slog.ErrorContext(ctx, "could not erase the deleted users' fresh sign-in flows", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// So are their approvals of critical plans (the table has no foreign key to
+	// the accounts either).
+	if _, err := approvals.EraseUsers(ctx, tx, deadLetterIDs); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' plan approvals", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}

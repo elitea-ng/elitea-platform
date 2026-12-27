@@ -336,7 +336,10 @@ func (f *PlanFailure) HTTPStatus() int { return f.Status }
 func planFailureOf(err error) error {
 	var capErr *plans.CapError
 	var rate *plans.RateError
+	var approval *plans.ApprovalError
 	switch {
+	case errors.As(err, &approval):
+		return &PlanFailure{Code: approval.Code, Status: approval.Status}
 	case errors.Is(err, plans.ErrNotFound):
 		return &PlanFailure{Code: faults.AdminMcpPlanNotFound, Status: http.StatusNotFound}
 	case errors.Is(err, plans.ErrStale):
