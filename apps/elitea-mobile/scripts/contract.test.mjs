@@ -313,7 +313,7 @@ describe('client contract 1.50', () => {
   it('nests a depth-2 sub-agent lane under its parent (issue 1872)', () => {
     const { doc } = buildContract();
     const lane = doc.components.schemas.SubAgentLane.properties;
-    assert.deepEqual(lane.depth.enum, [1, 2]);
+    assert.deepEqual(lane.depth.enum, [1, 2, 3, 4, 5, 6]);
     assert.equal(lane.children.items.$ref, '#/components/schemas/SubAgentLaneChild');
     assert.equal(doc.components.schemas.SubAgentLaneChild.properties.children, undefined);
     // At least 1.50: a later bump keeps the depth-2 lane, so pinning the exact

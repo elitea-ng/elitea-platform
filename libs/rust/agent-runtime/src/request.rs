@@ -185,7 +185,7 @@ pub struct RunCapsCarried {
 /// The run's sub-agent policy (ADR-0050 decision 4).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SubAgentPolicy {
-    /// 1 or 2: with 2 a sub-agent may start sub-agents of its own.
+    /// 1 through 6: above 1 a sub-agent may start sub-agents of its own.
     pub max_depth: u32,
     /// The catalogue models other than the parent's that a sub-agent may
     /// name in `profile.model`, each in the summary model's shape.

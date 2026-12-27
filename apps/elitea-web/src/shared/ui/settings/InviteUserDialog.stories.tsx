@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 
 import { InviteUserDialog } from '.';
 
@@ -55,7 +55,9 @@ export const InvalidAddress: Story = {
     const dialog = dialogOf(canvasElement);
     await userEvent.click(dialog.getByRole('textbox', { name: /Emails/ }));
     await userEvent.paste('ana@example.com, ben@example');
-    await expect(await dialog.findByText('Invalid email: ben@example')).toBeVisible();
+    // The dialog fades in: the text is in the page before it can be seen.
+    const problem = await dialog.findByText('Invalid email: ben@example');
+    await waitFor(() => expect(problem).toBeVisible());
     await expect(dialog.getByRole('button', { name: 'Invite' })).toBeDisabled();
   },
 };
