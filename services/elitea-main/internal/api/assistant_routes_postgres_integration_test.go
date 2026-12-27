@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -40,6 +41,7 @@ import (
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
 
@@ -138,7 +140,7 @@ func patternsOf(t *testing.T, router http.Handler, keep func(method, path string
 		}
 	}
 	sort.Strings(kept)
-	return kept
+	return slices.Compact(kept)
 }
 
 // assistantDrivers say how each route under /console/assistant is called.
@@ -179,8 +181,8 @@ func TestTheRoutesOfTheConsoleAssistantAnswerAsPinned(t *testing.T) {
 
 	// The routes come from the routers, not from this file.
 	under := func(_, path string) bool { return strings.HasPrefix(path, assistantRoutesPrefix) }
-	patterns := append(patternsOf(t, consoleRouter(pool, assistantActors()[0].user(), nil), under),
-		patternsOf(t, events(nil), under)...)
+	patterns := patternsOf(t, consoleRouter(pool, assistantActors()[0].user(), nil), under)
+	patterns = slices.Compact(slices.Sorted(slices.Values(append(patterns, patternsOf(t, events(nil), under)...))))
 	if len(patterns) < 4 {
 		t.Fatalf("the routers hold %d routes under %s: %v", len(patterns), assistantRoutesPrefix, patterns)
 	}
@@ -287,9 +289,13 @@ func TestTheGenericProjectRoutesRefuseTheHiddenProject(t *testing.T) {
 	// messages, the predict of a message.
 	named := []string{
 		"GET /api/v2/elitea_core/conversations/prompt_lib/{projectID}",
+		"POST /api/v2/elitea_core/conversations/prompt_lib/{projectID}",
 		"GET /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
+		"GET /api/v2/elitea_core/conversation_export/prompt_lib/{projectID}/{conversationID}",
+		"GET /api/v2/elitea_core/conversation_runs/prompt_lib/{projectID}/{conversationUUID}",
 		"GET /api/v2/elitea_core/messages/prompt_lib/{projectID}/{conversationID}",
-		"POST /api/v2/elitea_core/messages/prompt_lib/{projectID}/conversation",
+		"GET /api/v2/elitea_core/message/prompt_lib/{projectID}/{messageID}",
+		"POST /api/v2/elitea_core/predict_llm/prompt_lib/{projectID}",
 	}
 	for _, want := range named {
 		found := false
@@ -316,6 +322,32 @@ func TestTheGenericProjectRoutesRefuseTheHiddenProject(t *testing.T) {
 		}
 		return method, strings.Join(out, "/")
 	}
+	// Routes that answer a caller of the administration surface about any project
+	// by a central permission, or a list that holds no project data. None reads a
+	// conversation, a message or an execution.
+	servesAnyProject := func(pattern string) bool {
+		return strings.Contains(pattern, "/elitea_core/project_budget/console/") ||
+			strings.Contains(pattern, "/elitea_core/user_budget/console/") ||
+			strings.Contains(pattern, "/elitea_core/user_budgets/console/") ||
+			strings.Contains(pattern, "/auth/permissions/prompt_lib/") ||
+			strings.Contains(pattern, "/elitea_core/permissions/prompt_lib/") ||
+			strings.Contains(pattern, "/elitea_core/agent_categories/prompt_lib/") ||
+			strings.Contains(pattern, "/elitea_core/default_icons/prompt_lib/")
+	}
+	// The permission the generic execution events route asks (the decisive layer
+	// of public_authorizer.go AuthorizeExecutionEvents): nobody holds it in the
+	// hidden project, the panel's own person, a second administrator and a super
+	// administrator alike.
+	resolver := legacyrbac.NewPostgresResolver(pool)
+	for _, person := range persons {
+		resolution, err := resolver.ResolvePermissions(context.Background(), person.user(), auth.PermissionModeDefault, hidden.String())
+		if err == nil && slices.Contains(resolution.Permissions, "models.chat.messages.create") {
+			t.Errorf("%s holds models.chat.messages.create in the hidden project: the execution events route would serve it", person.name)
+		}
+		if err == nil && len(resolution.Permissions) > 0 {
+			t.Errorf("%s holds %v in the hidden project", person.name, resolution.Permissions)
+		}
+	}
 	for _, person := range persons {
 		router := asConsoleSession(consoleRouter(pool, person.user(), configure), person.user())
 		for _, pattern := range patterns {
@@ -329,7 +361,7 @@ func TestTheGenericProjectRoutesRefuseTheHiddenProject(t *testing.T) {
 				isNamed = isNamed || n == pattern
 			}
 			switch {
-			case recorder.Code/100 == 2 || recorder.Code/100 == 3:
+			case (recorder.Code/100 == 2 || recorder.Code/100 == 3) && !servesAnyProject(pattern):
 				t.Errorf("%s as %s served the hidden project: %d %s", pattern, person.name, recorder.Code, strings.TrimSpace(recorder.Body.String()))
 			case isNamed && recorder.Code != http.StatusForbidden && recorder.Code != http.StatusNotFound && recorder.Code != http.StatusUnauthorized:
 				t.Errorf("%s as %s answered %d, want a refusal (401, 403 or 404)", pattern, person.name, recorder.Code)

@@ -94,25 +94,37 @@ type PanelResponse struct {
 	PersonalData string `json:"personal_data"`
 }
 
+// browserRefusal says why a credential may not use the panel at all: it is not
+// a server-side browser session of a signed-in person, or it is a sealed one.
+// It is the one rule of the routes (requireBrowser) and of the capability
+// document (Availability).
+func browserRefusal(principal auth.User, signedIn bool) (label string, status int, fault faults.Code, refused bool) {
+	credential := principal.Credential()
+	switch {
+	case !signedIn:
+		return "", http.StatusUnauthorized, faults.AdminMcpPlanBrowserOnly, true
+	case credential.IsSealed():
+		return "sealed_session", http.StatusForbidden, faults.AdminAssistantSealedSession, true
+	case (credential.Kind == auth.CredentialKindSession || credential.Kind == auth.CredentialKindForm) && credential.BrowserSessionRef > 0:
+		return "", 0, "", false
+	}
+	return "", http.StatusForbidden, faults.AdminMcpPlanBrowserOnly, true
+}
+
 // requireBrowser admits a server-side browser session of a signed-in person and
 // refuses everything else, a sealed session with its own answer.
 func (h *Handler) requireBrowser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := auth.UserFromContext(r.Context())
-		if !ok {
-			writeFault(w, http.StatusUnauthorized, faults.AdminMcpPlanBrowserOnly)
+		label, status, fault, refused := browserRefusal(principal, ok)
+		if refused {
+			if label != "" {
+				h.refuse(r, principal, label)
+			}
+			writeFault(w, status, fault)
 			return
 		}
-		credential := principal.Credential()
-		switch {
-		case credential.IsSealed():
-			h.refuse(r, principal, "sealed_session")
-			writeFault(w, http.StatusForbidden, faults.AdminAssistantSealedSession)
-		case (credential.Kind == auth.CredentialKindSession || credential.Kind == auth.CredentialKindForm) && credential.BrowserSessionRef > 0:
-			next.ServeHTTP(w, r)
-		default:
-			writeFault(w, http.StatusForbidden, faults.AdminMcpPlanBrowserOnly)
-		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -139,60 +151,107 @@ func personalData(state agenticadmin.State) string {
 	return "hidden"
 }
 
-// admit decides what the opening of a panel and the start of a turn have in
-// common: the switches, a running elevation, the person's standing set, and the
-// hidden project. A recent sign-in is asked at the opening only (ADR-0064
-// section 4: the check is at panel open, not per turn). It answers the person
-// and false when the request was answered.
-func (h *Handler) admit(w http.ResponseWriter, r *http.Request, recentSignIn bool) (auth.User, objectids.UserID, agenticadmin.State, objectids.ProjectID, bool) {
-	ctx := r.Context()
-	principal, _ := auth.UserFromContext(ctx)
+// Availability is the answer to "could this credential open a panel now". It
+// is the one function Open and Start ask (admit) and the capability document
+// asks (Available), so the rules are not copied: the person is signed in by a
+// browser session, the switches are on, no elevation is running, the person
+// holds a standing administration set, the hidden project is ready and a model
+// resolves. The age of the sign-in is asked at the position of signInRecent
+// when it is not nil; the document passes nil and so leaves the age out.
+type Availability struct {
+	Person  objectids.UserID
+	State   agenticadmin.State
+	Project objectids.ProjectID
+	// Label names the refusal for the signal row ("" when none is raised).
+	Label  string
+	Status int
+	Fault  faults.Code
+	// NotRecent is true when the refusal is the age of the sign-in: the answer
+	// is the deployment's own re-authentication prompt, not a fault.
+	NotRecent bool
+	// Refused is true for every refusal.
+	Refused bool
+}
+
+func refusal(label string, status int, fault faults.Code) Availability {
+	return Availability{Label: label, Status: status, Fault: fault, Refused: true}
+}
+
+// Availability decides, see the type.
+func (h *Handler) Availability(ctx context.Context, principal auth.User, signInRecent func() bool) Availability {
+	if label, status, fault, refused := browserRefusal(principal, true); refused {
+		return refusal(label, status, fault)
+	}
 	person, ok := principal.OwningUserID()
 	if !ok || h.cfg.Settings == nil {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return principal, person, agenticadmin.State{}, objectids.ProjectID{}, false
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
 	state := h.cfg.Settings(ctx)
 	if !state.Enabled || !state.AssistantEnabled || state.ForcedOff {
-		h.refuse(r, principal, "switched_off")
-		writeFault(w, http.StatusForbidden, faults.AdminAssistantSwitchedOff)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("switched_off", http.StatusForbidden, faults.AdminAssistantSwitchedOff)
 	}
-	if recentSignIn {
-		if _, recent := h.cfg.Recent.Check(r); !recent {
-			h.refuse(r, principal, "sign_in_not_recent")
-			h.cfg.Recent.Refuse(w, r)
-			return principal, person, state, objectids.ProjectID{}, false
-		}
+	if signInRecent != nil && !signInRecent() {
+		out := refusal("sign_in_not_recent", 0, "")
+		out.NotRecent = true
+		return out
 	}
 	if h.cfg.Pool == nil {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
 	// A running elevation closes the assistant for the person; an answer that
 	// cannot be read refuses.
 	if elevated, err := adminaccess.ActiveElevation(ctx, h.cfg.Pool, person, h.cfg.Now()); err != nil || elevated {
-		h.refuse(r, principal, "elevation_active")
-		writeFault(w, http.StatusForbidden, faults.AdminAssistantElevationActive)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("elevation_active", http.StatusForbidden, faults.AdminAssistantElevationActive)
 	}
 	standing, err := auth.ResolveStandingAdministration(ctx, h.cfg.Resolver, principal)
 	switch {
 	case errors.Is(err, auth.ErrPermissionDenied), err == nil && len(standing.Permissions) == 0:
-		h.refuse(r, principal, "no_standing_set")
-		writeFault(w, http.StatusForbidden, faults.AdminPermissionNotHeld)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("no_standing_set", http.StatusForbidden, faults.AdminPermissionNotHeld)
 	case err != nil:
 		slog.ErrorContext(ctx, "console assistant: the standing set of the person could not be read", "error", err)
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
 	project, ready, err := assistantproject.ID(ctx, h.cfg.Pool)
 	if err != nil || !ready {
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return principal, person, state, objectids.ProjectID{}, false
+		return refusal("", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
 	}
-	return principal, person, state, project, true
+	// A model that cannot run the turn is "not ready" before any turn or run
+	// exists, not a turn that fails later.
+	if !h.modelReady(ctx, project, state.AssistantModel) {
+		return refusal("model_not_ready", http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
+	}
+	return Availability{Person: person, State: state, Project: project}
+}
+
+// Available is Availability without the age of the sign-in, for the capability
+// document. A failure to decide is false.
+func (h *Handler) Available(ctx context.Context, principal auth.User) bool {
+	return !h.Availability(ctx, principal, nil).Refused
+}
+
+// admit decides what the opening of a panel and the start of a turn have in
+// common, by Availability. A recent sign-in is asked at the opening only
+// (ADR-0064 section 4: the check is at panel open, not per turn). It answers
+// the person and false when the request was answered.
+func (h *Handler) admit(w http.ResponseWriter, r *http.Request, recentSignIn bool) (auth.User, objectids.UserID, agenticadmin.State, objectids.ProjectID, bool) {
+	principal, _ := auth.UserFromContext(r.Context())
+	var recent func() bool
+	if recentSignIn {
+		recent = func() bool { _, ok := h.cfg.Recent.Check(r); return ok }
+	}
+	a := h.Availability(r.Context(), principal, recent)
+	if !a.Refused {
+		return principal, a.Person, a.State, a.Project, true
+	}
+	if a.Label != "" {
+		h.refuse(r, principal, a.Label)
+	}
+	if a.NotRecent {
+		h.cfg.Recent.Refuse(w, r)
+	} else {
+		writeFault(w, a.Status, a.Fault)
+	}
+	return principal, a.Person, a.State, objectids.ProjectID{}, false
 }
 
 // Close closes the panel of the caller and ends its grants. A panel that is

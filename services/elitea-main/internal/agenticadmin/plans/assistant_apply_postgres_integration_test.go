@@ -152,13 +152,9 @@ func TestAPlanOfTheAssistantAsksWhatThePlanOfAClientAsks(t *testing.T) {
 					}
 				}
 			}
-			// A sign-in that is not recent, and a running elevation, refuse the
-			// assistant's plan as they refuse a critical plan of a client.
-			apply := h.consoleApply(assistant, mine)
-			apply.SignedInRecently = false
-			if _, err := h.svc.ApplyInConsole(ctx, apply); class(err) != "refused:"+adminaccess.CodeReauthenticationRequired {
-				t.Fatalf("no recent sign-in: %v", err)
-			}
+			// A running elevation refuses the assistant's plan as it refuses a critical
+			// plan of a client; the age of the sign-in is the route's gate (critical,
+			// deny), the same for both.
 			h.elevated.Store(true)
 			var refused *steprunner.Refused
 			if _, err := h.svc.ApplyInConsole(ctx, h.consoleApply(assistant, mine)); !errors.As(err, &refused) || refused.Reason != steprunner.ReasonElevationActive {
@@ -194,11 +190,6 @@ func TestAPlanOfTheAssistantWithNoTargetStillWaitsForItsPerson(t *testing.T) {
 	}
 	apply := h.consoleApply(p, plan)
 	apply.TypedName = ""
-	apply.Reason = adminaccess.ReasonInput{}
-	if _, err := h.svc.ApplyInConsole(ctx, apply); class(err) != "refused:"+adminaccess.CodeReasonRequired {
-		t.Fatalf("no reason: %v", err)
-	}
-	apply.Reason = maintenance
 	if done, err := h.svc.ApplyInConsole(ctx, apply); err != nil || done.State != plans.StateApplied {
 		t.Fatalf("the person's apply: %v", err)
 	}

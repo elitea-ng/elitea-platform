@@ -101,13 +101,6 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Before any turn or run exists: a model that cannot run the turn is "not
-	// ready", not a turn that fails later.
-	if !h.modelReady(ctx, project, state.AssistantModel) {
-		h.refuse(r, principal, "model_not_ready")
-		writeFault(w, http.StatusServiceUnavailable, faults.AdminAssistantNotReady)
-		return
-	}
 	agent, err := EnsureAgent(ctx, h.cfg.Pool, project, person, state.AssistantModel)
 	if err != nil {
 		slog.ErrorContext(ctx, "console assistant: the agent could not be made", "error", err)

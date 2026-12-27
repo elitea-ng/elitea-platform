@@ -720,6 +720,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       },
     ],
     elevation: null,
+    assistant_available: false,
   });
 
 export const getGetAdminConsoleItemResponseMock = (): AdminConsoleItem => ({

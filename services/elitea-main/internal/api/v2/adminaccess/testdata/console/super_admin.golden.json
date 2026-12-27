@@ -255,5 +255,6 @@
       "built_in": true
     }
   ],
-  "elevation": null
+  "elevation": null,
+  "assistant_available": false
 }

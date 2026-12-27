@@ -211,7 +211,7 @@ func TestHousekeepingKeepsTheGrantOfAnOpenPlan(t *testing.T) {
 	if h.scalar(`SELECT count(*) FROM elitea_auth.admin_assistant_grants WHERE id = $1::uuid`, grant.ID) != 1 {
 		t.Fatal("the grant of an open plan was removed")
 	}
-	if _, err := h.svc.Discard(context.Background(), p.Person, plan.ID); err != nil {
+	if _, err := h.svc.Discard(context.Background(), inBrowser(p), plan.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := assistantgrant.Housekeep(context.Background(), h.pool); err != nil {

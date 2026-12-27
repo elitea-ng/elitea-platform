@@ -4482,6 +4482,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					consoleElevations = v2adminconsole.NewPostgresElevationReader(cfg.Pool)
 				}
 				v2adminconsole.NewHandler(permissionResolver, consoleRoles, consoleElevations).
+					WithAssistantAvailability(adminAssistantPanel(cfg, permissionResolver, auditRecorder).Available).
 					Register(r, apimw.MarkAdministrationRoute)
 
 				// The entitlement export (ADR-0044 decision 5, #1501): who

@@ -24,7 +24,7 @@ const agentName = "Console assistant"
 // agentInstructions is the fixed prompt of the assistant. It is not editable by
 // anyone: it is written here, and each turn writes it again. The worker decides
 // what the turn can do from the server's context, never from this agent.
-const agentInstructions = `You are the console assistant of this platform's administration console. ` +
+const agentInstructions = `You are the console assistant of this platform's console. ` +
 	`You help one signed-in administrator read how the platform is set up and plan changes to it. ` +
 	`You have two kinds of tools: tools that read, and tools that make a plan. A plan changes nothing: ` +
 	`the administrator reads it as a card in the console and applies it there themselves, or does not. ` +
