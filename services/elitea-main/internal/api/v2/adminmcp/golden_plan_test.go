@@ -28,6 +28,9 @@ func TestToolsListGoldenWithWritesOn(t *testing.T) {
 	}
 	all = append(all, PlanVerbTools(PlanDeps{})...)
 	all = append(all, BudgetTools(BudgetDeps{})...)
+	all = append(all, OnboardTools(OnboardDeps{})...)
+	all = append(all, AccessTools(AccessDeps{})...)
+	all = append(all, ProviderTools(ProviderDeps{})...)
 	cfg, _ := testConfig(t, all...)
 	cfg.Authenticator = fakeAuthenticator{user: person(scopes...)}
 	cfg.ToolAccess = func(_ context.Context, _ auth.User) bool { return true }

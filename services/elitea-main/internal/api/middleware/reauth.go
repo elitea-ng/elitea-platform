@@ -198,6 +198,9 @@ func (c RecentAuthentication) now() time.Time {
 // recent enough, and false otherwise. A caller that refuses some session
 // kinds tests the answered Kind itself.
 func (c RecentAuthentication) Check(r *http.Request) (BrowserAuthentication, bool) {
+	if vouched, ok := inProcessSignIn(r); ok {
+		return vouched, true
+	}
 	authentication, ok := BrowserAuthenticationOf(r)
 	if !ok {
 		return BrowserAuthentication{}, false
@@ -206,6 +209,31 @@ func (c RecentAuthentication) Check(r *http.Request) (BrowserAuthentication, boo
 		return BrowserAuthentication{}, false
 	}
 	return authentication, true
+}
+
+// inProcessSignIn answers the sign-in that the step runner of the
+// administration plans vouched for (auth.ContextWithInProcessSignIn). It holds
+// only for an in-process principal that has a console credential, a Session or a
+// Form one, and only on a context that the process itself made: a network
+// request carries neither value, so no client can claim it.
+func inProcessSignIn(r *http.Request) (BrowserAuthentication, bool) {
+	if !auth.InProcessSignIn(r.Context()) {
+		return BrowserAuthentication{}, false
+	}
+	if _, in := auth.InProcessPrincipal(r.Context()); !in {
+		return BrowserAuthentication{}, false
+	}
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok || user.TokenID != "" || user.BrowserSessionRef <= 0 {
+		return BrowserAuthentication{}, false
+	}
+	switch user.CredentialKind {
+	case auth.CredentialKindSession:
+		return BrowserAuthentication{Kind: SessionKindSession, AuthenticatedAt: time.Now()}, true
+	case auth.CredentialKindForm:
+		return BrowserAuthentication{Kind: SessionKindForm, Provider: browsersession.ProviderForm, AuthenticatedAt: time.Now()}, true
+	}
+	return BrowserAuthentication{}, false
 }
 
 // Refuse writes the 401. The limit is stated in seconds, in a header, so a

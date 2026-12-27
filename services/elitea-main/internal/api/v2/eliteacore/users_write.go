@@ -228,6 +228,14 @@ func validEmail(address string) bool {
 	return at > 0 && strings.Contains(address[at+1:], ".")
 }
 
+// InviteAddress is the address the invite routes would use for raw, and whether
+// they accept it. A plan tool asks it while planning, so that a plan is made
+// only for addresses the route will take: the rule stays here, in one place.
+func InviteAddress(raw string) (string, bool) {
+	address := normalizeEmail(raw)
+	return address, validEmail(address)
+}
+
 // UsersCreate implements POST /api/v2/admin/users/{mode}/{projectID} —
 // "invite users by email with these roles".
 //

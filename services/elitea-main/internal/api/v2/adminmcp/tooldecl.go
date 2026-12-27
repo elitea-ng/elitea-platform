@@ -138,7 +138,9 @@ func (d WriteDecl) Spec(kind string, entry EntryDecl, params json.RawMessage, su
 // WriteDecls are the declarations of the plan tools of this build. A tool of the
 // catalogue that makes plans is listed here (NewTools refuses one that is not),
 // and tests 2, 3 and 6 run over this list.
-func WriteDecls() []WriteDecl { return []WriteDecl{SetBudgetDecl} }
+func WriteDecls() []WriteDecl {
+	return []WriteDecl{SetBudgetDecl, OnboardTeamDecl, ToolkitAccessDecl, AddLLMProviderDecl}
+}
 
 // CheckDeclarations is test 2, "confirmation coverage". It answers the problems
 // of the declarations against a table, none when they hold:

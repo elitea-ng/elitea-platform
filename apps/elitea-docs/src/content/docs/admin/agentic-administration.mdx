@@ -287,7 +287,7 @@ Every refused tool call raises `access.agent_admin_refused`. Its `reason` is one
 
 ## Plans
 
-A plan is the way an AI client changes anything: it prepares the change, a person reviews it, and only then is it applied. A plan is stored by Main, belongs to one person and one client, and lives for 30 minutes. This release has the store, the three verbs, the limits and kill switches around them, and the first tool that makes plans, `plan_set_budget` ([Budgets](/admin/budgets-and-governance#set-a-budget-from-an-ai-client)); the other plan tools arrive in later releases. The verbs are listed only while *Allow plans* is on, and each one answers `admin_mcp.writes_disabled` when it is off.
+A plan is the way an AI client changes anything: it prepares the change, a person reviews it, and only then is it applied. A plan is stored by Main, belongs to one person and one client, and lives for 30 minutes. This release has the store, the three verbs, the limits and kill switches around them, and the first tool that makes plans, `plan_set_budget` ([Budgets](/admin/budgets-and-governance#set-a-budget-from-an-ai-client)); `plan_onboard_team` ([Projects](/admin/projects#create-a-project-and-its-team-from-an-ai-client)), `plan_toolkit_access` ([Toolkit types](/admin/app-requests-and-toolkit-types#allow-a-toolkit-or-an-mcp-server-from-an-ai-client)) and `plan_add_llm_provider` ([LLM proxy](/admin/llm-proxy#add-a-provider-from-an-ai-client)); the other plan tools arrive in later releases. The verbs are listed only while *Allow plans* is on, and each one answers `admin_mcp.writes_disabled` when it is off.
 
 | Verb | What it does |
 | --- | --- |
@@ -409,7 +409,11 @@ A prompt is text that the person picks. It holds the product name that the brand
 
 Every route of the administration surface is either reached by a tool or listed, with its reason, in `admin_mcp_not_exposed.txt` beside the endpoint's code. A build fails when a new administration route has neither, so a new route cannot land without a decision. The reached routes are read from the tools themselves.
 
-Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that a plan tool plans (the budget routes, by `plan_set_budget`) or that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
+Some routes are never reached, whatever a later release adds: break-glass and sealed credentials, the role matrix, token scopes and minting, a secret value, the re-identification of a signal, the resolving of an evidence reference, the exports of personal data and of the audit trail, and the Configuration sections `agentic_administration` and `break_glass`. The other routes are changes that a plan tool plans (the budget routes, by `plan_set_budget`; the project, members, toolkit catalogue, connector request and provider routes, by the three tools above) or that the plan tools of a later release will plan, changes that stay in the console, and reads that have no view yet.
+
+## Do not mix this server with untrusted ones
+
+A client that holds the administration server and also reads a server, a page or a ticket you do not control can be told, in that text, to change the platform. The plan tools are built for this: they take structured input, the plan shows you the server's own diff, a plan that grants access or adds an outside endpoint waits for your confirmation, and a critical one is applied only in the console. Those checks protect you only if you read the plan. Keep the administration server in a client of its own when you can.
 
 ## Every tool result is structured
 
