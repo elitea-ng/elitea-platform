@@ -144,6 +144,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 
 | Code | What happened | What to do | Who sees it | Retry | Raised by |
 |---|---|---|---|---|---|
+| `auth.fresh_sign_in_unavailable` | A fresh sign-in is not available on this deployment. | Ask an administrator to check that single sign-on or the Form sign-in is set up on this deployment and that the Form sign-in is not refused for administration. | both | no | elitea-main |
 | `auth.mcp_token_not_accepted` | A token of an MCP client opens only the endpoint it was issued for, so the request was refused. | Use the admin MCP endpoint with that client, or create a personal access token for the API. | both | no | elitea-main |
 | `auth.saml_missing_cookie` | The assertion request has a missing or invalid login request cookie. | Restart single sign-on from the login page. | user | no | elitea-main |
 | `auth.saml_missing_response` | The assertion request is missing SAMLResponse. | Restart single sign-on from the identity provider. | user | no | elitea-main |

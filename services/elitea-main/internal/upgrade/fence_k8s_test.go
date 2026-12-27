@@ -46,7 +46,10 @@ type fakeAPI struct {
 }
 
 type fDeploy struct {
-	labels   map[string]string
+	labels map[string]string
+	// tmpl are the labels of the pod template. A chart that labels pods only
+	// (the sandbox supervisor up to 9.0.0) has labels nil and tmpl set.
+	tmpl     map[string]string
 	replicas int
 	// readyAfter: the number of reads before the Deployment reports ready.
 	readyAfter int
@@ -318,8 +321,9 @@ func (f *fakeAPI) deployJSON(n string, d *fDeploy) map[string]any {
 	}
 	return map[string]any{
 		"metadata": meta(n, d.labels, map[string]any{"generation": 2}),
-		"spec":     map[string]any{"replicas": d.replicas},
-		"status":   map[string]any{"readyReplicas": ready, "updatedReplicas": ready, "observedGeneration": 2},
+		"spec": map[string]any{"replicas": d.replicas,
+			"template": map[string]any{"metadata": map[string]any{"labels": d.tmpl}}},
+		"status": map[string]any{"readyReplicas": ready, "updatedReplicas": ready, "observedGeneration": 2},
 	}
 }
 
@@ -444,9 +448,13 @@ func TestKubeSelectsByInstanceLabelAndKindOnly(t *testing.T) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, c := range f.calls {
-		if strings.Contains(c, "/deployments?") || strings.Contains(c, "/pods?") {
+		if strings.Contains(c, "/pods?") {
 			require.Contains(t, c, "labelSelector=app.kubernetes.io%2Finstance%3Drel")
 			require.Contains(t, c, "/namespaces/ns1/")
+		}
+		if strings.Contains(c, "/deployments?") {
+			// the template labels cannot be selected on: the list is the namespace's
+			require.NotContains(t, c, "labelSelector")
 		}
 	}
 }

@@ -473,7 +473,7 @@ func TestTheNonceMustMatchTheLoginInThisBrowser(t *testing.T) {
 			if testCase.cookie != "" {
 				request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: testCase.cookie})
 			}
-			if got := handler.consumeNonce(httptest.NewRecorder(), request, testCase.tokenNonce); got != testCase.want {
+			if got := handler.consumeNonce(httptest.NewRecorder(), request, oidcNonceCookie, testCase.tokenNonce); got != testCase.want {
 				t.Fatalf("consumeNonce = %v, want %v", got, testCase.want)
 			}
 		})
@@ -488,7 +488,7 @@ func TestTheNonceCookieIsClearedOnEveryCallback(t *testing.T) {
 	request.AddCookie(&http.Cookie{Name: oidcAttemptCookie(oidcNonceCookie, ""), Value: "n-1"})
 	recorder := httptest.NewRecorder()
 
-	handler.consumeNonce(recorder, request, "n-1")
+	handler.consumeNonce(recorder, request, oidcNonceCookie, "n-1")
 
 	for _, cookie := range recorder.Result().Cookies() {
 		if cookie.Name == oidcAttemptCookie(oidcNonceCookie, "") {

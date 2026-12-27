@@ -1109,6 +1109,16 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	defer stopSignalResponses()
 
+	// The fresh sign-in primitive (ADR-0064, issue 3835). Built before the
+	// planes, which each take it; the single sign-on handlers are named to it
+	// once they exist.
+	freshPlanes := &freshSignInPlanes{}
+	freshSignIn, err := freshSignInAtBoot(pool, freshPlanes)
+	if err != nil {
+		return err
+	}
+	startFreshSignInHousekeeping(ctx, pool, freshSignIn, logger)
+
 	// The Form document's trusted proxy CIDRs, kept for the SCIM token
 	// endpoint's caller-address resolver, which every plane builds below.
 	var authDocumentTrustedProxyCIDRs []string
@@ -1131,6 +1141,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			Brand:             brandingResolver,
 			FormSignInEnabled: formSignInEnabled,
 			LegacyFormat:      legacyPATFormat,
+			FreshSignIn:       freshSignIn,
 		})
 		if err != nil {
 			return fmt.Errorf("compose production Form authentication: %w", err)
@@ -1273,7 +1284,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		vault := v2secrets.NewHandler(pool)
 		oidcOIDCHandler = oidcOIDCHandler.
 			WithProviderStore(identityProviderStore, vault).
-			WithFirstLoginPolicy(firstLoginPolicy)
+			WithFirstLoginPolicy(firstLoginPolicy).
+			WithFreshSignIn(freshSignIn)
 		switch {
 		case storedOIDCProvider:
 			logger.Info("OIDC authentication enabled from an authored identity provider")
@@ -1291,7 +1303,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		oidcSAMLHandler = v2auth.NewSAMLHandler(
 			pool, appSecretKey, identityProviderStore, vault,
 			os.Getenv("COOKIE_SECURE") != "false",
-		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...)
+		).WithFirstLoginPolicy(firstLoginPolicy).WithSessionManager(sessionManager).WithPreviousSecrets(ssoPrevious...).
+			WithFreshSignIn(freshSignIn)
+		freshPlanes.oidc, freshPlanes.saml = oidcOIDCHandler, oidcSAMLHandler
 		if storedSAMLProvider {
 			logger.Info("SAML authentication enabled from an authored identity provider")
 		}

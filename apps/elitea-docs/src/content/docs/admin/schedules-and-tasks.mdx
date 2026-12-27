@@ -98,6 +98,8 @@ The routine `main.elevation_reconciler` runs every minute and keeps running in m
 
 The routine `main.agent_plan_housekeeping` runs every minute and keeps running in maintenance. It closes the [plans of AI clients](/admin/agentic-administration#plans) that ran out of time, deletes the secrets that were entered for them, and writes the audit rows of those deletions. It decides nothing about access: a plan cannot be applied after its time whether or not the routine has run.
 
+The routine `main.fresh_sign_in_housekeeping` runs every hour and keeps running in maintenance. It removes the records of requests to [sign in again](/admin/authentication#sign-in-again-now-for-an-approval) that ended a day ago, whatever became of them. It decides nothing about access: a request stops being usable after its time whether or not the routine has run.
+
 ## Access notice sender
 
 The routine `main.access_notice_sender` runs every 30 seconds and keeps running in maintenance. It sends the break-glass notices by e-mail, and retries a notice the mail server refused, after a minute at first and at most every hour. With no outbound e-mail configured it sends nothing and the notices wait. You can change its schedule here; switched off, the notices wait until it runs again. See [Who is told](/admin/break-glass#who-is-told).
