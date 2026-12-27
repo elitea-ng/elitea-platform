@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    2.0
- * operations sha256:  8cc3f43433de1919b1cebe24bbe5a95e108cd4ca1eb1c768e2a1fc84fbe1f9b1
+ * client contract:    2.1
+ * operations sha256:  f40c983fcaba0eecf802b479e13018cd21511e1c03ff080af0329ed527b1c5c8
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -34,29 +34,6 @@ export interface paths {
          *     sign-in".
          */
         get: operations["getClientDiscovery"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/security_signals/{signal_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
-                signal_id: components["parameters"]["SecuritySignalId"];
-            };
-            cookie?: never;
-        };
-        /**
-         * Read one security signal of any project
-         * @description The admin console's signal detail and the mobile signal screen (ADR-0058 stories E5.2a and E5.16): the envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
-         */
-        get: operations["getSecuritySignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2629,6 +2606,29 @@ export interface paths {
          *     of it. The list needs `public_project_id` for nothing else.
          */
         get: operations["listProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/security_signals/{signal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one security signal of any project (the address native apps use)
+         * @description The same read as `getSecuritySignal`, at an address that names neither the console nor a mode: the mobile signal screen (ADR-0058 story E5.16). The same permission and the same answer. The envelope's signal object as stored, the actor and its role, the provenance, the contributing signals of a derived signal, and the run and conversation ids of the evidence link. Gated on `security.signals.view` in the administration mode.
+         */
+        get: operations["getClientSecuritySignal"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7176,54 +7176,6 @@ export interface operations {
             503: {
                 headers: {
                     "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getSecuritySignal: {
-        parameters: {
-            query?: never;
-            header?: {
-                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
-                "X-Client-Version"?: components["parameters"]["XClientVersion"];
-            };
-            path: {
-                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
-                signal_id: components["parameters"]["SecuritySignalId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The signal */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SecuritySignalDetail"];
-                };
-            };
-            400: components["responses"]["400"];
-            401: components["responses"]["401"];
-            403: components["responses"]["403"];
-            /** @description No signal with this id */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            426: components["responses"]["ClientUpgradeRequired"];
-            /** @description The ledger cannot be read (no database) */
-            503: {
-                headers: {
                     [name: string]: unknown;
                 };
                 content: {
@@ -11982,6 +11934,54 @@ export interface operations {
             400: components["responses"]["InvalidClientVersion"];
             401: components["responses"]["401"];
             426: components["responses"]["ClientUpgradeRequired"];
+        };
+    };
+    getClientSecuritySignal: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path: {
+                /** @description The signal's event id (the `event_id` of its `elitea.audit.v1` envelope). Never a blocked-notice reference. An id the caller's partition does not hold answers 404. */
+                signal_id: components["parameters"]["SecuritySignalId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySignalDetail"];
+                };
+            };
+            400: components["responses"]["400"];
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            /** @description No signal with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            426: components["responses"]["ClientUpgradeRequired"];
+            /** @description The ledger cannot be read (no database) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     getCurrentAuthor: {

@@ -120,6 +120,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/consoleaddr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -138,7 +139,7 @@ const maintenanceLoadTimeout = 3 * time.Second
 var maintenanceAllowlist = []string{
 	"/api/v2/auth",
 	"/api/v2/scim",
-	"/api/v2/admin",
+	consoleaddr.APIPrefix,
 	"/api/v2/elitea_core/platform_settings",
 }
 

@@ -2194,6 +2194,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/secrets/secret/{projectID}/{name}",
 		"GET /api/v2/secrets/secrets/administration",
 		"GET /api/v2/secrets/secrets/default/{projectID}",
+		"GET /api/v2/security_signals/{signal_id}",
 		"GET /api/v2/social/author",
 		"GET /api/v2/social/author/",
 		"GET /api/v2/social/author/language",

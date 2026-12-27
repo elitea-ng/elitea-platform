@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "2.0"
+  x-elitea-client-contract: "2.1"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -40561,6 +40561,44 @@ paths:
         evidence link. Gated on `security.signals.view` in the administration
         mode.
       tags: [admin, client]
+      parameters:
+        - $ref: '#/components/parameters/XClientVersion'
+      responses:
+        '200':
+          description: The signal
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalDetail' }
+        '400': { $ref: '#/components/responses/400' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No signal with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '426': { $ref: '#/components/responses/ClientUpgradeRequired' }
+        '503':
+          description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /security_signals/{signal_id}:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalId'
+    get:
+      operationId: getClientSecuritySignal
+      summary: Read one security signal of any project (the address native apps use)
+      description: >
+        The same read as `getSecuritySignal`, at an address that names
+        neither the console nor a mode: the mobile signal screen
+        (ADR-0058 story E5.16). The same permission and the same answer.
+        The envelope's signal object as
+        stored, the actor and its role, the provenance, the contributing
+        signals of a derived signal, and the run and conversation ids of the
+        evidence link. Gated on `security.signals.view` in the administration
+        mode.
+      tags: [client]
       parameters:
         - $ref: '#/components/parameters/XClientVersion'
       responses:
