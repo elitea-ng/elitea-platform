@@ -566,9 +566,13 @@ jobs:
           go_client -skip '^TestAdminMCPWrites$' ./...
           journey reads
           echo "the reads of the administration MCP client took ${SECONDS}s"
-          go_client -run '^TestAdminMCPWrites$' .
-          journey writes
+          # The page half runs even when the client's write journeys failed, so
+          # one run shows both; the step still fails with the first failure.
+          failed=0
+          go_client -run '^TestAdminMCPWrites$' . || failed=$?
+          journey writes || failed=$((failed != 0 ? failed : $?))
           echo "the administration MCP step took ${SECONDS}s"
+          exit "${failed}"
       - name: Give the report back to the runner user
         # The container runs as root, so playwright-results/ and
         # playwright-report/ come back root-owned. upload-artifact can still READ

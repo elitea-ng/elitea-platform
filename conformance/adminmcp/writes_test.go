@@ -613,8 +613,8 @@ func (j *wjourney) onboard(ctx context.Context, t *testing.T) {
 	if projectID == "" {
 		t.Fatalf("the onboarding applied and no project is named %s", name)
 	}
-	if done.Receipts[0].ID != projectID {
-		t.Fatalf("the receipt of the first step names %q, the project is %q", done.Receipts[0].ID, projectID)
+	if done.Receipts[0].ID != "project:"+projectID {
+		t.Fatalf("the receipt of the first step names %q, the project is project:%s", done.Receipts[0].ID, projectID)
 	}
 	members := j.membersOf(ctx, t, projectID)
 	for _, want := range teamMembers {
@@ -923,7 +923,7 @@ func (j *wjourney) provider(ctx context.Context, t *testing.T) {
 		t.Fatalf("the provider holds no sealed key: %+v", provider.Secrets)
 	}
 	stored := w.modelNamed(ctx, t, model)
-	if stored == nil || stored.ModelName != model || stored.CredentialName != label || stored.Type != "llm" {
+	if stored == nil || stored.ModelName != model || stored.CredentialName != label || stored.Type != "llm_model" {
 		t.Fatalf("the model %s is stored as %+v, want an llm of provider %s", model, stored, label)
 	}
 	input, output := w.pricesOf(ctx, t, model)
