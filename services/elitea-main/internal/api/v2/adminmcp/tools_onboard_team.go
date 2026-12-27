@@ -38,8 +38,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -87,13 +89,70 @@ var OnboardTeamDecl = WriteDecl{
 	},
 }
 
+// RoleInfo is a project role as the plan sees it: its name and the permissions it
+// holds. The hash of a step covers both, so a role that gained a permission after
+// the plan was made is no longer the role the person confirmed.
+type RoleInfo struct {
+	Name        string
+	Permissions []string
+}
+
+// administratorRights are the permissions that the action table marks console
+// only: assigning an administrator role, editing the role matrix or a role,
+// binding a group to an administration role, changing identity trust. A project
+// role that holds one is an administrator right in disguise, which this tool
+// never gives (ADR-0064: those steps are the console's).
+var administratorRights = sync.OnceValue(func() map[string]bool {
+	rights := map[string]bool{}
+	for _, action := range adminaccess.ActionTable().Entries() {
+		if action.ConsoleOnly {
+			rights[action.Permission] = true
+		}
+	}
+	return rights
+})
+
+// roleRefused reports whether a role may not be given by this tool.
+func roleRefused(role RoleInfo) bool {
+	rights := administratorRights()
+	return slices.ContainsFunc(role.Permissions, func(permission string) bool { return rights[permission] })
+}
+
+// roleState is what a plan covers of a role: its name, whether it exists and
+// what it allows.
+func roleState(roles []RoleInfo, name string) string {
+	for _, role := range roles {
+		if role.Name == name {
+			permissions := slices.Clone(role.Permissions)
+			slices.Sort(permissions)
+			return stateHash("role", name, strings.Join(permissions, ","), strconv.FormatBool(roleRefused(role)))
+		}
+	}
+	return stateHash("role", name, "absent")
+}
+
+// roleAllows is what the confirmation shows of a role in short: how many
+// permissions it holds and the first of them, as data.
+func roleAllows(role RoleInfo) map[string]any {
+	permissions := slices.Clone(role.Permissions)
+	slices.Sort(permissions)
+	shown := permissions
+	if len(shown) > 8 {
+		shown = shown[:8]
+	}
+	return map[string]any{"permission_count": len(permissions), "first_permissions": shown}
+}
+
 // OnboardFacts is what the tool reads of the platform's own rows.
 type OnboardFacts interface {
-	// ProjectByName finds a project by its exact name.
+	// ProjectByName finds a project by its exact name, for the check that a name
+	// is free. A step never finds the project it made this way.
 	ProjectByName(ctx context.Context, name string) (objectids.ProjectID, bool, error)
-	// RoleNames are the project roles of a project. The zero id is a project that
+	// ProjectName is the name of a project, to show beside its id.
+	ProjectName(ctx context.Context, project objectids.ProjectID) (string, bool, error)
+	// Roles are the project roles of a project. The zero id is a project that
 	// does not exist yet: the roles a new project is given.
-	RoleNames(ctx context.Context, project objectids.ProjectID) ([]string, error)
+	Roles(ctx context.Context, project objectids.ProjectID) ([]RoleInfo, error)
 	// Members answers which of the addresses (lower case) are members of the
 	// project already.
 	Members(ctx context.Context, project objectids.ProjectID, emails []string) ([]string, error)
@@ -270,8 +329,11 @@ func onboardEntries(in onboardInput) []adminaccess.Action {
 // onboardParams is what a step keeps while its plan is open. It holds addresses
 // (personal data, deleted with the payload when the plan ends) and no secret.
 type onboardParams struct {
-	// ProjectName is the project the step belongs to by name: the one a step of
-	// the plan creates. ProjectID is set instead for a project that exists.
+	// NewProject marks a step of the project that this plan creates: it finds the
+	// project by the id that the receipt of step FromStep holds. ProjectID is set
+	// for an existing project instead.
+	NewProject  bool                `json:"new_project,omitempty"`
+	FromStep    int                 `json:"from_step,omitempty"`
 	ProjectName string              `json:"project_name,omitempty"`
 	ProjectID   objectids.ProjectID `json:"project_id,omitzero"`
 	Role        string              `json:"role,omitempty"`
@@ -309,64 +371,74 @@ func (d OnboardDeps) makePlan(ctx context.Context, person steprunner.Person, in 
 		steps, diff = append(steps, step), append(diff, fields...)
 		summary = append(summary, step.Summary)
 	}
+	null := json.RawMessage("null")
 	sentence := fmt.Sprintf("Create the project %q.", in.ProjectName)
 	step, err := OnboardTeamDecl.Spec(KindOnboardProject, OnboardTeamDecl.entry2(http.MethodPost, createProjectRoute),
 		jsonOf(onboardParams{ProjectName: in.ProjectName, Base: projectNameHash(in.ProjectName, true)}), sentence)
 	if err != nil {
 		return plans.Plan{}, err
 	}
-	add(step, plans.DiffField{Field: "project.name", Before: json.RawMessage("null"), After: jsonOf(in.ProjectName)})
+	add(step, plans.DiffField{Field: "project.name", Before: null, After: jsonOf(in.ProjectName)})
 
-	central, err := d.Facts.RoleNames(ctx, objectids.ProjectID{})
+	central, err := d.Facts.Roles(ctx, objectids.ProjectID{})
 	if err != nil {
 		return plans.Plan{}, err
 	}
 	for _, role := range roles {
-		if !slices.Contains(central, role) {
+		info, found := roleNamed(central, role)
+		if !found || roleRefused(info) {
 			return plans.Plan{}, &ArgumentError{Argument: "members"}
 		}
 		emails := byRole[role]
 		slices.Sort(emails)
-		params := onboardParams{ProjectName: in.ProjectName, Role: role, Emails: emails, Base: membersHash(true, role, nil)}
+		params := onboardParams{NewProject: true, ProjectName: in.ProjectName, Role: role, Emails: emails, Base: membersHash(roleState(central, role), nil)}
 		sentence := fmt.Sprintf("Add %d %s to the new project as %q.", len(emails), peopleWord(len(emails)), role)
 		step, err := OnboardTeamDecl.Spec(KindOnboardMembers, OnboardTeamDecl.entry2(http.MethodPost, projectMemberRoute), jsonOf(params), sentence)
 		if err != nil {
 			return plans.Plan{}, err
 		}
 		step.DependsOnEarlier = true
-		add(step, plans.DiffField{Field: "members." + role, Before: json.RawMessage("[]"), After: jsonOf(emails), Redaction: plans.RedactPersonal})
+		add(step,
+			plans.DiffField{Field: "members." + role, Before: json.RawMessage("[]"), After: jsonOf(emails), Redaction: plans.RedactPersonal},
+			plans.DiffField{Field: "role." + role + ".allows", Before: null, After: jsonOf(roleAllows(info))})
 	}
 	for _, project := range in.Also {
-		exists, err := d.projectKnown(ctx, project)
+		name, exists, err := d.Facts.ProjectName(ctx, project)
 		if err != nil {
 			return plans.Plan{}, err
 		}
 		if !exists {
 			return plans.Plan{}, &ArgumentError{Argument: "also_add_to_project_ids"}
 		}
-		projectRoles, err := d.Facts.RoleNames(ctx, project)
+		projectRoles, err := d.Facts.Roles(ctx, project)
 		if err != nil {
 			return plans.Plan{}, err
 		}
-		for _, role := range roles {
+		for i, role := range roles {
 			emails := byRole[role]
 			joined, err := d.Facts.Members(ctx, project, emails)
 			if err != nil {
 				return plans.Plan{}, err
 			}
-			if !slices.Contains(projectRoles, role) || len(joined) > 0 {
+			info, found := roleNamed(projectRoles, role)
+			if !found || roleRefused(info) || len(joined) > 0 {
 				return plans.Plan{}, &ArgumentError{Argument: "also_add_to_project_ids"}
 			}
-			params := onboardParams{ProjectID: project, Role: role, Emails: emails, Base: membersHash(slices.Contains(projectRoles, role), role, joined)}
+			params := onboardParams{ProjectID: project, Role: role, Emails: emails, Base: membersHash(roleState(projectRoles, role), joined)}
 			sentence := fmt.Sprintf("Add %d %s to project %s as %q.", len(emails), peopleWord(len(emails)), project, role)
 			step, err := OnboardTeamDecl.Spec(KindOnboardMembers, OnboardTeamDecl.entry2(http.MethodPost, projectMemberRoute), jsonOf(params), sentence)
 			if err != nil {
 				return plans.Plan{}, err
 			}
-			add(step, plans.DiffField{
+			fields := []plans.DiffField{{
 				Field: "project." + project.String() + ".members." + role, Before: json.RawMessage("[]"), After: jsonOf(emails),
 				Redaction: plans.RedactPersonal,
-			})
+			}, {Field: "project." + project.String() + ".role." + role + ".allows", Before: null, After: jsonOf(roleAllows(info))}}
+			if i == 0 {
+				// The name beside the id, once per project.
+				fields = append(fields, plans.DiffField{Field: "project." + project.String() + ".name", Before: null, After: jsonOf(name)})
+			}
+			add(step, fields...)
 		}
 	}
 	if in.MonthlyLimit != nil {
@@ -377,12 +449,12 @@ func (d OnboardDeps) makePlan(ctx context.Context, person steprunner.Person, in 
 		}
 		sentence := "Set the monthly limit of the new project to " + limit + " USD."
 		step, err := OnboardTeamDecl.Spec(KindOnboardBudget, OnboardTeamDecl.entry2(http.MethodPut, projectBudgetRoute),
-			jsonOf(onboardParams{ProjectName: in.ProjectName, Body: body, Base: budgetHash(in.ProjectName, body)}), sentence)
+			jsonOf(onboardParams{NewProject: true, ProjectName: in.ProjectName, Body: body, Base: budgetHash(in.ProjectName, body)}), sentence)
 		if err != nil {
 			return plans.Plan{}, err
 		}
 		step.DependsOnEarlier = true
-		add(step, plans.DiffField{Field: "project.monthly_limit", Before: json.RawMessage("null"), After: json.RawMessage(limit)})
+		add(step, plans.DiffField{Field: "project.monthly_limit", Before: null, After: json.RawMessage(limit)})
 	}
 	people, projectCount := len(in.Members), 1+len(in.Also)
 	plan, _, err := d.Plans.Create(pinned(ctx), plans.NewPlan{
@@ -396,11 +468,13 @@ func (d OnboardDeps) makePlan(ctx context.Context, person steprunner.Person, in 
 	return plan, nil
 }
 
-func (d OnboardDeps) projectKnown(ctx context.Context, id objectids.ProjectID) (bool, error) {
-	if d.Budgets == nil {
-		return false, errors.New("adminmcp: no project reader is composed")
+func roleNamed(roles []RoleInfo, name string) (RoleInfo, bool) {
+	for _, role := range roles {
+		if role.Name == name {
+			return role, true
+		}
 	}
-	return d.Budgets.ProjectExists(ctx, id)
+	return RoleInfo{}, false
 }
 
 func peopleWord(n int) string {
@@ -424,17 +498,25 @@ func projectNameHash(name string, free bool) string {
 	return stateHash(KindOnboardProject, name, strconv.FormatBool(free))
 }
 
-// membersHash covers the preconditions of a member step: the role exists, and
-// who of the addresses is a member of the project already. A project that the
-// plan creates has none.
-func membersHash(roleExists bool, role string, joined []string) string {
+// membersHash covers the preconditions of a member step: the role, with what it
+// allows, and who of the addresses is a member of the project already. A project
+// that the plan creates has none.
+func membersHash(role string, joined []string) string {
 	joined = slices.Clone(joined)
 	slices.Sort(joined)
-	return stateHash(KindOnboardMembers, strconv.FormatBool(roleExists), role, strings.Join(joined, ","))
+	return stateHash(KindOnboardMembers, role, strings.Join(joined, ","))
 }
 
+// budgetHash covers the limit the step sets, read out of its body: the store of
+// the plan keeps the body as jsonb, which spells it differently (spaces, the
+// order of keys), so the text of the body is not what is compared.
 func budgetHash(name string, body json.RawMessage) string {
-	return stateHash(KindOnboardBudget, name, string(body))
+	var set struct {
+		MonthlyLimit json.Number `json:"monthly_limit"`
+		Enabled      bool        `json:"enabled"`
+	}
+	_ = json.Unmarshal(body, &set)
+	return stateHash(KindOnboardBudget, name, set.MonthlyLimit.String(), strconv.FormatBool(set.Enabled))
 }
 
 /* ── the step kinds ─────────────────────────────────────────────────────── */
@@ -487,35 +569,29 @@ func (d OnboardDeps) membersState(ctx context.Context, raw json.RawMessage) (str
 	if building(ctx) {
 		return params.Base, nil
 	}
+	// The roles of the project, or the roles a new project is given, and for an
+	// existing project who has joined.
 	project := params.ProjectID
-	if project.IsZero() {
-		// The project the plan creates: its roles are those a new project is
-		// given, and nobody is a member before the step runs.
-		roles, err := d.Facts.RoleNames(ctx, objectids.ProjectID{})
-		if err != nil {
+	roles, err := d.Facts.Roles(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	var joined []string
+	if !params.NewProject {
+		if joined, err = d.Facts.Members(ctx, project, params.Emails); err != nil {
 			return "", err
 		}
-		return membersHash(slices.Contains(roles, params.Role), params.Role, nil), nil
 	}
-	roles, err := d.Facts.RoleNames(ctx, project)
-	if err != nil {
-		return "", err
-	}
-	joined, err := d.Facts.Members(ctx, project, params.Emails)
-	if err != nil {
-		return "", err
-	}
-	return membersHash(slices.Contains(roles, params.Role), params.Role, joined), nil
+	return membersHash(roleState(roles, params.Role), joined), nil
 }
 
-func (d OnboardDeps) budgetState(ctx context.Context, raw json.RawMessage) (string, error) {
+func (d OnboardDeps) budgetState(_ context.Context, raw json.RawMessage) (string, error) {
 	params, err := readOnboard(raw)
 	if err != nil {
 		return "", err
 	}
-	// Nothing is stored for the new project's budget before the step runs: the
-	// hash is what the plan was made for, and a step that depends on the project
-	// step is read just before it runs.
+	// The budget of a project that does not exist yet has nothing stored to
+	// compare: the hash is what the plan was made for.
 	return budgetHash(params.ProjectName, params.Body), nil
 }
 
@@ -526,25 +602,36 @@ func (d OnboardDeps) runProject(ctx context.Context, facts steprunner.Facts, raw
 	}
 	reply, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: createProjectRoute, Path: map[string]string{"mode": "administration"},
-		Body: jsonOf(map[string]string{"name": params.ProjectName}), Reason: facts.Reason,
+		Body: jsonOf(map[string]string{"name": params.ProjectName}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	})
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	return plans.StepResult{ID: "project:" + createdID(reply)}, nil
+	created := createdID(reply)
+	if _, err := objectids.ParseProjectID(created); err != nil {
+		// The project exists but its id is not known: the steps after it cannot
+		// be tied to it, so the plan stops here and says so.
+		return plans.StepResult{}, faults.New(faults.AdminMcpPlanStepFailed, errors.New("the project route answered no id"))
+	}
+	return plans.StepResult{ID: createdProjectPrefix + created}, nil
 }
 
+// createdProjectPrefix marks the receipt id of the project step.
+const createdProjectPrefix = "project:"
+
 // projectOfStep is the project a member or budget step is for: the one that
-// exists, or the one the plan created, found by its name.
+// exists, or the one the plan created, by the id that the receipt of the project
+// step holds. A project is never found again by its name.
 func (d OnboardDeps) projectOfStep(ctx context.Context, params onboardParams) (objectids.ProjectID, error) {
-	if !params.ProjectID.IsZero() {
+	if !params.NewProject {
 		return params.ProjectID, nil
 	}
-	id, found, err := d.Facts.ProjectByName(ctx, params.ProjectName)
-	if err != nil {
-		return objectids.ProjectID{}, err
+	receipt, ok := plans.EarlierResult(ctx, params.FromStep)
+	if !ok || !strings.HasPrefix(receipt, createdProjectPrefix) {
+		return objectids.ProjectID{}, gone()
 	}
-	if !found {
+	id, err := objectids.ParseProjectID(strings.TrimPrefix(receipt, createdProjectPrefix))
+	if err != nil {
 		return objectids.ProjectID{}, gone()
 	}
 	return id, nil
@@ -562,6 +649,7 @@ func (d OnboardDeps) runMembers(ctx context.Context, facts steprunner.Facts, raw
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: projectMemberRoute, Path: map[string]string{"projectID": project.String()},
 		Body: jsonOf(map[string]any{"emails": params.Emails, "roles": []string{params.Role}}), Reason: facts.Reason,
+		SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
@@ -585,5 +673,5 @@ func (d OnboardDeps) runBudget(ctx context.Context, _ steprunner.Facts, raw json
 	if err := d.Budgets.SaveProjectIf(ctx, project, write, func(budgets.Authored) bool { return true }); err != nil {
 		return plans.StepResult{}, changedMeanwhile(err)
 	}
-	return plans.StepResult{ID: "project:" + project.String()}, nil
+	return plans.StepResult{ID: createdProjectPrefix + project.String()}, nil
 }

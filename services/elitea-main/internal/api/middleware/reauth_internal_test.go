@@ -320,3 +320,43 @@ func jsonErrorCode(t *testing.T, recorder *httptest.ResponseRecorder) string {
 	}
 	return body.Error.Code
 }
+
+// The sign-in that the step runner of the administration plans vouched for holds
+// for an in-process console principal on a context the process made, and for
+// nothing else: not a token principal, not a request without the marker, not a
+// request that only carries the marker.
+func TestRecentAuthenticationAcceptsOnlyAVouchedInProcessConsolePrincipal(t *testing.T) {
+	console := func(kind auth.CredentialKind) auth.User {
+		return auth.User{ID: "1", UserID: "1", CredentialKind: kind, BrowserSessionRef: 1}
+	}
+	cases := map[string]struct {
+		user     auth.User
+		inProc   bool
+		vouched  bool
+		accepted bool
+	}{
+		"a session":           {console(auth.CredentialKindSession), true, true, true},
+		"a form session":      {console(auth.CredentialKindForm), true, true, true},
+		"not vouched":         {console(auth.CredentialKindSession), true, false, false},
+		"vouched, not inproc": {console(auth.CredentialKindSession), false, true, false},
+		"a token credential":  {auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindMCP, TokenID: "7", BrowserSessionRef: 1}, true, true, false},
+		"a console person with a token id": {
+			auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession, TokenID: "7", BrowserSessionRef: 1}, true, true, false,
+		},
+		"no session": {auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession}, true, true, false},
+	}
+	for name, c := range cases {
+		ctx := context.Background()
+		if c.inProc {
+			ctx = auth.ContextWithInProcessPrincipal(ctx, c.user)
+		}
+		ctx = auth.ContextWithAuthenticatedUser(ctx, c.user, auth.AuthenticationSourceToken)
+		if c.vouched {
+			ctx = auth.ContextWithInProcessSignIn(ctx)
+		}
+		request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/x", nil)
+		if _, ok := (RecentAuthentication{}).Check(request); ok != c.accepted {
+			t.Errorf("%s: accepted %v, want %v", name, ok, c.accepted)
+		}
+	}
+}

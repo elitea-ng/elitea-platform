@@ -342,9 +342,13 @@
               "type": "string"
             },
             "provider_type": {
-              "description": "A provider type the platform can publish, for example open_ai, anthropic or vllm.",
-              "maxLength": 100,
-              "minLength": 1,
+              "description": "The provider type. Types that need more than an address and a key (Azure, Bedrock, Vertex) are set up in the console.",
+              "enum": [
+                "open_ai",
+                "anthropic",
+                "vllm",
+                "ollama"
+              ],
               "type": "string"
             },
             "requires_key": {

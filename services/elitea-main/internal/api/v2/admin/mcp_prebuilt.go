@@ -38,9 +38,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -415,35 +413,13 @@ func (h *Handler) PrebuiltMCPDelete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": key})
 }
 
-// prebuiltOriginsChanged reports whether any of the three URLs a client secret
-// can be sent through moves to another origin (scheme and host, port
-// included). A path change on the same origin is not a new destination.
+// prebuiltOriginsChanged and prebuiltOrigin are mcpregistry.OriginsChanged and
+// mcpregistry.Origin, which the plan tool for toolkit access reads too.
 func prebuiltOriginsChanged(existing mcpregistry.PrebuiltServer, serverURL, baseURL, tokenURL string) bool {
-	return prebuiltOrigin(existing.ServerURL) != prebuiltOrigin(serverURL) ||
-		prebuiltOrigin(existing.BaseURL) != prebuiltOrigin(baseURL) ||
-		prebuiltOrigin(existing.TokenURL) != prebuiltOrigin(tokenURL)
+	return mcpregistry.OriginsChanged(existing, serverURL, baseURL, tokenURL)
 }
 
-// prebuiltOrigin is the scheme, host and port of a URL, normalised: lower-case,
-// no trailing dot on the host, and the scheme's default port written out, so
-// `https://a.example` and `https://A.example.:443` are one origin. A value
-// that does not parse to one (a template whose host is a placeholder, say) is
-// compared whole, so any edit to it counts as a move: the conservative answer
-// when the destination cannot be read.
-func prebuiltOrigin(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	parsed, err := url.Parse(trimmed)
-	if err != nil || parsed.Scheme == "" || parsed.Hostname() == "" {
-		return "raw:" + trimmed
-	}
-	scheme := strings.ToLower(parsed.Scheme)
-	host := strings.TrimSuffix(strings.ToLower(parsed.Hostname()), ".")
-	port := parsed.Port()
-	if port == "" {
-		port = map[string]string{"http": "80", "https": "443"}[scheme]
-	}
-	return scheme + "://" + net.JoinHostPort(host, port)
-}
+func prebuiltOrigin(raw string) string { return mcpregistry.Origin(raw) }
 
 // prebuiltSecretName derives the vault name for one catalogue entry's client
 // secret. It is derived rather than stored so that a row and its secret can

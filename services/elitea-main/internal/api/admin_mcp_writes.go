@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -72,6 +71,11 @@ func (c routerCaller) Call(ctx context.Context, call adminmcp.RouteCall) (adminm
 	address := url.URL{Path: target, RawPath: escaped}
 	// See routerGetter: the route context of POST /mcp/admin must not be reused.
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))
+	if call.SignedInRecently {
+		// The step runner admitted the step with the recent sign-in check of the
+		// person's console request; see auth.ContextWithInProcessSignIn.
+		ctx = auth.ContextWithInProcessSignIn(ctx)
+	}
 	var body *bytes.Reader
 	if call.Body != nil {
 		body = bytes.NewReader(call.Body)
@@ -120,35 +124,58 @@ func (f planFacts) ProjectByName(ctx context.Context, name string) (objectids.Pr
 	return id, err == nil, err
 }
 
-// RoleNames: the roles a project has, or for the zero id the roles a new
-// project is given when it is provisioned (the default-mode roles of the
-// platform and the system role).
-func (f planFacts) RoleNames(ctx context.Context, project objectids.ProjectID) ([]string, error) {
+// ProjectName is the name of a project, to show beside its id.
+func (f planFacts) ProjectName(ctx context.Context, project objectids.ProjectID) (string, bool, error) {
+	var name string
+	err := f.pool.QueryRow(ctx, `SELECT name FROM centry.project WHERE id = $1`, project.String()).Scan(&name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return name, err == nil, err
+}
+
+// Roles are the roles of a project with the permissions each holds, or for the
+// zero id the roles a new project is given when it is provisioned: the
+// default-mode roles of the platform.
+func (f planFacts) Roles(ctx context.Context, project objectids.ProjectID) ([]adminmcp.RoleInfo, error) {
 	var (
 		rows pgx.Rows
 		err  error
 	)
 	if project.IsZero() {
-		rows, err = f.pool.Query(ctx, `SELECT name FROM public.auth_core__role WHERE mode = 'default' ORDER BY name`)
+		rows, err = f.pool.Query(ctx, `
+SELECT r.name, COALESCE(p.permission, '')
+  FROM public.auth_core__role AS r
+  LEFT JOIN public.auth_core__role_permission AS p ON p.role_id = r.id
+ WHERE r.mode = 'default'
+ ORDER BY r.name, p.permission`)
 	} else {
-		rows, err = f.pool.Query(ctx, `SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY name`, project.String())
+		rows, err = f.pool.Query(ctx, `
+SELECT r.name, COALESCE(p.permission, '')
+  FROM public.auth_core__project_role AS r
+  LEFT JOIN public.auth_core__project_role_permission AS p ON p.project_id = r.project_id AND p.role_id = r.id
+ WHERE r.project_id = $1
+ ORDER BY r.name, p.permission`, project.String())
 	}
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var names []string
+	var roles []adminmcp.RoleInfo
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, permission string
+		if err := rows.Scan(&name, &permission); err != nil {
 			return nil, err
 		}
-		names = append(names, name)
+		if len(roles) == 0 || roles[len(roles)-1].Name != name {
+			roles = append(roles, adminmcp.RoleInfo{Name: name})
+		}
+		if permission != "" {
+			last := &roles[len(roles)-1]
+			last.Permissions = append(last.Permissions, permission)
+		}
 	}
-	if project.IsZero() && !slices.Contains(names, "system") {
-		names = append(names, "system")
-	}
-	return names, rows.Err()
+	return roles, rows.Err()
 }
 
 func (f planFacts) Members(ctx context.Context, project objectids.ProjectID, emails []string) ([]string, error) {
@@ -192,33 +219,28 @@ func (f planFacts) ToolkitGrant(ctx context.Context, toolkitType string, project
 	return availability, err
 }
 
-func (f planFacts) ProjectExists(ctx context.Context, project objectids.ProjectID) (bool, error) {
-	var exists bool
-	err := f.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1)`, project.String()).Scan(&exists)
-	return exists, err
-}
-
-func (f planFacts) Server(ctx context.Context, key string) (adminmcp.ServerState, bool, error) {
+func (f planFacts) Server(ctx context.Context, key string) (mcpregistry.PrebuiltServer, bool, error) {
 	entry, err := f.servers.Lookup(ctx, key)
 	if errors.Is(err, mcpregistry.ErrPrebuiltNotFound) {
-		return adminmcp.ServerState{}, false, nil
+		return mcpregistry.PrebuiltServer{}, false, nil
 	}
-	if err != nil {
-		return adminmcp.ServerState{}, false, err
-	}
-	return adminmcp.ServerState{DisplayName: entry.DisplayName, URL: entry.ServerURL, Enabled: entry.Enabled}, true, nil
+	return entry, err == nil, err
 }
 
-func (f planFacts) ConnectorRequest(ctx context.Context, id objectids.ObjectID) (string, string, bool, error) {
+func (f planFacts) ConnectorRequest(ctx context.Context, id objectids.ObjectID) (adminmcp.ConnectorState, bool, error) {
 	var (
-		state   string
+		state   adminmcp.ConnectorState
 		changed time.Time
 	)
-	err := f.pool.QueryRow(ctx, `SELECT state, updated_at FROM centry.connector_requests WHERE id = $1`, id.String()).Scan(&state, &changed)
+	err := f.pool.QueryRow(ctx, `
+SELECT state, updated_at, target_kind, target, toolkit_type, platform_wide, project_ids::text[], egress_hosts
+  FROM centry.connector_requests WHERE id = $1`, id.String()).Scan(
+		&state.State, &changed, &state.Kind, &state.Target, &state.ToolkitType, &state.PlatformWide, &state.ProjectIDs, &state.EgressHosts)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", false, nil
+		return adminmcp.ConnectorState{}, false, nil
 	}
-	return state, changed.UTC().Format(time.RFC3339Nano), err == nil, err
+	state.Changed = changed.UTC().Format(time.RFC3339Nano)
+	return state, err == nil, err
 }
 
 func (f planFacts) schema() (string, error) {
@@ -229,50 +251,60 @@ func (f planFacts) schema() (string, error) {
 	return schema, nil
 }
 
-func (f planFacts) ProviderID(ctx context.Context, title string) (string, bool, error) {
+func (f planFacts) ProviderOf(ctx context.Context, title string) (adminmcp.ProviderRow, bool, error) {
 	schema, err := f.schema()
 	if err != nil {
-		return "", false, err
+		return adminmcp.ProviderRow{}, false, err
 	}
-	var id string
+	var row adminmcp.ProviderRow
 	err = f.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id::text FROM %s.configuration WHERE section = 'ai_credentials' AND shared = true AND elitea_title = $1 ORDER BY seq LIMIT 1`, schema),
-		title).Scan(&id)
+		`SELECT id::text, COALESCE(data->>'type', type, ''), COALESCE(data->>'api_base', '')
+		   FROM %s.configuration WHERE section = 'ai_credentials' AND shared = true AND elitea_title = $1 ORDER BY seq LIMIT 1`, schema),
+		title).Scan(&row.ID, &row.Type, &row.APIBase)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+		return adminmcp.ProviderRow{}, false, nil
 	}
-	return id, err == nil, err
+	return row, err == nil, err
 }
 
-func (f planFacts) ModelTaken(ctx context.Context, title string) (bool, error) {
+func (f planFacts) ModelOf(ctx context.Context, title string) (adminmcp.ModelRow, bool, error) {
 	schema, err := f.schema()
 	if err != nil {
-		return false, err
+		return adminmcp.ModelRow{}, false, err
 	}
-	var taken bool
+	var row adminmcp.ModelRow
 	err = f.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT EXISTS (SELECT 1 FROM %s.configuration WHERE section <> 'ai_credentials' AND shared = true AND elitea_title = $1)`, schema),
-		title).Scan(&taken)
-	return taken, err
+		`SELECT COALESCE(data->>'name', ''), COALESCE(data->'ai_credentials'->>'elitea_title', '')
+		   FROM %s.configuration WHERE section <> 'ai_credentials' AND shared = true AND elitea_title = $1 ORDER BY seq LIMIT 1`, schema),
+		title).Scan(&row.Name, &row.Provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return adminmcp.ModelRow{}, false, nil
+	}
+	return row, err == nil, err
 }
 
-func (f planFacts) ModelPrice(ctx context.Context, provider, model string) (string, error) {
-	var in, out *string
+func (f planFacts) ModelPrice(ctx context.Context, provider, model string) (adminmcp.PriceRow, error) {
+	var (
+		row     adminmcp.PriceRow
+		columns [6]*string
+	)
 	err := f.pool.QueryRow(ctx, `
-SELECT input_cost_per_1m_tokens::text, output_cost_per_1m_tokens::text
-  FROM gateway.gateway_models WHERE provider = $1 AND model_name = $2`, provider, model).Scan(&in, &out)
+SELECT input_cost_per_1m_tokens::text, output_cost_per_1m_tokens::text,
+       input_cost_per_1m_seconds::text, output_cost_per_1m_seconds::text,
+       input_cost_per_1m_characters::text, output_cost_per_1m_characters::text, price_overridden
+  FROM gateway.gateway_models WHERE provider = $1 AND model_name = $2`, provider, model).Scan(
+		&columns[0], &columns[1], &columns[2], &columns[3], &columns[4], &columns[5], &row.Overridden)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return adminmcp.PriceRow{}, nil
 	}
 	if err != nil {
-		return "", err
+		return adminmcp.PriceRow{}, err
 	}
-	return fmt.Sprintf("%s/%s", deref(in), deref(out)), nil
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
+	row.Found = true
+	for i, value := range columns {
+		if value != nil {
+			row.Columns[i] = *value
+		}
 	}
-	return *s
+	return row, nil
 }

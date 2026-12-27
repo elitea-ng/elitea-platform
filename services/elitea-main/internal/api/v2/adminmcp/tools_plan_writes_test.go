@@ -22,6 +22,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/slots"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
 )
 
 const (
@@ -34,29 +35,29 @@ var request1 = objectids.ObjectIDFromTestNumber(21)
 // fakeFacts is the stored rows of the three tools, in memory.
 type fakeFacts struct {
 	names     map[string]objectids.ProjectID
-	roles     map[objectids.ProjectID][]string
+	roles     map[objectids.ProjectID][]RoleInfo
 	members   map[objectids.ProjectID][]string
 	policies  map[string]string
 	grants    map[string]string
-	servers   map[string]ServerState
-	requests  map[objectids.ObjectID][2]string
-	providers map[string]string
-	models    map[string]bool
-	prices    map[string]string
+	servers   map[string]mcpregistry.PrebuiltServer
+	requests  map[objectids.ObjectID]ConnectorState
+	providers map[string]ProviderRow
+	models    map[string]ModelRow
+	prices    map[string]PriceRow
 }
 
 func newFakeFacts() *fakeFacts {
 	return &fakeFacts{
 		names:     map[string]objectids.ProjectID{},
-		roles:     map[objectids.ProjectID][]string{{}: {"admin", "editor", "viewer", "system"}, p12: {"admin", "editor", "viewer"}},
+		roles:     map[objectids.ProjectID][]RoleInfo{{}: standardRoles(), p12: standardRoles()},
 		members:   map[objectids.ProjectID][]string{},
 		policies:  map[string]string{},
 		grants:    map[string]string{},
-		servers:   map[string]ServerState{},
-		requests:  map[objectids.ObjectID][2]string{request1: {"submitted", "t1"}},
-		providers: map[string]string{},
-		models:    map[string]bool{},
-		prices:    map[string]string{},
+		servers:   map[string]mcpregistry.PrebuiltServer{},
+		requests:  map[objectids.ObjectID]ConnectorState{request1: {State: "submitted", Changed: "t1", Kind: "custom_mcp", Target: "https://mcp.example.org/x", ToolkitType: "mcp", PlatformWide: true, EgressHosts: []string{"mcp.example.org"}}},
+		providers: map[string]ProviderRow{},
+		models:    map[string]ModelRow{},
+		prices:    map[string]PriceRow{},
 	}
 }
 
@@ -65,8 +66,20 @@ func (f *fakeFacts) ProjectByName(_ context.Context, name string) (objectids.Pro
 	return id, ok, nil
 }
 
-func (f *fakeFacts) RoleNames(_ context.Context, project objectids.ProjectID) ([]string, error) {
+func standardRoles() []RoleInfo {
+	return []RoleInfo{
+		{Name: "admin", Permissions: []string{"projects.projects.edit", "projects.projects.view"}},
+		{Name: "editor", Permissions: []string{"projects.projects.view"}},
+		{Name: "viewer", Permissions: []string{"projects.projects.view"}},
+	}
+}
+
+func (f *fakeFacts) Roles(_ context.Context, project objectids.ProjectID) ([]RoleInfo, error) {
 	return slices.Clone(f.roles[project]), nil
+}
+
+func (f *fakeFacts) ProjectName(_ context.Context, project objectids.ProjectID) (string, bool, error) {
+	return "Twelve", project == p12, nil
 }
 
 func (f *fakeFacts) Members(_ context.Context, project objectids.ProjectID, emails []string) ([]string, error) {
@@ -87,30 +100,27 @@ func (f *fakeFacts) ToolkitGrant(_ context.Context, toolkitType string, project 
 	return f.grants[toolkitType+"|"+project.String()], nil
 }
 
-func (f *fakeFacts) ProjectExists(_ context.Context, project objectids.ProjectID) (bool, error) {
-	return project == p12, nil
-}
-
-func (f *fakeFacts) Server(_ context.Context, key string) (ServerState, bool, error) {
+func (f *fakeFacts) Server(_ context.Context, key string) (mcpregistry.PrebuiltServer, bool, error) {
 	state, ok := f.servers[key]
 	return state, ok, nil
 }
 
-func (f *fakeFacts) ConnectorRequest(_ context.Context, id objectids.ObjectID) (string, string, bool, error) {
+func (f *fakeFacts) ConnectorRequest(_ context.Context, id objectids.ObjectID) (ConnectorState, bool, error) {
 	row, ok := f.requests[id]
-	return row[0], row[1], ok, nil
+	return row, ok, nil
 }
 
-func (f *fakeFacts) ProviderID(_ context.Context, title string) (string, bool, error) {
-	id, ok := f.providers[title]
-	return id, ok, nil
+func (f *fakeFacts) ProviderOf(_ context.Context, title string) (ProviderRow, bool, error) {
+	row, ok := f.providers[title]
+	return row, ok, nil
 }
 
-func (f *fakeFacts) ModelTaken(_ context.Context, title string) (bool, error) {
-	return f.models[title], nil
+func (f *fakeFacts) ModelOf(_ context.Context, title string) (ModelRow, bool, error) {
+	row, ok := f.models[title]
+	return row, ok, nil
 }
 
-func (f *fakeFacts) ModelPrice(_ context.Context, provider, model string) (string, error) {
+func (f *fakeFacts) ModelPrice(_ context.Context, provider, model string) (PriceRow, error) {
 	return f.prices[provider+"|"+model], nil
 }
 
@@ -353,8 +363,8 @@ func TestAnOnboardPlanGoesStaleWhenAPreconditionChanges(t *testing.T) {
 	if joined[2] == taken[2] || joined[0] != taken[0] || joined[1] != taken[1] {
 		t.Fatalf("the address joined changed %v -> %v", taken, joined)
 	}
-	r.facts.roles[p12] = []string{"admin", "viewer"}
-	r.facts.roles[objectids.ProjectID{}] = []string{"admin", "viewer", "system"}
+	r.facts.roles[p12] = []RoleInfo{{Name: "admin"}, {Name: "viewer"}}
+	r.facts.roles[objectids.ProjectID{}] = []RoleInfo{{Name: "admin"}, {Name: "viewer"}}
 	removed := hashes()
 	if removed[1] == joined[1] || removed[2] == joined[2] {
 		t.Fatalf("the role removed changed %v -> %v", joined, removed)
@@ -503,14 +513,17 @@ func TestTheOnboardStepsCallTheConsoleRoutes(t *testing.T) {
 	kinds := OnboardKinds(r.onboard)
 	facts := steprunner.Facts{User: auth.User{}, Reason: adminaccess.ReasonInput{Code: "other", Text: "new team"}}
 	steps := r.maker.made[0].Steps
-	if _, err := kindNamed(t, kinds, KindOnboardProject).Run(context.Background(), facts, steps[0].Params); err != nil {
+	r.caller.reply = Reply{Status: http.StatusCreated, Body: []byte(`{"id":"` + p12.String() + `"}`)}
+	created, err := kindNamed(t, kinds, KindOnboardProject).Run(context.Background(), facts, steps[0].Params)
+	if err != nil {
 		t.Fatal(err)
 	}
-	// The project exists now.
-	r.facts.names["Payments team"] = p12
-	r.facts.members[p12] = nil
+	// The project exists now, and the steps after it get its id from the receipt
+	// of the first step. The name is no longer looked up: it names someone else.
+	r.facts.names["Payments team"] = objectids.ProjectIDFromTestNumber(77)
+	ctx := plans.WithEarlierResults(context.Background(), map[int]string{0: created.ID})
 	for _, step := range steps[1:] {
-		if _, err := kindNamed(t, kinds, step.Kind).Run(context.Background(), facts, step.Params); err != nil {
+		if _, err := kindNamed(t, kinds, step.Kind).Run(ctx, facts, step.Params); err != nil {
 			t.Fatalf("%s: %v", step.Kind, err)
 		}
 	}
@@ -536,16 +549,16 @@ func TestTheOnboardStepsCallTheConsoleRoutes(t *testing.T) {
 func TestAnOnboardStepThatCannotRunAnswersARegisteredCode(t *testing.T) {
 	r := newWriteRig(t)
 	kinds := OnboardKinds(r.onboard)
-	params := json.RawMessage(`{"project_name":"Gone","role":"viewer","emails":["a@example.org"]}`)
+	params := json.RawMessage(`{"new_project":true,"project_name":"Gone","role":"viewer","emails":["a@example.org"]}`)
 	_, err := kindNamed(t, kinds, KindOnboardMembers).Run(context.Background(), steprunner.Facts{}, params)
 	var coded *faults.Error
 	if !errors.As(err, &coded) || coded.Code() != faults.AdminMcpPlanStale {
 		t.Fatalf("%v", err)
 	}
-	r.facts.names["Gone"] = p12
+	ctx := plans.WithEarlierResults(context.Background(), map[int]string{0: "project:" + p12.String()})
 	for status, want := range map[int]faults.Code{http.StatusConflict: faults.AdminMcpPlanStale, http.StatusBadRequest: faults.AdminMcpPlanStepFailed} {
 		r.caller.reply = Reply{Status: status, Body: []byte(`{"detail":"` + secretKey + `"}`)}
-		_, err = kindNamed(t, kinds, KindOnboardMembers).Run(context.Background(), steprunner.Facts{}, params)
+		_, err = kindNamed(t, kinds, KindOnboardMembers).Run(ctx, steprunner.Facts{}, params)
 		if !errors.As(err, &coded) || coded.Code() != want || strings.Contains(err.Error(), secretKey) {
 			t.Fatalf("%d: %v", status, err)
 		}
@@ -613,7 +626,7 @@ func TestEveryToolkitAccessPlanNeedsTheConfirmationOfThePerson(t *testing.T) {
 
 func TestInputThatCannotBeAToolkitAccessPlanIsRefusedNamingTheArgument(t *testing.T) {
 	r := newWriteRig(t)
-	r.facts.requests[objectids.ObjectIDFromTestNumber(22)] = [2]string{"approved", "t"}
+	r.facts.requests[objectids.ObjectIDFromTestNumber(22)] = ConnectorState{State: "approved", Changed: "t"}
 	cases := map[string]string{
 		`{}`: "change",
 		`{"toolkit_types":[{"type":"jira","availability":"maybe"}]}`:                                                                             "toolkit_types",
@@ -653,9 +666,11 @@ func TestAToolkitAccessPlanGoesStaleWhenTheStoredRowChanges(t *testing.T) {
 		"the policy of the type": {KindAccessToolkitType, `{"type":"jira","availability":"enabled"}`, func() { r.facts.policies["jira"] = "disabled" }},
 		"the grant of a project": {KindAccessTypeGrant, `{"type":"jira","project_id":"` + p12.String() + `"}`, func() { r.facts.grants["jira|"+p12.String()] = "enabled" }},
 		"the server entry": {KindAccessMCPServer, `{"key":"docs"}`, func() {
-			r.facts.servers["docs"] = ServerState{DisplayName: "Docs", URL: "https://elsewhere.example.org", Enabled: true}
+			r.facts.servers["docs"] = mcpregistry.PrebuiltServer{DisplayName: "Docs", ServerURL: "https://elsewhere.example.org", Enabled: true}
 		}},
-		"the request": {KindAccessConnector, `{"request_id":"` + request1.String() + `"}`, func() { r.facts.requests[request1] = [2]string{"submitted", "t2"} }},
+		"the request": {KindAccessConnector, `{"request_id":"` + request1.String() + `"}`, func() {
+			r.facts.requests[request1] = ConnectorState{State: "submitted", Changed: "t2", Kind: "custom_mcp", Target: "https://other.example.org"}
+		}},
 	}
 	for name, c := range cases {
 		before := stateOf(t, kindNamed(t, kinds, c.kind), json.RawMessage(c.params))
@@ -876,8 +891,8 @@ func TestAKeylessProviderHasNoSlot(t *testing.T) {
 
 func TestInputThatCannotBeAProviderPlanIsRefusedNamingTheArgument(t *testing.T) {
 	r := newWriteRig(t)
-	r.facts.providers["Taken"] = "cfg"
-	r.facts.models["held"] = true
+	r.facts.providers["Taken"] = ProviderRow{ID: "cfg", Type: "anthropic"}
+	r.facts.models["held"] = ModelRow{Name: "x", Provider: "Other"}
 	base := func(extra string) string {
 		return `{"name":"New","provider_type":"vllm","api_base":"https://llm.example.org/v1"` + extra + `}`
 	}
@@ -912,9 +927,9 @@ func TestAProviderPlanGoesStaleWhenItsPreconditionChanges(t *testing.T) {
 		kind, params string
 		change       func()
 	}{
-		"the provider name taken": {KindProviderCreate, `{"title":"Lab"}`, func() { r.facts.providers["Lab"] = "cfg" }},
-		"the model title taken":   {KindProviderModel, `{"title":"lab-chat"}`, func() { r.facts.models["lab-chat"] = true }},
-		"the stored price":        {KindProviderPrice, `{"provider_type":"vllm","model_name":"qwen"}`, func() { r.facts.prices["vllm|qwen"] = "1/2" }},
+		"the provider name taken": {KindProviderCreate, `{"title":"Lab"}`, func() { r.facts.providers["Lab"] = ProviderRow{ID: "cfg", Type: "vllm"} }},
+		"the model title taken":   {KindProviderModel, `{"title":"lab-chat"}`, func() { r.facts.models["lab-chat"] = ModelRow{Name: "x"} }},
+		"the stored price":        {KindProviderPrice, `{"provider_key":"vllm","model_name":"qwen"}`, func() { r.facts.prices["vllm|qwen"] = PriceRow{Found: true, Columns: [6]string{"1", "2"}} }},
 	}
 	for name, c := range cases {
 		before := stateOf(t, kindNamed(t, kinds, c.kind), json.RawMessage(c.params))
@@ -933,7 +948,7 @@ func TestTheProviderStepsCallTheConsoleRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	kinds := ProviderKinds(r.prov)
-	r.facts.providers["Lab vLLM"] = "cfg-1"
+	r.facts.providers["Lab vLLM"] = ProviderRow{ID: "cfg-1", Type: "vllm", APIBase: "https://llm.example.org/v1"}
 	for _, step := range r.maker.made[0].Steps[1:] {
 		if _, err := kindNamed(t, kinds, step.Kind).Run(context.Background(), steprunner.Facts{}, step.Params); err != nil {
 			t.Fatalf("%s: %v", step.Kind, err)

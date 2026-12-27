@@ -32,7 +32,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -87,16 +86,41 @@ var AddLLMProviderDecl = WriteDecl{
 	},
 }
 
+// ProviderRow is a global provider as the plan reads it.
+type ProviderRow struct {
+	ID, Type, APIBase string
+}
+
+// ModelRow is a platform model as the plan reads it: the id it has at its
+// provider and the label of the provider it names.
+type ModelRow struct {
+	Name, Provider string
+}
+
+// PriceRow is a stored price row of the catalogue. A column that is NULL is "".
+// The six columns are input and output per 1M tokens, seconds and characters.
+type PriceRow struct {
+	Found      bool
+	Overridden bool
+	Columns    [6]string
+}
+
+// The names of the six price columns, in the order of PriceRow.Columns.
+var priceColumns = [6]string{
+	"input_cost_per_1m_tokens", "output_cost_per_1m_tokens", "input_cost_per_1m_seconds",
+	"output_cost_per_1m_seconds", "input_cost_per_1m_characters", "output_cost_per_1m_characters",
+}
+
 // ProviderFacts is what the tool reads of the platform's own rows. It dials
 // nothing.
 type ProviderFacts interface {
-	// ProviderID finds a global provider by its label.
-	ProviderID(ctx context.Context, title string) (id string, found bool, err error)
-	// ModelTaken reports whether a platform model has the title.
-	ModelTaken(ctx context.Context, title string) (bool, error)
-	// ModelPrice is the stored price row of a model of the catalogue as text, ""
-	// for none.
-	ModelPrice(ctx context.Context, provider, model string) (string, error)
+	// ProviderOf finds a global provider by its label.
+	ProviderOf(ctx context.Context, title string) (ProviderRow, bool, error)
+	// ModelOf finds a platform model by its title.
+	ModelOf(ctx context.Context, title string) (ModelRow, bool, error)
+	// ModelPrice is the stored price row of a model of the catalogue; provider is
+	// the key the gateway reads it by.
+	ModelPrice(ctx context.Context, provider, model string) (PriceRow, error)
 }
 
 // ProviderDeps are what plan_add_llm_provider and its step kinds use.
@@ -110,7 +134,7 @@ type ProviderDeps struct {
 
 const providerInputSchema = `{"type":"object","properties":{` +
 	`"name":{"type":"string","minLength":1,"maxLength":100,"description":"The label of the provider. Its models name it as their credential."},` +
-	`"provider_type":{"type":"string","minLength":1,"maxLength":100,"description":"A provider type the platform can publish, for example open_ai, anthropic or vllm."},` +
+	`"provider_type":{"type":"string","enum":["open_ai","anthropic","vllm","ollama"],"description":"The provider type. Types that need more than an address and a key (Azure, Bedrock, Vertex) are set up in the console."},` +
 	`"api_base":{"type":"string","maxLength":2000,"description":"The address of the provider's endpoint. It is not called while planning."},` +
 	`"requires_key":{"type":"boolean","description":"Default true. The key is never an argument: the person enters it on a page of the console. false for an endpoint that takes none."},` +
 	`"models":{"type":"array","maxItems":20,"description":"The models of the provider.","items":{"type":"object","properties":{` +
@@ -174,6 +198,12 @@ type providerInput struct {
 
 func (in providerInput) needsKey() bool { return in.RequiresKey == nil || *in.RequiresKey }
 
+// providerTypes are the types whose credential has no field but the address and
+// the key, the two that this tool can send. The others (Azure, Bedrock, Vertex)
+// need an API version, cloud fields or a project, and are refused while
+// planning, before anyone is asked for a key.
+var providerTypes = []string{"open_ai", "anthropic", "vllm", "ollama"}
+
 var modelKinds = []string{"llm", "embedding", "image_generation", "asr", "tts"}
 
 func parseProviderInput(arguments json.RawMessage) (providerInput, error) {
@@ -184,13 +214,13 @@ func parseProviderInput(arguments json.RawMessage) (providerInput, error) {
 		return in, &ArgumentError{}
 	}
 	in.Name, in.ProviderType = strings.TrimSpace(in.Name), strings.TrimSpace(in.ProviderType)
-	address, err := url.Parse(strings.TrimSpace(in.APIBase))
+	address, addressOK := plainURL(in.APIBase)
 	switch {
 	case in.Name == "" || utf8.RuneCountInString(in.Name) > maxProviderField:
 		return in, &ArgumentError{Argument: "name"}
-	case !configurationapp.CurrentProviderCredentialType(in.ProviderType):
+	case !slices.Contains(providerTypes, in.ProviderType) || !configurationapp.CurrentProviderCredentialType(in.ProviderType):
 		return in, &ArgumentError{Argument: "provider_type"}
-	case err != nil || address.Host == "" || address.Scheme != "https" && address.Scheme != "http" || address.User != nil:
+	case !addressOK:
 		return in, &ArgumentError{Argument: "api_base"}
 	case len(in.Models) > maxProviderModels:
 		return in, &ArgumentError{Argument: "models"}
@@ -287,7 +317,10 @@ type providerParams struct {
 	ModelName    string `json:"model_name,omitempty"`
 	Kind         string `json:"kind,omitempty"`
 	// Provider is the label of the provider that a model step names.
-	Provider        string   `json:"provider,omitempty"`
+	Provider string `json:"provider,omitempty"`
+	// ProviderKey is the key of the price rows of the provider's models in the
+	// gateway's catalogue.
+	ProviderKey     string   `json:"provider_key,omitempty"`
 	ContextWindow   int      `json:"context_window,omitempty"`
 	MaxOutputTokens int      `json:"max_output_tokens,omitempty"`
 	InputPrice      *float64 `json:"input_price,omitempty"`
@@ -296,10 +329,22 @@ type providerParams struct {
 }
 
 func (d ProviderDeps) makePlan(ctx context.Context, person steprunner.Person, in providerInput, arguments json.RawMessage) (plans.Plan, error) {
-	if _, taken, err := d.Facts.ProviderID(ctx, in.Name); err != nil {
+	existing, exists, err := d.Facts.ProviderOf(ctx, in.Name)
+	if err != nil {
 		return plans.Plan{}, err
-	} else if taken {
+	}
+	// A provider of this name and type is the one an earlier plan made before it
+	// failed: the plan goes on with it. Its key and its address are not touched.
+	if exists && existing.Type != in.ProviderType {
 		return plans.Plan{}, &ArgumentError{Argument: "name"}
+	}
+	apiBase := in.APIBase
+	if exists {
+		apiBase = existing.APIBase
+	}
+	gatewayKey, ok := configurationapp.GatewayProviderFor(in.ProviderType, apiBase)
+	if !ok {
+		return plans.Plan{}, &ArgumentError{Argument: "provider_type"}
 	}
 	var (
 		steps   []plans.StepSpec
@@ -320,27 +365,45 @@ func (d ProviderDeps) makePlan(ctx context.Context, person steprunner.Person, in
 		return nil
 	}
 	null := json.RawMessage("null")
-	if err := add(KindProviderCreate, providersRoute, http.MethodPost,
-		providerParams{Title: in.Name, ProviderType: in.ProviderType, APIBase: in.APIBase, Base: providerHash(in.Name, true)},
-		fmt.Sprintf("Create the global provider %q of type %s, an outside endpoint.", in.Name, in.ProviderType), in.needsKey(), false,
-		plans.DiffField{Field: "provider.name", Before: null, After: jsonOf(in.Name)},
-		plans.DiffField{Field: "provider.type", Before: null, After: jsonOf(in.ProviderType)},
-		plans.DiffField{Field: "provider.api_base", Before: null, After: jsonOf(in.APIBase)}); err != nil {
-		return plans.Plan{}, err
+	if exists {
+		summary = append(summary, fmt.Sprintf("The provider %q exists already, with its own key and address: the plan goes on with it and changes neither.", in.Name))
+		diff = append(diff, plans.DiffField{Field: "provider.name", Before: jsonOf(in.Name), After: jsonOf(in.Name)})
+	} else {
+		after := []plans.DiffField{
+			{Field: "provider.name", Before: null, After: jsonOf(in.Name)},
+			{Field: "provider.type", Before: null, After: jsonOf(in.ProviderType)},
+			{Field: "provider.api_base", Before: null, After: jsonOf(in.APIBase)},
+			{Field: "provider.api_base_encrypted", Before: null, After: jsonOf(strings.HasPrefix(in.APIBase, "https://"))},
+		}
+		sentence := fmt.Sprintf("Create the global provider %q of type %s, an outside endpoint.", in.Name, in.ProviderType)
+		if strings.HasPrefix(in.APIBase, "http://") {
+			sentence = fmt.Sprintf("Create the global provider %q of type %s, an outside endpoint whose address is http and not encrypted.", in.Name, in.ProviderType)
+		}
+		if err := add(KindProviderCreate, providersRoute, http.MethodPost,
+			providerParams{Title: in.Name, ProviderType: in.ProviderType, APIBase: in.APIBase, Base: providerHash(in.Name, true)},
+			sentence, in.needsKey(), false, after...); err != nil {
+			return plans.Plan{}, err
+		}
 	}
 	for _, model := range in.Models {
-		taken, err := d.Facts.ModelTaken(ctx, model.Title)
+		row, taken, err := d.Facts.ModelOf(ctx, model.Title)
 		if err != nil {
 			return plans.Plan{}, err
 		}
 		if taken {
-			return plans.Plan{}, &ArgumentError{Argument: "models"}
+			// Made by an earlier plan of this provider: left as it is.
+			if !exists || row.Name != model.Name || row.Provider != in.Name {
+				return plans.Plan{}, &ArgumentError{Argument: "models"}
+			}
+			summary = append(summary, fmt.Sprintf("The model %q exists already: left as it is.", model.Title))
+			continue
 		}
 		if err := add(KindProviderModel, platformModelsRoute, http.MethodPost, providerParams{
 			Title: model.Title, ModelName: model.Name, Kind: model.Kind, Provider: in.Name,
-			ContextWindow: model.ContextWindow, MaxOutputTokens: model.MaxOutputTokens, Base: modelHash(model.Title, true),
-		}, fmt.Sprintf("Add the %s model %q of provider %q.", model.Kind, model.Title, in.Name), false, true,
-			plans.DiffField{Field: "model." + model.Title, Before: null, After: jsonOf(map[string]string{"name": model.Name, "kind": model.Kind})}); err != nil {
+			ContextWindow: model.ContextWindow, MaxOutputTokens: model.MaxOutputTokens, Base: modelHash(model.Title, "free"),
+		}, fmt.Sprintf("Add the %s model %q of provider %q, available to every project.", model.Kind, model.Title, in.Name), false, !exists,
+			plans.DiffField{Field: "model." + model.Title, Before: null, After: jsonOf(map[string]string{
+				"name": model.Name, "kind": model.Kind, "available_to": "all projects"})}); err != nil {
 			return plans.Plan{}, err
 		}
 	}
@@ -348,19 +411,19 @@ func (d ProviderDeps) makePlan(ctx context.Context, person steprunner.Person, in
 		if model.InputPrice == nil && model.OutputPrice == nil {
 			continue
 		}
-		stored, err := d.Facts.ModelPrice(ctx, in.ProviderType, model.Name)
+		stored, err := d.Facts.ModelPrice(ctx, gatewayKey, model.Name)
 		if err != nil {
 			return plans.Plan{}, err
 		}
-		before := null
-		if stored != "" {
-			before = jsonOf(stored)
+		params := providerParams{
+			ProviderKey: gatewayKey, ModelName: model.Name, InputPrice: model.InputPrice, OutputPrice: model.OutputPrice,
+			Base: priceHash(gatewayKey, model.Name, stored),
 		}
-		if err := add(KindProviderPrice, modelPricesRoute, http.MethodPut, providerParams{
-			ProviderType: in.ProviderType, ModelName: model.Name, InputPrice: model.InputPrice, OutputPrice: model.OutputPrice,
-			Base: priceHash(in.ProviderType, model.Name, stored),
-		}, fmt.Sprintf("Set the prices of the model %q.", model.Title), false, false,
-			plans.DiffField{Field: "price." + model.Title, Before: before, After: jsonOf(map[string]*float64{"input": model.InputPrice, "output": model.OutputPrice})}); err != nil {
+		after := priceBody(stored, params)
+		if err := add(KindProviderPrice, modelPricesRoute, http.MethodPut, params,
+			fmt.Sprintf("Set the prices of the model %q. A price that is set takes the model out of the price sync: the sync no longer changes it.", model.Title), false, false,
+			plans.DiffField{Field: "price." + model.Title, Before: priceShown(stored), After: after},
+			plans.DiffField{Field: "price." + model.Title + ".price_sync", Before: jsonOf(!stored.Overridden), After: jsonOf(false)}); err != nil {
 			return plans.Plan{}, err
 		}
 	}
@@ -372,11 +435,16 @@ func (d ProviderDeps) makePlan(ctx context.Context, person steprunner.Person, in
 		}
 	}
 	if in.DefaultModel != "" {
-		if err := add(KindProviderDefault, defaultModelRoute, http.MethodPut, providerParams{Title: in.DefaultModel, Base: stateHash(KindProviderDefault, in.DefaultModel)},
-			fmt.Sprintf("Make %q the default model of the deployment.", in.DefaultModel), false, true,
-			plans.DiffField{Field: "default_model", After: jsonOf(in.DefaultModel)}); err != nil {
+		index := slices.IndexFunc(in.Models, func(m providerModelInput) bool { return m.Title == in.DefaultModel })
+		name := in.Models[index].Name
+		if err := add(KindProviderDefault, defaultModelRoute, http.MethodPut, providerParams{Title: in.DefaultModel, ModelName: name, Base: stateHash(KindProviderDefault, in.DefaultModel, name)},
+			fmt.Sprintf("Make %q the default model of the deployment. It is available to every project, which the default needs.", in.DefaultModel), false, true,
+			plans.DiffField{Field: "default_model", After: jsonOf(map[string]string{"title": in.DefaultModel, "name": name})}); err != nil {
 			return plans.Plan{}, err
 		}
+	}
+	if len(steps) == 0 {
+		return plans.Plan{}, &ArgumentError{Argument: "name"}
 	}
 	plan, _, err := d.Plans.Create(pinned(ctx), plans.NewPlan{
 		Person: person, Tool: ToolPlanAddLLMProvider, Input: canonicalJSON(arguments),
@@ -388,18 +456,55 @@ func (d ProviderDeps) makePlan(ctx context.Context, person steprunner.Person, in
 	return plan, nil
 }
 
+// priceShown is a stored price row as the confirmation shows it, null for none.
+func priceShown(stored PriceRow) json.RawMessage {
+	if !stored.Found {
+		return json.RawMessage("null")
+	}
+	shown := map[string]any{"price_overridden": stored.Overridden}
+	for i, name := range priceColumns {
+		shown[name] = numberOrNull(stored.Columns[i])
+	}
+	return jsonOf(shown)
+}
+
+func numberOrNull(text string) json.RawMessage {
+	if text == "" {
+		return json.RawMessage("null")
+	}
+	return json.RawMessage(text)
+}
+
+// priceBody is what the route is sent: the stored value of every column the plan
+// does not name, and the named ones. The route writes all six columns, so a
+// column left out would be cleared.
+func priceBody(stored PriceRow, params providerParams) json.RawMessage {
+	body := map[string]any{}
+	for i, name := range priceColumns {
+		body[name] = numberOrNull(stored.Columns[i])
+	}
+	if params.InputPrice != nil {
+		body[priceColumns[0]] = *params.InputPrice
+	}
+	if params.OutputPrice != nil {
+		body[priceColumns[1]] = *params.OutputPrice
+	}
+	return jsonOf(body)
+}
+
 /* ── the state hashes ───────────────────────────────────────────────────── */
 
 func providerHash(title string, free bool) string {
 	return stateHash(KindProviderCreate, title, strconv.FormatBool(free))
 }
 
-func modelHash(title string, free bool) string {
-	return stateHash(KindProviderModel, title, strconv.FormatBool(free))
-}
+func modelHash(title, state string) string { return stateHash(KindProviderModel, title, state) }
 
-func priceHash(provider, model, stored string) string {
-	return stateHash(KindProviderPrice, provider, model, stored)
+// priceHash covers the whole stored row, the flag that keeps the row out of the
+// sync included.
+func priceHash(provider, model string, stored PriceRow) string {
+	return stateHash(KindProviderPrice, provider, model, strconv.FormatBool(stored.Found), strconv.FormatBool(stored.Overridden),
+		strings.Join(stored.Columns[:], "|"))
 }
 
 /* ── the step kinds ─────────────────────────────────────────────────────── */
@@ -435,7 +540,7 @@ func (d ProviderDeps) createState(ctx context.Context, raw json.RawMessage) (str
 	if building(ctx) {
 		return params.Base, nil
 	}
-	_, taken, err := d.Facts.ProviderID(ctx, params.Title)
+	_, taken, err := d.Facts.ProviderOf(ctx, params.Title)
 	if err != nil {
 		return "", err
 	}
@@ -450,11 +555,14 @@ func (d ProviderDeps) modelState(ctx context.Context, raw json.RawMessage) (stri
 	if building(ctx) {
 		return params.Base, nil
 	}
-	taken, err := d.Facts.ModelTaken(ctx, params.Title)
+	_, taken, err := d.Facts.ModelOf(ctx, params.Title)
 	if err != nil {
 		return "", err
 	}
-	return modelHash(params.Title, !taken), nil
+	if taken {
+		return modelHash(params.Title, "taken"), nil
+	}
+	return modelHash(params.Title, "free"), nil
 }
 
 func (d ProviderDeps) priceState(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -465,11 +573,11 @@ func (d ProviderDeps) priceState(ctx context.Context, raw json.RawMessage) (stri
 	if building(ctx) {
 		return params.Base, nil
 	}
-	stored, err := d.Facts.ModelPrice(ctx, params.ProviderType, params.ModelName)
+	stored, err := d.Facts.ModelPrice(ctx, params.ProviderKey, params.ModelName)
 	if err != nil {
 		return "", err
 	}
-	return priceHash(params.ProviderType, params.ModelName, stored), nil
+	return priceHash(params.ProviderKey, params.ModelName, stored), nil
 }
 
 // constState is the state of a step with nothing stored to compare: the check
@@ -480,6 +588,9 @@ func (d ProviderDeps) constState(kind string) func(context.Context, json.RawMess
 		params, err := readProvider(raw)
 		if err != nil {
 			return "", err
+		}
+		if kind == KindProviderDefault {
+			return stateHash(kind, params.Title, params.ModelName), nil
 		}
 		return stateHash(kind, params.Title), nil
 	}
@@ -501,7 +612,7 @@ func (d ProviderDeps) runCreate(ctx context.Context, facts steprunner.Facts, raw
 	reply, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: providersRoute,
 		Body:   jsonOf(map[string]any{"elitea_title": params.Title, "type": params.ProviderType, "data": data}),
-		Reason: facts.Reason,
+		Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	})
 	if err != nil {
 		return plans.StepResult{}, err
@@ -514,7 +625,12 @@ func (d ProviderDeps) runModel(ctx context.Context, facts steprunner.Facts, raw 
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	data := map[string]any{"name": params.ModelName, "ai_credentials": map[string]string{"elitea_title": params.Provider}}
+	data := map[string]any{
+		"name": params.ModelName, "ai_credentials": map[string]string{"elitea_title": params.Provider},
+		// The grant is named, not left to the default: the model is offered to
+		// every project, which the default model needs.
+		configurationapp.ModelShareScopeField: string(configurationapp.ModelShareScopeAll),
+	}
 	if params.ContextWindow > 0 {
 		data["context_window"] = params.ContextWindow
 	}
@@ -524,7 +640,7 @@ func (d ProviderDeps) runModel(ctx context.Context, facts steprunner.Facts, raw 
 	reply, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: platformModelsRoute,
 		Body:   jsonOf(map[string]any{"elitea_title": params.Title, "type": params.Kind + "_model", "data": data}),
-		Reason: facts.Reason,
+		Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	})
 	if err != nil {
 		return plans.StepResult{}, err
@@ -537,15 +653,19 @@ func (d ProviderDeps) runPrice(ctx context.Context, facts steprunner.Facts, raw 
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	body := map[string]any{"provider": params.ProviderType, "model_name": params.ModelName}
-	if params.InputPrice != nil {
-		body["input_cost_per_1m_tokens"] = *params.InputPrice
+	// The route writes all six columns: the stored row, read now, is sent back
+	// for the columns that the plan does not name.
+	stored, err := d.Facts.ModelPrice(ctx, params.ProviderKey, params.ModelName)
+	if err != nil {
+		return plans.StepResult{}, err
 	}
-	if params.OutputPrice != nil {
-		body["output_cost_per_1m_tokens"] = *params.OutputPrice
+	body := map[string]json.RawMessage{}
+	if err := json.Unmarshal(priceBody(stored, params), &body); err != nil {
+		return plans.StepResult{}, err
 	}
+	body["provider"], body["model_name"] = jsonOf(params.ProviderKey), jsonOf(params.ModelName)
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
-		User: facts.User, Method: http.MethodPut, Route: modelPricesRoute, Body: jsonOf(body), Reason: facts.Reason,
+		User: facts.User, Method: http.MethodPut, Route: modelPricesRoute, Body: jsonOf(body), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
@@ -557,7 +677,7 @@ func (d ProviderDeps) runCheck(ctx context.Context, facts steprunner.Facts, raw 
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	id, found, err := d.Facts.ProviderID(ctx, params.Title)
+	row, found, err := d.Facts.ProviderOf(ctx, params.Title)
 	if err != nil {
 		return plans.StepResult{}, err
 	}
@@ -565,11 +685,11 @@ func (d ProviderDeps) runCheck(ctx context.Context, facts steprunner.Facts, raw 
 		return plans.StepResult{}, gone()
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
-		User: facts.User, Method: http.MethodPost, Route: providerCheckRoute, Path: map[string]string{"configID": id}, Reason: facts.Reason,
+		User: facts.User, Method: http.MethodPost, Route: providerCheckRoute, Path: map[string]string{"configID": row.ID}, Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
-	return plans.StepResult{ID: "check:" + id}, nil
+	return plans.StepResult{ID: "check:" + row.ID}, nil
 }
 
 func (d ProviderDeps) runDefault(ctx context.Context, facts steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
@@ -577,11 +697,15 @@ func (d ProviderDeps) runDefault(ctx context.Context, facts steprunner.Facts, ra
 	if err != nil {
 		return plans.StepResult{}, err
 	}
+	// The route takes the model's name at its provider: the candidates it checks
+	// the name against are listed by it, not by the title that callers use. It
+	// admits only a model that is shared, offered to every project and usable
+	// (the platform's admission has marked it).
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPut, Route: defaultModelRoute,
-		Body: jsonOf(map[string]string{"model_name": params.Title}), Reason: facts.Reason,
+		Body: jsonOf(map[string]string{"model_name": params.ModelName}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
-	return plans.StepResult{ID: "default_model:" + params.Title}, nil
+	return plans.StepResult{ID: "default_model:" + params.ModelName}, nil
 }

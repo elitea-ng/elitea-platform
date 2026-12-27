@@ -27,14 +27,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/plans"
@@ -85,11 +89,15 @@ var ToolkitAccessDecl = WriteDecl{
 	},
 }
 
-// ServerState is a row of the pre-built MCP catalogue as the hash covers it.
-type ServerState struct {
-	DisplayName string
-	URL         string
-	Enabled     bool
+// ConnectorState is a connector request as the confirmation shows it and the
+// hash covers it: what it asks to allow, and where it would send data.
+type ConnectorState struct {
+	State, Changed string
+	Kind, Target   string
+	ToolkitType    string
+	PlatformWide   bool
+	ProjectIDs     []string
+	EgressHosts    []string
 }
 
 // AccessFacts is what the tool reads of the platform's own rows. None of it
@@ -99,11 +107,14 @@ type AccessFacts interface {
 	ToolkitPolicy(ctx context.Context, toolkitType string) (string, error)
 	// ToolkitGrant is the availability a project's grant stores, "" for none.
 	ToolkitGrant(ctx context.Context, toolkitType string, project objectids.ProjectID) (string, error)
-	ProjectExists(ctx context.Context, project objectids.ProjectID) (bool, error)
-	// Server is the stored catalogue entry of a key.
-	Server(ctx context.Context, key string) (ServerState, bool, error)
-	// ConnectorRequest is the state of a request and when it last changed.
-	ConnectorRequest(ctx context.Context, id objectids.ObjectID) (state, changed string, found bool, err error)
+	// ProjectName is the name of a project, to show beside its id.
+	ProjectName(ctx context.Context, project objectids.ProjectID) (string, bool, error)
+	// Server is the stored catalogue entry of a key, with its header values. The
+	// values are used to write the entry back and nowhere else: they never enter a
+	// plan, a diff, a result or a log.
+	Server(ctx context.Context, key string) (mcpregistry.PrebuiltServer, bool, error)
+	// ConnectorRequest is a request of the catalogue.
+	ConnectorRequest(ctx context.Context, id objectids.ObjectID) (ConnectorState, bool, error)
 }
 
 // AccessDeps are what plan_toolkit_access and its step kinds use.
@@ -188,7 +199,27 @@ type accessInput struct {
 	Requests []requestInput `json:"connector_requests"`
 }
 
-var toolkitTypePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$`)
+var (
+	toolkitTypePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$`)
+	// catalogueKeyPattern is a key that survives the path of the route and the
+	// handler's own normalisation unchanged.
+	catalogueKeyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,99}$`)
+)
+
+// plainURL reads an address that a plan may show and a route may keep: http or
+// https, a host, no credentials, no query and no fragment.
+func plainURL(raw string) (*url.URL, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || strings.ContainsAny(raw, "?#") || utf8.RuneCountInString(raw) > 2000 {
+		return nil, false
+	}
+	address, err := url.Parse(raw)
+	if err != nil || address.Host == "" || address.User != nil || address.RawQuery != "" || address.Fragment != "" ||
+		address.Scheme != "https" && address.Scheme != "http" {
+		return nil, false
+	}
+	return address, true
+}
 
 func parseAccessInput(arguments json.RawMessage) (accessInput, error) {
 	var in accessInput
@@ -219,11 +250,14 @@ func parseAccessInput(arguments json.RawMessage) (accessInput, error) {
 		}
 	}
 	for i, item := range in.Servers {
-		address, err := url.Parse(strings.TrimSpace(item.URL))
-		in.Servers[i].Key = mcpregistry.NormalizeCatalogueKey(item.Key)
+		key := mcpregistry.NormalizeCatalogueKey(item.Key)
+		address, ok := plainURL(item.URL)
+		in.Servers[i].Key = key
 		in.Servers[i].DisplayName = strings.TrimSpace(item.DisplayName)
-		if in.Servers[i].Key == "" || in.Servers[i].DisplayName == "" || err != nil || address.Host == "" ||
-			address.Scheme != "https" && address.Scheme != "http" || address.User != nil {
+		// The key the plan names is the key the route stores: a key that the route
+		// would change, or that a path cannot carry, is refused here.
+		if !catalogueKeyPattern.MatchString(key) || mcpregistry.NormalizeCatalogueKey(key) != key ||
+			in.Servers[i].DisplayName == "" || utf8.RuneCountInString(in.Servers[i].DisplayName) > 200 || !ok {
 			return in, &ArgumentError{Argument: "mcp_servers"}
 		}
 		in.Servers[i].URL = address.String()
@@ -322,7 +356,8 @@ func accessEntries(in accessInput) []adminaccess.Action {
 	return entries
 }
 
-// accessParams is what a step keeps while its plan is open. It names no secret.
+// accessParams is what a step keeps while its plan is open. It names no secret
+// and no header value.
 type accessParams struct {
 	Type         string              `json:"type,omitempty"`
 	Availability string              `json:"availability,omitempty"`
@@ -332,10 +367,11 @@ type accessParams struct {
 	DisplayName  string              `json:"display_name,omitempty"`
 	URL          string              `json:"url,omitempty"`
 	Enabled      bool                `json:"enabled,omitempty"`
-	Timeout      int                 `json:"timeout_seconds,omitempty"`
-	RequestID    objectids.ObjectID  `json:"request_id,omitzero"`
-	Decision     string              `json:"decision,omitempty"`
-	Base         string              `json:"base,omitempty"`
+	// Timeout is the timeout the input asks for; zero keeps the stored one.
+	Timeout   int                `json:"timeout_seconds,omitempty"`
+	RequestID objectids.ObjectID `json:"request_id,omitzero"`
+	Decision  string             `json:"decision,omitempty"`
+	Base      string             `json:"base,omitempty"`
 }
 
 func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in accessInput, arguments json.RawMessage) (plans.Plan, error) {
@@ -345,6 +381,7 @@ func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in a
 		summary  []string
 		projects int
 	)
+	null := json.RawMessage("null")
 	add := func(kind, route, method string, params accessParams, sentence string, dependent bool, fields ...plans.DiffField) error {
 		step, err := ToolkitAccessDecl.Spec(kind, ToolkitAccessDecl.entry2(method, route), jsonOf(params), sentence)
 		if err != nil {
@@ -365,7 +402,7 @@ func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in a
 		}
 		params := accessParams{Type: item.Type, Availability: item.Availability, Reason: strings.TrimSpace(item.Reason)}
 		params.Base = typeHash(item.Type, stored)
-		before := json.RawMessage("null")
+		before := null
 		if stored != "" {
 			before = jsonOf(stored)
 		}
@@ -375,24 +412,27 @@ func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in a
 			return plans.Plan{}, err
 		}
 		for _, project := range item.ProjectIDs {
-			if exists, err := d.Facts.ProjectExists(ctx, project); err != nil {
+			name, exists, err := d.Facts.ProjectName(ctx, project)
+			if err != nil {
 				return plans.Plan{}, err
-			} else if !exists {
+			}
+			if !exists {
 				return plans.Plan{}, &ArgumentError{Argument: "toolkit_types"}
 			}
 			storedGrant, err := d.Facts.ToolkitGrant(ctx, item.Type, project)
 			if err != nil {
 				return plans.Plan{}, err
 			}
-			grant := accessParams{Type: item.Type, Availability: "enabled", Reason: params.Reason, ProjectID: project, Base: grantHash(item.Type, project, storedGrant)}
-			before := json.RawMessage("null")
+			grant := accessParams{Type: item.Type, Availability: "enabled", Reason: params.Reason, ProjectID: project, Base: grantHash(item.Type, project, storedGrant, name)}
+			before := null
 			if storedGrant != "" {
 				before = jsonOf(storedGrant)
 			}
 			projects++
 			if err := add(KindAccessTypeGrant, toolkitTypeGrantRoute, http.MethodPut, grant,
 				fmt.Sprintf("Allow the toolkit type %q for project %s.", item.Type, project), true,
-				plans.DiffField{Field: "toolkit_type." + item.Type + ".project." + project.String(), Before: before, After: jsonOf("enabled")}); err != nil {
+				plans.DiffField{Field: "toolkit_type." + item.Type + ".project." + project.String(), Before: before, After: jsonOf("enabled")},
+				plans.DiffField{Field: "toolkit_type." + item.Type + ".project." + project.String() + ".name", Before: null, After: jsonOf(name)}); err != nil {
 				return plans.Plan{}, err
 			}
 		}
@@ -402,38 +442,76 @@ func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in a
 		if err != nil {
 			return plans.Plan{}, err
 		}
+		address, _ := plainURL(item.URL)
+		// The route's own rules, with what the entry already holds: the same
+		// check that the route makes before it writes.
+		candidate := mcpregistry.PrebuiltServer{
+			ServerURL: item.URL, Headers: stored.Headers, ConfigSchema: stored.ConfigSchema, TokenURL: stored.TokenURL,
+		}
+		if mcpregistry.ValidatePrebuiltServer(candidate) != nil {
+			return plans.Plan{}, &ArgumentError{Argument: "mcp_servers.url"}
+		}
+		// A stored client secret stays with the origins it was entered for. Moving
+		// the entry needs the secret again, which this tool never takes: the
+		// console does.
+		if found && stored.ClientSecretRef != "" && mcpregistry.OriginsChanged(stored, item.URL, stored.BaseURL, stored.TokenURL) {
+			return plans.Plan{}, &ArgumentError{Argument: "mcp_servers.client_secret_needed"}
+		}
 		enabled := item.Enabled == nil || *item.Enabled
 		params := accessParams{
 			Key: item.Key, DisplayName: item.DisplayName, URL: item.URL, Enabled: enabled, Timeout: item.Timeout,
 			Base: serverHash(item.Key, stored, found),
 		}
-		before := json.RawMessage("null")
+		before := null
 		if found {
-			before = jsonOf(map[string]any{"url": stored.URL, "enabled": stored.Enabled})
+			before = jsonOf(serverShown(stored))
 		}
-		if err := add(KindAccessMCPServer, mcpServerRoute, http.MethodPut, params,
-			fmt.Sprintf("Allow the MCP server %q, an outside endpoint, in the catalogue.", item.Key), false,
-			plans.DiffField{Field: "mcp_server." + item.Key, Before: before, After: jsonOf(map[string]any{"url": item.URL, "enabled": enabled})}); err != nil {
+		after := map[string]any{"display_name": item.DisplayName, "url": item.URL, "enabled": enabled, "encrypted": address.Scheme == "https"}
+		if found {
+			timeout := stored.TimeoutSeconds
+			if item.Timeout > 0 {
+				timeout = item.Timeout
+			}
+			after["timeout_seconds"] = timeout
+			after["kept"] = map[string]any{"base_url": stored.BaseURL, "client_id": stored.ClientID, "token_url": stored.TokenURL,
+				"header_names": headerNames(stored.Headers), "has_client_secret": stored.ClientSecretRef != ""}
+		}
+		sentence := fmt.Sprintf("Allow the MCP server %q, an outside endpoint, in the catalogue.", item.Key)
+		if address.Scheme == "http" {
+			sentence = fmt.Sprintf("Allow the MCP server %q, an outside endpoint whose address is http and not encrypted, in the catalogue.", item.Key)
+		}
+		if err := add(KindAccessMCPServer, mcpServerRoute, http.MethodPut, params, sentence, false,
+			plans.DiffField{Field: "mcp_server." + item.Key, Before: before, After: jsonOf(after)}); err != nil {
 			return plans.Plan{}, err
 		}
 	}
 	for _, item := range in.Requests {
-		state, changed, found, err := d.Facts.ConnectorRequest(ctx, item.RequestID)
+		state, found, err := d.Facts.ConnectorRequest(ctx, item.RequestID)
 		if err != nil {
 			return plans.Plan{}, err
 		}
-		if !found || state != string(connectorapproval.StateSubmitted) {
+		if !found || state.State != string(connectorapproval.StateSubmitted) {
 			return plans.Plan{}, &ArgumentError{Argument: "connector_requests"}
 		}
-		params := accessParams{RequestID: item.RequestID, Decision: item.Decision, Reason: item.Reason, Base: requestHash(item.RequestID, state, changed)}
+		names := map[string]string{}
+		for _, id := range state.ProjectIDs {
+			if project, err := objectids.ParseProjectID(id); err == nil {
+				if name, ok, err := d.Facts.ProjectName(ctx, project); err == nil && ok {
+					names[id] = name
+				}
+			}
+		}
+		params := accessParams{RequestID: item.RequestID, Decision: item.Decision, Reason: item.Reason, Base: requestHash(item.RequestID, state, names)}
 		route, verb := connectorApproveRoute, "Approve"
 		if item.Decision == "reject" {
 			route, verb = connectorRejectRoute, "Reject"
 		}
+		field := "connector_request." + item.RequestID.String()
 		if err := add(KindAccessConnector, route, http.MethodPost, params,
 			fmt.Sprintf("%s the connector request %s.", verb, item.RequestID), false,
-			plans.DiffField{Field: "connector_request." + item.RequestID.String() + ".state",
-				Before: jsonOf(state), After: jsonOf(map[string]string{"approve": "approved", "reject": "rejected"}[item.Decision])}); err != nil {
+			plans.DiffField{Field: field + ".state", Before: jsonOf(state.State),
+				After: jsonOf(map[string]string{"approve": "approved", "reject": "rejected"}[item.Decision])},
+			plans.DiffField{Field: field + ".asks_for", Before: null, After: jsonOf(connectorShown(state, names))}); err != nil {
 			return plans.Plan{}, err
 		}
 	}
@@ -457,22 +535,65 @@ func (d AccessDeps) makePlan(ctx context.Context, person steprunner.Person, in a
 	return plan, nil
 }
 
+func headerNames(headers map[string]string) []string {
+	names := make([]string, 0, len(headers))
+	for name := range headers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// serverShown is a stored entry as the confirmation shows it: never a header
+// value, never the client secret.
+func serverShown(entry mcpregistry.PrebuiltServer) map[string]any {
+	return map[string]any{
+		"display_name": entry.DisplayName, "url": entry.ServerURL, "enabled": entry.Enabled, "timeout_seconds": entry.TimeoutSeconds,
+		"base_url": entry.BaseURL, "client_id": entry.ClientID, "token_url": entry.TokenURL,
+		"header_names": headerNames(entry.Headers), "has_client_secret": entry.ClientSecretRef != "",
+	}
+}
+
+// connectorShown is what a request asks to allow, as data for the person: the
+// target, where data would go and which projects.
+func connectorShown(state ConnectorState, names map[string]string) map[string]any {
+	projects := make([]map[string]string, 0, len(state.ProjectIDs))
+	for _, id := range state.ProjectIDs {
+		projects = append(projects, map[string]string{"id": id, "name": names[id]})
+	}
+	hosts := slices.Clone(state.EgressHosts)
+	sort.Strings(hosts)
+	return map[string]any{
+		"target_kind": state.Kind, "target": state.Target, "toolkit_type": state.ToolkitType,
+		"egress_hosts": hosts, "platform_wide": state.PlatformWide, "projects": projects,
+	}
+}
+
 /* ── the state hashes ───────────────────────────────────────────────────── */
 
 func typeHash(toolkitType, stored string) string {
 	return stateHash(KindAccessToolkitType, toolkitType, stored)
 }
 
-func grantHash(toolkitType string, project objectids.ProjectID, stored string) string {
-	return stateHash(KindAccessTypeGrant, toolkitType, project.String(), stored)
+func grantHash(toolkitType string, project objectids.ProjectID, stored, name string) string {
+	return stateHash(KindAccessTypeGrant, toolkitType, project.String(), stored, name)
 }
 
-func serverHash(key string, stored ServerState, found bool) string {
-	return stateHash(KindAccessMCPServer, key, fmt.Sprint(found), stored.DisplayName, stored.URL, fmt.Sprint(stored.Enabled))
+// serverHash covers everything of the stored entry that the confirmation relies
+// on or that the step writes back: the fields, the names of the headers (not
+// their values) and the parameter schema.
+func serverHash(key string, stored mcpregistry.PrebuiltServer, found bool) string {
+	schema, _ := json.Marshal(stored.ConfigSchema)
+	return stateHash(KindAccessMCPServer, key, strconv.FormatBool(found), stored.DisplayName, stored.ServerURL, stored.BaseURL,
+		stored.ClientID, stored.TokenURL, strconv.Itoa(stored.TimeoutSeconds), strconv.FormatBool(stored.Enabled),
+		strconv.FormatBool(stored.ClientSecretRef != ""), strings.Join(headerNames(stored.Headers), ","), string(schema))
 }
 
-func requestHash(id objectids.ObjectID, state, changed string) string {
-	return stateHash(KindAccessConnector, id.String(), state, changed)
+// requestHash covers the request as it was when the person saw it: its state and
+// time, its target, where it sends data and which projects it covers.
+func requestHash(id objectids.ObjectID, state ConnectorState, names map[string]string) string {
+	shown, _ := json.Marshal(connectorShown(state, names))
+	return stateHash(KindAccessConnector, id.String(), state.State, state.Changed, string(shown))
 }
 
 /* ── the step kinds ─────────────────────────────────────────────────────── */
@@ -530,7 +651,11 @@ func (d AccessDeps) grantState(ctx context.Context, raw json.RawMessage) (string
 	if err != nil {
 		return "", err
 	}
-	return grantHash(params.Type, params.ProjectID, stored), nil
+	name, _, err := d.Facts.ProjectName(ctx, params.ProjectID)
+	if err != nil {
+		return "", err
+	}
+	return grantHash(params.Type, params.ProjectID, stored, name), nil
 }
 
 func (d AccessDeps) serverState(ctx context.Context, raw json.RawMessage) (string, error) {
@@ -556,11 +681,19 @@ func (d AccessDeps) requestState(ctx context.Context, raw json.RawMessage) (stri
 	if building(ctx) {
 		return params.Base, nil
 	}
-	state, changed, _, err := d.Facts.ConnectorRequest(ctx, params.RequestID)
+	state, _, err := d.Facts.ConnectorRequest(ctx, params.RequestID)
 	if err != nil {
 		return "", err
 	}
-	return requestHash(params.RequestID, state, changed), nil
+	names := map[string]string{}
+	for _, id := range state.ProjectIDs {
+		if project, err := objectids.ParseProjectID(id); err == nil {
+			if name, ok, err := d.Facts.ProjectName(ctx, project); err == nil && ok {
+				names[id] = name
+			}
+		}
+	}
+	return requestHash(params.RequestID, state, names), nil
 }
 
 func (d AccessDeps) runType(ctx context.Context, facts steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {
@@ -570,7 +703,7 @@ func (d AccessDeps) runType(ctx context.Context, facts steprunner.Facts, raw jso
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPut, Route: toolkitTypeRoute, Path: map[string]string{"type": params.Type},
-		Body: jsonOf(map[string]string{"availability": params.Availability, "reason": params.Reason}), Reason: facts.Reason,
+		Body: jsonOf(map[string]string{"availability": params.Availability, "reason": params.Reason}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
@@ -585,7 +718,7 @@ func (d AccessDeps) runGrant(ctx context.Context, facts steprunner.Facts, raw js
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPut, Route: toolkitTypeGrantRoute,
 		Path: map[string]string{"type": params.Type, "projectID": params.ProjectID.String()},
-		Body: jsonOf(map[string]string{"availability": params.Availability, "reason": params.Reason}), Reason: facts.Reason,
+		Body: jsonOf(map[string]string{"availability": params.Availability, "reason": params.Reason}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}
@@ -597,16 +730,36 @@ func (d AccessDeps) runServer(ctx context.Context, facts steprunner.Facts, raw j
 	if err != nil {
 		return plans.StepResult{}, err
 	}
-	// No client_secret: the route keeps the sealed secret the entry has, and a
-	// new entry has none.
-	body := jsonOf(map[string]any{
-		"display_name": params.DisplayName, "url": params.URL, "enabled": params.Enabled, "timeout": params.Timeout, "transport": "http",
-	})
-	if _, err := callRoute(ctx, d.Routes, RouteCall{
-		User: facts.User, Method: http.MethodPut, Route: mcpServerRoute, Path: map[string]string{"key": params.Key},
-		Body: body, Reason: facts.Reason,
-	}); err != nil {
+	// The route replaces the whole entry, so what the plan does not change is
+	// sent back as the entry holds it now (the state hash was checked just before
+	// the step). The header values travel in this body only. The client secret is
+	// not sent: the route keeps the sealed one.
+	stored, found, err := d.Facts.Server(ctx, params.Key)
+	if err != nil {
 		return plans.StepResult{}, err
+	}
+	timeout := params.Timeout
+	body := map[string]any{"display_name": params.DisplayName, "url": params.URL, "enabled": params.Enabled, "transport": "http"}
+	if found {
+		if timeout == 0 {
+			timeout = stored.TimeoutSeconds
+		}
+		body["base_url"], body["client_id"], body["headers"] = stored.BaseURL, stored.ClientID, stored.Headers
+	}
+	body["timeout"] = timeout
+	reply, err := callRoute(ctx, d.Routes, RouteCall{
+		User: facts.User, Method: http.MethodPut, Route: mcpServerRoute, Path: map[string]string{"key": params.Key},
+		Body: jsonOf(body), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
+	})
+	if err != nil {
+		return plans.StepResult{}, err
+	}
+	// The key the route stored is the key the plan named.
+	var saved struct {
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(reply.Body, &saved) == nil && saved.Key != "" && saved.Key != params.Key {
+		return plans.StepResult{}, faults.New(faults.AdminMcpPlanStepFailed, errors.New("the route stored another key than the plan names"))
 	}
 	return plans.StepResult{ID: "mcp_server:" + params.Key}, nil
 }
@@ -622,7 +775,7 @@ func (d AccessDeps) runRequest(ctx context.Context, facts steprunner.Facts, raw 
 	}
 	if _, err := callRoute(ctx, d.Routes, RouteCall{
 		User: facts.User, Method: http.MethodPost, Route: route, Path: map[string]string{"requestID": params.RequestID.String()},
-		Body: jsonOf(map[string]string{"reason": params.Reason}), Reason: facts.Reason,
+		Body: jsonOf(map[string]string{"reason": params.Reason}), Reason: facts.Reason, SignedInRecently: facts.SignedInRecently,
 	}); err != nil {
 		return plans.StepResult{}, err
 	}

@@ -119,9 +119,13 @@ func TestOnboardRoutesCreateAProjectAndAddMembersAsThePerson(t *testing.T) {
 	if err != nil || !found || id.String() != created.ID {
 		t.Fatalf("the facts do not find the project: %v %v %s", err, found, created.ID)
 	}
-	roles, err := facts.RoleNames(t.Context(), id)
-	if err != nil || len(roles) == 0 {
-		t.Fatalf("roles %v %v", roles, err)
+	roleRows, err := facts.Roles(t.Context(), id)
+	if err != nil || len(roleRows) == 0 {
+		t.Fatalf("roles %v %v", roleRows, err)
+	}
+	var roles []string
+	for _, role := range roleRows {
+		roles = append(roles, role.Name)
 	}
 	status, body = e.call(http.MethodPost, "/api/v2/admin/users/administration/{projectID}", map[string]string{"projectID": id.String()},
 		map[string]any{"emails": []string{"new.member@example.org"}, "roles": []string{roles[0]}})
@@ -158,7 +162,7 @@ func TestToolkitAccessRoutesWriteTheRowsThePlanReads(t *testing.T) {
 		t.Fatalf("server: %d %s", status, body)
 	}
 	state, found, err := facts.Server(t.Context(), "docs")
-	if err != nil || !found || state.URL != "https://docs.example.org/mcp" || !state.Enabled {
+	if err != nil || !found || state.ServerURL != "https://docs.example.org/mcp" || !state.Enabled {
 		t.Fatalf("%+v %v %v", state, found, err)
 	}
 	if _, err := mcpregistry.NewPrebuiltStore(e.pool).Lookup(t.Context(), "docs"); err != nil {
@@ -181,7 +185,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 		t.Fatal("the route echoed the key")
 	}
 	facts := newPlanFacts(e.pool)
-	if _, found, err := facts.ProviderID(t.Context(), "e2e vllm"); err != nil || !found {
+	if _, found, err := facts.ProviderOf(t.Context(), "e2e vllm"); err != nil || !found {
 		t.Fatalf("the facts do not find the provider: %v %v", found, err)
 	}
 	schema, _ := facts.schema()
@@ -200,7 +204,7 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 	if status/100 != 2 {
 		t.Fatalf("model: %d %s", status, body)
 	}
-	if taken, err := facts.ModelTaken(t.Context(), "e2e-chat"); err != nil || !taken {
+	if _, taken, err := facts.ModelOf(t.Context(), "e2e-chat"); err != nil || !taken {
 		t.Fatalf("the facts do not see the model: %v %v", taken, err)
 	}
 	status, body = e.call(http.MethodPut, "/api/v2/admin/gateway/models", nil, map[string]any{
@@ -209,16 +213,57 @@ func TestAProviderIsCreatedWithAKeyByAPersonWithoutTheVaultPermission(t *testing
 	if status/100 != 2 {
 		t.Fatalf("price: %d %s", status, body)
 	}
-	if price, err := facts.ModelPrice(t.Context(), "vllm", "qwen-27b"); err != nil || price == "" || price == "/" {
-		t.Fatalf("the facts do not see the price: %q %v", price, err)
+	if price, err := facts.ModelPrice(t.Context(), "vllm", "qwen-27b"); err != nil || !price.Found || !price.Overridden ||
+		!strings.HasPrefix(price.Columns[0], "0.5") {
+		t.Fatalf("the facts do not see the price: %+v %v", price, err)
 	}
-	status, body = e.call(http.MethodPut, "/api/v2/admin/gateway/default_model", nil, map[string]string{"model_name": "e2e-chat"})
-	t.Logf("default model: %d %s", status, body)
 	// A person without the permission is refused by the route's own gate.
 	e.agent = e.agentOf(e.adminMCPFixture.user("nobody@autotest.local"))
 	if status, _ := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
 		"elitea_title": "e2e refused", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
 	}); status != http.StatusForbidden {
 		t.Fatalf("a person without the permission got %d", status)
+	}
+}
+
+// A person of the console (a Session or a Form credential) applies the provider
+// plan: the critical route asks for a recent sign-in of the browser session, which
+// an in-process call has none of, so the step runner's decision (it admitted the
+// step with the person's own request) is what the route is given. Without it the
+// route stays refused. This is through the finished router.
+func TestAConsolePersonsProviderStepNeedsTheRecentSignIn(t *testing.T) {
+	e := newWritesE2E(t, adminaccess.LLMCatalogueManage)
+	for i, kind := range []auth.CredentialKind{auth.CredentialKindSession, auth.CredentialKindForm} {
+		person, err := steprunner.Person{
+			UserID: e.person, Email: "agent-admin@autotest.local", Kind: kind, BrowserSessionRef: 1,
+		}.User()
+		if err != nil {
+			t.Fatal(err)
+		}
+		call := func(recent bool, title string) int {
+			reply, err := e.caller.Call(t.Context(), adminmcp.RouteCall{
+				User: person, Method: http.MethodPost, Route: "/api/v2/admin/gateway/providers", Reason: e.reason, SignedInRecently: recent,
+				Body: []byte(`{"elitea_title":"` + title + `","type":"vllm","data":{"api_base":"https://llm.example.org/v1"}}`),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !recent && !strings.Contains(string(reply.Body), "reauth") {
+				t.Errorf("%s: the refusal is not the sign-in's: %s", kind, reply.Body)
+			}
+			return reply.Status
+		}
+		if status := call(false, "console not recent "+string(kind)); status != http.StatusUnauthorized {
+			t.Errorf("%s without a recent sign-in: %d", kind, status)
+		}
+		if status := call(true, "console recent "+string(kind)); status/100 != 2 {
+			t.Errorf("%s with the runner's decision: %d (%d)", kind, status, i)
+		}
+	}
+	// A token credential gets nothing from the decision: it is not a console person.
+	if status, _ := e.call(http.MethodPost, "/api/v2/admin/gateway/providers", nil, map[string]any{
+		"elitea_title": "mcp person", "type": "vllm", "data": map[string]any{"api_base": "https://llm.example.org/v1"},
+	}); status/100 != 2 {
+		t.Errorf("an mcp person is not asked for the browser sign-in: %d", status)
 	}
 }
