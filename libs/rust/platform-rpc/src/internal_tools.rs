@@ -226,7 +226,7 @@ impl InternalToolClient {
     ///
     /// # Errors
     ///
-    /// A refusal, the hop failing, or an answer with neither outcome.
+    /// A refusal, the hop failing, or an answer with no result.
     pub async fn list_tools(
         &self,
         bearer: &Bearer,
@@ -274,14 +274,13 @@ impl InternalToolClient {
     ///
     /// # Errors
     ///
-    /// A refusal, the hop failing, or an answer with neither outcome.
+    /// A refusal, the hop failing, or an answer with no result.
     pub async fn list_admin_tools(
         &self,
         bearer: &Bearer,
         obo: &InternalRunToken,
         grant: &AdminGrant,
     ) -> Result<Outcome, ToolCallError> {
-        use pb::internal_tool_list_response_v1::Outcome as O;
         let mut request = bearer.request(pb::AdminToolListRequestV1 {});
         attach_obo_metadata(&mut request, Some(obo));
         attach_admin_grant(&mut request, grant);
@@ -292,13 +291,12 @@ impl InternalToolClient {
             .await
             .map_err(ToolCallError::from_status)?
             .into_inner();
-        match answer.outcome {
-            Some(O::ResultJson(result)) => Ok(Outcome::Result(result)),
-            Some(O::Error(error)) => Ok(Outcome::Error(rpc_error(&error))),
-            None => Err(ToolCallError::Protocol(
-                "the admin tool listing has no outcome",
-            )),
+        if answer.result_json.is_empty() {
+            return Err(ToolCallError::Protocol(
+                "the admin tool listing has no result",
+            ));
         }
+        Ok(Outcome::Result(answer.result_json))
     }
 
     /// The admin assistant's `tools/call` of `name` with `arguments` (a JSON

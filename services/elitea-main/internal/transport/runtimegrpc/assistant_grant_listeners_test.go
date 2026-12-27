@@ -38,9 +38,9 @@ func (s *toolStub) ListTools(context.Context, *runtimev1.InternalToolListRequest
 	return &runtimev1.InternalToolListResponseV1{}, nil
 }
 
-func (s *toolStub) ListAdminTools(context.Context, *runtimev1.AdminToolListRequestV1) (*runtimev1.InternalToolListResponseV1, error) {
+func (s *toolStub) ListAdminTools(context.Context, *runtimev1.AdminToolListRequestV1) (*runtimev1.AdminToolListResponseV1, error) {
 	s.reached.Add(1)
-	return &runtimev1.InternalToolListResponseV1{}, nil
+	return &runtimev1.AdminToolListResponseV1{}, nil
 }
 
 func (s *toolStub) CallAdminTool(context.Context, *runtimev1.AdminToolCallRequestV1) (*runtimev1.AdminToolCallResponseV1, error) {

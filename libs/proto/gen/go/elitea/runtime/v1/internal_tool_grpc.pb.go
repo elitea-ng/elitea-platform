@@ -126,7 +126,7 @@ type InternalToolServiceClient interface {
 	// every call from the database, so a grant that ended, a session that ended,
 	// an elevation or a switch that went off refuses the call. A refusal is a
 	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
-	ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*InternalToolListResponseV1, error)
+	ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*AdminToolListResponseV1, error)
 	// CallAdminTool runs one administration tool of the turn, as the person of
 	// the grant and within that person's live standing set, read only: a tool
 	// that changes the platform, apply_plan included, is refused whatever the
@@ -270,9 +270,9 @@ func (c *internalToolServiceClient) InvokeProviderTool(ctx context.Context, in *
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type InternalToolService_InvokeProviderToolClient = grpc.ServerStreamingClient[ProviderToolInvokeFrameV1]
 
-func (c *internalToolServiceClient) ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*InternalToolListResponseV1, error) {
+func (c *internalToolServiceClient) ListAdminTools(ctx context.Context, in *AdminToolListRequestV1, opts ...grpc.CallOption) (*AdminToolListResponseV1, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(InternalToolListResponseV1)
+	out := new(AdminToolListResponseV1)
 	err := c.cc.Invoke(ctx, InternalToolService_ListAdminTools_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
@@ -383,7 +383,7 @@ type InternalToolServiceServer interface {
 	// every call from the database, so a grant that ended, a session that ended,
 	// an elevation or a switch that went off refuses the call. A refusal is a
 	// gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
-	ListAdminTools(context.Context, *AdminToolListRequestV1) (*InternalToolListResponseV1, error)
+	ListAdminTools(context.Context, *AdminToolListRequestV1) (*AdminToolListResponseV1, error)
 	// CallAdminTool runs one administration tool of the turn, as the person of
 	// the grant and within that person's live standing set, read only: a tool
 	// that changes the platform, apply_plan included, is refused whatever the
@@ -430,7 +430,7 @@ func (UnimplementedInternalToolServiceServer) ListProviderTools(context.Context,
 func (UnimplementedInternalToolServiceServer) InvokeProviderTool(*ProviderToolInvokeRequestV1, grpc.ServerStreamingServer[ProviderToolInvokeFrameV1]) error {
 	return status.Errorf(codes.Unimplemented, "method InvokeProviderTool not implemented")
 }
-func (UnimplementedInternalToolServiceServer) ListAdminTools(context.Context, *AdminToolListRequestV1) (*InternalToolListResponseV1, error) {
+func (UnimplementedInternalToolServiceServer) ListAdminTools(context.Context, *AdminToolListRequestV1) (*AdminToolListResponseV1, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAdminTools not implemented")
 }
 func (UnimplementedInternalToolServiceServer) CallAdminTool(context.Context, *AdminToolCallRequestV1) (*AdminToolCallResponseV1, error) {

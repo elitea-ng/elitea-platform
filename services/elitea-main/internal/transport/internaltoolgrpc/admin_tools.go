@@ -56,7 +56,7 @@ func (s *Server) WithAdminTools(executor AdminToolExecutor, runs RunActorValidat
 // ListAdminTools lists the administration tools of the turn.
 func (s *Server) ListAdminTools(
 	ctx context.Context, _ *runtimev1.AdminToolListRequestV1,
-) (*runtimev1.InternalToolListResponseV1, error) {
+) (*runtimev1.AdminToolListResponseV1, error) {
 	credential, person, err := s.adminTurn(ctx, adminListTool)
 	if err != nil {
 		return nil, err
@@ -65,8 +65,8 @@ func (s *Server) ListAdminTools(
 	if err != nil {
 		return nil, s.adminRefusal(ctx, err)
 	}
-	return &runtimev1.InternalToolListResponseV1{
-		Outcome: &runtimev1.InternalToolListResponseV1_ResultJson{ResultJson: result},
+	return &runtimev1.AdminToolListResponseV1{
+		ResultJson: result,
 	}, nil
 }
 

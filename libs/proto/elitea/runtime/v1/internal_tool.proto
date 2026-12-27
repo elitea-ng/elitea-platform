@@ -93,7 +93,7 @@ service InternalToolService {
   // every call from the database, so a grant that ended, a session that ended,
   // an elevation or a switch that went off refuses the call. A refusal is a
   // gRPC status with the `elitea-internal-tool-refusal-bin` trailer.
-  rpc ListAdminTools(AdminToolListRequestV1) returns (InternalToolListResponseV1);
+  rpc ListAdminTools(AdminToolListRequestV1) returns (AdminToolListResponseV1);
   // CallAdminTool runs one administration tool of the turn, as the person of
   // the grant and within that person's live standing set, read only: a tool
   // that changes the platform, apply_plan included, is refused whatever the
@@ -106,6 +106,13 @@ service InternalToolService {
 // the credentials in the metadata, never by a field.
 message AdminToolListRequestV1 {
   reserved 1 to 8;
+}
+
+// AdminToolListResponseV1 is the MCP `tools/list` result of the turn.
+message AdminToolListResponseV1 {
+  // result_json is the MCP ListToolsResult ({"tools": [...]}).
+  bytes result_json = 1;
+  reserved 2 to 8;
 }
 
 message AdminToolCallRequestV1 {

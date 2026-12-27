@@ -1250,11 +1250,11 @@ impl InternalToolService for FakeInternalTools {
     async fn list_admin_tools(
         &self,
         request: Request<pb::AdminToolListRequestV1>,
-    ) -> Result<Response<pb::InternalToolListResponseV1>, Status> {
+    ) -> Result<Response<pb::AdminToolListResponseV1>, Status> {
         self.record_admin(request.metadata(), "", Bytes::new())?;
         let result = self.state().admin_list.clone();
-        Ok(Response::new(pb::InternalToolListResponseV1 {
-            outcome: result.map(pb::internal_tool_list_response_v1::Outcome::ResultJson),
+        Ok(Response::new(pb::AdminToolListResponseV1 {
+            result_json: result.unwrap_or_default(),
         }))
     }
 

@@ -10,6 +10,12 @@ class AdminToolListRequestV1(_message.Message):
     __slots__ = ()
     def __init__(self) -> None: ...
 
+class AdminToolListResponseV1(_message.Message):
+    __slots__ = ("result_json",)
+    RESULT_JSON_FIELD_NUMBER: _ClassVar[int]
+    result_json: bytes
+    def __init__(self, result_json: _Optional[bytes] = ...) -> None: ...
+
 class AdminToolCallRequestV1(_message.Message):
     __slots__ = ("name", "arguments_json")
     NAME_FIELD_NUMBER: _ClassVar[int]
